@@ -77,10 +77,43 @@ mod tests {
     fn top_fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
         let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
         let tail = &src[start..];
+        // a-evid-corr (F-EVID-1-10): terminate at the first line at or
+        // inside the signature's own indent that opens an item/attr or
+        // closes the enclosing block — a bare `\n    fn ` terminator
+        // over-ran `pub fn`/`pub(crate) fn` successors.
+        let line_start = src[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let indent = src[line_start..]
+            .len()
+            .saturating_sub(src[line_start..].trim_start().len());
         let end = tail[1..]
-            .find("\nfn ")
-            .or_else(|| tail[1..].find("\n    fn "))
-            .map(|i| 1 + i)
+            .match_indices('\n')
+            .filter_map(|(i, _)| {
+                let line = tail[i + 2..].lines().next().unwrap_or("");
+                let s = line.trim_start();
+                let lead = line.len() - s.len();
+                (lead <= indent
+                    && !s.is_empty()
+                    && (s.starts_with('}')
+                        || s.starts_with('#')
+                        || s.starts_with('/')
+                        || s.starts_with("fn ")
+                        || s.starts_with("pub")
+                        || s.starts_with("impl")
+                        || s.starts_with("mod ")
+                        || s.starts_with("struct")
+                        || s.starts_with("enum")
+                        || s.starts_with("union")
+                        || s.starts_with("type ")
+                        || s.starts_with("static")
+                        || s.starts_with("trait")
+                        || s.starts_with("use ")
+                        || s.starts_with("const")
+                        || s.starts_with("extern")
+                        || s.starts_with("async")
+                        || s.starts_with("unsafe")))
+                .then_some(i + 1)
+            })
+            .next()
             .unwrap_or(tail.len());
         &tail[..end]
     }
@@ -190,7 +223,9 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || last.trim() == "pub mod r_vfs_rev1;"
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                    || last.trim() == "pub mod r_evid1;",
+                    || last.trim() == "pub mod r_evid1;"
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || last.trim() == "pub mod r_evid_corr;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -596,7 +631,7 @@ mod tests {
         // table now reads the post-corrective sizes.
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
-        for n in ["46", "39", "37", "34", "33", "30", "40", "42", "29"] {
+        for n in ["47", "40", "38", "35", "34", "31", "41", "43", "30"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

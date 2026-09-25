@@ -108,13 +108,63 @@ mod tests {
         haystack.matches(needle).count()
     }
 
-    /// Slice a function body by signature needle -> the next `fn `.
+    /// Slice a function body by signature needle -> the next item.
     fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
-        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        nth_fn_body(src, sig, 0)
+    }
+
+    /// The n-th (0-based) occurrence of `sig` — `map_iova`/`unmap_iova`
+    /// are defined per cfg arm (dry-run first, `iommu-program` second);
+    /// assertions that name the authority-armed arm slice occurrence 1.
+    fn nth_fn_body<'a>(src: &'a str, sig: &str, n: usize) -> &'a str {
+        let mut cursor = 0usize;
+        let mut start = None;
+        for _ in 0..=n {
+            let pos = src[cursor..]
+                .find(sig)
+                .unwrap_or_else(|| panic!("{sig} occurrence {n} missing"));
+            start = Some(cursor + pos);
+            cursor += pos + sig.len();
+        }
+        let start = start.unwrap();
         let tail = &src[start..];
+        // a-evid-corr (F-EVID-1-10): terminate at the first line at or
+        // inside the signature's own indent that opens an item/attr or
+        // closes the enclosing block — a bare `\n    fn ` terminator
+        // over-ran `pub fn`/`pub(crate) fn` successors.
+        let line_start = src[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let indent = src[line_start..]
+            .len()
+            .saturating_sub(src[line_start..].trim_start().len());
         let end = tail[1..]
-            .find("\n    fn ")
-            .map(|i| 1 + i)
+            .match_indices('\n')
+            .filter_map(|(i, _)| {
+                let line = tail[i + 2..].lines().next().unwrap_or("");
+                let s = line.trim_start();
+                let lead = line.len() - s.len();
+                (lead <= indent
+                    && !s.is_empty()
+                    && (s.starts_with('}')
+                        || s.starts_with('#')
+                        || s.starts_with('/')
+                        || s.starts_with("fn ")
+                        || s.starts_with("pub")
+                        || s.starts_with("impl")
+                        || s.starts_with("mod ")
+                        || s.starts_with("struct")
+                        || s.starts_with("enum")
+                        || s.starts_with("union")
+                        || s.starts_with("type ")
+                        || s.starts_with("static")
+                        || s.starts_with("trait")
+                        || s.starts_with("use ")
+                        || s.starts_with("const")
+                        || s.starts_with("extern")
+                        || s.starts_with("async")
+                        || s.starts_with("unsafe")))
+                .then_some(i + 1)
+            })
+            .next()
             .unwrap_or(tail.len());
         &tail[..end]
     }
@@ -312,7 +362,7 @@ mod tests {
         // The manager's defensive arm still keys on `!recorded` — after
         // the in-backend unwind it is unreachable-but-kept residue
         // armor, with typed logs instead of swallows.
-        let map_iova = fn_body(&modrs, "pub fn map_iova(");
+        let map_iova = nth_fn_body(&modrs, "pub fn map_iova(", 1);
         assert!(map_iova.contains("if !recorded"));
         let range_pos = map_iova
             .find("map_domain_range")
@@ -417,14 +467,14 @@ mod tests {
         // overlap with the typed `AlreadyMapped` before any install
         // (the unconditional leaf write is unreachable-by-overlap under
         // the leaf⇒record invariant).
-        let map_iova = fn_body(&modrs, "pub fn map_iova(");
+        let map_iova = nth_fn_body(&modrs, "pub fn map_iova(", 1);
         assert!(map_iova.contains("DmaMapping {"));
         assert!(map_iova.contains("AlreadyMapped"));
         assert!(
             !map_iova.contains("read_leaf_pte"),
             "map_iova gained a leaf consult"
         );
-        let unmap_iova = fn_body(&modrs, "pub fn unmap_iova(");
+        let unmap_iova = nth_fn_body(&modrs, "pub fn unmap_iova(", 1);
         assert!(unmap_iova.contains("position(|mapping|"));
     }
 
@@ -636,7 +686,7 @@ mod tests {
     #[test]
     fn f_iommu_1_13_unmap_authority_gate_wedge() {
         let modrs = read_anchor(MODRS);
-        let unmap = fn_body(&modrs, "pub fn unmap_iova(");
+        let unmap = nth_fn_body(&modrs, "pub fn unmap_iova(", 1);
         assert!(
             !unmap.contains("authority.is_none()"),
             "the authority gate survived on unmap"
@@ -774,7 +824,7 @@ mod tests {
         assert!(msi.contains("index == sid as u32"));
 
         // map_iova gates before any hardware leg.
-        let map_iova = fn_body(&modrs, "pub fn map_iova(");
+        let map_iova = nth_fn_body(&modrs, "pub fn map_iova(", 1);
         assert!(map_iova.contains("validate_map_range"));
         assert!(map_iova.contains("authorize_mapping"));
         assert!(map_iova.contains("mappings.is_full()"));
@@ -803,7 +853,7 @@ mod tests {
         assert!(authorize.contains("contained") || authorize.contains("contains"));
 
         // The unmap arm's flush is domain-scoped.
-        let unmap_iova = fn_body(&modrs, "pub fn unmap_iova(");
+        let unmap_iova = nth_fn_body(&modrs, "pub fn unmap_iova(", 1);
         assert!(unmap_iova.contains("flush_domain(self, domain, Some((iova, len)))"));
     }
 

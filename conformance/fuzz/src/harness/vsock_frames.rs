@@ -292,6 +292,10 @@ mod tests {
         }
         assert!(rep.mismatches.is_empty(), "vsock-frames corpus mismatches");
         assert!(rep.unexpected.is_empty(), "vsock-frames corpus coverage holes");
+        assert!(
+            rep.orphans.is_empty(),
+            "vsock-frames expected rows naming no case"
+        );
         assert!(!rep.rows.is_empty(), "vsock-frames corpus is empty");
     }
 

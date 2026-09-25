@@ -85,8 +85,6 @@ case "$mode" in
             && die "rejected snapshot must not report protocol passed"
         boots="$(count_matches 'Booting AP Core')"
         [[ "$boots" -eq 0 ]] || die "snapshot reject must not boot APs; saw $boots"
-        attempts="$(count_matches 'Booting AP Core')"
-        [[ "$attempts" -eq 0 ]] || die "unexpected AP boot attempts after reject"
         printf '[R02BILC verifier] PASS mode=SnapshotRejected %s\n' "$log_path"
         exit 0
         ;;
@@ -100,20 +98,18 @@ esac
 # Required ILC markers
 contains '[R02BILC] A.1 selected-target snapshot mask=' \
     || die "missing selected-target snapshot marker"
-contains "mask=${expected_mask}" || contains "mask=$expected_mask" \
+# a-evid-corr (F-EVID-1-5): whole-token anchored — `mask=0x1` must not ride
+# on `mask=0x11`; grep the line for the exact token, not a substring.
+grep -Eq "mask=${expected_mask}([[:space:]]|$)" "$log_path" \
     || die "snapshot mask marker missing expected $expected_mask"
 
 # Extract target_count from snapshot line if present
-if contains "target_count=${expected_targets}"; then
-    :
-elif contains "target_count=$expected_targets"; then
-    :
-else
+grep -Eq "target_count=${expected_targets}([[:space:]]|$)" "$log_path" || {
     # allow hex formatting variants for mask line; require target_count nearby
-    if ! grep -E "selected-target snapshot mask=.*target_count=${expected_targets}" "$log_path" >/dev/null; then
+    if ! grep -E "selected-target snapshot mask=.*target_count=${expected_targets}([[:space:]]|$)" "$log_path" >/dev/null; then
         die "expected target_count=$expected_targets in snapshot marker"
     fi
-fi
+}
 
 # Selected-target list markers (cardinality proof).
 case "$smp" in

@@ -597,7 +597,9 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review row may end.
                 || last_row.contains("| vfs-rev-1 |")
                 // Re-aim (audit-evid-1): the audit lane's row lands at END.
-                || last_row.contains("| audit-evid-1 |"),
+                || last_row.contains("| audit-evid-1 |")
+                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                || last_row.contains("| a-evid-corr |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

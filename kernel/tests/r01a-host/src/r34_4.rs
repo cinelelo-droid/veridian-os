@@ -101,9 +101,42 @@ mod tests {
                 .find(&format!("pub(crate) fn {helper}("))
                 .unwrap_or_else(|| panic!("{helper} present"));
             let tail = &rt[at..];
+            // a-evid-corr (F-EVID-1-10): same over-slice class as the
+            // counted slicers — terminate at items at/inside the
+            // signature's own indent, not at a bare successor name.
+            let line_start = rt[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
+            let indent = rt[line_start..]
+                .len()
+                .saturating_sub(rt[line_start..].trim_start().len());
             let end = tail[1..]
-                .find("pub(crate) fn ")
-                .map(|p| p + 1)
+                .match_indices('\n')
+                .filter_map(|(i, _)| {
+                    let line = tail[i + 2..].lines().next().unwrap_or("");
+                    let s = line.trim_start();
+                    let lead = line.len() - s.len();
+                    (lead <= indent
+                        && !s.is_empty()
+                        && (s.starts_with('}')
+                            || s.starts_with('#')
+                            || s.starts_with('/')
+                            || s.starts_with("fn ")
+                            || s.starts_with("pub")
+                            || s.starts_with("impl")
+                            || s.starts_with("mod ")
+                            || s.starts_with("struct")
+                            || s.starts_with("enum")
+                            || s.starts_with("union")
+                            || s.starts_with("type ")
+                            || s.starts_with("static")
+                            || s.starts_with("trait")
+                            || s.starts_with("use ")
+                            || s.starts_with("const")
+                            || s.starts_with("extern")
+                            || s.starts_with("async")
+                            || s.starts_with("unsafe")))
+                    .then_some(i + 1)
+                })
+                .next()
                 .unwrap_or(tail.len());
             let body = &tail[..end];
             assert!(
@@ -159,10 +192,46 @@ mod tests {
             .map(|sig| {
                 let start = loader.find(sig).unwrap_or_else(|| panic!("{sig} present"));
                 let tail = &loader[start..];
-                let end = tail[1..]
-                    .find("\nfn ")
-                    .map(|p| p + 1)
-                    .unwrap_or(tail.len());
+                    // a-evid-corr (F-EVID-1-10): indent-aware close —
+                    // items at/inside the signature's own indent, not a
+                    // bare `\nfn ` successor.
+                    let line_start = loader[..start]
+                        .rfind('\n')
+                        .map(|i| i + 1)
+                        .unwrap_or(0);
+                    let indent = loader[line_start..]
+                        .len()
+                        .saturating_sub(loader[line_start..].trim_start().len());
+                    let end = tail[1..]
+                        .match_indices('\n')
+                        .filter_map(|(i, _)| {
+                            let line = tail[i + 2..].lines().next().unwrap_or("");
+                            let s = line.trim_start();
+                            let lead = line.len() - s.len();
+                            (lead <= indent
+                                && !s.is_empty()
+                                && (s.starts_with('}')
+                                    || s.starts_with('#')
+                                    || s.starts_with('/')
+                                    || s.starts_with("fn ")
+                                    || s.starts_with("pub")
+                                    || s.starts_with("impl")
+                                    || s.starts_with("mod ")
+                                    || s.starts_with("struct")
+                                    || s.starts_with("enum")
+                                    || s.starts_with("union")
+                                    || s.starts_with("type ")
+                                    || s.starts_with("static")
+                                    || s.starts_with("trait")
+                                    || s.starts_with("use ")
+                                    || s.starts_with("const")
+                                    || s.starts_with("extern")
+                                    || s.starts_with("async")
+                                    || s.starts_with("unsafe")))
+                            .then_some(i + 1)
+                        })
+                        .next()
+                        .unwrap_or(tail.len());
                 (start, start + end)
             })
             .collect();

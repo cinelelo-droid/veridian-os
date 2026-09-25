@@ -36,16 +36,24 @@ prefix_until_marker() {
 
 case "$mode" in
   success)
-    for m in \
-      '[R02BI3AF0W] FADT validated' \
-      '[R02BI3AF0W] PM timer descriptor validated' \
-      '[R02BI3AF0W] PM timer access prepared' \
-      '[R02BI3AF0W] PM timer width validated' \
-      '[R02BI3AF0W] PM timer progress observed' \
-      '[R02BI3AF0W] PM timer watchdog ready' \
+    # a-evid-corr (F-EVID-1-6): ordered — every marker must land in
+    # protocol order (FADT → descriptor → access → width → progress →
+    # watchdog ready → passed), not merely be present somewhere.
+    ordered=(
+      '[R02BI3AF0W] FADT validated'
+      '[R02BI3AF0W] PM timer descriptor validated'
+      '[R02BI3AF0W] PM timer access prepared'
+      '[R02BI3AF0W] PM timer width validated'
+      '[R02BI3AF0W] PM timer progress observed'
+      '[R02BI3AF0W] PM timer watchdog ready'
       '[R02BI3AF0W] prerequisite protocol passed'
-    do
-      has "$m" || fail "missing success marker: $m"
+    )
+    prev=0
+    for m in "${ordered[@]}"; do
+      ln="$(grep -nFm1 -- "$m" "$log" | cut -d: -f1 || true)"
+      [[ -n "$ln" ]] || fail "missing success marker: $m"
+      [[ "$ln" -gt "$prev" ]] || fail "out of order: $m"
+      prev="$ln"
     done
     has '[R02BI3AF0W] watchdog rejected' && fail "unexpected rejection"
 

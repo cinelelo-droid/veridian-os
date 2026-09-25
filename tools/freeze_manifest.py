@@ -5,24 +5,37 @@
 #   shared/src/syscall_abi.rs   — pub const twin + wire struct field lists
 #   kernel/src/syscall/abi.rs   — kernel const twin + SyscallFrame family
 #   kernel/src/syscall/mod.rs   — dispatch arm membership, cfg gates, reserved/
-#                                 unknown return sentinels, cfg-block stubs
-#   WIRE_SOURCES (§7)           — the §7 contract-internal wire files' pub
-#                                 const surface (40-rev-corr watch extension:
-#                                 the freeze doc quotes these values, so the
-#                                 manifest now watches them — a drift FAILs;
-#                                 versioning stays contract-internal, P40-R1)
+#                                 unknown return sentinels, cfg-block stubs,
+#                                 per-arm body hashes, match-site count
+#   WIRE_SOURCES (§7)           — the §7 contract-internal wire files
 #   docs/ring0/ABI-FREEZE-1.0.md — per-row freeze fields (§3), reserved rows
 #                                 (§4), feature-conditional matrix (§5), wire
-#                                 verdicts (§7), amendment record (§13)
-#   docs/ring0/decisions/        — ARCH-DECISION-style amendment files
+#                                 verdicts (§7), amendment record (§13); every
+#                                 other numbered section is content-hashed, and
+#                                 the extracted sections' non-table prose too
+#   docs/ring0/decisions/        — ARCH-DECISION-style amendment files, hashed
+#
+# a-evid-corr (F-EVID-1-2): the watch set is no longer const-only. Every
+# watched .rs source is enumerated for `pub`/`pub(...)` consts, type aliases,
+# structs (named/tuple/unit, with `#[repr]` attrs), enums (variants +
+# discriminants + reprs), fns (impl-qualified signatures), statics and trait
+# names; dispatch arms carry a normalized-body sha256; doc sections outside
+# the row-extracted tables carry a prose sha256; decision files carry a
+# content sha256 (filenames were unobservable to edits — F-EVID-1-1's
+# fabricated-marker escape). The diff gate treats every new section as normal
+# rows: identical→PASS, drift without a naming marker→FAIL (check_abi_scope.py).
+# Named residual bounds: implementation-private decls (no pub marker),
+# macro-generated items, `use` decls, fn-local items, `derive`/`doc` attr
+# content, and comment-only body edits (bodies hash normalized).
 #
 # The committed output is conformance/abi-freeze-1.0.manifest.txt; the gate is
 # tools/check-abi-freeze.sh. Deterministic: fixed section order, file order for
-# consts/arms, numeric order for rows, sorted decisions. No timestamps, no shas.
+# decls/arms, numeric order for rows, sorted decisions. No timestamps.
 #
 # Usage: freeze_manifest.py [--repo-root PATH] [-o OUTFILE]
 #        (default: repo root = parent of this script; output = stdout)
 import argparse
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -53,13 +66,25 @@ WIRE_SOURCES = [
     "shared/src/boot_info.rs",
 ]
 
-CONST_RE = re.compile(r"^pub const ([A-Z0-9_]+)\s*:\s*(.+?)\s*=\s*(.*)$")
-STRUCT_RE = re.compile(r"^pub struct ([A-Za-z0-9_]+)\s*\{")
+ITEM_VIS = r"pub(?:\((?P<vis>[^)]*)\))?\s+"
+CONST_RE = re.compile(r"^" + ITEM_VIS + r"const\s+([A-Z0-9_]+)\s*:\s*(.+?)\s*=\s*(.*)$")
+STRUCT_RE = re.compile(r"^" + ITEM_VIS + r"struct\s+([A-Za-z0-9_]+)")
+ENUM_RE = re.compile(r"^" + ITEM_VIS + r"enum\s+([A-Za-z0-9_]+)")
+FN_RE = re.compile(
+    r"^" + ITEM_VIS + r"(?:(?:const|async|unsafe)\s+|extern\s+\"[^\"]*\"\s+)*fn\s+([A-Za-z0-9_]+)"
+)
+STATIC_RE = re.compile(r"^" + ITEM_VIS + r"static\s+([A-Z0-9_]+)\s*:\s*(.+?)\s*=\s*(.*)$")
+TYPEALIAS_RE = re.compile(r"^" + ITEM_VIS + r"type\s+([A-Za-z0-9_]+)")
+TRAIT_RE = re.compile(r"^" + ITEM_VIS + r"trait\s+([A-Za-z0-9_]+)")
 FIELD_RE = re.compile(r"^\s*(pub(?:\([^)]*\))?\s+)?([a-z0-9_]+)\s*:\s*(.+?),")
 ARM_RE = re.compile(r"^(.*?)\s*=>")
 CFG_RE = re.compile(r"#\[cfg\((.*)\)\]")
 SYS_TOK_RE = re.compile(r"SYS_[A-Z0-9_]+")
 SENTINEL_RE = re.compile(r"^\s*(u64::MAX|SYS_ERR_[A-Z0-9_]+|0|1)\s*(?://.*)?$")
+IMPL_RE = re.compile(r"^(?:unsafe\s+)?impl(?:<[^>]*>)?\s+(.+?)\s*\{")
+ATTR_RE = re.compile(r"^#\[(.+?)\]\s*$")
+REPR_INNER_RE = re.compile(r"^repr\(([^)]*)\)")
+CFG_INNER_RE = re.compile(r"^cfg\((.*)\)")
 
 
 def norm(s):
@@ -95,52 +120,321 @@ def decl_end(parts):
     return None
 
 
-def collect_consts(text):
-    """pub const NAME: TYPE = EXPR; — EXPR may span lines (array literals)."""
-    out = []
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        m = CONST_RE.match(lines[i].strip())
-        if not m:
-            i += 1
-            continue
-        name, ty, expr = m.groups()
-        parts = [expr]
-        while decl_end(parts) is None and i + 1 < len(lines):
-            i += 1
-            parts.append(lines[i].strip())
-        expr = decl_end(parts) or " ".join(parts)
-        expr = strip_comment(expr.rstrip(";").rstrip())
-        expr = re.sub(r"\s+", " ", expr)
-        out.append(f"{name}: {norm(ty)} = {expr}")
-        i += 1
+def strip_noise(line):
+    """Line minus `//` comment, string and char literals — for delimiter math
+    only (emitted rows keep the original text)."""
+    s = line.split("//", 1)[0]
+    s = re.sub(r'"(?:[^"\\]|\\.)*"', '""', s)
+    s = re.sub(r"'(?:[^'\\]|\\.)'", "' '", s)
+    return s
+
+
+def bd(line):
+    s = strip_noise(line)
+    return s.count("{") - s.count("}")
+
+
+def vis_sfx(vis):
+    """Visibility marker for a row: bare `pub` records nothing, every other
+    visibility records ` (pub(vis))` — same convention as FIELD_RE's field
+    suffix."""
+    return "" if vis is None else f" (pub({vis}))"
+
+
+def sig_norm(sig):
+    """Signature whitespace: ` ( ` / ` ,` / ` )` tighten to `(`, `,`, `)`."""
+    sig = norm(sig)
+    sig = re.sub(r"\(\s+", "(", sig)
+    sig = re.sub(r"\s+\)", ")", sig)
+    sig = re.sub(r"\s+,", ",", sig)
+    return sig
+
+
+def attr_sfx(attrs):
+    """`#[repr(...)]`/`#[cfg(...)]` markers on an item, in source order. Other
+    attrs (derive, doc, must_use...) are unenumerated — named bound."""
+    out = ""
+    for a in attrs:
+        rm = REPR_INNER_RE.match(a)
+        if rm:
+            out += f" repr({norm(rm.group(1))})"
+        cm = CFG_INNER_RE.match(a)
+        if cm:
+            out += f" cfg({norm(cm.group(1))})"
     return out
 
 
-def collect_structs(text):
-    """pub struct NAME { pub f: T, ... } — wire field lists."""
-    out = []
-    lines = text.splitlines()
+def impl_self_name(body):
+    """`impl Foo {` / `impl<T> Foo<T> {` -> `Foo`; `impl Tr for Foo` -> `Foo`."""
+    if " for " in body:
+        body = body.split(" for ", 1)[1]
+    m = re.match(r"([A-Za-z_][A-Za-z0-9_]*)", body.strip())
+    return m.group(1) if m else body.strip()
+
+
+def sig_end(parts):
+    """The accumulated signature through its `;` or `{` — a terminator at
+    `()[]` depth 0 and outside a `//` comment — or None while incomplete."""
+    depth, kept = 0, []
+    for part in parts:
+        j = 0
+        while j < len(part):
+            if part[j : j + 2] == "//":
+                break
+            ch = part[j]
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+            elif ch in ";{" and depth == 0:
+                return " ".join(kept + [part[:j]]), ch
+            j += 1
+        kept.append(part[:j])
+    return None, None
+
+
+def split_top(text, sep=","):
+    """Split joined decl text at separators sitting at `()[]{}` depth 0 —
+    a `,` inside `Option<(T, U)>` or `V { f: T, g: U }` is not a boundary."""
+    out, cur, depth = [], "", 0
     i = 0
-    while i < len(lines):
-        m = STRUCT_RE.match(lines[i].strip())
-        if not m:
+    while i < len(text):
+        if text[i : i + 2] == "//":
+            j = text.find("\n", i)
+            if j < 0:
+                break
+            i = j
+            continue
+        ch = text[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == sep and depth == 0:
+            out.append(cur)
+            cur = ""
             i += 1
             continue
-        name = m.group(1)
-        fields = []
+        cur += ch
         i += 1
-        while i < len(lines) and not lines[i].strip().startswith("}"):
-            fm = FIELD_RE.match(lines[i])
+    out.append(cur)
+    return out
+
+
+def field_done(acc):
+    """A field decl is complete when its text ends at a `,` sitting at
+    `()[]{}<>` depth 0 — `f: Option<(A, B)>,` is one field, not two."""
+    if not acc.endswith(","):
+        return False
+    d = 0
+    for ch in acc:
+        if ch in "([{<":
+            d += 1
+        elif ch in ")]}>":
+            d -= 1
+    return d == 0
+
+
+def collect_fields(lines, i):
+    """Inside a `struct {` body: `f: T,` fields, `,` split at depth 0 so
+    tuple/generic types stay whole; a `#[cfg]`/`#[repr]` on the field rides
+    the row. Returns (fields, index_of_closing_brace)."""
+    fields, acc, fattrs = [], "", []
+    while i < len(lines) and not lines[i].strip().startswith("}"):
+        s = lines[i].strip()
+        if s.startswith("#["):
+            inner = s[s.index("[") + 1 :]
+            if "]" in inner:
+                inner = inner[: inner.rindex("]")]
+            fattrs.append(inner)
+            i += 1
+            continue
+        acc = (acc + " " + strip_comment(s)).strip()
+        if field_done(acc):
+            fm = FIELD_RE.match(acc)
             if fm:
                 vis = (fm.group(1) or "").strip()
+                ty = norm(acc[fm.end(2) :].lstrip(":").rstrip(","))
                 suffix = "" if vis == "pub" else f" ({vis or 'private'})"
-                fields.append(f"{fm.group(2)}: {norm(fm.group(3))}{suffix}")
-            i += 1
-        out.append(f"{name} {{{'; '.join(fields)}}}")
+                fields.append(f"{fm.group(2)}: {ty}{suffix}{attr_sfx(fattrs)}")
+            acc, fattrs = "", []
         i += 1
-    return out
+    return fields, i
+
+
+def collect_variants(lines, i):
+    """Inside an `enum {` body: variants `,`-split at depth 0 — `V`, `V = 1`,
+    `V(T1, T2)`, `V { f: T, g: U }`. Returns (variants, closing index)."""
+    buf = []
+    while i < len(lines) and not lines[i].strip().startswith("}"):
+        s = lines[i].strip()
+        if not s or s.startswith("//") or s.startswith("#["):
+            i += 1
+            continue
+        buf.append(lines[i])
+        i += 1
+    out = []
+    for v in split_top("\n".join(buf)):
+        v = norm(strip_comment(v))
+        if v:
+            out.append(v)
+    return out, i
+
+
+def collect_items(text):
+    """One pass over a watched .rs source: every `pub`/`pub(...)` const, type
+    alias, struct (named/tuple/unit, repr-tagged), enum (variants +
+    discriminants + reprs), fn (impl-qualified signature), static and trait
+    name at item position (module level or an `impl` block's first level).
+    Returns {kind: [rows]}. Private decls, `use`s, `mod`s, macro bodies and
+    fn-local items are the named residual — F-EVID-1-2's post-extension bound.
+    """
+    rows = {k: [] for k in ("consts", "types", "structs", "enums", "fns", "statics", "traits")}
+    lines = text.splitlines()
+    n = len(lines)
+    depth = 0
+    impls = []   # (self-name, brace depth at which the impl opened)
+    attrs = []   # pending `#[...]` inners
+    i = 0
+    while i < n:
+        raw = lines[i]
+        s = raw.strip()
+        while impls and depth <= impls[-1][1]:
+            impls.pop()
+        if not s or s.startswith("//"):
+            depth += bd(raw)
+            i += 1
+            continue
+        if s.startswith("#["):
+            attr = s
+            j = i
+            while "]" not in attr and j + 1 < n:
+                j += 1
+                attr += " " + lines[j].strip()
+            inner = attr[attr.index("[") + 1 :]
+            if "]" in inner:
+                inner = inner[: inner.rindex("]")]
+            attrs.append(inner)
+            for k in range(i, j + 1):
+                depth += bd(lines[k])
+            i = j + 1
+            continue
+        at_item = depth == 0 or (impls and depth == impls[-1][1] + 1)
+        im = IMPL_RE.match(s) if at_item else None
+        if im:
+            impls.append((impl_self_name(im.group(1)), depth))
+            attrs = []
+            depth += bd(raw)
+            i += 1
+            continue
+        qual = (impls[-1][0] + "::") if (impls and depth == impls[-1][1] + 1) else ""
+        if not at_item or not s.startswith("pub"):
+            # a non-item line between attr(s) and the next decl clears the
+            # pending list — attrs bind only to the decl they precede.
+            attrs = []
+            depth += bd(raw)
+            i += 1
+            continue
+        m = STRUCT_RE.match(s)
+        if m:
+            name, vis = m.group(2), m.group("vis")
+            head = f"{qual}{name}{vis_sfx(vis)}{attr_sfx(attrs)}"
+            attrs = []
+            if "{" in strip_noise(s):
+                fields, i = collect_fields(lines, i + 1)
+                rows["structs"].append(f"{head} {{{'; '.join(fields)}}}")
+            elif "(" in strip_noise(s):
+                parts = [s]
+                while decl_end(parts) is None and i + 1 < n:
+                    i += 1
+                    parts.append(lines[i].strip())
+                decl = norm(decl_end(parts) or " ".join(parts))
+                rows["structs"].append(f"{head} {decl[decl.index('('):].rstrip(';')}")
+            else:
+                rows["structs"].append(f"{head} ;")
+            i += 1
+            continue
+        m = ENUM_RE.match(s)
+        if m:
+            name, vis = m.group(2), m.group("vis")
+            head = f"{qual}{name}{vis_sfx(vis)}{attr_sfx(attrs)}"
+            attrs = []
+            if "{" in strip_noise(s):
+                variants, i = collect_variants(lines, i + 1)
+                rows["enums"].append(f"{head} {{{'; '.join(variants)}}}")
+            else:
+                rows["enums"].append(f"{head} ;")
+            i += 1
+            continue
+        m = TRAIT_RE.match(s)
+        if m:
+            rows["traits"].append(f"trait {qual}{m.group(2)}{vis_sfx(m.group('vis'))}{attr_sfx(attrs)}")
+            attrs = []
+            depth += bd(raw)
+            i += 1
+            continue
+        m = CONST_RE.match(s)
+        if m:
+            vis, name, ty, expr = m.group("vis"), m.group(2), m.group(3), m.group(4)
+            parts = [expr]
+            while decl_end(parts) is None and i + 1 < n:
+                i += 1
+                parts.append(lines[i].strip())
+            expr = decl_end(parts) or " ".join(parts)
+            expr = re.sub(r"\s+", " ", strip_comment(expr.rstrip(";").rstrip()))
+            rows["consts"].append(f"{qual}{name}: {norm(ty)} = {expr}{vis_sfx(vis)}")
+            attrs = []
+            i += 1
+            continue
+        m = STATIC_RE.match(s)
+        if m:
+            vis, name, ty, expr = m.group("vis"), m.group(2), m.group(3), m.group(4)
+            parts = [expr]
+            while decl_end(parts) is None and i + 1 < n:
+                i += 1
+                parts.append(lines[i].strip())
+            expr = decl_end(parts) or " ".join(parts)
+            expr = re.sub(r"\s+", " ", strip_comment(expr.rstrip(";").rstrip()))
+            rows["statics"].append(f"{qual}{name}: {norm(ty)} = {expr}{vis_sfx(vis)}")
+            attrs = []
+            i += 1
+            continue
+        m = TYPEALIAS_RE.match(s)
+        if m:
+            vis, name = m.group("vis"), m.group(2)
+            rhs = s[m.end() :]
+            parts = [rhs]
+            while decl_end(parts) is None and i + 1 < n:
+                i += 1
+                parts.append(lines[i].strip())
+            rhs = norm((decl_end(parts) or " ".join(parts)).rstrip(";"))
+            rows["types"].append(f"{qual}{name}{vis_sfx(vis)} = {rhs.lstrip('= ')}")
+            attrs = []
+            i += 1
+            continue
+        m = FN_RE.match(s)
+        if m:
+            vis, name = m.group("vis"), m.group(2)
+            # signature = from the fn modifiers through `{`/`;` at depth 0
+            sig_start = s.find("fn " + name)
+            mods = s[len(re.match(r"pub(?:\([^)]*\))?\s*", s).group(0)) : sig_start]
+            parts = [s[sig_start:]]
+            sig, term = sig_end(parts)
+            while sig is None and i + 1 < n:
+                i += 1
+                parts.append(lines[i].strip())
+                sig, term = sig_end(parts)
+            sig = sig_norm(sig or " ".join(parts))
+            rows["fns"].append(f"{qual}{sig_norm(mods + sig)}{vis_sfx(vis)}{attr_sfx(attrs)}")
+            attrs = []
+            depth += bd(raw)
+            i += 1
+            continue
+        # `pub` item of a kind we do not enumerate (pub use/mod/extern block)
+        # is the named residual; attrs stay pending until the next item.
+        depth += bd(raw)
+        i += 1
+    return rows
 
 
 def block_tail(body, i):
@@ -237,6 +531,16 @@ def collect_dispatch(text):
     out = []
     for name, cfg, rng in arms:
         out.append(f"arm {name}" + (f" cfg({norm(cfg)})" if cfg else ""))
+    for name, cfg, rng in arms:
+        # a-evid-corr/F-EVID-1-2: the arm body — comments stripped,
+        # whitespace normalized — is sha256-pinned so a semantic edit inside
+        # a served arm is drift, not an invisible internals change.
+        if rng is not None:
+            lo, hi = rng
+            out.append(
+                f"body {name}" + (f" cfg({norm(cfg)})" if cfg else "")
+                + f" sha256:{body_sha256(body[lo:hi])}"
+            )
     for name, _cfg, rng in arms:
         if rng is None:
             continue
@@ -276,6 +580,43 @@ def collect_dispatch(text):
         out.append(f"unknown-return {unknown_ret}")
     out.append(f"arms = {len(arms)}")
     out.append(f"members = {sum(len(a[0].split(' | ')) for a in arms)}")
+    # a second `match syscall_num` site would shadow the pinned arm table —
+    # its count is enumerated even though only the first site is parsed.
+    out.append(f"match-sites = {sum(1 for l in lines if 'match syscall_num' in l)}")
+    return out
+
+
+def body_sha256(lines):
+    """Normalized arm-body hash: `//` comments stripped, whitespace collapsed —
+    semantic edits drift, comment-only edits are the named residual bound."""
+    s = re.sub(r"\s+", " ", " ".join(strip_comment(l) for l in lines)).strip()
+    return hashlib.sha256(s.encode()).hexdigest()[:16]
+
+
+def doc_hash(lines):
+    return hashlib.sha256(
+        re.sub(r"\s+", " ", "\n".join(lines)).strip().encode()
+    ).hexdigest()[:16]
+
+
+EXTRACTED_DOC_SECTIONS = {"3", "4", "5", "7", "13"}
+
+
+def doc_prose(sec_no, lines):
+    """The non-data-row text of a row-extracted doc section — table header/
+    separator rows and prose are prose; data rows are not."""
+    want_digit = sec_no not in ("5", "7", "13")
+    out = []
+    for ln in lines:
+        if not ln.lstrip().startswith("|"):
+            out.append(ln)
+            continue
+        first = ln.strip().strip("|").split("|")[0].strip()
+        if first.startswith("-") or first in ("#", "Record", "Wire", "Build profile"):
+            out.append(ln)
+            continue
+        if want_digit and not first.isdigit():
+            out.append(ln)
     return out
 
 
@@ -322,11 +663,10 @@ def main():
     a = ap.parse_args()
     root = Path(a.repo_root)
 
-    shared = (root / SHARED_ABI).read_text(encoding="utf-8")
-    kern = (root / KERNEL_ABI).read_text(encoding="utf-8")
-    disp = (root / DISPATCH).read_text(encoding="utf-8")
+    texts = {}
+    for rel in [SHARED_ABI, KERNEL_ABI, DISPATCH] + WIRE_SOURCES:
+        texts[rel] = (root / rel).read_text(encoding="utf-8")
     doc = (root / FREEZE_DOC).read_text(encoding="utf-8")
-    decisions = sorted(p.name for p in (root / DECISIONS).iterdir() if p.is_file())
     secs = doc_sections(doc)
 
     m = []
@@ -336,20 +676,16 @@ def main():
         f"{' '.join(WIRE_SOURCES)} {FREEZE_DOC} {DECISIONS}/"
     )
 
-    m.append("\n[consts shared/src/syscall_abi.rs]")
-    m += collect_consts(shared)
-    m.append("\n[consts kernel/src/syscall/abi.rs]")
-    m += collect_consts(kern)
-    m.append("\n[structs shared/src/syscall_abi.rs]")
-    m += collect_structs(shared)
-    m.append("\n[structs kernel/src/syscall/abi.rs]")
-    m += collect_structs(kern)
-    m.append("\n[dispatch kernel/src/syscall/mod.rs]")
-    m += collect_dispatch(disp)
-
-    for wire in WIRE_SOURCES:
-        m.append(f"\n[consts {wire}]")
-        m += collect_consts((root / wire).read_text(encoding="utf-8"))
+    # Every watched source emits all six decl sections — a uniform section
+    # set, so an added decl kind shows up as new rows, never a new shape.
+    for rel in [SHARED_ABI, KERNEL_ABI, DISPATCH] + WIRE_SOURCES:
+        items = collect_items(texts[rel])
+        for kind in ("consts", "types", "structs", "enums", "fns", "statics", "traits"):
+            m.append(f"\n[{kind} {rel}]")
+            m += items[kind]
+        if rel == DISPATCH:
+            m.append("\n[dispatch kernel/src/syscall/mod.rs]")
+            m += collect_dispatch(texts[rel])
 
     m.append("\n[rows docs/ring0/ABI-FREEZE-1.0.md §3]")
     for c in table_rows(secs["3"]):
@@ -364,11 +700,30 @@ def main():
     for c in table_rows(secs["7"], first_cell_digit=False):
         m.append(" | ".join(c))
 
+    # Non-table prose in the extracted sections is content-hashed; so is
+    # every other numbered section and the preamble — a prose-only edit to
+    # the freeze doc is drift now (a-evid-corr/F-EVID-1-2).
+    m.append(f"\n[doc-hashes {FREEZE_DOC}]")
+    first = re.search(r"(?m)^## \d+\.", doc)
+    pre = doc[: first.start()] if first else doc
+    if pre.strip():
+        m.append(f"§0 sha256:{doc_hash(pre.splitlines())}")
+    for no in sorted(secs, key=int):
+        if no in EXTRACTED_DOC_SECTIONS:
+            m.append(f"§{no}-prose sha256:{doc_hash(doc_prose(no, secs[no]))}")
+        else:
+            m.append(f"§{no} sha256:{doc_hash(secs[no])}")
+
     m.append("\n[amendments docs/ring0/ABI-FREEZE-1.0.md §13]")
     for c in table_rows(secs["13"], first_cell_digit=False):
         m.append(" | ".join(c))
+
+    # Decision markers are content-hashed — an edited or empty file is
+    # observable drift, not just a new filename (F-EVID-1-1).
     m.append("\n[decisions docs/ring0/decisions]")
-    m += decisions
+    for p in sorted(p for p in (root / DECISIONS).iterdir() if p.is_file()):
+        h = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+        m.append(f"{p.name} sha256:{h}")
 
     out = "\n".join(m) + "\n"
     if a.output == "-":

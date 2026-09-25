@@ -588,10 +588,12 @@ mod tests {
         assert!(vfs.contains("VfsClient::new(ProcessId::new(7)"));
     }
 
-    /// (vii) Freeze honesty — `d3_wire_name_ok` is a `pub const fn`:
-    /// the manifest's `pub const NAME:` / `pub struct` surface cannot
-    /// cover it, so byte-identical is the honest outcome, not an
-    /// escape — and no amendment was needed.
+    /// (vii) Freeze honesty — `d3_wire_name_ok` is a `pub const fn`.
+    /// Re-aim (a-evid-corr, F-EVID-1-2): the manifest now enumerates
+    /// `pub fn`/`const fn` signatures in every watched wire source, so
+    /// the bound IS covered — the honest outcome is coverage present,
+    /// not byte-identical absence. Any drift in its signature trips
+    /// the gate like any other row.
     #[test]
     fn freeze_surface_honesty() {
         let m = read_anchor(MANIFEST);
@@ -600,8 +602,9 @@ mod tests {
             "the bound stopped being a const fn — manifest coverage changes"
         );
         assert!(
-            !m.contains("d3_wire_name_ok"),
-            "the manifest grew an entry over the bound — re-baseline evidence required"
+            m.contains("[fns shared/src/d3_contract.rs]")
+                && m.contains("const fn d3_wire_name_ok("),
+            "the manifest lost its fns row for d3_wire_name_ok"
         );
         for row in [
             "D3_OP_DONE: u64 = 0x35",
@@ -632,7 +635,9 @@ mod tests {
         assert!(
             last.starts_with("| vfs-rev-1 |")
                 // Re-aim (audit-evid-1): the audit lane's row lands at END.
-                || last.starts_with("| audit-evid-1 |"),
+                || last.starts_with("| audit-evid-1 |")
+                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                || last.starts_with("| a-evid-corr |"),
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
         // Re-aim (audit-evid-1): the audit lane's row holds END; the
@@ -691,7 +696,9 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfs_rev1;"
                 // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                || last.trim() == "pub mod r_evid1;",
+                || last.trim() == "pub mod r_evid1;"
+                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                || last.trim() == "pub mod r_evid_corr;",
             "the last lib.rs mod is not r_vfs_rev1"
         );
     }

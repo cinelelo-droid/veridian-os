@@ -9781,3 +9781,14 @@ pub mod r_vfs_rev1;
 //   the u17 recorded-but-ungated corroboration rows, and this lane's
 //   own ledger/sidecar/report bookkeeping.
 pub mod r_evid1;
+
+// ── lane `a-evid-corr` (corr/evid-1): the audit-evid-1 corrective —
+//   the marker↔drift scope check on the freeze gate (check_abi_scope.py),
+//   the manifest's extended enumerable surface (structs/enums/fns/
+//   statics/traits/types + decision content hashes + dispatch arm-body
+//   hashes), verifier self-test legs 7-of-7 + ordered-marker f0e/f0w,
+//   the anchored ILC mask check, u17 fail_pattern/detail_missing
+//   gating, the corpus orphans reverse census, the real d3_wire msgs
+//   metric, and the indent-aware fn_body slicer census — plus this
+//   lane's own ledger/sidecar bookkeeping.
+pub mod r_evid_corr;

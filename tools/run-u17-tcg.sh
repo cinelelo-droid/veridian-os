@@ -883,6 +883,10 @@ for ((i = 1; i <= repeat_n; i++)); do
     # below instead. Same for the assistant's own `reason=malformed`
     # T13 typed-refusal leg — a preexisting artifact, named in the
     # U.11/U.12 rows; counted, not failed.
+    # a-evid-corr (F-EVID-1-8): hits detail-found but never gates
+    # overall_status — count them and fold into the verdict below.
+    fp_hit=0
+    dm_hit=0
     for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "SHELL_RDI_MISMATCH" "SHELL_DDENV_FAIL" "HELLO_RDI_MISMATCH" "not-a-domain-spawn" "spawn denied" "spawn deferred" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "reason=no-hello" "reason=fault" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "WGT_REFUSED" "WGT_FAIL" "WGT_SKIP" "RDI_MISMATCH" "ddenv-not-claims-free" "ioport-enable" "irq4-bind" "irq4-ack" "rx-wait" "console-register" "shell-register" "console-absent" "console-hello" "door NOT armed" "door dead" "serving unregistered" "pm: door absent"; do
         # The log goes binary once real file/model bytes hit the wire
         # (grep -a), and a hit is only a failure when it is neither an
@@ -909,6 +913,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         done | head -n1 || true)"
         if [[ -n "$hit" ]]; then
             echo "iter${i}_fail_pattern=${failpat}:${hit}" >> "$cmd_side"
+            fp_hit=$((fp_hit + 1))
         fi
     done
 
@@ -916,11 +921,18 @@ for ((i = 1; i <= repeat_n; i++)); do
     # every typed refusal verbatim, the content legs' bytes, the
     # U17 bounds and the coverage marker.
     for detail in "registered (virtio-blk, D3 provider)" "registered - VRD1FS ro" "registered - RAM arena rw" "diff cmp cut tr file" "cp: copied lines.txt -> tmp:l1.txt bytes=39" "wrote 7 bytes to tmp:l2.txt" "appended 5 bytes to tmp:l2.txt" "wrote 9 bytes to tmp:csv.txt" "appended 9 bytes to tmp:csv.txt" "mkdir: made" "lines.txt - 39 bytes type=file" "tmp:l1.txt - 39 bytes type=file" "stat: err not-found" "hello.txt: ASCII text" "scratch.bin: data" "tmp:z.txt: empty" "tmp:d1: empty" "file: err not-found" "files identical" "files differ" "---" "< cherry" "> date" "< date" "> cherry" "< aa:mmq:7" "< bb:vvz:1" "cmp: identical" "cmp: differ byte 33 line 6" "cmp: EOF on z.txt byte 1 line 1" "cmp: too-large" "cmp: err not-found" "cmp: EOF on d1 byte 1 line 1" "diff: too-large" "diff: err not-found" "diff name=d1" "mmq" "vvz" "aa:7" "bb:1" "cut: ranges not wire-expressible" "cut: field list exceeds the 8-field bound" "cut: delimiter must be one char" "usage: cut" "cut: err not-found" "cut name=d1 lines=0" "bpple" "bbnbnb" "bnn" "tr: literal single chars only - no ranges" "tr: literal set only - no ranges/classes" "tr: -d set exceeds the 8-char bound" "tr: err not-found" "in=0 out=0 more=0" "+? more" "touch: made" "deleted tmp:csv.txt" "deleted tmp:l1.txt" "deleted tmp:l2.txt" "deleted tmp:z.txt" "rmdir: removed" "du tag=tmp:" "wc: 6 6 39 lines.txt" "cherry" "apple" "banana" "VERIDIAN-D1-FILE-CONTENT-0" "sort name=lines.txt" "epoch bound" "vfs epoch released" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n=" "refused"; do
+        # a-evid-corr: the too-large legs only exist when the assistant
+        # model file is staged — under --no-assistant they can never
+        # appear, so they are skipped rather than counted as missing.
+        if [[ "$with_assistant" -eq 0 ]] && [[ "$detail" == "cmp: too-large" || "$detail" == "diff: too-large" ]]; then
+            continue
+        fi
         line="$(grep -anF -- "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
         else
             echo "iter${i}_detail_missing=$detail" >> "$cmd_side"
+            dm_hit=$((dm_hit + 1))
         fi
     done
     # Count-pinned repeats — identical markers can't chain-order, so
@@ -961,6 +973,22 @@ for ((i = 1; i <= repeat_n; i++)); do
             echo "iter${i}_marker_chains=all_present_in_order"
         else
             echo "iter${i}_marker_chains=BROKEN"
+            [[ "$overall_status" -eq 0 ]] && overall_status=1
+        fi
+        # a-evid-corr (F-EVID-1-8): fail_pattern/detail_missing rows now
+        # gate overall_status — a recorded failure pattern or a missing
+        # corroboration detail trips the run instead of passing beside
+        # a clean marker chain.
+        if [[ "$fp_hit" -eq 0 ]]; then
+            echo "iter${i}_fail_pattern_gate=clean"
+        else
+            echo "iter${i}_fail_pattern_gate=tripped count=$fp_hit"
+            [[ "$overall_status" -eq 0 ]] && overall_status=1
+        fi
+        if [[ "$dm_hit" -eq 0 ]]; then
+            echo "iter${i}_detail_gate=complete"
+        else
+            echo "iter${i}_detail_gate=tripped count=$dm_hit"
             [[ "$overall_status" -eq 0 ]] && overall_status=1
         fi
         echo "iter${i}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"

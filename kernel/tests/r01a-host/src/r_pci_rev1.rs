@@ -683,7 +683,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 37] = [
+        const SUCCESSORS: [&str; 38] = [
             "pub mod r_pci_r1_corr;",
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
@@ -738,7 +738,10 @@ mod tests {
             // Re-aim (vfs-rev-1): successor admitted at END.
             "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                 "pub mod r_evid1;",
+                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                "pub mod r_evid_corr;",
 
+        
         ];
 let mine = mods
             .iter()

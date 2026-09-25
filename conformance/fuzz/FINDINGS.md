@@ -6,7 +6,7 @@ observed verdict after a per-line audit — a pinned verdict is a
 contract assertion, and any later drift replays as `DRIFT`/`FINDING`
 from `fuzz-run`.
 
-**Verdict: NONE.** 104 committed cases + 85 000 seeded-sweep inputs
+**Verdict: NONE.** 114 committed cases + 85 000 seeded-sweep inputs
 (20 000 × d3-wire, n1-vb-wire, virtq-desc, pci-cfg-write; 5 000 ×
 vsock-frames) ran without panic, hang, OOB read/write, or unhandled
 refusal. Every hostile input lands as a typed error or an absorbed

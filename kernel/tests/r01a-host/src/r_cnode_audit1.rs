@@ -81,9 +81,43 @@ mod tests {
     fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
         let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
         let tail = &src[start..];
+        // a-evid-corr (F-EVID-1-10): terminate at the first line at or
+        // inside the signature's own indent that opens an item/attr or
+        // closes the enclosing block — a bare `\n    fn ` terminator
+        // over-ran `pub fn`/`pub(crate) fn` successors.
+        let line_start = src[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let indent = src[line_start..]
+            .len()
+            .saturating_sub(src[line_start..].trim_start().len());
         let end = tail[1..]
-            .find("\n    fn ")
-            .map(|i| 1 + i)
+            .match_indices('\n')
+            .filter_map(|(i, _)| {
+                let line = tail[i + 2..].lines().next().unwrap_or("");
+                let s = line.trim_start();
+                let lead = line.len() - s.len();
+                (lead <= indent
+                    && !s.is_empty()
+                    && (s.starts_with('}')
+                        || s.starts_with('#')
+                        || s.starts_with('/')
+                        || s.starts_with("fn ")
+                        || s.starts_with("pub")
+                        || s.starts_with("impl")
+                        || s.starts_with("mod ")
+                        || s.starts_with("struct")
+                        || s.starts_with("enum")
+                        || s.starts_with("union")
+                        || s.starts_with("type ")
+                        || s.starts_with("static")
+                        || s.starts_with("trait")
+                        || s.starts_with("use ")
+                        || s.starts_with("const")
+                        || s.starts_with("extern")
+                        || s.starts_with("async")
+                        || s.starts_with("unsafe")))
+                .then_some(i + 1)
+            })
+            .next()
             .unwrap_or(tail.len());
         &tail[..end]
     }

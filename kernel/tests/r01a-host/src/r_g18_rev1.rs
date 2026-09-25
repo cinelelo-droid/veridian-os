@@ -396,7 +396,9 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || last == Some("pub mod r_vfs_rev1;")
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                    || last == Some("pub mod r_evid1;"),
+                    || last == Some("pub mod r_evid1;")
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || last == Some("pub mod r_evid_corr;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

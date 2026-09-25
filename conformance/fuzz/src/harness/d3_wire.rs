@@ -425,7 +425,10 @@ pub fn sweep(seed: u64, iters: u64) -> (u64, u64, u64) {
         };
         let v = run(&bytes);
         cases += 1;
-        msgs += v.matches(':').count() as u64;
+        // a-evid-corr (F-EVID-1-9): count real decoded messages — `run()`
+        // consumes the stream in 64B words (a short tail is `tail:short`),
+        // so decoded msgs = bytes/64, not the ':' chars in the verdict.
+        msgs += (bytes.len() / 64) as u64;
         if v.contains("err") || v.contains("no-session") {
             errs += 1;
         }
@@ -448,13 +451,18 @@ mod tests {
         }
         assert!(rep.mismatches.is_empty(), "d3-wire corpus mismatches");
         assert!(rep.unexpected.is_empty(), "d3-wire corpus coverage holes");
+        assert!(
+            rep.orphans.is_empty(),
+            "d3-wire expected rows naming no case"
+        );
         assert!(!rep.rows.is_empty(), "d3-wire corpus is empty");
     }
 
     #[test]
     fn seeded_sweep_green() {
-        let (cases, _msgs, errs) = sweep(0x1234_5678_9ABC_DEF0, 20_000);
+        let (cases, msgs, errs) = sweep(0x1234_5678_9ABC_DEF0, 20_000);
         assert_eq!(cases, 20_000);
+        assert!(msgs > 0, "sweep must decode at least one message");
         assert!(errs > 0, "sweep must exercise error paths");
     }
 }

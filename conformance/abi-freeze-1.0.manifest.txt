@@ -240,6 +240,22 @@ LLM_WORKER_STACK_BASE: u64 = 0x5200_0000_0000
 LLM_WORKER_STACK_STRIDE: u64 = 0x10000
 LLM_WORKER_STACK_SIZE: u64 = 0x4000
 
+[types shared/src/syscall_abi.rs]
+
+[structs shared/src/syscall_abi.rs]
+FaultSnapshotAbi repr(C) {vector: u64; fault_addr: u64; error_code: u64; rax: u64; rip: u64; rsp: u64; rflags: u64}
+TelemetryData repr(C) {context_switches: AtomicU64; syscall_count: AtomicU64; page_faults: AtomicU64; cpu_ticks: AtomicU64; context_switches_cores: [AtomicU64; 4]; online_cpus: AtomicU64}
+PolicyRules repr(C) {target_tid: u64; new_budget: u64; new_period: u64; priority_cap: u8}
+
+[enums shared/src/syscall_abi.rs]
+
+[fns shared/src/syscall_abi.rs]
+const fn is_lapse_word(w: u64) -> bool
+
+[statics shared/src/syscall_abi.rs]
+
+[traits shared/src/syscall_abi.rs]
+
 [consts kernel/src/syscall/abi.rs]
 SYS_YIELD: u64 = 0
 SYS_SEND: u64 = 1
@@ -408,19 +424,63 @@ VCPU_REG_RIP: u64 = 16
 VCPU_REG_RFLAGS: u64 = 17
 VCPU_REG_NRIP: u64 = 18
 VCPU_REG_END: u64 = 19
+FRAME_MAP_WRITE: u64 = 1 << 0 (pub(crate))
+FRAME_MAP_EXEC: u64 = 1 << 1 (pub(crate))
+FRAME_MAP_WC: u64 = 1 << 2 (pub(crate))
+FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC (pub(crate))
+FAULT_REPLY_RESTART: u64 = 0 (pub(crate))
+FAULT_REPLY_RESUME: u64 = 1 (pub(crate))
+FAULT_REPLY_RESTART_AT: u64 = 2 (pub(crate))
+FAULT_REPLY_PATCH_CONTEXT: u64 = 3 (pub(crate))
+FAULT_PATCH_RIP: u64 = 1 << 0 (pub(crate))
+FAULT_PATCH_RSP: u64 = 1 << 1 (pub(crate))
+FAULT_PATCH_RFLAGS: u64 = 1 << 2 (pub(crate))
+FAULT_PATCH_RAX: u64 = 1 << 3 (pub(crate))
+FAULT_PATCH_KNOWN_BITS: u64 = FAULT_PATCH_RIP | FAULT_PATCH_RSP | FAULT_PATCH_RFLAGS | FAULT_PATCH_RAX (pub(crate))
+USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) | (1 << 16) | (1 << 18) | (1 << 21) (pub(crate))
+USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9) (pub(crate))
+USER_CANONICAL_TOP: u64 = crate::mm::user_range::USER_CANONICAL_TOP (pub(crate))
+FRAME_OBJECT_SIZE_BITS_4K: u8 = 12 (pub(crate))
+FRAME_OBJECT_SIZE_BITS_2M: u8 = 21 (pub(crate))
 MSI_VECTOR_BASE: u16 = 152
 MSI_VECTOR_COUNT: u16 = 16
 MSI_VECTOR_TOP: u16 = MSI_VECTOR_BASE + MSI_VECTOR_COUNT
 
-[structs shared/src/syscall_abi.rs]
-FaultSnapshotAbi {vector: u64; fault_addr: u64; error_code: u64; rax: u64; rip: u64; rsp: u64; rflags: u64}
-TelemetryData {context_switches: AtomicU64; syscall_count: AtomicU64; page_faults: AtomicU64; cpu_ticks: AtomicU64; context_switches_cores: [AtomicU64; 4]; online_cpus: AtomicU64}
-PolicyRules {target_tid: u64; new_budget: u64; new_period: u64; priority_cap: u8}
+[types kernel/src/syscall/abi.rs]
 
 [structs kernel/src/syscall/abi.rs]
-BoundInterrupt {irq: u16; notification: crate::cap::capability::Capability; badge: u64; claim: Option<(crate::platform::device_tree::DeviceId; msi: Option<MsiRoute>}
+BoundInterrupt {irq: u16; notification: crate::cap::capability::Capability; badge: u64; claim: Option<(crate::platform::device_tree::DeviceId, u32)>; msi: Option<MsiRoute>}
 MsiRoute {unit_index: usize; irte_index: u32; table_index: u16; table_base: u64; vector: u16}
-SyscallFrame {rax: u64; rdx: u64; rsi: u64; rdi: u64; rbx: u64; rbp: u64; r8: u64; r9: u64; r10: u64; r12: u64; r13: u64; r14: u64; r15: u64; user_rsp: u64; user_rflags: u64; user_rip: u64}
+
+[enums kernel/src/syscall/abi.rs]
+
+[fns kernel/src/syscall/abi.rs]
+fn msi_vector_alloc() -> Option<u16> (pub(crate))
+fn msi_vector_free(vector: u16) (pub(crate))
+fn msi_vector_allocated_count() -> u16 (pub(crate)) cfg(test)
+fn msi_vector_is_allocated(vector: u16) -> bool (pub(crate)) cfg(test)
+fn unbind_irq_lines_for_claim(device: crate::platform::device_tree::DeviceId, claim_gen: u32,) -> heapless::Vec<u16, 16>
+
+[statics kernel/src/syscall/abi.rs]
+BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([const { None }; 16])
+
+[traits kernel/src/syscall/abi.rs]
+
+[consts kernel/src/syscall/mod.rs]
+
+[types kernel/src/syscall/mod.rs]
+
+[structs kernel/src/syscall/mod.rs]
+
+[enums kernel/src/syscall/mod.rs]
+
+[fns kernel/src/syscall/mod.rs]
+extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64
+fn validate_dma_window(vmm: &PageTableManager, vaddr: u64, len: u64,) -> Result<PhysAddr, &'static str> (pub(crate))
+
+[statics kernel/src/syscall/mod.rs]
+
+[traits kernel/src/syscall/mod.rs]
 
 [dispatch kernel/src/syscall/mod.rs]
 arm SYS_SEND
@@ -499,6 +559,82 @@ arm SYS_DEVICE_RESERVED_72 | SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79
 arm SYS_DEVICE_CLAIM
 arm SYS_INTERRUPT_MSI_BIND
 arm SYS_DEVICE_CFG
+body SYS_SEND sha256:9abb8b4095bdb1b3
+body SYS_RECV sha256:328fc2434c853305
+body SYS_RETYPE sha256:097cdba7095ee6e5
+body SYS_CNODE_COPY sha256:532caa7d6405bdd4
+body SYS_FRAME_MAP sha256:953e6cf3fa730af1
+body SYS_FRAME_UNMAP sha256:a82b95d233f0cbf8
+body SYS_FRAME_PROTECT sha256:e691ed77097e69ad
+body SYS_CSPACE_ROOT_RADIX sha256:d322a4818d418c48
+body SYS_TCB_CREATE sha256:9f16557083d53792
+body SYS_PROCESS_EXIT sha256:4217e7300a3f004e
+body SYS_TCB_DELETE sha256:e4742638b48afb85
+body SYS_TCB_BIND_CURRENT sha256:10bde58c7188e0f3
+body SYS_TCB_BIND_THREAD sha256:8d11b255c825150b
+body SYS_TCB_SET_PRIORITY sha256:d74b8265952355b8
+body SYS_TCB_SUSPEND sha256:4db3188dd599a2c7
+body SYS_TCB_RESUME sha256:8fabc8eae109aa17
+body SYS_TCB_CONFIGURE sha256:157fdf9edc137b5b
+body SYS_TCB_START sha256:598a5dacd3434a6e
+body SYS_THREAD_ID sha256:e776f3fae51d3a2e
+body SYS_THREAD_ARG0 sha256:c0f3f0a718b4acc4
+body SYS_PRINT sha256:aeddd389a7f6bb98
+body SYS_YIELD sha256:661d418b31787391
+body SYS_CNODE_MINT sha256:9a0d9670cfa14e7b
+body SYS_CNODE_MOVE sha256:ada3b3516386d21e
+body SYS_CNODE_REVOKE sha256:a3ae8d311d11ef5d
+body SYS_SIGNAL sha256:cf89133b943095c9
+body SYS_WAIT sha256:07e73ae9c4b1e325
+body SYS_TCB_SET_FAULT_HANDLER sha256:770b3f85a58019dd
+body SYS_TCB_FAULT_GET_SNAPSHOT sha256:7077b5b99a031282
+body SYS_TCB_FAULT_REPLY sha256:aacf7fbbefabd23f
+body SYS_VSPACE_CREATE sha256:121461396c7c0359
+body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
+body SYS_IOPORT_ENABLE sha256:dc6178899b6a8306
+body SYS_INTERRUPT_BIND sha256:0571f101e205efd6
+body SYS_CALL sha256:cafb098bd667c9e5
+body SYS_REPLY_RECV sha256:9bd2d72f82f780f6
+body SYS_POLICY_INJECT sha256:2ee737e1e9f92aea
+body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
+body SYS_TCB_MIGRATE sha256:f2a87b4b178ccc88
+body SYS_SET_AFFINITY sha256:bd89a39096ce766f
+body SYS_VSPACE_MAP_ANON sha256:7308fa1e37a70e12
+body SYS_VIRTIO_SETUP_QUEUE cfg(feature = "virtio") sha256:853d0f02aa69cac6
+body SYS_VIRTIO_NOTIFY cfg(feature = "virtio") sha256:f17a9470dd285a51
+body SYS_VIRTIO_READ_ISR cfg(feature = "virtio") sha256:3e1e511c68d39f94
+body SYS_VIRTIO_GET_STATUS cfg(feature = "virtio") sha256:5840313d42beb53b
+body SYS_VIRTIO_SET_STATUS cfg(feature = "virtio") sha256:7c00b8f307e9616f
+body SYS_VIRTIO_DMA_MAP cfg(feature = "virtio") sha256:313769b81059655d
+body SYS_VIRTIO_DMA_UNMAP cfg(feature = "virtio") sha256:9a1b94350caee606
+body SYS_VIRTIO_BIND cfg(feature = "virtio") sha256:5875bcaa7f1a00ce
+body SYS_VIRTIO_ROUNDTRIP_RESULT cfg(all(feature = "virtio", feature = "pci-program")) sha256:e3b0c44298fc1c14
+body SYS_VM_CREATE sha256:7f7d14b6f7f06817
+body SYS_VCPU_CREATE sha256:78d0c6afd56fb9e4
+body SYS_VM_DERIVE_GMEM sha256:e19c3cd3782ff83e
+body SYS_GMEM_MAP sha256:387b80a0e278472c
+body SYS_GMEM_MAP_IOMEM sha256:36fe3ee9bd924c8e
+body SYS_GMEM_UNMAP sha256:ff2cd3b17992515a
+body SYS_VM_INJECT_INTERRUPT sha256:a7c993a46f6521a7
+body SYS_VM_SET_MSR_INTERCEPT sha256:9796bb7425b2cbf9
+body SYS_VM_SET_IO_INTERCEPT sha256:e83f431f937445f2
+body SYS_VCPU_RUN sha256:60d9728445505e01
+body SYS_VCPU_PAUSE sha256:859aa9639e546a19
+body SYS_VCPU_KICK sha256:6dbbcfc7d79426d6
+body SYS_GMEM_MAP_RANGE sha256:87abcc57ec749f69
+body SYS_VCPU_REGS sha256:0515b39fc27aa619
+body SYS_DMA_DOMAIN_CREATE sha256:b5535f01a374fbdc
+body SYS_DMA_MAP sha256:67b07129eb1f1f1a
+body SYS_DMA_UNMAP sha256:b88a3650830b2c80
+body SYS_DMA_DOMAIN_QUIESCE sha256:83a1894a7cfcda57
+body SYS_DMA_DOMAIN_GETFAULT sha256:82ee6dec1c4e9908
+body SYS_DMA_ATTACH_DEVICE sha256:c6605e505fae4b3f
+body SYS_DMA_DETACH_DEVICE sha256:064943a40651aeba
+body SYS_DMA_RESERVED_67 | SYS_DMA_RESERVED_68 | SYS_DMA_RESERVED_69 sha256:27e6ec4828974d92
+body SYS_DEVICE_RESERVED_72 | SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79 sha256:403faebec92ce76b
+body SYS_DEVICE_CLAIM sha256:00938e8f8ac09442
+body SYS_INTERRUPT_MSI_BIND sha256:20574d3c4e21fe58
+body SYS_DEVICE_CFG sha256:7449ebfa9929e77a
 tail SYS_RETYPE -> u64::MAX
 tail SYS_CNODE_COPY -> u64::MAX
 tail SYS_FRAME_MAP -> u64::MAX
@@ -552,6 +688,7 @@ reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
 arms = 76
 members = 80
+match-sites = 1
 
 [consts shared/src/d3_contract.rs]
 D3_OP_LOAD_RANGE: u64 = 0x31
@@ -604,7 +741,52 @@ D3_VFS_ERR_TOO_MANY_FDS: u64 = 10
 D3_VFS_ERR_FILE_TOO_LARGE: u64 = 11
 D3_VFS_ERR_IO: u64 = 12
 
+[types shared/src/d3_contract.rs]
+
+[structs shared/src/d3_contract.rs]
+
+[enums shared/src/d3_contract.rs]
+
+[fns shared/src/d3_contract.rs]
+const fn d3_vfs_err(code: u64) -> u64
+const fn d3_vfs_err_code(word: u64) -> u64
+const fn d3_vfs_is_err(word: u64) -> bool
+const fn d3_vfs_err_reply(word: u64) -> bool
+const fn d3_vfs_val(class: u64, payload: u64) -> u64
+const fn d3_vfs_val_payload(word: u64) -> u64
+const fn d3_wire_name_ok(name: &[u8; 32]) -> bool
+
+[statics shared/src/d3_contract.rs]
+
+[traits shared/src/d3_contract.rs]
+
 [consts shared/src/d3_session.rs]
+
+[types shared/src/d3_session.rs]
+
+[structs shared/src/d3_session.rs]
+D3Session {tid: u64; fds: [u64; D3_VFS_MAX_FDS]; pull_len: u64; pull_off: u64}
+D3SessionTable {sessions: [Option<D3Session>; D3_VFS_MAX_SESSIONS]}
+
+[enums shared/src/d3_session.rs]
+
+[fns shared/src/d3_session.rs]
+D3SessionTable::const fn new() -> Self
+D3SessionTable::fn bind(&mut self, tid: u64) -> Result<usize, u64>
+D3SessionTable::fn find(&self, tid: u64) -> Option<usize>
+D3SessionTable::fn bound(&self) -> usize
+D3SessionTable::fn bound_tid(&self, idx: usize) -> Option<u64>
+D3SessionTable::fn release(&mut self, idx: usize) -> Option<D3Session>
+D3SessionTable::fn owns_fd(&self, idx: usize, fd: u64) -> bool
+D3SessionTable::fn add_fd(&mut self, idx: usize, fd: u64) -> Result<(), u64>
+D3SessionTable::fn drop_fd(&mut self, idx: usize, fd: u64)
+D3SessionTable::fn arm_pull(&mut self, idx: usize, len: u64)
+D3SessionTable::fn lapse_pull(&mut self, idx: usize)
+D3SessionTable::fn pull_next(&mut self, idx: usize) -> Option<(u64, u64)>
+
+[statics shared/src/d3_session.rs]
+
+[traits shared/src/d3_session.rs]
 
 [consts shared/src/spawn_contract.rs]
 SPAWN_OP_HELLO: u64 = 0x70
@@ -651,6 +833,21 @@ SPAWN_ERR_CODES_V1: [u64; 10] = [ SPAWN_ERR_MALFORMED, SPAWN_ERR_UNSUPPORTED_VER
 SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET]
 SPAWN_ERR_CODES_V2: [u64; 6] = [ SPAWN_ERR_NOT_SPAWNED, SPAWN_ERR_ALREADY_EXITED, SPAWN_ERR_KILL_FAILED, SPAWN_ERR_FORBIDDEN, SPAWN_ERR_PROC_TABLE_FULL, SPAWN_ERR_STALE_BINDING, ]
 SPAWN_BUDGET_ROW_WORDS: usize = 6
+
+[types shared/src/spawn_contract.rs]
+
+[structs shared/src/spawn_contract.rs]
+
+[enums shared/src/spawn_contract.rs]
+
+[fns shared/src/spawn_contract.rs]
+const fn spawn_negotiate_version(client_min: u32, client_max: u32) -> Option<u32>
+const fn spawn_reply(class: u64, payload: u64) -> u64
+const fn spawn_reply_split(word: u64) -> (u64, u64)
+
+[statics shared/src/spawn_contract.rs]
+
+[traits shared/src/spawn_contract.rs]
 
 [consts shared/src/assist_contract.rs]
 ASSIST_REQUEST_WORDS: usize = 8
@@ -699,6 +896,27 @@ ASSIST_ERR_FAULT: u32 = 9
 ASSIST_ERR_CONTEXT_FULL: u32 = 10
 ASSIST_ERR_COUNT: u32 = 10
 
+[types shared/src/assist_contract.rs]
+
+[structs shared/src/assist_contract.rs]
+
+[enums shared/src/assist_contract.rs]
+
+[fns shared/src/assist_contract.rs]
+const fn assist_reply(class: u64, payload: u32) -> u64
+const fn assist_reply_split(word: u64) -> (u64, u32)
+fn assist_op_known(op: u64) -> bool
+const fn assist_op_has_sid(op: u64) -> bool
+const fn assist_negotiate_version(client_min: u16, client_max: u16) -> Option<u16>
+const fn assist_negotiate_features(client_offered: u32) -> u32
+const fn assist_err_known(code: u32) -> bool
+const fn assist_err_name(code: u32) -> &'static str
+const fn assist_op_name(op: u64) -> &'static str
+
+[statics shared/src/assist_contract.rs]
+
+[traits shared/src/assist_contract.rs]
+
 [consts shared/src/console_contract.rs]
 CONSOLE_REQUEST_WORDS: usize = 8
 CONSOLE_REPLY_WORDS: usize = 1
@@ -728,6 +946,26 @@ CONSOLE_ERR_BUSY: u32 = 5
 CONSOLE_ERR_OVERSIZE: u32 = 6
 CONSOLE_ERR_FAULT: u32 = 7
 CONSOLE_ERR_COUNT: u32 = 7
+
+[types shared/src/console_contract.rs]
+
+[structs shared/src/console_contract.rs]
+
+[enums shared/src/console_contract.rs]
+
+[fns shared/src/console_contract.rs]
+const fn console_reply(class: u64, payload: u32) -> u64
+const fn console_reply_split(word: u64) -> (u64, u32)
+fn console_op_known(op: u64) -> bool
+const fn console_negotiate_version(client_min: u16, client_max: u16) -> Option<u16>
+const fn console_negotiate_features(client_offered: u32) -> u32
+const fn console_err_known(code: u32) -> bool
+const fn console_err_name(code: u32) -> &'static str
+const fn console_op_name(op: u64) -> &'static str
+
+[statics shared/src/console_contract.rs]
+
+[traits shared/src/console_contract.rs]
 
 [consts shared/src/vbridge_contract.rs]
 VB_VSOCK_PORT: u32 = 1024
@@ -780,6 +1018,27 @@ VB_ERR_FAULT: u32 = 11
 VB_ERR_COUNT: u32 = 11
 VB_OPS_V1: &[(u16, u16)] = &[ (VB_CLASS_CTL, VB_OP_HELLO), (VB_CLASS_CTL, VB_OP_HELLO_ACK), (VB_CLASS_CTL, VB_OP_EXPORT), (VB_CLASS_CTL, VB_OP_EXPORT_ACK), (VB_CLASS_CTL, VB_OP_ATTACH), (VB_CLASS_CTL, VB_OP_ATTACH_ACK), (VB_CLASS_CTL, VB_OP_DETACH), (VB_CLASS_CTL, VB_OP_DETACH_ACK), (VB_CLASS_CTL, VB_OP_BYE), (VB_CLASS_CTL, VB_OP_BYE_ACK), (VB_CLASS_CTL, VB_OP_ERR), (VB_CLASS_CTL, VB_OP_PING), (VB_CLASS_CTL, VB_OP_PONG), (VB_CLASS_FUNC, VB_OP_FUNC_REQ), (VB_CLASS_FUNC, VB_OP_FUNC_RESP), ]
 
+[types shared/src/vbridge_contract.rs]
+
+[structs shared/src/vbridge_contract.rs]
+VbHeader {len: u32; class: u16; op: u16; tag: u32}
+
+[enums shared/src/vbridge_contract.rs]
+
+[fns shared/src/vbridge_contract.rs]
+fn encode_header(h: &VbHeader) -> [u8; VB_HDR_LEN]
+fn decode_header(buf: &[u8; VB_HDR_LEN]) -> Result<VbHeader, u32>
+const fn class_known(class: u16) -> bool
+const fn op_known(class: u16, op: u16) -> bool
+const fn op_min_payload(class: u16, op: u16) -> Option<u32>
+const fn validate_frame(h: &VbHeader) -> Result<(), u32>
+const fn negotiate_version(peer_min: u16, peer_max: u16) -> Option<u16>
+const fn negotiate_features(offered: u32) -> u32
+
+[statics shared/src/vbridge_contract.rs]
+
+[traits shared/src/vbridge_contract.rs]
+
 [consts shared/src/ddenv.rs]
 DDENV_MAGIC: u32 = u32::from_le_bytes(*b"DDEV")
 DDENV_VERSION: u32 = 2
@@ -797,6 +1056,27 @@ DDENV_CLASS_SERIAL: u8 = 5
 DDENV_CLASS_GENERIC: u8 = 6
 IOMEM_CHUNK_SIZE_BITS: [u8; 3] = [30, 21, 12]
 
+[types shared/src/ddenv.rs]
+
+[structs shared/src/ddenv.rs]
+DdenvMmio repr(C) {phys_base: u64; len: u64; cap_slot: u16; chunk_count: u16; _reserved: [u8; 4]}
+DdenvIrq repr(C) {line: u16; cap_slot: u16; _reserved: u32}
+DdenvDevice repr(C) {device_id: u64; claim_generation: u32; namespace: u8; class: u8; access: u8; grant_class: u8; mmio_count: u8; irq_count: u8; class_tag: u16; dma_authority_slot: u16; handle_slot: u16; mmio: [DdenvMmio; DDENV_MAX_MMIO]; irq: [DdenvIrq; DDENV_MAX_IRQ]}
+Ddenv repr(C) {magic: u32; version: u32; device_count: u32; _reserved: u32; devices: [DdenvDevice; DDENV_MAX_DEVICES]}
+
+[enums shared/src/ddenv.rs]
+
+[fns shared/src/ddenv.rs]
+const fn iomem_chunk_size_bits(phys: u64, remaining: u64) -> u8
+const fn window_chunk_count(phys: u64, len: u64) -> u64
+const fn device_window_len(mmio: &[crate::inventory::InvMmio], irq_count: u8, has_dma_scope: bool) -> u16
+Ddenv::const fn new() -> Self
+Ddenv::fn corroborate(&mut self, i: usize, page: &crate::inventory::InventoryPage, resolved: crate::inventory::ResolvedClaim, namespace: u8, record_id: u64, class: u8, access: u8, base_slot: u16, generation: u32,)
+
+[statics shared/src/ddenv.rs]
+
+[traits shared/src/ddenv.rs]
+
 [consts shared/src/inventory.rs]
 INVENTORY_MAGIC: u32 = u32::from_le_bytes(*b"INVT")
 INVENTORY_VERSION: u32 = 2
@@ -807,8 +1087,27 @@ INVENTORY_MAX_MMIO: usize = 4
 INVENTORY_MAX_IRQ: usize = 2
 INV_DEV_MMIO_TRUNCATED: u32 = 1 << 0
 INV_DEV_IRQ_TRUNCATED: u32 = 1 << 1
-EMPTY: Self = Self { device_id: 0, namespace: 0, class: 0, class_tag: 0, mmio_count: 0, irq_count: 0, non_isa_irq_count: 0, has_dma_scope: 0, mmio: [InvMmio { phys: 0, len: 0 }; INVENTORY_MAX_MMIO], irq_lines: [0; INVENTORY_MAX_IRQ], overflow: 0, }
-EMPTY: Self = Self { record_id: 0, grant_class: 0, _reserved: [0; 7], }
+InvDevice::EMPTY: Self = Self { device_id: 0, namespace: 0, class: 0, class_tag: 0, mmio_count: 0, irq_count: 0, non_isa_irq_count: 0, has_dma_scope: 0, mmio: [InvMmio { phys: 0, len: 0 }; INVENTORY_MAX_MMIO], irq_lines: [0; INVENTORY_MAX_IRQ], overflow: 0, }
+InvAuthority::EMPTY: Self = Self { record_id: 0, grant_class: 0, _reserved: [0; 7], }
+
+[types shared/src/inventory.rs]
+
+[structs shared/src/inventory.rs]
+InvMmio repr(C) {phys: u64; len: u64}
+InvDevice repr(C) {device_id: u64; namespace: u8; class: u8; class_tag: u16; mmio_count: u8; irq_count: u8; non_isa_irq_count: u8; has_dma_scope: u8; mmio: [InvMmio; INVENTORY_MAX_MMIO]; irq_lines: [u16; INVENTORY_MAX_IRQ]; overflow: u32}
+InvAuthority repr(C) {record_id: u64; grant_class: u8; _reserved: [u8; 7]}
+InventoryPage repr(C) {magic: u32; version: u32; device_count: u32; authority_count: u32; dropped_devices: u32; dropped_authorities: u32; devices: [InvDevice; INVENTORY_MAX_DEVICES]; authorities: [InvAuthority; INVENTORY_MAX_AUTHORITIES]}
+
+[enums shared/src/inventory.rs]
+ResolvedClaim {Device { index: usize, window_len: u16,}
+
+[fns shared/src/inventory.rs]
+InventoryPage::const fn new() -> Self
+fn resolve(&self, namespace: u8, record_id: u64, class: u8, class_tag: u16,) -> Option<ResolvedClaim>
+
+[statics shared/src/inventory.rs]
+
+[traits shared/src/inventory.rs]
 
 [consts shared/src/slot_layout.rs]
 BOOTSTRAP_ROOT_SELF_SLOT: u64 = 0
@@ -845,7 +1144,23 @@ CHILD_CSPACE_MBX_REQ_NOTIF_SLOT: u64 = 8
 CHILD_CSPACE_MBX_RSP_NOTIF_SLOT: u64 = 9
 CHILD_CSPACE_MBX_FRAME_SLOT: u64 = 10
 VFS_MBX_CHILD_VADDR: u64 = 0x0000_7400_0000_0000
-EMPTY: Self = Self { base: 0, limit: 0 }
+SlotSpan::EMPTY: Self = Self { base: 0, limit: 0 }
+
+[types shared/src/slot_layout.rs]
+
+[structs shared/src/slot_layout.rs]
+SlotSpan {base: u64; limit: u64}
+
+[enums shared/src/slot_layout.rs]
+
+[fns shared/src/slot_layout.rs]
+SlotSpan::const fn contains(&self, slot: u64) -> bool
+SlotSpan::const fn contains_span(&self, inner: SlotSpan) -> bool
+SlotSpan::const fn intersects(&self, other: SlotSpan) -> bool
+
+[statics shared/src/slot_layout.rs]
+
+[traits shared/src/slot_layout.rs]
 
 [consts shared/src/g3_contract.rs]
 G3_DMA_VADDR_BASE: u64 = 0x4002_0000
@@ -879,12 +1194,68 @@ VRING_DESC_F_WRITE: u16 = 2
 G3_VERDICT_OK: u64 = 1
 G3_VERDICT_FAIL: u64 = 2
 
+[types shared/src/g3_contract.rs]
+
+[structs shared/src/g3_contract.rs]
+
+[enums shared/src/g3_contract.rs]
+
+[fns shared/src/g3_contract.rs]
+
+[statics shared/src/g3_contract.rs]
+
+[traits shared/src/g3_contract.rs]
+
 [consts shared/src/component_abi.rs]
 COMPONENT_ABI_V1: ComponentAbiVersion = ComponentAbiVersion::new(1, 0)
 
+[types shared/src/component_abi.rs]
+
+[structs shared/src/component_abi.rs]
+ComponentAbiVersion {major: u8 (private); minor: u8 (private)}
+ComponentAbi {version: ComponentAbiVersion (private); role: ComponentRole (private)}
+
+[enums shared/src/component_abi.rs]
+ComponentRole repr(u8) {RootTask = 1; Service = 2; Driver = 3; Application = 4}
+
+[fns shared/src/component_abi.rs]
+ComponentAbiVersion::const fn new(major: u8, minor: u8) -> Self
+ComponentAbiVersion::const fn major(self) -> u8
+ComponentAbiVersion::const fn minor(self) -> u8
+ComponentAbi::const fn new(version: ComponentAbiVersion, role: ComponentRole) -> Self
+ComponentAbi::const fn version(self) -> ComponentAbiVersion
+ComponentAbi::const fn role(self) -> ComponentRole
+
+[statics shared/src/component_abi.rs]
+
+[traits shared/src/component_abi.rs]
+
 [consts shared/src/boot_info.rs]
 MAX_MEMORY_MAP_ENTRIES: usize = 256
-MAGIC: u64 = 0x5645_5249_4449_414E
+BootInfo::MAGIC: u64 = 0x5645_5249_4449_414E
+
+[types shared/src/boot_info.rs]
+
+[structs shared/src/boot_info.rs]
+MemoryRegion repr(C) {start: u64; size: u64; kind: MemoryRegionKind}
+MemoryMap repr(C) {entry_count: u32; _padding: u32 (private); entries: [MemoryRegion; MAX_MEMORY_MAP_ENTRIES]}
+FramebufferInfo repr(C) {address: u64; size: u64; width: u32; height: u32; stride: u32; bytes_per_pixel: u32; pixel_format: PixelFormat}
+BootInfo repr(C) {magic: u64; memory_map: MemoryMap; framebuffer: Option<FramebufferInfo>; kernel_phys_start: u64; kernel_virt_start: u64; kernel_size: u64; rsdp_address: Option<u64>; kernel_stack_top: u64; kernel_stack_size: u64; initrd_start: Option<u64>; initrd_size: Option<u64>; initramfs_start: Option<u64>; initramfs_size: Option<u64>; reserved_count: u32; reserved_ranges: [(u64, u64); 24]}
+
+[enums shared/src/boot_info.rs]
+MemoryRegionKind repr(u32) {Usable = 0; Reserved = 1; AcpiReclaimable = 2; AcpiNvs = 3; Mmio = 4; BootloaderReclaimable = 5; KernelAndModules = 6; Framebuffer = 7}
+PixelFormat repr(u32) {Bgr = 0; Rgb = 1}
+
+[fns shared/src/boot_info.rs]
+MemoryMap::const fn empty() -> Self
+MemoryMap::fn regions(&self) -> &[MemoryRegion]
+MemoryMap::fn add_region(&mut self, region: MemoryRegion)
+BootInfo::fn add_reserved(&mut self, start: u64, end: u64) -> bool
+BootInfo::fn is_valid(&self) -> bool
+
+[statics shared/src/boot_info.rs]
+
+[traits shared/src/boot_info.rs]
 
 [rows docs/ring0/ABI-FREEZE-1.0.md §3]
 row 0 = SYS_YIELD | — | 0 | — | none | §3.1
@@ -999,6 +1370,22 @@ sched_gate.rs | not ABI | — | contract-internal shared decision fn (P40-R2)
 r05_vm_policy.rs, r06_iommu_policy.rs | not ABI | — | doc-level policy notes, no consts
 n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUNC-class net export is the surviving net-provider surface
 
+[doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
+§0 sha256:df3fa0569a40b427
+§1 sha256:7d74b425c04a50c4
+§2 sha256:ac95905eb05b51df
+§3-prose sha256:b82ebdf7d1b7f924
+§4-prose sha256:060f7d705afed87b
+§5-prose sha256:9442c82c6055f392
+§6 sha256:31d178f20df86bb4
+§7-prose sha256:535b0115d20cdbeb
+§8 sha256:125189c735b63d94
+§9 sha256:4673221798c2cde7
+§10 sha256:ce8c3669e13ee6a1
+§11 sha256:421e66726ab8df91
+§12 sha256:4fbd1f4016a73375
+§13-prose sha256:4738cf46713911dd
+
 [amendments docs/ring0/ABI-FREEZE-1.0.md §13]
 — freeze baseline — | Phase 40.2 (dd71a12) | the whole §2 set | zero post-freeze amendments at freeze point
 F-40-1-6 discharge | Phase 40.4 | §3.6 row 74 text — A-32-1 + A-38-1 verbatim | record-class: contract snapshot inline; no surface change
@@ -1007,16 +1394,17 @@ m-40rev-1/m-40rev-2 discharge | Phase 40-rev-corr | the guard itself: tools/free
 a-i1-corr (A-I1-1) | corr/a-i1 | shared/src/spawn_contract.rs — SPAWN_ERR_STALE_BINDING 16 adjoined; SPAWN_ERR_CODES_V2 [u64; 5] → [u64; 6] | §8 additive contract-internal wire: a new KILL refusal code, contiguous under the spawn contract's own amendment convention — no existing op's wire shape changed
 a-sch-corr (A-SCH-1-1) | corr/sched-1 | kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs — SYS_ERR_IPC_CANCELLED u64::MAX - 19 adjoined under the SYS_ERR_* tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by SYS_TCB_SUSPEND now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed
 a-shared-corr (F-SHARED-1-1/2/4) | corr/shared-1 | kernel/src/syscall/mod.rs — SYS_DEVICE_RESERVED_72/78/79 adjoined to a second typed reserved arm → SYS_ERR_DMA_UNSUPPORTED; shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR const + is_lapse_word adjoined; CSPACE_*_SLOT RHS re-pointed to crate::slot_layout::BOOTSTRAP_ROOT_* (literal-equal aliases); §2 census + §4 rows 72/78/79 text | §8 reserved-row re-typing + record-class const surface: reserved doors 72/78/79 return the same typed refusal as 67–69 instead of the _-tail u64::MAX — an intentional wire-shape change for three never-implemented rows (same claim ⇒ same shape); the lapse floor is a userland-side classification bound, not a wire value; the slot aliases carry identical literals — no implemented row's wire shape changed
+a-evid-corr (F-EVID-1-1/1-2) | corr/evid-1 | the guard itself: tools/check_abi_scope.py marker↔drift scope check replacing the presence-only comm loop in tools/check-abi-freeze.sh; tools/freeze_manifest.py watch-set extension — every watched .rs's pub/pub(...) consts/type-aliases/structs(field lists+#[repr])/enums(variants+discriminants+reprs)/fns(impl-qualified sigs)/statics/trait-names, dispatch body sha256 rows + match-sites, freeze-doc §N prose hashes, docs/ring0/decisions/ file *content* hashes; conformance/abi-freeze-1.0.manifest.txt regenerated | record-class: guard-hardening under the F-EVID-1 corrective — zero wire values changed; the same pinned surface, now enumerating far more of it, and a fabricated/unrelated marker no longer legitimizes drift it does not name
 
 [decisions docs/ring0/decisions]
-ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md
-ADR-0002-SHAREDFRAME-LIFECYCLE.md
-ADR-0003-MADT-DRIVEN-SMP-BOOTSTRAP.md
-ADR-0005-LEAST-PRIVILEGE-BOOTSTRAP.md
-ADR-0006-D1-FIXED-LAYOUT-BLOCK-FS.md
-ADR-0007-SWITCH-OUT-DELETE-WINDOW.md
-ADR-0008-D2-WRITE-IN-PLACE-FIXED-LAYOUT-FS.md
-ADR-0009-D3-MULTISECTOR-STREAMING-AND-VFS-SERVER.md
-ADR-0010-CALL-REPLYRECV-WORD-PARITY.md
-ADR-0011-device-claim-and-authority.md
-ADR-0012-ABI-FREEZE-WATCH-EXTENSION.md
+ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e
+ADR-0002-SHAREDFRAME-LIFECYCLE.md sha256:a92075fefd3cdbff
+ADR-0003-MADT-DRIVEN-SMP-BOOTSTRAP.md sha256:01232e7184b57ee1
+ADR-0005-LEAST-PRIVILEGE-BOOTSTRAP.md sha256:a6287271f3898bc8
+ADR-0006-D1-FIXED-LAYOUT-BLOCK-FS.md sha256:b24dec0af4523e93
+ADR-0007-SWITCH-OUT-DELETE-WINDOW.md sha256:db0449ea102a1436
+ADR-0008-D2-WRITE-IN-PLACE-FIXED-LAYOUT-FS.md sha256:22939016c677834e
+ADR-0009-D3-MULTISECTOR-STREAMING-AND-VFS-SERVER.md sha256:02345ef968e0cb9d
+ADR-0010-CALL-REPLYRECV-WORD-PARITY.md sha256:30b614cd66d72f99
+ADR-0011-device-claim-and-authority.md sha256:8b0b0d97c5d9d061
+ADR-0012-ABI-FREEZE-WATCH-EXTENSION.md sha256:bc378224c04a36e5
