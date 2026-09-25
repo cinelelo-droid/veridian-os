@@ -444,7 +444,7 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [58usize, 51, 49, 46, 45, 42, 52, 54, 41] {
+        for n in [59usize, 52, 50, 47, 46, 43, 53, 55, 42] {
             assert!(
                 pw2.contains(&format!("{n})"))
                     // Re-aim (evid-r1-corr): unions grew +1 again — sizes
@@ -551,7 +551,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
                 // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;")
+                // Re-aim (shell-rev-1): the shell review lane lands at END.
+                                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;"),
             "r_evid_rev1 is not the last module"
         );
         assert_eq!(

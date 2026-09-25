@@ -79,7 +79,9 @@ mod tests {
         assert!(
             roadmap.contains("| R0.12 | ABI freeze |")
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-            || roadmap.contains("| audit-init-1 |"),
+            || roadmap.contains("| audit-init-1 |")
+            // Re-aim (shell-rev-1): the shell review lane lands at END.
+                        || roadmap.contains("| shell-rev-1 |"),
             "the R0.12 scaffold row drifted"
         );
         // Prior close-out sections survive verbatim.

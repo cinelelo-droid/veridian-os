@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 33] = [
+        const FAMILIES: [&str; 34] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -495,6 +495,8 @@ mod tests {
             "| fp-rev-1",            // Re-aim (vfs2-rev-1): the review lane's row lands at END.
             "| vfs2-rev-1",
 
+            // Re-aim (shell-rev-1): the shell review row-prefix admitted.
+            "| shell-rev-1",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -527,7 +529,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 54] = [
+        const SUCCESSORS: [&str; 55] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -613,7 +615,9 @@ mod tests {
             "pub mod r_fp_rev1;",
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             "pub mod r_init_audit1;",
-        ];
+            // Re-aim (shell-rev-1): the shell review lands at END.
+    "pub mod r_shell_rev1;",
+];
 let mods: Vec<&str> = lib
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))

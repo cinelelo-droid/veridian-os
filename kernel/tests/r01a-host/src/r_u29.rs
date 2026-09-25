@@ -522,7 +522,7 @@ mod tests {
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || last == Some("pub mod r_fp1_corr;")
                 // Re-aim (fp-rev-1): the review lane lands at END.
-                || last == Some("pub mod r_fp_rev1;")
+                || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
                 || last == Some("pub mod r_evid_rev1;")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
@@ -595,7 +595,9 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 || last.starts_with("| vfs2-rev-1 |")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                || last.starts_with("| audit-init-1 |"),
+                                || last.starts_with("| audit-init-1 |")
+                                // Re-aim (shell-rev-1): the shell review lane lands at END.
+                                                                || last.starts_with("| shell-rev-1 |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
         for cell in [
@@ -695,7 +697,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["58", "51", "49", "46", "45", "42", "52", "54", "41"] {
+        for n in ["59", "52", "50", "47", "46", "43", "53", "55", "42"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -710,7 +712,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[58usize, 51, 49, 46, 45, 42, 52, 54, 41]"),
+                src.contains("[59usize, 52, 50, 47, 46, 43, 53, 55, 42]"),
                 "{file} literal size table not re-derived"
             );
         }

@@ -9846,6 +9846,9 @@ pub mod r_evid_r1_corr;
 // sanitize (rc `bad byte`, glob `bad name`). F-4: cut -f
 // checked fold. F-5: pm_budget bounded push_*_lim +
 // `+trunc` + `+N more`. F-6: delete-partial unified on
+// shell-rev-1: the a-shell-corr corrective's adversarial
+// review lane (docs/shell-rev-1.md).
+
 
 // r_init_audit1 — lane `audit/init-1` (audit-init-1, wave 2): the
 // thirty-first external adversarial audit — userland bootstrap +
@@ -9887,3 +9890,4 @@ pub mod r_vfs2_rev1;
 // handler; F-INIT-1-7 sid as u32. Pins are source-level verdicts:
 // counts, census closures, verbatim anchors at cf47d021.
 pub mod r_init_audit1;
+pub mod r_shell_rev1;

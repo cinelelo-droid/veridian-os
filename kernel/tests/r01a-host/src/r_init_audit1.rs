@@ -417,11 +417,12 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().expect("no ledger rows");
-        assert!(
-            last.starts_with("| audit-init-1 |"),
-            "the last U-ledger row is not | audit-init-1 |: {last}"
-        );
+        // Re-aim (shell-rev-1): a successor's row is last — the own-row
+        // census targets this lane's row wherever it sits.
+        let last = *rows
+            .iter()
+            .rfind(|l| l.starts_with("| audit-init-1 |"))
+            .expect("own ledger row missing");
         for needle in [
             "audit/init-1",
             "docs/audit-init-1.md",
@@ -456,9 +457,13 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_init_audit1;"),
+        // Re-aim (shell-rev-1): the shell review lane lands at END —
+        // the own-mod pin becomes a disjunction at equal strength.
+        assert!(
+            mods.last().map(|l| l.trim())
+                == Some("pub mod r_init_audit1;")
+                || mods.last().map(|l| l.trim())
+                    == Some("pub mod r_shell_rev1;"),
             "r_init_audit1 is not the last pub mod of lib.rs"
         );
     }

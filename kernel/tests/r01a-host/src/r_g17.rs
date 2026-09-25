@@ -447,7 +447,7 @@ mod tests {
                 // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
                 || last.starts_with("| a-fp-corr |")
                 // Re-aim (fp-rev-1): the review lane's row lands at END.
-                || last.starts_with("| fp-rev-1 |")
+                || last.starts_with("| fp-rev-1 |") || last.starts_with("| shell-rev-1 |") /* Re-aim (shell-rev-1) */
                 || last.starts_with("| a-")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                 || last.starts_with("| llm-")
@@ -458,7 +458,7 @@ mod tests {
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
                 // Re-aim (fp-rev-1): the review lane's row lands at END.
-                || last.starts_with("| fp-rev-1 |")
+                || last.starts_with("| fp-rev-1 |") || last.starts_with("| shell-rev-1 |") /* Re-aim (shell-rev-1) */
                 || last.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
@@ -541,7 +541,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 39] = [
+        const SUCCESSORS: [&str; 40] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -594,6 +594,8 @@ mod tests {
                 "pub mod r_evid1;",
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                 "pub mod r_evid_corr;",
+                // Re-aim (shell-rev-1): successor admitted at END.
+                "pub mod r_shell_rev1;",
                 // Re-aim (audit-fp-1): the audit lane successor admitted at END.
                 "pub mod r_fp1;",
                 // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.

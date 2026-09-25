@@ -406,7 +406,9 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 || last.trim() == "pub mod r_vfs2_rev1;"
                 // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                || last.trim() == "pub mod r_init_audit1;",
+                                || last.trim() == "pub mod r_init_audit1;"
+                                // Re-aim (shell-rev-1): the shell review lane lands at END.
+                                                                || last.trim() == "pub mod r_shell_rev1;",
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }

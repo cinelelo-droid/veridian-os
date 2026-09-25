@@ -389,7 +389,9 @@ mod tests {
         assert!(
             rows[idx - 1].starts_with("| a-g1-corr |")
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-            || rows[idx - 1].starts_with("| audit-init-1 |"),
+            || rows[idx - 1].starts_with("| audit-init-1 |")
+            // Re-aim (shell-rev-1): the shell review lane lands at END.
+                        || rows[idx - 1].starts_with("| shell-rev-1 |"),
             "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
             rows[idx - 1]
         );

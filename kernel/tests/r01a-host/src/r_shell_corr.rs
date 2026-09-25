@@ -464,7 +464,9 @@ mod tests {
         assert!(
             last.starts_with("| a-shell-corr |")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                || last.starts_with("| audit-init-1 |"),
+                || last.starts_with("| audit-init-1 |")
+                // Re-aim (shell-rev-1): the shell review lane lands at END.
+                                || last.starts_with("| shell-rev-1 |"),
             "a-shell-corr row lost its row-family shape"
         );
         for needle in [

@@ -372,7 +372,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 58] = [
+        const SUCCESSORS: [&str; 59] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -450,6 +450,8 @@ mod tests {
                 "pub mod r_fp1_corr;",
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 "pub mod r_fp_rev1;",
+                // Re-aim (shell-rev-1): successor admitted at END.
+                "pub mod r_shell_rev1;",
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
@@ -548,7 +550,7 @@ mod tests {
                     line.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (fp-rev-1): the review lane's row lands at END.
-                    || line.starts_with("| fp-rev-1 |")
+                    || line.starts_with("| fp-rev-1 |") || line.starts_with("| shell-rev-1 |") /* Re-aim (shell-rev-1) */
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
                     || line.starts_with("| a-fp-corr |")
                     // Re-aim (evid-r1-corr): the corrective lane row lands at END.

@@ -357,7 +357,9 @@ mod tests {
         assert!(
             prev.starts_with("| G-rev-4 |")
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-            || prev.starts_with("| audit-init-1 |"),
+            || prev.starts_with("| audit-init-1 |")
+            // Re-aim (shell-rev-1): the shell review lane lands at END.
+                        || prev.starts_with("| shell-rev-1 |"),
             "the row before a-g4-corr is `{prev}`, expected `| G-rev-4 |`"
         );
         let sidecar_path = repo_root().join(SIDECAR);

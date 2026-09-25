@@ -167,7 +167,7 @@ mod tests {
                 // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
                 || last.starts_with("| a-fp-corr |")
                 // Re-aim (fp-rev-1): the review lane's row lands at END.
-                || last.starts_with("| fp-rev-1 |")
+                || last.starts_with("| fp-rev-1 |") || last.starts_with("| shell-rev-1 |") /* Re-aim (shell-rev-1) */
                 || last.starts_with("| a-")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 || last.starts_with("| evid-rev-1 |")
@@ -269,7 +269,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_fp_rev1;"
+                    || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
