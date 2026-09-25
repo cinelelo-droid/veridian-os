@@ -98,7 +98,8 @@ mod tests {
     fn verb_census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        assert_eq!(tc::TOOL_VERBS.len(), 16, "TOOL_VERBS drifted off 16");
+        // Re-aim (g21): the fileedit lane's gated verb joined.
+        assert_eq!(tc::TOOL_VERBS.len(), 17, "TOOL_VERBS drifted off 17");
         assert!(
             tc::TOOL_VERBS.contains(&"memsearch"),
             "memsearch left the observation census"
@@ -396,7 +397,9 @@ mod tests {
     fn conformance_census_grew() {
         let f = flat(&read_anchor(CASES));
         for m in [
-            "letchecks:[(&[u8],usize,tc::ToolParse);31]=[",
+            // Re-aim (g21): the edit grammar rows joined the
+            // census — checks now 38.
+            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
             "b\"[[tool:memsearch|pie]]\"",
             "b\"[[tool:memsearch|]]\"",
             "b\"pre[[tool:memsearch|likespie]]\"",
@@ -461,6 +464,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the audit lane row lands at END.
                     || last.starts_with("| audit-fp-1 |")
+                    // Re-aim (g21): the lane row lands at END.
+                    || last.starts_with("| g21 |")
                     || last.starts_with("| a-evid-corr |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
@@ -583,6 +588,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                     || last == Some("pub mod r_fp1;")
+                    // Re-aim (g21): the fileedit lane lands at END.
+                    || last == Some("pub mod r_g21;")
                     || last == Some("pub mod r_evid_corr;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
@@ -665,7 +672,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [49usize, 42, 40, 37, 36, 33, 43, 45, 32] {
+        for n in [50usize, 43, 41, 38, 37, 34, 44, 46, 33] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -673,7 +680,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
-        assert!(c1.contains("[49usize, 42, 40, 37, 36, 33, 43, 45, 32]"));
+        assert!(c1.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

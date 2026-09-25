@@ -1243,7 +1243,6 @@ pub mod r02bi3af0w_pm_timer;
 #[path = "../../../src/arch/x86_64/hpet_temp_enable.rs"]
 pub mod r02bi3af0e_enable;
 
-
 #[path = "../../../src/arch/x86_64/smp_bootstrap_model.rs"]
 pub mod r02b_model;
 
@@ -9765,6 +9764,13 @@ pub mod r_vfs_rev1;
 //   follower-whitelist admit breadth + fn_body over-slice censuses,
 //   the u17 recorded-but-ungated corroboration rows, and this lane's
 
+// ── lane `ai/g21-fileedit` (g21): `[[tool:edit|…]]` — bounded
+//   file editing for the assistant: the gated mutation proposal
+//   riding the same `confirm:` gate `run` owns, `tmp:`-only
+//   (R-U-4), op census append/insert/replace/delete, spec census
+//   + staged-length line# bounds, the shared `ed_stage`/`ed_write`
+//   mechanism. Pins + re-aims at equal-or-greater.
+
 // ── lane `a-evid-corr` (corr/evid-1): the audit-evid-1 corrective —
 //   the marker↔drift scope check on the freeze gate (check_abi_scope.py),
 //   the manifest's extended enumerable surface (structs/enums/fns/
@@ -9809,3 +9815,5 @@ pub mod r_u29;
 pub mod r_evid_corr;
 
 pub mod r_fp1;
+
+pub mod r_g21;

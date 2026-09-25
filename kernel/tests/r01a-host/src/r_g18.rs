@@ -317,7 +317,9 @@ mod tests {
     fn conformance_census_grew() {
         let f = flat(&read_anchor(CASES));
         for m in [
-            "letchecks:[(&[u8],usize,tc::ToolParse);31]=[",
+            // Re-aim (g21): the edit grammar rows joined the
+            // census — checks now 38.
+            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
             "b\"[[tool:mem]][[tool:df]]\"",
             "b\"[[tool:mem]][[tool:zzz]]\"",
             "tc::SeqStep::Call{next:n1,call:c1}=tc::parse_seq_at(multi,0)",
@@ -366,6 +368,8 @@ mod tests {
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 || last.starts_with("| shared-rev-1") || last.starts_with("| vfs-rev-1"),
@@ -488,6 +492,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                     || last == Some("pub mod r_fp1;")
+                    // Re-aim (g21): the fileedit lane lands at END.
+                    || last == Some("pub mod r_g21;")
                     || last == Some("pub mod r_evid_corr;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );

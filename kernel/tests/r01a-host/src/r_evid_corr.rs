@@ -355,6 +355,8 @@ mod tests {
         assert!(
             last.starts_with("| a-evid-corr |")
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane's row lands at END.
+                // Re-aim (g21): the lane row lands at END.
+                || last.starts_with("| g21 |")
                 || last.starts_with("| audit-fp-1 |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
@@ -412,6 +414,8 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;")
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                // Re-aim (g21): the fileedit lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;"),
             "r_evid_corr is not the last module"
         );

@@ -515,6 +515,8 @@ mod tests {
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                 || last == Some("pub mod r_fp1;")
+                // Re-aim (g21): the fileedit lane lands at END.
+                || last == Some("pub mod r_g21;")
                 || last == Some("pub mod r_evid_corr;"),
             "the last module is not r_u29 (found: {last:?})"
         );
@@ -665,7 +667,7 @@ mod tests {
         }
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["49", "42", "40", "37", "36", "33", "43", "45", "32"] {
+        for n in ["50", "43", "41", "38", "37", "34", "44", "46", "33"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -679,7 +681,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[49usize, 42, 40, 37, 36, 33, 43, 45, 32]"),
+                src.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -717,13 +719,13 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 1939)",
+            "(ASTOOL, 2136)",
             "| U29",
         ] {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 1939)", "(SHELL, 10706)", "Re-aim (u29)"] {
+        for needle in ["(ASTOOL, 2136)", "(SHELL, 10853)", "Re-aim (u29)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —
@@ -731,7 +733,7 @@ mod tests {
         let real_shell = read_anchor(SHELL_MAIN).lines().count();
         let real_astool = read_anchor(ASTOOL).lines().count();
         assert!(real_shell >= 10_704, "shell LoC drifted below the census cell");
-        assert!(real_astool >= 1_939, "assist_toolcall LoC drifted below the census cell");
+        assert!(real_astool >= 2_136, "assist_toolcall LoC drifted below the census cell");
         assert!(
             ua.contains(&format!("(SHELL, {real_shell})"))
                 && ua.contains(&format!("(ASTOOL, {real_astool})")),

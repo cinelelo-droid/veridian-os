@@ -334,6 +334,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                     || last.trim() == "pub mod r_fp1;"
+                    // Re-aim (g21): the fileedit lane lands at END.
+                    || last.trim() == "pub mod r_g21;"
                     || last.trim() == "pub mod r_evid_corr;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
@@ -803,12 +805,15 @@ mod tests {
         // either check anywhere in the tree.
         assert_eq!(urt.matches("run_verb_ok(verb)").count(), 1);
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
-        assert_eq!(urt.matches("gate.propose(").count(), 1);
+        // Re-aim (g21): the edit arm's own propose rides the
+        // same gate site — two gated verbs, one gate.
+        assert_eq!(urt.matches("gate.propose(").count(), 2);
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
         // Alphabet sizes pinned — the union census is 23 verbs.
         assert!(tc.contains("pubconstTOOL_RUN_VERBS:[&str;9]"));
-        assert!(tc.contains("pubconstTOOL_VERBS:[&str;16]"));
+        // Re-aim (g21): the fileedit lane's gated verb joined (17).
+        assert!(tc.contains("pubconstTOOL_VERBS:[&str;17]"));
         assert_eq!(tc.matches("fnrun_verb_union(").count(), 1);
         // Bounds constants — the staging + grammar bounds.
         assert!(tc.contains("TOOL_RUN_CHAIN_MAX:usize=8"));

@@ -595,9 +595,17 @@ mod tests {
             .collect();
         let last = rows.last().expect("no ledger rows");
         assert!(
-            last.starts_with("| audit-fp-1 |"),
+            last.starts_with("| audit-fp-1 |")
+                // Re-aim (g21): the fileedit lane's row lands at END.
+                || last.starts_with("| g21 |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
+        // Re-aim (g21): a successor row ends the ledger — check our own row.
+        let mine = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| audit-fp-1 |"))
+            .expect("own ledger row missing");
         for cell in [
             "audit/fp-1",
             "audit fp-1:",
@@ -606,7 +614,7 @@ mod tests {
             "r_fp1.rs",
             "findings-filed",
         ] {
-            assert!(last.contains(cell), "ledger row missing {cell}");
+            assert!(mine.contains(cell), "ledger row missing {cell}");
         }
     }
 
@@ -630,9 +638,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("lib.rs has no pub mods");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_fp1;",
+        assert!(
+            last.trim() == "pub mod r_fp1;"
+                // Re-aim (g21): the fileedit lane lands at END.
+                || last.trim() == "pub mod r_g21;",
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }
@@ -712,7 +721,7 @@ mod tests {
         // (d) The nine-file SUCCESSORS-size census table grew +1 in
         // r_plat_wire2_rev, and every mirror asserts the new table.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [49usize, 42, 40, 37, 36, 33, 43, 45, 32] {
+        for n in [50usize, 43, 41, 38, 37, 34, 44, 46, 33] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -729,7 +738,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[49usize, 42, 40, 37, 36, 33, 43, 45, 32]"),
+                src.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"),
                 "{file} size-table literal not re-derived"
             );
         }

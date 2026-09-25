@@ -565,6 +565,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                     || m.trim() == "pub mod r_fp1;"
+                    // Re-aim (g21): the fileedit lane lands at END.
+                    || m.trim() == "pub mod r_g21;"
                     || m.trim() == "pub mod r_evid_corr;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );

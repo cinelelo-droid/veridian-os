@@ -420,15 +420,15 @@ let cases: &[(&str, usize)] = &[
             // `r_vfs_corr1` to every union — each size grows +1.
             // Re-aim (vfs-rev-1): the review lane appended
             // `r_vfs_rev1` to every union — each size grows +1.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 49),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 42),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 40),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 37),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 36),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 33),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 43),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 45),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 32),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 50),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 43),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 41),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 38),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 37),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 34),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 44),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 46),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 33),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -818,7 +818,7 @@ let cases: &[(&str, usize)] = &[
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 27] = [
+        const SUCCESSORS: [&str; 28] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -840,6 +840,8 @@ let cases: &[(&str, usize)] = &[
             "pub mod r_vfs_audit1;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
+            // Re-aim (g21): successor admitted at END.
+            "pub mod r_g21;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.

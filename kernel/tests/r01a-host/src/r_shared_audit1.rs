@@ -151,6 +151,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the audit lane row lands at END.
                     || last.starts_with("| audit-fp-1 |")
+                    // Re-aim (g21): the lane row lands at END.
+                    || last.starts_with("| g21 |")
                     || last.starts_with("| a-evid-corr |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
@@ -213,6 +215,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                     || last.trim() == "pub mod r_fp1;"
+                    // Re-aim (g21): the fileedit lane lands at END.
+                    || last.trim() == "pub mod r_g21;"
                     || last.trim() == "pub mod r_evid_corr;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
@@ -439,11 +443,13 @@ mod tests {
     #[test]
     fn verb_alphabet_parity() {
         use crate::assist_toolcall as tc;
+        // Re-aim (g21): the fileedit lane's gated verb joined (17).
         assert_eq!(
             tc::TOOL_VERBS,
             [
                 "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
-                "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch"
+                "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
+                "edit"
             ]
         );
         assert_eq!(

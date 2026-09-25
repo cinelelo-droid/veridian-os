@@ -574,6 +574,8 @@ mod tests {
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                     || *last_mod == "pub mod r_fp1;"
+                    // Re-aim (g21): the fileedit lane lands at END.
+                    || *last_mod == "pub mod r_g21;"
                     || *last_mod == "pub mod r_evid_corr;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );

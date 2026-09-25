@@ -255,10 +255,17 @@ mod tests {
             "print(\"[SHELL]edwarn\\n\")",       // dirty quit guard
             "len==2&&cmd[1]==b'!'",              // q! force-quit
             "quit_warned",
-            "con_line(con,\"edit:newfile\")",    // absent → empty buffer
         ] {
             assert!(ed.contains(tok), "cmd_edit missing `{tok}`");
         }
+        // Re-aim (g21): the new-file arm's console row moved into
+        // `ed_stage` with the rest of staging — the needle is
+        // verbatim on the staging fn.
+        let stage = flat(fn_body(&shell, "fn ed_stage"));
+        assert!(
+            stage.contains("con_line(con,\"edit:newfile\")"),
+            "ed_stage lost the new-file console row"
+        );
         // `?` is the malformed/mismatch answer — via the helper.
         let bad = flat(fn_body(&shell, "fn ed_bad"));
         for tok in ["con_line(con,\"?\")", "print(\"[SHELL]edbad\\n\")"] {
@@ -296,11 +303,21 @@ mod tests {
     fn u20_ru4_tmpfs_write_path() {
         let shell = read_anchor(SHELL_MAIN);
         let ed = flat(fn_body(&shell, "fn cmd_edit"));
+        // Re-aim (g21): the read leg moved into `ed_stage` — the
+        // gate/parent order stays pinned in cmd_edit; the epoch →
+        // stat → open → scan → release order pins inside ed_stage
+        // (equal-or-greater: every needle still asserted).
         assert_in_order(
             &ed,
             &[
                 "u14_write_gate(con,\"edit\",name)",
                 "u14_parent_check(con,\"edit\",path)",
+            ],
+        );
+        let stage = flat(fn_body(&shell, "fn ed_stage"));
+        assert_in_order(
+            &stage,
+            &[
                 "u17_epoch(con,\"edit\",svc,path)",
                 "fs_stat_typed(ep,path)",
                 "fs_open_name(ep,path)",
@@ -346,14 +363,20 @@ mod tests {
             assert!(err.contains(tok), "u20_err missing `{tok}`");
         }
         let ed = flat(fn_body(&shell, "fn cmd_edit"));
+        assert!(
+            ed.contains("usage:edit<tmp:path>"),
+            "cmd_edit missing the usage refusal"
+        );
+        // Re-aim (g21): the typed refusals moved into `ed_stage`
+        // with the read leg — same verbatim needles, staging fn.
+        let stage = flat(fn_body(&shell, "fn ed_stage"));
         for tok in [
-            "usage:edit<tmp:path>",
             "D3_VFS_ERR_NOT_FOUND",     // the new-file arm's gate
             ":too-large",
             ":is-dir",
             "verdict=too-largeflen=",
         ] {
-            assert!(ed.contains(tok), "cmd_edit missing `{tok}`");
+            assert!(stage.contains(tok), "ed_stage missing `{tok}`");
         }
         // The bare-name refusal is the shared gate's string —
         // `u14_write_gate` prints it; `edit` reaches it.

@@ -557,7 +557,8 @@ mod tests {
         // The shared gate alphabets hold in the linked crate.
         let gate = flat(&read_anchor(TOOLCALL_GATE));
         for needle in [
-            "pubconstTOOL_VERBS:[&str;16]",
+            // Re-aim (g21): the fileedit lane's gated verb joined.
+            "pubconstTOOL_VERBS:[&str;17]",
             "pubconstTOOL_RUN_VERBS:[&str;9]",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)",
@@ -605,6 +606,8 @@ mod tests {
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                 // Re-aim (audit-fp-1): the audit lane row lands at END.
                 || last_row.contains("| audit-fp-1 |")
+                // Re-aim (g21): the lane row lands at END.
+                || last_row.contains("| g21 |")
                 || last_row.contains("| a-evid-corr |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );

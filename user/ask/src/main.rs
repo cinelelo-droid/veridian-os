@@ -241,6 +241,37 @@ const SCRIPT_REPAIR_OPEN: &[u8] = b"[[tool:cat tmp:assist_mem_notes";
 /// ride one spliced turn (the per-span ladder in the G.18 walk).
 const SCRIPT_REPAIR_SEQ: &[u8] = b"[[tool:mem]] [[tool:memseach|pie]]";
 
+// ── G.21's `edit` arm — the gated mutation proposal on NoConfirm ──
+/// t43 — `edit` parses and reaches the SAME confirm gate `run`
+/// rides: the canonical `edit|tmp:…|append|…` spec proposes →
+/// NoConfirm's no-path verdict → `refused confirm-required` (the
+/// proposal NEVER executes off the emission).
+const SCRIPT_EDIT_APPEND: &[u8] = b"[[tool:edit|tmp:askpad|append|hello]]";
+/// t44 — `edot` is distance-1 from `edit`: the snap mints the same
+/// gated proposal — `repaired: edot→edit` then the gate owns it →
+/// `refused confirm-required` (repair mints zero authority).
+const SCRIPT_EDIT_SNAP: &[u8] = b"[[tool:edot|tmp:askpad|append|hi]]";
+/// t45 — `run` carrying `edit`: the REPL arm stays OUT of the
+/// mutate family → `refused tool-unsupported` (the `run kill`
+/// class — a head token the dispatch can't run).
+const SCRIPT_EDIT_RUN: &[u8] = b"[[tool:run edit tmp:askpad]]";
+/// t46 — the forged `confirm:edit|…` re-entry shape refuses
+/// `confirm-required` — the wire never authenticates a mutation.
+const SCRIPT_EDIT_FORGE: &[u8] = b"[[tool:confirm:edit|tmp:askpad|append|hi]]";
+/// t47 — `edit` as a `run` pipe stage: the dispatchability
+/// exclusion (a REPL arm, never a one-shot stage) → `refused run:
+/// verb not allowed`. The head rides `touch` (a RUN_VERBS
+/// member) so the stage check is what fires — a non-mutate head
+/// would refuse `tool-unsupported` first.
+const SCRIPT_EDIT_CHAIN: &[u8] =
+    b"[[tool:run touch tmp:assist_mem_notes | edit]]";
+/// t48 — `edit` mid-sequence: `mem` executes, the gated proposal
+/// no-paths into `refused confirm-required` as the run's row, and
+/// `df` executes after it — the seq walk treats the refusal like
+/// any typed row (not a stop).
+const SCRIPT_EDIT_SEQ: &[u8] =
+    b"[[tool:mem]] [[tool:edit|tmp:askpad|append|hi]] [[tool:df]]";
+
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -672,6 +703,23 @@ pub extern "C" fn rust_entry() -> ! {
     // run — `mem` executes clean, the snap lands mid-walk, one
     // spliced turn threads both.
     let n42 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_SEQ,false,"t42", &mut emit, &mut res, &mut callb, &mut turn);
+    // t43 — `edit` reaches the SAME gate `run` rides: parsed,
+    // proposed, NoConfirm's no-path → `refused confirm-required`.
+    let n43 = tool_leg(ep, sid as u32, SCRIPT_EDIT_APPEND,false,"t43", &mut emit, &mut res, &mut callb, &mut turn);
+    // t44 — `edot` snaps to `edit` — `repaired: edot→edit` then
+    // the gate's own verdict (`confirm-required`).
+    let n44 = tool_leg(ep, sid as u32, SCRIPT_EDIT_SNAP,false,"t44", &mut emit, &mut res, &mut callb, &mut turn);
+    // t45 — `run edit …` — the REPL arm stays out of the mutate
+    // family → `refused tool-unsupported`.
+    let n45 = tool_leg(ep, sid as u32, SCRIPT_EDIT_RUN,false,"t45", &mut emit, &mut res, &mut callb, &mut turn);
+    // t46 — the forged `confirm:edit|…` → `confirm-required`.
+    let n46 = tool_leg(ep, sid as u32, SCRIPT_EDIT_FORGE,false,"t46", &mut emit, &mut res, &mut callb, &mut turn);
+    // t47 — `edit` as a `run` pipe stage → `run: verb not
+    // allowed` (the dispatchability exclusion).
+    let n47 = tool_leg(ep, sid as u32, SCRIPT_EDIT_CHAIN,false,"t47", &mut emit, &mut res, &mut callb, &mut turn);
+    // t48 — `edit` mid-seq: `mem` executes, the proposal no-paths
+    // into `confirm-required` as the run's row, `df` executes.
+    let n48 = tool_leg(ep, sid as u32, SCRIPT_EDIT_SEQ,false,"t48", &mut emit, &mut res, &mut callb, &mut turn);
 
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
@@ -698,7 +746,8 @@ pub extern "C" fn rust_entry() -> ! {
     if [
         n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
         n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30,
-        n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42,
+        n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44,
+        n45, n46, n47, n48,
     ]
     .contains(&u64::MAX)
     {
@@ -709,7 +758,8 @@ pub extern "C" fn rust_entry() -> ! {
             n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n10 + n11 + n12 + n13
                 + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22 + n23 + n24
                 + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35
-                + n36 + n37 + n38 + n39 + n40 + n41 + n42,
+                + n36 + n37 + n38 + n39 + n40 + n41 + n42 + n43 + n44 + n45 + n46
+                + n47 + n48,
         );
         print("\n");
     }
