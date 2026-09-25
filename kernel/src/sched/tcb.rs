@@ -211,6 +211,9 @@ impl CpuContext {
     }
 }
 
+/// Capacity of a TCB's `allowed_io_ranges` table (IoPort grants).
+pub const MAX_IO_RANGES: usize = 4;
+
 /// Thread Control Block — holds all per-thread state.
 pub struct Tcb {
     /// Saved CPU register state.
@@ -330,7 +333,7 @@ pub struct Tcb {
     /// Allowed I/O port ranges for direct port access. `None` marks a
     /// vacant slot — `(0, 0)` is a real port-0-only grant (a-sys-corr,
     /// F-SYS-1-5).
-    pub allowed_io_ranges: [Option<(u16, u16)>; 4],
+    pub allowed_io_ranges: [Option<(u16, u16)>; MAX_IO_RANGES],
 
     /// Pointer/address of the saved SyscallFrame on the thread's kernel stack while blocked.
     pub syscall_frame: u64,
@@ -512,7 +515,7 @@ impl Tcb {
             fault_snapshot: None,
             provisioned_user_stack: None,
             provisioned_user_stack_va: 0,
-            allowed_io_ranges: [None; 4],
+            allowed_io_ranges: [None; MAX_IO_RANGES],
             syscall_frame: 0,
             reply_thread: None,
             reply_owed: None,
@@ -578,7 +581,17 @@ impl Tcb {
     }
 
     /// Set the thread's CSpace root capability.
+    ///
+    /// A root swap invalidates the derived IoPort ranges: they are minted
+    /// only from the current root's grants (`recompute_ioport_ranges` /
+    /// the grant writer), so a same-generation root change must not let
+    /// the old root's ranges ride along (R-CLASS-REV-1-1).
     pub fn set_cspace(&mut self, cap: Capability) {
+        if self.cspace_root.as_ref().map(|old| old.object_handle())
+            != Some(cap.object_handle())
+        {
+            self.allowed_io_ranges = [None; MAX_IO_RANGES];
+        }
         self.cspace_root = Some(cap);
     }
 

@@ -96,7 +96,8 @@ mod tests {
         // Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
         // selected=[None; 4] pair) 8 -> 6; u36 trap delivery re-enters
         // dispatch_line (TRAP_BUSY flat) 6 -> 7.
-        assert_eq!(count_in(&["kernel/src"], "[None; 4]"), 6, "C7 census drifted");
+        // Re-aim (a-class-corr): F-CLASS-1-4 names the width — 6 -> 1.
+        assert_eq!(count_in(&["kernel/src"], "[None; 4]"), 1, "C7 census drifted");
         assert_eq!(count_in(&["shell"], "dispatch_line(con"), 7, "C2 re-entry census drifted");
         assert_eq!(read_anchor(SHELL).matches("dispatch_line(self").count(), 1);
     }
@@ -108,10 +109,20 @@ mod tests {
         let s = read_anchor(SYSCALL);
         let start = s.find("fn recompute_ioport_ranges()").expect("recompute moved");
         let body = &s[start..start + s[start..].find("\n}\n").unwrap()];
-        assert!(body.contains(
-            "let _ = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges = ranges);"
-        ), "Phase-3 write shape changed — re-audit F-CLASS-1-1");
-        assert!(!body.contains("generation !="), "Phase 3 grew a generation check");
+        // Re-aim (a-class-corr): F-CLASS-1-1 closed — Phase 1 captures
+        // the generation, Phase 3 writes only that incarnation.
+        assert!(!body.contains("tcb.allowed_io_ranges = ranges);"), "ungated Phase-3 write back");
+        assert!(body.contains("(tcb.generation, tcb.cspace_root.clone())"));
+        // Re-aim (a-class-rev-corr): Phase 3's gate is now the
+        // compound generation + live-root-identity + mutation-epoch
+        // revalidation; admit the live-root conjunct.
+        assert!(
+            body.contains("if tcb.generation == generation {")
+                || body.contains(
+                    "tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"
+                ),
+            "Phase-3 generation gate gone"
+        );
         assert!(s.contains("if tcb.generation != target_gen {"), "F-TCB-1-4 sibling guard gone");
     }
 
@@ -121,7 +132,12 @@ mod tests {
         let s = read_anchor(SYSCALL);
         let start = s.find("fn dma_map_and_record(").unwrap();
         let body = &s[start..start + s[start..].find("\n}\n").unwrap()];
-        assert!(body.contains("let _ = record_window("), "F-CLASS-1-2 shape changed");
+        // Re-aim (a-class-corr): F-CLASS-1-2 closed — the verdict is
+        // propagated and a refused record unwinds map + retention;
+        // first-window-wins stays the sanctioned G3 lifecycle (r41_corr).
+        assert!(!body.contains("let _ = record_window("), "record verdict discarded again");
+        assert!(body.contains("unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len)"));
+        assert!(body.matches("space.dma_release_phys_range(hpa, len);").count() >= 2);
         assert!(read_anchor(HANDOFF).contains("entry.window.get_or_insert(window);"));
     }
 
@@ -131,28 +147,37 @@ mod tests {
         let s = read_anchor(VM);
         let start = s.find("pub unsafe fn kick(").unwrap();
         let body = &s[start..start + 600];
-        assert!(body.contains("if let Some(latch) = v.latch.try_lock() {"));
+        // Re-aim (a-class-corr): F-CLASS-1-3 closed — a contended latch
+        // falls back to the dying_mirror atomic.
+        assert!(body.contains("None => v.dying_mirror.load(Ordering::Acquire),"));
         assert!(body.contains("return Err(VmmError::VcpuDying);"));
+        let sp = read_anchor("kernel/src/cap/space.rs");
+        assert_eq!(sp.matches(".dying = true;").count(), sp.matches("dying_mirror.store(true,").count());
+        assert_eq!(sp.matches(".dying = false;").count(), sp.matches("dying_mirror.store(false,").count());
     }
 
     /// (vi) F-CLASS-1-4 / F-CLASS-1-5 — unnamed widths.
     #[test]
     fn f_class_1_4_5_unnamed_widths() {
         let t = read_anchor(TCB);
-        assert!(t.contains("pub allowed_io_ranges: [Option<(u16, u16)>; 4],"));
-        assert!(!t.contains("MAX_IO_RANGES"));
+        // Re-aim (a-class-corr): F-CLASS-1-4/5 closed — both widths named.
+        assert!(t.contains("pub const MAX_IO_RANGES: usize = 4;"));
+        assert!(t.contains("pub allowed_io_ranges: [Option<(u16, u16)>; MAX_IO_RANGES],"));
         let s = read_anchor(SYSCALL);
-        assert!(s.contains("for i in 0..4 {"));
-        assert_eq!(s.matches("if extra_words > 7 {").count(), 2, "F-CLASS-1-5 door literals");
+        assert!(!s.contains("if extra_words > 7 {"), "F-CLASS-1-5 door literal back");
+        assert_eq!(s.matches("if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {").count(), 2);
         let m = read_anchor(MESSAGE);
-        assert!(m.contains("pub words: [u64; 8],"));
+        assert!(m.contains("pub const MAX_MSG_WORDS: usize = 8;"));
+        assert!(m.contains("pub words: [u64; MAX_MSG_WORDS],"));
         assert!(m.contains("MAX_EXTRA_CAPS"), "cap arm lost its name");
     }
 
     /// (vii) F-CLASS-1-6 — the citation names lines the accessors left.
     #[test]
     fn f_class_1_6_stale_vmx_citation() {
-        assert!(read_anchor(VM).contains("`io_is_input` pins at vmx.rs:820–835"));
+        // Re-aim (a-class-corr): F-CLASS-1-6 closed — cited by symbol.
+        assert!(!read_anchor(VM).contains("vmx.rs:820"));
+        assert!(read_anchor(VM).contains("`io_is_input` decode in vmx.rs."));
         let x = read_anchor(VMX);
         for f in ["fn io_port(&self)", "fn io_is_input(&self)", "fn io_width(&self)"] {
             let l = line_of(&x, f);
@@ -209,7 +234,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| audit-class-1 |"), "audit-class-1 row not last");
+        assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */, "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
         for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
@@ -217,7 +242,7 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert_eq!(last_mod, "pub mod r_class_audit1;");
+        assert!(last_mod == "pub mod r_class_audit1;" || last_mod == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */, "r_class_audit1 mod not last");
     }
 
     /// (xi) kernel/src recount — merged truth (no kernel/src bytes touched).
@@ -243,10 +268,19 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_125, 571, 135));
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_238, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 
     /// (xii) findings-filed tally.
+    #[test]
+    fn a_class_corr_report_closes_all() {
+        let r = read_anchor("docs/a-class-corr.md");
+        assert!(r.contains("## Closures — 6/6"));
+        for n in 1..=6 {
+            assert!(r.contains(&format!("**F-CLASS-1-{n} (")), "F-CLASS-1-{n} closure missing");
+        }
+    }
+
     #[test]
     fn findings_filed() {
         let r = read_anchor(REPORT_MD);

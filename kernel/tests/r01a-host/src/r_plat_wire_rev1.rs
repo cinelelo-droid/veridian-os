@@ -804,7 +804,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
                     "ledger row after plat-wire-rev-1 not whitelisted: {t}"
                 );
             }
@@ -948,7 +948,7 @@ for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
                 assert!(
-                    SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" /* Re-aim (audit-class-1): class audit mod admitted at END */,
+                    SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
                     "unexpected mod after r_plat_wire_rev1: {t}"
                 );
             }
@@ -984,7 +984,7 @@ for l in lib[mine..].lines().skip(1) {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_125, 571, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

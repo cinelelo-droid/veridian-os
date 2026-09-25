@@ -1760,7 +1760,8 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 50] = [
+
+        const FAMILIES: [&str; 52] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1825,8 +1826,9 @@ mod tests {
     "| init-r1-corr |",
     "| U34 |",
     "| U35 |",
-            // Re-aim (g24): the vars lane lands at END.
-            "| G24 |",
+
+    "| rev-class-1 |",  // Re-aim (rev-class-1): review lane row admitted at END
+    "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -2033,7 +2035,7 @@ mod tests {
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods"))
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;"), // Re-aim (audit-class-1): class audit mod admitted at END
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
@@ -2072,7 +2074,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_125, 571, 135), // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
+            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
             "kernel/src recount drifted off merged truth"
         );
     }

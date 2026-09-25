@@ -1270,6 +1270,9 @@ pub mod sched {
         /// name one type across both builds.
         pub use super::scheduler::TestTcb as Tcb;
 
+        /// Mirror of `sched::tcb::MAX_IO_RANGES`.
+        pub const MAX_IO_RANGES: usize = 4;
+
         /// Mirror of `sched::tcb::PendingIpc` — the payload a commit
         /// installs on a blocked receiver.
         ///
@@ -10021,3 +10024,6 @@ pub mod r_class_audit1;
 // g24: [[tool:vars]] var-table read verb.
 // Re-aim (g24)
 pub mod r_g24;
+// rev-class-1: adversarial-review pins for the a-class-corr corrective —
+// closure shapes verified + the two same-incarnation residuals filed.
+pub mod r_class_rev1;

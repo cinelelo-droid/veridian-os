@@ -852,7 +852,7 @@ mod tests {
 ];
 for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m /* Re-aim (audit-class-1): class audit mod admitted at END */,
+                SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_u23: {m}"
             );
         }
@@ -890,7 +890,7 @@ for m in &mods[mine + 1..] {
             // Re-aim (plat-wire-2): kernel/src cells unchanged by
             // the userland wave — merged truth (246/147,624/570/135).
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_125, 571, 135),
+            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted off merged truth"
         );
     }

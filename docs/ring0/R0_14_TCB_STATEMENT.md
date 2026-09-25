@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **246** | −2 |
-| `kernel/src` LoC | 140,384 | **148,125** | **+7,741** |
+| `kernel/src` LoC | 140,384 | **148,238** | **+7,782** |
 | lexical unsafe sites | 556 | **571** | +15 |
 | `asm!` invocations | 132 | **135** | +3 |
 
@@ -460,25 +460,47 @@ refusal + `MAX_MAPPINGS`-derived arrays + single-hold PROTECT),
 `asm!` (`reprotect_page_expect`'s `unsafe {}` walk block, mm `vmm`
 21→22).
 
+(xxxviii) +41 — `a-class-corr` (the audit-class-1 corrective):
+`syscall/mod` +19 (F-CLASS-1-1 Phase-1 generation capture + the
+Phase-3 incarnation gate; F-CLASS-1-2 `record_window` verdict
+propagated with map + retention unwind; `MAX_IO_RANGES` /
+`MAX_MSG_WORDS` consumers), `cap/space` +11 (`dying_mirror` stores at
+every `latch.dying` write + `MAX_IO_RANGES` reader), `vm` +5
+(F-CLASS-1-3 `dying_mirror` field + kick fallback; F-CLASS-1-6
+symbol citation), `sched/tcb` +3 (`MAX_IO_RANGES`), `ipc/message` +3
+(`MAX_MSG_WORDS`) — 148,125 carried to 148,166 (cluster rows:
+`syscall/` 9,006→9,025, `cap/` 12,599→12,610, `sched/` 7,368→7,371,
+`ipc/` 1,684→1,687, top-level 5,604→5,609). Hop (xxxviii) carries
++0 `unsafe` +0 `asm!`.
+
+(xxxix) +72 — `a-class-rev-corr` (the rev-class-1 corrective):
+`syscall/mod` +36 (R-CLASS-REV-1-2's `IOPORT_RECOMPUTE_ATTEMPTS`
+restart + Phase-3 live-root + epoch gates; R-CLASS-REV-1-1's
+identity comments), `cap/space` +20 (`CAP_MUTATION_EPOCH` static +
+accessors), `cap/cnode` +7 (epoch seals inside `insert`/`remove`),
+`sched/tcb` +9 (`set_cspace` swap-clear + doc) — 148,166 carried to
+148,238 (cluster rows: `syscall/` 9,025→9,061, `sched/` 7,371→7,381,
+`cap/` 12,610→12,636). Hop (xxxix) carries +0 `unsafe` +0 `asm!`.
+
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,615 | **282** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,768 | 62 | 17 | `vmm` 22/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 9,006 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 9,061 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 8,443 | 47 | 2 | `intel_vtd` 24, `amd_vi` 21, `mod` 2 |
-| `sched/` | 8 | 7,368 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 7,381 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 907 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,962 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,599 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,636 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,261 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,227 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
-| `ipc/` | 4 | 1,684 | 0 | 0 | — |
+| `ipc/` | 4 | 1,687 | 0 | 0 | — |
 | `platform/` | 55 | 42,652 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
-| top-level (`kernel/src/*.rs`) | 7 | 5,604 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **148,125** | **571** | **135** | sums re-derived in-pin |
+| top-level (`kernel/src/*.rs`) | 7 | 5,609 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **246** | **148,238** | **571** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
