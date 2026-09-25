@@ -758,9 +758,15 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22 |"),
+            last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "the last U-ledger row is not | g22 |: {last}"
         );
+        // Re-aim (g22-rev-1): a successor row may sit at END —
+        // the content needles bind to THIS lane's own row.
+        let own = ledger
+            .lines()
+            .find(|l| l.starts_with("| g22 |"))
+            .expect("| g22 | row missing");
         for m in [
             "g/22-toolscript",
             "g22:",
@@ -771,7 +777,7 @@ mod tests {
             "r_g22",
             "docs/g22.md",
         ] {
-            assert!(last.contains(m), "| g22 | row missing {m}");
+            assert!(own.contains(m), "| g22 | row missing {m}");
         }
         // The report exists with the sanctioned sections.
         assert!(anchor_path(REPORT).exists(), "docs/g22.md missing");
@@ -841,10 +847,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last,
-            Some("pub mod r_g22;"),
-            "the last module is not r_g22 (found: {last:?})"
+        assert!(
+            // Re-aim (g22-rev-1): the review lane's mod lands at END.
+            last == Some("pub mod r_g22;") || last == Some("pub mod r_g22_rev1;"),
+            "the last module is not r_g22 or its review lane (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g21;").expect("r_g21 mod missing");
         let mine = lib.rfind("pub mod r_g22;").expect("r_g22 mod missing");
@@ -939,7 +945,7 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
+        for n in [65usize, 58, 56, 53, 52, 49, 59, 61, 48] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -947,7 +953,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"));
+        assert!(c1.contains("[65usize, 58, 56, 53, 52, 49, 59, 61, 48]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

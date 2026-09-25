@@ -507,7 +507,7 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
         // Re-aim (u29): cells check the U28 row itself, not the
@@ -588,7 +588,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || m.trim() == "pub mod r_g21;"
                     // Re-aim (g22): the toolscript lane lands at END.
-                    || m.trim() == "pub mod r_g22;"
+                    || m.trim() == "pub mod r_g22;" || m.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */
                     || m.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (fp-rev-1): the review lane lands at END.
@@ -615,7 +615,7 @@ mod tests {
                                         // Re-aim (init-rev-1): the init review lane lands at END.
                                         || m.trim() == "pub mod r_init_rev1;"
                                         // Re-aim (g22): the script lane lands at END.
-                                        || m.trim() == "pub mod r_g22;",
+                                        || m.trim() == "pub mod r_g22;" || m.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */,
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

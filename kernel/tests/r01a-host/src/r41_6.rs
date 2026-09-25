@@ -270,7 +270,7 @@ mod tests {
                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                 || rows[0].contains("| init-rev-1 |")
                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || rows[0].contains("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                || rows[0].contains("| g22 |") || rows[0].contains("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "dispositions table header missing"
         );
         for (i, row) in rows[1..].iter().enumerate() {

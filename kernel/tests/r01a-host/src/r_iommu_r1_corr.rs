@@ -372,7 +372,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 64] = [
+        const SUCCESSORS: [&str; 65] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -472,6 +472,8 @@ mod tests {
     "pub mod r_init_rev1;",
     // Re-aim (g22): the script lane mod lands at END.
     "pub mod r_g22;",
+    // Re-aim (g22-rev-1): the g22 review lane mod lands at END.
+    "pub mod r_g22_rev1;",
 ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -581,7 +583,7 @@ mod tests {
                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| g22 |") || line.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
                     "ledger row after | iommu-r1-corr | not whitelisted: {line}"
     );
             }

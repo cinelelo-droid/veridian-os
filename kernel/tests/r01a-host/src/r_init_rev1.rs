@@ -520,7 +520,7 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
             // Re-aim (g22): the script lane lands at END.
-            || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;"),
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_rev1;") /* Re-aim (g22-rev-1) */,
             "the last lib.rs mod is not r_init_rev1 or a successor (found: {:?})",
             mods.last()
         );

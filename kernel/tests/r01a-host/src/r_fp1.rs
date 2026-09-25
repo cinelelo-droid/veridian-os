@@ -626,7 +626,7 @@ mod tests {
                 // Re-aim (g21): the fileedit lane's row lands at END.
                 || last.starts_with("| g21 |")
                 // Re-aim (g22): the toolscript row lands at END.
-                || last.starts_with("| g22 |")
+                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
@@ -652,7 +652,7 @@ mod tests {
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -704,7 +704,7 @@ mod tests {
                 || last.trim() == "pub mod r_vfs3_rev1;"
                 || last.trim() == "pub mod r_g21;"
                 // Re-aim (g22): the toolscript lane lands at END.
-                || last.trim() == "pub mod r_g22;"
+                || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || last.trim() == "pub mod r_fp1_corr;"
@@ -726,7 +726,7 @@ mod tests {
                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                 || last.trim() == "pub mod r_init_rev1;"
                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                || last.trim() == "pub mod r_g22;",
+                                                                || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */,
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }
@@ -808,7 +808,7 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
+        for n in [65usize, 58, 56, 53, 52, 49, 59, 61, 48] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -827,7 +827,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"),
+                src.contains("[65usize, 58, 56, 53, 52, 49, 59, 61, 48]"),
                 "{file} size-table literal not re-derived"
             );
         }

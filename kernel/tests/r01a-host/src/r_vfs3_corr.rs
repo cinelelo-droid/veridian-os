@@ -458,7 +458,7 @@ mod tests {
             // Re-aim (init-rev-1): the init review lane lands at END.
             || last.trim() == "pub mod r_init_rev1;"
             // Re-aim (g22): the script lane lands at END.
-            || last.trim() == "pub mod r_g22;",
+            || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */,
             "the last lib.rs mod is not r_vfs3_corr (found: {last})"
         );
         assert_eq!(

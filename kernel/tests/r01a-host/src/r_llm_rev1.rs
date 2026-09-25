@@ -291,7 +291,7 @@ mod tests {
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -361,7 +361,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
                     // Re-aim (g22): the toolscript lane lands at END.
-                    || last.trim() == "pub mod r_g22;"
+                    || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -390,7 +390,7 @@ mod tests {
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_rev1;"
                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                || last.trim() == "pub mod r_g22;",
+                                                                                || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */,
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib

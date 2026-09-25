@@ -523,7 +523,7 @@ mod tests {
                     // Re-aim (init-rev-1): the init review lane lands at END.
                                         || last.starts_with("| init-rev-1 |")
                                         // Re-aim (g22): the script lane lands at END.
-                                                                                || last.starts_with("| g22 |"),
+                                                                                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "37-rev is the last ledger row (at END): {last:?}"
         );
         assert!(

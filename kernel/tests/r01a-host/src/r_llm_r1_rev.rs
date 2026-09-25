@@ -142,7 +142,7 @@ mod tests {
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -223,7 +223,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
                     // Re-aim (g22): the toolscript lane lands at END.
-                    || last.trim() == "pub mod r_g22;"
+                    || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -252,7 +252,7 @@ mod tests {
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_rev1;"
                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                || last.trim() == "pub mod r_g22;",
+                                                                                || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */,
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -703,7 +703,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["64", "57", "55", "52", "51", "48", "58", "60", "47"] {
+        for n in ["65", "58", "56", "53", "52", "49", "59", "61", "48"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

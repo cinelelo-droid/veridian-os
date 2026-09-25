@@ -398,7 +398,7 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || last.starts_with("| init-rev-1 |")
                                 // Re-aim (g22): the script lane lands at END.
-                                                                || last.starts_with("| g22 |"),
+                                                                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -521,7 +521,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
                     // Re-aim (g22): the toolscript lane lands at END.
-                    || last == Some("pub mod r_g22;")
+                    || last == Some("pub mod r_g22;") || last == Some("pub mod r_g22_rev1;") /* Re-aim (g22-rev-1) */
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -550,7 +550,7 @@ mod tests {
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                 || last == Some("pub mod r_init_rev1;")
                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || last == Some("pub mod r_g22;"),
+                                                                                                                                                                                                                                                                                                                                || last == Some("pub mod r_g22;") || last == Some("pub mod r_g22_rev1;") /* Re-aim (g22-rev-1) */,
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

@@ -479,7 +479,7 @@ mod tests {
                     // Re-aim (init-rev-1): the init review lane row lands at END.
                     || next_row.starts_with("| init-rev-1 |")
                     // Re-aim (g22): the script lane lands at END.
-                                        || next_row.starts_with("| g22 |"),
+                                        || next_row.starts_with("| g22 |") || next_row.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
                 "an unexpected G-ledger row follows a-llm-corr: {next_row:?}"
             );
         }

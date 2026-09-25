@@ -352,7 +352,7 @@ mod tests {
                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| g22 |") || line.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
             }
@@ -433,7 +433,7 @@ mod tests {
                 // Re-aim (g21): the fileedit lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
                 // Re-aim (g22): the toolscript lane lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_rev1;") /* Re-aim (g22-rev-1) */
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -462,7 +462,7 @@ mod tests {
                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;"),
+                                                                                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_rev1;") /* Re-aim (g22-rev-1) */,
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -530,7 +530,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
+        for n in [65usize, 58, 56, 53, 52, 49, 59, 61, 48] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -540,7 +540,7 @@ mod tests {
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"));
+        assert!(c1.contains("[65usize, 58, 56, 53, 52, 49, 59, 61, 48]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

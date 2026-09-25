@@ -442,7 +442,7 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || last.starts_with("| init-rev-1 |")
                                 // Re-aim (g22): the script lane lands at END.
-                                                                || last.starts_with("| g22 |"),
+                                                                || last.starts_with("| g22 |") || last.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U24's own row (not necessarily last — successors land after).
@@ -503,7 +503,7 @@ mod tests {
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                 || last_any.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22 |") || last_any.starts_with("| g22-rev-1 |") /* Re-aim (g22-rev-1) */,
             "the last U-ledger row must be a wave-family row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -594,7 +594,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || *last_mod == "pub mod r_g21;"
                     // Re-aim (g22): the toolscript lane lands at END.
-                    || *last_mod == "pub mod r_g22;"
+                    || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */
                     || *last_mod == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -621,7 +621,7 @@ mod tests {
                                         // Re-aim (init-rev-1): the init review lane lands at END.
                                         || *last_mod == "pub mod r_init_rev1;"
                                         // Re-aim (g22): the script lane lands at END.
-                                        || *last_mod == "pub mod r_g22;",
+                                        || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */,
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

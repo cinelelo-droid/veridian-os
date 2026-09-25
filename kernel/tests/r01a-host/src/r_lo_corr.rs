@@ -602,7 +602,7 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 38] = [
+        const FAMILIES: [&str; 39] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -652,6 +652,8 @@ mod tests {
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
             "| g22 |",
+            // Re-aim (g22-rev-1): the g22 review lane row lands at END.
+            "| g22-rev-1 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

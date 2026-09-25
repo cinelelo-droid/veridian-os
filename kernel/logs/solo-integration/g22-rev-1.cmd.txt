@@ -1,0 +1,153 @@
+# g22-rev-1 — the adversarial review of `[[tool:script]]`
+# (merged `0fbda842` on `hoplite/parion-f1e092d0`, docs/g22.md +
+# `| g22 |` row): every claim re-derived at mechanism level on
+# merged truth — the union census, the single-executor leg, the
+# confirm re-wrap bound, the tee arm order, the ask legs, the
+# re-aims, the bounds — never the lane's own pin text.
+#
+# REVIEW — never fix: zero kernel/src bytes, zero shared/src,
+# user/, init/, bootloader/, shell/, userland_rt/, conformance/,
+# tools/, userland/ bytes. Writes: pins file + lib.rs mod line +
+# ledger row + this sidecar + docs/g22-rev-1.md + equal-or-greater
+# re-aim repairs in kernel/tests only.
+#
+# R-G22-REV-1-1 (critical) VERIFIED AT MERGED TRUTH — the union
+# census classes stage heads on the AS-WRITTEN text while
+# dispatch_line re-derives the verb POST-expansion:
+#   * script_subst_arm's Ok arm SKIPS the `$(` span without
+#     copying it to nbuf (assist_toolcall.rs:2182) — the run-side
+#     twin run_subst_arm copies `&line[open..=close]` (:1976).
+#     The asymmetry is the mechanism: the run gate's head is
+#     alphabet-bounded (refuse-side); the script gate's is
+#     class-table (admit-side — an unlisted head is ReadOnly, and
+#     the lane's own TCG leg `x=3; echo $x` exercises the
+#     $-in-head path by design).
+#   * `script_gate("x=rm; $x tmp:v")` == ReadOnly — u19_assign
+#     binds x=rm, u19_lookup splices rm into the head, rm RUNS
+#     ungated; union-wide across rows (`x=rm\n$x tmp:v`) — every
+#     row ReadOnly on its own text.
+#   * `script_gate("$(echo rm) tmp:v")` == ReadOnly — inner
+#     `echo rm` ReadOnly → Ok skip → head lands on `tmp:v`;
+#     dispatch re-enters dispatch_line under SUBST_CAP and the
+#     capture splices `rm` — RUNS ungated.
+#   * `script_gate("x=$(cat tmp:f); echo $x")` == ReadOnly and
+#     `script_gate("echo $(history)")` == ReadOnly — file/ring
+#     content mints `>` inside echo's own post-strip
+#     `arg.find('>')` scan (shell :4272, :10066) → u14_write_gate
+#     → an ungated WRITE the `>` byte-scan never saw.
+#   * Boundary (partial, not a fix): inside `|` stages the
+#     post-expansion verb hits u21's produce/consume census —
+#     `$(echo rm) tmp:v | wc` refuses `pipe: err unsupported`.
+#     The hole is single-stage rows + `;`/`&&`/`||` segment heads.
+#   * Closing shape (corrective lane): head token carrying
+#     unquoted `$`/`${`/`$(` → Mutating; echo/history stage args
+#     carrying unquoted `$`/`$(` → Mutating.
+# R-G22-REV-1-2 (minor): `history -c` (shell :10058) clears the
+# session command-history ring UNGATED — audit-trail erasure
+# classed ReadOnly; the corrective lane decides the sanction.
+#
+# Verified clean: `;`/`&&`/`||`/`|` tails censused (0x02/0x01
+# sentinels); `do`/`then`/`else`/`while`/`if` rest re-classify
+# (`for x in a; do rm tmp:y; done` → Mutating); `for` word-list
+# `$(`s byte-censused (`for x in $(rm tmp:v)` → Mutating);
+# quoted `>` Mutating (echo's own scan reads post-strip text);
+# `]]` can never sit inside a parsed payload (grammar truncates
+# at first close — `Confirm{cl}==eline` owns the compare);
+# Bytes consulted FIRST (:2077 < :2101 — an 80-byte script
+# refuses `script: bytes` before any propose); con_write arm
+# order PIPE_CAP→SUBST_CAP→SCRIPT_CAP with fall-through tee
+# (faithful mirror — output can never mint a forged confirm:
+# line into the gate); single executor
+# `u26_dispatch_row(con,"script",false,row)`; ask legs t49..t56
+# in order on sid32 (u32::try_from), aggregate +n47..+n56;
+# bounds 8/79=86−7 verbatim; `script` absent TOOL_RUN_VERBS and
+# the $(-subst census (`verb==b"edit"||verb==b"script"`).
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-6431a071e39f43ff9a3f3d08abdea638)
+BASE: hoplite/parion-f1e092d0 @ 0fbda842
+BRANCH: rev/g22-1
+COMMITS: rev g22-1: x1
+SCOPE: `[[tool:script]]` merged truth — union census, single-
+       executor leg, confirm re-wrap, tee arms, ask legs,
+       re-aims, bounds (docs/g22.md + | g22 | claims).
+METHOD: adversarial re-derivation on merged truth — verbatim
+        script_gate verdict table on every attack shape
+        (var-minted/subst-minted heads, > in expanded args,
+        for/do/if/while constructs, `;`/`&&`/`||`/`|` tails,
+        quoted `>`, nested `[[tool:`, 9-row and 80-byte bounds);
+        mechanism needles (nbuf skip-vs-copy asymmetry,
+        u19_expand SUBST_CAP arm + u19_lookup, echo/history
+        arg.find('>') scans, u26_dispatch_row, con_write arm
+        order, URT gate ordering, ask leg ordering).
+PINS: kernel/tests/r01a-host/src/r_g22_rev1.rs (11 tests) +
+      `pub mod r_g22_rev1;` at lib.rs END — verbatim gate
+      outputs pinned at merged truth (the hole-class ReadOnly
+      verdicts), gated classes held (chain tails, constructs,
+      quoted >, run/kill/source, interactive, nested, Lines,
+      Bytes), mechanism needles (subst skip arm vs run copy
+      arm, u19_expand SUBST_CAP + u19_lookup + pending_space,
+      arg.find('>') scans, u14_write_gate x2, u26_dispatch_row,
+      bad-byte + refused-dispatch + script_lines emits,
+      u21 unsupported), confirm re-wrap bound (`]]` truncation
+      + bound math + Bytes-first order), tee arm order
+      PIPE<SUBST<SCRIPT + fall-through + cap/census emits,
+      URT gate ordering (script_gate -> typed refusals ->
+      ReadOnly exec_script -> Mutating TOOL_RUN_MAX -> propose),
+      ask legs in order + NoConfirm x2 + aggregate + sid32,
+      bounds + exclusions + conformance + runner/sidecar
+      shapes, own artifacts (mod LAST + row END + report +
+      sidecar needles), re-aim census, kernel/src recount
+      246/147,824/570/135.
+RE-AIMS: equal-or-greater (`Re-aim (g22-rev-1)` markers):
+         14 SUCCESSORS unions +1 member +1 size ([65usize, 58,
+         56, 53, 52, 49, 59, 61, 48] tables + (path,n) tuples);
+         16 FAMILIES unions +1 row member `| g22-rev-1 |`;
+         LAST_OK 41->42 in r_llm_audit1; ~40 last-mod
+         `== "pub mod r_g22;"` disjunctions -> + `|| lhs ==
+         "pub mod r_g22_rev1;"`; ~150 first-wave last-row/
+         whitelist `| g22-rev-1 |` admissions (starts_with /
+         contains / bare members); r_g22's own last-mod
+         assert_eq -> disjunction; r_shell_rev1 + r_vfs2_rev1
+         string-table needles recounted to the new sizes —
+         zero kernel/src bytes, zero tools/ bytes.
+HONEST BOUNDS:
+  1. R-G22-REV-1-2 (minor): `history -c` clears the session's
+     command-history ring ungated — the verdict is consistent
+     (process-local replayable state, not a capability) but the
+     ring is evidence-of-execution; the corrective lane decides
+     whether audit-erasure joins the mutation class.
+  2. The `$(` hole owns a partial boundary — u21's
+     produce/consume census refuses subst-minted heads inside
+     `|` stages; single-stage rows and `;`/`&&`/`||` segment
+     heads remain the exploit surface.
+  3. TCG legs not run — host-side review surface (the g22
+     sidecar's own iter1 timed out on this box class;
+     audit/init/vfs3 review-lane precedent).
+
+GATES:
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+      --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    -> test result: ok. 4790 passed; 0 failed; 19 ignored
+  $ tools/check-abi-freeze.sh
+    -> PASS: frozen surface identical to committed manifest
+  $ cargo check -p veridian-kernel -p libveridian -p userland_rt \
+      -p init -p veridian-bootloader
+    -> Finished `dev` profile (0 errors)
+  $ cargo check -p vfs_server -p virtio-blk-driver \
+      --features virtio-blk-driver/storage-d1
+    -> Finished `dev` profile (0 errors)
+
+VERDICT: findings-filed — REVISE — 1c/0M/1m/0n
+  1. R-G22-REV-1-1 (critical): the union census classes stage
+     heads pre-expansion; dispatch re-derives verbs post-
+     expansion — `$NAME`/`$(` heads mint mutating verbs ungated
+     (`x=rm; $x tmp:v`, `x=rm\n$x tmp:v`, `$(echo rm) tmp:v`,
+     `x=$(cat tmp:f); echo $x`, `echo $(history)` all gate
+     ReadOnly and RUN); `>` mints inside echo/history's own
+     arg scan. Closing shape: unquoted `$`/`${`/`$(` in a
+     statement head or echo/history args -> Mutating.
+  2. R-G22-REV-1-2 (minor): `history -c` erases the session's
+     audit ring ungated under the ReadOnly sanction.
+
+BLOCKERS: none

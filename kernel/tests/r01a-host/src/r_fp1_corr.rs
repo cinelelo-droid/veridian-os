@@ -418,7 +418,7 @@ mod tests {
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                 || last.trim() == "pub mod r_init_rev1;"
                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                || last.trim() == "pub mod r_g22;",
+                                                                                                                                || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g22_rev1;" /* Re-aim (g22-rev-1) */,
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }
