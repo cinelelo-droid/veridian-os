@@ -2137,11 +2137,12 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                 // A quoted `$(` still substitutes — delimiters
                 // strip before expansion, so the inner text
                 // re-censuses exactly like an unquoted span. The
-                // span itself lands in nbuf as a `$` marker:
+                // span itself lands in nbuf as a `$(` marker:
                 // `u19_expand` expands quoted `$(`s too, so the
                 // dispatched text is derived — `script_stage_class`
-                // over-gates any head or echo/history tail the
-                // marker sits in.
+                // over-gates any head the marker sits in, and a
+                // echo/history tail tells the SPAN's `(` from a
+                // literal trailing `$`/`$$` (R-G22-R1-REV-1-3).
                 match script_subst_arm(row, i, depth) {
                     ScriptArm::Ok(close) => {
                         if nlen < nbuf.len() {
@@ -2149,6 +2150,12 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                             nlen += 1;
                             seg_bytes += 1;
                             last_b = b'$';
+                        }
+                        if nlen < nbuf.len() {
+                            nbuf[nlen] = b'(';
+                            nlen += 1;
+                            seg_bytes += 1;
+                            last_b = b'(';
                         }
                         i = close + 1;
                         continue;
@@ -2192,13 +2199,20 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
             match script_subst_arm(row, i, depth) {
                 ScriptArm::Ok(close) => {
                     // Same derived-text marker as the quoted arm
-                    // — `$(echo rm) tmp:v`'s head is `$`, never
-                    // `tmp:v`.
+                    // — `$(echo rm) tmp:v`'s head is `$(`, never
+                    // `tmp:v`; the `(` byte is the tail's span
+                    // signal (R-G22-R1-REV-1-3).
                     if nlen < nbuf.len() {
                         nbuf[nlen] = b'$';
                         nlen += 1;
                         seg_bytes += 1;
                         last_b = b'$';
+                    }
+                    if nlen < nbuf.len() {
+                        nbuf[nlen] = b'(';
+                        nlen += 1;
+                        seg_bytes += 1;
+                        last_b = b'(';
                     }
                     i = close + 1;
                     continue;
@@ -2350,8 +2364,12 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
 ///   DERIVED text the as-written class never saw — `x=rm; $x
 ///   tmp:v` and `$(echo rm) tmp:v` mint `rm` at dispatch;
 /// * `echo`/`history` run their own post-strip `>` arg scans on
-///   the EXPANDED tail — a `$`/`$(` arg can mint `>`/`>>` into
-///   `u14_write_gate` (`echo $(cat tmp:f)`, `echo $(history)`);
+///   the EXPANDED tail — a SOURCED expansion (`$NAME`/`${NAME}`/
+///   `$(…)`, the forms whose expansion can carry `>`/`>>`) can
+///   mint a redirect into `u14_write_gate` (`echo $(cat tmp:f)`,
+///   `echo $(history)`). Fixed-literal forms can't reach the
+///   channel — `$$`/`$?`/`$<digit>`/`$-`/trailing-`$` splice
+///   verbatim bytes, never sourced output (R-G22-R1-REV-1-3);
 /// * `history -c` clears the session's audit ring — a mutation
 ///   class of its own (R-G22-REV-1-2), not the var-table
 ///   sanction's session-state writes.
@@ -2367,20 +2385,41 @@ fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
     if class != ScriptClass::ReadOnly {
         return class;
     }
-    if (head == b"echo" || head == b"history") && tail.contains(&b'$') {
+    if (head == b"echo" || head == b"history") && tail_dollar_sourced(tail) {
         return ScriptClass::Mutating;
     }
     if head == b"history" {
-        let arg = tail
-            .iter()
-            .position(|&b| b != b' ')
-            .map(|p| &tail[p..])
-            .unwrap_or(b"");
-        if arg == b"-c" {
+        // Trim EXACTLY like dispatch's `arg.unwrap_or("").trim()`
+        // — every Unicode-whitespace shape of `-c` shares the
+        // class the verb will dispatch as (R-G22-R1-REV-1-2;
+        // the exec's bad-byte arm still refuses the byte, the
+        // classes now agree outright).
+        if core::str::from_utf8(tail).unwrap_or("").trim() == "-c" {
             return ScriptClass::Mutating;
         }
     }
     ScriptClass::ReadOnly
+}
+
+/// Whether a `echo`/`history` tail carries a SOURCED expansion
+/// — `$NAME`/`${NAME}` read caller-controlled var bytes and
+/// `$(` splices captured output, so either can carry `>`/`>>`
+/// into the verb's post-strip arg scan. `$$`, `$?`, `$<digit>`,
+/// `$-`, and a trailing `$` expand to fixed literals under
+/// `u19_expand` — the `>`-mint channel is unreachable through
+/// them, so they ride the read-only class (R-G22-R1-REV-1-3).
+fn tail_dollar_sourced(tail: &[u8]) -> bool {
+    let mut i = 0usize;
+    while i + 1 < tail.len() {
+        if tail[i] == b'$' {
+            let n = tail[i + 1];
+            if n.is_ascii_alphabetic() || n == b'_' || n == b'{' || n == b'(' {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// A stage head's mutation class — the union alphabet's mutate
@@ -2395,7 +2434,7 @@ fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
 /// script, never a parked REPL). Everything else — assigns,
 /// observation verbs, unknown heads — is the read-only class
 /// whose dispatch-side verdict lands inline.
-fn script_head_class(head: &[u8]) -> ScriptClass {
+pub fn script_head_class(head: &[u8]) -> ScriptClass {
     if TOOL_RUN_VERBS.iter().any(|v| v.as_bytes() == head)
         || head == b"run"
         || head == b"kill"

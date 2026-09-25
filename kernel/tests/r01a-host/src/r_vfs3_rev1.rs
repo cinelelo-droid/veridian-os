@@ -560,7 +560,7 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_vfs3_rev1;"
             // Re-aim (init-rev-1): the init review lane lands at END.
-            || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;" // Re-aim (g22-r1-corr-rev-1),
+            || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;" || last_mod.trim() == "pub mod r_g22_r2_corr;" /* Re-aim (g22-r2-corr) */ // Re-aim (g22-r1-corr-rev-1),
             || last_mod.trim() == "pub mod r_init_rev1;"
             // Re-aim (g22): the script lane lands at END.
             || last_mod.trim() == "pub mod r_g22;"

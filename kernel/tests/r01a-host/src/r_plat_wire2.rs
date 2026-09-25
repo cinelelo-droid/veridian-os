@@ -941,7 +941,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 49] = [
+        const SUCCESSORS: [&str; 50] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1034,6 +1034,8 @@ mod tests {
     "pub mod r_g22_rev1;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
+    // Re-aim (g22-r2-corr): the r2 corrective lands at END.
+    "pub mod r_g22_r2_corr;",
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

@@ -195,7 +195,10 @@ mod tests {
             // merged truth 1,939.
             // Re-aim (g22-r1-corr): the derived-text marker + stage
             // class + case-arm re-entry +88 — merged truth 2,714.
-            (ASTOOL, 2714),
+            // Re-aim (g22-r2-corr): the `$(` two-byte marker +
+            // trim-parity `-c` + tail_dollar_sourced +39 — merged
+            // truth 2,753.
+            (ASTOOL, 2753), // Re-aim (g22-r2-corr)
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
@@ -206,7 +209,9 @@ mod tests {
             // Re-aim (u28): the history lane +402 → truth 9,772.
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
-            (SHELL, 12481),
+            // Re-aim (g22-r2-corr): the SCRIPT_CAP interactive
+            // guard +19 → truth 12,500.
+            (SHELL, 12500), // Re-aim (g22-r2-corr)
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),

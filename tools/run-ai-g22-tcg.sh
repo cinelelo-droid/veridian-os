@@ -364,7 +364,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (fifty-six legs — t1..t48 the G.11..G.21 set unchanged; the G.22 script legs on NoConfirm: t49 [[tool:script|ls tmp:]] read-only union -> console-less exec_script -> refused confirm-required, t50 [[tool:script|rm tmp:askpad]] mutating union -> proposed -> no-path -> refused confirm-required, t51 [[tool:script|echo [[tool:x]]]] nested -> refused script: nested-tool, t52 [[tool:script|edit tmp:x]] -> refused script: interactive, t53 nine decoded rows -> refused script: lines, t54 [[tool:scropt|ls tmp:]] repaired: scropt->script -> same verdict, t55 mem + gated-script + df seq-internal, t56 [[tool:confirm:script|rm tmp:x]] forged re-entry -> refused confirm-required; SAVE transcript), toolseq [[tool:script|x=tmp:; ls \$x | head -1; echo done]] -> UNGATED (read-only union, no TOOL_CONFIRM) -> script lines=3 err=0, toolseq [[tool:script|echo hi > tmp:g22; cat tmp:g22]] -> proposed -> 'y' -> approve -> reparse=call -> union executes (hi prints, script lines=2 err=0), cat tmp:g22 -> hi, toolseq [[tool:script|echo yo > tmp:g22n; cat tmp:g22n]] -> proposed -> 'n' -> deny -> refused confirm-denied (no row dispatched), toolseq over-cap payload -> refused script: bytes, toolseq nested [[tool: -> refused script: nested-tool, toolseq edit head -> refused script: interactive, cat tmp:g22n -> nothing written, quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (fifty-six legs — t1..t48 the G.11..G.21 set unchanged; the G.22 script legs on NoConfirm: t49 [[tool:script|ls tmp:]] read-only union -> console-less exec_script -> refused confirm-required, t50 [[tool:script|rm tmp:askpad]] mutating union -> proposed -> no-path -> refused confirm-required, t51 [[tool:script|echo [[tool:x]]]] nested -> refused script: nested-tool, t52 [[tool:script|edit tmp:x]] -> refused script: interactive, t53 nine decoded rows -> refused script: lines, t54 [[tool:scropt|ls tmp:]] repaired: scropt->script -> same verdict, t55 mem + gated-script + df seq-internal, t56 [[tool:confirm:script|rm tmp:x]] forged re-entry -> refused confirm-required; SAVE transcript), toolseq [[tool:script|x=tmp:; ls \$x | head -1; echo done]] -> UNGATED (read-only union, no TOOL_CONFIRM) -> script lines=3 err=0, toolseq [[tool:script|echo hi > tmp:g22; cat tmp:g22]] -> proposed -> 'y' -> approve -> reparse=call -> union executes (hi prints, script lines=2 err=0), cat tmp:g22 -> hi, toolseq [[tool:script|echo yo > tmp:g22n; cat tmp:g22n]] -> proposed -> 'n' -> deny -> refused confirm-denied (no row dispatched), toolseq over-cap payload -> refused script: bytes, toolseq nested [[tool: -> refused script: nested-tool, toolseq edit head -> refused script: interactive, toolseq [[tool:script|\$(echo edit) tmp:x]] -> Mutating union proposed -> 'y' -> reparse=call -> POST-EXPANSION head re-classifies Interactive -> refused script: interactive (no cmd=; R-G22-R1-REV-1-1 shape (a)), toolseq [[tool:script|x=edit; \$x tmp:x]] -> same var-minted post-expansion refusal, toolseq [[tool:script|echo \$\$]] -> ReadOnly ungated (R-G22-R1-REV-1-3 narrowed tail), toolseq [[tool:script|echo \$?]] -> ReadOnly ungated, toolseq [[tool:script|history -c]] -> Mutating trim-parity arm -> 'n' -> refused confirm-denied (R-G22-R1-REV-1-2), cat tmp:g22n -> nothing written, quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -675,6 +675,65 @@ CHAIN_G22=(
     "1|[SHELL] TOOL_REFUSED interactive"
     "6|[SHELL] TOOL_SPLICED sid="
     "6|[SHELL] tool done calls="
+    # ── g22r2 — the R-G22-R1-REV-1-1/2/3 corrective legs ──
+    # `toolseq [[tool:script|$(echo edit) tmp:x]]` — the `$(` span
+    # mints `edit` POST-EXPANSION: as-written the union is Mutating
+    # → proposed → `y` approve → reparse → the post-expansion head
+    # re-classifies Interactive → `[SHELL] script interactive
+    # head=edit` + `script: interactive` inside the run
+    # (R-G22-R1-REV-1-1, shape (a): the as-written invariant
+    # restored — a REFUSAL, never a re-gate).
+    "7|[SHELL] cmd=toolseq"
+    "7|[SHELL] TOOL_EMIT scripted seq="
+    "1|[SHELL] TOOL_CALL call=\"script|\$(echo edit) tmp:x\""
+    "3|[SHELL] TOOL_CONFIRM proposed="
+    "2|[SHELL] TOOL_CONFIRM verdict=approve"
+    "2|[SHELL] TOOL_CONFIRM reparse=call"
+    "1|[SHELL] script interactive head=edit"
+    "1|[SHELL] script_lines=1 script_err=1"
+    "7|[SHELL] TOOL_SPLICED sid="
+    "7|[SHELL] tool done calls="
+    # `x=edit; $x tmp:x` — the var-minted interactive rides the
+    # same post-expansion guard: assign lands, `edit` refuses
+    # (lines=2 err=1 — the assign row ran).
+    "8|[SHELL] cmd=toolseq"
+    "8|[SHELL] TOOL_EMIT scripted seq="
+    "1|[SHELL] TOOL_CALL call=\"script|x=edit; \$x tmp:x\""
+    "4|[SHELL] TOOL_CONFIRM proposed="
+    "3|[SHELL] TOOL_CONFIRM verdict=approve"
+    "3|[SHELL] TOOL_CONFIRM reparse=call"
+    "2|[SHELL] script interactive head=edit"
+    "1|[SHELL] script_lines=2 script_err=1"
+    "8|[SHELL] TOOL_SPLICED sid="
+    "8|[SHELL] tool done calls="
+    # `echo $$` — the narrowed tail (R-G22-R1-REV-1-3): `$$` is a
+    # fixed literal at dispatch (u19_expand splices `$`), never a
+    # sourced expansion → ReadOnly → NO TOOL_CONFIRM, ungated run.
+    "9|[SHELL] cmd=toolseq"
+    "9|[SHELL] TOOL_EMIT scripted seq="
+    "1|[SHELL] TOOL_CALL call=\"script|echo \$\$\""
+    "5|[SHELL] TOOL_EXEC bytes="
+    "1|[SHELL] script_lines=1 script_err=0"
+    "9|[SHELL] TOOL_SPLICED sid="
+    "9|[SHELL] tool done calls="
+    # `echo $?` — same fixed-literal class → ReadOnly.
+    "10|[SHELL] cmd=toolseq"
+    "10|[SHELL] TOOL_EMIT scripted seq="
+    "1|[SHELL] TOOL_CALL call=\"script|echo \$?\""
+    "6|[SHELL] TOOL_EXEC bytes="
+    "2|[SHELL] script_lines=1 script_err=0"
+    "10|[SHELL] TOOL_SPLICED sid="
+    "10|[SHELL] tool done calls="
+    # `history -c` — the trim-parity arm (R-G22-R1-REV-1-2) stays
+    # Mutating → proposed → `n` deny → refused confirm-denied,
+    # ZERO rows dispatch (no script_lines census).
+    "11|[SHELL] cmd=toolseq"
+    "11|[SHELL] TOOL_EMIT scripted seq="
+    "1|[SHELL] TOOL_CALL call=\"script|history -c\""
+    "5|[SHELL] TOOL_CONFIRM proposed="
+    "2|[SHELL] TOOL_CONFIRM verdict=deny"
+    "11|[SHELL] TOOL_SPLICED sid="
+    "11|[SHELL] tool done calls="
     # `cat tmp:g22n` — the denied union wrote nothing.
     "2|[SHELL] cmd=cat"
     "1|[SHELL] cmd=quit"
@@ -715,6 +774,17 @@ ORDER_PAIRS=(
     "2|[SHELL] TOOL_EXEC bytes=|1|[SHELL] script_lines=2 script_err=0"
     # The denied union: proposed BEFORE deny — zero exec after.
     "2|[SHELL] TOOL_CONFIRM proposed=|1|[SHELL] TOOL_CONFIRM verdict=deny"
+    # g22r2: each minted-Interactive union proposes BEFORE its
+    # approve; the post-expansion refusal lands inside the run,
+    # AFTER the reparse — the gate never knew the minted verb.
+    "3|[SHELL] TOOL_CONFIRM proposed=|2|[SHELL] TOOL_CONFIRM verdict=approve"
+    "4|[SHELL] TOOL_CONFIRM proposed=|3|[SHELL] TOOL_CONFIRM verdict=approve"
+    "2|[SHELL] TOOL_CONFIRM reparse=call|1|[SHELL] script interactive head=edit"
+    "3|[SHELL] TOOL_CONFIRM reparse=call|2|[SHELL] script interactive head=edit"
+    # The narrowed tail: `$$`/`$?` unions exec with NO proposal —
+    # the run precedes every later confirm in the stream.
+    "5|[SHELL] TOOL_EXEC bytes=|5|[SHELL] TOOL_CONFIRM proposed="
+    "5|[SHELL] TOOL_CONFIRM proposed=|2|[SHELL] TOOL_CONFIRM verdict=deny"
     "1|[SHELL] cmd=quit|1|[SHELL] parked"
 )
 
@@ -921,10 +991,56 @@ for ((i = 1; i <= repeat_n; i++)); do
         printf 'toolseq [[tool:script|edit tmp:x]]\n' >&8;  log "[inject] sent: toolseq script interactive (typed refusal)"
         while [[ $(cmd_count "$iter_log") -lt 9 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_nth_marker "$iter_log" 6 "tool done calls=" "$deadline" || exit 0
-        # 11) `cat tmp:g22n` — the denied union wrote nothing.
-        printf 'cat tmp:g22n\n' >&8;  log "[inject] sent: cat tmp:g22n (deny verify)"
+        # 11) g22r2 — `$(echo edit) tmp:x`: the `$(` span mints
+        #     `edit` post-expansion. As-written the union is
+        #     Mutating → the REAL gate proposes; `y` approves →
+        #     reparse → the POST-EXPANSION head re-classifies
+        #     Interactive → `script: interactive` inside the run
+        #     (R-G22-R1-REV-1-1 shape (a): a refusal, never a
+        #     re-gate — `cmd=edit` never prints).
+        printf 'toolseq [[tool:script|$(echo edit) tmp:x]]\n' >&8;  log "[inject] sent: toolseq script g22r2 minted-interactive subst (y approve)"
         while [[ $(cmd_count "$iter_log") -lt 10 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 12) honest close — release the epoch, park (not shutdown).
+        if wait_nth_marker "$iter_log" 3 "TOOL_CONFIRM proposed=" "$deadline"; then
+            printf 'y\n' >&8; log "[inject] sent keystroke: y (approve minted-edit union)"
+        else
+            exit 0
+        fi
+        wait_nth_marker "$iter_log" 7 "tool done calls=" "$deadline" || exit 0
+        # 12) g22r2 — `x=edit; $x tmp:x`: the var-minted interactive
+        #     rides the same post-expansion refusal.
+        printf 'toolseq [[tool:script|x=edit; $x tmp:x]]\n' >&8;  log "[inject] sent: toolseq script g22r2 minted-interactive var (y approve)"
+        while [[ $(cmd_count "$iter_log") -lt 11 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        if wait_nth_marker "$iter_log" 4 "TOOL_CONFIRM proposed=" "$deadline"; then
+            printf 'y\n' >&8; log "[inject] sent keystroke: y (approve var-edit union)"
+        else
+            exit 0
+        fi
+        wait_nth_marker "$iter_log" 8 "tool done calls=" "$deadline" || exit 0
+        # 13) g22r2 — `echo $$`: the narrowed tail — `$$` splices a
+        #     literal `$` at dispatch (never mints `>`), so the row
+        #     is ReadOnly → NO confirm, ungated exec.
+        printf 'toolseq [[tool:script|echo $$]]\n' >&8;  log "[inject] sent: toolseq script g22r2 echo-dollar (ungated)"
+        while [[ $(cmd_count "$iter_log") -lt 12 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_nth_marker "$iter_log" 9 "tool done calls=" "$deadline" || exit 0
+        # 14) g22r2 — `echo $?`: same fixed-literal class → ReadOnly.
+        printf 'toolseq [[tool:script|echo $?]]\n' >&8;  log "[inject] sent: toolseq script g22r2 echo-status (ungated)"
+        while [[ $(cmd_count "$iter_log") -lt 13 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_nth_marker "$iter_log" 10 "tool done calls=" "$deadline" || exit 0
+        # 15) g22r2 — `history -c`: the trim-parity arm stays
+        #     Mutating → proposed; `n` denies → refused
+        #     confirm-denied, zero rows dispatch (history intact).
+        printf 'toolseq [[tool:script|history -c]]\n' >&8;  log "[inject] sent: toolseq script g22r2 history-c (n deny)"
+        while [[ $(cmd_count "$iter_log") -lt 14 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        if wait_nth_marker "$iter_log" 5 "TOOL_CONFIRM proposed=" "$deadline"; then
+            printf 'n\n' >&8; log "[inject] sent keystroke: n (deny history -c)"
+        else
+            exit 0
+        fi
+        wait_nth_marker "$iter_log" 11 "tool done calls=" "$deadline" || exit 0
+        # 16) `cat tmp:g22n` — the denied union wrote nothing.
+        printf 'cat tmp:g22n\n' >&8;  log "[inject] sent: cat tmp:g22n (deny verify)"
+        while [[ $(cmd_count "$iter_log") -lt 15 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 17) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[inject] sent: quit"
         wait_marker "$iter_log" "[SHELL] park" "$deadline" || true
     ) &
@@ -1111,6 +1227,40 @@ for ((i = 1; i <= repeat_n; i++)); do
     xc 'seq="[[tool:script|echo [[tool:x]]]]"' 1 "refused script: nested-tool" || xc_fails+=("shell-nested-refused")
     # `edit` head → `refused script: interactive` (U20 ban).
     xc 'seq="[[tool:script|edit tmp:x]]"' 1 "refused script: interactive" || xc_fails+=("shell-interactive-refused")
+    # ── g22r2 — the corrective legs (R-G22-R1-REV-1-1/2/3) ──
+    # `$(echo edit) tmp:x`: as-written Mutating → the gate
+    # proposes → approve → reparse → the POST-EXPANSION head
+    # re-classifies Interactive → `script: interactive` inside
+    # the run; `cmd=edit` never prints (the refusal precedes the
+    # cmd marker — never dispatched).
+    xc 'seq="[[tool:script|$(echo edit) tmp:x]]"' 1 "TOOL_CONFIRM proposed=" || xc_fails+=("g22r2-subst-proposed")
+    xc 'seq="[[tool:script|$(echo edit) tmp:x]]"' 1 "verdict=approve" || xc_fails+=("g22r2-subst-approve")
+    xc 'seq="[[tool:script|$(echo edit) tmp:x]]"' 1 "reparse=call" || xc_fails+=("g22r2-subst-reparse")
+    xc 'seq="[[tool:script|$(echo edit) tmp:x]]"' 1 "script interactive head=edit" || xc_fails+=("g22r2-subst-interactive")
+    xc 'seq="[[tool:script|$(echo edit) tmp:x]]"' 1 "script: interactive" || xc_fails+=("g22r2-subst-console-refusal")
+    xc 'seq="[[tool:script|$(echo edit) tmp:x]]"' 1 "script_lines=1 script_err=1" || xc_fails+=("g22r2-subst-census")
+    xn 'seq="[[tool:script|$(echo edit) tmp:x]]"' 1 "cmd=edit" || xc_fails+=("g22r2-subst-dispatched-anyway")
+    # `x=edit; $x tmp:x`: the var-minted interactive — the same
+    # post-expansion refusal; the assign row ran first (lines=2).
+    xc 'seq="[[tool:script|x=edit; $x tmp:x]]"' 1 "TOOL_CONFIRM proposed=" || xc_fails+=("g22r2-var-proposed")
+    xc 'seq="[[tool:script|x=edit; $x tmp:x]]"' 1 "script interactive head=edit" || xc_fails+=("g22r2-var-interactive")
+    xc 'seq="[[tool:script|x=edit; $x tmp:x]]"' 1 "script_lines=2 script_err=1" || xc_fails+=("g22r2-var-census")
+    xn 'seq="[[tool:script|x=edit; $x tmp:x]]"' 1 "cmd=edit" || xc_fails+=("g22r2-var-dispatched-anyway")
+    # `echo $$` / `echo $?`: the narrowed tail — fixed-literal
+    # expansion forms are ReadOnly → UNGATED exec, no TOOL_CONFIRM
+    # anywhere in the window, census `lines=1 err=0`.
+    xc 'seq="[[tool:script|echo $$]]"' 1 "TOOL_EXEC bytes=" || xc_fails+=("g22r2-dd-exec")
+    xc 'seq="[[tool:script|echo $$]]"' 1 "script_lines=1 script_err=0" || xc_fails+=("g22r2-dd-census")
+    xn 'seq="[[tool:script|echo $$]]"' 1 "TOOL_CONFIRM" || xc_fails+=("g22r2-dd-proposed-anyway")
+    xc 'seq="[[tool:script|echo $?]]"' 1 "TOOL_EXEC bytes=" || xc_fails+=("g22r2-dq-exec")
+    xc 'seq="[[tool:script|echo $?]]"' 1 "script_lines=1 script_err=0" || xc_fails+=("g22r2-dq-census")
+    xn 'seq="[[tool:script|echo $?]]"' 1 "TOOL_CONFIRM" || xc_fails+=("g22r2-dq-proposed-anyway")
+    # `history -c`: the trim-parity arm stays Mutating → proposed
+    # → deny → `refused confirm-denied`, zero rows dispatch.
+    xc 'seq="[[tool:script|history -c]]"' 1 "TOOL_CONFIRM proposed=" || xc_fails+=("g22r2-hc-proposed")
+    xc 'seq="[[tool:script|history -c]]"' 1 "verdict=deny" || xc_fails+=("g22r2-hc-deny")
+    xc 'seq="[[tool:script|history -c]]"' 1 "refused confirm-denied" || xc_fails+=("g22r2-hc-refused")
+    xn 'seq="[[tool:script|history -c]]"' 1 "script_lines=" || xc_fails+=("g22r2-hc-dispatched-anyway")
     # `cat tmp:g22` after the approved union: `hi` is the file's
     # real contents (the two dispatched rows landed).
     awk '

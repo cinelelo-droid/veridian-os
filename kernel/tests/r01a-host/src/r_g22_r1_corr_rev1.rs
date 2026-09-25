@@ -182,8 +182,11 @@ mod tests {
             );
         }
         // The site verbatim: the `$` check precedes the head table
-        // (so a minted head never reaches the Interactive arm), and
-        // dispatch carries no script-context interactive guard.
+        // (so a minted head never reaches the Interactive arm).
+        // Re-aim (g22-r2-corr): dispatch now carries the
+        // script-context interactive guard — under SCRIPT_CAP the
+        // post-expansion head re-runs `script_head_class` and
+        // Interactive refuses `script: interactive` inline.
         let f = flat(&read_anchor(TOOLCALL));
         let dollar = f
             .find("ifhead.contains(&b'$'){returnScriptClass::Mutating;}")
@@ -203,9 +206,17 @@ mod tests {
             "\"toolrep\"=>{cmd_tool",
             "\"toolseq\"=>{cmd_tool",
             "u26_dispatch_row(self.con,\"script\",false,row)",
+            // The guard the corrective added (shape a).
+            "ifunsafe{SCRIPT_CAP}",
+            "tc::script_head_class(name.as_bytes())==tc::ScriptClass::Interactive",
+            "u26_refuse(con,\"script\",\":interactive\");",
         ] {
             assert!(s.contains(m), "dispatch needle missing: {m}");
         }
+        assert!(
+            s.contains("[SHELL]scriptinteractivehead="),
+            "the interactive-head journal marker missing"
+        );
     }
 
     // ── R-G22-R1-REV-1-2: `history -c` whitespace parity ─────────
@@ -245,10 +256,12 @@ mod tests {
                 "dead history variant gated ({label})"
             );
         }
-        // The divergence at census: non-space whitespace lands
-        // ReadOnly — the bad-byte arm refuses the row at exec
-        // (`script: bad byte`), so nothing dispatches today; the
-        // census-vs-trim parity gap is pinned latent, not absent.
+        // Re-aim (g22-r2-corr): the parity gap is CLOSED — the
+        // census arm now trims Unicode-whitespace exactly like
+        // dispatch's `arg.unwrap_or("").trim()`, so every
+        // non-space whitespace `-c` shape reads Mutating. The
+        // exec's bad-byte arm still refuses the byte (`script:
+        // bad byte`) — the classes agree outright.
         for (lines, label) in [
             ("history -c\t", "tab suffix"),
             ("history \t-c", "tab before flag"),
@@ -257,18 +270,17 @@ mod tests {
         ] {
             assert_eq!(
                 tc::script_gate(lines),
-                tc::ScriptGate::ReadOnly,
-                "whitespace-parity divergence changed ({label})"
+                tc::ScriptGate::Mutating,
+                "whitespace-parity closing drifted ({label})"
             );
         }
-        // The site's two shapes, verbatim: space-only skip in the
-        // census arm; Unicode `trim` + `== "-c"` at dispatch; the
-        // bad-byte arm that makes the gap unreachable today.
+        // The site's two shapes, verbatim: the census arm now
+        // shares dispatch's Unicode `trim` + `== "-c"`; the
+        // bad-byte arm still covers the byte at exec.
         let f = flat(&read_anchor(TOOLCALL));
         for m in [
             "ifhead==b\"history\"{",
-            "ifarg==b\"-c\"{returnScriptClass::Mutating;}",
-            "letarg=tail.iter().position(|&b|b!=b'')",
+            "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
         ] {
             assert!(f.contains(m), "census needle missing: {m}");
         }
@@ -286,10 +298,12 @@ mod tests {
 
     // ── R-G22-R1-REV-1-3: `echo`/`history` `$`-tail over-gates ───
 
-    /// Current truth pinned — expansions that can never mint `>`
-    /// still gate Mutating on the tail rule (the sanctioned
-    /// over-gate direction; the narrower shape gates only `$` +
-    /// name/`{`/`(` forms).
+    /// Re-aim (g22-r2-corr): the over-gate is closed by the
+    /// narrower shape — `u19_expand`'s fixed-literal forms
+    /// (`$$`/`$?`/`$<digit>`/`$-`, trailing `$`) ride ReadOnly
+    /// since they can never mint `>`; the sourced forms
+    /// (`$NAME`/`${NAME}`/`$(`, incl. `${z:-a}` and `$((` arith)
+    /// still gate Mutating — the `>`-mint channel is unchanged.
     #[test]
     fn finding_rev_1_3_tail_over_gate() {
         use crate::assist_toolcall as tc;
@@ -298,22 +312,22 @@ mod tests {
             ("echo $?", "exit-class 0/1"),
             ("echo $5", "digit arg — literal"),
             ("echo $-", "dash arg — literal"),
-            ("echo ${z:-a}", "braced miss → empty"),
             ("history $$", "history pid-literal"),
-            ("echo $((1+2))", "u33 arith → decimal"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
-                tc::ScriptGate::Mutating,
-                "over-gate shape changed ({label})"
+                tc::ScriptGate::ReadOnly,
+                "fixed-literal tail over-gates ({label})"
             );
         }
-        // The real channel stays gated — `$NAME` tails can carry
-        // `>` from var content or file bytes.
+        // Sourced forms still gate — the channel is kept.
         for (lines, label) in [
+            ("echo ${z:-a}", "braced miss → empty"),
+            ("echo $((1+2))", "u33 arith → decimal"),
             ("echo $x", "var content may carry >"),
             ("echo ${x}", "braced var content may carry >"),
             ("echo $(cat tmp:f)", "subst output may carry >"),
+            ("history $x", "history arg via $NAME"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -344,9 +358,16 @@ mod tests {
             "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
             "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
             "letclass=script_head_class(head);",
-            "(head==b\"echo\"||head==b\"history\")&&tail.contains(&b'$'){returnScriptClass::Mutating;}",
+            // Re-aim (g22-r2-corr): the classifier is pub —
+            // dispatch re-runs it on the post-expansion head.
+            "pubfnscript_head_class(head:&[u8])->ScriptClass{",
+            // Re-aim (g22-r2-corr): the narrowed tail predicate +
+            // the trim-parity `-c` arm.
+            "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
+            "fntail_dollar_sourced(tail:&[u8])->bool{",
+            "n.is_ascii_alphabetic()||n==b'_'||n==b'{'||n==b'('",
             "ifhead==b\"history\"{",
-            "ifarg==b\"-c\"{returnScriptClass::Mutating;}",
+            "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
             "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
             "breakscript_stage_class(head,&rest[head_end..]);",
             "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
@@ -377,6 +398,11 @@ mod tests {
             // exec-side alphabet bound — the REV-1-2 cover.
             "row.iter().any(|&b|!(0x20..=0x7e).contains(&b))",
             "u26_refuse(self.con,\"script\",\":badbyte\");",
+            // The REV-1-1 closing shape (a): the post-expansion
+            // head re-classification inside dispatch.
+            "ifunsafe{SCRIPT_CAP}",
+            "tc::script_head_class(name.as_bytes())==tc::ScriptClass::Interactive",
+            "u26_refuse(con,\"script\",\":interactive\");",
             // u33 merged-truth surface.
             "\"expr\"=>cmd_expr",
             "\"let\"=>cmd_let",
@@ -398,9 +424,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let recv = mods.last().map(|l| l.trim());
-        assert_eq!(
-            recv,
-            Some("pub mod r_g22_r1_corr_rev1;"),
+        // Re-aim (g22-r2-corr): the corrective lane lands at END.
+        assert!(
+            recv == Some("pub mod r_g22_r1_corr_rev1;")
+                || recv == Some("pub mod r_g22_r2_corr;" /* Re-aim (g22-r2-corr) */),
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -422,9 +449,20 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r1-corr-rev-1 |"),
+            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| g22-r2-corr |" /* Re-aim (g22-r2-corr) */),
             "the last U-ledger row is not | g22-r1-corr-rev-1 |: {last}"
         );
+        // Re-aim (g22-r2-corr): the marker scan retargets the
+        // lane's own row — it is no longer the last (and today
+        // IS the last, pre-merge — `last` itself is the row).
+        let own = if last.starts_with("| g22-r1-corr-rev-1 |") {
+            last
+        } else {
+            *rows
+                .iter()
+                .rfind(|r| r.starts_with("| g22-r1-corr-rev-1 |"))
+                .expect("own ledger row missing")
+        };
         for m in [
             "rev/g22-r1",
             "rev g22-r1",
@@ -436,7 +474,7 @@ mod tests {
             "R-G22-R1-REV-1-3",
             "REVISE",
         ] {
-            assert!(last.contains(m), "| g22-r1-corr-rev-1 | row missing {m}");
+            assert!(own.contains(m), "| g22-r1-corr-rev-1 | row missing {m}");
         }
         // The corrective's own row is preserved.
         assert!(

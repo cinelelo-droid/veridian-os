@@ -225,9 +225,13 @@ mod tests {
             "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
             "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
             "letclass=script_head_class(head);",
-            "(head==b\"echo\"||head==b\"history\")&&tail.contains(&b'$'){returnScriptClass::Mutating;}",
+            // Re-aim (g22-r2-corr): the tail rule narrowed to
+            // sourced `$NAME`/`${NAME}`/`$(` forms only, and the
+            // `-c` arm shares dispatch's Unicode trim verbatim.
+            "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
+            "fntail_dollar_sourced(tail:&[u8])->bool{",
             "ifhead==b\"history\"{",
-            "ifarg==b\"-c\"{returnScriptClass::Mutating;}",
+            "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
             // The `case`/`in`/`)` re-entry — the arm's own verb
             // re-classes after the `)` pattern boundary.
             "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
@@ -280,7 +284,7 @@ mod tests {
             // Re-aim (u31): the eval lane lands at END.
             || recv == Some("pub mod r_u31;")
             // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
-            || recv == Some("pub mod r_g22_r1_corr_rev1;"),
+            || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_g22_r2_corr;" /* Re-aim (g22-r2-corr) */),
             "own mod is not near the end: {recv:?}"
         );
         let rev = lib
@@ -303,7 +307,7 @@ mod tests {
             // Re-aim (u33): the arithmetic lane lands at END.
             || last.starts_with("| U33 |")
             // Re-aim (u31): the eval lane lands at END.
-                        || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |"),
+                        || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| g22-r2-corr |" /* Re-aim (g22-r2-corr) */),
             "the last U-ledger row is not | g22-r1-corr |: {last}"
         );
         // Re-aim (u33): our row is no longer last — rfind it.
@@ -395,20 +399,20 @@ mod tests {
         // 14 SUCCESSORS unions admit `pub mod r_g22_r1_corr;`
         // with the +1 size.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 51),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 70),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 63),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 61),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 58),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 57),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 49),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 48),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 53),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 54),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 53),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 47),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 64),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 66),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 52), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 71), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 64), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 62), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 59), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 58), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 50), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 49), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 54), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 55), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_u22.rs", 54), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_u23.rs", 48), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 65), // Re-aim (g22-r2-corr)
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 67), // Re-aim (g22-r2-corr)
         ] {
             let s = read_anchor(f);
             assert!(
@@ -447,18 +451,18 @@ mod tests {
         }
         // LAST_OK grew 43 -> 44 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 47]"));
+        assert!(llm.contains("const LAST_OK: [&str; 48]")); // Re-aim (g22-r2-corr)
         // The nine-file census re-derived — pw2's cases table
         // and the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [70usize, 63, 61, 58, 57, 54, 64, 66, 53] {
+        for n in [71usize, 64, 62, 59, 58, 55, 65, 67, 54] /* Re-aim (g22-r2-corr) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the corrective +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[70usize, 63, 61, 58, 57, 54, 64, 66, 53]"));
+        assert!(c1.contains("[71usize, 64, 62, 59, 58, 55, 65, 67, 54] /* Re-aim (g22-r2-corr) */"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -467,7 +471,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"70\", \"63\", \"61\", \"58\", \"57\", \"54\", \"64\", \"66\", \"53\""),
+                s.contains("\"71\", \"64\", \"62\", \"59\", \"58\", \"55\", \"65\", \"67\", \"54\""), // Re-aim (g22-r2-corr)
                 "{f} string size-table not re-derived"
             );
         }

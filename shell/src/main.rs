@@ -10496,6 +10496,25 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
             return true;
         }
     }
+    // R-G22-R1-REV-1-1 (g22-r2-corr): the union census's `$`
+    // marker can only over-gate a minted head — `$(echo edit)`
+    // or `x=edit; $x` lands Mutating where the SAME verb
+    // as-written refuses `script: interactive`. The honest
+    // verdict lives at the one site the post-expansion head
+    // exists: inside the script exec (SCRIPT_CAP armed — the
+    // REPL, `source`, rc, and the confirm-exec keep their own
+    // posture) the head re-runs `script_head_class`; Interactive
+    // refuses `script: interactive` inline, err-counted like
+    // `script: bad byte` — a refusal, never a re-gate.
+    if unsafe { SCRIPT_CAP }
+        && tc::script_head_class(name.as_bytes()) == tc::ScriptClass::Interactive
+    {
+        print("[SHELL] script interactive head=");
+        print(name);
+        print("\n");
+        u26_refuse(con, "script", ": interactive");
+        return true;
+    }
     print("[SHELL] cmd=");
     print(name);
     print("\n");

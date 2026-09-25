@@ -739,7 +739,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 47] = [
+        const SUCCESSORS: [&str; 48] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -828,6 +828,8 @@ mod tests {
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
         "pub mod r_g22_r1_corr_rev1;",
+    // Re-aim (g22-r2-corr): the r2 corrective lands at END.
+    "pub mod r_g22_r2_corr;",
 ];
 for m in &mods[mine + 1..] {
             assert!(

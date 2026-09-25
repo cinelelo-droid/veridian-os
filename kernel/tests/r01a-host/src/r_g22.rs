@@ -868,7 +868,7 @@ mod tests {
                         // Re-aim (u33): the arithmetic lane lands at END.
                                                 || last == Some("pub mod r_u33;")
                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                || last == Some("pub mod r_u31;") || last == Some("pub mod r_g22_r1_corr_rev1;"), // Re-aim (g22-r1-corr-rev-1),
+                                                                                                || last == Some("pub mod r_u31;") || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_g22_r2_corr;" /* Re-aim (g22-r2-corr) */), // Re-aim (g22-r1-corr-rev-1),
             "the last module is not r_g22 or a successor (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g21;").expect("r_g21 mod missing");
@@ -964,7 +964,7 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [70usize, 63, 61, 58, 57, 54, 64, 66, 53] {
+        for n in [71usize, 64, 62, 59, 58, 55, 65, 67, 54] /* Re-aim (g22-r2-corr) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -972,7 +972,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[70usize, 63, 61, 58, 57, 54, 64, 66, 53]"));
+        assert!(c1.contains("[71usize, 64, 62, 59, 58, 55, 65, 67, 54] /* Re-aim (g22-r2-corr) */"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

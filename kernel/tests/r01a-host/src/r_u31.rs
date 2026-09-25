@@ -434,7 +434,7 @@ mod tests {
         assert!(
             last == Some("pub mod r_u31;")
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
-                || last == Some("pub mod r_g22_r1_corr_rev1;")
+                || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_g22_r2_corr;" /* Re-aim (g22-r2-corr) */)
                 || last == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last == Some("pub mod r_g21;")
@@ -619,7 +619,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["70", "63", "61", "58", "57", "54", "64", "66", "53"] {
+        for n in ["71", "64", "62", "59", "58", "55", "65", "67", "54"] /* Re-aim (g22-r2-corr) */ {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -638,7 +638,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[70usize, 63, 61, 58, 57, 54, 64, 66, 53]"),
+                src.contains("[71usize, 64, 62, 59, 58, 55, 65, 67, 54] /* Re-aim (g22-r2-corr) */"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -686,14 +686,14 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 2714)",
+            "(ASTOOL, 2753)", // Re-aim (g22-r2-corr)
             "| U31",
             "pub mod r_u31;",
         ] {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2714)", "(SHELL, 12481)"] {
+        for needle in ["(ASTOOL, 2753)", "(SHELL, 12500)"] { // Re-aim (g22-r2-corr)
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —
