@@ -363,7 +363,9 @@ mod tests {
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                         || prev.starts_with("| a-vfs3-corr |")
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                || prev.starts_with("| a-init-corr |"),
+                                                || prev.starts_with("| a-init-corr |")
+                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                || prev.starts_with("| vfs3-rev-1 |"),
             "the row before a-g4-corr is `{prev}`, expected `| G-rev-4 |`"
         );
         let sidecar_path = repo_root().join(SIDECAR);

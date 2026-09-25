@@ -264,7 +264,9 @@ mod tests {
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                         || rows[0].contains("| a-vfs3-corr |")
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                || rows[0].contains("| a-init-corr |"),
+                                                || rows[0].contains("| a-init-corr |")
+                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                || rows[0].contains("| vfs3-rev-1 |"),
             "dispositions table header missing"
         );
         for (i, row) in rows[1..].iter().enumerate() {

@@ -499,7 +499,9 @@ mod tests {
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
             || last.starts_with("| a-vfs3-corr |")
             // Re-aim (a-init-corr): the init corrective lane lands at END.
-                        || last.starts_with("| a-init-corr |"),
+                        || last.starts_with("| a-init-corr |")
+                        // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                || last.starts_with("| vfs3-rev-1 |"),
             "shell-rev-1's row must end the U-ledger (found: {last})"
         );
         // Re-aim (a-vfs3-corr): the field census rides on this
@@ -551,7 +553,10 @@ mod tests {
                     == "pub mod r_vfs3_corr;"
                     // Re-aim (a-init-corr): the init corrective lane lands at END.
                     || mods.last().expect("lib.rs has no pub mods").trim()
-                        == "pub mod r_init_corr1;",
+                        == "pub mod r_init_corr1;"
+                        // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                        || mods.last().expect("lib.rs has no pub mods").trim()
+                            == "pub mod r_vfs3_rev1;",
             "the last pub mod of lib.rs is not r_shell_rev1 or a successor"
         );
         assert_eq!(
@@ -571,20 +576,20 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK unions admit the mod at +1 size.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 42),
-            ("r_iommu_r1_corr.rs", 61),
-            ("r_lo_rev1.rs", 54),
-            ("r_pci_rev1.rs", 52),
-            ("r_pci_rev1_corr.rs", 49),
-            ("r_plat_rev1.rs", 48),
-            ("r_plat_wire2.rs", 40),
-            ("r_plat_wire2_rev.rs", 39),
-            ("r_plat_wire_r1_corr.rs", 44),
-            ("r_plat_wire_rev1.rs", 45),
-            ("r_u22.rs", 43),
-            ("r_u23.rs", 38),
-            ("r_urt_r1_corr.rs", 55),
-            ("r_urt_rev1.rs", 57),
+            ("r_g17.rs", 43),
+            ("r_iommu_r1_corr.rs", 62),
+            ("r_lo_rev1.rs", 55),
+            ("r_pci_rev1.rs", 53),
+            ("r_pci_rev1_corr.rs", 50),
+            ("r_plat_rev1.rs", 49),
+            ("r_plat_wire2.rs", 41),
+            ("r_plat_wire2_rev.rs", 40),
+            ("r_plat_wire_r1_corr.rs", 45),
+            ("r_plat_wire_rev1.rs", 46),
+            ("r_u22.rs", 44),
+            ("r_u23.rs", 39),
+            ("r_urt_r1_corr.rs", 56),
+            ("r_urt_rev1.rs", 58),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -603,7 +608,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_shell_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 38]"));
+        assert!(llm.contains("const LAST_OK: [&str; 39]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -673,7 +678,9 @@ mod tests {
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                 || src.contains("| a-vfs3-corr |")
                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                || src.contains("| a-init-corr |"),
+                                || src.contains("| a-init-corr |")
+                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                || src.contains("| vfs3-rev-1 |"),
                 "{file} disjunction missing the admission"
             );
             assert!(
@@ -684,7 +691,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [61usize, 54, 52, 49, 48, 45, 55, 57, 44] {
+        for n in [62usize, 55, 53, 50, 49, 46, 56, 58, 45] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the shell-rev-1 +1"
@@ -707,7 +714,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[61usize, 54, 52, 49, 48, 45, 55, 57, 44]"),
+                src.contains("[62usize, 55, 53, 50, 49, 46, 56, 58, 45]"),
                 "{file} size-table literal not re-derived"
             );
         }
@@ -715,7 +722,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[\"61\", \"54\", \"52\", \"49\", \"48\", \"45\", \"55\", \"57\", \"44\"]"),
+                src.contains("[\"62\", \"55\", \"53\", \"50\", \"49\", \"46\", \"56\", \"58\", \"45\"]"),
                 "{file} string size-table not re-derived"
             );
         }

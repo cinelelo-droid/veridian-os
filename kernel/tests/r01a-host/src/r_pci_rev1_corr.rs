@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 49] = [
+        const SUCCESSORS: [&str; 50] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -276,6 +276,8 @@ mod tests {
             "pub mod r_vfs3_corr;",
             // Re-aim (a-init-corr): the init corrective lands at END.
     "pub mod r_init_corr1;",
+    // Re-aim (vfs3-rev-1): the vfs3 review lands at END.
+    "pub mod r_vfs3_rev1;",
 ];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -370,7 +372,9 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
                         // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                                 || line.starts_with("| audit-init-1 |")
                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                                || line.starts_with("| a-init-corr |"),
+                                                                                                || line.starts_with("| a-init-corr |")
+                                                                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                                                                                                                || line.starts_with("| vfs3-rev-1 |"),
                     "ledger row after | pci-r1-corr | not whitelisted: {line}"
                 );
             }

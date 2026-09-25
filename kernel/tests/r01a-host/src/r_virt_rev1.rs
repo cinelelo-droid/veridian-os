@@ -710,7 +710,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                         || next_row.starts_with("| audit-init-1 |")
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || next_row.starts_with("| a-init-corr |"),
+                                                                                || next_row.starts_with("| a-init-corr |")
+                                                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                                                                                || next_row.starts_with("| vfs3-rev-1 |"),
                     "an unexpected U-ledger row follows virt-rev-1: {next_row:?}"
     );
         }

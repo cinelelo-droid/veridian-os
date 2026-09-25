@@ -525,6 +525,8 @@ mod tests {
                 || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                 || last == Some("pub mod r_vfs3_corr;")
+                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                || last == Some("pub mod r_vfs3_rev1;")
                 || last == Some("pub mod r_evid_rev1;")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
@@ -603,7 +605,9 @@ mod tests {
                                                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                                                                 || last.starts_with("| a-vfs3-corr |")
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                                                                || last.starts_with("| a-init-corr |"),
+                                                                                                                                || last.starts_with("| a-init-corr |")
+                                                                                                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
         for cell in [
@@ -704,7 +708,7 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        for n in ["61", "54", "52", "49", "48", "45", "55", "57", "44"] {
+        for n in ["62", "55", "53", "50", "49", "46", "56", "58", "45"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -720,7 +724,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                src.contains("[61usize, 54, 52, 49, 48, 45, 55, 57, 44]"),
+                src.contains("[62usize, 55, 53, 50, 49, 46, 56, 58, 45]"),
                 "{file} literal size table not re-derived"
             );
         }

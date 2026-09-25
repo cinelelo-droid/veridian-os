@@ -788,7 +788,9 @@ mod tests {
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                         || last.starts_with("| a-vfs3-corr |")
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                || last.starts_with("| a-init-corr |"),
+                                                || last.starts_with("| a-init-corr |")
+                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                || last.starts_with("| vfs3-rev-1 |"),
             "the last U-ledger row is not | g21 |: {last}"
         );
         let mine = *rows
@@ -883,6 +885,8 @@ mod tests {
                 || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                 || last == Some("pub mod r_vfs3_corr;")
+                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                || last == Some("pub mod r_vfs3_rev1;")
                 // Re-aim (evid-rev-1): the review lane's mod lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || last == Some("pub mod r_fp1_corr;")
@@ -977,7 +981,7 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [61usize, 54, 52, 49, 48, 45, 55, 57, 44] {
+        for n in [62usize, 55, 53, 50, 49, 46, 56, 58, 45] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -986,7 +990,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[61usize, 54, 52, 49, 48, 45, 55, 57, 44]"));
+        assert!(c1.contains("[62usize, 55, 53, 50, 49, 46, 56, 58, 45]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

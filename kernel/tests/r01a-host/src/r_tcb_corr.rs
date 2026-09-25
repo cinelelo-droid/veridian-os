@@ -376,7 +376,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                         || line.starts_with("| audit-init-1 |")
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || line.starts_with("| a-init-corr |"),
+                                                                                || line.starts_with("| a-init-corr |")
+                                                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                                                                                || line.starts_with("| vfs3-rev-1 |"),
                     "ledger row after | a-tcb-corr | not whitelisted: {line}"
     );
             }

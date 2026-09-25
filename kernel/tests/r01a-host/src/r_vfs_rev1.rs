@@ -684,7 +684,9 @@ mod tests {
                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                                 || last.starts_with("| a-vfs3-corr |")
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                || last.starts_with("| a-init-corr |"),
+                                                                || last.starts_with("| a-init-corr |")
+                                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
         // Re-aim (audit-evid-1): the audit lane's row holds END; the
@@ -755,6 +757,8 @@ mod tests {
                 || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                 || last.trim() == "pub mod r_vfs3_corr;"
+                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_vfs3_rev1;"
                 || last.trim() == "pub mod r_evid_corr;"
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -771,7 +775,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
                                 || last.trim() == "pub mod r_init_audit1;"
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                || last.trim() == "pub mod r_init_corr1;",
+                                                                || last.trim() == "pub mod r_init_corr1;"
+                                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                || last.trim() == "pub mod r_vfs3_rev1;",
             "the last lib.rs mod is not r_vfs_rev1"
         );
     }

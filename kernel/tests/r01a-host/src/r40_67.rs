@@ -85,7 +85,9 @@ mod tests {
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                         || roadmap.contains("| a-vfs3-corr |")
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                || roadmap.contains("| a-init-corr |"),
+                                                || roadmap.contains("| a-init-corr |")
+                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+                                                                                                || roadmap.contains("| vfs3-rev-1 |"),
             "the R0.12 scaffold row drifted"
         );
         // Prior close-out sections survive verbatim.

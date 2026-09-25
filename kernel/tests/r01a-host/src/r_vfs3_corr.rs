@@ -396,13 +396,12 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.pop().expect("no U-ledger rows");
-        assert!(
-            last.starts_with("| a-vfs3-corr |")
-            // Re-aim (a-init-corr): the init corrective lane lands at END.
-            || last.starts_with("| a-init-corr |"),
-            "the last U-ledger row is not | a-vfs3-corr | (found: {last})"
-        );
+        // Re-aim (vfs3-rev-1): successors land after — the own-row
+        // census targets this lane's row wherever it sits.
+        let last = *rows
+            .iter()
+            .rfind(|l| l.starts_with("| a-vfs3-corr |"))
+            .expect("own ledger row missing");
         for m in [
             "corr/vfs-3",
             "corr vfs-3:",
@@ -450,9 +449,12 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_vfs3_corr;",
+        assert!(
+            last.trim() == "pub mod r_vfs3_corr;"
+            // Re-aim (vfs3-rev-1): the review lane lands at END.
+            || last.trim() == "pub mod r_vfs3_rev1;"
+            // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+            || last.trim() == "pub mod r_vfs3_rev1;",
             "the last lib.rs mod is not r_vfs3_corr (found: {last})"
         );
         assert_eq!(
