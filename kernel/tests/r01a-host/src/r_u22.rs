@@ -556,7 +556,9 @@ mod tests {
                 || last_any.starts_with("| llm-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
-                || last_any.starts_with("| shared-rev-1") || last_any.starts_with("| vfs-rev-1"),
+                || last_any.starts_with("| shared-rev-1") || last_any.starts_with("| vfs-rev-1")
+                // Re-aim (evid-rev-1): the review lane lands at END.
+                || last_any.starts_with("| evid-rev-1 |"),
             "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` or `| a-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -598,7 +600,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 32] = [
+        const SUCCESSORS: [&str; 33] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -654,6 +656,8 @@ mod tests {
                 "pub mod r_fp1;",
 
         
+            // Re-aim (evid-rev-1): the review lane lands at END.
+            "pub mod r_evid_rev1;",
         ];
 for m in &mods[mine + 1..] {
             assert!(
@@ -721,7 +725,9 @@ for m in &mods[mine + 1..] {
                     || *last_mod == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || *last_mod == "pub mod r_g21;"
-                    || *last_mod == "pub mod r_evid_corr;",
+                    || *last_mod == "pub mod r_evid_corr;"
+                    // Re-aim (evid-rev-1): the review lane's mod lands at END.
+                    || *last_mod == "pub mod r_evid_rev1;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

@@ -437,7 +437,9 @@ mod tests {
                     t.starts_with("| cap-") ||
                     t.starts_with("| contrib") ||
                     t.starts_with("| G") ||
-                    t.starts_with("| g"),
+                    t.starts_with("| g")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || t.starts_with("| evid-rev-1 |"),
                     "ledger row after a-urt-corr not whitelisted: {t}"
     );
             }

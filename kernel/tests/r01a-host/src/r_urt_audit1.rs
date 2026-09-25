@@ -634,7 +634,9 @@ mod tests {
                         // Re-aim (ai-g17): `| g` joins the successor whitelist —
                         // the AI-pillar gNN lanes' lowercase family (case-distinct
                         // from `| G`); `| g17-assistant-mutate` lands below.
-                        || t.starts_with("| g"),
+                        || t.starts_with("| g")
+                        // Re-aim (evid-rev-1): the review lane lands at END.
+                        || t.starts_with("| evid-rev-1 |"),
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

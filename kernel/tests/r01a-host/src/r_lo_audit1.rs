@@ -737,7 +737,9 @@ mod tests {
                     t.starts_with("| u") ||
                     t.starts_with("| corr") ||
                     t.starts_with("| iommu-") ||
-                    t.starts_with("| g"),
+                    t.starts_with("| g")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || t.starts_with("| evid-rev-1 |"),
                     "ledger row after audit-leftover-1 not whitelisted: {t}"
     );
             }

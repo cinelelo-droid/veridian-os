@@ -517,7 +517,9 @@ mod tests {
                 || last == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last == Some("pub mod r_g21;")
-                || last == Some("pub mod r_evid_corr;"),
+                || last == Some("pub mod r_evid_corr;")
+                // Re-aim (evid-rev-1): the review lane lands at END.
+                || last == Some("pub mod r_evid_rev1;"),
             "the last module is not r_u29 (found: {last:?})"
         );
         let prior = lib
@@ -667,7 +669,8 @@ mod tests {
         }
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["50", "43", "41", "38", "37", "34", "44", "46", "33"] {
+        // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
+        for n in ["51", "44", "42", "39", "38", "35", "45", "47", "34"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -681,7 +684,8 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"),
+                // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+                src.contains("[51usize, 44, 42, 39, 38, 35, 45, 47, 34]"),
                 "{file} literal size table not re-derived"
             );
         }

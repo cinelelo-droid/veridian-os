@@ -768,7 +768,9 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g21 |"),
+            last.starts_with("| g21 |")
+            // Re-aim (evid-rev-1): the review lane lands at END.
+            || last.starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not | g21 |: {last}"
         );
         let mine = *rows
@@ -857,10 +859,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last,
-            Some("pub mod r_g21;"),
-            "the last module is not r_g21 (found: {last:?})"
+        assert!(
+            last == Some("pub mod r_g21;")
+                // Re-aim (evid-rev-1): the review lane's mod lands at END.
+                || last == Some("pub mod r_evid_rev1;"),
+            "the last module is not r_g21 or a successor (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g20;").expect("r_g20 mod missing");
         let mine = lib.rfind("pub mod r_g21;").expect("r_g21 mod missing");
@@ -938,14 +941,16 @@ mod tests {
         // The SUCCESSORS-size census table re-derived +1 — every
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [50usize, 43, 41, 38, 37, 34, 44, 46, 33] {
+        // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+        for n in [51usize, 44, 42, 39, 38, 35, 45, 47, 34] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"));
+        // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+        assert!(c1.contains("[51usize, 44, 42, 39, 38, 35, 45, 47, 34]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

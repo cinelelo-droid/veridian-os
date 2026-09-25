@@ -1,0 +1,160 @@
+# evid-rev-1 — the a-evid-corr corrective's adversarial REVIEW lane.
+# Subject: corr/evid-1 (merged e6598ddf, commit 8855d0f3) — the
+# AUDIT-REPORT-EVID-1.md (0c/2M/5m/5n) dispositions. Prompt's
+# docs/a-evid-corr.md does not exist; claim sources are the
+# corrective's own sidecar + docs/ring0/ABI-FREEZE-1.0.md §8/§13.
+# Review method: every claim re-derived end-to-end on the merged
+# tree; adversarial proofs run on a byte-identical shadow at
+# /tmp/evid-shadow (tools/ + conformance/ + docs/ring0/ + shared/src/
+# + kernel/src/syscall/ copied, git init'd, baseline derived ==
+# committed verified first). Read-only on source — no .rs under
+# kernel/src, shared/, conformance/, tools/ touched; only
+# kernel/tests pins, docs/evid-rev-1.md, TRACK-U row, this sidecar.
+# lane: rev/evid-1 off hoplite/parion-f1e092d0 (base 8ffac4b8)
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-86d463ffd6f448fdb2de0065a9097ff2)
+BASE: hoplite/parion-f1e092d0 @ 8ffac4b8
+BRANCH: rev/evid-1
+COMMITS: evid rev-1: ×1
+SCOPE: tools/check_abi_scope.py + tools/check-abi-freeze.sh +
+       tools/freeze_manifest.py + conformance/abi-freeze-1.0.manifest.txt
+       + docs/ring0/ABI-FREEZE-1.0.md §8/§13 + the 14 indent-aware
+       slicers + conformance/fuzz corpus.rs + verify-*/run-u17 legs
+       (all read-only); kernel/tests/r01a-host/src/r_evid_rev1.rs NEW
+       + lib.rs END mod + re-aim admissions suite-wide;
+       TRACK-U-NATIVE-USERLAND.md U-ledger END row;
+       docs/evid-rev-1.md NEW (the report).
+METHOD: shadow-tree drift injection (a PASS-on-drift run is proof of
+        the escape; a FAIL-under-marker run proves fail-closed);
+        census of every manifest row kind vs its marker-key
+        requirements; per-line depth audit of collect_items; the
+        pin file re-pins both findings verbatim so a fix re-derives.
+
+ADVERSARIAL PROOF (verbatim, /tmp/evid-shadow --repo-root):
+  leg 1 (F-EVID-REV-1-1, escape must PASS silently):
+    `pub escape_field: u64` appended inside `pub struct
+    SyscallFrame` (kernel/src/syscall/abi.rs:780, BELOW the
+    multi-line `unbind_irq_lines_for_claim` sig at :640) AND
+    `pub const REV_PROBE_BELOW: u64 = 0xdead;` appended at file end
+    -> tools/freeze_manifest.py output byte-identical to the
+    committed manifest -> check-abi-freeze.sh short-circuits PASS
+    exit 0. Neither the struct-field drift nor the trailing const
+    is enumerated. The audit's F-EVID-1-2 escape reproduces INSIDE
+    the fix.
+  leg 2 (control, must FAIL):
+    `pub const REV_PROBE_ABOVE: u64 = 0xbeef;` inserted ABOVE line
+    640 -> drifted row listed uncovered -> FAIL exit 1. The parser
+    is healthy until the underflow point, dead below it.
+  leg 3 (F-EVID-REV-1-2, doc contract rewrite must PASS):
+    docs/ring0/ABI-FREEZE-1.0.md §8 prose weakened
+    ("additive-only" -> "free-form") + a §13 row whose surface cell
+    reads `conformance/abi-freeze-1.0.manifest.txt bookkeeping`
+    (the conventional regen line) -> "PASS (amendment-backed drift):
+    2 drifted row(s) covered" exit 0. The drifted `§8 sha256:` row
+    was covered by the substring `abi-freeze` alone — the §N is
+    derived from the section ref, which carries none, and the row
+    has no key (DOC_HASH_RE -> None).
+  leg 4 (wrong-column naming, must FAIL):
+    `D3_OP_HELLO 0x30 -> 0x31` + a well-formed §13 row naming
+    `shared/src/d3_contract.rs D3_OP_HELLO` in its DISPOSITION cell
+    (cell 3) -> FAIL exit 1 ("uncovered ... [consts
+    shared/src/d3_contract.rs]"). The surface corpus is cells[2]
+    only — the discipline is enforced where rows are well-formed.
+  leg 5 (malformed-row fallback, must PASS to expose the laxity):
+    a one-cell §13 row `| malformed-…d3_contract.rs-D3_OP_HELLO |`
+    -> PASS exit 0 — `marker_surface_amendment` falls back to the
+    whole row as corpus, so a malformed row self-covers.
+  re-verified sound legs on the same shadow: no-marker drift ->
+    FAIL; fabricated EMPTY decision file -> FAIL; post-hash edit of
+    a decision file -> its [decisions] row drifts -> must be named
+    -> FAIL otherwise; deleted committed §13 row -> lost_markers
+    -> FAIL; D3_VFS_HELLO drift under a marker naming D3_OP_HELLO
+    -> FAIL (row-level naming, not file-level).
+
+F-X STATUS:
+  F-EVID-REV-1-1 FILED (major) — tools/freeze_manifest.py
+    collect_items FN_RE branch: `depth += bd(raw)` counts the stale
+    first line after the sig accumulator advanced `i`; the `{` on a
+    later signature line is never counted and the fn's `}` sinks
+    depth to -1 — every `pub` item below is permanently
+    unenumerated. Live invisible census at HEAD (8 items):
+    abi.rs below :640 — reap_dead_bound_interrupts :691,
+    msi_rearm :733, irq_ack_allowed :755, `pub struct SyscallFrame`
+    :780 (repr(C), the syscall register frame), `pub(crate) struct
+    RecvOutput` :801 (repr(C), the IPC copyout layout);
+    mod.rs below :6850 — deferred_proofs_self_test :6883,
+    cspace_dispatch_self_test :7265, trigger_hardware_interrupt
+    :7407. Two more multi-line sigs (impl Ddenv::corroborate
+    ddenv.rs:296, impl InventoryPage::resolve inventory.rs:226)
+    underflow but swallow nothing today (no pub items follow).
+    Repair direction (read-only this lane): sum bd over the
+    accumulated signature lines, as the `#[` branch already does
+    (`for k in range(i, j + 1): depth += bd(lines[k])`).
+  F-EVID-REV-1-2 FILED (minor) — where_alts pulls §N from the ref,
+    never present on [doc-hashes]; what_keys returns None for
+    §N sha256: rows on the false comment "the §N is already in
+    where"; [rows §3]/[reserved §4]/[feature-matrix §5]/[wires §7]
+    likewise need no §N and key on weak first-cell words; <3-cell
+    amendment rows fall back to whole-row corpus. Every doc-hash
+    row — including §8, the contract itself — rides free on any
+    marker containing `abi-freeze`.
+  F-EVID-REV-1-3..9 FILED (notes) — bounds-statement incompleteness
+    (pub union / lowercase const+static / pub extern blocks /
+    multi-line impl heads / brace-next-line struct+enum heads);
+    ilc mask left-boundary; empty-what arms (over-strict wedge);
+    decisions/ subdirectory invisibility; match-sites comment
+    inflation; slicer under-slice theoretical bound; decision
+    self-attestation inherent bound.
+
+VERIFIED SOUND (mechanism level, at HEAD):
+  * scope check fail-closed: absent marker FAIL, non-covering
+    marker FAIL, lost committed marker (§13 row or decision file)
+    FAIL, wrong-column naming FAIL, drift-free diff PASS.
+  * decisions content-hash binding: filename presence alone is
+    unobservable — edits drift the row and must be named.
+  * arms =/members = exemption is a derived counter — cannot drift
+    without its arm rows drifting.
+  * dispatch census honest: 76 arm rows + 76 body sha256 + stub/
+    tail/cfg-block/reserved-typed-return/unknown-return sentinels;
+    match-sites=1 matches the sole real dispatch site.
+  * Report.orphans reverse census: expected minus cases, asserted
+    is_empty() in all 5 harnesses; ORPHAN/orphans= rows in
+    fuzz_run.
+  * verify-r02b-ilc mask+target_count right-anchored
+    `([[:space:]]|$)`; f0e/f0w ordered via grep -nFm1 line numbers;
+    u17 `iter${i}_fail_pattern_gate=`/`iter${i}_detail_gate=`
+    clean|tripped drive overall_status; d3_wire msgs =
+    bytes.len()/64 asserted >0; all 4 new self-test legs are
+    fixture-driven adversarial (shuffled/missing/forbidden-marker
+    expect_fail cases) — ran green: 12/12, 12/12, 11/11, 12/12.
+  * 14 indent-aware slicers (`lead <= indent` + item-prefix set)
+    terminate at the real fn end — 3 spot-checked by hand;
+    under-slice needs a dedented comment/item at ≤sig indent
+    (rustfmt-shaped code makes this theoretical).
+
+HONEST BOUNDS:
+  TCG/qemu not run (host-side guard surfaces only — audit-evid-1
+  precedent); shadow proves parser behavior, live manifest was
+  re-derived byte-identical before legs; the review writes no fix
+  (read-only on tools/) — F-EVID-REV-1-1 names the repair so the
+  pin can watch for it.
+
+PINS: kernel/tests/r01a-host/src/r_evid_rev1.rs (+`pub mod
+  r_evid_rev1;` at lib.rs END): underflow mechanism verbatim,
+  invisible-items census by name, doc-hash under-binding verbatim
+  (§-from-ref, None-key, generic alts, malformed-row fallback),
+  scope sound legs, decisions hash, verified minors, notes, re-aim
+  coverage census, ledger-END + sidecar + own-mod-LAST.
+RE-AIMS (equal-or-greater, `Re-aim (evid-rev-1)` markers): 32 union
+  +1 members (SUCCESSORS/LAST_OK/FAMILIES whitelists); 26 last-mod
+  disjunctions; 77 last-row `| evid-rev-1 |` admissions (incl. 16
+  FAMILIES prefixes + r_s_audit2 `.contains`); nine-file SUCCESSORS-
+  size census +1 (pw2r cases 51/44/42/39/38/35/45/47/34 + 11 mirrors).
+GATES: host suite green (4,612 / 0 / 19 ignored);
+  tools/check-abi-freeze.sh PASS; conformance/fuzz suite green (13/13).
+VERDICT: REVISE — 0c/1M/1m/9n. The corrective's architecture is
+  real and most claims verify; F-EVID-1-2's escape class is
+  reintroduced at scale by the fix's own parser (F-EVID-REV-1-1),
+  and the scope check under-binds the doc side (F-EVID-REV-1-2).
+BLOCKERS: none.
