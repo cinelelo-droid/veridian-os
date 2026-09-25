@@ -9846,3 +9846,16 @@ pub mod r_evid_r1_corr;
 pub mod r_shell_corr;
 
 pub mod r_fp_rev1;
+
+// r_init_audit1 — lane `audit/init-1` (audit-init-1, wave 2): the
+// thirty-first external adversarial audit — userland bootstrap +
+// syscall-bridge cluster (init/, libveridian/, bootloader/, user/
+// bootstrap legs). Findings 0c/1M/2m/4n: F-INIT-1-1 major — the
+// `cptrs = [0u64; 3]` Option decode mints BOOTSTRAP_ROOT_SELF_SLOT
+// (the sender's root-CNode ALL incl GRANT) into a declared cap
+// window; F-INIT-1-2/-1-3 boot-info trust edges (fail-open stashes,
+// unvalidated fb.size); F-INIT-1-4 R-U-3 is non-spawned-class not
+// init-only; F-INIT-1-5 sentinel alias; F-INIT-1-6 silent panic
+// handler; F-INIT-1-7 sid as u32. Pins are source-level verdicts:
+// counts, census closures, verbatim anchors at cf47d021.
+pub mod r_init_audit1;

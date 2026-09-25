@@ -549,9 +549,17 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("| "))
             .collect();
-        let last = rows.last().expect("no ledger rows");
+        // Re-aim (audit-init-1): successors' rows may be last;
+        // census by own row.
+        let last = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| fp-rev-1 |"))
+            .expect("own ledger row missing");
         assert!(
-            last.starts_with("| fp-rev-1 |"),
+            last.starts_with("| fp-rev-1 |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         for cell in [
@@ -594,9 +602,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().expect("lib.rs has no pub mods");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_fp_rev1;",
+        assert!(
+            last.trim() == "pub mod r_fp_rev1;"
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || last.trim() == "pub mod r_init_audit1;",
             "r_fp_rev1 must be the last pub mod of lib.rs"
         );
         assert_eq!(
@@ -612,21 +621,22 @@ mod tests {
     #[test]
     fn re_aims_equal_or_greater() {
         // (a) SUCCESSORS/LAST_OK union members + size bumps.
+        // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
         for (file, n) in [
-            ("r_g17.rs", 36),
-            ("r_iommu_r1_corr.rs", 55),
-            ("r_lo_rev1.rs", 48),
-            ("r_pci_rev1.rs", 46),
-            ("r_pci_rev1_corr.rs", 43),
-            ("r_plat_rev1.rs", 42),
-            ("r_plat_wire2.rs", 34),
-            ("r_plat_wire2_rev.rs", 33),
-            ("r_plat_wire_r1_corr.rs", 38),
-            ("r_plat_wire_rev1.rs", 39),
-            ("r_u22.rs", 37),
-            ("r_u23.rs", 32),
-            ("r_urt_r1_corr.rs", 49),
-            ("r_urt_rev1.rs", 51),
+            ("r_g17.rs", 37),
+            ("r_iommu_r1_corr.rs", 56),
+            ("r_lo_rev1.rs", 49),
+            ("r_pci_rev1.rs", 47),
+            ("r_pci_rev1_corr.rs", 44),
+            ("r_plat_rev1.rs", 43),
+            ("r_plat_wire2.rs", 35),
+            ("r_plat_wire2_rev.rs", 34),
+            ("r_plat_wire_r1_corr.rs", 39),
+            ("r_plat_wire_rev1.rs", 40),
+            ("r_u22.rs", 38),
+            ("r_u23.rs", 33),
+            ("r_urt_r1_corr.rs", 50),
+            ("r_urt_rev1.rs", 52),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -644,7 +654,8 @@ mod tests {
         }
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_fp_rev1;\""));
-        assert!(llm.contains("const LAST_OK: [&str; 32]"));
+        // Re-aim (audit-init-1): +1 — the init/bootstrap audit's mod lands at END.
+        assert!(llm.contains("const LAST_OK: [&str; 33]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -716,7 +727,8 @@ mod tests {
         }
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [55usize, 48, 46, 43, 42, 39, 49, 51, 38] {
+        // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
+        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the fp-rev-1 +1"
@@ -736,7 +748,8 @@ mod tests {
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
-                src.contains("[55usize, 48, 46, 43, 42, 39, 49, 51, 38]"),
+                // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
+                src.contains("[56usize, 49, 47, 44, 43, 40, 50, 52, 39]"),
                 "{file} size-table literal not re-derived"
             );
         }

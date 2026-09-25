@@ -514,7 +514,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
                     || last == Some("pub mod r_shell_corr;")
-                    || last == Some("pub mod r_evid_r1_corr;"),
+                    || last == Some("pub mod r_evid_r1_corr;")
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

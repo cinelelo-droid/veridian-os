@@ -595,7 +595,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
                     || *last_mod == "pub mod r_shell_corr;"
-                    || *last_mod == "pub mod r_evid_r1_corr;",
+                    || *last_mod == "pub mod r_evid_r1_corr;"
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || *last_mod == "pub mod r_init_audit1;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }

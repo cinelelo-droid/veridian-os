@@ -510,7 +510,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective row lands at END.
                     || last.starts_with("| a-shell-corr |")
-                    || last.starts_with("| evid-r1-corr |"),
+                    || last.starts_with("| evid-r1-corr |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
         // Re-aim (vfs-rev-1): a successor row may hold END; the
@@ -589,7 +591,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
                     || last.trim() == "pub mod r_shell_corr;"
-                    || last.trim() == "pub mod r_evid_r1_corr;",
+                    || last.trim() == "pub mod r_evid_r1_corr;"
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || last.trim() == "pub mod r_init_audit1;",
             "the last lib.rs mod is not r_vfs_corr1"
         );
     }

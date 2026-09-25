@@ -619,7 +619,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
                     || lib[last_pos..].starts_with("pub mod r_shell_corr;")
-                    || lib[last_pos..].starts_with("pub mod r_evid_r1_corr;"),
+                    || lib[last_pos..].starts_with("pub mod r_evid_r1_corr;")
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_init_audit1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

@@ -320,7 +320,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
                     || last.trim() == "pub mod r_shell_corr;"
-                    || last.trim() == "pub mod r_evid_r1_corr;",
+                    || last.trim() == "pub mod r_evid_r1_corr;"
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || last.trim() == "pub mod r_init_audit1;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -817,7 +819,8 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [55usize, 48, 46, 43, 42, 39, 49, 51, 38] {
+        // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
+        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

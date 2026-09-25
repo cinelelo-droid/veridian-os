@@ -355,7 +355,9 @@ mod tests {
         let last = rows.pop().expect("no ledger rows");
         assert!(
             last.starts_with("| G15 ")
-                    || last.starts_with("| g"),
+                    || last.starts_with("| g")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                || last.starts_with("| audit-init-1 |"),
             "the G15 row is not the ledger's last row"
         );
         for m in [

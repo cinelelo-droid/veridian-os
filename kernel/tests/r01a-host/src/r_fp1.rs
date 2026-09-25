@@ -634,7 +634,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
                 || last.starts_with("| a-shell-corr |")
-                || last.starts_with("| evid-r1-corr |"),
+                || last.starts_with("| evid-r1-corr |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -688,7 +690,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
                 || last.trim() == "pub mod r_shell_corr;"
-                || last.trim() == "pub mod r_evid_r1_corr;",
+                || last.trim() == "pub mod r_evid_r1_corr;"
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || last.trim() == "pub mod r_init_audit1;",
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }
@@ -769,7 +773,8 @@ mod tests {
         // r_plat_wire2_rev, and every mirror asserts the new table.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [55usize, 48, 46, 43, 42, 39, 49, 51, 38] {
+        // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
+        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -787,7 +792,8 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[55usize, 48, 46, 43, 42, 39, 49, 51, 38]"),
+                // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
+                src.contains("[56usize, 49, 47, 44, 43, 40, 50, 52, 39]"),
                 "{file} size-table literal not re-derived"
             );
         }

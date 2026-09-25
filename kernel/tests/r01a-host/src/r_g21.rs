@@ -778,7 +778,9 @@ mod tests {
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             // Re-aim (a-shell-corr): the shell corrective row lands at END.
             || last.starts_with("| a-shell-corr |")
-            || last.starts_with("| evid-r1-corr |"),
+            || last.starts_with("| evid-r1-corr |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is not | g21 |: {last}"
         );
         let mine = *rows
@@ -878,7 +880,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
                 || last == Some("pub mod r_shell_corr;")
-                || last == Some("pub mod r_evid_r1_corr;"),
+                || last == Some("pub mod r_evid_r1_corr;")
+                // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                || last == Some("pub mod r_init_audit1;"),
             "the last module is not r_g21 or a successor (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g20;").expect("r_g20 mod missing");
@@ -958,7 +962,8 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [55usize, 48, 46, 43, 42, 39, 49, 51, 38] {
+        // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
+        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -966,7 +971,8 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[55usize, 48, 46, 43, 42, 39, 49, 51, 38]"));
+        assert!(c1.contains("        // Re-aim (audit-init-1): unions grew +1 — sizes re-derived.
+        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.
