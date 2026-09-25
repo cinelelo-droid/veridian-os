@@ -153,7 +153,9 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
-                    || last.starts_with("| a-evid-corr |"),
+                    || last.starts_with("| a-evid-corr |")
+                    // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
+                    || last.starts_with("| a-fp-corr |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -217,7 +219,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
-                    || last.trim() == "pub mod r_evid_corr;",
+                    || last.trim() == "pub mod r_evid_corr;"
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || last.trim() == "pub mod r_fp1_corr;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }
@@ -891,7 +895,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

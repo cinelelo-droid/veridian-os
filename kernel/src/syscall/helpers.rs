@@ -53,7 +53,11 @@ pub(super) fn lookup_typed_cptr(
 }
 
 pub(super) fn parse_cap_type(raw: u64) -> Option<CapType> {
-    match raw as u8 {
+    // a-fp-corr (F-FP-1-3): decode the width — a bare `as u8`
+    // truncation let a ≥2⁸ raw alias a legal cap type before the
+    // range check ran (the sys-corr try_from convention).
+    let raw = u8::try_from(raw).ok()?;
+    match raw {
         0 => Some(CapType::Null),
         1 => Some(CapType::Untyped),
         2 => Some(CapType::Tcb),

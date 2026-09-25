@@ -566,7 +566,9 @@ mod tests {
                     || *last_mod == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || *last_mod == "pub mod r_g21;"
-                    || *last_mod == "pub mod r_evid_corr;",
+                    || *last_mod == "pub mod r_evid_corr;"
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || *last_mod == "pub mod r_fp1_corr;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

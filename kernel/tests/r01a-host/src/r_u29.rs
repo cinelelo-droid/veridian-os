@@ -517,7 +517,9 @@ mod tests {
                 || last == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last == Some("pub mod r_g21;")
-                || last == Some("pub mod r_evid_corr;"),
+                || last == Some("pub mod r_evid_corr;")
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                || last == Some("pub mod r_fp1_corr;"),
             "the last module is not r_u29 (found: {last:?})"
         );
         let prior = lib
@@ -551,7 +553,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }
@@ -667,7 +670,8 @@ mod tests {
         }
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["50", "43", "41", "38", "37", "34", "44", "46", "33"] {
+        // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+        for n in ["51", "44", "42", "39", "38", "35", "45", "47", "34"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -681,7 +685,8 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"),
+                // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+                src.contains("[51usize, 44, 42, 39, 38, 35, 45, 47, 34]"),
                 "{file} literal size table not re-derived"
             );
         }

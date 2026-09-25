@@ -601,7 +601,9 @@ mod tests {
                     || lib[last_pos..].starts_with("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || lib[last_pos..].starts_with("pub mod r_g21;")
-                    || lib[last_pos..].starts_with("pub mod r_evid_corr;"),
+                    || lib[last_pos..].starts_with("pub mod r_evid_corr;")
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_fp1_corr;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -627,7 +629,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }
@@ -686,7 +689,7 @@ mod tests {
         for needle in [
             "\"pub mod r_u26;\"",
             "| U26",
-            "147_636",
+            "147_824",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
             "break continue source history od hexdump xxd strings\\\"", // r_u23's HELP needle is a raw string literal

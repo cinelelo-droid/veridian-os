@@ -2384,6 +2384,12 @@ pub(crate) fn drain_expired_timer_events(
     ipc_timeouts: &mut [(usize, Option<BlockedOn>, u64); 8],
     ipc_timeout_count: &mut usize,
 ) {
+    // a-fp-corr (F-FP-1-2): an event naming a thread that still
+    // owns `q.current` is deferred, not drained — the consult every
+    // sibling blocked-thread mutation carries (suspend :3188,
+    // delete :4092). At most one live wait can match, so a single
+    // deferred slot suffices; it is re-pushed after the loop.
+    let mut deferred: Option<TimerEvent> = None;
     while let Some(evt) = q.timer_queue.peek() {
         if evt.deadline <= q.local_ticks {
             let thread_idx = evt.thread_idx;
@@ -2416,12 +2422,33 @@ pub(crate) fn drain_expired_timer_events(
                                 if entry.tcb.ipc_deadline == evt_deadline
                                     && entry.tcb.ipc_wait_seq == evt_wait_seq =>
                             {
-                                is_ipc_timeout = true;
-                                marked_blocked_on = entry.tcb.blocked_on;
-                                marked_block_seq = entry.tcb.ipc_block_seq;
-                                entry.tcb.ipc_timed_out = true;
-                                entry.tcb.ipc_deadline = 0;
-                                entry.tcb.state = ThreadState::Ready;
+                                // a-fp-corr (F-FP-1-2): a blocked
+                                // state published while the thread
+                                // still owns its core's switch slot
+                                // is inside its own arm->block
+                                // window — marking `ipc_timed_out` +
+                                // `Ready` and pushing it would
+                                // ghost-enqueue a thread that is
+                                // still running (the F-IPC-1-1
+                                // window class the suspend/delete
+                                // consults refuse). Defer the
+                                // event: it re-fires once the thread
+                                // actually parks, or dies unmatched
+                                // once the wait's fields clear.
+                                if q.current == Some(thread_idx) {
+                                    deferred = Some(TimerEvent {
+                                        deadline: evt_deadline,
+                                        thread_idx,
+                                        wait_seq: evt_wait_seq,
+                                    });
+                                } else {
+                                    is_ipc_timeout = true;
+                                    marked_blocked_on = entry.tcb.blocked_on;
+                                    marked_block_seq = entry.tcb.ipc_block_seq;
+                                    entry.tcb.ipc_timed_out = true;
+                                    entry.tcb.ipc_deadline = 0;
+                                    entry.tcb.state = ThreadState::Ready;
+                                }
                             }
                             _ => {}
                         }
@@ -2452,6 +2479,9 @@ pub(crate) fn drain_expired_timer_events(
         } else {
             break;
         }
+    }
+    if let Some(evt) = deferred {
+        let _ = q.timer_queue.push(evt);
     }
 }
 

@@ -914,7 +914,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 29] = [
+        const SUCCESSORS: [&str; 30] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -965,6 +965,8 @@ mod tests {
                 "pub mod r_evid_corr;",
                 // Re-aim (audit-fp-1): the audit lane successor admitted at END.
                 "pub mod r_fp1;",
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                "pub mod r_fp1_corr;",
 
         
         ];
@@ -1059,7 +1061,8 @@ for l in lib[mine..].lines().skip(1) {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 147_636, 570, 135), // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624.
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135), // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

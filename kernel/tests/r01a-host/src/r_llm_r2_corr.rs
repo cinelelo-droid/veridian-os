@@ -235,7 +235,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
-                    || last.trim() == "pub mod r_evid_corr;",
+                    || last.trim() == "pub mod r_evid_corr;"
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || last.trim() == "pub mod r_fp1_corr;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -645,7 +647,8 @@ mod tests {
         // table now reads the post-corrective sizes.
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
-        for n in ["50", "43", "41", "38", "37", "34", "44", "46", "33"] {
+        // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+        for n in ["51", "44", "42", "39", "38", "35", "45", "47", "34"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -681,7 +684,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
         // The touched-file cell at this tree's real count.

@@ -727,7 +727,9 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
-                    || last.starts_with("| a-evid-corr |"),
+                    || last.starts_with("| a-evid-corr |")
+                    // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
+                    || last.starts_with("| a-fp-corr |"),
             "the last U-ledger row is not | g20 |: {last}"
         );
         // Re-aim (a-shared-corr): the content census targets this
@@ -838,7 +840,9 @@ mod tests {
                     || last == Some("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
-                    || last == Some("pub mod r_evid_corr;"),
+                    || last == Some("pub mod r_evid_corr;")
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || last == Some("pub mod r_fp1_corr;"),
             "the last module is not r_g20 or a successor (found: {last:?})"
         );
         // And it sits after the g19 lane's module.
@@ -937,7 +941,8 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [50usize, 43, 41, 38, 37, 34, 44, 46, 33] {
+        // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+        for n in [51usize, 44, 42, 39, 38, 35, 45, 47, 34] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -946,7 +951,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g20): every union grew +1 vs g19's table.
         // Re-aim (merged): every union grew +2 vs g19's table.
-        assert!(c1.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"));
+        assert!(c1.contains("[51usize, 44, 42, 39, 38, 35, 45, 47, 34]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.
@@ -996,7 +1001,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

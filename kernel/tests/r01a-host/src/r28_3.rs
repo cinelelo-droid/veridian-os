@@ -273,9 +273,19 @@ mod tests {
         // stale occupants, so the count is 2+, never a site elsewhere.
         let total = sched.matches(".timer_queue.push(").count();
         let inside = helper.matches(".timer_queue.push(").count();
+        // Re-aim (a-fp-corr): the drain's deferred re-push is the single
+        // sanctioned site outside the helper — F-FP-1-2's q.current
+        // consult re-queues an event that landed inside a still-running
+        // thread's pre-block window instead of dropping it.
+        let drain = flat_between(
+            &sched,
+            "pub(crate)fndrain_expired_timer_events(",
+            "pubfnyield_now(",
+        );
+        let in_drain = drain.matches(".timer_queue.push(").count();
         assert!(
-            total >= 1 && total == inside,
-            "timer_queue.push sites must all be inside push_timer_event (total={total}, inside={inside})"
+            total >= 1 && in_drain == 1 && total == inside + in_drain,
+            "timer_queue.push sites must live in push_timer_event + the drain's deferred re-push (total={total}, inside={inside}, drain={in_drain})"
         );
         assert_in_order(
             &helper,

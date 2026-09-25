@@ -98,13 +98,25 @@ mod tests {
     #[test]
     fn f_sys_rev_1_2_caprights_anchor_at_2174() {
         let sys = read_anchor(SYS);
+        // Re-aim (a-fp-corr): F-FP-1-3's fix moved the MINT rights
+        // decode to the try_from/decoder convention — the bare
+        // `as u32` truncation is gone and the line-exact anchor now
+        // lands on the a-fp-corr decode block.
         let line = sys
             .lines()
             .nth(2240)
             .expect("mod.rs shrank below :2174");
         assert!(
-            line.contains("CapRights::from_bits(frame.r10 as u32)"),
-            "mod.rs:2241 is no longer the CapRights survivor: {line:?}"
+            line.contains("a-fp-corr"),
+            "mod.rs:2241 no longer anchors the a-fp-corr decode: {line:?}"
+        );
+        let decode = sys
+            .lines()
+            .nth(2243)
+            .expect("mod.rs shrank below the MINT decode");
+        assert!(
+            decode.contains("u32::try_from(frame.r10)"),
+            "mod.rs:2244 is no longer the MINT rights decode: {decode:?}"
         );
         let report = read_anchor(CORR_REPORT);
         assert!(report.contains(":2174 `CapRights::from_bits(frame.r10 as u32)`"));

@@ -357,7 +357,9 @@ mod tests {
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane's row lands at END.
                 // Re-aim (g21): the lane row lands at END.
                 || last.starts_with("| g21 |")
-                || last.starts_with("| audit-fp-1 |"),
+                || last.starts_with("| audit-fp-1 |")
+                // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
+                || last.starts_with("| a-fp-corr |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
         // Re-aim (audit-fp-1): a successor row ends the ledger — check our own row.
@@ -416,7 +418,9 @@ mod tests {
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                 // Re-aim (g21): the fileedit lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;")
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;"),
             "r_evid_corr is not the last module"
         );
         assert_eq!(
@@ -427,7 +431,7 @@ mod tests {
     }
 
     /// Recount cell — this lane touches zero kernel/src bytes;
-    /// merged truth stays 246 .rs / 147,636 LoC / 570 lexical
+    /// merged truth stays 246 .rs / 147,824 LoC / 570 lexical
     /// unsafe / 135 `asm!`.
     #[test]
     fn recount_cells_merged_truth() {
@@ -454,7 +458,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147824, 570, 135),
             "kernel/src recount drifted — this lane must move zero bytes"
         );
     }

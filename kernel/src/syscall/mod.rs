@@ -9,7 +9,7 @@ pub(crate) mod r01b3_trace;
 mod telemetry;
 
 pub use abi::*;
-pub(crate) use helpers::write_recv_output;
+pub(crate) use helpers::{write_recv_output, write_recv_output_to_vspace};
 use helpers::*;
 pub use telemetry::*;
 
@@ -2238,7 +2238,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let new_rights = CapRights::from_bits(frame.r10 as u32);
+            // a-fp-corr (F-FP-1-3): decode the width — a bare `as u32`
+            // truncation let a ≥2³² r10 alias legal rights bits before
+            // from_bits' own mask ran (the sys-corr try_from convention).
+            let new_rights = match u32::try_from(frame.r10) {
+                Ok(bits) => CapRights::from_bits(bits),
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_CNODE_MINT: invalid rights bits {}",
+                        frame.r10
+                    );
+                    return u64::MAX;
+                }
+            };
             let badge = frame.r8;
 
             let root = match current_cspace_root() {

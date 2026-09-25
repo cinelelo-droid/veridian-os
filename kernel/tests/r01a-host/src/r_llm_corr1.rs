@@ -300,7 +300,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
-                    || last.trim() == "pub mod r_evid_corr;",
+                    || last.trim() == "pub mod r_evid_corr;"
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || last.trim() == "pub mod r_fp1_corr;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -715,7 +717,8 @@ mod tests {
         // The lane touched only userland/shared/test files — the
         // kernel/src census is unchanged at merged truth.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-        assert!(g17.contains("(246, 147_636, 570, 135)"));
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        assert!(g17.contains("(246, 147_824, 570, 135)"));
     }
 
     /// Successor-whitelist fallout: every union the lane lands
@@ -795,7 +798,8 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [50usize, 43, 41, 38, 37, 34, 44, 46, 33] {
+        // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+        for n in [51usize, 44, 42, 39, 38, 35, 45, 47, 34] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

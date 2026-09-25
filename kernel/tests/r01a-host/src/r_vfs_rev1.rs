@@ -643,7 +643,9 @@ mod tests {
                 || last.starts_with("| audit-fp-1 |")
                 // Re-aim (g21): the lane row lands at END.
                 || last.starts_with("| g21 |")
-                || last.starts_with("| a-evid-corr |"),
+                || last.starts_with("| a-evid-corr |")
+                // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
+                || last.starts_with("| a-fp-corr |"),
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
         // Re-aim (audit-evid-1): the audit lane's row holds END; the
@@ -710,7 +712,9 @@ mod tests {
                 || last.trim() == "pub mod r_fp1;"
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last.trim() == "pub mod r_g21;"
-                || last.trim() == "pub mod r_evid_corr;",
+                || last.trim() == "pub mod r_evid_corr;"
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_fp1_corr;",
             "the last lib.rs mod is not r_vfs_rev1"
         );
     }
@@ -771,7 +775,7 @@ mod tests {
     }
 
     /// (xii) kernel/src recount cell — this lane moves ZERO
-    /// kernel/src bytes: merged truth stays 246 .rs / 147,636 LoC /
+    /// kernel/src bytes: merged truth stays 246 .rs / 147,824 LoC /
     /// 570 lexical unsafe / 135 `asm!`.
     #[test]
     fn recount_cells_merged_truth() {
@@ -798,7 +802,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

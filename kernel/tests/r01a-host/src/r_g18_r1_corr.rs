@@ -408,7 +408,9 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;")
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -474,7 +476,8 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [50usize, 43, 41, 38, 37, 34, 44, 46, 33] {
+        // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+        for n in [51usize, 44, 42, 39, 38, 35, 45, 47, 34] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -482,7 +485,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
-        assert!(c1.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"));
+        assert!(c1.contains("[51usize, 44, 42, 39, 38, 35, 45, 47, 34]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -558,7 +561,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
         // The touched merged-truth cells, at this tree's real

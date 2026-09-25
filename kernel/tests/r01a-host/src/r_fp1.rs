@@ -186,59 +186,69 @@ mod tests {
         haystack.matches(needle).count()
     }
 
-    /// F-FP-1-1 — the fastpath reply leg's client-frame write set is
-    /// exactly {rax, rsi, rdi, rdx}: every `tx_frame.<reg> =` write in
-    /// the arch fastpath is censused — the full-register reply contract
-    /// (r9 caps, r12 slot0, r8/r10 extras, r13/r14 clears) has no
-    /// mirror.
+    /// F-FP-1-1 — Re-aim (a-fp-corr): FIXED. The fastpath reply leg's
+    /// client-frame write set is now the full slowpath contract: every
+    /// `tx_frame.<reg> =` write in the arch fastpath is censused and is
+    /// exactly the parity twin's set — rax (COPYOUT|word0), rdx, r9
+    /// caps, r12 slot0|0, r8, r10, r13=0, r14=0 — plus the
+    /// `write_recv_output_to_vspace` copyout every `ipc_call` client
+    /// exposes.
     #[test]
-    fn fastpath_reply_leg_writes_register_only_set() {
+    fn fastpath_reply_leg_writes_full_register_set() {
         let src = read_anchor(FASTPATH);
-        // The complete census of `tx_frame.<field> =` writes:
-        assert_eq!(count(&src, "tx_frame.rax ="), 1, "rax write moved");
-        assert_eq!(count(&src, "tx_frame.rsi ="), 1, "rsi write moved");
-        assert_eq!(count(&src, "tx_frame.rdi ="), 1, "rdi write moved");
-        assert_eq!(count(&src, "tx_frame.rdx ="), 1, "rdx write moved");
+        // The complete census of `tx_frame.<field> =` writes — the
+        // verbatim slowpath reply-leg set, inside `fastpath_reply_commit`:
+        assert_eq!(count(&src, "tx_frame.rax ="), 2, "rax writes moved (COPYOUT + word0)");
+        assert_eq!(count(&src, "tx_frame.rdx ="), 1, "label write moved");
+        assert_eq!(count(&src, "tx_frame.r9 ="), 1, "cap_count write moved");
+        assert_eq!(count(&src, "tx_frame.r12 ="), 2, "cap_slots[0]|0 writes moved");
+        assert_eq!(count(&src, "tx_frame.r8 ="), 1, "r8 write moved");
+        assert_eq!(count(&src, "tx_frame.r10 ="), 1, "r10 write moved");
+        assert_eq!(count(&src, "tx_frame.r13 ="), 1, "r13 clear moved");
+        assert_eq!(count(&src, "tx_frame.r14 ="), 1, "r14 clear moved");
+        // rsi/rdi are not reply-leg writes — matching the slowpath;
+        // CPU_LOCAL delivers the client's saved rsi/rdi verbatim.
+        assert_eq!(count(&src, "tx_frame.rsi ="), 0, "reply leg must not write rsi");
+        assert_eq!(count(&src, "tx_frame.rdi ="), 0, "reply leg must not write rdi");
         // And nothing else is ever written to the client frame:
         for reg in [
-            "tx_frame.r8 =", "tx_frame.r9 =", "tx_frame.r10 =", "tx_frame.r12 =",
-            "tx_frame.r13 =", "tx_frame.r14 =", "tx_frame.r15 =", "tx_frame.r11 =",
-            "tx_frame.rbx =", "tx_frame.rcx =",
+            "tx_frame.r15 =", "tx_frame.r11 =", "tx_frame.rbx =", "tx_frame.rcx =",
         ] {
             assert_eq!(
                 count(&src, reg),
                 0,
-                "fastpath reply leg grew a {reg} write — re-derive F-FP-1-1"
+                "fastpath reply leg grew a {reg} write — re-derive the contract"
             );
         }
-        // No vspace copyout path exists anywhere in the fastpath file:
-        assert_eq!(
-            count(&src, "write_recv_output"),
-            0,
-            "fastpath gained a recv-output copyout — re-derive F-FP-1-1"
+        // The vspace copyout path now exists in the fastpath file:
+        assert!(
+            count(&src, "write_recv_output_to_vspace(") >= 1,
+            "fastpath lost its recv-output copyout — F-FP-1-1 regressed"
         );
     }
 
-    /// F-FP-1-1 — the out-ptr refuse gate is dead code for the only
-    /// reachable client class: `reply_owed` binds only CALL-framed
-    /// clients (rax == 33), so `tx_frame.rax != 33 && tx_frame.rsi != 0`
-    /// is `false && _` — the gate reads rsi (the client's sent word0)
-    /// and never r14 (the client's out-ptr).
+    /// F-FP-1-1 — Re-aim (a-fp-corr): FIXED. The dead gate
+    /// `tx_frame.rax != 33 && tx_frame.rsi != 0` is removed — refusing
+    /// on rsi would dead-code the leg anyway (libveridian `ipc_call`
+    /// always passes a non-null r14 out-ptr), and the ABI's out-ptr
+    /// field is r14. The commit now reads `tx_frame.r14` exactly like
+    /// the slowpath.
     #[test]
-    fn fastpath_reply_gate_is_dead_for_call_clients() {
+    fn fastpath_reply_dead_gate_removed_r14_read() {
         let src = read_anchor(FASTPATH);
         assert_eq!(
-            count(&src, "tx_frame.rax != 33 && tx_frame.rsi != 0"),
-            1,
-            "the dead gate's text changed — re-derive F-FP-1-1"
+            count(&src, "tx_frame.rax != 33 &&"),
+            0,
+            "the dead gate survives — re-derive F-FP-1-1"
         );
+        // The out-ptr presence is read from r14 — the field the ABI
+        // actually uses (bind + zero-write):
         assert_eq!(
             count(&src, "tx_frame.r14"),
-            0,
-            "the fastpath consults tx_frame.r14 — re-derive F-FP-1-1"
+            2,
+            "the fastpath must consult tx_frame.r14 (bind + clear)"
         );
-        // The CALL arm's RECEIVER-side twin gate exists (rx_frame.r14)
-        // — proving the convention was known at the same file:
+        // The CALL arm's RECEIVER-side twin gate exists (rx_frame.r14):
         assert_eq!(
             count(&src, "rx_frame.r14 != 0"),
             1,
@@ -351,21 +361,28 @@ mod tests {
         );
     }
 
-    /// F-FP-1-2 — `drain_expired_timer_events` is the ONLY
-    /// blocked-thread mutation arm without a `q.current` consult:
-    /// the drain's own span carries zero `q.current` while suspend
-    /// and delete carry theirs.
+    /// F-FP-1-2 — Re-aim (a-fp-corr): FIXED. The drain's mutation leg
+    /// now carries the `q.current == Some(thread_idx)` consult every
+    /// sibling blocked-thread mutation has — an event naming the
+    /// still-current thread is deferred and re-pushed after the drain,
+    /// not marked.
     #[test]
-    fn timer_drain_lacks_qcurrent_gate() {
+    fn timer_drain_carries_qcurrent_gate() {
         let s = read_anchor(SCHED);
         let drain = body(&s, "pub(crate) fn drain_expired_timer_events(");
+        assert!(
+            drain.contains("q.current == Some(thread_idx)"),
+            "the drain lost its q.current consult — F-FP-1-2 regressed"
+        );
+        // The deferred event is re-pushed after the loop — never lost:
+        assert!(drain.contains("deferred"));
         assert_eq!(
-            count(drain, "q.current"),
-            0,
-            "the drain gained a q.current consult — re-derive F-FP-1-2"
+            count(drain, "q.timer_queue.push"),
+            1,
+            "the deferred re-push moved"
         );
         // The drain's mutation set is pinned (the marks it applies
-        // without the consult):
+        // to non-current threads):
         for needle in [
             "entry.tcb.ipc_timed_out = true",
             "entry.tcb.state = ThreadState::Ready",
@@ -451,23 +468,33 @@ mod tests {
         );
     }
 
-    /// F-FP-1-3 — the decode-arm `as` survivors: `parse_cap_type` is
-    /// `match raw as u8` (u64→u8 truncation) while every sibling wire
-    /// decode is `try_from` — the census is pinned both directions.
+    /// F-FP-1-3 — Re-aim (a-fp-corr): FIXED. `parse_cap_type` and
+    /// SYS_MINT's rights decode now carry the try_from/decoder
+    /// convention like every sibling wire decode — the `as u8`/`as u32`
+    /// truncations are gone. The leave-inert survivor is the test-cfg
+    /// `ipc_test::arm` u8 cast (R01B3 trapdoor, not a wire decode).
     #[test]
-    fn decode_arm_as_cast_survivors() {
+    fn decode_arm_try_from_convention() {
         let helpers = read_anchor(HELPERS);
         let pct = body(&helpers, "pub(super) fn parse_cap_type(");
         assert_eq!(
             count(pct, "raw as u8"),
-            1,
-            "parse_cap_type stopped truncating — re-derive F-FP-1-3"
+            0,
+            "parse_cap_type still truncates — F-FP-1-3 regressed"
+        );
+        assert!(
+            pct.contains("u8::try_from(raw)"),
+            "parse_cap_type lost its try_from decode"
         );
         let m = read_anchor(MOD);
         assert_eq!(
             count(&m, "CapRights::from_bits(frame.r10 as u32)"),
-            1,
-            "SYS_MINT's rights-mask truncation moved"
+            0,
+            "SYS_MINT's rights-mask truncation survives"
+        );
+        assert!(
+            m.contains("u32::try_from(frame.r10)"),
+            "SYS_MINT lost the try_from rights decode"
         );
         // The try_from convention census — the sibling decodes:
         assert!(
@@ -597,7 +624,9 @@ mod tests {
         assert!(
             last.starts_with("| audit-fp-1 |")
                 // Re-aim (g21): the fileedit lane's row lands at END.
-                || last.starts_with("| g21 |"),
+                || last.starts_with("| g21 |")
+                // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
+                || last.starts_with("| a-fp-corr |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -641,7 +670,9 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_fp1;"
                 // Re-aim (g21): the fileedit lane lands at END.
-                || last.trim() == "pub mod r_g21;",
+                || last.trim() == "pub mod r_g21;"
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_fp1_corr;",
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }
@@ -721,7 +752,8 @@ mod tests {
         // (d) The nine-file SUCCESSORS-size census table grew +1 in
         // r_plat_wire2_rev, and every mirror asserts the new table.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [50usize, 43, 41, 38, 37, 34, 44, 46, 33] {
+        // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+        for n in [51usize, 44, 42, 39, 38, 35, 45, 47, 34] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -738,14 +770,14 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[50usize, 43, 41, 38, 37, 34, 44, 46, 33]"),
+                src.contains("[51usize, 44, 42, 39, 38, 35, 45, 47, 34]"),
                 "{file} size-table literal not re-derived"
             );
         }
     }
 
     /// The lane touches zero `kernel/src` lines — the merged recount
-    /// stays the audit-evid-1/u29 truth (246 files / 147,636 LoC /
+    /// stays the audit-evid-1/u29 truth (246 files / 147,824 LoC /
     /// 570 unsafe / 135 asm!). Any drift here means the lane stopped
     /// being read-only.
     #[test]
@@ -768,7 +800,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 147_636),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824),
             "kernel/src recount drifted — audit lanes are read-only on audited code"
         );
         // Proof the audit was read-only: this lane's only source

@@ -567,7 +567,9 @@ mod tests {
                     || m.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || m.trim() == "pub mod r_g21;"
-                    || m.trim() == "pub mod r_evid_corr;",
+                    || m.trim() == "pub mod r_evid_corr;"
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || m.trim() == "pub mod r_fp1_corr;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }
@@ -594,7 +596,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }

@@ -494,7 +494,9 @@ mod tests {
                     || last == Some("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
-                    || last == Some("pub mod r_evid_corr;"),
+                    || last == Some("pub mod r_evid_corr;")
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || last == Some("pub mod r_fp1_corr;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
@@ -576,7 +578,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

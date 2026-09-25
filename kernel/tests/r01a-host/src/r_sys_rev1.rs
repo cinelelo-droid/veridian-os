@@ -220,7 +220,12 @@ mod tests {
             "ipc_test::arm must stay the sole `rsi as u8` survivor"
         );
         assert!(sys.contains("crate::cap::ipc_test::arm(frame.rsiasu8)"));
-        assert!(sys.contains("CapRights::from_bits(frame.r10asu32)"));
+        // Re-aim (a-fp-corr): F-FP-1-3's fix — the MINT rights decode
+        // is now the try_from/decoder convention; the bare `as u32`
+        // truncation no longer survives.
+        assert!(!sys.contains("CapRights::from_bits(frame.r10asu32)"));
+        assert!(sys.contains("u32::try_from(frame.r10)"));
+        assert!(sys.contains("CapRights::from_bits(bits)"));
     }
 
     /// F-SYS-1-4 — READ_ISR's `isr_cfg=None` arm refuses `u64::MAX`
@@ -400,7 +405,11 @@ mod tests {
             "r_sys_corr1 test census drifted — the +7 claim's counter-evidence"
         );
         let sys = flat(&read_anchor(SYS));
-        assert!(sys.contains("CapRights::from_bits(frame.r10asu32)"));
+        // Re-aim (a-fp-corr): the post-fix shape — the MINT rights
+        // decode is the try_from/decoder convention.
+        assert!(sys.contains("u32::try_from(frame.r10)"));
+        assert!(sys.contains("CapRights::from_bits(bits)"));
+        assert!(!sys.contains("CapRights::from_bits(frame.r10asu32)"));
     }
 
     /// The `| sys-rev-1 |` row is the LAST row of `## U-ledger`

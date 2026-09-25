@@ -576,7 +576,9 @@ mod tests {
                     || *last_mod == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || *last_mod == "pub mod r_g21;"
-                    || *last_mod == "pub mod r_evid_corr;",
+                    || *last_mod == "pub mod r_evid_corr;"
+                    // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                    || *last_mod == "pub mod r_fp1_corr;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }
@@ -609,7 +611,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }
