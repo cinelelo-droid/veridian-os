@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -516,6 +516,7 @@ mod tests {
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
+    "| init-r1-corr |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -548,7 +549,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 67] = [
+        const SUCCESSORS: [&str; 68] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -660,6 +661,7 @@ mod tests {
     "pub mod r_g22_rev1;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
+    "pub mod r_init_r1_corr;",
 ];
 let mods: Vec<&str> = lib
             .lines()
@@ -707,8 +709,9 @@ let mods: Vec<&str> = lib
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 147_854, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }
 }
+// Re-aim (init-r1-corr)

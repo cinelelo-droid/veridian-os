@@ -435,7 +435,7 @@ mod tests {
             last == Some("pub mod r_u31;")
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
                 || last == Some("pub mod r_g22_r1_corr_rev1;")
-                || last == Some("pub mod r_u32;")
+                || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;")
                 || last == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last == Some("pub mod r_g21;")
@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135),
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }
@@ -513,7 +513,7 @@ mod tests {
                 || last.starts_with("| a-vfs3-corr |")
                 || last.starts_with("| a-init-corr |")
                 || last.starts_with("| vfs3-rev-1 |")
-                || last.starts_with("| U32 |"), // Re-aim (u32): the posparams lane lands at END.
+                || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |"), // Re-aim (u32): the posparams lane lands at END.
             "last U-ledger row is `{last}` — the eval lane's row must end the family"
         );
         let own = *rows
@@ -627,7 +627,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["71", "64", "62", "59", "58", "55", "65", "67", "54"] {
+        for n in ["72", "65", "63", "60", "59", "56", "66", "68", "55"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -646,7 +646,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[71usize, 64, 62, 59, 58, 55, 65, 67, 54]"),
+                src.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -772,3 +772,4 @@ mod tests {
         );
     }
 }
+// Re-aim (init-r1-corr)

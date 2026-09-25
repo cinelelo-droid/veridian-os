@@ -115,11 +115,14 @@ pub fn init(boot_info: &'static BootInfo) {
         reserved[rc] = (stack_base, stack_end);
         rc += 1;
         if let (Some(s), Some(sz)) = (boot_info.initrd_start, boot_info.initrd_size) {
-            reserved[rc] = (s, s + sz);
+            // R-INIT-REV-1-1: same crafted-BootInfo class as the region-end
+            // sites — a wrapped `s + sz` inverts the tuple and the range is
+            // silently dropped by the clip loop (under-reservation).
+            reserved[rc] = (s, s.checked_add(sz).expect("[MM] initrd end overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)"));
             rc += 1;
         }
         if let (Some(s), Some(sz)) = (boot_info.initramfs_start, boot_info.initramfs_size) {
-            reserved[rc] = (s, s + sz);
+            reserved[rc] = (s, s.checked_add(sz).expect("[MM] initramfs end overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)"));
             rc += 1;
         }
         for i in 0..boot_info.reserved_count as usize {
@@ -338,6 +341,17 @@ pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), 
 /// Only counts usable and reclaimable memory regions (not MMIO).
 /// This determines how much physical memory needs to be mapped
 /// in the Direct Physical Map.
+///
+/// R-INIT-REV-1-1 census (BootInfo-derived `+` in mm/mod.rs + pmm.rs):
+/// every start+size / round-up on a bootloader-delivered field is a
+/// checked_add refusal (this function, the initrd/initramfs pairs in
+/// `mm::init`, the pmm align/clip/block-end sites); constant or
+/// upstream-bounded arithmetic (`fb_start + i*4096` under the is_valid
+/// fb arm, MMIO constants, allocator-internal buddy math) is left
+/// plain — documented, never silently converted. The one
+/// BootInfo-derived subtraction — `stack_top - stack_size` in
+/// `mm::init` — is out of this `+` census's scope and stands as a
+/// documented residual.
 fn calculate_total_physical(boot_info: &BootInfo) -> u64 {
     use veridian_shared::boot_info::MemoryRegionKind;
 
@@ -349,7 +363,7 @@ fn calculate_total_physical(boot_info: &BootInfo) -> u64 {
             | MemoryRegionKind::BootloaderReclaimable
             | MemoryRegionKind::AcpiReclaimable
             | MemoryRegionKind::KernelAndModules => {
-                let end = region.start + region.size;
+                let end = region.start.checked_add(region.size).expect("[MM] region end overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)");
                 if end > max_addr {
                     max_addr = end;
                 }
@@ -358,6 +372,6 @@ fn calculate_total_physical(boot_info: &BootInfo) -> u64 {
         }
     }
     // Round up to nearest GiB for clean mapping, minimum 1 GiB
-    let gib = ((max_addr + (1 << 30) - 1) >> 30).max(1);
+    let gib = (max_addr.checked_add((1 << 30) - 1).expect("[MM] total-physical round-up overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)") >> 30).max(1);
     gib << 30
 }

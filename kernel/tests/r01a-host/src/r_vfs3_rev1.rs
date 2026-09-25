@@ -42,7 +42,7 @@
 //!      reach than tmpfs's can't-exist mint bound);
 //!   6. escape census — `git diff ec36f365^ ec36f365` on
 //!      kernel/src shared/src tools/ is EMPTY; the kernel/src
-//!      recount stays at merged truth (246 files / 147,824 LoC /
+//!      recount stays at merged truth (246 files / 147,854 LoC /
 //!      570 lexical unsafe / 135 `asm!`);
 //!   7. residual-class sweep — after this fix no provider-side
 //!      byte source can mint a sentinel: blk sector contents are
@@ -455,7 +455,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135),
             "kernel/src recount drifted — the review lane moves zero kernel/src bytes"
         );
     }
@@ -561,7 +561,7 @@ mod tests {
             last_mod.trim() == "pub mod r_vfs3_rev1;"
             // Re-aim (init-rev-1): the init review lane lands at END.
             || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;" // Re-aim (g22-r1-corr-rev-1),
-            || last_mod.trim() == "pub mod r_u32;" // Re-aim (u32),
+            || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_init_r1_corr;" // Re-aim (u32),
             || last_mod.trim() == "pub mod r_init_rev1;"
             // Re-aim (g22): the script lane lands at END.
             || last_mod.trim() == "pub mod r_g22;"
@@ -689,3 +689,4 @@ mod tests {
         );
     }
 }
+// Re-aim (init-r1-corr)

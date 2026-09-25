@@ -452,7 +452,7 @@ mod tests {
                                                                                                                                                                                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
     // Re-aim (u32): the posparams lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;"), // Re-aim (g22-r1-corr-rev-1) 
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;"), // Re-aim (g22-r1-corr-rev-1) 
             "r_init_corr1 is not the last pub mod of lib.rs"
         );
         assert_eq!(
@@ -486,7 +486,7 @@ mod tests {
 
     /// Kernel/src recount cell — this lane's kernel/src edits are
     /// line-count-neutral: the merged-truth census must hold at
-    /// 246 .rs files / 147,824 LoC.
+    /// 246 .rs files / 147,854 LoC.
     #[test]
     fn kernel_src_recount_unchanged() {
         let root = repo_root().join("kernel/src");
@@ -505,6 +505,7 @@ mod tests {
             }
         }
         assert_eq!(files, 246, "kernel/src file count drifted");
-        assert_eq!(loc, 147_824, "kernel/src LoC drifted");
+        assert_eq!(loc, 147_854, "kernel/src LoC drifted");
     }
 }
+// Re-aim (init-r1-corr)

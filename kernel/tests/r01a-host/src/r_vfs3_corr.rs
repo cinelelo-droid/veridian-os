@@ -468,7 +468,7 @@ mod tests {
                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                 || last.trim() == "pub mod r_u33;"
                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_u32;",
+                                                                                                                                                                                                || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_init_r1_corr;",
             // Re-aim (u32): the posparams lane lands at END.
             "the last lib.rs mod is not r_vfs3_corr (found: {last})"
         );
@@ -557,7 +557,7 @@ mod tests {
     }
 
     /// (xii) kernel/src recount cell — this lane moves ZERO
-    /// kernel/src bytes: merged truth stays 246 .rs / 147,824 LoC /
+    /// kernel/src bytes: merged truth stays 246 .rs / 147,854 LoC /
     /// 570 lexical unsafe / 135 `asm!`.
     #[test]
     fn recount_cells_merged_truth() {
@@ -584,8 +584,9 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135),
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }
 }
+// Re-aim (init-r1-corr)

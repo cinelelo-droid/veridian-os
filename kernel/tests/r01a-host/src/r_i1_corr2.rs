@@ -513,7 +513,7 @@ mod tests {
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| U33 |")
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |"),
             "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
@@ -575,3 +575,4 @@ mod tests {
         }
     }
 }
+// Re-aim (init-r1-corr)

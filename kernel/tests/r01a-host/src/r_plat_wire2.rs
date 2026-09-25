@@ -850,7 +850,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 46] = [
+        const FAMILIES: [&str; 48] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -913,6 +913,8 @@ mod tests {
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
+    "pub mod r_init_r1_corr;",
+    "| init-r1-corr |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -943,7 +945,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 50] = [
+        const SUCCESSORS: [&str; 51] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1038,6 +1040,7 @@ mod tests {
     "pub mod r_g22_rev1;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
+    "pub mod r_init_r1_corr;",
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
@@ -1131,7 +1134,7 @@ for l in lib[mine..].lines().skip(1) {
         assert_eq!(
             (files, loc, uns, asm),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135), // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 147_854, 570, 135), // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
@@ -1157,3 +1160,4 @@ for l in lib[mine..].lines().skip(1) {
         }
     }
 }
+// Re-aim (init-r1-corr)

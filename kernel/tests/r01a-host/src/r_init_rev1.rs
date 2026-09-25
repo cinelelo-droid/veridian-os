@@ -75,7 +75,7 @@
 //!   * **Zero-wire — VERIFIED.** `pub const SYS_` count in
 //!     shared/src/syscall_abi.rs = 105; `asm!` count in
 //!     libveridian/src/syscalls.rs = 15; kernel/src recount
-//!     246 files / 147,824 LoC — all held at merged HEAD.
+//!     246 files / 147,854 LoC — all held at merged HEAD.
 
 #[cfg(test)]
 mod tests {
@@ -315,16 +315,23 @@ mod tests {
         ] {
             assert!(bi.contains(needle), "is_valid fb arm missing `{needle}`");
         }
-        // R-INIT-REV-1-1: the unchecked residual is still present and
-        // documented in the report — the pin records presence, not
-        // absence (a later fix closes it by deleting this assert).
+        // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+        // R-INIT-REV-1-1 CLOSED — the unchecked residual asserts flipped
+        // from presence to the closed checked_add forms (the review's own
+        // comment: "a later fix closes it by deleting this assert").
         assert!(
-            flat(&mm).contains("let end = region.start + region.size;"),
-            "the documented residual vanished — re-pin the report"
+            flat(&mm).contains("region.start.checked_add(region.size)")
+                && flat(&mm).contains("[MM] region end overflow"),
+            "R-INIT-REV-1-1 residual still unchecked — the corrective regressed"
         );
         assert!(
-            flat(&mm).contains("max_addr + (1 << 30) - 1"),
-            "the round-up residual vanished — re-pin the report"
+            flat(&mm).contains("max_addr.checked_add((1 << 30) - 1)")
+                && flat(&mm).contains("[MM] total-physical round-up overflow"),
+            "the round-up residual still unchecked — the corrective regressed"
+        );
+        assert!(
+            !flat(&mm).contains("let end = region.start + region.size;"),
+            "unchecked region start+size add survived the corrective"
         );
         let rep = read_anchor(REPORT_MD);
         assert!(
@@ -530,8 +537,9 @@ mod tests {
                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
                                                                                                 // Re-aim (u31): the eval lane lands at END.
-    // Re-aim (u32): the posparams lane lands at END.
-                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;"), // Re-aim (g22-r1-corr-rev-1) 
+                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;")
+                                                                                                                                                                                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;"),
             "the last lib.rs mod is not r_init_rev1 or a successor (found: {:?})",
             mods.last()
         );
@@ -578,7 +586,7 @@ mod tests {
     }
 
     /// kernel/src recount — the review touches no kernel/src byte;
-    /// the merged-truth census holds at 246 files / 147,824 LoC.
+    /// the merged-truth census holds at 246 files / 147,854 LoC.
     #[test]
     fn kernel_src_recount_unchanged() {
         let root = repo_root().join("kernel/src");
@@ -600,7 +608,7 @@ mod tests {
             }
         }
         assert_eq!(files, 246, "kernel/src file count drifted");
-        assert_eq!(loc, 147_824, "kernel/src LoC drifted");
+        assert_eq!(loc, 147_854, "kernel/src LoC drifted"); // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
     }
 
     /// Walk every .rs in the non-test tree for census pins.

@@ -42,7 +42,7 @@
 //! q.current consult + deferred re-push; both decoders are try_from;
 //! the report/sidecar/ledger-row/own-mod lane bookkeeping; the re-aim
 //! census across every flipped predecessor pin; and the merged
-//! kernel/src recount (246 files / 147,824 LoC / 570 unsafe / 135 asm!).
+//! kernel/src recount (246 files / 147,854 LoC / 570 unsafe / 135 asm!).
 
 #[cfg(test)]
 mod tests {
@@ -428,7 +428,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.trim() == "pub mod r_u33;"
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_u32;",
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_init_r1_corr;",
             // Re-aim (u32): the posparams lane lands at END.
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
@@ -548,7 +548,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("147_824") || src.contains("147,824"),
+                src.contains("147_854") || src.contains("147,854"),
                 "{file} recount cell not re-derived"
             );
         }
@@ -573,7 +573,7 @@ mod tests {
     }
 
     /// The corrective moved kernel/src — the merged truth is the
-    /// post-fix recount (246 files / 147,824 LoC). Any drift here
+    /// post-fix recount (246 files / 147,854 LoC). Any drift here
     /// means the recount cells were not re-derived.
     #[test]
     fn kernel_src_recount_merged() {
@@ -595,8 +595,9 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 147_824),
+            (246, 147_854),
             "kernel/src recount drifted — re-derive the merged truth"
         );
     }
 }
+// Re-aim (init-r1-corr)

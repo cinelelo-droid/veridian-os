@@ -400,7 +400,7 @@ mod tests {
         let recv = mods.last().map(|l| l.trim());
         assert!(
             recv == Some("pub mod r_g22_r1_corr_rev1;")
-                || recv == Some("pub mod r_u32;"), // Re-aim (u32): the posparams lane lands at END.
+                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;"), // Re-aim (u32): the posparams lane lands at END.
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -423,7 +423,7 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (u32): the posparams lane's row may end — own row rebinds.
         assert!(
-            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |"),
+            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |"),
             "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
         let own = *rows
@@ -515,8 +515,9 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135),
             "kernel/src recount drifted — a review lane touches no kernel/src bytes"
         );
     }
 }
+// Re-aim (init-r1-corr)

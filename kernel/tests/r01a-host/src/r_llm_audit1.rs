@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 43] = [
+        const FAMILIES: [&str; 44] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1818,6 +1818,7 @@ mod tests {
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
+    "| init-r1-corr |",
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1914,7 +1915,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 48] = [
+        const LAST_OK: [&str; 49] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -2006,6 +2007,7 @@ mod tests {
         "pub mod r_g22_r1_corr_rev1;",
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
+    "pub mod r_init_r1_corr;",
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),
@@ -2047,8 +2049,9 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135), // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
+            (246, 147_854, 570, 135), // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
             "kernel/src recount drifted off merged truth"
         );
     }
 }
+// Re-aim (init-r1-corr)
