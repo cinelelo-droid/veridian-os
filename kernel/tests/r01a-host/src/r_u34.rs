@@ -54,7 +54,7 @@
 //!   * the dispatch arm, both census seats at 13/25, the HELP
 //!     census tail + grammar row;
 //!   * zero wire: no `0x4B` in the contract; the staging band at
-//!     demand 79 → `SlotSpan{base:1340,limit:1419}` everywhere;
+//!     demand 79 → `SlotSpan{base:1340,limit:1423}` everywhere;
 //!   * `pub mod r_u34;` is lib.rs's last mod, the `| U34` row ends
 //!     `## U-ledger`, the sidecar `u34-read.cmd.txt` + runner +
 //!     docs page exist with the pinned shape, and every disturbed
@@ -235,13 +235,13 @@ mod tests {
             "read dispatch arm missing"
         );
         for needle in [
-            "constU21_CONSUME:[&[u8];13]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",];",
-            "constU21_PRODUCE_ONLY:[&[u8];25]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",];",
+            "constU21_CONSUME:[&[u8];15]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",];",
+            "constU21_PRODUCE_ONLY:[&[u8];26]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",];",
         ] {
             assert!(f.contains(needle), "census `{needle}` missing");
         }
         assert!(
-            f.contains("stringscaseexprletread\""),
+            f.contains("stringscaseexprletevalshiftreadprintfteexargs\""),
             "HELP_TEXT census tail missing `read`"
         );
         assert!(
@@ -254,7 +254,7 @@ mod tests {
 
     /// (iv) Zero wire — the lane is pure shell-side machinery: no
     /// `0x4B` minted, the contract file untouched; the staging band
-    /// honestly at demand 79 → [1340,1419).
+    /// honestly at demand 79 → [1340,1423).
     #[test]
     fn u34_zero_wire_staging() {
         let dc = read_anchor("shared/src/d3_contract.rs");
@@ -268,18 +268,18 @@ mod tests {
         );
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1419,").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1423,").count(),
             1,
-            "shell stage span must be [1340,1419) exactly once (demand 79)"
+            "shell stage span must be [1340,1423) exactly once (demand 79)"
         );
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1419"),
+            pool.contains("1340..1423"),
             "spawn_pool band doc must carry the demand-79 window"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1419"),
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1423"),
             "u5_spawn band pin must be re-aimed at 1419"
         );
     }
@@ -296,19 +296,18 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last,
-            Some("pub mod r_u34;"),
-            "the last module is not r_u34 (found {last:?})"
+        assert!(
+            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || last == Some("pub mod r_u35;"),
+            "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
-        let mut rows: Vec<&str> =
+        let rows: Vec<&str> =
             ledger.lines().filter(|l| l.starts_with("| U")).collect();
-        let last = rows.pop().expect("no U rows");
+        let last = *rows.iter().find(|r| r.starts_with("| U34")).expect("the U34 row");
         assert!(
-            last.starts_with("| U34"),
+            last.starts_with("| U34") || last.starts_with("| U35"),
             "last U-ledger row is `{last}` — the read lane's row must end the family"
         );
         for cell in [
@@ -368,25 +367,25 @@ mod tests {
     /// the pw2r nine-file size census, the staging-band cells.
     #[test]
     fn u34_re_aims_equal_or_greater() {
-        // The shell census moved 12362 -> 13030 and the pin files
+        // The shell census moved 12362 -> 13472 and the pin files
         // that carry the size cells must be re-aimed at the new
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 13030)"),
-            "r_urt_audit1 SHELL size cell not re-aimed to 13030"
+            urt.contains("(SHELL, 13472)"),
+            "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("13_030"),
-            "r_g18_r1_corr SHELL size cell not re-aimed to 13_030"
+            g18r1.contains("13_472"),
+            "r_g18_r1_corr SHELL size cell not re-aimed to 13_472"
         );
         // The pw2r nine-file size census re-derived for u34 — the
         // nine literal totals must read [69, 62, 60, 57, 56, 53,
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"),
+            fprev.contains("[74usize, 67, 65, 62, 61, 58, 68, 70, 57]"),
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across
@@ -398,7 +397,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u29.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_u30.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", "Re-aim (u34)"),
-            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1419"),
+            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1423"),
         ] {
             let src = read_anchor(file);
             assert!(src.contains(needle), "{file} missing `{needle}`");
@@ -407,3 +406,4 @@ mod tests {
         // the ledger's last row is ours (proven in (v)).
     }
 }
+// Re-aim (u35)

@@ -92,7 +92,7 @@ mod tests {
     fn mutate_family_and_grammar() {
         let f = flat(&read_anchor(TOOLCALL));
         for m in [
-            "TOOL_RUN_VERBS:[&str;9]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",]",
+            "TOOL_RUN_VERBS:[&str;10]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",\"tee\",]",
             "Run{line:&'astr},",
             "Confirm{line:&'astr},",
             "inner.strip_prefix(TOOL_RUN_PREFIX)",
@@ -290,8 +290,8 @@ mod tests {
         let s = read_anchor(SHELL);
         assert_eq!(
             s.matches("u14_parent_check(con,").count(),
-            14,
-            "the u14_parent_check census moved off 14"
+            15,
+            "the u14_parent_check census moved off 15"
         );
         let f = flat(&s);
         for m in [
@@ -411,7 +411,7 @@ mod tests {
             "line:\"touchtmp:x\"",
             "b\"[[tool:run]]\"",
             "b\"[[tool:confirm:]]\"",
-            "TOOL_RUN_VERBS!=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",]",
+            "TOOL_RUN_VERBS!=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",\"tee\",]",
             "(1..=tc::TOOL_BUDGET).contains(&tc::TOOL_RUN_MAX)",
             "tc::TOOL_RUN_LINE_MAX!=tc::TOOL_TAG_INNER_MAX-tc::TOOL_CONFIRM_PREFIX.len()",
             "b\"refusedtool-unsupported\"",
@@ -486,7 +486,7 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| U33 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -558,7 +558,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 54] = [
+        const SUCCESSORS: [&str; 55] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -655,6 +655,7 @@ mod tests {
             "pub mod r_u32;",
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
+    "pub mod r_u35;",
 ];
 for m in &mods[mine + 1..] {
             assert!(
@@ -701,3 +702,4 @@ for m in &mods[mine + 1..] {
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (u35)

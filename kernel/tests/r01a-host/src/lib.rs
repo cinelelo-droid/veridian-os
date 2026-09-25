@@ -9973,3 +9973,11 @@ pub mod r_u31;
 pub mod r_g22_r1_corr_rev1;
 pub mod r_u32;
 pub mod r_init_r1_corr;
+
+// u35 lands after r_u34 — printf/tee/xargs pipe-format verbs.
+
+// u34: the read builtin.
+pub mod r_u34;
+// u35: printf/tee/xargs.
+pub mod r_u35;
+

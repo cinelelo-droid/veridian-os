@@ -249,8 +249,8 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1422")); // Re-aim (u33): demand 78
-        assert!(u5.contains("1340..1422")); // Re-aim (u33)
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1423")); // Re-aim (u33): demand 78
+        assert!(u5.contains("1340..1423")); // Re-aim (u33)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
         // window" — is gone; only historical "U8-vintage"/
@@ -268,7 +268,7 @@ mod tests {
     }
 
     /// F-URT-REV-1-1 doc-honesty half: the span cell is
-    /// `base:1340,limit:1422` exactly once (U.20's relocation grown
+    /// `base:1340,limit:1423` exactly once (U.20's relocation grown
     /// +10 at U.30, +3 at U.33 — Re-aim (u33) —
     /// the 1065..1128 move it superseded is gone, the 3700..3760
     /// window stays vacated), and the freed band has no permanent
@@ -281,9 +281,9 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1422,}").count(), // Re-aim (u33)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1423,}").count(), // Re-aim (u33)
             1,
-            "shell stage span must be [1340,1418) exactly once"
+            "shell stage span must be [1340,1423) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:1065,limit:1128,}",
@@ -299,7 +299,7 @@ mod tests {
         let chain = lsrc.find("944..999 (demand 50 at U.4)").expect("chain start missing");
         let tail = &lsrc[chain..chain + 2400];
                 // Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
-for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415", "1340..1422"] { // Re-aim (u33): chain doc extended
+for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1423", "1340..1423"] { // Re-aim (u33): chain doc extended
             assert!(tail.contains(tok), "chain doc missing {tok}");
         }
         // No silent re-occupation of the freed band: no stage_span
@@ -321,7 +321,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
             "spawn_pool kept the stale 1065-occupation claim"
         );
         assert!(pool.contains("stays vacant"));
-        assert!(pool.contains("1340..1422")); // Re-aim (u33)
+        assert!(pool.contains("1340..1423")); // Re-aim (u33)
         // The fence cells: LLM worker floors cap below 3700; the
         // pool's declared territory starts at 3760.
         assert!(lsrc.contains("LLM_WORKER_NOTIF_BASE: u64 = 3600"));
@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 46] = [
+        const FAMILIES: [&str; 47] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -474,6 +474,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
             "| U32 |",
     "| init-r1-corr |",
     "| U34 |",
+    "| U35 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -503,7 +504,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 67] = [
+        const SUCCESSORS: [&str; 68] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -615,6 +616,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
     "pub mod r_g22_r1_corr;",
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
+    "pub mod r_u35;",
 ];
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
@@ -661,3 +663,4 @@ let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (u35)

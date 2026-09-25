@@ -400,7 +400,7 @@ mod tests {
         );
         assert_eq!(
             f.matches("fs_write_all(").count(),
-            10,
+            11,
             "fs_write_all call census drifted — re-census the delete arms"
         );
         let w = region(&shell, "fn cmd_write");
@@ -515,7 +515,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| U33 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |"),
             "shell-rev-1's row must end the U-ledger (found: {last})"
         );
         // Re-aim (a-vfs3-corr): the field census rides on this
@@ -587,7 +587,7 @@ mod tests {
                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                 || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u31;"
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
-                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;",
+                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u35;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u35;",
             // Re-aim (u32): the posparams lane lands at END.
             "the last pub mod of lib.rs is not r_shell_rev1 or a successor"
         );
@@ -608,20 +608,20 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK unions admit the mod at +1 size.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 54),
-            ("r_iommu_r1_corr.rs", 73),
-            ("r_lo_rev1.rs", 66),
-            ("r_pci_rev1.rs", 64),
-            ("r_pci_rev1_corr.rs", 61),
-            ("r_plat_rev1.rs", 60),
-            ("r_plat_wire2.rs", 52),
-            ("r_plat_wire2_rev.rs", 51),
-            ("r_plat_wire_r1_corr.rs", 56),
-            ("r_plat_wire_rev1.rs", 57),
-            ("r_u22.rs", 56),
-            ("r_u23.rs", 50),
-            ("r_urt_r1_corr.rs", 67),
-            ("r_urt_rev1.rs", 69),
+            ("r_g17.rs", 55),
+            ("r_iommu_r1_corr.rs", 74),
+            ("r_lo_rev1.rs", 67),
+            ("r_pci_rev1.rs", 65),
+            ("r_pci_rev1_corr.rs", 62),
+            ("r_plat_rev1.rs", 61),
+            ("r_plat_wire2.rs", 53),
+            ("r_plat_wire2_rev.rs", 52),
+            ("r_plat_wire_r1_corr.rs", 57),
+            ("r_plat_wire_rev1.rs", 58),
+            ("r_u22.rs", 57),
+            ("r_u23.rs", 51),
+            ("r_urt_r1_corr.rs", 68),
+            ("r_urt_rev1.rs", 70),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -640,7 +640,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_shell_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 50]"));
+        assert!(llm.contains("const LAST_OK: [&str; 51]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -737,7 +737,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [73usize, 66, 64, 61, 60, 57, 67, 69, 56] {
+        for n in [74usize, 67, 65, 62, 61, 58, 68, 70, 57] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the shell-rev-1 +1"
@@ -760,7 +760,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]"),
+                src.contains("[74usize, 67, 65, 62, 61, 58, 68, 70, 57]"),
                 "{file} size-table literal not re-derived"
             );
         }
@@ -768,7 +768,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[\"73\", \"66\", \"64\", \"61\", \"60\", \"57\", \"67\", \"69\", \"56\"]"),
+                src.contains("[\"74\", \"67\", \"65\", \"62\", \"61\", \"58\", \"68\", \"70\", \"57\"]"),
                 "{file} string size-table not re-derived"
             );
         }
@@ -815,8 +815,8 @@ mod tests {
         // only statics are the 3 bounded D3 tables + ENTRY_RDI;
         // shell.elf's stage_span is merged truth 1340..1410 —
         // Re-aim (u30): U.30's case dispatch grew demand 70→75,
-        // window 1340..1415. Re-aim (u33): U.33's arith
-        // evaluator grew demand 75→78 — window now 1340..1418.
+        // window 1340..1423. Re-aim (u33): U.33's arith
+        // evaluator grew demand 75→78 — window now 1340..1423.
         let shell = read_anchor(SHELL);
         assert_eq!(
             shell.matches("static mut ").count(),
@@ -840,12 +840,13 @@ mod tests {
         );
         let loader = flat(&read_anchor(LOADER));
         assert!(
-            loader.contains("base:1340,limit:1410")
+            loader.contains("base:1340,limit:1423")
                 || loader.contains("base:1340,limit:1415")
-                || loader.contains("base:1340,limit:1422"),
-            "shell.elf stage_span drifted off 1340..1410/1340..1415/1340..1418"
+                || loader.contains("base:1340,limit:1423"),
+            "shell.elf stage_span drifted off 1340..1410/1340..1423/1340..1423"
         );
     }
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (u35)

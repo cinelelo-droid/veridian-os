@@ -602,7 +602,7 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 46] = [
+        const FAMILIES: [&str; 47] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -665,6 +665,7 @@ mod tests {
             "| U32 |",
     "| init-r1-corr |",
     "| U34 |",
+    "| U35 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -716,3 +717,4 @@ mod tests {
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (u35)
