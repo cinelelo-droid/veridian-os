@@ -1,0 +1,659 @@
+//! Track U.32 (u/32-posparams): positional parameters for sourced
+//! scripts — `source tmp:s a b c` binds `$1..$N`, `$#` (the count),
+//! `$@`/`$*` (all args space-joined), and `shift [n]` rotates the
+//! frame. A sourced script gets its OWN positional frame: nested
+//! `source` installs at the next SOURCE_DEPTH slot, so the outer
+//! frame reads back the moment the inner run ends — POSIX frame
+//! semantics with no save/restore pass. Outside any run every
+//! positional read is the documented empty (`$1`→``, `$#`→`0`,
+//! `$@`→``). tmp: scripts become functions-by-convention: `source
+//! tmp:greet Alice` runs `echo hello $1` with `$1`=`Alice`.
+//!
+//! The frame is five bounded statics at the run's own depth slot:
+//! `POS_ARGV` (the re-joined args arena, LINE_CAP bytes),
+//! `POS_ARGV_OFF` (each arg's offset, SOURCE_ARGV_MAX=16 entries),
+//! `POS_ARGV_LEN`, `POS_ARGC`, `POS_BASE` (the shift cursor). All
+//! positional reads fold through `u32_frame` — `SOURCE_DEPTH - 1`
+//! while a run is live, `None` (the empty frame) outside — so
+//! `$(...)` captures see the enclosing run's args verbatim, and
+//! expansion lands at u19_expand's EXISTING `$VAR` stage (`$$`
+//! stays the literal-`$` escape ahead of every positional read).
+//!
+//! Bounds are all typed refusals, never silent truncates or
+//! clamps: the 17th arg refuses `source: too many args`; `shift`
+//! past the remaining count refuses `shift: past count` (POSIX's
+//! failure); a non-numeric operand refuses `shift: bad count`;
+//! `shift`/`shift 0` are success no-ops (even outside a frame).
+//! `set`/`export`/`unset` never touch the frame — `unset $1`
+//! expands `$1` first and unsets THAT named var (POSIX-faithful);
+//! `unset 1` keeps the existing `unset: malformed name` refusal.
+//! The run-file arg operand rides u26_run_file's signature; the
+//! rc leg passes `&[]` so tmp:rc reads the empty frame too.
+//!
+//! `$<digit>` expands positionally now — U19's literal-digit fold
+//! is superseded (`echo cost-$5` mints `cost-`; escape as `$$5`),
+//! and `${N}`/`${#}`/`${@}`/`${*}` brace forms bind the same reads.
+//!
+//! What the pins prove without booting:
+//!
+//!   * the bound consts + frame statics are verbatim
+//!     (SOURCE_ARGV_MAX=16 over LINE_CAP arenas at SOURCE_DEPTH_MAX
+//!     slots — the existing depth bound carries the nesting);
+//!   * the expansion arms sit at the `$` stage verbatim (`#`, `@`,
+//!     `*`, digit, and the four brace forms), the count renders
+//!     through `u32_pos_count_bytes`'s decimal fold, and the joins
+//!     are the arena's `[off[base]..len]` slice;
+//!   * `shift`'s refusal grammar is verbatim (`bad count`, `past
+//!     count`, the `n==0` no-op, the `[SHELL] shift` COM1 marker);
+//!   * cmd_source parses `<name> [args]` and installs the frame at
+//!     the run's own depth — a `source` inside a `source` hits the
+//!     SAME `source: too deep` refusal it always did;
+//!   * `pub mod r_u32;` is lib.rs's last mod, the `| U32 |` row
+//!     ends the U-ledger, the sidecar `u32-posparams.cmd.txt`
+//!     carries the runner's field shape, and every prior lane pin
+//!     this lane flips carries a `Re-aim (u32)` marker at
+//!     equal-or-greater.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    /// Line numbers are SOF assertions only — every shape below pins
+    /// needles, never offsets.
+    const SHELL_MAIN: &str = "shell/src/main.rs";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/u32-posparams.cmd.txt";
+    const RUNNER: &str = "tools/run-u32-tcg.sh";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const CONTRACT: &str = "shared/src/d3_contract.rs";
+    const LOADER: &str = "init/src/loader.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    /// Assert every token appears in `body` in order (r27_5 idiom).
+    fn assert_in_order(body: &str, order: &[&str]) {
+        let mut pos = 0usize;
+        for token in order {
+            let found = body[pos..]
+                .find(token)
+                .unwrap_or_else(|| panic!("{token} missing after offset {pos}"));
+            pos += found + token.len();
+        }
+    }
+
+    /// Slice from `sig`'s occurrence to the next item boundary
+    /// (r27_7/r28_7 idiom).
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("missing `{sig}`"));
+        let rest = &src[start..];
+        let mut end = rest.len();
+        for marker in [
+            "\nfn ",
+            "\npub fn ",
+            "\npub(crate) fn ",
+            "\n    fn ",
+            "\n    pub fn ",
+            "\n    pub(crate) fn ",
+            "\nimpl ",
+            "\nmod ",
+        ] {
+            if let Some(i) = rest[1..].find(marker) {
+                end = end.min(i + 1);
+            }
+        }
+        &rest[..end]
+    }
+
+    /// The U32 block sits between the `// ── U32: positional` header
+    /// and the `// ── U28:` history header — slice it once.
+    fn u32_section(src: &str) -> &str {
+        let start = src
+            .find("// ── U32: positional")
+            .expect("the U32 section header missing");
+        let end = src[start..]
+            .find("// ── U28:")
+            .map(|i| start + i)
+            .expect("the U28 section divider missing");
+        &src[start..end]
+    }
+
+    /// (i) The declared bounds + frame statics are verbatim — the
+    /// 16-arg cap over LINE_CAP arenas at the existing depth bound.
+    #[test]
+    fn u32_bounds_consts_verbatim() {
+        let f = flat(&read_anchor(SHELL_MAIN));
+        for needle in [
+            "constSOURCE_ARGV_MAX:usize=16;",
+            "staticmutPOS_ARGV:[[u8;LINE_CAP];SOURCE_DEPTH_MAX]=",
+            "staticmutPOS_ARGV_OFF:[[u8;SOURCE_ARGV_MAX];SOURCE_DEPTH_MAX]=",
+            "staticmutPOS_ARGV_LEN:[u8;SOURCE_DEPTH_MAX]=",
+            "staticmutPOS_ARGC:[usize;SOURCE_DEPTH_MAX]=",
+            "staticmutPOS_BASE:[usize;SOURCE_DEPTH_MAX]=",
+        ] {
+            assert!(f.contains(needle), "missing bound/static `{needle}`");
+        }
+        // The depth bound is the existing one — a `source` inside a
+        // `source` writes the NEXT slot and the third run refuses.
+        for sib in [
+            "constSOURCE_DEPTH_MAX:usize=2;",
+            "constLINE_CAP:usize=128;",
+        ] {
+            assert!(f.contains(sib), "sibling bound drifted off `{sib}`");
+        }
+    }
+
+    /// (ii) The expansion arms sit at the existing `$` stage — the
+    /// unbraced `#`/`@`/`*`/digit reads plus the four brace forms.
+    #[test]
+    fn u32_expand_arms_verbatim() {
+        let shell = read_anchor(SHELL_MAIN);
+        let f = flat(&shell);
+        for needle in [
+            "Some(b'#')=>{",
+            "Some(b'@')|Some(b'*')=>{",
+            "u32_pos_count_bytes(&mutd)",
+            "emit(&mutw,u32_pos_joined())",
+            "Some(c)ifc.is_ascii_digit()=>{",
+            "emit(&mutw,u32_pos((c-b'0')asusize))",
+            "name==b\"#\"",
+            "u32_pos_index(name)",
+            "u32_pos(n)",
+            "u19_lookup(&seg[i+2..close])",
+        ] {
+            assert!(f.contains(needle), "expand arm missing `{needle}`");
+        }
+        // The positional arms live inside u19_expand — the EXISTING
+        // `$VAR` stage, after `$$`'s literal escape and `$(`'s arm.
+        let expand = flat(fn_body(&shell, "fn u19_expand"));
+        assert_in_order(
+            &expand,
+            &[
+                "Some(b'$')",
+                "Some(b'?')=>{",
+                "Some(b'#')=>{",
+                "Some(b'@')|Some(b'*')=>{",
+                "Some(b'{')=>{",
+                "Some(c)ifc.is_ascii_digit()=>{",
+            ],
+        );
+        // The braces arm keeps the name lookup for non-positional
+        // names — `${#foo}` is NOT POSIX length.
+        assert_in_order(
+            &expand,
+            &[
+                "letname=&seg[i+2..close];",
+                "name==b\"#\"",
+                "u32_pos_index(name)",
+                "u19_lookup(&seg[i+2..close])",
+            ],
+        );
+    }
+
+    /// (iii) The frame fns are verbatim — the depth-slot indexing,
+    /// the count/joined reads, the digits parse, the install, and
+    /// the shift cursor.
+    #[test]
+    fn u32_frame_fns_verbatim() {
+        let shell = read_anchor(SHELL_MAIN);
+        let sec = flat(u32_section(&shell));
+        for needle in [
+            "fnu32_frame()->Option<usize>{",
+            "0=>None,",
+            "d=>Some(d-1),",
+            "fnu32_pos(k:usize)->&'static[u8]{",
+            "fnu32_pos_count()->usize{",
+            "argc.saturating_sub(base)",
+            "fnu32_pos_count_bytes(buf:&mut[u8;3])->usize{",
+            "fnu32_pos_joined()->&'static[u8]{",
+            "fnu32_pos_index(name:&[u8])->Option<usize>{",
+            "v.saturating_mul(10).saturating_add((b-b'0')asusize)",
+            "fnu32_pos_install(d:usize,args:&[&str]){",
+            "offs[d][i]=lenasu8;",
+            "POS_ARGV_LEN[d]=lenasu8;",
+            "POS_ARGC[d]=args.len();",
+            "POS_BASE[d]=0;",
+            "POS_BASE[d]=base+n;",
+        ] {
+            assert!(sec.contains(needle), "frame fn missing `{needle}`");
+        }
+    }
+
+    /// (iv) `shift`'s verb arm + refusal grammar — `shift` = `shift
+    /// 1`, `shift 0` a no-op success, past-count and bad-count typed
+    /// refusals, the COM1 marker the TCG leg records.
+    #[test]
+    fn u32_shift_verb_verbatim() {
+        let shell = read_anchor(SHELL_MAIN);
+        let f = flat(&shell);
+        assert!(
+            f.contains("\"shift\"=>cmd_shift(con,arg.and_then(|r|core::str::from_utf8(r).ok())),"),
+            "the shift dispatch arm drifted"
+        );
+        let shift = flat(fn_body(&shell, "fn cmd_shift"));
+        for needle in [
+            "fncmd_shift(con:u64,arg:Option<&str>){",
+            "letn=ifarg.is_empty(){1}else{",
+            "refuse_line(con,\":badcount\");",
+            "ifn==0{",
+            "refuse_line(con,\":pastcount\");",
+            "n>argc-base",
+            "POS_BASE[d]=base+n;",
+            "print(\"[SHELL]shift\");",
+            "print_dec(nasu64);",
+        ] {
+            assert!(shift.contains(needle), "cmd_shift missing `{needle}`");
+        }
+        // Both refusal paths are typed (con_write + refuse_line).
+        assert_eq!(
+            shift.matches("refuse_line(con,\":pastcount\")").count(),
+            2,
+            "shift must refuse past-count on no frame AND on n>count"
+        );
+    }
+
+    /// (v) `source <name> [args]` — the arg split, the bounds, the
+    /// frame install at the run's own depth, the rc leg's empty
+    /// frame, and the runner's signature.
+    #[test]
+    fn u32_source_args_verbatim() {
+        let shell = read_anchor(SHELL_MAIN);
+        let f = flat(&shell);
+        assert!(
+            f.contains(
+                "fnu26_run_file(con:u64,verb:&str,svc:&str,path:&str,startup:bool,args:&[&str])->bool{"
+            ),
+            "the shared runner's signature drifted"
+        );
+        let src = flat(fn_body(&shell, "fn cmd_source"));
+        assert_in_order(
+            &src,
+            &[
+                "let(name,tail)=matcharg.split_once(''){",
+                "refuse_line(con,\"usage:source<name>[args]\");",
+                "resolve_ns(name)",
+                "refuse_line(con,\"source:nameexceedsthe32-bytewirebound\");",
+                "letmutargs:[&str;SOURCE_ARGV_MAX]=[\"\";SOURCE_ARGV_MAX];",
+                "ifargc>=SOURCE_ARGV_MAX{",
+                "refuse_line(con,\":toomanyargs\");",
+                "u26_run_file(con,\"source\",svc,path,false,&args[..argc])",
+            ],
+        );
+        // The install lands at the run's own depth — a nested
+        // `source` writes the next slot, the third run still hits
+        // the `source: too deep` refusal BEFORE any install.
+        let run = flat(fn_body(&shell, "fn u26_run_file"));
+        assert_in_order(
+            &run,
+            &[
+                "u26_refuse(con,verb,\":toodeep\")",
+                "u32_pos_install(unsafe{SOURCE_DEPTH},args);",
+            ],
+        );
+        // The rc leg passes the empty frame.
+        let boot = flat(fn_body(&shell, "fn u26_rc_boot"));
+        assert!(
+            boot.contains("u26_run_file(con,\"rc\",\"tmpfs\",\"rc\",true,&[]);"),
+            "the rc leg must read the empty frame"
+        );
+    }
+
+    /// (vi) HELP_TEXT: the source row names `[args]` + the bindings,
+    /// the shift row lands, and the census tail carries `shift`.
+    #[test]
+    fn u32_help_verbatim() {
+        let f = flat(&read_anchor(SHELL_MAIN));
+        for needle in [
+            "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
+            "shift[n]-rotatethelivesourceframe'spositionalargs(pastthecountrefuses)",
+            "breakcontinuesourcehistoryodhexdumpxxdstringsshift\"",
+        ] {
+            assert!(f.contains(needle), "HELP_TEXT missing `{needle}`");
+        }
+    }
+
+    /// (vii) Zero wire changes — the frame is pure RAM statics; no
+    /// u32 fn touches fs/vfs/door helpers, and no wire op minted.
+    #[test]
+    fn u32_zero_wire() {
+        let shell = read_anchor(SHELL_MAIN);
+        for sig in [
+            "fn u32_frame",
+            "fn u32_pos",
+            "fn u32_pos_count",
+            "fn u32_pos_count_bytes",
+            "fn u32_pos_joined",
+            "fn u32_pos_index",
+            "fn u32_pos_install",
+            "fn cmd_shift",
+        ] {
+            let body = fn_body(&shell, sig);
+            for banned in ["fs_", "call_words(", "vfs_", "d3_"] {
+                assert!(
+                    !body.contains(banned),
+                    "{sig} must stay pure RAM (found `{banned}`)"
+                );
+            }
+        }
+        // The contract's vfs band still tops out at
+        // D3_VFS_READ_BULK=0x4A — no new op minted.
+        let dc = flat(&read_anchor(CONTRACT));
+        assert!(
+            dc.contains("D3_VFS_READ_BULK"),
+            "the vfs band must still carry READ_BULK"
+        );
+        let sec = flat(u32_section(&shell));
+        assert!(
+            !sec.contains("0x4B"),
+            "no wire op may be minted by the posparams lane"
+        );
+        // The shell's staging span is unchanged — the lane rides the
+        // band extended to 1340..1413 at demand 73 (no opt-level pressure).
+        let loader = flat(&read_anchor(LOADER));
+        assert!(
+            loader.contains("base:1340,limit:1413"),
+            "shell.elf stage_span drifted off 1340..1413"
+        );
+    }
+
+    /// (viii) `pub mod r_u32;` is lib.rs's LAST `pub mod`, declared
+    /// exactly once; the kernel/src recount stands.
+    #[test]
+    fn u32_lib_end_and_recount() {
+        let lib = read_anchor(LIB);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        let last = mods.last().map(|l| l.trim());
+        assert_eq!(
+            last,
+            Some("pub mod r_u32;"),
+            "the last lib.rs mod is not r_u32 (found {last:?})"
+        );
+        assert_eq!(
+            lib.matches("pub mod r_u32;").count(),
+            1,
+            "pub mod r_u32; declared more than once"
+        );
+        // Kernel/src untouched — the recount stands at merged truth.
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        for entry in walkdir(&repo_root().join("kernel/src")) {
+            if entry.ends_with(".rs") {
+                files += 1;
+                let bytes = std::fs::read(&entry).expect("rs unreadable");
+                loc += bytes.iter().filter(|&&b| b == b'\n').count();
+            }
+        }
+        assert_eq!(
+            (files, loc),
+            (246, 147_824),
+            "kernel/src recount drifted — this lane must not touch kernel/src"
+        );
+    }
+
+    /// Recursively list every file under `dir` (host-side walk).
+    fn walkdir(dir: &std::path::Path) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            for ent in std::fs::read_dir(&d).expect("dir unreadable") {
+                let p = ent.expect("dirent").path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    out.push(p.to_string_lossy().to_string());
+                }
+            }
+        }
+        out
+    }
+
+    /// (ix) The `| U32 |` row ends the U-ledger with the contract
+    /// cells; the sidecar carries the runner's field shape; the
+    /// report exists.
+    #[test]
+    fn u32_ledger_row_and_sidecar() {
+        let tracker = read_anchor(TRACKER);
+        let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
+        let ledger = &tracker[ledger_start..];
+        let mut rows: Vec<&str> =
+            ledger.lines().filter(|l| l.starts_with("| U")).collect();
+        let last = rows.pop().expect("no U rows");
+        assert!(
+            last.starts_with("| U32"),
+            "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
+        );
+        for cell in [
+            "u/32-posparams",
+            "u32:",
+            "docs/u32-posparams.md",
+            "u32-posparams.cmd.txt",
+            "r_u32.rs",
+            "posparams",
+            "shift",
+            "$1",
+            "$#",
+            "1340..1413",
+        ] {
+            assert!(last.contains(cell), "U32 row missing `{cell}`");
+        }
+        // Ledger history preserved — U29's row still there.
+        assert!(
+            rows.iter()
+                .any(|r| r.starts_with("| U29") && r.contains("u/29-hexdump")),
+            "U29 row missing — ledger history must be preserved"
+        );
+        let sidecar_path = repo_root().join(SIDECAR);
+        assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
+        for needle in [
+            "timestamp_start=",
+            "features=",
+            "qemu_version=",
+            "backend=QEMU-TCG",
+            "script=",
+            "note=",
+            "Track U.32",
+            "iter1_marker_chains=all_present_in_order",
+            "a 3 a b c",
+            "in1=P cnt=2 rest=P Q",
+            "out=A/A B",
+            "w x y",
+            "argc=0",
+            "source: too deep",
+            "shift: past count",
+            "shift: bad count",
+            "source: too many args",
+            "unset: malformed name",
+            "cost-$5",
+            "VERDICT=PASS",
+        ] {
+            assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
+        }
+        assert!(
+            anchor_path("docs/u32-posparams.md").exists(),
+            "docs/u32-posparams.md missing"
+        );
+        let report = read_anchor("docs/u32-posparams.md");
+        for needle in ["posparams", "shift", "$1", "$#", "$@"] {
+            assert!(report.contains(needle), "report missing `{needle}`");
+        }
+    }
+
+    /// (x) The TCG driver exercises the lane's legs verbatim — the
+    /// `source tmp:s a b` bind, `$1`/`$#`/`$@`/`$*` reads, `shift`,
+    /// `shift 0`, the past-count + bad-count + too-many-args
+    /// refusals, nested frames, and the empty frame outside.
+    #[test]
+    fn u32_runner_legs_verbatim() {
+        let runner = read_anchor(RUNNER);
+        for needle in [
+            "run-u32-tcg.sh",
+            "u32-posparams.cmd.txt",
+            "'echo A=$1,B=$#,C=$@'",
+            "'echo zero=$0'",
+            "'source tmp:s a b c'",
+            "'source tmp:s x'",
+            "'source tmp:b a b c'",
+            "'source tmp:d a b'",
+            "'source tmp:c a b'",
+            "'source tmp:o A B'",
+            "'source tmp:h w x y z'",
+            "'source tmp:p a b'",
+            "'echo shift >> tmp:h'",
+            "'shift 0'",
+            "'shift 9'",
+            "'shift zz'",
+            "'source tmp:m 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17'",
+            "'unset 1'",
+            "'echo cost-$$5'",
+            "'source tmp:s a b c' -> 'a 3 a b c'",
+            "source: too deep",
+            "out=A/A B",
+            "source: too many args",
+            "shift: past count",
+            "shift: bad count",
+            "cmd_side=",
+            "VERDICT",
+        ] {
+            assert!(runner.contains(needle), "runner missing `{needle}`");
+        }
+    }
+
+    /// (xi) Every prior lane pin this lane flips carries a
+    /// `Re-aim (u32)` marker at equal-or-greater — the
+    /// SUCCESSORS/last-mod sweep, the HELP needles, the census
+    /// sizes, the size table, the LoC cells, the last-row gates.
+    #[test]
+    fn u32_re_aims_equal_or_greater() {
+        // Every SUCCESSORS array admits the lane's mod + marker.
+        for file in [
+            "kernel/tests/r01a-host/src/r_g17.rs",
+            "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_u23.rs",
+            "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+        ] {
+            let src = read_anchor(file);
+            for needle in ["\"pub mod r_u32;\"", "Re-aim (u32)"] {
+                assert!(src.contains(needle), "{file} re-aim missing `{needle}`");
+            }
+        }
+        // The last-mod disjunctions admit the successor.
+        for file in [
+            "kernel/tests/r01a-host/src/r_g18.rs",
+            "kernel/tests/r01a-host/src/r_g18_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_g18_rev1.rs",
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
+            "kernel/tests/r01a-host/src/r_llm_r2_corr.rs",
+            "kernel/tests/r01a-host/src/r_u26.rs",
+            "kernel/tests/r01a-host/src/r_u28.rs",
+            "kernel/tests/r01a-host/src/r_u29.rs",
+        ] {
+            let src = read_anchor(file);
+            for needle in ["pub mod r_u32;", "Re-aim (u32)"] {
+                assert!(src.contains(needle), "{file} re-aim missing `{needle}`");
+            }
+        }
+        // The nine union-size pins re-derived +1.
+        let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+        // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
+        for n in ["64", "57", "55", "52", "51", "48", "58", "60", "47"] {
+            assert!(
+                pwr.contains(&format!("\", {n}),")),
+                "r_plat_wire2_rev size table missing {n}"
+            );
+        }
+        // The literal size-table pins carry the new list.
+        for file in [
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_g18_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+        ] {
+            let src = read_anchor(file);
+            assert!(
+                src.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"),
+                "{file} literal size table not re-derived"
+            );
+        }
+        // r_u23/r_u26's HELP needles carry `shift`.
+        let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
+        assert!(
+            u23.contains("break continue source history od hexdump xxd strings shift"),
+            "r_u23 HELP needle not re-aimed"
+        );
+        let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
+        for needle in [
+            "breakcontinuesourcehistoryodhexdumpxxdstringsshift",
+            "break continue source history od hexdump xxd strings shift",
+        ] {
+            assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
+        }
+        // The census cells carry this tree's real counts.
+        let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
+        for needle in ["(SHELL, 11406)", "Re-aim (u32)"] {
+            assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
+        }
+        // Marker census — every touched file carries the lane's
+        // `Re-aim (u32)` marker at equal-or-greater.
+        let mut marked = 0usize;
+        for file in [
+            "kernel/tests/r01a-host/src/r_fp_rev1.rs",
+            "kernel/tests/r01a-host/src/r_g15.rs",
+            "kernel/tests/r01a-host/src/r_g18.rs",
+            "kernel/tests/r01a-host/src/r_g18_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_g18_rev1.rs",
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_g20.rs",
+            "kernel/tests/r01a-host/src/r_g21.rs",
+            "kernel/tests/r01a-host/src/r_init_corr1.rs",
+            "kernel/tests/r01a-host/src/r_init_rev1.rs",
+            "kernel/tests/r01a-host/src/r_iommu_corr.rs",
+            "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_iommu_rev1.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
+            "kernel/tests/r01a-host/src/r_llm_r2_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_rev1.rs",
+            "kernel/tests/r01a-host/src/r_lo_corr.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_corr.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+        ] {
+            let src = read_anchor(file);
+            if src.contains("Re-aim (u32)") {
+                marked += 1;
+            }
+        }
+        assert!(
+            marked >= 30,
+            "re-aim census too thin — only {marked} marked files"
+        );
+    }
+}
