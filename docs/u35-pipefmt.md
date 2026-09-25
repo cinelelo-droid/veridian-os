@@ -91,14 +91,14 @@ verbatim (the u30/u31/u32/u33 precedent).
 Zero new mutable statics — tee/xargs ride the existing U21 staged
 capture (`pipe_in()`); `static mut` census stays 40.
 
-## Staging window — 1340..1423
+## Staging window — 1340..1424
 
 `cargo build --release -p shell --target x86_64-unknown-none` +
 `readelf -l`: five PT_LOADs page-spans 46+6+1+1+24 = 78 payload
-pages + 4 DOMAIN_STACK_PAGES + 1 DDENV = **demand 83 > 82** — the
+pages + 4 DOMAIN_STACK_PAGES + 1 DDENV = **demand 84 > 83** — the
 band extends one slot upward (base 1340 kept — U.31/U.32/U.33's
-documented shape): `stage_span: SlotSpan{base:1340,limit:1423}`,
-`u5_spawn` `SHELL_STAGE_LIMIT=1423`, `spawn_pool.rs` comments and
+documented shape): `stage_span: SlotSpan{base:1340,limit:1424}`,
+`u5_spawn` `SHELL_STAGE_LIMIT=1424`, `spawn_pool.rs` comments and
 every `1340..14xx`/`limit:14xx` pin needle re-aimed.
 
 ## Evidence

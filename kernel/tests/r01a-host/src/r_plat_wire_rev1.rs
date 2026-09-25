@@ -825,7 +825,8 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 61] = [
+        const SUCCESSORS: [&str; 62] = [
+        // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 25+1.
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -857,6 +858,8 @@ mod tests {
             "pub mod r_shared_corr;",
             // Re-aim (audit-vfs-1): successor admitted at END.
             "pub mod r_vfs_audit1;",
+            // Re-aim (audit-mm-1): successor admitted at END.
+            "pub mod r_mm_audit1;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.

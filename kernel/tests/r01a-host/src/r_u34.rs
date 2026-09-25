@@ -279,7 +279,7 @@ mod tests {
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1423"),
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1424"),
             "u5_spawn band pin must be re-aimed at 1419"
         );
     }
@@ -297,7 +297,9 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */,  // Re-aim (g22-r2-corr)
+            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
+            // Re-aim (audit-mm-1): the mm audit's mod lands at END.
+            || last == Some("pub mod r_mm_audit1;"),
             "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);
@@ -385,7 +387,7 @@ mod tests {
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[77usize, 70, 68, 65, 64, 61, 71, 73, 60]"),  // Re-aim (g22-r2-corr-rev-1)
+            fprev.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"),  // Re-aim (g22-r2-corr-rev-1)
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across
@@ -397,7 +399,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u29.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_u30.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", "Re-aim (u34)"),
-            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1423"),
+            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1424"),
         ] {
             let src = read_anchor(file);
             assert!(src.contains(needle), "{file} missing `{needle}`");

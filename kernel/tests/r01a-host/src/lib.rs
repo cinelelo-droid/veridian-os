@@ -9992,3 +9992,10 @@ pub mod r_g22_r2_corr;
 // g22-r2-corr-rev-1: the adversarial review of the r2 corrective.
 // Re-aim (g22-r2-corr-rev-1)
 pub mod r_g22_r2_corr_rev1;
+// Re-aim (audit-mm-1): the 32nd dedicated audit cycle — kernel/src/mm/
+// the whole memory-management cluster (vmm/pmm/tlb/usercopy et al, 10
+// files / 5,471 LoC) plus the vspace-authority consumers (cap/space.rs,
+// init loader staging). Verdict findings-filed 0c/2M/3m/5n — affinity
+// try_lock drop + mmio no-invalidation the majors. The pins assert the
+// findings stay filed on their verbatim needles.
+pub mod r_mm_audit1;

@@ -169,7 +169,7 @@ mod tests {
         // the agent bands is the vmm stage base at 3888 now, per
         // `agent_frame_budget`) and ends inside
         // the radix bound it is fenced by.
-        const SHELL_STAGE_LIMIT: u64 = 1423; // Re-aim (u35): loader.rs shell.elf stage_span.limit at demand 83
+        const SHELL_STAGE_LIMIT: u64 = 1424; // Re-aim (u35/audit-mm-1): loader.rs shell.elf stage_span.limit at demand 84
         const INIT_ROOT_SLOTS_BOUND: u64 = 4096; // loader.rs INIT_ROOT_SLOTS
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
         assert!(SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT);

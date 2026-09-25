@@ -343,7 +343,7 @@ mod tests {
         // re-aimed the literal to the merged band — resolved at
         // merge, not by a corrective. Pin the fixed cell.
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1423"), // Re-aim (u33): demand 78
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1424"), // Re-aim (u33): demand 78
             "u5_spawn's shell-stage literal drifted off the merged band"
         );
         // Merged prose: the limit literal + window text track the
@@ -554,7 +554,8 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 73] = [
+        const SUCCESSORS: [&str; 74] = [
+        // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 37+1.
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -598,6 +599,8 @@ mod tests {
             "pub mod r_shared_corr;",
             // Re-aim (audit-vfs-1): successor admitted at END.
             "pub mod r_vfs_audit1;",
+            // Re-aim (audit-mm-1): successor admitted at END.
+            "pub mod r_mm_audit1;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.

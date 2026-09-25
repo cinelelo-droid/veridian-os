@@ -478,9 +478,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let recv = mods.last().map(|l| l.trim());
-        assert_eq!(
-            recv,
-            Some("pub mod r_g22_r2_corr_rev1;"),
+        assert!(
+            recv == Some("pub mod r_g22_r2_corr_rev1;")
+                // Re-aim (audit-mm-1): the mm audit's mod lands at END.
+                || recv == Some("pub mod r_mm_audit1;"),
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -502,9 +503,12 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r2-corr-rev-1 |"),
+            last.starts_with("| g22-r2-corr-rev-1 |")
+                // Re-aim (audit-mm-1)
+                || last.starts_with("| audit-mm-1 |"),
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
+        let own = *rows.iter().find(|r| r.starts_with("| g22-r2-corr-rev-1 |")).expect("own row lost");
         for m in [
             "rev/g22-r2-corr",
             "rev g22-r2-corr-1",
@@ -513,7 +517,7 @@ mod tests {
             "g22_r2_corr_rev1.cmd.txt",
             "REVISE",
         ] {
-            assert!(last.contains(m), "| g22-r2-corr-rev-1 | row missing {m}");
+            assert!(own.contains(m), "| g22-r2-corr-rev-1 | row missing {m}");
         }
         assert!(
             rows.iter().any(|r| r.starts_with("| g22-r2-corr |")),

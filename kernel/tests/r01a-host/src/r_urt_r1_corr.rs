@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1423")); // Re-aim (u33): demand 78
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1424")); // Re-aim (u33): demand 78
         assert!(u5.contains("1340..1424")); // Re-aim (u33)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
@@ -507,7 +507,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1424"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 71] = [
+        const SUCCESSORS: [&str; 72] = [
+        // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 35+1.
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -549,6 +550,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1424"
             "pub mod r_shared_corr;",
             // Re-aim (audit-vfs-1): successor admitted at END.
             "pub mod r_vfs_audit1;",
+            // Re-aim (audit-mm-1): successor admitted at END.
+            "pub mod r_mm_audit1;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.
