@@ -345,6 +345,41 @@ const SCRIPT_HISTORY_SNAP: &[u8] = b"[[tool:histry]]";
 /// the snap alphabet's own reach.
 const SCRIPT_HISTORY_DIST2: &[u8] = b"[[tool:histroy]]";
 
+// ── G.24's `vars` arm — the session's own SHELL_VAR table as a
+// READ verb on the gate's exec arm: ask owns no table (the U19
+// statics are the shell's own state), so the console-less verdict
+// is `confirm-required` like `exec_history`'s arm — the verb
+// exists, the path just can't run here.
+/// t62 — `vars` bare: the whole live table would stage as
+/// `NAME=VAL` rows — on ask there is no table to read →
+/// `refused confirm-required` (the honest no-path arm, same class
+/// as `exec_history`'s console-less verdict).
+const SCRIPT_VARS: &[u8] = b"[[tool:vars]]";
+/// t63 — `vars|3`: the bounded FIRST-n slice — the same arm, the
+/// same console-less verdict (`refused confirm-required`; the `|N`
+/// grammar parses and only the arg census's value shape gates it).
+const SCRIPT_VARS_TAIL: &[u8] = b"[[tool:vars|3]]";
+/// t64 — `vars|X`: the name filter — the single var's row would
+/// stage (or the typed empty read on a miss) — the same arm, the
+/// same console-less verdict.
+const SCRIPT_VARS_NAME: &[u8] = b"[[tool:vars|X]]";
+/// t65 — `vars|-z`: the `-`-flag shape is outside the bare/`<n>`/
+/// `<name>` forms — the arg census refuses `refused vars: bad arg`
+/// typed BEFORE any gate consult (zero authority minted, never
+/// silent — the table's writes stay REPL-side).
+const SCRIPT_VARS_BAD: &[u8] = b"[[tool:vars|-z]]";
+/// t66 — `var` is distance-1 from `vars` (one `s` dropped): the
+/// snap mints the same call — `repaired: var→vars` then the
+/// console-less verdict (`refused confirm-required`; repair mints
+/// zero authority, the G.20 posture verbatim).
+const SCRIPT_VARS_SNAP: &[u8] = b"[[tool:var]]";
+/// t67 — `vras` is an adjacent TRANSPOSITION — distance-2 under
+/// the ladder's ins/del/sub bound, so NO repair mints: the span
+/// stays prose (`emitted=0`, no `tool` row) — the honest bound on
+/// the snap alphabet's own reach (the work order's `vras`-repaired
+/// leg was the same loose read the G.23 order made of `histroy`).
+const SCRIPT_VARS_DIST2: &[u8] = b"[[tool:vras]]";
+
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -844,6 +879,28 @@ pub extern "C" fn rust_entry() -> ! {
     // the span stays prose (emits nothing — the snap alphabet's
     // own honest bound).
     let n61 = tool_leg(ep, sid32, SCRIPT_HISTORY_DIST2,false,"t61", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // ── G.24 `vars` legs — the var-table read verb on NoConfirm:
+    // a console-less client owns no table the read arm can stage,
+    // so the gate's `exec_vars` no-paths `confirm-required` like
+    // `exec_history` (the verb exists; the path can't run here).
+    // t62 — `vars` bare → exec_vars(None) → confirm-required.
+    let n62 = tool_leg(ep, sid32, SCRIPT_VARS,false,"t62", &mut emit, &mut res, &mut callb, &mut turn);
+    // t63 — `vars|3` → exec_vars(Some(Count(3))) → confirm-required.
+    let n63 = tool_leg(ep, sid32, SCRIPT_VARS_TAIL,false,"t63", &mut emit, &mut res, &mut callb, &mut turn);
+    // t64 — `vars|X` → exec_vars(Some(Name(X))) → confirm-required.
+    let n64 = tool_leg(ep, sid32, SCRIPT_VARS_NAME,false,"t64", &mut emit, &mut res, &mut callb, &mut turn);
+    // t65 — `vars|-z` → `refused vars: bad arg` typed at the arg
+    // census BEFORE any gate consult — the `-`-flag shape mints
+    // zero authority (never a proposal).
+    let n65 = tool_leg(ep, sid32, SCRIPT_VARS_BAD,false,"t65", &mut emit, &mut res, &mut callb, &mut turn);
+    // t66 — `var` snaps dist-1 → repaired + the same
+    // confirm-required verdict (repair mints zero authority).
+    let n66 = tool_leg(ep, sid32, SCRIPT_VARS_SNAP,false,"t66", &mut emit, &mut res, &mut callb, &mut turn);
+    // t67 — `vras` is a transposition → distance-2 → NO repair:
+    // the span stays prose (emits nothing — the snap alphabet's
+    // own honest bound).
+    let n67 = tool_leg(ep, sid32, SCRIPT_VARS_DIST2,false,"t67", &mut emit, &mut res, &mut callb, &mut turn);
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -871,7 +928,7 @@ pub extern "C" fn rust_entry() -> ! {
         n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30,
         n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44,
         n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57,
-        n58, n59, n60, n61,
+        n58, n59, n60, n61, n62, n63, n64, n65, n66, n67,
     ]
     .contains(&u64::MAX)
     {
@@ -884,7 +941,7 @@ pub extern "C" fn rust_entry() -> ! {
                 + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35
                 + n36 + n37 + n38 + n39 + n40 + n41 + n42 + n43 + n44 + n45 + n46
                 + n47 + n48 + n49 + n50 + n51 + n52 + n53 + n54 + n55 + n56 + n57
-                + n58 + n59 + n60 + n61,
+                + n58 + n59 + n60 + n61 + n62 + n63 + n64 + n65 + n66 + n67,
         );
         print("\n");
     }

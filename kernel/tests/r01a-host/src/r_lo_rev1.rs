@@ -502,7 +502,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 53] = [
+        const FAMILIES: [&str; 54] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -533,6 +533,7 @@ mod tests {
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
+            "| G24 |",  // Re-aim (g24)
             "| llm-",
             // Re-aim (shared-rev-1): the review lane's row lands at END.
             "| shared-rev-1",
@@ -606,7 +607,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 69] = [
+        const SUCCESSORS: [&str; 70] = [
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
             "pub mod r_plat_rev1;",
@@ -711,6 +712,7 @@ mod tests {
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
+        "pub mod r_g24;",  // Re-aim (g24)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
@@ -722,7 +724,7 @@ mod tests {
     "pub mod r_u35;",
             
         ];
-let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;" || m.trim() == "pub mod r_g23;").expect("r_lo_rev1 registered");
+let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g24;").expect("r_lo_rev1 registered");  // Re-aim (g24)
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()),

@@ -363,7 +363,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         assert!(
-            mod_lines.iter().any(|l| l.trim() == "pub mod r_virt_r1_corr;" || l.trim() == "pub mod r_g23;"),
+            mod_lines.iter().any(|l| l.trim() == "pub mod r_virt_r1_corr;" || l.trim() == "pub mod r_g23;" || l.trim() == "pub mod r_g24;"),  // Re-aim (g24)
             "r_virt_r1_corr mod decl missing from lib.rs"
         );
 
@@ -397,7 +397,7 @@ mod tests {
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
                     // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
-                    next_row.starts_with("| shared-rev-1") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || next_row.starts_with("| vfs-rev-1") || next_row.starts_with("| G23") ||  // Re-aim (g22-r2-corr)
+                    next_row.starts_with("| shared-rev-1") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |") /* Re-aim (g23) */ || next_row.starts_with("| vfs-rev-1") || next_row.starts_with("| G23") ||  /* Re-aim (g22-r2-corr) */  // Re-aim (g24)
                     next_row.starts_with("| llm-") || next_row.starts_with("| G23") ||
                     next_row.starts_with("| audit-") || next_row.starts_with("| G23") ||
                     next_row.starts_with("| a-") || next_row.starts_with("| G23") ||

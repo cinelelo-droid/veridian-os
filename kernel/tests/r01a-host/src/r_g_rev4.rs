@@ -388,7 +388,7 @@ mod tests {
             .unwrap();
         assert!(
             rows[idx - 1].starts_with("| a-g1-corr |") ||
-                rows[idx - 1].starts_with("| G23 |") /* Re-aim (g23) */ ||
+                rows[idx - 1].starts_with("| G23 |") || rows[idx - 1].starts_with("| G24 |") /* Re-aim (g23) */ ||  // Re-aim (g24)
                 rows[idx - 1].starts_with("| audit-init-1 |") ||
                 rows[idx - 1].starts_with("| shell-rev-1 |") ||
                 rows[idx - 1].starts_with("| a-vfs3-corr |") /* Re-aim (a-vfs3-corr) */ ||
@@ -404,8 +404,8 @@ mod tests {
                 rows[idx - 1].starts_with("| init-r1-corr |") ||
                 rows[idx - 1].starts_with("| U34 |") ||
                 rows[idx - 1].starts_with("| U35 |") ||
-                rows[idx - 1].starts_with("| G23 |") /* Re-aim (g23) */
-                || rows[idx - 1].starts_with("| g22-r2-corr |"),
+                rows[idx - 1].starts_with("| G23 |") || rows[idx - 1].starts_with("| G24 |") /* Re-aim (g23) */  // Re-aim (g24)
+                || rows[idx - 1].starts_with("| g22-r2-corr |") || rows[idx - 1].starts_with("| G24 |"),  // Re-aim (g24)
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
             rows[idx - 1]

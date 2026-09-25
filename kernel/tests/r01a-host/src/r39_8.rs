@@ -276,7 +276,7 @@ mod tests {
         }
         // The corrective row is ledgered too.
         assert!(
-            ledger.lines().any(|l| l.starts_with("| 39.6-corr |") || l.starts_with("| G23 |") /* Re-aim (g23) */),
+            ledger.lines().any(|l| l.starts_with("| 39.6-corr |") || l.starts_with("| G23 |") || l.starts_with("| G24 |") /* Re-aim (g23) */),  // Re-aim (g24)
             "the 39.6-corr ledger row is missing"
         );
         // At END: only the 39-rev exit-gate row — and, per the

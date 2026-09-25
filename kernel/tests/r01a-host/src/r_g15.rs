@@ -68,7 +68,7 @@ mod tests {
         assert!(
             f.contains(
                 // Re-aim (g22): script joined the alphabet (18).
-                "TOOL_VERBS:[&str;19]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]"
+                "TOOL_VERBS:[&str;20]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]"
             ),
             "TOOL_VERBS is not the 19-verb set verbatim (Re-aim g21)"
         );
@@ -300,7 +300,7 @@ mod tests {
         assert!(
             f.contains(
                 // Re-aim (g22): script joined the c_tool_bounds census (18).
-                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]"
+                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]"
             ),
             "c_tool_bounds did not re-derive the 19-verb alphabet (Re-aim g21)"
         );
@@ -356,7 +356,7 @@ mod tests {
             .collect();
         let last = rows.pop().expect("no ledger rows");
         assert!(
-            last.starts_with("| G15 ") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| G15 ") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g23) */  /* Re-aim (g22-r2-corr) */  // Re-aim (g24)
                     || last.starts_with("| g") || last.starts_with("| G23")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                 || last.starts_with("| audit-init-1 |") || last.starts_with("| G23")

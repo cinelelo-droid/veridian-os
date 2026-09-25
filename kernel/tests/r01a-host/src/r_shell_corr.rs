@@ -462,7 +462,7 @@ mod tests {
             .find(|l| l.starts_with("| a-shell-corr |") )
             .expect("own ledger row missing");
         assert!(
-            last.starts_with("| a-shell-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| a-shell-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g23) */  /* Re-aim (g22-r2-corr) */  // Re-aim (g24)
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                 || last.starts_with("| audit-init-1 |") || last.starts_with("| G23")
                 // Re-aim (shell-rev-1): the shell review lane lands at END.

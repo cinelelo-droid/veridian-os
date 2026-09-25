@@ -9988,3 +9988,7 @@ pub mod r_g23;
 // g22-r2-corr: $/$$-marker split + interactive head re-gate fix.
 // Re-aim (g22-r2-corr)
 pub mod r_g22_r2_corr;
+
+// g24: [[tool:vars]] var-table read verb.
+// Re-aim (g24)
+pub mod r_g24;

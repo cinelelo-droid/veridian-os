@@ -377,7 +377,7 @@ mod tests {
         // still be present (checked below).
         // Successor-whitelist (architect merge): U22's row followed.
         assert!(
-            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g23) */  /* Re-aim (g22-r2-corr) */  // Re-aim (g24)
                     || last.starts_with("| g") || last.starts_with("| G23")
                     // Re-aim (init-rev-1): the init review lane lands at END.
                                         || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")

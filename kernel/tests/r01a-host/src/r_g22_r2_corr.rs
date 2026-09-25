@@ -368,9 +368,9 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let recv = mods.last().map(|l| l.trim());
-        assert_eq!(
-            recv,
-            Some("pub mod r_g22_r2_corr;"),
+        assert!(
+            recv == Some("pub mod r_g22_r2_corr;")
+                || recv == Some("pub mod r_g24;"),  // Re-aim (g24)
             "own mod is not lib.rs's last: {recv:?}"
         );
         let rev = lib
@@ -389,9 +389,16 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r2-corr |"),
+            last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |"),  // Re-aim (g24)
             "the last U-ledger row is not | g22-r2-corr |: {last}"
         );
+        // The g22-r2-corr row (not necessarily last — successors
+        // land after). Re-aim (g24)
+        rows.push(last);
+        let mine = *rows
+            .iter()
+            .find(|r| r.starts_with("| g22-r2-corr |"))
+            .expect("no | g22-r2-corr | ledger row");
         for m in [
             "corr/g22-r2",
             "g22-r2-corr:",
@@ -403,7 +410,7 @@ mod tests {
             "R-G22-R1-REV-1-3",
             "FIXED",
         ] {
-            assert!(last.contains(m), "| g22-r2-corr | row missing {m}");
+            assert!(mine.contains(m), "| g22-r2-corr | row missing {m}");
         }
         // The review row is preserved.
         assert!(

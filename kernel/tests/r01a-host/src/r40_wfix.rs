@@ -247,7 +247,7 @@ mod tests {
             .last()
             .expect("ledger rows missing");
         assert!(
-            last_row.starts_with("| 40-wfix-1 |") || last_row.starts_with("| G23 |") /* Re-aim (g23) */
+            last_row.starts_with("| 40-wfix-1 |") || last_row.starts_with("| G23 |") || last_row.starts_with("| G24 |") /* Re-aim (g23) */  // Re-aim (g24)
                     || last_row.starts_with("| g") || last_row.starts_with("| G23")
                     // Re-aim (audit-shared-1): audit lanes' rows may end.
                     || last_row.starts_with("| audit-") || last_row.starts_with("| G23")

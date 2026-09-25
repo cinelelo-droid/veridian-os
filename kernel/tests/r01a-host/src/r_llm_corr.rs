@@ -472,9 +472,9 @@ mod tests {
         // (r_g15 pins it as the ledger's own last row).
         for next_row in &rows[pos + 1..] {
             assert!(
-                next_row.starts_with("| audit-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |")  // Re-aim (g22-r2-corr)
+                next_row.starts_with("| audit-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |")  /* Re-aim (g22-r2-corr) */  // Re-aim (g24)
                     || next_row.starts_with("| a-") // Re-aim (g23): the history lane lands at END.
-                    || next_row.starts_with("| G23 |") || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") || next_row.starts_with("| pci-") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") ||  // Re-aim (g22-r2-corr)
+                    || next_row.starts_with("| G23 |") || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") || next_row.starts_with("| pci-") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") ||  /* Re-aim (g22-r2-corr) */  // Re-aim (g24)
                     next_row.starts_with("| G") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") || next_row.starts_with("| pci-") || next_row.starts_with("| G23") || next_row.starts_with("| audit-") || next_row.starts_with("| G23") || next_row.starts_with("| a-") || next_row.starts_with("| G23")
                     || next_row.starts_with("| g") || next_row.starts_with("| G23")
                     // Re-aim (init-rev-1): the init review lane row lands at END.

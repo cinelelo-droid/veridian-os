@@ -2239,7 +2239,8 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         | tc::ToolCall::Confirm { .. }
         | tc::ToolCall::Edit(_)
         | tc::ToolCall::Script { .. }
-        | tc::ToolCall::History { .. } => {
+        | tc::ToolCall::History { .. }
+        | tc::ToolCall::Vars { .. } => {
             let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
             ExecOut::RefusedReason("confirm-required", n)
         }
@@ -2291,12 +2292,20 @@ pub enum GateVerdict {
 /// `n` slices the LAST n entries; `None` the whole live ring. A
 /// console-less client owns no ring the verb could read — the
 /// same `confirm-required` no-path verdict `exec_script` gives.
+/// G.24: `exec_vars` stages the client's OWN SHELL_VAR table —
+/// the U19 `NAME=VAL` rows — reached directly for a read call
+/// like `exec_history` (a table read mutates nothing). `sel`
+/// picks the selection: `None` the whole live table, `Count(n)`
+/// the FIRST n entries (insertion order), `Name(n)` the single
+/// var by name. A console-less client owns no table the verb
+/// could read — the same `confirm-required` no-path verdict.
 pub trait ConfirmGate {
     fn propose(&mut self, line: &[u8]) -> GateVerdict;
     fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> ExecOut;
     fn exec_edit(&mut self, spec: &tc::EditSpec<'_>, out: &mut [u8]) -> ExecOut;
     fn exec_script(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;
     fn exec_history(&mut self, n: Option<u64>, out: &mut [u8]) -> ExecOut;
+    fn exec_vars(&mut self, sel: Option<tc::VarsSel<'_>>, out: &mut [u8]) -> ExecOut;
 }
 
 /// The always-closed gate — a client with no user-confirm path
@@ -2325,6 +2334,11 @@ impl ConfirmGate for NoConfirm {
     }
 
     fn exec_history(&mut self, _n: Option<u64>, out: &mut [u8]) -> ExecOut {
+        let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
+        ExecOut::RefusedReason("confirm-required", n)
+    }
+
+    fn exec_vars(&mut self, _sel: Option<tc::VarsSel<'_>>, out: &mut [u8]) -> ExecOut {
         let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
         ExecOut::RefusedReason("confirm-required", n)
     }
@@ -2963,6 +2977,31 @@ pub fn tool_loop(
                                 tc::TOOL_REFUSED_HISTORY_ARG,
                             );
                             ExecOut::RefusedReason("history: bad arg", n)
+                        }
+                    },
+                },
+                // G.24 — `vars` is a READ verb whose rows live in
+                // the CLIENT's own SHELL_VAR table: the gate's
+                // `exec_vars` arm stages them (the observation
+                // verbs' posture — ungated, never a proposal). The
+                // `|`-rest arg census runs FIRST: `vars_arg`
+                // admits a digit count ≤ the table cap or a
+                // var-name alphabet member; every other arg —
+                // the `-`-flag shapes included — refuses
+                // `vars: bad arg` typed BEFORE the gate is ever
+                // consulted (no keystroke, no minted authority —
+                // the table's writes stay REPL-side).
+                tc::ToolCall::Vars { arg } => match arg {
+                    None => gate.exec_vars(None, res_buf),
+                    Some(a) => match tc::vars_arg(a) {
+                        Some(sel) => gate.exec_vars(Some(sel), res_buf),
+                        None => {
+                            let n = push_str(
+                                res_buf,
+                                0,
+                                tc::TOOL_REFUSED_VARS_ARG,
+                            );
+                            ExecOut::RefusedReason("vars: bad arg", n)
                         }
                     },
                 },

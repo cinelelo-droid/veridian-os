@@ -518,7 +518,7 @@ mod tests {
             .collect();
         let last = rows.last().expect("a 37.x ledger row exists");
         assert!(
-            last.starts_with("| 37-rev |") || last.starts_with("| G23 |") /* Re-aim (g23) */
+            last.starts_with("| 37-rev |") || last.starts_with("| G23 |") || last.starts_with("| G24 |") /* Re-aim (g23) */  // Re-aim (g24)
                     || last.starts_with("| g") || last.starts_with("| G23")
                     // Re-aim (init-rev-1): the init review lane lands at END.
                                         || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")

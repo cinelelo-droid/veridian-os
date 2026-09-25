@@ -9981,6 +9981,93 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
         print("\n");
         toolcall::ExecOut::Ok(w)
     }
+
+    /// `[[tool:vars[|<sel>]]]`'s read (G.24) — the shell's OWN U19
+    /// SHELL_VAR table staged as the `NAME=VAL` rows `u19_list`
+    /// prints: a bare tag stages the whole live table (the dense
+    /// prefix, insertion order); `|<n>` the FIRST n live entries
+    /// (the upstream arg census already bound n ≤ SHELL_VARS_MAX);
+    /// `|<name>` the single var's slot (a miss stages the typed
+    /// empty read — zero rows, never a refusal). A READ arm — no
+    /// mutation rides it (the writers stay REPL-side: `set`/
+    /// `export`/`unset`/`NAME=VAL` never mint through the tool
+    /// alphabet — every arg outside the three shapes refused
+    /// `vars: bad arg` upstream). Whole rows only — a row past
+    /// `out`'s room counts into the `+N more` can't-know tail
+    /// (the emit_more_rows marker's exact-count member verbatim),
+    /// never a mid-row clip.
+    fn exec_vars(
+        &mut self,
+        sel: Option<tc::VarsSel<'_>>,
+        out: &mut [u8],
+    ) -> toolcall::ExecOut {
+        unsafe { CMD_FAILED = false; }
+        let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
+        let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
+        let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
+        let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+        // The live-row count — the dense prefix's length (slots
+        // never fragment: survivors shift on `unset`).
+        let live = (0..SHELL_VARS_MAX).filter(|&i| nlens[i] > 0).count();
+        // The selection's window: `want` bounds selected rows,
+        // `only` binds the single named slot when present.
+        let (want, only): (usize, Option<&[u8]>) = match sel {
+            Some(tc::VarsSel::Name(name)) => (1, Some(name.as_bytes())),
+            Some(tc::VarsSel::Count(n)) => (live.min(n as usize), None),
+            None => (live, None),
+        };
+        // Rows stage whole — `starts` records each emitted row's
+        // head so the `+N more` marker drops only full rows.
+        let mut w = 0usize;
+        let mut starts = [0usize; SHELL_VARS_MAX];
+        let mut rows = 0usize;
+        let mut taken = 0usize;
+        let mut more = 0u64;
+        for i in 0..SHELL_VARS_MAX {
+            if taken >= want {
+                break;
+            }
+            if nlens[i] == 0 {
+                continue;
+            }
+            if let Some(name) = only {
+                if &names[i][..nlens[i] as usize] != name {
+                    continue;
+                }
+            }
+            taken += 1;
+            let row_len = nlens[i] as usize + 1 + vlens[i] as usize + 1;
+            if w + row_len > out.len() {
+                more = (want - taken + 1) as u64;
+                break;
+            }
+            starts[rows] = w;
+            rows += 1;
+            w = push_str(out, w, &names[i][..nlens[i] as usize]);
+            w = push_str(out, w, b"=");
+            w = push_str(out, w, &vals[i][..vlens[i] as usize]);
+            w = push_str(out, w, b"\n");
+        }
+        while more > 0 {
+            let mut m = [0u8; 24];
+            m[0] = b'+';
+            let mut l = push_dec(&mut m, 1, more);
+            l = push_str(&mut m, l, b" more\n");
+            if w + l <= out.len() {
+                w = push_str(out, w, &m[..l]);
+                break;
+            }
+            rows -= 1;
+            w = starts[rows];
+            more += 1;
+        }
+        // The census row — the u26 journal convention's vars
+        // member, COM1-side.
+        print("[SHELL] vars_rows=");
+        print_dec(rows as u64);
+        print("\n");
+        toolcall::ExecOut::Ok(w)
+    }
 }
 
 /// `ask <text>` — the shell's conversation session: prompt, pull,

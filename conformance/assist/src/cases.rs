@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 48] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 55] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1337,6 +1337,47 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         // The space form stays prose — `history 2` is the bare
         // verb's malformed class, never a call.
         (b"[[tool:history 2]]", 18, tc::ToolParse::Prose),
+        // The G.24 arm — `vars[|<sel>]` reads the session's own
+        // SHELL_VAR table: a bare tag stages the whole live
+        // table, `|<n>` the FIRST n live rows, `|<name>` the
+        // single var. The grammar owns the SHAPE only — every
+        // `|`-rest parses; the value verdicts (`vars: bad arg`
+        // on non-digit-non-name/0/over-cap/`-`-flags/over-long
+        // names) are the arg census's own typed refusal BELOW
+        // the parse (n-G3-2, the memsearch empty-rest shape).
+        (
+            b"[[tool:vars]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Vars { arg: None }),
+        ),
+        (
+            b"[[tool:vars|2]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Vars { arg: Some("2") }),
+        ),
+        (
+            b"[[tool:vars|X]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Vars { arg: Some("X") }),
+        ),
+        (
+            b"[[tool:vars|-z]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Vars { arg: Some("-z") }),
+        ),
+        (
+            b"[[tool:vars|]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Vars { arg: Some("") }),
+        ),
+        (
+            b"pre [[tool:vars|Y]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::Vars { arg: Some("Y") }),
+        ),
+        // The space form stays prose — `vars 2` is the bare
+        // verb's malformed class, never a call.
+        (b"[[tool:vars 2]]", 15, tc::ToolParse::Prose),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1464,6 +1505,27 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if &buf[..n] != b"history|-c" {
         return Err("canonical history echo dropped the bad arg");
     }
+    // The G.24 arm's canonical echo is the verb verbatim plus
+    // the `|`-rest when present — the spliced `t\n` turn records
+    // `vars` / `vars|<arg>` exactly as emitted.
+    let n = tc::canonical_call(&tc::ToolCall::Vars { arg: None }, &mut buf);
+    if &buf[..n] != b"vars" {
+        return Err("canonical vars echo minted a trailing pipe");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::Vars { arg: Some("2") },
+        &mut buf,
+    );
+    if &buf[..n] != b"vars|2" {
+        return Err("canonical vars echo is not the arg verbatim");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::Vars { arg: Some("-z") },
+        &mut buf,
+    );
+    if &buf[..n] != b"vars|-z" {
+        return Err("canonical vars echo dropped the bad arg");
+    }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
     // verbatim: `next` carries the walk in order, prose between
@@ -1525,7 +1587,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let mut scratch = [0u8; 96];
     // Case-fold, trim, snap, and the end-rebalance each admit —
     // every landed call carries its `repaired` note.
-    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 9] = [
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 10] = [
         (
             b"[[tool:LS tmp:]]",
             tc::ToolCall::Ls(tc::NsSel::Tmpfs),
@@ -1587,6 +1649,14 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolCall::History { arg: None },
             Some((b"histry", "history", false)),
         ),
+        // `var` is distance-1 from `vars` — the snap mints the
+        // same table-read call the verb's own tag carries (a READ
+        // verb — no gate consult rides the snap).
+        (
+            b"[[tool:var]]",
+            tc::ToolCall::Vars { arg: None },
+            Some((b"var", "vars", false)),
+        ),
     ];
     for (text, want_call, want_rep) in repairs {
         let tc::SeqRepair::Call {
@@ -1619,6 +1689,14 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         // honest reach).
         b"[[tool:histroy]]",
         b"[[tool:hisotry]]",
+        // G.24 — `vras`/`vasr`/`avrs` are adjacent TRANSPOSITIONS
+        // of `vars` — the same distance-2 bound (the work order's
+        // `vras`-repaired leg was the same loose read the G.23
+        // order made of `histroy`; the ladder's honest reach owns
+        // the truth — no repair, no call).
+        b"[[tool:vras]]",
+        b"[[tool:vasr]]",
+        b"[[tool:avrs]]",
     ] {
         if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
             return Err("a non-repairable span left Bad");
@@ -1765,11 +1843,12 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     }
     // Re-aim (g22): the toolscript lane's verb joined (18).
     // Re-aim (g23): the history lane's verb joined (19).
+    // Re-aim (g24): the vars lane's verb joined (20).
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
             "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-            "script", "history"
+            "script", "history", "vars"
         ]
     {
         return Err("the verb alphabet is not the permitted set");
@@ -1804,6 +1883,47 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         || tc::TOOL_RUN_VERBS.contains(&"history")
     {
         return Err("history left the read-only class");
+    }
+    // The G.24 session-state arm's named bounds: `|N`'s digit
+    // grammar in `1..=TOOL_VARS_MAX` (the shell's `SHELL_VARS_MAX`
+    // verbatim) → the FIRST-n slice; a u19-alphabet name ≤
+    // `TOOL_VARS_NAME_MAX` → the single-var filter; every other
+    // arg — `0`, over-cap, `-`-flags, non-name, over-long —
+    // refuses `vars: bad arg` typed (the table's writers stay
+    // shell-side, never a tool arm).
+    if tc::TOOL_VARS_PREFIX != "vars|"
+        || tc::TOOL_VARS_MAX != 16
+        || tc::TOOL_VARS_NAME_MAX != 24
+        || tc::TOOL_REFUSED_VARS_ARG != b"refused vars: bad arg"
+    {
+        return Err("a vars arm constant drifted");
+    }
+    for (arg, want) in [
+        ("1", Some(tc::VarsSel::Count(1))),
+        ("7", Some(tc::VarsSel::Count(7))),
+        ("16", Some(tc::VarsSel::Count(16))),
+        ("X", Some(tc::VarsSel::Name("X"))),
+        ("_pid", Some(tc::VarsSel::Name("_pid"))),
+        ("a_9", Some(tc::VarsSel::Name("a_9"))),
+        (
+            "ABCDEFGHIJKLMNOPQRSTUVWX",
+            Some(tc::VarsSel::Name("ABCDEFGHIJKLMNOPQRSTUVWX")),
+        ),
+        ("0", None),
+        ("17", None),
+        ("-z", None),
+        ("", None),
+        ("1x", None),
+        ("9x", None),
+        ("z!", None),
+        ("ABCDEFGHIJKLMNOPQRSTUVWXY", None),
+    ] {
+        if tc::vars_arg(arg) != want {
+            return Err("the vars arg census misjudged an arg");
+        }
+    }
+    if !tc::TOOL_VERBS.contains(&"vars") || tc::TOOL_RUN_VERBS.contains(&"vars") {
+        return Err("vars left the read-only class");
     }
     // The G.19 recall arm's named bounds: the pattern window fits
     // the tag inner bound by construction (the pipe prefix + a

@@ -572,7 +572,7 @@ mod tests {
         assert!(
             next_row.is_none()
                 || next_row.unwrap().starts_with("| G-") ||
-                next_row.unwrap().starts_with("| G23 |") /* Re-aim (g23) */ ||
+                next_row.unwrap().starts_with("| G23 |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g23) */ ||  // Re-aim (g24)
                 next_row.unwrap().starts_with("| a-") ||
                 next_row.unwrap().starts_with("| init-rev-1 |") ||
                 next_row.unwrap().starts_with("| g22 |") ||
@@ -584,8 +584,8 @@ mod tests {
                 next_row.unwrap().starts_with("| init-r1-corr |") ||
                 next_row.unwrap().starts_with("| U34 |") ||
                 next_row.unwrap().starts_with("| U35 |") ||
-                next_row.unwrap().starts_with("| G23 |") /* Re-aim (g23) */
-                || next_row.unwrap().starts_with("| g22-r2-corr |"),
+                next_row.unwrap().starts_with("| G23 |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g23) */  // Re-aim (g24)
+                || next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| G24 |"),  // Re-aim (g24)
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "an unexpected G-ledger row follows a-g1-corr: {next_row:?}"
         );

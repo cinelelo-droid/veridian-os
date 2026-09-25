@@ -136,7 +136,7 @@ mod tests {
             "TOOL_BUDGET:u32=4",
             // Re-aim (g21): the fileedit lane's gated verb joined.
             // Re-aim (g22): script joined the alphabet (18).
-            "TOOL_VERBS:[&str;19]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]",
+            "TOOL_VERBS:[&str;20]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]",
             "_=>ToolParse::Prose",
         ] {
             assert!(f.contains(m), "assist_toolcall changed at {m}");
@@ -198,7 +198,7 @@ mod tests {
         let next_row = rows.get(g13_pos + 1).copied();
         assert!(
             next_row.is_none()
-                || next_row.unwrap().starts_with("| G") || next_row.unwrap().starts_with("| G23 |") ||  next_row.unwrap().starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
+                || next_row.unwrap().starts_with("| G") || next_row.unwrap().starts_with("| G23 |") ||  next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g23) */  /* Re-aim (g22-r2-corr) */  // Re-aim (g24)
                 || next_row.unwrap().starts_with("| a-") || next_row.unwrap().starts_with("| G23")
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || next_row.unwrap().starts_with("| init-rev-1 |") || next_row.unwrap().starts_with("| G23")
