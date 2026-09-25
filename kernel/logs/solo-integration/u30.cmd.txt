@@ -1,0 +1,168 @@
+timestamp_start=2026-09-25T05:23:33+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=2400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u30.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u30.com1.in, guest TX drained from kernel/logs/solo-integration/u30.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (the 'case' row listed); dispatch legs: 'case start in start)…' -> 'ctrl=case arms=2' + 'case arm=0' + LIT-HIT, 'case foo.txt in *.c)…;; *.txt)…' -> 'case arm=1' + TXT-HIT, 'alpha|beta|gamma)' -> ALT-HIT, '*)' default -> DEF-HIT, 'f*)' shadows 'foo' -> FIRST (first match wins), 'x=stop; case $x …' -> STOP-HIT (the word expands once), 'x='a*b'; case $x …' -> DATA-STAR (the word's '*' is data — literal-star patterns miss, '*)' catches), 'q) ;;' the empty arm (arm=0, no dispatch); nesting: 'for f in …; do …; case $f …done' -> 'case: too deep', 'for' inside an arm -> 'for: too deep', 'case' inside 'case' -> 'case: too deep', '(lp)' the optional paren -> LPAREN-HIT, 'case' inside 'if' -> 'case: too deep'; the arm's own pipeline 'echo PIPE-ROW | grep PIPE' -> 'pipe stages=2' + PIPE-ROW; '$(case sv in (sv)…)' inside echo -> PRE-SUBST-HIT-POST (produce-capable); typed refusals: ';;&' + ';&' -> 'case: err parse', bare 'esac'/'in' -> ': stray', unclosed 'case' -> 'case: missing esac', 'case a a)' -> 'case: missing in', 9th pattern -> 'case: too many patterns', 9th arm -> 'chain: err malformed' (the chain's own segment bound fires first); 'case m in x)…esac && echo' -> 'case nomatch' + AFTER-NOMATCH (nomatch verdict true); 'exit' -> 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 05:23:33 up  2:05,  0 users,  load average: 0.81, 1.19, 1.33
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u30.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u30-esp -drive file=/tmp/u30-run/disks/u30_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u30-run/ovmf/OVMF_VARS-u30.fd -display none
+note=TCG emulated-evidence for Track U.30 — case/in/esac POSIX pattern dispatch: WORD expands once, arms top-to-bottom first-match-wins, `;;` terminates an arm, `*)` conventional default (a plain glob — never special-cased), `|` alternation, optional leading `(`, empty arms legal, `;;&`/`;&` fall-through NOT in scope ('case: err parse' typed), stray 'esac'/'in' and unclosed 'case' refuse in U23's own posture ('missing esac'), arm/pattern bounds typed ('too many patterns'; the 9-arm shape trips the chain's own segment bound — 'chain: err malformed'), glob matching reuses U27's engine verbatim (u27_match — never a second matcher), arm lists dispatch through the normal pipeline machinery ('pipe stages=2' inside an arm), produce-capable through the staged substitution ('$(case … (p) …)' splices captured rows — the bare ')' arm spelling closes the `$(` span early; '(p)' is POSIX's own subst spelling, documented); all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@570 -> [CONSOLE] irq4 fired@668
+iter1_order_pair_ok=[CONSOLE] close ack@684 -> [SHELL] console hello ack ver=1@686
+iter1_order_pair_ok=[D3] blk provider registered@477 -> [VFS] blk provider endpoint ok@575
+iter1_order_pair_ok=[D3] vfs registered@798 -> [ASSIST] WGT_OPEN name=model.gguf@818
+iter1_order_pair_ok=[SPAWN] door thread armed@588 -> [SPAWN] registered as pm@613
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@686 -> [SHELL] tmpfs epoch bound@704
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@704 -> [SHELL] rc name=rc@705
+iter1_order_pair_ok=[SHELL] rc name=rc@705 -> [SHELL] rc: no file@716
+iter1_order_pair_ok=[SHELL] rc: no file@716 -> rc_lines=0 rc_err=0@717
+iter1_order_pair_ok=rc_lines=0 rc_err=0@717 -> [SHELL] prompt up@720
+iter1_order_pair_ok=[TMPFS] serving door=97@581 -> [SHELL] cmd=help@915
+iter1_order_pair_ok=[SHELL] prompt up@720 -> [SHELL] cmd=help@915
+iter1_order_pair_ok=[SHELL] cmd=help@915 -> [SHELL] ctrl=case arms=2@5365
+iter1_order_pair_ok=[SHELL] ctrl=case arms=2@5365 -> [SHELL] case arm=0@5366
+iter1_order_pair_ok=[SHELL] case arm=0@5366 -> LIT-HIT@5368
+iter1_order_pair_ok=LIT-HIT@5368 -> [SHELL] case arm=1@5447
+iter1_order_pair_ok=[SHELL] case arm=1@5447 -> TXT-HIT@5449
+iter1_order_pair_ok=TXT-HIT@5449 -> ALT-HIT@5538
+iter1_order_pair_ok=ALT-HIT@5538 -> DEF-HIT@5620
+iter1_order_pair_ok=DEF-HIT@5620 -> FIRST@5692
+iter1_order_pair_ok=FIRST@5692 -> STOP-HIT@5774
+iter1_order_pair_ok=STOP-HIT@5774 -> DATA-STAR@5872
+iter1_order_pair_ok=DATA-STAR@5872 -> case: too deep@6001
+iter1_order_pair_ok=case: too deep@6001 -> for: too deep@6077
+iter1_order_pair_ok=for: too deep@6077 -> LPAREN-HIT@6210
+iter1_order_pair_ok=LPAREN-HIT@6210 -> [SHELL] pipe stages=2@6275
+iter1_order_pair_ok=[SHELL] pipe stages=2@6275 -> [SHELL] cmd=grep@6277
+iter1_order_pair_ok=[SHELL] cmd=grep@6277 -> PIPE-ROW@6278
+iter1_order_pair_ok=PIPE-ROW@6278 -> case: err parse@6335
+iter1_order_pair_ok=case: err parse@6335 -> esac: stray@6404
+iter1_order_pair_ok=esac: stray@6404 -> in: stray@6421
+iter1_order_pair_ok=in: stray@6421 -> case: missing esac@6455
+iter1_order_pair_ok=case: missing esac@6455 -> case: missing in@6494
+iter1_order_pair_ok=case: missing in@6494 -> case: too many patterns@6566
+iter1_order_pair_ok=case: too many patterns@6566 -> chain: err malformed@6649
+iter1_order_pair_ok=chain: err malformed@6649 -> PRE-SUBST-HIT-POST@6789
+iter1_order_pair_ok=PRE-SUBST-HIT-POST@6789 -> CHAIN-OK@6861
+iter1_order_pair_ok=CHAIN-OK@6861 -> AND-OK@6863
+iter1_order_pair_ok=AND-OK@6863 -> [SHELL] case nomatch@6929
+iter1_order_pair_ok=[SHELL] case nomatch@6929 -> AFTER-NOMATCH@6931
+iter1_order_pair_ok=AFTER-NOMATCH@6931 -> [SHELL] cmd=exit@6950
+iter1_order_pair_ok=[SHELL] cmd=exit@6950 -> [SHELL] parked@6952
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=[SHELL] prompt up
+iter1_detail_found=[SHELL] ctrl=case arms=2
+iter1_detail_found=[SHELL] ctrl=case arms=1
+iter1_detail_found=[SHELL] case arm=0
+iter1_detail_found=[SHELL] case arm=1
+iter1_detail_found=LIT-HIT
+iter1_detail_found=TXT-HIT
+iter1_detail_found=ALT-HIT
+iter1_detail_found=DEF-HIT
+iter1_detail_found=FIRST
+iter1_detail_found=STOP-HIT
+iter1_detail_found=DATA-STAR
+iter1_detail_found=case: too deep
+iter1_detail_found=for: too deep
+iter1_detail_found=LPAREN-HIT
+iter1_detail_found=[SHELL] pipe stages=2
+iter1_detail_found=PIPE-ROW
+iter1_detail_found=case: err parse
+iter1_detail_found=esac: stray
+iter1_detail_found=in: stray
+iter1_detail_found=case: missing esac
+iter1_detail_found=case: missing in
+iter1_detail_found=case: too many patterns
+iter1_detail_found=chain: err malformed
+iter1_detail_found=PRE-SUBST-HIT-POST
+iter1_detail_found=CHAIN-OK
+iter1_detail_found=AND-OK
+iter1_detail_found=[SHELL] case nomatch
+iter1_detail_found=AFTER-NOMATCH
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_case_arms_count=13
+iter1_case_arm0_count=8
+iter1_case_arm1_count=4
+iter1_case_nomatch_count=1
+iter1_err_parse_count=2
+iter1_stray_count=2
+iter1_missing_esac_count=1
+iter1_missing_in_count=1
+iter1_many_patterns_count=1
+iter1_many_arms_count=0
+iter1_case_too_deep_count=3
+iter1_for_too_deep_count=1
+iter1_chain_malformed_count=1
+iter1_echo_cmd_count=14
+iter1_grep_cmd_count=1
+iter1_test_cmd_count=0
+iter1_pipe_stages_count=1
+iter1_shell_cmd_count=17
+iter1_prompt_count=28
+iter1_rx_byte_count=1270
+iter1_busy_err_count=14
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=f57c80a357e0d5824bd3e4a48c5db291b222b430e3b20ece90aa555956c103d5
+timestamp_end=2026-09-25T06:03:34+00:00
+exit_status=0
+VERDICT=PASS — U30 case-dispatch legs green: literal/glob/alternation/default arms + first-match-wins + nesting + arm pipeline +  produce-capable + every typed refusal on the wire
+
+# === gate tails (verbatim) ===
+# G1 — host suite (neutral cwd, E0152 workaround)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4759 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 3.18s
+
+# G2 — ABI freeze
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+# G3 — cargo check clean (veridian-kernel default + pci-program,
+#      shell, veridian-shared, userland_rt)
+$ cd kernel && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+$ cargo check --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+$ cd shell && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+$ cd shared && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+$ cd userland_rt && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+  (warnings: pre-existing unexpected-cfg + workspace-profile notes only)

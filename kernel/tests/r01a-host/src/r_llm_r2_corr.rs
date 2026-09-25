@@ -161,6 +161,8 @@ mod tests {
                 || last.trim().starts_with("| shared-rev-1") || last.trim().starts_with("| vfs-rev-1")
                 // Re-aim (u29): the dump-verbs lane row lands at END.
                 || last.trim().starts_with("| U29")
+                // Re-aim (u30): the case lane lands at END — its mod is admitted.
+                || last.trim().starts_with("| U30")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.trim().starts_with("| a-fp-corr |")
@@ -180,7 +182,9 @@ mod tests {
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 || last.trim().starts_with("| a-init-corr |")
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last.trim().starts_with("| vfs3-rev-1 |"),
+                                                                                                                                || last.trim().starts_with("| vfs3-rev-1 |")
+                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                || last.trim().starts_with("| U30 |"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -249,6 +253,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || last.trim() == "pub mod r_u30;"
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -279,7 +288,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_corr1;"
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                || last.trim() == "pub mod r_u30;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -691,7 +702,8 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["62", "55", "53", "50", "49", "46", "56", "58", "45"] {
+        // Re-aim (u30): unions grew +1 again — sizes re-derived.
+        for n in ["63", "56", "53", "51", "50", "47", "57", "59", "46"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

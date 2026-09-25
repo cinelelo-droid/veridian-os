@@ -465,7 +465,8 @@ mod tests {
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [62usize, 55, 53, 50, 49, 46, 56, 58, 45] {
+        // Re-aim (u30): unions grew +1 again — sizes re-derived.
+        for n in [63usize, 56, 53, 51, 50, 47, 57, 59, 46] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
@@ -510,7 +511,9 @@ mod tests {
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                 || last.starts_with("| a-init-corr |")
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U30 |"),
             "the last U-ledger row is not | evid-r1-corr |: {last}"
         );
         // Re-aim (a-vfs2-corr): the field census binds this lane's OWN
@@ -586,30 +589,27 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_evid_r1_corr;")
-                || mods.last().map(|l| l.trim())
-                == Some("pub mod r_shell_corr;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_corr;")
                 // Re-aim (fp-rev-1): the fastpath review lane lands at END.
             // Re-aim (a-vfs2-corr): the vfs2 corrective lands after.
-                || mods.last().map(|l| l.trim())
-                == Some("pub mod r_fp_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp_rev1;")
                 // Re-aim (a-vfs2-corr): the vfs2 corrective lands at END.
-                || mods.last().map(|l| l.trim())
-                == Some("pub mod r_vfs2_corr;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || mods.last().map(|l| l.trim())
-                == Some("pub mod r_vfs2_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_rev1;")
                 // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                || mods.last().map(|l| l.trim())
-                == Some("pub mod r_init_audit1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;")
                 // Re-aim (shell-rev-1): the shell review lane lands at END.
-                || mods.last().map(|l| l.trim())
-                == Some("pub mod r_shell_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;")
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_corr;")
                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_init_corr1;")
                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;"),
+                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;")
+                // Re-aim (u30): the case lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_u30;"),
             "r_evid_r1_corr is not the last module"
         );
         assert_eq!(

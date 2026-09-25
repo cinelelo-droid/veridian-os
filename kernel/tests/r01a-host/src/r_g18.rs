@@ -391,7 +391,9 @@ mod tests {
                                 || last.starts_with("| audit-init-1 |")
                 || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */
                 // Re-aim (vfs3-rev-1): the vfs3 review row lands at END.
-                || last.starts_with("| vfs3-rev-1 |"),
+                || last.starts_with("| vfs3-rev-1 |")
+                    // Re-aim (u30): the case lane lands at END.
+                || last.starts_with("| U30 |"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -507,6 +509,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last == Some("pub mod r_u29;")
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || last == Some("pub mod r_u30;")
                     || last == Some("pub mod r_evid1;")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -537,7 +544,9 @@ mod tests {
                     // Re-aim (a-init-corr): the init corrective lane lands at END.
                                         || last == Some("pub mod r_init_corr1;")
                                         // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last == Some("pub mod r_vfs3_rev1;"),
+                                                                                || last == Some("pub mod r_vfs3_rev1;")
+                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                || last == Some("pub mod r_u30;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

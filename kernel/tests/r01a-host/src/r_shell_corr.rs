@@ -472,7 +472,9 @@ mod tests {
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 || last.starts_with("| a-init-corr |")
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                || last.starts_with("| U30 |"),
             "a-shell-corr row lost its row-family shape"
         );
         for needle in [

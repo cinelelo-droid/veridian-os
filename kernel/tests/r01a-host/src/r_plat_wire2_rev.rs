@@ -425,31 +425,31 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again â€” sizes re-derived.
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 62),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 63),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 55),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 56),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 53),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 50),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 51),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 49),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 50),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 46),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 47),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 56),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 57),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 58),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 59),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 45),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 46),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -559,6 +559,12 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             assert!(
                 src.contains("\"pub mod r_init_audit1;\""),
                 "{path}: audit-init-1 successor not admitted"
+            );
+            // Re-aim (u30): the case lane's mod is admitted to
+            // every union it lands in (+1 each size).
+            assert!(
+                src.contains("\"pub mod r_u30;\""),
+                "{path}: u30 successor not admitted"
             );
             // Re-aim (a-shell-corr): the shell corrective's mod is
             // admitted to every union it lands in (+1 each size).
@@ -872,81 +878,83 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 40] = [
+        const SUCCESSORS: [&str; 41] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
-            // Re-aim (a-shell-corr): successor admitted at END.
-            "pub mod r_shell_corr;",
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_u27;",
             "pub mod r_g18_r1_corr;",
-            // Re-aim (g20): the repair lane's mod lands at END.
-            "pub mod r_g20;",
-            // Re-aim (u29): the dump-verbs lane's mod lands at END.
-            "pub mod r_u29;",
-            // Re-aim (a-shared-corr): successor admitted at END.
-            "pub mod r_shared_corr;",
-            // Re-aim (audit-vfs-1): successor admitted at END.
-            "pub mod r_vfs_audit1;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
-            // Re-aim (g21): successor admitted at END.
-            "pub mod r_g21;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
             // Re-aim (audit-shared-1): successor admitted at END.
             "pub mod r_shared_audit1;",
-        // Re-aim (audit-shell-1): successor admitted at END.
-// Re-aim (llm-rev-1): successor admitted at END.
-// Re-aim (g18-rev-1): successor admitted at END.
-// Re-aim (llm-r1-corr): successor admitted at END.
-// Re-aim (u27): successor admitted at END.
-// Re-aim (g18-r1-corr): successor admitted at END.
-// Re-aim (llm-r1-rev): successor admitted at END.
-// Re-aim (u28): successor admitted at END.
-// Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (g20): the repair lane's mod lands at END.
+            "pub mod r_g20;",
+            // Re-aim (a-shared-corr): successor admitted at END.
+            "pub mod r_shared_corr;",
+            // Re-aim (audit-shell-1): successor admitted at END.
+            // Re-aim (llm-rev-1): successor admitted at END.
+            // Re-aim (g18-rev-1): successor admitted at END.
+            // Re-aim (llm-r1-corr): successor admitted at END.
+            // Re-aim (u27): successor admitted at END.
+            // Re-aim (g18-r1-corr): successor admitted at END.
+            // Re-aim (llm-r1-rev): successor admitted at END.
+            // Re-aim (u28): successor admitted at END.
+            // Re-aim (llm-r2-corr): successor admitted at END.
             // Re-aim (shared-rev-1): successor admitted at END.
             "pub mod r_shared_rev1;",
+            // Re-aim (audit-vfs-1): successor admitted at END.
+            "pub mod r_vfs_audit1;",
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
             // Re-aim (vfs-rev-1): successor admitted at END.
-            "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                "pub mod r_evid1;",
-                // Re-aim (a-evid-corr): successor admitted at END.
-                "pub mod r_evid_corr;",
-                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
-                "pub mod r_fp1_corr;",
-                // Re-aim (fp-rev-1): the review lane lands at END.
-                "pub mod r_fp_rev1;",
-                // Re-aim (shell-rev-1): successor admitted at END.
-                "pub mod r_shell_rev1;",
-                // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
-                "pub mod r_fp1;",
-    // Re-aim (evid-rev-1): the review lane lands at END.
-    "pub mod r_evid_rev1;",
-    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-    "pub mod r_init_audit1;",
-    // Re-aim (evid-r1-corr): the corrective lane lands at END.
-    "pub mod r_evid_r1_corr;",
+            "pub mod r_vfs_rev1;",
+            "pub mod r_evid1;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
+            // Re-aim (a-evid-corr): successor admitted at END.
+            "pub mod r_evid_corr;",
+            // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
+            "pub mod r_fp1;",
+            // Re-aim (g21): successor admitted at END.
+            "pub mod r_g21;",
+            // Re-aim (evid-rev-1): the review lane lands at END.
+            "pub mod r_evid_rev1;",
+            // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+            "pub mod r_fp1_corr;",
+            // Re-aim (evid-r1-corr): the corrective lane lands at END.
+            "pub mod r_evid_r1_corr;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
+            // Re-aim (fp-rev-1): the review lane lands at END.
+            "pub mod r_fp_rev1;",
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs2_corr;",
             // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs2_rev1;",
+            // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+            "pub mod r_init_audit1;",
+            // Re-aim (shell-rev-1): successor admitted at END.
+            "pub mod r_shell_rev1;",
             // Re-aim (a-init-corr): successor admitted at END.
             "pub mod r_init_corr1;",
             // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs3_corr;",
             // Re-aim (vfs3-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs3_rev1;",
-];
+            // Re-aim (u30): the case lane lands at END â€” its mod is admitted.
+            "pub mod r_u30;",
+        ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

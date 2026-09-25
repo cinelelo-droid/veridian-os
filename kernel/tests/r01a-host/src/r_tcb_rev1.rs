@@ -568,7 +568,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || line.starts_with("| a-init-corr |")
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                || line.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                || line.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                || line.starts_with("| U30 |"),
                     "ledger row after | tcb-rev-1 | not whitelisted: {line}"
     );
             }

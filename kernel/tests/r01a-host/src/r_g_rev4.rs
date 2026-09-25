@@ -397,7 +397,9 @@ mod tests {
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                 || rows[idx - 1].starts_with("| a-init-corr |")
                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                || rows[idx - 1].starts_with("| vfs3-rev-1 |"),
+                                                                                                || rows[idx - 1].starts_with("| vfs3-rev-1 |")
+                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                || rows[idx - 1].starts_with("| U30 |"),
             "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
             rows[idx - 1]
         );

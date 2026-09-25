@@ -201,7 +201,10 @@ mod tests {
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
-            (SHELL, 11100),
+            // Re-aim (u30): the case lane +487 —
+            // `case`/`in`/`esac` grammar, the exec arm,
+            // `esac` in u23_delim, the census head — truth 11587.
+            (SHELL, 11587),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
@@ -659,7 +662,9 @@ mod tests {
                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                 || t.starts_with("| a-init-corr |")
                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                                                || t.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                                                || t.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                || t.starts_with("| U30 |"),
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

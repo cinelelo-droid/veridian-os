@@ -341,7 +341,8 @@ mod tests {
             "source/.<name>-runafile'slinesthroughtheshell(tmp:rcalsorunsatstartup)",
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
-            "breakcontinuesourcehistoryodhexdumpxxdstrings\"",
+            // Re-aim (u30): the case verb tail.
+            "breakcontinuesourcehistoryodhexdumpxxdstringscase\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -603,6 +604,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || lib[last_pos..].starts_with("pub mod r_u29;")
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || lib[last_pos..].starts_with("pub mod r_u30;")
                     || lib[last_pos..].starts_with("pub mod r_evid1;")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -629,7 +635,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     // Re-aim (audit-init-1): the init audit mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_init_audit1;")
-                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;")
+                    // Re-aim (u30): the case lane lands at END.
+                || lib[last_pos..].starts_with("pub mod r_u30;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -718,7 +726,7 @@ mod tests {
             "147_824",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings\\\"", // r_u23's HELP needle is a raw string literal
+            "break continue source history od hexdump xxd strings case\\\"", // Re-aim (u30): the case verb tail. // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }

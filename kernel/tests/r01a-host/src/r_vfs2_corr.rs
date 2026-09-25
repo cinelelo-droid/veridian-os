@@ -360,7 +360,9 @@ mod tests {
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                 || last.starts_with("| a-init-corr |")
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                // Re-aim (u30): the case lane lands at END.
+                || last.starts_with("| U30 |"),
             "the last U-ledger row is not | a-vfs2-corr | or a successor: {last}"
         );
         // Re-aim (vfs2-rev-1): field census rides on this lane's own
@@ -370,6 +372,14 @@ mod tests {
             .find(|r| r.starts_with("| a-vfs2-corr |"))
             .copied()
             .unwrap_or(last);
+        // Re-aim (u30): cells check this lane's own row, not the
+        // family tail.
+        let own = rows
+            .iter()
+            .copied()
+            .chain(core::iter::once(last))
+            .find(|r| r.starts_with("| a-vfs2-corr |"))
+            .expect("a-vfs2-corr row missing");
         for m in [
             "corr/vfs-2",
             "corr vfs-2:",
@@ -429,7 +439,9 @@ mod tests {
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                 || last.trim() == "pub mod r_init_corr1;"
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                // Re-aim (u30): the case lane lands at END.
+                || last.trim() == "pub mod r_u30;",
             "the last lib.rs mod is not r_vfs2_corr or a successor (found: {last})"
         );
         assert_eq!(

@@ -9935,3 +9935,10 @@ pub mod r_vfs3_corr;
 /// structured echo). findings-filed 0c/0M/0m/2n. REVIEW —
 /// never fix.
 pub mod r_vfs3_rev1;
+
+// Track U.30 (u/30-case): `case`/`in`/`esac` POSIX pattern
+// dispatch — glob arms over an expanded word, first match wins,
+// `;;` terminates, `;;&`/`;&` refuse typed `err parse`; the U23
+// construct bound joined (never a third posture), produce-capable
+// through `$(…)`/`pipe` staging like `if`.
+pub mod r_u30;

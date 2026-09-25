@@ -473,14 +473,15 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_audit1;")
-                || mods.last().map(|l| l.trim())
-                    == Some("pub mod r_shell_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;")
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_corr;")
                     // Re-aim (a-init-corr): the init corrective lane lands at END.
                                         || mods.last().map(|l| l.trim()) == Some("pub mod r_init_corr1;")
                                         // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;"),
+                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;")
+                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u30;"),
             "r_init_audit1 is not the last pub mod of lib.rs"
         );
     }

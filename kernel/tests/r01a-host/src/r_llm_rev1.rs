@@ -287,7 +287,9 @@ mod tests {
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 || last.starts_with("| a-init-corr |")
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                || last.starts_with("| U30 |"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -350,6 +352,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || last.trim() == "pub mod r_u30;"
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -380,7 +387,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_corr1;"
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                || last.trim() == "pub mod r_u30;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -843,8 +852,12 @@ mod tests {
         );
         let shell_flat = flat(&shell);
         // u25/u26/u19/u23 entry points — def + call sites.
-        assert_eq!(shell_flat.matches("u25_subst_close(").count(), 3);
-        assert_eq!(shell_flat.matches("u19_expand(con").count(), 3);
+        // Re-aim (u30): `u30_arm_head` skips `$(…)` spans via the
+        // same walker — a 4th call site.
+        assert_eq!(shell_flat.matches("u25_subst_close(").count(), 4);
+        // Re-aim (u30): `u30_expand` wraps u19_expand for the
+        // case word + arm patterns — a 4th call site.
+        assert_eq!(shell_flat.matches("u19_expand(con").count(), 4);
         assert_eq!(shell_flat.matches("u23_run_segment(con").count(), 3);
         assert_eq!(shell_flat.matches("u26_run_file(con").count(), 3);
         let urt = flat(&read_anchor(TOOLCALL_URT));

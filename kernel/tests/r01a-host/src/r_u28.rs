@@ -366,7 +366,8 @@ mod tests {
             "history[-c][>tmp:f|>>tmp:f]-recordedrows;!n/!!/!prefixre-run(token-0)",
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
-            "breakcontinuesourcehistoryodhexdumpxxdstrings\"",
+            // Re-aim (u30): the case verb tail.
+            "breakcontinuesourcehistoryodhexdumpxxdstringscase\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -490,6 +491,8 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane row `| evid-r1-corr |` lands at END.
                 || last.starts_with("| evid-r1-corr |")
                 || last.starts_with("| U29")
+                // Re-aim (u30): the case lane lands at END — its mod is admitted.
+                || last.starts_with("| U30")
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                 || last.starts_with("| a-vfs2-corr |")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
@@ -503,7 +506,9 @@ mod tests {
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                 || last.starts_with("| a-init-corr |")
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U30 |"),
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
         // Re-aim (u29): cells check the U28 row itself, not the
@@ -577,6 +582,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || m.trim() == "pub mod r_u29;"
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || m.trim() == "pub mod r_u30;"
                     || m.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -603,7 +613,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || m.trim() == "pub mod r_vfs2_rev1;"
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                        || m.trim() == "pub mod r_init_audit1;",
+                                        || m.trim() == "pub mod r_init_audit1;"
+                                            // Re-aim (u30): the case lane lands at END.
+                                        || m.trim() == "pub mod r_u30;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }
@@ -697,7 +709,8 @@ mod tests {
             "| U28",
             // Re-aim (u29): r_u26's HELP needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings",
+            // Re-aim (u30): the case verb tail.
+            "break continue source history od hexdump xxd strings case",
         ] {
             assert!(u26.contains(needle), "r_u26 re-aim missing `{needle}`");
         }
@@ -707,7 +720,8 @@ mod tests {
         // Re-aim (u29): r_u23's HELP needle carries the
         // dump/scan verbs.
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings"),
+            // Re-aim (u30): the case verb tail.
+            u23.contains("break continue source history od hexdump xxd strings case"),
             "r_u23 HELP needle not re-aimed"
         );
         let u21 = read_anchor("kernel/tests/r01a-host/src/r_u21.rs");

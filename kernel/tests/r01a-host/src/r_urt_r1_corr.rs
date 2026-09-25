@@ -31,12 +31,12 @@
 //!     marker, and every served word is pattern-verified — a
 //!     drifted cursor surfaces `verified=0`, never silent).
 //!   * F-URT-REV-1-2 verified FIXED at merge — `u5_spawn`'s
-//!     `SHELL_STAGE_LIMIT = 1410` (Re-aim (u29): demand 70) mirrors
+//!     `SHELL_STAGE_LIMIT = 1415` (Re-aim (u30): demand 75) mirrors
 //!     the merged band; no
 //!     `3700..3760`-as-shell-window prose survives (`3760`
 //!     legitimately stays as `SPAWN_POOL_BASE`).
 //!   * F-URT-REV-1-1 dispositioned — the doc-honesty half: the
-//!     span cell is `base:1340,limit:1410` (Re-aim (u29)) exactly
+//!     span cell is `base:1340,limit:1415` (Re-aim (u30)) exactly
 //!     once, the freed
 //!     `3700..3759` band has no permanent occupier (LLM worker
 //!     floors cap at 3696; only the vm-pager's transient
@@ -241,7 +241,7 @@ mod tests {
     // ── F-URT-REV-1-2 + F-URT-REV-1-1: merged-truth cells ─────────
 
     /// F-URT-REV-1-2 verified FIXED at merge (dispositioned here):
-    /// `SHELL_STAGE_LIMIT = 1410` (Re-aim (u29): demand 70) mirrors
+    /// `SHELL_STAGE_LIMIT = 1415` (Re-aim (u30): demand 75) mirrors
     /// the real band limit and
     /// the prose names the U.20 window — no `3700..3760`-as-
     /// shell-window claim survives in u5_spawn (`3760` legitimately
@@ -249,8 +249,8 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1410")); // Re-aim (u29): demand 70
-        assert!(u5.contains("1340..1410")); // Re-aim (u29)
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1415")); // Re-aim (u30): demand 75
+        assert!(u5.contains("1340..1415")); // Re-aim (u30)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
         // window" — is gone; only historical "U8-vintage"/
@@ -268,8 +268,8 @@ mod tests {
     }
 
     /// F-URT-REV-1-1 doc-honesty half: the span cell is
-    /// `base:1340,limit:1410` exactly once (U.20's relocation grown
-    /// +5 at U.29 — Re-aim (u29) —
+    /// `base:1340,limit:1415` exactly once (U.20's relocation grown
+    /// +10 at U.30 — Re-aim (u30) —
     /// the 1065..1128 move it superseded is gone, the 3700..3760
     /// window stays vacated), and the freed band has no permanent
     /// occupier: the vm-pager's transient init-image window at
@@ -281,9 +281,9 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1410,}").count(), // Re-aim (u29)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1415,}").count(), // Re-aim (u30)
             1,
-            "shell stage span must be [1340,1410) exactly once"
+            "shell stage span must be [1340,1415) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:1065,limit:1128,}",
@@ -299,7 +299,7 @@ mod tests {
         let chain = lsrc.find("944..999 (demand 50 at U.4)").expect("chain start missing");
         let tail = &lsrc[chain..chain + 2400];
                 // Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
-for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
+for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"] { // Re-aim (u30): chain doc extended
             assert!(tail.contains(tok), "chain doc missing {tok}");
         }
         // No silent re-occupation of the freed band: no stage_span
@@ -321,7 +321,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
             "spawn_pool kept the stale 1065-occupation claim"
         );
         assert!(pool.contains("stays vacant"));
-        assert!(pool.contains("1340..1410")); // Re-aim (u29)
+        assert!(pool.contains("1340..1415")); // Re-aim (u30)
         // The fence cells: LLM worker floors cap below 3700; the
         // pool's declared territory starts at 3760.
         assert!(lsrc.contains("LLM_WORKER_NOTIF_BASE: u64 = 3600"));
@@ -486,14 +486,14 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 56] = [
+        const SUCCESSORS: [&str; 57] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
-            "pub mod r_pci_rev1;",
-            "pub mod r_plat_rev1;",
             "pub mod r_pci_corr;",
+            "pub mod r_pci_rev1;",
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
+            "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -506,20 +506,16 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
-            // Re-aim (a-shell-corr): successor admitted at END.
-            "pub mod r_shell_corr;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_u27;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
-            // Re-aim (u29): the dump-verbs lane's mod lands at END.
-            "pub mod r_u29;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
@@ -530,55 +526,59 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
             "pub mod r_g20;",
             // Re-aim (a-shared-corr): successor admitted at END.
             "pub mod r_shared_corr;",
-            // Re-aim (audit-vfs-1): successor admitted at END.
-            "pub mod r_vfs_audit1;",
-        // Re-aim (audit-shell-1): successor admitted at END.
-// Re-aim (llm-rev-1): successor admitted at END.
-// Re-aim (g18-rev-1): successor admitted at END.
-// Re-aim (llm-r1-corr): successor admitted at END.
-// Re-aim (u27): successor admitted at END.
-            // Re-aim (g21): successor admitted at END.
-            "pub mod r_g21;",
-// Re-aim (g18-r1-corr): successor admitted at END.
-// Re-aim (llm-r1-rev): successor admitted at END.
-// Re-aim (u28): successor admitted at END.
-// Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (g18-r1-corr): successor admitted at END.
+            // Re-aim (llm-r1-rev): successor admitted at END.
+            // Re-aim (u28): successor admitted at END.
+            // Re-aim (llm-r2-corr): successor admitted at END.
             // Re-aim (shared-rev-1): successor admitted at END.
             "pub mod r_shared_rev1;",
+            // Re-aim (audit-vfs-1): successor admitted at END.
+            "pub mod r_vfs_audit1;",
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
             // Re-aim (vfs-rev-1): successor admitted at END.
-            "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                "pub mod r_evid1;",
-                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
-                "pub mod r_evid_corr;",
-                // Re-aim (audit-fp-1): the audit lane successor admitted at END.
-                "pub mod r_fp1;",
-                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
-                "pub mod r_fp1_corr;",
-
+            "pub mod r_vfs_rev1;",
+            "pub mod r_evid1;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
+            // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+            "pub mod r_evid_corr;",
+            // Re-aim (audit-fp-1): the audit lane successor admitted at END.
+            "pub mod r_fp1;",
+            // Re-aim (audit-shell-1): successor admitted at END.
+            // Re-aim (llm-rev-1): successor admitted at END.
+            // Re-aim (g18-rev-1): successor admitted at END.
+            // Re-aim (llm-r1-corr): successor admitted at END.
+            // Re-aim (u27): successor admitted at END.
+            // Re-aim (g21): successor admitted at END.
+            "pub mod r_g21;",
+            // Re-aim (evid-rev-1): the review lane lands at END.
+            "pub mod r_evid_rev1;",
+            // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+            "pub mod r_fp1_corr;",
+            // Re-aim (evid-r1-corr): the corrective lane lands at END.
+            "pub mod r_evid_r1_corr;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
+            // Re-aim (fp-rev-1): the review lane lands at END.
+            "pub mod r_fp_rev1;",
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs2_corr;",
             // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs2_rev1;",
-        
-            // Re-aim (evid-rev-1): the review lane lands at END.
-            "pub mod r_evid_rev1;",
-            // Re-aim (evid-r1-corr): the corrective lane lands at END.
-            "pub mod r_evid_r1_corr;",
-            // Re-aim (fp-rev-1): the review lane lands at END.
-            "pub mod r_fp_rev1;",
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             "pub mod r_init_audit1;",
             // Re-aim (shell-rev-1): the shell review lands at END.
-    "pub mod r_shell_rev1;",
-    // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
-    "pub mod r_vfs3_corr;",
-    // Re-aim (a-init-corr): the init corrective lands at END.
-    "pub mod r_init_corr1;",
-    // Re-aim (vfs3-rev-1): the vfs3 review lands at END.
-    "pub mod r_vfs3_rev1;",
-];
+            "pub mod r_shell_rev1;",
+            // Re-aim (a-init-corr): the init corrective lands at END.
+            "pub mod r_init_corr1;",
+            // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+            "pub mod r_vfs3_corr;",
+            // Re-aim (vfs3-rev-1): the vfs3 review lands at END.
+            "pub mod r_vfs3_rev1;",
+            // Re-aim (u30): the case lane lands at END — its mod is admitted.
+            "pub mod r_u30;",
+        ];
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
             assert!(

@@ -472,7 +472,9 @@ mod tests {
                                 || last.starts_with("| audit-init-1 |")
                 || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */
                 // Re-aim (vfs3-rev-1): the vfs3 review row lands at END.
-                || last.starts_with("| vfs3-rev-1 |"),
+                || last.starts_with("| vfs3-rev-1 |")
+                    // Re-aim (u30): the case lane lands at END.
+                || last.starts_with("| U30 |"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -544,28 +546,24 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 43] = [
+        const SUCCESSORS: [&str; 44] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
-            // Re-aim (a-shell-corr): successor admitted at END.
-            "pub mod r_shell_corr;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_u27;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
-            // Re-aim (u29): the dump-verbs lane's mod lands at END.
-            "pub mod r_u29;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
@@ -575,52 +573,58 @@ mod tests {
             "pub mod r_g20;",
             // Re-aim (a-shared-corr): successor admitted at END.
             "pub mod r_shared_corr;",
+            "pub mod r_shared_rev1;",
             // Re-aim (audit-vfs-1): successor admitted at END.
             "pub mod r_vfs_audit1;",
-        // Re-aim (audit-shell-1): successor admitted at END.
-// Re-aim (llm-rev-1): successor admitted at END.
-// Re-aim (g18-rev-1): successor admitted at END.
-// Re-aim (llm-r1-corr): successor admitted at END.
-// Re-aim (u27): successor admitted at END.
-// Re-aim (g18-r1-corr): successor admitted at END.
-// Re-aim (llm-r1-rev): successor admitted at END.
-// Re-aim (u28): successor admitted at END.
-// Re-aim (llm-r2-corr): successor admitted at END.
-            // Re-aim (shared-rev-1): successor admitted at END.
-            // Re-aim (g21): successor admitted at END.
-            "pub mod r_g21;",
-            "pub mod r_shared_rev1;",
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
             // Re-aim (vfs-rev-1): successor admitted at END.
-            "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                "pub mod r_evid1;",
-                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
-                "pub mod r_evid_corr;",
-                // Re-aim (shell-rev-1): successor admitted at END.
-                "pub mod r_shell_rev1;",
-                // Re-aim (audit-fp-1): the audit lane successor admitted at END.
-                "pub mod r_fp1;",
-                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
-                "pub mod r_fp1_corr;",
-                // Re-aim (fp-rev-1): the review lane lands at END.
-                "pub mod r_fp_rev1;",
-                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-            "pub mod r_init_audit1;",
+            "pub mod r_vfs_rev1;",
+            "pub mod r_evid1;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
+            // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+            "pub mod r_evid_corr;",
+            // Re-aim (audit-fp-1): the audit lane successor admitted at END.
+            "pub mod r_fp1;",
+            // Re-aim (audit-shell-1): successor admitted at END.
+            // Re-aim (llm-rev-1): successor admitted at END.
+            // Re-aim (g18-rev-1): successor admitted at END.
+            // Re-aim (llm-r1-corr): successor admitted at END.
+            // Re-aim (u27): successor admitted at END.
+            // Re-aim (g18-r1-corr): successor admitted at END.
+            // Re-aim (llm-r1-rev): successor admitted at END.
+            // Re-aim (u28): successor admitted at END.
+            // Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (shared-rev-1): successor admitted at END.
+            // Re-aim (g21): successor admitted at END.
+            "pub mod r_g21;",
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
+            // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+            "pub mod r_fp1_corr;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "pub mod r_evid_r1_corr;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
+            // Re-aim (fp-rev-1): the review lane lands at END.
+            "pub mod r_fp_rev1;",
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs2_corr;",
             // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs2_rev1;",
+            // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+            "pub mod r_init_audit1;",
+            // Re-aim (shell-rev-1): successor admitted at END.
+            "pub mod r_shell_rev1;",
             // Re-aim (a-init-corr): successor admitted at END.
             "pub mod r_init_corr1;",
             // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs3_corr;",
             // Re-aim (vfs3-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs3_rev1;",
+            // Re-aim (u30): the case lane lands at END — its mod is admitted.
+            "pub mod r_u30;",
         ];
 for m in &mods[mine + 1..] {
             assert!(

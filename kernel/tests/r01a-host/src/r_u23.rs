@@ -135,7 +135,8 @@ mod tests {
             "constU23_IF:u8=1;",
             "constU23_FOR:u8=2;",
             "constU23_WHILE:u8=3;",
-            "structU23Span{kind:u8,head:usize,kw:usize,alt:usize,end:usize,}",
+            // Re-aim (u30): the span carries the case-arm window.
+            "structU23Span{kind:u8,head:usize,kw:usize,alt:usize,end:usize,arms:[U30Arm;CASE_MAX_ARMS],narms:usize,}",
             "staticmutLOOP_ACTIVE:bool=false;",
             "staticmutLOOP_BREAK:bool=false;",
             "staticmutLOOP_CONT:bool=false;",
@@ -165,7 +166,8 @@ mod tests {
         let f = flat(&shell);
         for needle in [
             "letmutconsumed=[false;CHAIN_MAX];",
-            "letmutctrl=[U23Span{kind:0,head:0,kw:0,alt:usize::MAX,end:0,};CHAIN_MAX];",
+            // Re-aim (u30): the init carries the case-arm window.
+            "letmutctrl=[U23Span{kind:0,head:0,kw:0,alt:usize::MAX,end:0,arms:[U30Arm{pat_seg:0,pat_off:0,pat_len:0,strip:0,to:0,};CASE_MAX_ARMS],narms:0,};CHAIN_MAX];",
             "letmutctrl_at=[usize::MAX;CHAIN_MAX];",
             "ifu23_census(con,&segs,&lens,&ops,n,&mutctrl,&mutctrl_at,&mutconsumed)==usize::MAX{returntrue;}",
             "ifconsumed[i]&&ctrl_at[i]==usize::MAX{",
@@ -213,7 +215,8 @@ mod tests {
             &body,
             &[
                 "whilei<=n{",
-                "ifhead==b\"if\"||head==b\"for\"||head==b\"while\"{",
+                // Re-aim (u30): `case` joins the census head set.
+            "ifhead==b\"if\"||head==b\"for\"||head==b\"while\"||head==b\"case\"{",
                 "u23_parse_ctrl(con,segs,lens,ops,n,i,&mutctrl[nctrl])",
                 "ctrl_at[i]=nctrl;",
                 "consumed[k]=true;",
@@ -226,7 +229,8 @@ mod tests {
         // Delimiters are never top-level verbs — the membership set
         // is verbatim.
         let d = flat(fn_body(&shell, "fn u23_delim"));
-        assert!(d.contains("h==b\"then\"||h==b\"else\"||h==b\"fi\"||h==b\"do\"||h==b\"done\"||h==b\"in\""));
+        // Re-aim (u30): `esac` joined the delimiter set.
+        assert!(d.contains("h==b\"then\"||h==b\"else\"||h==b\"fi\"||h==b\"do\"||h==b\"done\"||h==b\"in\"||h==b\"esac\""));
     }
 
     /// `u23_parse_ctrl`'s grammar: the `for` head validates at
@@ -249,7 +253,8 @@ mod tests {
                 "letmutkw=usize::MAX;",
                 "ifh==kwd{",
                 "ifops[j]!=0{u23_refuse(con,kwd,\":errmalformed\");returnNone;}",
-                "ifh==b\"if\"||h==b\"for\"||h==b\"while\"{u23_refuse(con,h,\":toodeep\");returnNone;}",
+                // Re-aim (u30): `case` joins the bound.
+                "ifh==b\"if\"||h==b\"for\"||h==b\"while\"||h==b\"case\"{u23_refuse(con,h,\":toodeep\");returnNone;}",
                 "ifu23_delim(h)||h==b\"elif\"{",
                 "\":missingthen\"}else{\":missingdo\"}",
                 "ifkw==usize::MAX{",
@@ -484,7 +489,8 @@ mod tests {
             "\"[\"=>cmd_test(con,arg,true),",
             "\"break\"=>cmd_break(con),",
             "\"continue\"=>cmd_continue(con),",
-            "\"if\"|\"for\"|\"while\"|\"then\"|\"else\"|\"fi\"|\"do\"|\"done\"|\"in\"=>{",
+            // Re-aim (u30): `case`/`esac` join the stray family.
+            "\"if\"|\"for\"|\"while\"|\"then\"|\"else\"|\"fi\"|\"do\"|\"done\"|\"in\"|\"case\"|\"esac\"=>{",
             "refuse_line(con,\":stray\");",
         ] {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
@@ -492,7 +498,8 @@ mod tests {
         assert!(
             // Re-aim (u29): the dump-verbs lane appended
             // `od hexdump xxd strings` to the census row.
-            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings\""),
+            // Re-aim (u30): the case lane appended `case` to the census row.
+            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings case\""),
             "HELP_TEXT census row missing the control verbs (U29 appended the dump/scan verbs)"
         );
         for row in [
@@ -528,7 +535,8 @@ mod tests {
         }
         // Exact-head match — `ifx`/`(if` are ordinary commands.
         let census = flat(fn_body(&shell, "fn u23_census"));
-        assert!(census.contains("head==b\"if\"||head==b\"for\"||head==b\"while\""));
+        // Re-aim (u30): `case` joined the census head set.
+        assert!(census.contains("head==b\"if\"||head==b\"for\"||head==b\"while\"||head==b\"case\""));
     }
 
     /// Zero wire changes: the verbs compose existing D3 ops and the
@@ -731,80 +739,82 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 39] = [
+        const SUCCESSORS: [&str; 40] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_u27;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
-            // Re-aim (a-shell-corr): successor admitted at END.
-            "pub mod r_shell_corr;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
-            // Re-aim (u29): the dump-verbs lane's mod lands at END.
-            "pub mod r_u29;",
             // Re-aim (audit-shared-1): successor admitted at END.
             "pub mod r_shared_audit1;",
             // Re-aim (g20): successor admitted at END.
             "pub mod r_g20;",
             // Re-aim (a-shared-corr): successor admitted at END.
             "pub mod r_shared_corr;",
-            // Re-aim (audit-vfs-1): successor admitted at END.
-            "pub mod r_vfs_audit1;",
-        // Re-aim (audit-shell-1): successor admitted at END.
-// Re-aim (llm-rev-1): successor admitted at END.
-// Re-aim (g18-rev-1): successor admitted at END.
-// Re-aim (llm-r1-corr): successor admitted at END.
-// Re-aim (u27): successor admitted at END.
-// Re-aim (g18-r1-corr): successor admitted at END.
-// Re-aim (llm-r1-rev): successor admitted at END.
-// Re-aim (u28): successor admitted at END.
-// Re-aim (llm-r2-corr): successor admitted at END.
-            // Re-aim (g21): successor admitted at END.
-            "pub mod r_g21;",
             // Re-aim (shared-rev-1): successor admitted at END.
             "pub mod r_shared_rev1;",
+            // Re-aim (audit-vfs-1): successor admitted at END.
+            "pub mod r_vfs_audit1;",
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
             // Re-aim (vfs-rev-1): successor admitted at END.
-            "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                "pub mod r_evid1;",
-                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
-                "pub mod r_evid_corr;",
-                // Re-aim (audit-fp-1): the audit lane successor admitted at END.
-                "pub mod r_fp1;",
-                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
-                "pub mod r_fp1_corr;",
-                // Re-aim (fp-rev-1): the review lane lands at END.
-                "pub mod r_fp_rev1;",
-                // Re-aim (shell-rev-1): successor admitted at END.
-                "pub mod r_shell_rev1;",
+            "pub mod r_vfs_rev1;",
+            "pub mod r_evid1;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
+            // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+            "pub mod r_evid_corr;",
+            // Re-aim (audit-fp-1): the audit lane successor admitted at END.
+            "pub mod r_fp1;",
+            // Re-aim (audit-shell-1): successor admitted at END.
+            // Re-aim (llm-rev-1): successor admitted at END.
+            // Re-aim (g18-rev-1): successor admitted at END.
+            // Re-aim (llm-r1-corr): successor admitted at END.
+            // Re-aim (u27): successor admitted at END.
+            // Re-aim (g18-r1-corr): successor admitted at END.
+            // Re-aim (llm-r1-rev): successor admitted at END.
+            // Re-aim (u28): successor admitted at END.
+            // Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (g21): successor admitted at END.
+            "pub mod r_g21;",
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
+            // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+            "pub mod r_fp1_corr;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "pub mod r_evid_r1_corr;",
-                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-            "pub mod r_init_audit1;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
+            // Re-aim (fp-rev-1): the review lane lands at END.
+            "pub mod r_fp_rev1;",
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs2_corr;",
             // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs2_rev1;",
+            // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+            "pub mod r_init_audit1;",
+            // Re-aim (shell-rev-1): successor admitted at END.
+            "pub mod r_shell_rev1;",
+            // Re-aim (a-init-corr): the init corrective lands at END.
+            "pub mod r_init_corr1;",
             // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs3_corr;",
-            // Re-aim (a-init-corr): the init corrective lands at END.
-    "pub mod r_init_corr1;",
-    // Re-aim (vfs3-rev-1): the vfs3 review lands at END.
-    "pub mod r_vfs3_rev1;",
-];
+            // Re-aim (vfs3-rev-1): the vfs3 review lands at END.
+            "pub mod r_vfs3_rev1;",
+            // Re-aim (u30): the case lane lands at END — its mod is admitted.
+            "pub mod r_u30;",
+        ];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),

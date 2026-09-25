@@ -5596,6 +5596,14 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
         kw: 0,
         alt: usize::MAX,
         end: 0,
+        arms: [U30Arm {
+            pat_seg: 0,
+            pat_off: 0,
+            pat_len: 0,
+            strip: 0,
+            to: 0,
+        }; CASE_MAX_ARMS],
+        narms: 0,
     }; CHAIN_MAX];
     let mut ctrl_at = [usize::MAX; CHAIN_MAX];
     if u23_census(con, &segs, &lens, &ops, n, &mut ctrl, &mut ctrl_at, &mut consumed)
@@ -5706,12 +5714,40 @@ const TEST_WORDS_MAX: usize = 32;
 const U23_IF: u8 = 1;
 const U23_FOR: u8 = 2;
 const U23_WHILE: u8 = 3;
+const U30_CASE: u8 = 4;
 
-/// One parsed construct: `head` is the `if`/`for`/`while` segment,
-/// `kw` the `then`/`do` segment, `alt` the `else` (`if` only),
-/// `end` the `fi`/`done`. The `if`/`while` condition spans
-/// `head..kw`; every list spans its delimiter segment through `end`
-/// (the delimiter's trailing text is the list's first command).
+/// `case`'s arm bound — the ninth arm refuses `case: too many
+/// arms` (CHAIN_MAX segments bound the grammar's real extent
+/// anyway; `;;` spends one segment each).
+const CASE_MAX_ARMS: usize = 8;
+/// One arm's `|`-alternation bound — the ninth pattern member
+/// refuses `case: too many patterns`.
+const CASE_MAX_PATS: usize = 8;
+
+/// One `case` arm — a `pat[|pat]…)` head plus its list's segment
+/// window. Byte offsets are relative to the segment's
+/// SPACE-TRIMMED text — `u23_run_list`'s `strip` coordinate.
+#[derive(Clone, Copy)]
+struct U30Arm {
+    /// Segment carrying `pat…)`.
+    pat_seg: u8,
+    /// Pattern-text start in the trimmed segment (after `(`).
+    pat_off: u8,
+    /// Pattern-text length — the pre-`)` bytes, `|` sentinels inside.
+    pat_len: u8,
+    /// The arm list's `strip` offset — the byte after `)`.
+    strip: u8,
+    /// List end — the `;;`/`esac` segment (exclusive).
+    to: u8,
+}
+
+/// One parsed construct: `head` is the `if`/`for`/`while`/`case`
+/// segment, `kw` the `then`/`do`/`in` segment, `alt` the `else`
+/// (`if` only), `end` the `fi`/`done`/`esac`. The `if`/`while`
+/// condition spans `head..kw`; every list spans its delimiter
+/// segment through `end` (the delimiter's trailing text is the
+/// list's first command). `case` fills `arms[..narms]` — each arm
+/// carrying its own list window instead.
 #[derive(Clone, Copy)]
 struct U23Span {
     kind: u8,
@@ -5719,6 +5755,8 @@ struct U23Span {
     kw: usize,
     alt: usize,
     end: usize,
+    arms: [U30Arm; CASE_MAX_ARMS],
+    narms: usize,
 }
 
 /// Loop depth flags — `break`/`continue` verbs set the bails; the
@@ -5759,7 +5797,7 @@ fn u23_rest(seg: &[u8], kw: usize) -> &[u8] {
 
 /// Delimiter keywords — never a top-level verb.
 fn u23_delim(h: &[u8]) -> bool {
-    h == b"then" || h == b"else" || h == b"fi" || h == b"do" || h == b"done" || h == b"in"
+    h == b"then" || h == b"else" || h == b"fi" || h == b"do" || h == b"done" || h == b"in" || h == b"esac"
 }
 
 /// `<verb>: <tail>` as a typed refusal — the census's emission shape.
@@ -5787,8 +5825,15 @@ fn u23_census(
     let mut i = 0usize;
     while i <= n {
         let head = u23_head(u23_trim(&segs[i][..lens[i]]));
-        if head == b"if" || head == b"for" || head == b"while" {
-            match u23_parse_ctrl(con, segs, lens, ops, n, i, &mut ctrl[nctrl])
+        if head == b"if" || head == b"for" || head == b"while" || head == b"case" {
+            // `case`'s grammar is its own walker — same span map,
+            // same typed-refusal posture.
+            let end = if head == b"case" {
+                u30_parse_case(con, segs, lens, ops, n, i, &mut ctrl[nctrl])
+            } else {
+                u23_parse_ctrl(con, segs, lens, ops, n, i, &mut ctrl[nctrl])
+            };
+            match end
             {
                 Some(end) => {
                     ctrl_at[i] = nctrl;
@@ -5864,7 +5909,7 @@ fn u23_parse_ctrl(
             kw = j;
             break;
         }
-        if h == b"if" || h == b"for" || h == b"while" {
+        if h == b"if" || h == b"for" || h == b"while" || h == b"case" {
             u23_refuse(con, h, ": too deep");
             return None;
         }
@@ -5923,7 +5968,7 @@ fn u23_parse_ctrl(
             k += 1;
             continue;
         }
-        if h == b"if" || h == b"for" || h == b"while" {
+        if h == b"if" || h == b"for" || h == b"while" || h == b"case" {
             u23_refuse(con, h, ": too deep");
             return None;
         }
@@ -6040,6 +6085,364 @@ fn u23_for_parse<'t>(
     }
     *name = nm;
     true
+}
+
+// ── U30: `case`/`in`/`esac` — POSIX pattern dispatch ─────────────
+//
+// The last structural POSIX scripting primitive: multi-branch glob
+// dispatch. `case WORD in PATTERN[|PATTERN]…) LIST ;;
+// [PATTERN…) LIST ;;] esac` — WORD expands ONCE (U19 verbatim,
+// never globbed — a `*` in it is data, not pattern), arms match
+// top-to-bottom through the SHARED `u27_match` engine (case
+// patterns ARE glob patterns — no second matcher), first match
+// wins, and the arm's list runs through `u23_run_list` verbatim
+// (chains/`&&`/`||`/pipes all apply). `*)` is just the glob that
+// matches everything — the conventional default needs no
+// special-casing. Empty arms are legal no-ops; a no-match run
+// leaves `$?` untouched like every ran-nothing construct.
+//
+// Segment-model grammar: `;;` lands as a trims-EMPTY segment (two
+// `;` back to back), an arm-head is the first non-empty segment
+// after `in`/`;;` carrying `pat…)`, and `esac` closes — bare, the
+// `fi`/`done` posture. `in` rides the `case` head or stands on
+// its own segment (POSIX's linebreak shape); the optional `(`
+// opener is accepted. `;;&`/`;&` fall-through is NOT in scope —
+// the operators land a `&`-headed segment and refuse
+// `case: err parse` at the census. `esac` joins the delimiter
+// family: `esac: stray` without a `case`, `case: missing esac`
+// at EOF, `case: too deep` inside any construct and any
+// construct inside `case` — the U23 one-level bound, never a
+// third posture. Two quoted-byte divergences named honestly:
+// `)` terminates a pattern even inside quotes (`[)]` is the
+// literal-`)` spelling) and pattern pieces carry no spaces (a
+// quoted space reads like an unquoted one — `a|b` spells
+// alternation, never a space-joined member). A construct's span
+// is consumed whole by the census, so a case in `$(…)` IS
+// produce-capable: the inner text re-runs `dispatch_line` and
+// its output splices exactly like `$(if …)`.
+
+/// `case`'s reserved-word set — WORD may not carry one (POSIX's
+/// reserved-word rule: `case in in`/`case fi x` would eat a
+/// keyword the grammar needs).
+fn u30_reserved(w: &[u8]) -> bool {
+    w == b"then" || w == b"else" || w == b"elif" || w == b"fi"
+        || w == b"do" || w == b"done" || w == b"in" || w == b"esac"
+        || w == b"if" || w == b"for" || w == b"while" || w == b"case"
+}
+
+/// `$`-expansion shared by the case word and each arm's pattern
+/// text — the `u23_run_segment` refusal tails verbatim (a refused
+/// expansion runs nothing and fails the line).
+fn u30_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Option<usize> {
+    match u19_expand(con, seg, out) {
+        Ok(l) => Some(l),
+        Err(U19ExpandErr::TooLong) => {
+            con_write(con, b"expand");
+            refuse_line(con, ": line too long after expansion");
+            print("[SHELL] expand too-long\n");
+            None
+        }
+        Err(U19ExpandErr::Unterminated) => {
+            con_write(con, b"expand");
+            refuse_line(con, ": unterminated ${name");
+            print("[SHELL] expand unterminated\n");
+            None
+        }
+        Err(U19ExpandErr::SubstUnclosed) => {
+            u25_err(con, b"unclosed");
+            print("[SHELL] subst unclosed\n");
+            None
+        }
+        Err(U19ExpandErr::SubstTooDeep) => {
+            u25_err(con, b"too deep");
+            print("[SHELL] subst too-deep\n");
+            None
+        }
+        Err(U19ExpandErr::SubstCap) => {
+            u25_err(con, b"output cap");
+            print("[SHELL] subst output-cap\n");
+            None
+        }
+    }
+}
+
+/// One arm-head's `pat…)` grammar on segment `seg` starting at
+/// byte `from` — returns `(pat_off, pat_len, strip)` in the
+/// segment's TRIMMED coordinates, `None` after a typed refusal.
+/// `(` is optional (POSIX's `(pat)` form); `)` never counts
+/// inside a `[`-class or a `$(…)` span (each has its own close).
+/// Members split on the `0x01` `|`-sentinel — every member trims
+/// non-empty, carries no interior space, and closes every `[`
+/// (`u27_pattern_ok`, the glob lane's own validation).
+fn u30_arm_head(con: u64, seg: &[u8], from: usize) -> Option<(u8, u8, u8)> {
+    let lead = seg
+        .iter()
+        .position(|&b| b != b' ')
+        .unwrap_or(seg.len());
+    let mut p = from;
+    while p < seg.len() && seg[p] == b' ' {
+        p += 1;
+    }
+    if seg.get(p) == Some(&b'(') {
+        p += 1;
+        while p < seg.len() && seg[p] == b' ' {
+            p += 1;
+        }
+    }
+    let pat_start = p;
+    let mut close = usize::MAX;
+    while p < seg.len() {
+        let b = seg[p];
+        if b == b'[' {
+            match u27_class_end(seg, p) {
+                Some(e) => {
+                    p = e;
+                    continue;
+                }
+                None => break,
+            }
+        }
+        if b == b'$' && seg.get(p + 1) == Some(&b'(') {
+            match u25_subst_close(seg, p) {
+                U25Close::Closed(e) => {
+                    p = e + 1;
+                    continue;
+                }
+                _ => break,
+            }
+        }
+        if b == b')' {
+            close = p;
+            break;
+        }
+        p += 1;
+    }
+    if close == usize::MAX {
+        u23_refuse(con, b"case", ": err malformed");
+        return None;
+    }
+    let pat = &seg[pat_start..close];
+    let mut np = 0usize;
+    let mut q = 0usize;
+    while q <= pat.len() {
+        let e = pat[q..]
+            .iter()
+            .position(|&b| b == 0x01)
+            .map(|x| q + x)
+            .unwrap_or(pat.len());
+        let piece = u23_trim(&pat[q..e]);
+        if piece.is_empty() || piece.iter().any(|&b| b == b' ') || !u27_pattern_ok(piece) {
+            u23_refuse(con, b"case", ": err malformed");
+            return None;
+        }
+        np += 1;
+        if np > CASE_MAX_PATS {
+            u23_refuse(con, b"case", ": too many patterns");
+            return None;
+        }
+        if e == pat.len() {
+            break;
+        }
+        q = e + 1;
+    }
+    Some((
+        (pat_start - lead) as u8,
+        (close - pat_start) as u8,
+        (close + 1 - lead) as u8,
+    ))
+}
+
+/// `case`'s own span walker — POSIX's `case WORD in PATTERN
+/// [|PATTERN]…) LIST ;; [PATTERN…) LIST ;;] esac` over the
+/// segment stream. Fills `c.arms[..c.narms]`/`c.kw`/`c.end`,
+/// yields `Some(esac)`; `None` = a typed refusal printed already.
+#[inline(never)]
+fn u30_parse_case(
+    con: u64,
+    segs: &[[u8; LINE_CAP]; CHAIN_MAX],
+    lens: &[usize; CHAIN_MAX],
+    ops: &[u8; CHAIN_MAX],
+    n: usize,
+    i: usize,
+    c: &mut U23Span,
+) -> Option<usize> {
+    c.kind = U30_CASE;
+    c.head = i;
+    c.alt = usize::MAX;
+    c.narms = 0;
+    // `case WORD in` — WORD then `in` are the head's own grammar.
+    let hseg = &segs[i][..lens[i]];
+    let lead = hseg
+        .iter()
+        .position(|&b| b != b' ')
+        .unwrap_or(hseg.len());
+    let mut p = lead + 4; // past `case` — the census proved the head
+    while p < hseg.len() && hseg[p] == b' ' {
+        p += 1;
+    }
+    let mut s = p;
+    while s < hseg.len() && hseg[s] != b' ' {
+        s += 1;
+    }
+    if s == p || u30_reserved(&hseg[p..s]) {
+        u23_refuse(con, b"case", ": err malformed");
+        return None;
+    }
+    // The `in` token: the head's own rest, or the NEXT segment's
+    // head (POSIX's `case WORD ; in a)` linebreak shape).
+    while s < hseg.len() && hseg[s] == b' ' {
+        s += 1;
+    }
+    let i0 = s;
+    while s < hseg.len() && hseg[s] != b' ' {
+        s += 1;
+    }
+    let carrier;
+    let pos;
+    if &hseg[i0..s] == b"in" {
+        carrier = i;
+        c.kw = i;
+        pos = s;
+    } else if i0 == s && i + 1 <= n {
+        let nseg = &segs[i + 1][..lens[i + 1]];
+        let nl = nseg
+            .iter()
+            .position(|&b| b != b' ')
+            .unwrap_or(nseg.len());
+        let mut q = nl;
+        while q < nseg.len() && nseg[q] != b' ' {
+            q += 1;
+        }
+        if &nseg[nl..q] != b"in" {
+            u23_refuse(con, b"case", ": missing in");
+            return None;
+        }
+        if ops[i + 1] != 0 {
+            u23_refuse(con, b"in", ": err malformed");
+            return None;
+        }
+        carrier = i + 1;
+        c.kw = i + 1;
+        pos = q;
+    } else {
+        u23_refuse(con, b"case", ": missing in");
+        return None;
+    }
+    // The arm-scan — alternate seek-head / list-scan until `esac`.
+    let mut seg = carrier;
+    loop {
+        // SEEK arm-head: the `in`-carrier's own exhausted tail is
+        // legal whitespace; a trims-empty segment after it is
+        // `;;`/`;` WITHOUT an arm — the malformed grammar class.
+        let (aseg, aoff) = loop {
+            if seg > n {
+                u23_refuse(con, b"case", ": missing esac");
+                return None;
+            }
+            let raw = &segs[seg][..lens[seg]];
+            let from = if seg == carrier { pos } else { 0 };
+            if u23_trim(&raw[from.min(raw.len())..]).is_empty() {
+                if seg == carrier {
+                    seg += 1;
+                    continue;
+                }
+                u23_refuse(con, b"case", ": err malformed");
+                return None;
+            }
+            break (seg, from);
+        };
+        let raw = &segs[aseg][..lens[aseg]];
+        let t = u23_trim(&raw[aoff..]);
+        let h = u23_head(t);
+        if h == b"esac" {
+            // `esac` stands bare — `fi`/`done`'s own posture.
+            if ops[aseg] != 0 || !u23_rest(&raw[aoff..], 4).is_empty() {
+                u23_refuse(con, b"esac", ": err malformed");
+                return None;
+            }
+            c.end = aseg;
+            return Some(aseg);
+        }
+        if h == b"if" || h == b"for" || h == b"while" || h == b"case" {
+            u23_refuse(con, h, ": too deep");
+            return None;
+        }
+        if u23_delim(h) || h == b"elif" {
+            u23_refuse(con, b"case", ": err malformed");
+            return None;
+        }
+        if t[0] == b'&' {
+            // `;&`/`;;&` — the fall-through operators land a
+            // `&`-headed segment at arm-start; NOT in scope.
+            u23_refuse(con, b"case", ": err parse");
+            return None;
+        }
+        if aseg != i && ops[aseg] != 0 {
+            // `&&`/`||` INTO an arm-head — `;;` never gates.
+            u23_refuse(con, b"case", ": err malformed");
+            return None;
+        }
+        let (pat_off, pat_len, strip) = match u30_arm_head(con, raw, aoff) {
+            Some(v) => v,
+            None => return None,
+        };
+        if c.narms >= CASE_MAX_ARMS {
+            u23_refuse(con, b"case", ": too many arms");
+            return None;
+        }
+        c.arms[c.narms] = U30Arm {
+            pat_seg: aseg as u8,
+            pat_off,
+            pat_len,
+            strip,
+            to: 0,
+        };
+        c.narms += 1;
+        // LIST-scan — the arm's list runs to `;;` or `esac`.
+        let mut j = aseg + 1;
+        let arm_to = loop {
+            if j > n {
+                u23_refuse(con, b"case", ": missing esac");
+                return None;
+            }
+            let jr = &segs[j][..lens[j]];
+            let jt = u23_trim(jr);
+            if jt.is_empty() {
+                // `;;` — a connector op riding it is a swallowed
+                // `&&`/`||`.
+                if ops[j] != 0 {
+                    u23_refuse(con, b"case", ": err malformed");
+                    return None;
+                }
+                break j;
+            }
+            let jh = u23_head(jt);
+            if jh == b"esac" {
+                if ops[j] != 0 || !u23_rest(jr, 4).is_empty() {
+                    u23_refuse(con, b"esac", ": err malformed");
+                    return None;
+                }
+                c.end = j;
+                c.arms[c.narms - 1].to = j as u8;
+                return Some(j);
+            }
+            if jh == b"if" || jh == b"for" || jh == b"while" || jh == b"case" {
+                u23_refuse(con, jh, ": too deep");
+                return None;
+            }
+            if u23_delim(jh) || jh == b"elif" {
+                u23_refuse(con, b"case", ": err malformed");
+                return None;
+            }
+            if jt[0] == b'&' {
+                u23_refuse(con, b"case", ": err parse");
+                return None;
+            }
+            j += 1;
+        };
+        c.arms[c.narms - 1].to = arm_to as u8;
+        seg = arm_to + 1;
+    }
 }
 
 /// One chain-segment's full execution — U19 expansion, the pipe
@@ -6470,6 +6873,89 @@ fn u23_exec(
             wi += 1;
         }
         unsafe { LOOP_ACTIVE = false; }
+        true
+    } else if c.kind == U30_CASE {
+        // WORD expands ONCE and never globs — POSIX's case-word
+        // rule: a `*` the expansion splices is data, not a
+        // pattern. Arms match top-to-bottom through the shared
+        // `u27_match` engine — first match wins, and the arm's
+        // list runs `u23_run_list` (a no-match run is a legal
+        // empty case — `$?` keeps the prior verdict like every
+        // ran-nothing construct).
+        let head_seg = &segs[c.head][..lens[c.head]];
+        let lead = head_seg
+            .iter()
+            .position(|&b| b != b' ')
+            .unwrap_or(head_seg.len());
+        let mut p = lead + 4; // past `case`
+        while p < head_seg.len() && head_seg[p] == b' ' {
+            p += 1;
+        }
+        let mut s = p;
+        while s < head_seg.len() && head_seg[s] != b' ' {
+            s += 1;
+        }
+        let mut wexp = [0u8; LINE_CAP];
+        let mut wbuf = [0u8; LINE_CAP];
+        let wlen = match u30_expand(con, &head_seg[p..s], &mut wexp) {
+            Some(l) => l,
+            None => return true,
+        };
+        // De-mark the expanded bytes — quoted metas in the word
+        // are literals at match time, exactly `u27_glob`'s emit.
+        for k in 0..wlen {
+            wbuf[k] = u27_lit(wexp[k]);
+        }
+        let word = &wbuf[..wlen];
+        print("[SHELL] ctrl=case arms=");
+        print_dec(c.narms as u64);
+        print("\n");
+        let mut ai = 0usize;
+        while ai < c.narms {
+            let arm = &c.arms[ai];
+            let aseg = u23_trim(&segs[arm.pat_seg as usize][..lens[arm.pat_seg as usize]]);
+            let raw = &aseg[arm.pat_off as usize..arm.pat_off as usize + arm.pat_len as usize];
+            let mut pb = [0u8; LINE_CAP];
+            let plen = match u30_expand(con, raw, &mut pb) {
+                Some(l) => l,
+                None => return true,
+            };
+            // `|` alternation — the sentinel split; members keep
+            // their `*`/`?`/`[` sentinels for `u27_match`.
+            let mut matched = false;
+            let mut q = 0usize;
+            while q <= plen {
+                let e = pb[q..]
+                    .iter()
+                    .position(|&b| b == 0x01)
+                    .map(|x| q + x)
+                    .unwrap_or(plen);
+                if u27_match(u23_trim(&pb[q..e]), word) {
+                    matched = true;
+                    break;
+                }
+                if e == plen {
+                    break;
+                }
+                q = e + 1;
+            }
+            if matched {
+                print("[SHELL] case arm=");
+                print_dec(ai as u64);
+                print("\n");
+                return u23_run_list(
+                    con,
+                    segs,
+                    lens,
+                    ops,
+                    arm.pat_seg as usize,
+                    arm.to as usize,
+                    arm.strip as usize,
+                );
+            }
+            ai += 1;
+        }
+        print("[SHELL] case nomatch\n");
         true
     } else {
         unsafe { LOOP_ACTIVE = true; }
@@ -9073,7 +9559,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -9103,6 +9589,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
+    con_line(con, "  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)");
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
     con_line(con, "  source/. <name> - run a file's lines through the shell (tmp:rc also runs at startup)");
     con_line(con, "  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)");
@@ -9287,7 +9774,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "break" => cmd_break(con),
         "continue" => cmd_continue(con),
         "if" | "for" | "while" | "then" | "else" | "fi" | "do" | "done"
-        | "in" => {
+        | "in" | "case" | "esac" => {
             con_write(con, name.as_bytes());
             refuse_line(con, ": stray");
         }

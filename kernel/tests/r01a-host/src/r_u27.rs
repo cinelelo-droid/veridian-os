@@ -590,7 +590,9 @@ mod tests {
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 || last_any.starts_with("| a-init-corr |")
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last_any.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                || last_any.starts_with("| vfs3-rev-1 |")
+                                                                                                                                    // Re-aim (u30): the case lane lands at END.
+                                                                                                                                || last_any.starts_with("| U30 |"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -667,6 +669,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || *last_mod == "pub mod r_u29;"
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || *last_mod == "pub mod r_u30;"
                     || *last_mod == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -693,7 +700,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || *last_mod == "pub mod r_vfs2_rev1;"
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                        || *last_mod == "pub mod r_init_audit1;",
+                                        || *last_mod == "pub mod r_init_audit1;"
+                                            // Re-aim (u30): the case lane lands at END.
+                                        || *last_mod == "pub mod r_u30;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }
