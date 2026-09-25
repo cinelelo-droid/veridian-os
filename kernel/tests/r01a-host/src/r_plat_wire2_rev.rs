@@ -421,15 +421,16 @@ let cases: &[(&str, usize)] = &[
             // Re-aim (vfs-rev-1): the review lane appended
             // `r_vfs_rev1` to every union — each size grows +1.
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 51),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 44),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 42),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 39),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 38),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 35),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 45),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 47),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 34),
+            // Re-aim (evid-r1-corr): SUCCESSORS unions grew +1 again — sizes re-derived.
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 52),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 45),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 43),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 40),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 39),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 36),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 46),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 48),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 35),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -747,7 +748,7 @@ let cases: &[(&str, usize)] = &[
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 32] = [
+        const FAMILIES: [&str; 33] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -783,6 +784,8 @@ let cases: &[(&str, usize)] = &[
             "| vfs-rev-1",
             // Re-aim (evid-rev-1): the review lane lands at END.
             "| evid-rev-1",
+            // Re-aim (evid-r1-corr): the corrective lane lands at END.
+            "| evid-r1-corr",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -821,7 +824,7 @@ let cases: &[(&str, usize)] = &[
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 29] = [
+        const SUCCESSORS: [&str; 30] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -873,6 +876,8 @@ let cases: &[(&str, usize)] = &[
                 "pub mod r_fp1;",
     // Re-aim (evid-rev-1): the review lane lands at END.
     "pub mod r_evid_rev1;",
+    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+    "pub mod r_evid_r1_corr;",
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

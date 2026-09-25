@@ -481,7 +481,9 @@ mod tests {
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 || last_any.starts_with("| shared-rev-1") || last_any.starts_with("| vfs-rev-1")
                 // Re-aim (evid-rev-1): the review lane lands at END.
-                || last_any.starts_with("| evid-rev-1 |"),
+                || last_any.starts_with("| evid-rev-1 |")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last_any.starts_with("| evid-r1-corr |"),
             "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})"
         );
         let own = all
@@ -580,7 +582,9 @@ mod tests {
                     || *last_mod == "pub mod r_g21;"
                     || *last_mod == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
-                    || *last_mod == "pub mod r_evid_rev1;",
+                    || *last_mod == "pub mod r_evid_rev1;"
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || *last_mod == "pub mod r_evid_r1_corr;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }

@@ -599,7 +599,9 @@ mod tests {
                 // Re-aim (g21): the fileedit lane's row lands at END.
                 || last.starts_with("| g21 |")
                 // Re-aim (evid-rev-1): the review lane lands at END.
-                || last.starts_with("| evid-rev-1 |"),
+                || last.starts_with("| evid-rev-1 |")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -645,7 +647,9 @@ mod tests {
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last.trim() == "pub mod r_g21;"
                 // Re-aim (evid-rev-1): the review lane lands at END.
-                || last.trim() == "pub mod r_evid_rev1;",
+                || last.trim() == "pub mod r_evid_rev1;"
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last.trim() == "pub mod r_evid_r1_corr;",
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }
@@ -726,7 +730,8 @@ mod tests {
         // r_plat_wire2_rev, and every mirror asserts the new table.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [51usize, 44, 42, 39, 38, 35, 45, 47, 34] {
+        // Re-aim (evid-r1-corr): SUCCESSORS unions grew +1 again — sizes re-derived.
+        for n in [52usize, 45, 43, 40, 39, 36, 46, 48, 35] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -744,7 +749,8 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[51usize, 44, 42, 39, 38, 35, 45, 47, 34]"),
+                // Re-aim (evid-r1-corr): SUCCESSORS unions grew +1 again — sizes re-derived.
+                src.contains("[52usize, 45, 43, 40, 39, 36, 46, 48, 35]"),
                 "{file} size-table literal not re-derived"
             );
         }

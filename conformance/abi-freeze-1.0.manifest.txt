@@ -451,6 +451,8 @@ MSI_VECTOR_TOP: u16 = MSI_VECTOR_BASE + MSI_VECTOR_COUNT
 [structs kernel/src/syscall/abi.rs]
 BoundInterrupt {irq: u16; notification: crate::cap::capability::Capability; badge: u64; claim: Option<(crate::platform::device_tree::DeviceId, u32)>; msi: Option<MsiRoute>}
 MsiRoute {unit_index: usize; irte_index: u32; table_index: u16; table_base: u64; vector: u16}
+SyscallFrame repr(C) {rax: u64; rdx: u64; rsi: u64; rdi: u64; rbx: u64; rbp: u64; r8: u64; r9: u64; r10: u64; r12: u64; r13: u64; r14: u64; r15: u64; user_rsp: u64; user_rflags: u64; user_rip: u64}
+RecvOutput (pub(crate)) repr(C) {sender_tid: u64 (pub(crate)); label: u64 (pub(crate)); length: u64 (pub(crate)); badge: u64 (pub(crate)); words: [u64; 8] (pub(crate)); extra_caps_count: u64 (pub(crate)); cap_slots: [u64; 3] (pub(crate))}
 
 [enums kernel/src/syscall/abi.rs]
 
@@ -460,6 +462,9 @@ fn msi_vector_free(vector: u16) (pub(crate))
 fn msi_vector_allocated_count() -> u16 (pub(crate)) cfg(test)
 fn msi_vector_is_allocated(vector: u16) -> bool (pub(crate)) cfg(test)
 fn unbind_irq_lines_for_claim(device: crate::platform::device_tree::DeviceId, claim_gen: u32,) -> heapless::Vec<u16, 16>
+fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16>
+fn msi_rearm(vector: u16) -> bool
+fn irq_ack_allowed(bound: &BoundInterrupt, ack_cap: &crate::cap::capability::Capability,) -> bool
 
 [statics kernel/src/syscall/abi.rs]
 BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([const { None }; 16])
@@ -477,6 +482,9 @@ BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([const { None
 [fns kernel/src/syscall/mod.rs]
 extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64
 fn validate_dma_window(vmm: &PageTableManager, vaddr: u64, len: u64,) -> Result<PhysAddr, &'static str> (pub(crate))
+fn deferred_proofs_self_test() cfg(feature = "bringup-self-tests")
+fn cspace_dispatch_self_test() (pub(crate)) cfg(feature = "bringup-self-tests")
+fn trigger_hardware_interrupt(irq: u8)
 
 [statics kernel/src/syscall/mod.rs]
 
@@ -1379,7 +1387,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 §5-prose sha256:9442c82c6055f392
 §6 sha256:31d178f20df86bb4
 §7-prose sha256:535b0115d20cdbeb
-§8 sha256:125189c735b63d94
+§8 sha256:c615a6ee19920b20
 §9 sha256:4673221798c2cde7
 §10 sha256:ce8c3669e13ee6a1
 §11 sha256:421e66726ab8df91
@@ -1395,6 +1403,7 @@ a-i1-corr (A-I1-1) | corr/a-i1 | shared/src/spawn_contract.rs — SPAWN_ERR_STAL
 a-sch-corr (A-SCH-1-1) | corr/sched-1 | kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs — SYS_ERR_IPC_CANCELLED u64::MAX - 19 adjoined under the SYS_ERR_* tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by SYS_TCB_SUSPEND now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed
 a-shared-corr (F-SHARED-1-1/2/4) | corr/shared-1 | kernel/src/syscall/mod.rs — SYS_DEVICE_RESERVED_72/78/79 adjoined to a second typed reserved arm → SYS_ERR_DMA_UNSUPPORTED; shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR const + is_lapse_word adjoined; CSPACE_*_SLOT RHS re-pointed to crate::slot_layout::BOOTSTRAP_ROOT_* (literal-equal aliases); §2 census + §4 rows 72/78/79 text | §8 reserved-row re-typing + record-class const surface: reserved doors 72/78/79 return the same typed refusal as 67–69 instead of the _-tail u64::MAX — an intentional wire-shape change for three never-implemented rows (same claim ⇒ same shape); the lapse floor is a userland-side classification bound, not a wire value; the slot aliases carry identical literals — no implemented row's wire shape changed
 a-evid-corr (F-EVID-1-1/1-2) | corr/evid-1 | the guard itself: tools/check_abi_scope.py marker↔drift scope check replacing the presence-only comm loop in tools/check-abi-freeze.sh; tools/freeze_manifest.py watch-set extension — every watched .rs's pub/pub(...) consts/type-aliases/structs(field lists+#[repr])/enums(variants+discriminants+reprs)/fns(impl-qualified sigs)/statics/trait-names, dispatch body sha256 rows + match-sites, freeze-doc §N prose hashes, docs/ring0/decisions/ file *content* hashes; conformance/abi-freeze-1.0.manifest.txt regenerated | record-class: guard-hardening under the F-EVID-1 corrective — zero wire values changed; the same pinned surface, now enumerating far more of it, and a fabricated/unrelated marker no longer legitimizes drift it does not name
+evid-r1-corr (F-EVID-REV-1-1/1-2 + notes) | corr/evid-rev-1 | the guard itself: tools/freeze_manifest.py FN_RE signature-span depth accounting (multi-line pub fn sigs no longer underflow — the recovered surface now enumerated in kernel/src/syscall/abi.rs: SyscallFrame, RecvOutput, reap_dead_bound_interrupts, msi_rearm, irq_ack_allowed; and in kernel/src/syscall/mod.rs: deferred_proofs_self_test, cspace_dispatch_self_test, trigger_hardware_interrupt); tools/check_abi_scope.py real-§N doc refs, §N sha256: row keys, fail-closed malformed §13 rows, non-SYS_* arm-key fallback; tools/verify-r02b-ilc-log.sh left-anchored mask=/target_count=; recursive docs/ring0/decisions/ census + comment-exact match-sites; ABI-FREEZE-1.0.md §8 §N-binding + residual-bounds clause; conformance/abi-freeze-1.0.manifest.txt regenerated | record-class: guard-hardening under the evid-rev-1 review — zero wire values changed; the same pinned surface, now correctly enumerated incl. the ABI's own SyscallFrame/RecvOutput #[repr(C)] layouts the underflow hid
 
 [decisions docs/ring0/decisions]
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e

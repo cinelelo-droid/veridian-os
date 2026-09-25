@@ -359,7 +359,9 @@ mod tests {
                 || last.starts_with("| g21 |")
                 || last.starts_with("| audit-fp-1 |")
                 // Re-aim (evid-rev-1): the review lane lands at END.
-                || last.starts_with("| evid-rev-1 |"),
+                || last.starts_with("| evid-rev-1 |")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
         // Re-aim (audit-fp-1): a successor row ends the ledger — check our own row.
@@ -420,7 +422,9 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;")
                 // Re-aim (evid-rev-1): the review lane lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;"),
             "r_evid_corr is not the last module"
         );
         assert_eq!(

@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 39] = [
+        const SUCCESSORS: [&str; 40] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -257,6 +257,8 @@ mod tests {
         
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
+            // Re-aim (evid-r1-corr): the corrective lane lands at END.
+            "pub mod r_evid_r1_corr;",
         ];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -335,7 +337,9 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
                     line.starts_with("| vfs-") ||
                         line.starts_with("| g")
                         // Re-aim (evid-rev-1): the review lane lands at END.
-                        || line.starts_with("| evid-rev-1 |"),
+                        || line.starts_with("| evid-rev-1 |")
+                        // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                        || line.starts_with("| evid-r1-corr |"),
                     "ledger row after | pci-r1-corr | not whitelisted: {line}"
                 );
             }

@@ -569,7 +569,9 @@ mod tests {
                     || m.trim() == "pub mod r_g21;"
                     || m.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
-                    || m.trim() == "pub mod r_evid_rev1;",
+                    || m.trim() == "pub mod r_evid_rev1;"
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || m.trim() == "pub mod r_evid_r1_corr;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

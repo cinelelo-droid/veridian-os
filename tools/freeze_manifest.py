@@ -27,6 +27,13 @@
 # Named residual bounds: implementation-private decls (no pub marker),
 # macro-generated items, `use` decls, fn-local items, `derive`/`doc` attr
 # content, and comment-only body edits (bodies hash normalized).
+# evid-rev-1 census additions (F-EVID-REV-1-3): `pub union`s, lowercase
+# `pub const`/`pub static` names (the regex wants [A-Z0-9_]+), `pub
+# extern` blocks, `impl` heads spanning lines or carrying generics/where
+# clauses (the impl never registers, so members are skipped wholesale),
+# and `pub struct`/`pub enum` heads whose `{` lands on a later line
+# (emitted as `NAME ;` unit rows — fields invisible). None is live in
+# the watched set today — the bound is named, not unsafe.
 #
 # The committed output is conformance/abi-freeze-1.0.manifest.txt; the gate is
 # tools/check-abi-freeze.sh. Deterministic: fixed section order, file order for
@@ -420,6 +427,7 @@ def collect_items(text):
             mods = s[len(re.match(r"pub(?:\([^)]*\))?\s*", s).group(0)) : sig_start]
             parts = [s[sig_start:]]
             sig, term = sig_end(parts)
+            sig_lo = i
             while sig is None and i + 1 < n:
                 i += 1
                 parts.append(lines[i].strip())
@@ -427,7 +435,12 @@ def collect_items(text):
             sig = sig_norm(sig or " ".join(parts))
             rows["fns"].append(f"{qual}{sig_norm(mods + sig)}{vis_sfx(vis)}{attr_sfx(attrs)}")
             attrs = []
-            depth += bd(raw)
+            # braces over the whole consumed signature span — a `{`
+            # landing on a later signature line still opens the body
+            # (F-EVID-REV-1-1: a stale first-line bd(raw) underflowed
+            # depth and left every pub item below unenumerated).
+            for k in range(sig_lo, i + 1):
+                depth += bd(lines[k])
             i += 1
             continue
         # `pub` item of a kind we do not enumerate (pub use/mod/extern block)
@@ -472,7 +485,9 @@ def collect_dispatch(text):
     and wildcard returns.
     """
     lines = text.splitlines()
-    start = next(i for i, ln in enumerate(lines) if "match syscall_num" in ln)
+    start = next(
+        i for i, ln in enumerate(lines) if "match syscall_num" in strip_comment(ln)
+    )
     end = next(i for i in range(start, len(lines)) if lines[i].startswith("    };"))
     body = lines[start + 1 : end]
 
@@ -582,7 +597,10 @@ def collect_dispatch(text):
     out.append(f"members = {sum(len(a[0].split(' | ')) for a in arms)}")
     # a second `match syscall_num` site would shadow the pinned arm table —
     # its count is enumerated even though only the first site is parsed.
-    out.append(f"match-sites = {sum(1 for l in lines if 'match syscall_num' in l)}")
+    # `//`-comment mentions do not count (F-EVID-REV-1-7).
+    out.append(
+        f"match-sites = {sum(1 for l in lines if 'match syscall_num' in strip_comment(l))}"
+    )
     return out
 
 
@@ -719,11 +737,13 @@ def main():
         m.append(" | ".join(c))
 
     # Decision markers are content-hashed — an edited or empty file is
-    # observable drift, not just a new filename (F-EVID-1-1).
+    # observable drift, not just a new filename (F-EVID-1-1). Recursive:
+    # a subdirectory file is hashed under its relative path — the flat
+    # iterdir left the subtree invisible (F-EVID-REV-1-6).
     m.append("\n[decisions docs/ring0/decisions]")
-    for p in sorted(p for p in (root / DECISIONS).iterdir() if p.is_file()):
+    for p in sorted(p for p in (root / DECISIONS).rglob("*") if p.is_file()):
         h = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
-        m.append(f"{p.name} sha256:{h}")
+        m.append(f"{p.relative_to(root / DECISIONS)} sha256:{h}")
 
     out = "\n".join(m) + "\n"
     if a.output == "-":

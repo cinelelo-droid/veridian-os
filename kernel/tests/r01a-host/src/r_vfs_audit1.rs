@@ -137,7 +137,9 @@ mod tests {
                     || last.starts_with("| g21 |")
                     || last.starts_with("| a-evid-corr |")
                     // Re-aim (evid-rev-1): the review lane lands at END.
-                    || last.starts_with("| evid-rev-1 |"),
+                    || last.starts_with("| evid-rev-1 |")
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not | audit-vfs-1 |: {last}"
         );
         // Re-aim (a-vfs-corr): the cells census targets this
@@ -198,7 +200,9 @@ mod tests {
                     || last.trim() == "pub mod r_g21;"
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_evid_rev1;",
+                    || last.trim() == "pub mod r_evid_rev1;"
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || last.trim() == "pub mod r_evid_r1_corr;",
             "the last lib.rs mod is not r_vfs_audit1"
         );
     }

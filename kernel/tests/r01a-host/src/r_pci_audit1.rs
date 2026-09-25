@@ -569,7 +569,9 @@ mod tests {
                         t.starts_with("| iommu-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| tcb-") || t.starts_with("| cnode-") || t.starts_with("| vmm-") || t.starts_with("| U") || t.starts_with("| sys") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| ulib-") || t.starts_with("| ipc-") || t.starts_with("| mem-") || t.starts_with("| sch-") || t.starts_with("| cap-") || t.starts_with("| contrib") || t.starts_with("| G") || t.starts_with("| i") || t.starts_with("| u") || t.starts_with("| corr")
                         || t.starts_with("| g")
                         // Re-aim (evid-rev-1): the review lane lands at END.
-                        || t.starts_with("| evid-rev-1 |"),
+                        || t.starts_with("| evid-rev-1 |")
+                        // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                        || t.starts_with("| evid-r1-corr |"),
                     "ledger row after audit-pci-1 not whitelisted: {t}"
                 );
             }

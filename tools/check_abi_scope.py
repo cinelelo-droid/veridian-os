@@ -60,27 +60,31 @@ def ref_of(header):
 
 
 def where_alts(ref):
-    """Alternatives a marker may name to locate the drifted section."""
+    """Alternatives a marker may name to locate the drifted section —
+    returned as GROUPS: every group must hit the marker corpus (any
+    alternative inside a group satisfies that group). A §-carrying doc
+    ref binds to its real §N alone — no generic doc-name alternative
+    (F-EVID-REV-1-2: a bookkeeping `abi-freeze` substring must not
+    locate §3's rows)."""
     if ref.startswith(DOC):
-        out = ["ABI-FREEZE-1.0.md", "abi-freeze", "freeze doc"]
         m = re.search(r"§(\d+)", ref)
         if m:
-            out += [f"§{m.group(1)}", f"§ {m.group(1)}", f"section {m.group(1)}"]
-        return out
+            return [[f"§{m.group(1)}", f"§ {m.group(1)}", f"section {m.group(1)}"]]
+        return [["ABI-FREEZE-1.0.md", "abi-freeze", "freeze doc"]]
     if ref.startswith(DECISIONS_DIR):
-        return [DECISIONS_DIR, "decisions/"]
+        return [[DECISIONS_DIR, "decisions/"]]
     if ref.endswith(".rs"):
         base = ref.rsplit("/", 1)[-1]
         out = [ref, base, base.removesuffix(".rs")]
         if base == "mod.rs":
             out += ["syscall/mod.rs", "dispatch"]
-        return out
-    return [ref]
+        return [out]
+    return [[ref]]
 
 
 def what_keys(kind, ref, row):
     """Alternatives a marker may name for the drifted row's identity.
-    None = self-keyed on where (doc-hash rows)."""
+    None = self-keyed on where (the exempt derived counters)."""
     if row.startswith(EXEMPT_PREFIXES):
         return None
     if kind == "decisions":
@@ -89,14 +93,31 @@ def what_keys(kind, ref, row):
     if ref.startswith(DOC):
         m = DOC_HASH_RE.match(row)
         if m:
-            return None  # the §N is already in `where`
+            # the §N IS the row's key — it is never in `where` on the
+            # [doc-hashes] section, so a doc-hash drift is covered only
+            # by a marker naming its section (F-EVID-REV-1-2).
+            n = m.group(1)
+            return [f"§{n}", f"§ {n}", f"section {n}"]
         m = ROW_HDR_RE.match(row)
         cell = m.group(1) if m else (row.split("|")[0].strip() if "|" in row else row)
         return [t for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+", cell)]
     if row.startswith("match-sites"):
         return ["match", "dispatch"]
     if row.startswith(("arm ", "body ", "stub ", "tail ", "cfg-block ")):
-        return SYS_TOK_RE.findall(row)
+        toks = SYS_TOK_RE.findall(row)
+        if toks:
+            return toks
+        # an arm whose pattern carries no SYS_ token (literal numbers,
+        # const-gated names) still keys on its pattern text — otherwise
+        # the row wedges uncoverable, fail-closed the wrong way
+        # (F-EVID-REV-1-5).
+        name = (
+            row.split(" ", 1)[1]
+            .split(" cfg(", 1)[0]
+            .split(" sha256:", 1)[0]
+            .split(" -> ", 1)[0]
+        )
+        return re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+", name) or [name]
     if row.startswith(("reserved-typed-return", "unknown-return")):
         return SYS_TOK_RE.findall(row) or [row.rsplit(" ", 1)[-1]]
     m = IDENT_RE.match(row)
@@ -108,9 +129,12 @@ def what_keys(kind, ref, row):
 
 def key_hit(key, corpus):
     """Word-boundary hit for identifier/number keys (D3_OP_HELLO does not
-    ride on D3_OP_HELLO_EXTENDED; `74` does not ride on `740`); substring
-    for keys carrying punctuation (filenames, ranges)."""
-    if re.fullmatch(r"[A-Za-z0-9_§]+", key):
+    ride on D3_OP_HELLO_EXTENDED; `74` does not ride on `740`; `§8` /
+    `section 8` do not ride on `§80` / `section 80`); substring for
+    keys carrying punctuation (filenames, ranges)."""
+    if re.fullmatch(r"[A-Za-z0-9_§]+", key) or re.fullmatch(
+        r"(?:§|section) \d+", key
+    ):
         return re.search(
             r"(?<![A-Za-z0-9_])" + re.escape(key) + r"(?![A-Za-z0-9_])", corpus
         ) is not None
@@ -139,9 +163,11 @@ def marker_surface_decision(path):
 
 def marker_surface_amendment(row):
     """A §13 record row's 'Surface touched' cell — the manifest row is the
-    row's cells joined ` | `; column index 2 is the named surface."""
+    row's cells joined ` | `; column index 2 is the named surface. A row
+    with <3 cells is malformed: it names NOTHING — no silent widening
+    to the whole row as corpus (F-EVID-REV-1-2, fail closed)."""
     cells = row.split(" | ")
-    return cells[2] if len(cells) >= 3 else row
+    return cells[2] if len(cells) >= 3 else ""
 
 
 def main():
@@ -210,12 +236,12 @@ def main():
         ref = ref_of(h)
         where = where_alts(ref)
         if kind_of(h) == "decisions":
-            where = [DECISIONS_DIR, "decisions/", row.split(" ", 1)[0]]
+            where = [[DECISIONS_DIR, "decisions/", row.split(" ", 1)[0]]]
         what = what_keys(kind_of(h), ref, row)
         covered = False
         for _label, corpus in new_markers:
             t = corpus.lower()
-            if not any(w.lower() in t for w in where):
+            if not all(any(w.lower() in t for w in group) for group in where):
                 continue
             if what is None or any(key_hit(k, corpus) for k in what):
                 covered = True

@@ -603,7 +603,9 @@ mod tests {
                     || lib[last_pos..].starts_with("pub mod r_g21;")
                     || lib[last_pos..].starts_with("pub mod r_evid_corr;")
                     // Re-aim (evid-rev-1): the review lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_evid_rev1;"),
+                    || lib[last_pos..].starts_with("pub mod r_evid_rev1;")
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_evid_r1_corr;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
