@@ -412,7 +412,9 @@ mod tests {
                                                                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                                                                 || last.trim() == "pub mod r_vfs3_corr;"
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                                                                || last.trim() == "pub mod r_init_corr1;",
+                                                                                                                                || last.trim() == "pub mod r_init_corr1;"
+                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                || last.trim() == "pub mod r_init_rev1;",
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }

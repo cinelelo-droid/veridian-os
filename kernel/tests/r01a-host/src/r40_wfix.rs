@@ -260,7 +260,9 @@ mod tests {
                                         // Re-aim (shell-rev-1): the shell review lane lands at END.
                                                                                 || last_row.starts_with("| shell-rev-1 |")
                                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                                                                                                || last_row.starts_with("| a-init-corr |"),
+                                                                                                                                                                || last_row.starts_with("| a-init-corr |")
+                                                                                                                                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                                                                                                                                || last_row.starts_with("| init-rev-1 |"),
             "the wfix-1 row must be the ledger's last: {last_row}"
         );
         let sidecar = read_anchor(SIDECAR);

@@ -295,7 +295,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                         || next_row.starts_with("| audit-init-1 |")
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || next_row.starts_with("| a-init-corr |"),
+                                                                                || next_row.starts_with("| a-init-corr |")
+                                                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                                                || next_row.starts_with("| init-rev-1 |"),
                     "an unexpected U-ledger row follows a-comp-corr: {next_row:?}"
     );
         }

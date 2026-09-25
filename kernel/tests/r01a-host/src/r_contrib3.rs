@@ -203,7 +203,9 @@ mod tests {
         for next_row in &rows[c3_pos + 1..] {
             assert!(
                 next_row.starts_with("| contrib-")
-                    || next_row.starts_with("| g"),
+                    || next_row.starts_with("| g")
+                    // Re-aim (init-rev-1): the init review lane row lands at END.
+                    || next_row.starts_with("| init-rev-1 |"),
                 "an unexpected Contrib-ledger row follows contrib-3: {next_row}"
             );
         }

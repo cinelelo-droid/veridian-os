@@ -341,7 +341,9 @@ mod tests {
                 || last.starts_with("| vfs2-rev-1 |")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last.starts_with("| audit-init-1 |")
-                || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */,
+                || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */
+                // Re-aim (init-rev-1): the init review lane's row lands at END.
+                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger row is not this lane's or a successor's: {last}"
         );
         // Re-aim (g18-r1-corr): own-row needles pin on THIS lane's
@@ -448,7 +450,9 @@ mod tests {
                     || last == Some("pub mod r_init_audit1;")
                     || last == Some("pub mod r_vfs2_rev1;")
                     // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                        || last == Some("pub mod r_init_corr1;"),
+                                        || last == Some("pub mod r_init_corr1;")
+                                        // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || last == Some("pub mod r_init_rev1;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

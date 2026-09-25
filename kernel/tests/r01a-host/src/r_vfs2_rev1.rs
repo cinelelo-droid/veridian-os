@@ -476,7 +476,9 @@ mod tests {
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                         || last.starts_with("| a-vfs3-corr |")
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                || last.starts_with("| a-init-corr |"),
+                                                || last.starts_with("| a-init-corr |")
+                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger row is not | vfs2-rev-1 |: {last}"
         );
         // Re-aim (audit-init-1): a successor's row may be last — the
@@ -536,7 +538,9 @@ mod tests {
                         // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                         || last.trim() == "pub mod r_vfs3_corr;"
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                || last.trim() == "pub mod r_init_corr1;",
+                                                || last.trim() == "pub mod r_init_corr1;"
+                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                || last.trim() == "pub mod r_init_rev1;",
             "the last lib.rs mod is not r_vfs2_rev1 (found: {last})"
         );
         assert_eq!(
@@ -557,20 +561,34 @@ mod tests {
         // fifteen files the a-vfs2-corr wave enumerated, now +1.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 42),
-            ("r_iommu_r1_corr.rs", 61),
-            ("r_lo_rev1.rs", 54),
-            ("r_pci_rev1.rs", 52),
-            ("r_pci_rev1_corr.rs", 49),
-            ("r_plat_rev1.rs", 48),
-            ("r_plat_wire2.rs", 40),
-            ("r_plat_wire2_rev.rs", 39),
-            ("r_plat_wire_r1_corr.rs", 44),
-            ("r_plat_wire_rev1.rs", 45),
-            ("r_u22.rs", 43),
-            ("r_u23.rs", 38),
-            ("r_urt_r1_corr.rs", 55),
-            ("r_urt_rev1.rs", 57),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_g17.rs", 43),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_iommu_r1_corr.rs", 62),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_lo_rev1.rs", 55),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_pci_rev1.rs", 53),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_pci_rev1_corr.rs", 50),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_plat_rev1.rs", 49),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_plat_wire2.rs", 41),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_plat_wire2_rev.rs", 40),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_plat_wire_r1_corr.rs", 45),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_plat_wire_rev1.rs", 46),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_u22.rs", 44),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_u23.rs", 39),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_urt_r1_corr.rs", 56),
+            // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+            ("r_urt_rev1.rs", 58),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -589,7 +607,11 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_vfs2_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 38]"));
+        // Re-aim (init-rev-1): LAST_OK grew +1 again — size re-derived.
+        assert!(
+            llm.contains("const LAST_OK: [&str; 38]")
+                || llm.contains("const LAST_OK: [&str; 39]")
+        );
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -618,7 +640,8 @@ mod tests {
         // (c) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [61usize, 54, 52, 49, 48, 45, 55, 57, 44] {
+        // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+        for n in [62usize, 55, 53, 50, 49, 46, 56, 58, 45] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the vfs2-rev-1 +1"
@@ -641,7 +664,8 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[61usize, 54, 52, 49, 48, 45, 55, 57, 44]"),
+                // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+                src.contains("[62usize, 55, 53, 50, 49, 46, 56, 58, 45]"),
                 "{file} size-table literal not re-derived"
             );
         }
@@ -649,7 +673,8 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("\"61\", \"54\", \"52\", \"49\", \"48\", \"45\", \"55\", \"57\", \"44\""),
+                // Re-aim (init-rev-1): string mirror re-derived — sizes re-derived.
+                src.contains("\"62\", \"55\", \"53\", \"50\", \"49\", \"46\", \"56\", \"58\", \"45\""),
                 "{file} string size-table literal not re-derived"
             );
         }

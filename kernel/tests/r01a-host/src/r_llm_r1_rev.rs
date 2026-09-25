@@ -134,7 +134,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last.starts_with("| audit-init-1 |")
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                || last.starts_with("| a-init-corr |"),
+                                                                || last.starts_with("| a-init-corr |")
+                                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -234,7 +236,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
                                         || last.trim() == "pub mod r_init_audit1;"
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_corr1;",
+                                                                                || last.trim() == "pub mod r_init_corr1;"
+                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                || last.trim() == "pub mod r_init_rev1;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -685,7 +689,8 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["61", "54", "52", "49", "48", "45", "55", "57", "44"] {
+        // Re-aim (init-rev-1): the init review lane lands at END — sizes re-derived.
+        for n in ["62", "55", "53", "50", "49", "46", "56", "58", "45"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

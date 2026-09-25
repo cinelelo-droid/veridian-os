@@ -588,7 +588,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last_any.starts_with("| audit-init-1 |")
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                || last_any.starts_with("| a-init-corr |"),
+                                                                || last_any.starts_with("| a-init-corr |")
+                                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                                || last_any.starts_with("| init-rev-1 |"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -689,7 +691,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || *last_mod == "pub mod r_vfs2_rev1;"
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                        || *last_mod == "pub mod r_init_audit1;",
+                                        || *last_mod == "pub mod r_init_audit1;"
+                                        // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || *last_mod == "pub mod r_init_rev1;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

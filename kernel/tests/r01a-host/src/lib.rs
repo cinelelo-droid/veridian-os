@@ -9914,3 +9914,11 @@ pub mod r_init_corr1;
 /// pack line at the single name-pack site — request-level typed
 /// refusal, file-exists-row-unservable bound, zero client edits.
 pub mod r_vfs3_corr;
+
+/// init-rev-1 — the adversarial REVIEW lane over the merged
+/// a-init-corr corrective (bd6bf7b8): cap-transfer census + helper
+/// boundary, stash panic firing points, fb/pmm checked-adds +
+/// is_valid fb arm, BOOT_DOMAIN_TIDS gate, loader/sid32 refusals,
+/// Ambiguous census, zero-wire census. Verdict findings-filed
+/// (0c/0M/0m/1n — the mm/mod.rs calculate_total_physical residual).
+pub mod r_init_rev1;

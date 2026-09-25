@@ -173,7 +173,9 @@ mod tests {
                                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                                         || last.starts_with("| a-vfs3-corr |")
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || last.starts_with("| a-init-corr |"),
+                                                                                || last.starts_with("| a-init-corr |")
+                                                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                                                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -257,7 +259,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
                                         || last.trim() == "pub mod r_init_audit1;"
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_corr1;",
+                                                                                || last.trim() == "pub mod r_init_corr1;"
+                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                || last.trim() == "pub mod r_init_rev1;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }

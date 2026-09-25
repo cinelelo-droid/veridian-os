@@ -182,7 +182,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last.starts_with("| audit-init-1 |")
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                || last.starts_with("| a-init-corr |"),
+                                                                || last.starts_with("| a-init-corr |")
+                                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -290,7 +292,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
                                         || last.trim() == "pub mod r_init_audit1;"
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_corr1;",
+                                                                                || last.trim() == "pub mod r_init_corr1;"
+                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                || last.trim() == "pub mod r_init_rev1;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib

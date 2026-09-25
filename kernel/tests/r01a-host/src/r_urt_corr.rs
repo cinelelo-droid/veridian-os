@@ -455,7 +455,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                         || t.starts_with("| audit-init-1 |")
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || t.starts_with("| a-init-corr |"),
+                                                                                || t.starts_with("| a-init-corr |")
+                                                                                // Re-aim (init-rev-1): the init review lane row lands at END.
+                                                                                || t.starts_with("| init-rev-1 |"),
                     "ledger row after a-urt-corr not whitelisted: {t}"
     );
             }

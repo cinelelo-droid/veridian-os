@@ -802,7 +802,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 45] = [
+        const SUCCESSORS: [&str; 46] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -882,6 +882,8 @@ mod tests {
     "pub mod r_vfs3_corr;",
     // Re-aim (a-init-corr): the init corrective lands at END.
     "pub mod r_init_corr1;",
+            // Re-aim (init-rev-1): the init review lane lands at END.
+            "pub mod r_init_rev1;",
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
