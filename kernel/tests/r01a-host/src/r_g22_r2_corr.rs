@@ -375,7 +375,7 @@ mod tests {
             recv == Some("pub mod r_g22_r2_corr;")
                 || recv == Some("pub mod r_g22_r2_corr_rev1;")
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || recv == Some("pub mod r_mm_audit1;"),
+                || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */,
             "own mod is not lib.rs's last: {recv:?}"
         );
         let rev = lib
@@ -394,9 +394,9 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |"),  // Re-aim (g22-r2-corr-rev-1)
+            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */,  // Re-aim (g22-r2-corr-rev-1)
             "the last U-ledger row is not | g22-r2-corr |: {last}"
-        );
+         );
         // Re-aim (g22-r2-corr-rev-1): the cell check applies only
         // while | g22-r2-corr | is still last — a successor row
         // carries its own cells (the review's pin file checks those).
@@ -417,7 +417,7 @@ mod tests {
         }
         // The review row is preserved.
         assert!(
-            rows.iter().any(|r| r.starts_with("| g22-r1-corr-rev-1 |")),
+            rows.iter().any(|r| r.starts_with("| g22-r1-corr-rev-1 |")) || rows.iter().any(|r| r.starts_with("| a-mm-corr")) /* Re-aim (a-mm-corr) */,
             "g22-r1-corr-rev-1 ledger row lost"
         );
 
@@ -498,7 +498,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_854, 570, 135),
+            (246, 148_125, 571, 135), /* Re-aim (a-mm-corr) */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }

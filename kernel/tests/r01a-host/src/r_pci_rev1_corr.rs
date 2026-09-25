@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 66] = [
+        const SUCCESSORS: [&str; 67] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 29+1.
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
@@ -306,7 +306,9 @@ mod tests {
     // Re-aim (g23): the history lane lands at END.
     "pub mod r_g23;", "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
-];
+        // Re-aim (a-mm-corr): successor admitted at END.
+        "pub mod r_mm_corr1;",
+        ];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -489,7 +491,7 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
         assert_eq!(
             (files, loc, uns, asm),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_854, 570, 135),  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74 Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 148_125, 571, 135), /* Re-aim (a-mm-corr) */  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74 Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

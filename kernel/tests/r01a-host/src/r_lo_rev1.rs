@@ -606,7 +606,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 71] = [
+        const SUCCESSORS: [&str; 72] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 34+1.
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -725,7 +725,9 @@ mod tests {
     "pub mod r_u35;",
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
-];
+        // Re-aim (a-mm-corr): successor admitted at END.
+        "pub mod r_mm_corr1;",
+        ];
 let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;" || m.trim() == "pub mod r_g23;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
@@ -762,7 +764,7 @@ let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;" || m.trim()
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_854, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 148_125, 571, 135), /* Re-aim (a-mm-corr) */  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
         // The corrective pin file asserts the same cells.

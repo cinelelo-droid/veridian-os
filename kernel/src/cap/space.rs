@@ -165,7 +165,9 @@ const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 const MIN_CNODE_RADIX_BITS: u8 = 4;
 const MAX_CNODE_RADIX_BITS: u8 = 12;
 const MAX_CSPACE_WALK_DEPTH: usize = 8;
-const MAX_MAPPINGS: usize = 4;
+// F-MM-1-7: crate-visible so the syscall doors that size mapping
+// scratch arrays derive from it instead of re-typing the literal.
+pub(crate) const MAX_MAPPINGS: usize = 4;
 /// F-24.8a-1: a retype IoMem window is always exactly one 4 KiB page
 /// (`size_bits=12, count=1`) and declared windows are aligned
 /// page-multiples that never overlap each other — so `covered` holds at

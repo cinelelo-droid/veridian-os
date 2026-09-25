@@ -595,11 +595,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         let sender_tid = current_entry.tcb.tid;
 
-        let old_vspace = current_entry.tcb.vspace_root;
+        // F-MM-1-1: the droppable affinity-mask update is gone — the
+        // pending-vspace publish below (and the entry-time
+        // synchronize) maintain the authoritative live records.
         let new_vspace = receiver_entry.tcb.vspace_root;
-        if old_vspace != new_vspace {
-            crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);
-        }
 
         // a-fp-corr (F-FP-1-1): the receiver's frame gets the slowpath
         // receiver-leg contract write-set verbatim (mod.rs SYS_CALL
@@ -869,11 +868,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 q.current = Some(reply_idx);
                 client_entry.sched_ctx.replenish(q.local_ticks);
 
-                let old_vspace = current_entry.tcb.vspace_root;
+                // F-MM-1-1: the droppable affinity-mask update is gone
+                // — the pending-vspace publish below maintains the
+                // authoritative live records.
                 let new_vspace = client_entry.tcb.vspace_root;
-                if old_vspace != new_vspace {
-                    crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);
-                }
 
                 // a-fp-corr (F-FP-1-1): commit the full slowpath
                 // reply-leg contract — the r14 out-ptr copyout plus

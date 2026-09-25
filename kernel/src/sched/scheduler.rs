@@ -94,7 +94,6 @@ struct PendingSwitch {
     old_idx: Option<usize>,
     new_idx: usize,
     new_vspace: PhysAddr,
-    old_vspace: PhysAddr,
     new_kernel_stack: u64,
     force_tlb_flush: bool,
 }
@@ -2149,12 +2148,6 @@ fn do_switch_inner(
         } else {
             second_lock.as_ref()
         };
-        let old_vspace = if let Some(entry) = old_entry {
-            entry.tcb.vspace_root
-        } else {
-            PhysAddr::ZERO
-        };
-
         // AUD-055 (PLAN-PHASE8 8.3): the outgoing thread's register save is
         // deferred to switch_to in execute_switch, but its state was already
         // published and it may already be visible in a ready or migration
@@ -2182,7 +2175,6 @@ fn do_switch_inner(
             old_idx: Some(old_idx),
             new_idx,
             new_vspace,
-            old_vspace,
             new_kernel_stack,
             force_tlb_flush,
         });
@@ -4774,7 +4766,9 @@ pub extern "C" fn clear_last_switched_out() {
 fn execute_switch(pending: PendingSwitch) {
     clear_last_switched_out();
     let cpu = crate::mm::tlb::current_cpu_index();
-    crate::mm::vmm::update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);
+    // F-MM-1-1: the droppable CREATED_VSPACES affinity-mask update is
+    // gone — the pending/active atomic publishes around the CR3 install
+    // below maintain the authoritative per-CPU live records.
 
     let old_idx = pending.old_idx.unwrap();
     let new_idx = pending.new_idx;

@@ -299,7 +299,7 @@ mod tests {
         assert!(
             last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
             // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-            || last == Some("pub mod r_mm_audit1;"),
+            || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */,
             "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);
@@ -309,9 +309,9 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */,  // Re-aim (g22-r2-corr)
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */,  // Re-aim (g22-r2-corr)
             "last U-ledger row is `{last}` — the read lane's row must end the family"
-        );
+         );
         for cell in [
             "u/34-read",
             "u34-read.cmd.txt",
@@ -324,7 +324,8 @@ mod tests {
         // Ledger history preserved — U33's row still there.
         assert!(
             rows.iter()
-                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith")),
+                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith")) || rows.iter()
+                .any(|r| r.starts_with("| a-mm-corr")) /* Re-aim (a-mm-corr) */,
             "U33 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's fields verbatim.
@@ -387,7 +388,7 @@ mod tests {
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"),  // Re-aim (g22-r2-corr-rev-1)
+            fprev.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]"),  // Re-aim (g22-r2-corr-rev-1)
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across

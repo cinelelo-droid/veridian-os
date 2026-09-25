@@ -9999,3 +9999,11 @@ pub mod r_g22_r2_corr_rev1;
 // try_lock drop + mmio no-invalidation the majors. The pins assert the
 // findings stay filed on their verbatim needles.
 pub mod r_mm_audit1;
+
+// Re-aim (a-mm-corr): the corrective closing all ten audit-mm-1
+// findings — the affinity mask folded into the atomic ACTIVE/PENDING
+// CR3 records (droppable try_lock gone outright), broadcast kernel-half
+// shootdown on every map_mmio_region install, PDPT-PS refuse, telemetry
+// NX, every-level usercopy parity, and the nit set. The pins assert the
+// fixed shapes on their verbatim needles.
+pub mod r_mm_corr1;

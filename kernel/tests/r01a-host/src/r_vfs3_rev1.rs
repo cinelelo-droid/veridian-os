@@ -455,7 +455,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_854, 570, 135),
+            (246, 148_125, 571, 135), /* Re-aim (a-mm-corr) */
             "kernel/src recount drifted — the review lane moves zero kernel/src bytes"
         );
     }
@@ -576,10 +576,10 @@ mod tests {
                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                 || last_mod.trim() == "pub mod r_u31;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
                                                                                                                                                                                                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                                                                                                                                                                                                || last_mod.trim() == "pub mod r_mm_audit1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
+                                                                                                                                                                                                || last_mod.trim() == "pub mod r_mm_audit1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */   || last_mod.trim() == "pub mod r_mm_corr1;" /* Re-aim (a-mm-corr) */, // Re-aim (g22-r2-corr) 
             // Re-aim (u32): the posparams lane lands at END.
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
-        );
+         );
         assert_eq!(
             lib.lines()
                 .filter(|l| l.trim() == "pub mod r_vfs3_rev1;")

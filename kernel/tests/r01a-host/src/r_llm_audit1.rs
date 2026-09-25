@@ -1920,7 +1920,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 55] = [
+        const LAST_OK: [&str; 56] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2022,7 +2022,9 @@ mod tests {
             "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
             // Re-aim (audit-mm-1): successor admitted at END.
             "pub mod r_mm_audit1;",
-];
+        // Re-aim (a-mm-corr): successor admitted at END.
+        "pub mod r_mm_corr1;",
+        ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),
             "the last mod must be r_llm_audit1's or a successor's"
@@ -2063,7 +2065,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_854, 570, 135), // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
+            (246, 148_125, 571, 135), /* Re-aim (a-mm-corr) */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
             "kernel/src recount drifted off merged truth"
         );
     }

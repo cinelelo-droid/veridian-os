@@ -972,7 +972,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 let owner_root = frame_obj.owner_cspace_root();
 
-                let mut selected = [None; 4];
+                let mut selected = [None; crate::cap::space::MAX_MAPPINGS];
                 let mut sel_count = 0;
                 for opt_m in frame_obj.mappings().iter().copied() {
                     if let Some(m) = opt_m {
@@ -1111,7 +1111,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 let owner_root = frame_obj.owner_cspace_root();
 
-                let mut selected = [None; 4];
+                let mut selected = [None; crate::cap::space::MAX_MAPPINGS];
                 let mut sel_count = 0;
                 for opt_m in frame_obj.mappings().iter().copied() {
                     if let Some(m) = opt_m {
@@ -1157,14 +1157,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
-                    // F-MEM-1-1: phys-match BEFORE PTE mutation — the
-                    // conditional unmap clears the leaf only when it
-                    // provably maps this frame's phys, all under one
-                    // edit hold.
-                    match vmm.unmap_page_expect(mapped_virt, frame_obj.phys_base()) {
-                        Ok(crate::mm::vmm::ExpectUnmap::Unmapped(_)) => {}
-                        Ok(crate::mm::vmm::ExpectUnmap::Absent)
-                        | Ok(crate::mm::vmm::ExpectUnmap::PhysMismatch(_)) => {
+                    // F-MM-1-8: ONE edit hold covers the phys-match, the
+                    // flag swap, and the Protect shootdown — the old
+                    // unmap→map pair dropped and re-took the hold, so a
+                    // racing installer could land in the freed VA. The
+                    // swap also removes the old map-failure arm (the
+                    // leaf exists, no allocation happens).
+                    match vmm.reprotect_page_expect(
+                        mapped_virt,
+                        frame_obj.phys_base(),
+                        page_flags,
+                    ) {
+                        Ok(crate::mm::vmm::ExpectReprotect::Reprotected(_)) => {}
+                        Ok(crate::mm::vmm::ExpectReprotect::Absent)
+                        | Ok(crate::mm::vmm::ExpectReprotect::PhysMismatch(_)) => {
                             // Stale bookkeeping on a live root — drop
                             // the record (nothing to re-protect), never
                             // touch the PTE; remaining live records
@@ -1176,20 +1182,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("frame mapping missing in page tables");
                         }
                         Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
-                            // F-20-4: PTE cleared, shootdown unproven —
-                            // mark pending so reclaim re-drives the
+                            // F-20-4: leaf re-flagged, shootdown unproven
+                            // — mark pending so reclaim re-drives the
                             // shootdown rather than dropping the record.
                             frame_obj.mark_mapping_pending(mapping.vspace_root, mapping.user_vaddr);
                             crate::serial_println!(
-                                "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page left unmapped until re-map",
+                                "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page re-protected, invalidation unproven",
                                 err
                             );
-                            return Err("TLB shootdown failed; page not re-mapped");
+                            return Err("TLB shootdown failed; invalidation unproven");
                         }
                     };
 
-                    vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
-                        .map_err(|_| "page table allocation failed")?;
                     if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
                         return Err("frame mapping metadata missing");
                     }
@@ -5282,6 +5286,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let size = frame.rsi;
             let map_flags = frame.rdx;
 
+            // F-MM-1-6: parity with the sibling frame doors — unknown
+            // bits refuse rather than being silently accepted.
+            if (map_flags & !FRAME_MAP_KNOWN_BITS) != 0 {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: unknown map flags");
+                return u64::MAX;
+            }
             if size == 0 || size % PAGE_SIZE != 0 {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
                 return u64::MAX;

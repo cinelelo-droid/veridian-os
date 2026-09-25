@@ -197,28 +197,54 @@ pub fn map_mmio_region(phys: u64, len: u64) {
         None => return,
     };
 
-    let mut vmm = VMM.lock();
+    // F-MM-1-2: install in bounded chunks, then run ONE acknowledged
+    // shootdown per chunk — every installed page is invalidated on the
+    // initiator (local invlpg inside the batch) and on every online
+    // tracked CPU (the broadcast's full-CR3 reload). The install can
+    // split a covering 2 MiB direct-map leaf or re-flag a leaf WB→NC|WT;
+    // the upper-half tables are shared by every VSpace, so the stale
+    // set is all online CPUs, not a CR3-matched subset. A timed-out
+    // shootdown is fail-closed: proceeding would leave stale WB
+    // translations live on other CPUs. The VMM guard is dropped before
+    // each shootdown so a remote walker never blocks on the install.
+    const MMIO_SHOOTDOWN_CHUNK: usize = 32;
     let mut page = first;
     while page < last {
-        // Direct map can only represent 52-bit physical addresses; reject
-        // anything that would be silently truncated.
-        let p = PhysAddr::new(page);
-        if p.as_u64() != page {
-            return;
-        }
-        let Some(virt) = p.checked_to_virt() else {
-            return;
+        let mut batch = [VirtAddr::ZERO; MMIO_SHOOTDOWN_CHUNK];
+        let mut n = 0usize;
+        let root = {
+            let mut vmm = VMM.lock();
+            while page < last && n < MMIO_SHOOTDOWN_CHUNK {
+                // Direct map can only represent 52-bit physical addresses;
+                // reject anything that would be silently truncated.
+                let p = PhysAddr::new(page);
+                if p.as_u64() != page {
+                    return;
+                }
+                let Some(virt) = p.checked_to_virt() else {
+                    return;
+                };
+                let flags = PageFlags::PRESENT
+                    | PageFlags::WRITABLE
+                    | PageFlags::NO_CACHE
+                    | PageFlags::WRITE_THROUGH
+                    | PageFlags::NO_EXECUTE;
+                vmm.map_page_no_flush(virt, p, flags)
+                    .expect("[VMM] map_mmio_region: page table OOM");
+                batch[n] = virt;
+                n += 1;
+                page = page
+                    .checked_add(PAGE_SIZE as u64)
+                    .expect("[VMM] map_mmio_region: physical address overflow");
+            }
+            vmm.pml4_phys
         };
-        let flags = PageFlags::PRESENT
-            | PageFlags::WRITABLE
-            | PageFlags::NO_CACHE
-            | PageFlags::WRITE_THROUGH
-            | PageFlags::NO_EXECUTE;
-        vmm.map_page_no_flush(virt, p, flags)
-            .expect("[VMM] map_mmio_region: page table OOM");
-        page = page
-            .checked_add(PAGE_SIZE as u64)
-            .expect("[VMM] map_mmio_region: physical address overflow");
+        crate::mm::tlb::flush_kernel_mappings_batched(
+            root,
+            &batch[..n],
+            crate::mm::tlb_protocol::ShootdownOperation::Map,
+        )
+        .expect("[VMM] map_mmio_region: TLB shootdown failed");
     }
 }
 
@@ -262,6 +288,21 @@ pub enum ExpectUnmap {
     /// The leaf maps a different physical page — the record is stale
     /// and the translation belongs to someone else; nothing was
     /// cleared.
+    PhysMismatch(PhysAddr),
+}
+
+/// F-MM-1-8: outcome of `reprotect_page_expect` — the same tri-state as
+/// `ExpectUnmap`, but the leaf was re-flagged rather than cleared.
+pub enum ExpectReprotect {
+    /// The leaf mapped `expected` and its flags were swapped under the
+    /// same edit hold (the acknowledged Protect shootdown ran inside it).
+    Reprotected(PhysAddr),
+    /// No present leaf exists — the record is stale bookkeeping on a
+    /// live root; nothing was changed.
+    Absent,
+    /// The leaf maps a different physical page — the record is stale
+    /// and the translation belongs to someone else; nothing was
+    /// changed.
     PhysMismatch(PhysAddr),
 }
 
@@ -503,6 +544,12 @@ impl PageTableManager {
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
                 let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
                 pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            // F-MM-1-3: a present PDPT PS leaf is a 1 GiB leaf, not a
+            // table — refuse before the walk routes PD/PT writes into
+            // the leaf's phys base, mirroring the PD-level arm below.
+            if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
+                return Err("present 1 GiB PDPT leaf (unsupported)");
             }
             let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
 
@@ -818,6 +865,95 @@ impl PageTableManager {
         Ok(outcome)
     }
 
+    /// F-MM-1-8: conditional re-protect — rewrite the leaf's flags at
+    /// `virt` iff it currently maps `expected`. The phys check and the
+    /// flag swap run inside ONE `PAGE_TABLE_EDIT_LOCK` hold: the VA
+    /// never presents an unmapped instant, so a racing installer cannot
+    /// land a different translation in the gap the old unmap→map pair
+    /// exposed. A single acknowledged Protect shootdown rides the same
+    /// hold — a CPU holding the old translation reloads before its
+    /// next access.
+    pub fn reprotect_page_expect(
+        &mut self,
+        virt: VirtAddr,
+        expected: PhysAddr,
+        new_flags: PageFlags,
+    ) -> Result<ExpectReprotect, UnmapError> {
+        if new_flags.contains(PageFlags::WRITABLE) && !new_flags.contains(PageFlags::NO_EXECUTE) {
+            panic!(
+                "[VMM] W^X violation: attempt to protect {:#x} as WRITABLE+EXECUTABLE",
+                virt.as_u64()
+            );
+        }
+        crate::mm::tlb::r01d_vmm_edit_attempt(virt);
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        crate::mm::tlb::r01d_vmm_edit_locked(virt);
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        let outcome = unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                return Ok(ExpectReprotect::Absent);
+            }
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt_entry = pdpt.entries[pdpt_idx];
+            if !PageTable::pte_present(pdpt_entry) {
+                return Ok(ExpectReprotect::Absent);
+            }
+            if PageTable::pte_huge(pdpt_entry) {
+                // A 1 GiB leaf has no PD — the record's base must match
+                // the leaf base or nothing is re-flagged.
+                let phys = PageTable::pte_addr(pdpt_entry);
+                if phys != expected {
+                    return Ok(ExpectReprotect::PhysMismatch(phys));
+                }
+                pdpt.entries[pdpt_idx] =
+                    (phys.as_u64() & PTE_ADDR_MASK) | new_flags.bits() | PageFlags::HUGE_PAGE.0;
+                ExpectReprotect::Reprotected(phys)
+            } else {
+                let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+                let pd_entry = pd.entries[pd_idx];
+                if !PageTable::pte_present(pd_entry) {
+                    return Ok(ExpectReprotect::Absent);
+                }
+                if PageTable::pte_huge(pd_entry) {
+                    let phys = PageTable::pte_addr(pd_entry);
+                    if phys != expected {
+                        return Ok(ExpectReprotect::PhysMismatch(phys));
+                    }
+                    pd.entries[pd_idx] =
+                        (phys.as_u64() & PTE_ADDR_MASK) | new_flags.bits() | PageFlags::HUGE_PAGE.0;
+                    ExpectReprotect::Reprotected(phys)
+                } else {
+                    let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+                    let pte = pt.entries[pt_idx];
+                    if !PageTable::pte_present(pte) {
+                        return Ok(ExpectReprotect::Absent);
+                    }
+                    let phys = PageTable::pte_addr(pte);
+                    if phys != expected {
+                        return Ok(ExpectReprotect::PhysMismatch(phys));
+                    }
+                    pt.entries[pt_idx] = (phys.as_u64() & PTE_ADDR_MASK) | new_flags.bits();
+                    ExpectReprotect::Reprotected(phys)
+                }
+            }
+        };
+
+        if let ExpectReprotect::Reprotected(_) = outcome {
+            super::tlb::flush_vspace_invalidations_batched(
+                self.pml4_phys,
+                &[virt],
+                super::tlb_protocol::ShootdownOperation::Protect,
+            )
+            .map_err(UnmapError::ShootdownFailed)?;
+        }
+        Ok(outcome)
+    }
+
     /// Translate a virtual address to a physical address.
     ///
     /// Walks the page tables and returns the physical address, or `None` if
@@ -1102,7 +1238,9 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
             // Note: PageTableManager::map_page can be called directly or we can construct it
             let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
             let telemetry_user_va = TELEMETRY_USER_VA;
-            let pte_flags = PageFlags::PRESENT | PageFlags::USER;
+            // F-MM-1-4: read-only telemetry — the user page must never
+            // be executable.
+            let pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
             vspace_mgr
                 .map_page(
                     VirtAddr(telemetry_user_va),
@@ -1274,16 +1412,19 @@ pub fn self_test() {
     crate::serial_println!("[VMM] All self-tests passed ✓");
 }
 
-// ─── VSpace Affinity Tracking ──────────────────────────────────────────
+// ─── VSpace registry ───────────────────────────────────────────────────
 
-use crate::mm::tlb::CpuMask;
-
+// F-MM-1-1: no per-CPU affinity field lives here — the authoritative
+// live set is the TLB tracker's atomic ACTIVE/PENDING CR3 records,
+// which every switch path publishes unconditionally. A mutex-guarded
+// mask updated under try_lock could be dropped on contention (and a
+// dropped clear would stale forever), so the duplicate bookkeeping was
+// removed rather than repaired.
 pub struct VSpaceRecord {
     pub root: PhysAddr,
     /// F-20-2: generation-exact owner identity — a recycled CNode at the
     /// same registry index can never alias VSpace ownership.
     pub owner_cspace_root: crate::cap::capability::ObjectHandle,
-    pub affinity: CpuMask,
     /// F-MEM-REV-1-1: the incarnation this record describes. Set once at
     /// registration from the creation handle's birth generation and never
     /// rewritten; a re-issued phys registers a NEW record with a new
@@ -1484,7 +1625,6 @@ pub fn register_vspace_record(
             *slot = Some(VSpaceRecord {
                 root,
                 owner_cspace_root,
-                affinity: CpuMask::new(0),
                 generation,
             });
             return Some(generation);
@@ -1492,19 +1632,6 @@ pub fn register_vspace_record(
     }
     crate::serial_println!("[VMM] CREATED_VSPACES registry full, cannot register new VSpace!");
     None
-}
-
-pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
-    if let Some(mut registry) = CREATED_VSPACES.try_lock() {
-        for entry in registry.iter_mut().flatten() {
-            if entry.root == old_pml4 {
-                entry.affinity.clear(cpu);
-            }
-            if entry.root == new_pml4 {
-                entry.affinity.set(cpu);
-            }
-        }
-    }
 }
 
 // ─── VSpace teardown (A1, PLAN-PHASE7 7.2) ──────────────────────────────
@@ -1545,13 +1672,12 @@ const PTE_PS_BIT: u64 = 1 << 7;
 /// Fail-closed preconditions: the VSpace must not be the currently-active
 /// one and must not be active on any CPU per the affinity registry.
 ///
-/// F-MEM-REV-1-1: `generation` binds the request to one incarnation. For
-/// a live record a mismatch refuses (`vspace incarnation superseded`) —
-/// a stale reference can never tear down the re-issued incarnation that
-/// recycled the phys — and generation 0 on a tracked root refuses
-/// (`vspace incarnation required`): phys-only destroys only ever apply
-/// to roots the registry never tracked (foreign roots, teardown of a
-/// never-registered VSpace), where generation cannot exist.
+/// F-MEM-REV-1-1: `generation` binds the request to one incarnation —
+/// for a live record a mismatch refuses (`vspace incarnation
+/// superseded`), so a stale reference can never tear down the re-issued
+/// incarnation that recycled the phys. F-MM-1-9: generation 0 refuses
+/// outright (`vspace incarnation required`) — every caller binds an
+/// incarnation, so the former phys-only arm for untracked roots is gone.
 ///
 /// R0.1D discipline: reclaim happens after the flush below. For a VSpace
 /// that was never scheduled (bringup evidence) or on the destroying CPU,
@@ -1564,6 +1690,14 @@ pub fn destroy_vspace(
 ) -> Result<DestroyVSpaceReport, &'static str> {
     if root.as_u64() == 0 || !root.is_aligned() {
         return Err("invalid VSpace root");
+    }
+    // F-MM-1-9: a phys-only (generation 0) destroy is refused outright.
+    // The arm once served callers that had not bound an incarnation;
+    // every in-tree caller now binds one (spawn rollback, the TCB/exit
+    // reapers, the selftest), so the surface is gated rather than left
+    // latent for a future caller to reach the walk unproven.
+    if generation == 0 {
+        return Err("vspace incarnation required");
     }
     if root == active_pml4() {
         return Err("cannot destroy the active VSpace");
@@ -1584,44 +1718,45 @@ pub fn destroy_vspace(
     // exists → the generation must match it exactly; no record → a
     // generation-bearing request must find its tombstone (the request
     // names an incarnation we can no longer prove live, so refuse;
-    // fail-closed) while a phys-only request proceeds untracked as
-    // before.
+    // fail-closed). F-MM-1-9: phys-only requests never reach here — the
+    // entry gate above refused generation 0.
     let tombstone_generation = {
         let registry = CREATED_VSPACES.lock();
         match registry.iter().flatten().find(|e| e.root == root) {
             Some(entry) => {
-                if generation == 0 {
-                    return Err("vspace incarnation required");
-                }
                 if entry.generation != generation {
                     return Err("vspace incarnation superseded");
                 }
                 Some(entry.generation)
             }
             None => {
+                // F-MM-1-9: generation is nonzero past the entry gate,
+                // so the tombstone match is incarnation-exact and an
+                // unmatched request refuses — a phys-only walk no
+                // longer exists to proceed untracked into.
                 let ring = DESTROYED_VSPACES.lock();
                 if ring
                     .roots
                     .iter()
-                    .any(|(r, g)| *r == root && (generation == 0 || *g == generation))
+                    .any(|(r, g)| *r == root && *g == generation)
                 {
                     return Err("vspace already destroyed");
                 }
                 drop(ring);
-                if generation != 0 {
-                    return Err("vspace incarnation unknown");
-                }
-                None
+                return Err("vspace incarnation unknown");
             }
         }
     };
-    {
-        let registry = CREATED_VSPACES.lock();
-        for entry in registry.iter().flatten() {
-            if entry.root == root && entry.affinity.load() != 0 {
-                return Err("cannot destroy a VSpace active on a CPU");
-            }
-        }
+    // F-MM-1-1: the active-on-a-CPU consult reads the TLB tracker's
+    // atomic ACTIVE/PENDING CR3 records — maintained unconditionally on
+    // every switch path (pending before the install, active after), so
+    // unlike the former CREATED_VSPACES affinity mask (a try_lock that
+    // dropped the update under contention) a live CPU can never read
+    // inactive here. A stale PENDING bit conservatively defers the
+    // destroy until the next entry re-syncs — fail-closed either way.
+    if crate::mm::tlb::vspace_recorded_live(root) {
+        crate::serial_println!("[vmm] destroy_vspace: still active");
+        return Err("cannot destroy a VSpace active on a CPU");
     }
 
     // F-MEM-1-4: tombstone FIRST — release the registry record and write

@@ -251,24 +251,29 @@ mod tests {
             "caller_root==owner_root",
             "vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)",
             "PageTableManager::new_for_process(mapping.vspace_root)",
-            "vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())",
-            "vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)",
+            // Re-aim (a-mm-corr): F-MM-1-8's fix — the two-hold
+            // unmap→map pair is one conditional re-protect under a
+            // single edit hold; the unmapped instant is gone.
+            "vmm.reprotect_page_expect(mapped_virt,frame_obj.phys_base(),page_flags,)",
         ] {
             assert!(flat_arm.contains(needle), "PROTECT arm missing `{needle}`");
         }
-        // Consult → conditional unmap → re-map: ordering must hold.
+        assert!(
+            !flat_arm.contains("vmm.unmap_page_expect(mapped_virt")
+                && !flat_arm.contains("vmm.map_page(mapped_virt"),
+            "the two-hold unmap→map pair survives in the PROTECT arm"
+        );
+        // Re-aim (a-mm-corr): consult → conditional re-protect — the
+        // ordering still holds with the single-hold call.
         let consult_pos = flat_arm
             .find("vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)")
             .unwrap();
-        let unmap_pos = flat_arm
-            .find("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())")
-            .unwrap();
-        let map_pos = flat_arm
-            .find("vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)")
+        let reprotect_pos = flat_arm
+            .find("vmm.reprotect_page_expect(mapped_virt,frame_obj.phys_base(),page_flags,)")
             .unwrap();
         assert!(
-            consult_pos < unmap_pos && unmap_pos < map_pos,
-            "the consult/expect/map ordering moved"
+            consult_pos < reprotect_pos,
+            "the consult/reprotect ordering moved"
         );
     }
 

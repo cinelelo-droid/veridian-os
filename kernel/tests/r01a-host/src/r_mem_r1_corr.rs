@@ -251,7 +251,9 @@ mod tests {
     #[test]
     fn rev1_4_register_refuses_tombstoned_incarnation() {
         let vmm = read_anchor(VMM);
-        let reg = arm(&vmm, "pub fn register_vspace_record", "pub fn update_vspace_affinity");
+        // Re-aim (a-mm-corr): update_vspace_affinity is deleted (F-MM-1-1) — the
+        // arm now bounds at the next declaration, DestroyVSpaceReport.
+        let reg = arm(&vmm, "pub fn register_vspace_record", "pub struct DestroyVSpaceReport");
         assert!(reg.contains("*slot = Some(VSpaceRecord"));
         assert!(reg.contains(".any(|(r, g)| *r == root && *g >= generation)"));
         assert!(reg.contains("return None"), "the tombstone refusal arm moved");

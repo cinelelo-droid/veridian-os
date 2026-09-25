@@ -375,22 +375,22 @@ mod tests {
         // Re-aim (plat-wire-1): +710 kernel/src LoC — 146_670 -> 147,380 (merged truth).
         // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        const RECOUNT_CELL: usize = 147_854;  // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
-        const DOC_CELL: &str = "147,624";
+        const RECOUNT_CELL: usize = 148_125;  /* Re-aim (a-mm-corr): +271 LoC 147,854 -> 148,125 */  // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
+        const DOC_CELL: &str = "148,125";  /* Re-aim (a-mm-corr) */
         assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.
         // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
         // lane tree; merged truth re-derived below (RECOUNT_CELL).
         assert_eq!(loc, RECOUNT_CELL, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 570, "lexical unsafe count drifted: {uns}");
+        assert_eq!(uns, /* Re-aim (a-mm-corr) */ 571, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 135, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", DOC_CELL, "570", "135"] {
+            for s in ["42.6", "9495733d", "248", DOC_CELL, /* Re-aim (a-mm-corr) */ "571", "135"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

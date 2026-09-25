@@ -269,7 +269,10 @@ mod tests {
     fn new2_production_wiring_is_pinned_by_source() {
         let vmm_src = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
         let dv = vmm_src.find("pub fn destroy_vspace").expect("destroy_vspace");
-        let window = &vmm_src[dv..(dv + 9000).min(vmm_src.len())];
+        // Re-aim (a-mm-corr): the F-MM-1-9 entry gate + the atomic
+        // live-set consult grew the body ahead of the leaf free —
+        // widen the window so it still covers it.
+        let window = &vmm_src[dv..(dv + 14000).min(vmm_src.len())];
         let check = window.find("cap_owns_phys").expect("cap-owned leaf check");
         let leaf_free = window
             .find("pmm.lock().free(leaf_phys")

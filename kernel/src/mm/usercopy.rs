@@ -49,6 +49,13 @@ impl From<UserRangeError> for UserCopyError {
 }
 
 /// Copy bytes from a user pointer into a kernel buffer.
+///
+/// F-MM-1-10 contract: validate-then-copy is NOT atomic — the window
+/// between `validate_user_window` and `rep movsb` lets a concurrent
+/// unmap/detach still deliver a partial read (fewer bytes copied, the
+/// fault-recovery arm reports the fault). The recovery window covers
+/// SAFETY (no ring-0 fault), not atomicity; a caller that needs an
+/// all-or-nothing copy must serialize the source mapping itself.
 pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError> {
     validate_user_window(user_ptr, dst.len(), false)?;
     if dst.is_empty() {
@@ -110,6 +117,13 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
 }
 
 /// Copy bytes from a kernel buffer into a user pointer.
+///
+/// F-MM-1-10 contract: validate-then-copy is NOT atomic — the window
+/// between `validate_user_window` and `rep movsb` lets a concurrent
+/// unmap/detach still commit a partial PREFIX of the writes before the
+/// fault-recovery arm fires (safety holds; the bytes already landed
+/// stay landed). A caller that needs an all-or-nothing copy must
+/// serialize the destination mapping itself.
 pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     validate_user_window(user_ptr, src.len(), true)?;
     if src.is_empty() {
@@ -217,7 +231,13 @@ pub fn copy_to_user_in_vspace(
         let inspection = vmm.inspect_page(VirtAddr::new(vaddr));
         let leaf = inspection.leaf.ok_or(UserCopyError::Unmapped)?;
         const REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits();
-        if leaf & REQUIRED_LEAF_FLAGS != REQUIRED_LEAF_FLAGS {
+        // F-MM-1-5: U/S at EVERY walked level, the same contract
+        // validate_user_window enforces — a user leaf under a
+        // supervisor intermediate level is supervisor-only to ring 3
+        // regardless of the leaf's own U/S bit.
+        if !inspection_all_levels_user(&inspection)
+            || leaf & REQUIRED_LEAF_FLAGS != REQUIRED_LEAF_FLAGS
+        {
             return Err(UserCopyError::NotWritable);
         }
         let phys = inspection.physical.ok_or(UserCopyError::Unmapped)?;
@@ -236,6 +256,23 @@ pub fn copy_to_user_in_vspace(
     }
 
     Ok(())
+}
+
+/// F-MM-1-5: U/S at every walked level of one inspected page — the
+/// contract both usercopy doors enforce. Entries that were not walked
+/// are None and skipped; `pml4e` is always read.
+fn inspection_all_levels_user(
+    inspection: &crate::mm::vmm::PageTableInspection,
+) -> bool {
+    [
+        Some(inspection.pml4e),
+        inspection.pdpte,
+        inspection.pde,
+        inspection.pte,
+    ]
+    .into_iter()
+    .flatten()
+    .all(|entry| entry & PageFlags::USER.bits() != 0)
 }
 
 /// Validate every page in `[user_ptr, user_ptr + len)` in the ACTIVE
@@ -284,15 +321,7 @@ pub fn validate_user_window(
         // U/S must hold at every walked level: a user-leaf PTE under a
         // supervisor PD/PDPT is still supervisor-only to ring 3. Entries
         // that were not walked are None and skipped; `pml4e` is always read.
-        let levels_user = [
-            Some(inspection.pml4e),
-            inspection.pdpte,
-            inspection.pde,
-            inspection.pte,
-        ]
-        .into_iter()
-        .flatten()
-        .all(|entry| entry & PageFlags::USER.bits() != 0);
+        let levels_user = inspection_all_levels_user(&inspection);
         if !levels_user || leaf & required_leaf != required_leaf {
             crate::serial_println!(
                 "[DEBUG USERCOPY] Supervisor-only or read-only leaf for page {:#x} in PML4 {} (leaf={:#x})",

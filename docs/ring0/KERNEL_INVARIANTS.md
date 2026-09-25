@@ -1021,3 +1021,27 @@ reservation-end align round-ups plus `add_region`'s `start + size`
 free-block-end sites — every operand reachable from crafted
 BootInfo fields); all sites are plain safe code (+0 lexical
 unsafe, +0 `asm!`).
+
+## a-mm-corr recount row (2026-09-25 — re-derived post-a-mm-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 148,125 LoC / 571 lexical unsafe / 135 `asm!`** — +271
+LoC net, +1 unsafe, +0 `asm!` over the init-r1-corr merged figure
+(147,854 / 570 / 135); the a-mm-corr kernel/src delta is the
+audit-mm-1 corrective on the mm/vmm/pmm/tlb cluster:
+`mm/vmm.rs` +135 (F-MM-1-1 affinity fold — `update_vspace_affinity`,
+the `affinity` field, and every `CREATED_VSPACES.try_lock()` switch
+call site deleted; `destroy_vspace` consults
+`tlb::vspace_recorded_live`; F-MM-1-2 chunked MMIO installs closed
+by `flush_kernel_mappings_batched`; F-MM-1-3 PDPT-PS refuse;
+F-MM-1-4 telemetry `NO_EXECUTE`; F-MM-1-8
+`reprotect_page_expect` single-hold; F-MM-1-9 gen-0 gate),
+`mm/tlb.rs` +89 (`shared_kernel_shootdown_targets` +
+`flush_kernel_mappings_batched`), `mm/tlb_targets.rs` +14,
+`mm/usercopy.rs` +29 (F-MM-1-5 shared every-level U/S consult +
+F-MM-1-10 check-then-copy contract docs), `syscall/mod.rs` +10
+(F-MM-1-6 `FRAME_MAP_KNOWN_BITS` refusal + the single-hold
+PROTECT door), `cap/space.rs` +2 (`pub(crate) MAX_MAPPINGS`),
+`sched/scheduler.rs` -6, `arch/x86_64/syscall.rs` -2 (the
+deleted try-lock switch sites); the reprotect expect's leaf walk
+block is the +1 lexical unsafe (+1, +0 `asm!`).
