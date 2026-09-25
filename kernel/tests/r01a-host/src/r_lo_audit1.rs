@@ -753,7 +753,9 @@ mod tests {
                     // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                     || t.starts_with("| a-vfs2-corr |")
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
-                    || t.starts_with("| vfs2-rev-1 |"),
+                    || t.starts_with("| vfs2-rev-1 |")
+                    // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                        || t.starts_with("| audit-init-1 |"),
                     "ledger row after audit-leftover-1 not whitelisted: {t}"
     );
             }

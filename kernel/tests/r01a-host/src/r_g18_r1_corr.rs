@@ -342,7 +342,9 @@ mod tests {
                         // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                         || line.starts_with("| a-vfs2-corr |")
                         // Re-aim (vfs2-rev-1): the review lane lands at END.
-                        || line.starts_with("| vfs2-rev-1 |"),
+                        || line.starts_with("| vfs2-rev-1 |")
+                        // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                                || line.starts_with("| audit-init-1 |"),
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
             }
@@ -436,6 +438,8 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
+                // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_rev1;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
@@ -503,7 +507,7 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [57usize, 50, 48, 45, 44, 41, 51, 53, 40] {
+        for n in [58usize, 51, 49, 46, 45, 42, 52, 54, 41] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -512,7 +516,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[57usize, 50, 48, 45, 44, 41, 51, 53, 40]"));
+        assert!(c1.contains("[58usize, 51, 49, 46, 45, 42, 52, 54, 41]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

@@ -467,7 +467,9 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                 || last.starts_with("| a-vfs2-corr |")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || last.starts_with("| vfs2-rev-1 |"),
+                || last.starts_with("| vfs2-rev-1 |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -539,7 +541,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 38] = [
+        const SUCCESSORS: [&str; 39] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -598,6 +600,8 @@ mod tests {
                 "pub mod r_fp1_corr;",
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 "pub mod r_fp_rev1;",
+                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+            "pub mod r_init_audit1;",
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.

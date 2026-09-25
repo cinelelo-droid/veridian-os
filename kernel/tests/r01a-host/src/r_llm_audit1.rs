@@ -1877,7 +1877,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 34] = [
+        const LAST_OK: [&str; 35] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1941,6 +1941,8 @@ mod tests {
             "pub mod r_shell_corr;",
             // Re-aim (fp-rev-1): the review lane lands at END.
             "pub mod r_fp_rev1;",
+                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+            "pub mod r_init_audit1;",
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

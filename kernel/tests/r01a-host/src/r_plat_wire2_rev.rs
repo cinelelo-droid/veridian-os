@@ -423,15 +423,24 @@ let cases: &[(&str, usize)] = &[
             // Re-aim (vfs-rev-1): the review lane appended
             // `r_vfs_rev1` to every union — each size grows +1.
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 57),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 50),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 48),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 45),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 44),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 41),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 51),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 53),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 40),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 58),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 51),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 49),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 46),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 45),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 42),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 52),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 54),
+            // Re-aim (audit-init-1): union +1 again.
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 41),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -535,6 +544,12 @@ let cases: &[(&str, usize)] = &[
             assert!(
                 src.contains("\"pub mod r_u29;\""),
                 "{path}: u29 successor not admitted"
+            );
+            // Re-aim (audit-init-1): the init/bootstrap audit's mod is
+            // admitted to every union it lands in (+1 each size).
+            assert!(
+                src.contains("\"pub mod r_init_audit1;\""),
+                "{path}: audit-init-1 successor not admitted"
             );
             // Re-aim (a-shell-corr): the shell corrective's mod is
             // admitted to every union it lands in (+1 each size).
@@ -836,7 +851,7 @@ let cases: &[(&str, usize)] = &[
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 35] = [
+        const SUCCESSORS: [&str; 36] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -894,6 +909,8 @@ let cases: &[(&str, usize)] = &[
                 "pub mod r_fp1;",
     // Re-aim (evid-rev-1): the review lane lands at END.
     "pub mod r_evid_rev1;",
+    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+    "pub mod r_init_audit1;",
     // Re-aim (evid-r1-corr): the corrective lane lands at END.
     "pub mod r_evid_r1_corr;",
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.

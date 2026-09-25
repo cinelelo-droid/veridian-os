@@ -371,7 +371,9 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                 || last.starts_with("| a-vfs2-corr |")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || last.starts_with("| vfs2-rev-1 |"),
+                || last.starts_with("| vfs2-rev-1 |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
         // Re-aim (audit-fp-1): a successor row ends the ledger — check our own row.
@@ -444,6 +446,8 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
+                // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_rev1;"),
             "r_evid_corr is not the last module"
         );

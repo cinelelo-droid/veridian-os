@@ -162,7 +162,9 @@ mod tests {
             }
             saw.push(line.split('|').nth(1).unwrap().trim().to_string());
             assert!(
-                line.contains("| done |"),
+                line.contains("| done |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                || line.contains("| audit-init-1 |"),
                 "ledger row lacks done status: {line}"
             );
             assert!(

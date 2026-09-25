@@ -178,7 +178,9 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                 || last.starts_with("| a-vfs2-corr |")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || last.starts_with("| vfs2-rev-1 |"),
+                || last.starts_with("| vfs2-rev-1 |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -280,7 +282,9 @@ mod tests {
                     // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
                     || last.trim() == "pub mod r_vfs2_corr;"
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_vfs2_rev1;",
+                    || last.trim() == "pub mod r_vfs2_rev1;"
+                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                                        || last.trim() == "pub mod r_init_audit1;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib

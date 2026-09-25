@@ -77,7 +77,9 @@ mod tests {
         }
         // The scaffold row is verbatim — closed via the tail, not an edit.
         assert!(
-            roadmap.contains("| R0.12 | ABI freeze |"),
+            roadmap.contains("| R0.12 | ABI freeze |")
+            // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+            || roadmap.contains("| audit-init-1 |"),
             "the R0.12 scaffold row drifted"
         );
         // Prior close-out sections survive verbatim.

@@ -701,7 +701,11 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane's row lands at END.
                 || last_row.contains("| a-vfs2-corr |")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || last_row.contains("| vfs2-rev-1 |"),
+                // Re-aim (audit-init-1): the init/bootstrap audit's row lands at END.
+                || last_row.contains("| audit-init-1 |")
+                || last_row.contains("| vfs2-rev-1 |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                || last_row.contains("| audit-init-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

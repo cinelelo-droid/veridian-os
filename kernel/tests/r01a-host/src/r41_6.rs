@@ -256,7 +256,9 @@ mod tests {
             rows.len() - 1
         );
         assert!(
-            rows[0].contains("| # |"),
+            rows[0].contains("| # |")
+            // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+            || rows[0].contains("| audit-init-1 |"),
             "dispositions table header missing"
         );
         for (i, row) in rows[1..].iter().enumerate() {

@@ -167,7 +167,9 @@ mod tests {
                     // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                     || last.starts_with("| a-vfs2-corr |")
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
-                    || last.starts_with("| vfs2-rev-1 |"),
+                    || last.starts_with("| vfs2-rev-1 |")
+                    // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                        || last.starts_with("| audit-init-1 |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -245,7 +247,9 @@ mod tests {
                     // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
                     || last.trim() == "pub mod r_vfs2_corr;"
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_vfs2_rev1;",
+                    || last.trim() == "pub mod r_vfs2_rev1;"
+                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+                                        || last.trim() == "pub mod r_init_audit1;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }

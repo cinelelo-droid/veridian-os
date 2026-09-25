@@ -623,7 +623,9 @@ mod tests {
                     // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                     || lib[last_pos..].starts_with("pub mod r_vfs2_corr;")
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;"),
+                    // Re-aim (audit-init-1): the init audit mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_init_audit1;")
+                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

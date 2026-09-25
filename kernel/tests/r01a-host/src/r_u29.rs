@@ -531,6 +531,8 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
                 || last == Some("pub mod r_vfs2_corr;")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
+                // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
+                || last == Some("pub mod r_init_audit1;")
                 || last == Some("pub mod r_vfs2_rev1;"),
             "the last module is not r_u29 (found: {last:?})"
         );
@@ -591,7 +593,9 @@ mod tests {
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                 || last.starts_with("| a-vfs2-corr |")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || last.starts_with("| vfs2-rev-1 |"),
+                || last.starts_with("| vfs2-rev-1 |")
+                // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                || last.starts_with("| audit-init-1 |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
         for cell in [
@@ -691,7 +695,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["57", "50", "48", "45", "44", "41", "51", "53", "40"] {
+        for n in ["58", "51", "49", "46", "45", "42", "52", "54", "41"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -706,7 +710,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[57usize, 50, 48, 45, 44, 41, 51, 53, 40]"),
+                src.contains("[58usize, 51, 49, 46, 45, 42, 52, 54, 41]"),
                 "{file} literal size table not re-derived"
             );
         }

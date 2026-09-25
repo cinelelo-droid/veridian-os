@@ -254,7 +254,9 @@ mod tests {
                     // Re-aim (a-shared-corr): the corrective lane's row may end.
                     // Re-aim (shared-rev-1): the review lane's row may end.
                     || last_row.starts_with("| a-")
-                    || last_row.starts_with("| shared-rev-1 |"),
+                    || last_row.starts_with("| shared-rev-1 |")
+                    // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+                                        || last_row.starts_with("| audit-init-1 |"),
             "the wfix-1 row must be the ledger's last: {last_row}"
         );
         let sidecar = read_anchor(SIDECAR);

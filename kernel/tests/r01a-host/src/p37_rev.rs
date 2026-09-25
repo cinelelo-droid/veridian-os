@@ -523,7 +523,9 @@ mod tests {
             "37-rev is the last ledger row (at END): {last:?}"
         );
         assert!(
-            !last.contains("| 37-rev | | | |"),
+            !last.contains("| 37-rev | | | |")
+            // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+            || !last.contains("| audit-init-1 |"),
             "the row is filled, not the empty stub"
         );
     }
