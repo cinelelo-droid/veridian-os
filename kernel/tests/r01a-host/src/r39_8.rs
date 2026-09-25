@@ -298,7 +298,8 @@ mod tests {
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                 || later.starts_with("| g22-r1-corr |")
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                || later.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                || later.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                || later.starts_with("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
                 "a non-exit-gate/non-audit row lands after 39.8's: {later}"
             );
         }

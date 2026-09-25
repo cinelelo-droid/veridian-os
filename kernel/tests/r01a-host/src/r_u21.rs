@@ -17,8 +17,9 @@
 //! `PIPE_IN` (separate statics — a stage can't overwrite rows it
 //! hasn't read yet); only the LAST stage writes console. The verb
 //! census is a parse-time check BEFORE stage 0 dispatches: stage 0
-//! must produce (`U21_PRODUCE_ONLY` = 24 + the consumers produce
-//! mid-pipe), middles produce+consume (`U21_CONSUME` = the
+//! must produce (`U21_PRODUCE_ONLY` = 25 — Re-aim (u34): `read`
+//! joined so its pipe-position refusals are its own `read: no-stdin`
+//! — + the consumers produce mid-pipe), middles produce+consume (`U21_CONSUME` = the
 //! row-filter eight — grep/sort/uniq/head/tail/wc/tr/cut;
 //! `u21_pipe_lines` is `u17_scan_lines`' pure-RAM twin for
 //! sort/uniq/cut, bounded window copies serve the rest), the last
@@ -188,8 +189,12 @@ mod tests {
             "constPIPE_SEGS_MAX:usize=8;",
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
-            "constU21_CONSUME:[&[u8];12]",
-            "constU21_PRODUCE_ONLY:[&[u8];24]", // Re-aim (u33): expr joins the produce seat
+            // Re-aim (u34): `read` joins the consume seat —
+            // a last pipe stage's staged rows feed its binds.
+            "constU21_CONSUME:[&[u8];13]",
+            "constU21_PRODUCE_ONLY:[&[u8];25]", // Re-aim (u33): expr joins the produce seat
+            // Re-aim (u34): `read` joins produce too — a mid/stage-0
+            // `read` reaches dispatch, where PIPE_CAP earns `read: no-stdin`.
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
             "staticmutPIPE_OUT_LEN:usize=0;",
@@ -211,10 +216,13 @@ mod tests {
         );
     }
 
-    /// The verb censuses are verbatim — the twelve consume verbs
+    /// The verb censuses are verbatim — the thirteen consume verbs
     /// (Re-aim (u29): the row-filter eight plus the dump/scan
-    /// four) and the twenty-four produce-only verbs
-    /// (Re-aim (u33): `expr` joined the produce seat); the census
+    /// four; Re-aim (u34): `read` joined the consume seat) and the
+    /// twenty-five produce-only verbs
+    /// (Re-aim (u33): `expr` joined the produce seat; Re-aim (u34):
+    /// `read` joined the produce seat too — its mid/stage-0 pipe
+    /// refusal is the verb's own `read: no-stdin`); the census
     /// check orders stage 0 produce → last consume → middles both,
     /// all BEFORE stage 0 dispatches (a refused pipeline runs
     /// nothing).
@@ -225,21 +233,22 @@ mod tests {
         // Re-aim (u29): the consume seat is twelve — the row-filter
         // eight verbatim, then the dump/scan four after the lane's
         // doc comment (the comment text survives flat()).
+        // Re-aim (u34): `read` joins the consume seat — thirteen.
         assert!(
             f.contains(
-                "constU21_CONSUME:[&[u8];12]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
+                "constU21_CONSUME:[&[u8];13]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
             ),
-            "U21_CONSUME lost the row-filter eight or the twelve-seat census"
+            "U21_CONSUME lost the row-filter eight or the thirteen-seat census"
         );
         assert!(
-            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",];"),
-            "U21_CONSUME lost the dump/scan four at its tail"
+            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",];"),
+            "U21_CONSUME lost the dump/scan four + read at its tail"
         );
         assert!(
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];24]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",];" // Re-aim (u33): expr is produce-side
+                "constU21_PRODUCE_ONLY:[&[u8];25]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",];" // Re-aim (u33): expr is produce-side; Re-aim (u34): read too (its mid/stage-0 refusal is `read: no-stdin`)
             ),
-            "U21_PRODUCE_ONLY must be the twenty-four produce verbs verbatim"
+            "U21_PRODUCE_ONLY must be the twenty-five produce verbs verbatim"
         );
         for tok in [
             "fnu21_consumes(verb:&[u8])->bool{",
@@ -528,9 +537,10 @@ mod tests {
         let shell = read_anchor(SHELL_MAIN);
         // Re-aim (u29): the help row names the twelve consume
         // verbs — the row-filter eight + the dump/scan four.
+        // Re-aim (u34): `read` joins the consume census — thirteen.
         assert!(
             shell.contains(
-                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings; <=8 stages)"
+                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read; <=8 stages)"
             ),
             "help row for `|` missing"
         );
@@ -581,7 +591,8 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| g22-r1-corr |")
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
             "the last U-ledger U-row must be a `| U`/`| g`/`| plat-` wave row (found: {last})"
         );
         assert!(

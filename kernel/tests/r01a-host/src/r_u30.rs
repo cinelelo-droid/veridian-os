@@ -182,8 +182,9 @@ mod tests {
         );
         // HELP_TEXT's census row carries `case` after `strings`.
         assert!(
-            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet\""),
-            "HELP_TEXT census row missing `case`"
+            // Re-aim (u34): the `read` verb tail.
+            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletread\""),
+            "HELP_TEXT census row missing `case`/`read`"
         );
         // The dedicated help row is verbatim.
         assert!(
@@ -414,7 +415,9 @@ mod tests {
         // Re-aim (g22-r1-corr): the script corrective lands at END.
         assert!(last == Some("pub mod r_u30;") || last == Some("pub mod r_g22_rev1;") || last == Some("pub mod r_g22_r1_corr;")
         // Re-aim (u33): the arithmetic lane lands at END.
-        || last == Some("pub mod r_u33;"), "own mod is not near the end: {last:?}");
+        || last == Some("pub mod r_u33;")
+        // Re-aim (u34): the read lane lands at END.
+        || last == Some("pub mod r_u34;"), "own mod is not near the end: {last:?}");
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
@@ -428,7 +431,8 @@ mod tests {
             // Re-aim (g22-r1-corr): the script corrective lands at END.
             || last.starts_with("| g22-r1-corr |")
             // Re-aim (u33): the arithmetic lane lands at END.
-                        || last.starts_with("| U33 |"),
+                        || last.starts_with("| U33 |")
+                        || last.starts_with("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
             "last U-ledger row is `{last}` — the case lane's row must end the family"
         );
         let u30_row = *rows.iter().rfind(|l| l.starts_with("| U30")).expect("own row missing");
@@ -546,7 +550,7 @@ mod tests {
         }
         // The SUCCESSORS-size tables re-derived +1 everywhere.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [68usize, 61, 59, 56, 55, 52, 62, 64, 51] {
+        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
             assert!(
                 pwr.contains(&format!(", {n})")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -559,7 +563,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[68usize, 61, 59, 56, 55, 52, 62, 64, 51]"),
+                src.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -567,19 +571,19 @@ mod tests {
         // sweep re-aimed.
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings case expr let"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let read"), // Re-aim (u34): the `read` verb tail.
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet",
-            "break continue source history od hexdump xxd strings case expr let",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletread", // Re-aim (u34): the `read` verb tail.
+            "break continue source history od hexdump xxd strings case expr let read", // Re-aim (u34): the `read` verb tail.
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         let u28 = read_anchor("kernel/tests/r01a-host/src/r_u28.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletread", // Re-aim (u34): the `read` verb tail.
             "| U30",
             "pub mod r_u30;",
         ] {
@@ -604,7 +608,7 @@ mod tests {
         // r_fp_rev1's LAST_OK size cell re-derived +1.
         let fp = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fp.contains("const LAST_OK: [&str; 45]"),
+            fp.contains("const LAST_OK: [&str; 46]"),
             "r_fp_rev1 LAST_OK size cell not re-derived"
         );
     }

@@ -19,9 +19,10 @@
 //!     DDENV`), every band disjoint, and the whole region clear of
 //!     the surveyed neighbours — the agent frame bands' contiguous
 //!     claim bound at the vmm 3888 stage base (the shell window sits
-//!     at 1340..1418 since the U.20 relocation (grown +10 at U.30's
+//!     at 1340..1419 since the U.20 relocation (grown +10 at U.30's
 //!     demand 70 — Re-aim (u29) — +3 more at U.33's
-//!     demand 78 — Re-aim (u33)) — below every agent
+//!     demand 78 — Re-aim (u33) — +1 at U.34's demand 79 —
+//!     Re-aim (u34)) — below every agent
 //!     floor, so the 3700-vintage fence is
 //!     gone), the LLM worker floors
 //!     capped at 3696, the agent-mem untypeds at `1040..=1058`, the
@@ -138,7 +139,8 @@ mod tests {
         // the U11 relocation freed 1065..1129 (surveyed vacant since —
         // the shell's U.20 window took the 1340..1405 band instead,
         // grown to 1340..1415 at U.30's demand 75 — Re-aim (u30)
-        // — to 1340..1418 at U.33's demand 78 — Re-aim (u33))
+        // — to 1340..1418 at U.33's demand 78 — Re-aim (u33)
+        // — to 1340..1419 at U.34's demand 79 — Re-aim (u34))
         // and moved the pool to the radix top — the door itself stays
         // put (it is a live thread's minted objects, not a layout
         // contract).
@@ -157,15 +159,16 @@ mod tests {
         assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 4 * PROGRAM_BAND_STRIDE);
         assert_eq!(SPAWN_POOL_LIMIT, 3888);
         // The region clears the surveyed neighbours: it sits above
-        // the shell's U.20-relocated staging window (1340..1418 —
-        // grown +10 at U.30's demand 75, +3 at U.33's 78 —
-        // Re-aim (u33)
+        // the shell's U.20-relocated staging window (1340..1419 —
+        // grown +10 at U.30's demand 75, +3 at U.33's 78, +1 at
+        // U.34's 79 —
+        // Re-aim (u33), Re-aim (u34))
         // the band above the transient rodata windows; the
         // contiguous claim's fence above
         // the agent bands is the vmm stage base at 3888 now, per
         // `agent_frame_budget`) and ends inside
         // the radix bound it is fenced by.
-        const SHELL_STAGE_LIMIT: u64 = 1418; // Re-aim (u33): loader.rs shell.elf stage_span.limit at demand 78
+        const SHELL_STAGE_LIMIT: u64 = 1419; // Re-aim (u34): loader.rs shell.elf stage_span.limit at demand 79
         const INIT_ROOT_SLOTS_BOUND: u64 = 4096; // loader.rs INIT_ROOT_SLOTS
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
         assert!(SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT);

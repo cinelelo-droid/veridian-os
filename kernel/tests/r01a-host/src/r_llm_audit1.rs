@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 41] = [
+        const FAMILIES: [&str; 42] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1809,6 +1809,7 @@ mod tests {
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U33 |",
+            "| U34 |",  // Re-aim (u34): the read lane's row lands at END.
             "| U30 |",
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
@@ -1840,7 +1841,8 @@ mod tests {
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                 || next_row.starts_with("| g22-r1-corr |")
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                || next_row.starts_with("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -1908,7 +1910,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 45] = [
+        const LAST_OK: [&str; 46] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1928,6 +1930,8 @@ mod tests {
             "pub mod r_u30;",
                         // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;",
+// Re-aim (u34): the read lane's mod lands at END.
+"pub mod r_u34;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
             // Re-aim (audit-shell-1): the audit mod lands at END.

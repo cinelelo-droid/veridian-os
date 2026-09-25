@@ -616,7 +616,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -671,6 +671,7 @@ mod tests {
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
             "| U33 |",
+            "| U34 |",  // Re-aim (u34): the read lane's row lands at END.
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
             // Re-aim (g22-r1-corr): the script corrective lands at END.
@@ -708,7 +709,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_rev1;",
@@ -800,6 +801,8 @@ mod tests {
     "pub mod r_u30;",
         // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;",
+// Re-aim (u34): the read lane's mod lands at END.
+"pub mod r_u34;",
     // Re-aim (u26): member restored — union dropped it.
     "pub mod r_pci_r1_corr;",
     // Re-aim (a-shell-corr): member restored — union dropped it.

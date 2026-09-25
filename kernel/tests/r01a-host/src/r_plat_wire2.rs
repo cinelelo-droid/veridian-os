@@ -850,7 +850,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -905,6 +905,7 @@ mod tests {
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
             "| U33 |",  // Re-aim (u33): the arith lane lands at END.
+            "| U34 |",  // Re-aim (u34): the read lane's row lands at END.
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
             // Re-aim (g22-r1-corr): the script corrective lands at END.
@@ -939,7 +940,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 47] = [
+        const SUCCESSORS: [&str; 48] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1020,6 +1021,8 @@ mod tests {
     "pub mod r_vfs3_rev1;",
         // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;",
+// Re-aim (u34): the read lane's mod lands at END.
+"pub mod r_u34;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
     // Re-aim (u30): the case lane lands at END.

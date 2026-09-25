@@ -569,20 +569,20 @@ mod tests {
             );
         }
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 49),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 68),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 61),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 59),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 56),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 55),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 47),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 46),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 51),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 52),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 50),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 45),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 62),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 64),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 50), // Re-aim (u34): the read lane's mod lands at END,
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 69),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 62),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 60),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 57),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 56),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 48), // Re-aim (u34): the read lane's mod lands at END,
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 47),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 52),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 53),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 51), // Re-aim (u34): the read lane's mod lands at END,
+            ("kernel/tests/r01a-host/src/r_u23.rs", 46),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 63),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 65),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -591,17 +591,17 @@ mod tests {
             );
         }
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [68usize, 61, 59, 56, 55, 52, 62, 64, 51] {
+        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the g22-rev-1 +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[68usize, 61, 59, 56, 55, 52, 62, 64, 51]"));
+        assert!(c1.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"));
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         // Re-aim (g22-r1-corr): the corrective's member grew the union.
-        assert!(llm.contains("const LAST_OK: [&str; 45]"));
+        assert!(llm.contains("const LAST_OK: [&str; 46]"));
         // FAMILIES unions admit the review row.
         for f in [
             "kernel/tests/r01a-host/src/r_iommu_corr.rs",
@@ -640,7 +640,8 @@ mod tests {
             assert!(
                 s.contains("pub mod r_g22_rev1;") || s.contains("| g22-rev-1 |")
                 // Re-aim (u33): the arithmetic lane lands at END.
-                || s.contains("| U33 |"),
+                || s.contains("| U33 |")
+                || s.contains("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
                 "{f} disjunction missing the admission"
             );
             // Re-aim (g22-r1-corr): the corrective's sweep landed
@@ -665,8 +666,8 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("[\"68\", \"61\", \"59\", \"56\", \"55\", \"52\", \"62\", \"64\", \"51\"]"),
-                "{f} string size-table not re-derived"
+                s.contains("[\"69\", \"62\", \"60\", \"57\", \"56\", \"53\", \"63\", \"65\", \"52\"]"),
+                "{f} string size-table not re-derived — Re-aim (u34)"
             );
         }
     }
@@ -688,7 +689,8 @@ mod tests {
             mods.last().map(|l| l.trim()) == Some("pub mod r_g22_rev1;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr;")
                 // Re-aim (u33): the arithmetic lane lands at END.
-                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;"),
+                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
+                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u34;"),  // Re-aim (u34): r_u34 lands last
             "the last module is not r_g22_rev1 or a successor"
         );
         let prior = lib.rfind("pub mod r_g22;").expect("r_g22 mod missing");
@@ -707,7 +709,8 @@ mod tests {
                 // Re-aim (g22-r1-corr): the corrective's row lands at END.
                 || last.starts_with("| g22-r1-corr |")
                 // Re-aim (u33): the arithmetic lane lands at END.
-                                || last.starts_with("| U33 |"),
+                                || last.starts_with("| U33 |")
+                                || last.starts_with("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
             "the last U-ledger row is not | g22-rev-1 | or a successor's: {last}"
         );
         // Re-aim (g22-r1-corr): the row-needle check applies only

@@ -513,7 +513,8 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| g22-r1-corr |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
             "shell-rev-1's row must end the U-ledger (found: {last})"
         );
         // Re-aim (a-vfs3-corr): the field census rides on this
@@ -581,7 +582,8 @@ mod tests {
                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                 || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr;"
                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u33;",
+                                                                                                                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u33;"
+                                                                                                                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u34;",  // Re-aim (u34): r_u34 lands last
             "the last pub mod of lib.rs is not r_shell_rev1 or a successor"
         );
         assert_eq!(
@@ -601,20 +603,20 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK unions admit the mod at +1 size.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 49),
-            ("r_iommu_r1_corr.rs", 68),
-            ("r_lo_rev1.rs", 61),
-            ("r_pci_rev1.rs", 59),
-            ("r_pci_rev1_corr.rs", 56),
-            ("r_plat_rev1.rs", 55),
-            ("r_plat_wire2.rs", 47),
-            ("r_plat_wire2_rev.rs", 46),
-            ("r_plat_wire_r1_corr.rs", 51),
-            ("r_plat_wire_rev1.rs", 52),
-            ("r_u22.rs", 50),
-            ("r_u23.rs", 45),
-            ("r_urt_r1_corr.rs", 62),
-            ("r_urt_rev1.rs", 64),
+            ("r_g17.rs", 50), // Re-aim (u34): the read lane's mod lands at END,
+            ("r_iommu_r1_corr.rs", 69),
+            ("r_lo_rev1.rs", 62),
+            ("r_pci_rev1.rs", 60),
+            ("r_pci_rev1_corr.rs", 57),
+            ("r_plat_rev1.rs", 56),
+            ("r_plat_wire2.rs", 48), // Re-aim (u34): the read lane's mod lands at END,
+            ("r_plat_wire2_rev.rs", 47),
+            ("r_plat_wire_r1_corr.rs", 52),
+            ("r_plat_wire_rev1.rs", 53),
+            ("r_u22.rs", 51),
+            ("r_u23.rs", 46), // Re-aim (u34): the read lane's mod lands at END,
+            ("r_urt_r1_corr.rs", 63),
+            ("r_urt_rev1.rs", 65),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -633,7 +635,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_shell_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 45]"));
+        assert!(llm.contains("const LAST_OK: [&str; 46]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -717,7 +719,8 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || src.contains("| g22-r1-corr |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || src.contains("| U33 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || src.contains("| U33 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || src.contains("| U34 |"),  // Re-aim (u34): the read lane's row lands at END.
                 "{file} disjunction missing the admission"
             );
             assert!(
@@ -728,7 +731,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [68usize, 61, 59, 56, 55, 52, 62, 64, 51] {
+        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the shell-rev-1 +1"
@@ -751,15 +754,15 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[68usize, 61, 59, 56, 55, 52, 62, 64, 51]"),
-                "{file} size-table literal not re-derived"
+                src.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"),
+                "{file} size-table literal not re-derived — Re-aim (u34)"
             );
         }
         for file in ["r_llm_r1_rev.rs", "r_llm_r2_corr.rs", "r_u29.rs"] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[\"68\", \"61\", \"59\", \"56\", \"55\", \"52\", \"62\", \"64\", \"51\"]"),
+                src.contains("[\"69\", \"62\", \"60\", \"57\", \"56\", \"53\", \"63\", \"65\", \"52\"]"),
                 "{file} string size-table not re-derived"
             );
         }
@@ -808,6 +811,8 @@ mod tests {
         // Re-aim (u30): U.30's case dispatch grew demand 70→75,
         // window 1340..1415. Re-aim (u33): U.33's arith
         // evaluator grew demand 75→78 — window now 1340..1418.
+        // Re-aim (u34): U.34's read builtin grew demand 78→79 —
+        // window now 1340..1419.
         let shell = read_anchor(SHELL);
         assert_eq!(
             shell.matches("static mut ").count(),
@@ -815,6 +820,12 @@ mod tests {
             // capture state, the SUBST_CAP pattern verbatim; the
             // rows land inside con_write's tee arm, no door, no
             // authority — mutable STATE, never minted capability).
+            // Re-aim (u34): unchanged at HEAD's 34 — the staged-input
+            // cursor READ_PIPE_POS was added mid-lane then removed
+            // once PIPE_IN_ACTIVE's arm-inside-stage-dispatch
+            // semantics made it dead machinery (`cat f | read` reads
+            // row-1 through PIPE_IN directly); `read` binds through
+            // u19's var table, not mutable state.
             34,
             "shell grew a new mutable global — new minted authority"
         );
@@ -828,8 +839,9 @@ mod tests {
         assert!(
             loader.contains("base:1340,limit:1410")
                 || loader.contains("base:1340,limit:1415")
-                || loader.contains("base:1340,limit:1418"),
-            "shell.elf stage_span drifted off 1340..1410/1340..1415/1340..1418"
+                || loader.contains("base:1340,limit:1418")
+                || loader.contains("base:1340,limit:1419"), // Re-aim (u34): demand 79
+            "shell.elf stage_span drifted off 1340..1410/1340..1415/1340..1418/1340..1419"
         );
     }
 }

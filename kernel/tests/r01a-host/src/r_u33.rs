@@ -336,10 +336,13 @@ mod tests {
         // The produce census — `expr` joined the read-side seat at
         // 24; `let` is mutating and stays OUT of both censuses.
         assert!(
+            // Re-aim (u34): `read` joins the produce seat too —
+            // its mid/stage-0 pipe refusal is the verb's own
+            // `read: no-stdin`, so the census is twenty-five.
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];24]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",];"
+                "constU21_PRODUCE_ONLY:[&[u8];25]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",];"
             ),
-            "expr not in U21_PRODUCE_ONLY at 24"
+            "expr+read not in U21_PRODUCE_ONLY at 25"
         );
         let cstart = f.find("constU21_CONSUME").expect("U21_CONSUME missing");
         let cend = f[cstart..].find("];").unwrap() + cstart;
@@ -358,8 +361,9 @@ mod tests {
             "arith help row missing"
         );
         assert!(
-            f.contains("stringscaseexprlet\""),
-            "HELP_TEXT census tail missing expr/let"
+            // Re-aim (u34): the `read` verb tail.
+            f.contains("stringscaseexprletread\""),
+            "HELP_TEXT census tail missing expr/let/read"
         );
     }
 
@@ -376,17 +380,17 @@ mod tests {
             !dc.contains("0x4B"),
             "no wire op may be minted by the arith lane"
         );
-        // The staging band moved honestly — demand 75→78.
+        // The staging band moved honestly — demand 75→78. Re-aim (u34): 79 now.
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1418,}").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1419,").count(), // Re-aim (u34): demand 79
             1,
-            "shell stage span must be [1340,1418) exactly once"
+            "shell stage span must be [1340,1419) exactly once"
         );
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
-        assert!(pool.contains("1340..1418"), "spawn_pool band doc not re-aimed");
+        assert!(pool.contains("1340..1419"), "spawn_pool band doc not re-aimed"); // Re-aim (u34): demand 79
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1418"), "u5_spawn band pin not re-aimed");
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1419"), "u5_spawn band pin not re-aimed"); // Re-aim (u34): demand 79
     }
 
     /// (vii) `pub mod r_u33;` is lib.rs's LAST module; the `| U33`
@@ -401,7 +405,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(last, Some("pub mod r_u33;"), "the last module is not r_u33");
+        assert!(last == Some("pub mod r_u33;") || last == Some("pub mod r_u34;"), // Re-aim (u34): the read lane lands at END.
+            "the last module is not r_u33 or a successor");
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
@@ -409,9 +414,14 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U")).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U33"),
+            last.starts_with("| U33")
+            || last.starts_with("| U34"),  // Re-aim (u34): the read lane's row lands at END.
             "last U-ledger row is `{last}` — the arith lane's row must end the family"
         );
+        let u33 = rows // Re-aim (u34): the read lane's row now ends the ledger — the arith row is found by prefix.
+            .iter()
+            .find(|r| r.starts_with("| U33"))
+            .expect("U33 row missing");
         for cell in [
             "u/33-arith",
             "u33-arith.cmd.txt",
@@ -420,7 +430,7 @@ mod tests {
             "arith",
             "expr",
         ] {
-            assert!(last.contains(cell), "U33 row missing `{cell}`");
+            assert!(u33.contains(cell), "U33 row missing `{cell}`");
         }
         // Ledger history preserved — U30's row still there.
         assert!(
@@ -533,7 +543,7 @@ mod tests {
         }
         // The SUCCESSORS-size table re-derived +1 everywhere.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [68usize, 61, 59, 56, 55, 52, 62, 64, 51] {
+        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
             assert!(
                 pwr.contains(&format!(", {n})")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -546,28 +556,30 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[68usize, 61, 59, 56, 55, 52, 62, 64, 51]"),
+                src.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"),
                 "{file} literal size table not re-derived"
             );
         }
         // The HELP needles carry `expr let`.
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings case expr let"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let read"), // Re-aim (u34): the `read` verb tail.
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet",
-            "break continue source history od hexdump xxd strings case expr let",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletread", // Re-aim (u34): the `read` verb tail.
+            "break continue source history od hexdump xxd strings case expr let read", // Re-aim (u34): the `read` verb tail.
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         let u28 = read_anchor("kernel/tests/r01a-host/src/r_u28.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletread", // Re-aim (u34): the `read` verb tail.
             "| U33",
             "pub mod r_u33;",
+            // Re-aim (u34): the read lane's mod lands at END.
+            "pub mod r_u34;",
         ] {
             assert!(u28.contains(needle), "r_u28 re-aim missing `{needle}`");
         }
@@ -590,7 +602,7 @@ mod tests {
         // r_fp_rev1's LAST_OK size cell re-derived +1.
         let fp = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fp.contains("const LAST_OK: [&str; 45]"),
+            fp.contains("const LAST_OK: [&str; 46]"),
             "r_fp_rev1 LAST_OK size cell not re-derived"
         );
     }
