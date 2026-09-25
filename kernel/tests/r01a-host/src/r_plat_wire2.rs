@@ -850,7 +850,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 55] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 55] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -901,7 +901,6 @@ mod tests {
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "| U36 |",  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -921,7 +920,7 @@ mod tests {
     "| init-r1-corr |",
     "pub mod r_u34;",
     "| U34 |",
-    "pub mod r_u35;",
+    "pub mod r_u35;", "pub mod r_u36;", // Re-aim (u36)
     "| U35 |",
 ];
         for later in ledger[row_end..].lines() {
@@ -953,7 +952,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 58] = [
+        const SUCCESSORS: [&str; 59] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 20+1.
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
@@ -1051,14 +1050,14 @@ mod tests {
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
-        "pub mod r_u36;",  // Re-aim (u36)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
-    "pub mod r_u35;",
+    "pub mod r_u35;", "pub mod r_u36;", // Re-aim (u36)
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
@@ -1181,10 +1180,3 @@ for l in lib[mine..].lines().skip(1) {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
-
-// Re-aim (a-llm-corr)
-// Re-aim (audit-llm-1)
-// Re-aim (audit-shared-2)
-// Re-aim (g18)
-// Re-aim (plat-wire-r1-corr)
-// Re-aim (u23)

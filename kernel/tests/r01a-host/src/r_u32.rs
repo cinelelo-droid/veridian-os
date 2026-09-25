@@ -349,11 +349,11 @@ mod tests {
             "no wire op may be minted by the posparams lane"
         );
         // The shell's staging span is unchanged — the lane rides the
-        // band extended to 1340..1424 at demand 73 (no opt-level pressure).
+        // band extended to 1340..1425 at demand 85 (no opt-level pressure).
         let loader = flat(&read_anchor(LOADER));
         assert!(
             loader.contains("base:1340,limit:1425"),
-            "shell.elf stage_span drifted off 1340..1424"
+            "shell.elf stage_span drifted off 1340..1425"
         );
     }
 
@@ -368,10 +368,11 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
+            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
             // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-            || last == Some("pub mod r_mm_audit1;") ||
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+            || last == Some("pub mod r_mm_audit1;")
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || last == Some("pub mod r_g22_r3_corr;"),
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
         assert_eq!(
@@ -425,13 +426,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.last().expect("no U rows");
         assert!(
-            [
-                "| U32", "| U33", "| U34", "| U35", "| U36",
-                "| G23 |", "| g22-r2-corr |", "| g22-r2-corr-rev-1 |",
-                "| g22-r1-corr-rev-1 |", "| init-r1-corr |",
-                "| audit-mm-1 |",
-            ]
-            .iter().any(|n| last.starts_with(n)),
+            last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23") || last.starts_with("| audit-mm-1 |") || last.starts_with("| U36 |"),  // Re-aim (g22-r2-corr)
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
         let last = *rows
@@ -586,7 +581,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["79", "72", "70", "67", "66", "63", "73", "75", "62"] { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["80", "73", "71", "68", "67", "64", "74", "76", "63"] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -600,20 +595,20 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]"),  // Re-aim (g22-r2-corr-rev-2)
+                src.contains("[80usize, 73, 71, 68, 67, 64, 74, 76, 63]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
         // r_u23/r_u26's HELP needles carry `shift`.
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargs",
-            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetopts",
+            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts",
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
@@ -672,5 +667,3 @@ mod tests {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
-
-// Re-aim (g23)

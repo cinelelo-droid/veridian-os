@@ -344,7 +344,7 @@ mod tests {
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
     /// 416..420 / 445..450, the declared-never-minted 248 / 651 /
     /// 899 / 943), plus U.3's console band 890..899 + staging 910..934,
-    /// U.4's shell band 935..943 + staging 1340..1424 (Re-aim (u33): demand 78) (the U.20
+    /// U.4's shell band 935..943 + staging 1340..1425 (Re-aim (u33): demand 78) (the U.20
     /// relocation — the surveyed-free band between the transient
     /// test-echo rodata window 1300..1339 and the llm idx-1 floor
     /// 1500; Re-aim (u29): grown +5 to the demand-70 edge), and

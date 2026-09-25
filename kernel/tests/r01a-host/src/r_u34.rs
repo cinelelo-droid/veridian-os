@@ -54,7 +54,7 @@
 //!   * the dispatch arm, both census seats at 13/25, the HELP
 //!     census tail + grammar row;
 //!   * zero wire: no `0x4B` in the contract; the staging band at
-//!     demand 79 → `SlotSpan{base:1340,limit:1425}` everywhere;
+//!     demand 85 → `SlotSpan{base:1340,limit:1425}` everywhere;
 //!   * `pub mod r_u34;` is lib.rs's last mod, the `| U34` row ends
 //!     `## U-ledger`, the sidecar `u34-read.cmd.txt` + runner +
 //!     docs page exist with the pinned shape, and every disturbed
@@ -254,7 +254,7 @@ mod tests {
 
     /// (iv) Zero wire — the lane is pure shell-side machinery: no
     /// `0x4B` minted, the contract file untouched; the staging band
-    /// honestly at demand 79 → [1340,1424).
+    /// honestly at demand 85 → [1340,1425).
     #[test]
     fn u34_zero_wire_staging() {
         let dc = read_anchor("shared/src/d3_contract.rs");
@@ -270,17 +270,16 @@ mod tests {
         assert_eq!(
             loader.matches("stage_span:SlotSpan{base:1340,limit:1425,").count(),
             1,
-            "shell stage span must be [1340,1424) exactly once (demand 79)"
+            "shell stage span must be [1340,1425) exactly once (demand 85)"
         );
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1424"),
+            pool.contains("1340..1425"),
             "spawn_pool band doc must carry the demand-79 window"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1425") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1425"),
-
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1425"),
             "u5_spawn band pin must be re-aimed at 1419"
         );
     }
@@ -297,17 +296,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-assert!(
-            [
-                "pub mod r_g22_r2_corr;", // Re-aim (a-g22-r2-corr)
-            "pub mod r_g22_r2_corr_rev1;", // Re-aim (g22-r2-corr-rev1)
-            "pub mod r_g23;", // Re-aim (g23)
-            "pub mod r_mm_audit1;", // Re-aim (audit-mm-1)
-            "pub mod r_u34;", // Re-aim (u34)
-            "pub mod r_u35;", // Re-aim (u35)
-            "pub mod r_u36;", // Re-aim (u36)
-            ]
-            .contains(&last.unwrap_or("")),
+        assert!(
+            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
+            // Re-aim (audit-mm-1): the mm audit's mod lands at END.
+            || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_g22_r3_corr;"), /* Re-aim (g22-r3-corr) */
             "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);
@@ -317,7 +309,7 @@ assert!(
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */,  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */,  // Re-aim (g22-r2-corr)
             "last U-ledger row is `{last}` — the read lane's row must end the family"
         );
         for cell in [
@@ -387,15 +379,15 @@ assert!(
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("14_126"),  // Re-aim (u36): SHELL 14126
-            "r_g18_r1_corr SHELL size cell not re-aimed to 14_126"
+            g18r1.contains("14_126"),
+            "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
         );
         // The pw2r nine-file size census re-derived for u34 — the
         // nine literal totals must read [69, 62, 60, 57, 56, 53,
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]"),  // Re-aim (g22-r2-corr-rev-2)
+            fprev.contains("[80usize, 73, 71, 68, 67, 64, 74, 76, 63]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across
@@ -417,5 +409,3 @@ assert!(
     }
 }
 // Re-aim (u35)
-
-// Re-aim (g22-r2-corr-rev-1)

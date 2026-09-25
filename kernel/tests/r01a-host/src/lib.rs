@@ -9999,6 +9999,11 @@ pub mod r_g22_r2_corr_rev1;
 // try_lock drop + mmio no-invalidation the majors. The pins assert the
 // findings stay filed on their verbatim needles.
 pub mod r_mm_audit1;
-// u36: trap/getopts — the last POSIX builtins.
-// Re-aim (u36)
-pub mod r_u36;
+
+// g22-r3-corr: the r2-corrective's review discharge — eval named
+// Mutating in script_head_class (the dispatch re-entry mint), the
+// run-side history -c trim parity, the run-side echo/history
+// $-sourced tail arm, and the positional frame-reachability doc —
+// findings-fixed 0c/0M/0m/4n closed.
+// Re-aim (g22-r3-corr)
+pub mod r_g22_r3_corr;

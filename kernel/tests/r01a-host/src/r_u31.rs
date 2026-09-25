@@ -160,7 +160,7 @@ mod tests {
         );
         // The lane's honest band move: eval's +107 shell lines carry
         // shell.elf's staged demand 70 → 73 (68 PT_LOAD + 4 stack +
-        // DDENV), so the declared span extends 1340..1410 → 1340..1424
+        // DDENV), so the declared span extends 1340..1410 → 1340..1425
         // — the U.29 upward-extension precedent verbatim, still inside
         // the surveyed-free band (test-echo rodata ends 1339 below,
         // the llm idx-1 floor holds at 1500 above). The span cell is
@@ -174,9 +174,8 @@ mod tests {
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1425") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1425"),
-
-            "u5_spawn's mirrored shell stage limit not at demand-73 truth"
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1425"),
+            "u5_spawn's mirrored shell stage limit not at demand-85 truth"
         );
         assert!(
             u5.contains("SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT"),
@@ -186,7 +185,7 @@ mod tests {
         // headroom, exactly the U.29 comment's surveyed span.
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1424"),
+            pool.contains("1340..1425"),
             "spawn_pool geometry comment not re-derived at U.31"
         );
     }
@@ -433,29 +432,30 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u31;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+            last == Some("pub mod r_u31;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
-                || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_fp1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+                || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last == Some("pub mod r_u32;")  // Re-aim (g22-r2-corr) // Re-aim (u36)
+                || last == Some("pub mod r_fp1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g21): the fileedit lane lands at END.
-                || last == Some("pub mod r_g21;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_evid_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_fp1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_init_corr1;") || last == Some("pub mod r_g23;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_vfs3_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_vfs3_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_evid_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_shell_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_evid_r1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_vfs2_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_init_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
-                || last == Some("pub mod r_vfs2_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+                || last == Some("pub mod r_g21;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_evid_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_fp1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_init_corr1;") || last == Some("pub mod r_fp_rev1;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_vfs3_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_vfs3_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_evid_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_shell_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_evid_r1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_vfs2_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_init_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_vfs2_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (u31-merge): merged successors land at END.
-                || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr) || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u36;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;"),  // Re-aim (g22-r2-corr)  // Re-aim (u36),
-
+                || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_mm_audit1;")
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || last == Some("pub mod r_g22_r3_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
             "the last module is not r_u31 (found: {last:?})"
         );
         let prior = lib
@@ -507,7 +507,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U31") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+            last.starts_with("| U31") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |")  // Re-aim (g22-r2-corr)
                 || last.starts_with("| a-shell-corr |") || last.starts_with("| G23")
                 || last.starts_with("| evid-r1-corr |") || last.starts_with("| G23")
                 || last.starts_with("| a-vfs2-corr |") || last.starts_with("| G23")
@@ -517,7 +517,7 @@ mod tests {
                 || last.starts_with("| a-vfs3-corr |") || last.starts_with("| G23")
                 || last.starts_with("| a-init-corr |") || last.starts_with("| G23")
                 || last.starts_with("| vfs3-rev-1 |") || last.starts_with("| G23")
-                || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"), // Re-aim (u32): the posparams lane lands at END.
+                || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23"), // Re-aim (u32): the posparams lane lands at END. // Re-aim (u36)
             "last U-ledger row is `{last}` — the eval lane's row must end the family"
         );
         let own = *rows
@@ -631,7 +631,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["79", "72", "70", "67", "66", "63", "73", "75", "62"] { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["80", "73", "71", "68", "67", "64", "74", "76", "63"] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -650,7 +650,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]"),  // Re-aim (g22-r2-corr-rev-2)
+                src.contains("[80usize, 73, 71, 68, 67, 64, 74, 76, 63]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
@@ -658,20 +658,20 @@ mod tests {
         // u26's flat + escaped needles, u28's both, u29's flat).
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargs",
-            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetopts",
+            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts",
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         let u28 = read_anchor("kernel/tests/r01a-host/src/r_u28.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargs",
-            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetopts",
+            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts",
             "| U31",
             "pub mod r_u31;",
             // Re-aim (u32): the posparams lane lands at END.
@@ -680,7 +680,7 @@ mod tests {
         }
         let u29 = read_anchor("kernel/tests/r01a-host/src/r_u29.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargs",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetopts",
             "pub mod r_u31;",
             // Re-aim (u32): the posparams lane lands at END.
             "Re-aim (u31)",
@@ -700,19 +700,18 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 2913)",
+            "(ASTOOL, 2954)" /* Re-aim (g22-r3-corr) */,
             "| U31",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "| U36 |",  // Re-aim (u36)
             "pub mod r_u31;",
             // Re-aim (u32): the posparams lane lands at END.
         ] {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2913)", "(SHELL, 14126)"] {
+        for needle in ["(ASTOOL, 2954)" /* Re-aim (g22-r3-corr) */, "(SHELL, 14126)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —
@@ -783,19 +782,3 @@ mod tests {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
-
-// Re-aim (a-evid-corr)
-// Re-aim (a-init-corr)
-// Re-aim (a-shell-corr)
-// Re-aim (a-vfs2-corr)
-// Re-aim (a-vfs3-corr)
-// Re-aim (audit-fp-1)
-// Re-aim (audit-init-1)
-// Re-aim (evid-r1-corr)
-// Re-aim (evid-rev-1)
-// Re-aim (fp-rev-1)
-// Re-aim (g22-r1-corr)
-// Re-aim (shell-rev-1)
-// Re-aim (u33)
-// Re-aim (vfs2-rev-1)
-// Re-aim (vfs3-rev-1)

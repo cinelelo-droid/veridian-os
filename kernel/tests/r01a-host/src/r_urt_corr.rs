@@ -493,8 +493,8 @@ mod tests {
     /// (58 PT_LOAD + 4 stack + 1 DDENV), over the 3700..3760 window —
     /// the span re-declared at the U11-freed band [1065,1128), then
     /// U.20's editor demand (65 slots) superseded it at 1340..1405,
-    /// grown to 1340..1424 at U.30's demand 75, then to
-    /// 1340..1424 at U.33's demand 78 — Re-aim (u33) —
+    /// grown to 1340..1425 at U.30's demand 75, then to
+    /// 1340..1425 at U.33's demand 78 — Re-aim (u33) —
     /// re-aimed to the merged band (the lane's mechanism — relocated
     /// to a surveyed-free band at the demand's own edge — is what
     /// this pin guards; the band itself moved once more).

@@ -616,7 +616,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 52] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 51] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -667,7 +667,6 @@ mod tests {
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "| U36 |",  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -719,7 +718,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 70] = [
+        const SUCCESSORS: [&str; 71] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 32+1.
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
@@ -826,7 +825,6 @@ mod tests {
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
-        "pub mod r_u36;",  // Re-aim (u36)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
@@ -835,13 +833,14 @@ mod tests {
             "pub mod r_u32;",
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
-    "pub mod r_u35;",
+    "pub mod r_u35;", "pub mod r_u36;", // Re-aim (u36)
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
 ];
 let mine = mods
             .iter()
-            .position(|m| m.trim() == "pub mod r_pci_rev1;" || m.trim() == "pub mod r_g23;")
+            .position(|m| m.trim() == "pub mod r_pci_rev1;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */)
             .expect("r_pci_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
@@ -886,19 +885,3 @@ let mine = mods
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
-
-// Re-aim (a-llm-corr)
-// Re-aim (a-pci-r1-corr)
-// Re-aim (a-plat-corr)
-// Re-aim (audit-llm-1)
-// Re-aim (audit-shared-2)
-// Re-aim (g17)
-// Re-aim (g18)
-// Re-aim (plat-rev-1)
-// Re-aim (plat-wire-2-rev)
-// Re-aim (plat-wire-rev-1)
-// Re-aim (plat-wire1)
-// Re-aim (u21)
-// Re-aim (u22)
-// Re-aim (u23)
-// Re-aim (u24)

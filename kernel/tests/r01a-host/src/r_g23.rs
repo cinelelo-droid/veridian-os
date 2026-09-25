@@ -566,8 +566,7 @@ mod tests {
         assert!(
             last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
             // Re-aim (audit-mm-1)
-            || last.starts_with("| audit-mm-1 |") || last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |"),  // Re-aim (g22-r2-corr)  // Re-aim (u36),
-
+            || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | G23 |: {last}"
         );
         rows.push(last);
@@ -662,15 +661,12 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         // Re-aim (g22-r2-corr): the r2 corrective's mod lands at END.
-assert!(
-            [
-                "pub mod r_g22_r2_corr;", // Re-aim (a-g22-r2-corr)
-            "pub mod r_g22_r2_corr_rev1;", // Re-aim (g22-r2-corr-rev1)
-            "pub mod r_g23;", // Re-aim (g23)
-            "pub mod r_mm_audit1;", // Re-aim (audit-mm-1)
-            "pub mod r_u36;", // Re-aim (u36)
-            ]
-            .contains(&last.unwrap_or("")),
+        assert!(
+            last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */
+            // Re-aim (audit-mm-1)
+            || last == Some("pub mod r_mm_audit1;")
+            // Re-aim (g22-r3-corr): the r3 corrective lands at END.
+            || last == Some("pub mod r_g22_r3_corr;"),
             "r_g23 is not the last pub mod of lib.rs: {last:?}"
         );
         let prior = lib
@@ -732,14 +728,14 @@ assert!(
         // mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g23): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [79usize, 72, 70, 67, 66, 63, 73, 75, 62] { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
+        for n in [80usize, 73, 71, 68, 67, 64, 74, 76, 63] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]"));  // Re-aim (g22-r2-corr-rev-2)
+        assert!(c1.contains("[80usize, 73, 71, 68, 67, 64, 74, 76, 63]" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-1)
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -748,8 +744,7 @@ assert!(
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"79\", \"72\", \"70\", \"67\", \"66\", \"63\", \"73\", \"75\", \"62\"" /* Re-aim (g22-r2-corr-rev-1) */) || s.contains("\"77\", \"70\", \"68\", \"65\", \"64\", \"61\", \"71\", \"73\", \"60\""),
-
+                s.contains("\"80\", \"73\", \"71\", \"68\", \"67\", \"64\", \"74\", \"76\", \"63\"" /* Re-aim (g22-r2-corr-rev-1) */),
                 "{f} string size-table not re-derived"
             );
         }
@@ -816,5 +811,3 @@ assert!(
     }
 }
 // Re-aim (g23)
-
-// Re-aim (init-r1-corr)

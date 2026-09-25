@@ -170,14 +170,16 @@ mod tests {
     #[test]
     fn finding_rev_1_1_eval_mint_ungated() {
         use crate::assist_toolcall as tc;
-        // The class hole itself: no eval in any head table.
+        // Re-aim (g22-r3-corr): the class hole is closed — `eval`
+        // sits in the Mutating head table like `source` (the join
+        // re-enters dispatch_line uncensused, i.e. it mints).
         assert_eq!(
             tc::script_head_class(b"eval"),
-            tc::ScriptClass::ReadOnly,
+            tc::ScriptClass::Mutating,
             "eval's head class drifted — the finding changes shape"
         );
-        // Every eval-minted mutation shape lands ReadOnly at census
-        // — ungated at exec (dispatch_line has no Mutating re-gate).
+        // Re-aim (g22-r3-corr): every eval-minted mutation shape
+        // lands Mutating at census — gated at exec.
         for (lines, label) in [
             ("eval rm tmp:v", "bare eval mints rm"),
             ("eval 'rm tmp:v'", "quoted rm mint"),
@@ -192,7 +194,7 @@ mod tests {
         ] {
             assert_eq!(
                 tc::script_gate(lines),
-                tc::ScriptGate::ReadOnly,
+                tc::ScriptGate::Mutating,
                 "eval-mint shape drifted ({label})"
             );
         }
@@ -218,13 +220,13 @@ mod tests {
             !s.contains("ScriptClass::Mutating"),
             "a Mutating re-gate appeared — the eval hole changed shape"
         );
-        // The corrective's own pin file enshrines the hole: it
-        // asserts `eval rm tmp:v` → ReadOnly under the label "inner
-        // dispatch refuses" — inner dispatch runs the verb.
+        // Re-aim (g22-r3-corr): the corrective's own pin file no
+        // longer enshrines the hole — the tuple was re-aimed to
+        // Mutating ("a mint verb, Mutating like source").
         let corr = read_anchor(CORR_PINS);
         for m in [
-            "(\"eval rm tmp:v\", \"eval head — inner dispatch refuses\")",
-            "tc::ScriptGate::ReadOnly",
+            "(\"eval rm tmp:v\", \"eval head — a mint verb, Mutating like source\")",
+            "tc::ScriptGate::Mutating",
         ] {
             assert!(corr.contains(m), "corr pin claim missing: {m}");
         }
@@ -253,31 +255,43 @@ mod tests {
             !tc::run_line_ok("ls $(history -c )"),
             "the trailing-space -c refusal weakened"
         );
-        // The parity gap — non-space whitespace admits.
+        // Re-aim (g22-r3-corr): the parity gap is closed — the
+        // run-side arm replicates the `from_utf8(tail).unwrap_or("")
+        // .trim()` form verbatim, so non-space suffixes refuse like
+        // dispatch's own `arg.trim()` firing. A trailing extra arg
+        // (`-c\tx`) stays admitted: dispatch sees `-c x`-shaped
+        // arg, never the bare `-c` clear (sanctioned both sides).
         for (line, label) in [
             ("ls $(history -c\t)", "tab suffix"),
             ("ls $(history -c\u{b})", "VT suffix"),
             ("ls $(history -c\u{a0})", "NBSP suffix — UTF-8 tail"),
-            ("ls $(history -c\tx)", "tab+arg — also admitted shape"),
         ] {
             assert!(
-                tc::run_line_ok(line),
-                "the run-side -c parity gap closed ({label})"
+                !tc::run_line_ok(line),
+                "the run-side -c parity gap reopened ({label})"
             );
         }
-        // The two shapes verbatim: space-only strip run-side;
-        // Unicode trim script-side + dispatch-side.
+        assert!(
+            tc::run_line_ok("ls $(history -c x)"),
+            "trailing-arg shape must stay admitted (dispatch sees -c x, not bare -c)"
+        );
+        // Re-aim (g22-r3-corr): the run-side arm now replicates
+        // the Unicode-trim form verbatim — the space-only strip
+        // shapes are gone from the census.
         let f = flat(&read_anchor(TOOLCALL));
         for m in [
-            "if&stage[..head_end]==b\"history\"{",
-            "letat=rest.iter().position(|&b|b!=b'')",
-            "whilearg.last()==Some(&b''){arg=&arg[..arg.len()-1];}",
-            "ifarg==b\"-c\"||arg.contains(&b'>'){returnfalse;}",
-            // The script-side arm the corrective built — parity exists
-            // on one side of the sibling pair only.
+            "&stage[..head_end]==b\"history\"&&(core::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"||tail.contains(&b'>')){returnfalse;}",
+            // The script-side arm — parity exists on BOTH siblings.
             "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
         ] {
             assert!(f.contains(m), "census needle missing: {m}");
+        }
+        for m in [
+            "letat=rest.iter().position(|&b|b!=b'')",
+            "whilearg.last()==Some(&b''){arg=&arg[..arg.len()-1];}",
+            "ifarg==b\"-c\"||arg.contains(&b'>'){returnfalse;}",
+        ] {
+            assert!(!f.contains(m), "old space-only census shape still present: {m}");
         }
         let s = flat(&read_anchor(SHELL));
         for m in [
@@ -299,19 +313,24 @@ mod tests {
     #[test]
     fn finding_rev_1_3_run_echo_tail_admits_mint() {
         use crate::assist_toolcall as tc;
-        // Var/expansion-carried tails admit — the `>` arrives at
-        // expansion time, invisible to the byte census.
-        for (line, label) in [
-            ("ls $(echo $x)", "var tail inside span"),
-            ("ls $(echo \"$x\")", "double-quoted var tail"),
-            ("ls $(echo $1)", "positional tail inside span"),
-            ("ls $(echo ${x})", "braced var tail"),
-            ("ls $(history $x)", "history var tail inside span"),
-            ("cat tmp:f $(echo $x)", "span mid-line"),
+        // Re-aim (g22-r3-corr): the run-side `>`-mint tail arm
+        // exists — inside `$( )`, an `echo`/`history` stage whose
+        // tail carries a `$`-sourced form (same alphabet as
+        // `tail_dollar_sourced`) refuses. A positional `$1` tail is
+        // sourced-alphabet ($<digit>... wait — `$1` is NOT in the
+        // sourced alphabet: `$`+digit is a fixed splice, admitted.
+        for (line, label, admit) in [
+            ("ls $(echo $x)", "var tail inside span", false),
+            ("ls $(echo \"$x\")", "double-quoted var tail", false),
+            ("ls $(echo ${x})", "braced var tail", false),
+            ("ls $(history $x)", "history var tail inside span", false),
+            ("cat tmp:f $(echo $x)", "span mid-line", false),
+            ("ls $(echo $1)", "positional tail — fixed splice, admitted", true),
         ] {
-            assert!(
+            assert_eq!(
                 tc::run_line_ok(line),
-                "the run-side echo-tail hole closed ({label})"
+                admit,
+                "the run-side echo-tail arm drifted ({label})"
             );
         }
         // Raw `>` inside the same span refuses — the census sees the
@@ -337,12 +356,13 @@ mod tests {
         ] {
             assert!(f.contains(m), "run-gate needle missing: {m}");
         }
-        // tail_dollar_sourced: exactly 2 occurrences — the fn def +
-        // the lone script_stage_class call site (echo||history arm).
-        // A run-side arm appearing would flip the finding's shape.
+        // Re-aim (g22-r3-corr): tail_dollar_sourced occurrences —
+        // the fn def + the script_stage_class call site + the new
+        // run-side call site + its doc comment = 4 (call-shape
+        // `tail_dollar_sourced(tail)` = 2, one per sibling).
         assert_eq!(
             f.matches("tail_dollar_sourced").count(),
-            2,
+            4,
             "tail_dollar_sourced gained a call site"
         );
     }
@@ -482,7 +502,8 @@ mod tests {
             recv == Some("pub mod r_g22_r2_corr_rev1;")
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || recv == Some("pub mod r_mm_audit1;")
-                || recv == Some("pub mod r_u36;"), // Re-aim (u36)
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || recv == Some("pub mod r_g22_r3_corr;"),
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -506,9 +527,7 @@ mod tests {
         assert!(
             last.starts_with("| g22-r2-corr-rev-1 |")
                 // Re-aim (audit-mm-1)
-                || last.starts_with("| audit-mm-1 |")
-                // Re-aim (u36)
-                || last.starts_with("| U36"),
+                || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
         let own = *rows.iter().find(|r| r.starts_with("| g22-r2-corr-rev-1 |")).expect("own row lost");
@@ -598,5 +617,3 @@ mod tests {
         );
     }
 }
-
-// Re-aim (g22-r2-corr)
