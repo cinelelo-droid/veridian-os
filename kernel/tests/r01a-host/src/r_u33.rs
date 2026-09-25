@@ -401,7 +401,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(last, Some("pub mod r_u33;"), "the last module is not r_u33");
+        // Re-aim (g22-r1-corr-rev-1): the corrective review's mod lands at END.
+        assert!(
+            last == Some("pub mod r_u33;") || last == Some("pub mod r_g22_r1_corr_rev1;"),
+            "the last module is not r_u33"
+        );
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
@@ -409,7 +413,9 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U")).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U33"),
+            last.starts_with("| U33")
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's row lands at END.
+                || last.starts_with("| g22-r1-corr-rev-1 |"),
             "last U-ledger row is `{last}` — the arith lane's row must end the family"
         );
         for cell in [
@@ -533,7 +539,7 @@ mod tests {
         }
         // The SUCCESSORS-size table re-derived +1 everywhere.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [68usize, 61, 59, 56, 55, 52, 62, 64, 51] {
+        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
             assert!(
                 pwr.contains(&format!(", {n})")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -546,7 +552,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[68usize, 61, 59, 56, 55, 52, 62, 64, 51]"),
+                src.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -590,7 +596,7 @@ mod tests {
         // r_fp_rev1's LAST_OK size cell re-derived +1.
         let fp = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fp.contains("const LAST_OK: [&str; 45]"),
+            fp.contains("const LAST_OK: [&str; 46]"),
             "r_fp_rev1 LAST_OK size cell not re-derived"
         );
     }

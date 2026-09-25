@@ -643,7 +643,9 @@ mod tests {
                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                 || m.trim() == "pub mod r_g22_r1_corr;"
                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || m.trim() == "pub mod r_u33;",
+                                                                                                                                                                                                                                                                                                                                || m.trim() == "pub mod r_u33;"
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's mod lands at END.
+                || m.trim() == "pub mod r_g22_r1_corr_rev1;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

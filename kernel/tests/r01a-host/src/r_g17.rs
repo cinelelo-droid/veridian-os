@@ -556,7 +556,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 49] = [
+        const SUCCESSORS: [&str; 50] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -645,6 +645,8 @@ mod tests {
             "pub mod r_u30;",
                         // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;",
+        // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
+        "pub mod r_g22_r1_corr_rev1;",
 ];
 for m in &mods[mine + 1..] {
             assert!(

@@ -449,7 +449,9 @@ mod tests {
                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr;")
                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;"),
+                                                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;"),
             "r_init_corr1 is not the last pub mod of lib.rs"
         );
         assert_eq!(

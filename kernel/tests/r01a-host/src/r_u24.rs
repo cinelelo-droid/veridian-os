@@ -450,7 +450,9 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| g22-r1-corr |")
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |")
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's row lands at END.
+                || last.starts_with("| g22-r1-corr-rev-1 |"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U24's own row (not necessarily last — successors land after).
@@ -653,7 +655,9 @@ mod tests {
                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                 || *last_mod == "pub mod r_g22_r1_corr;"
                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || *last_mod == "pub mod r_u33;",
+                                                                                                                                                                                                                                                                                                                                || *last_mod == "pub mod r_u33;"
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's mod lands at END.
+                || *last_mod == "pub mod r_g22_r1_corr_rev1;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

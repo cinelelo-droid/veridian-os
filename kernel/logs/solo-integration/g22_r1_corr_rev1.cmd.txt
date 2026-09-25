@@ -1,0 +1,106 @@
+# g22-r1-corr-rev-1 — the adversarial REVIEW of the merged
+# g22-r1-corr `[[tool:script]]` corrective (merge `1ae3a107` on
+# `hoplite/parion-f1e092d0`; reviewed at merged truth `84a9731e`
+# — u33's arith lane landed on top without touching
+# shared/src/assist_toolcall.rs; `expr`/`let`/`$((` swept through
+# the same axes). docs/g22-r1-corr-rev1.md + `| g22-r1-corr-rev-1 |`
+# row.
+#
+# Writes: docs/g22-r1-corr-rev1.md, this sidecar, the pin file +
+# `pub mod r_g22_r1_corr_rev1;` at lib.rs END, `| g22-r1-corr-rev-1 |`
+# row at U-ledger END, and equal-or-greater re-aim repairs in
+# kernel/tests only. Zero kernel/src bytes, zero wire bytes.
+#
+# VERDICT: REVISE — 0c/0M/1m/2n. Both closed findings verified at
+# mechanism level; three residuals filed:
+#   R-G22-R1-REV-1-1 (m): `head.contains(&b'$') → Mutating` fires
+#     BEFORE `script_head_class`, so minted interactive verbs
+#     (`$(echo edit)`, `x=edit; $x`, `$(echo ask)`, `$(echo tool)`,
+#     `$(echo toolrep)`, `$(echo toolseq)`, `x=ed; $x`) collapse to
+#     Mutating — post-confirm they dispatch unconditionally (verb
+#     table carries no script-context guard) where as-written
+#     Interactive refuses `script: interactive`. Minimal shape:
+#     dispatch-side `script: interactive` refusal on the
+#     post-expansion head, or sanction the consent-visible collapse.
+#   R-G22-R1-REV-1-2 (n): `history -c` whitespace parity — census
+#     `arg == b"-c"` (space-only skip) vs dispatch
+#     `arg.unwrap_or("").trim()` (Unicode whitespace). Dead today —
+#     `exec_script`'s bad-byte arm refuses every byte outside
+#     0x20..=0x7e before dispatch — latent if the alphabet widens.
+#   R-G22-R1-REV-1-3 (n): `echo`/`history` `$`-tail over-gates
+#     `$$`/`$?`/`$5`/`$-`/`${z:-a}` (expansions that can never mint
+#     `>`) — sanctioned direction; narrower shape (`$`+name/`{`/`(`)
+#     available.
+#
+# Verified clean: marker coverage complete (quoted + unquoted arms,
+# mid-word/adjacent/nested/${x:-$(y)}/case/for/quoted positions);
+# quote parity correct (u19_expand is quote-blind inside '…'/"…",
+# the census's quoted arm marks identically); `history -c` complete
+# within the live alphabet (all printable evasions either Mutating
+# or dead-at-dispatch consistent); case/in/) re-entry complete;
+# parity sweep complete (expr/let landed at merged truth — let is
+# the sanctioned var-table class, expr produce-only, $(( shares
+# u25_subst_close + the marker); pins non-vacuous (each arm/rule
+# deletion trips); zero drift honest (kernel/src 0 files; recount
+# 246/147,824/570/135 re-derived).
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-bcb221c050ef4a26b2fa30ef1fc31f80)
+BASE: hoplite/parion-f1e092d0 @ 84a9731e
+BRANCH: rev/g22-r1
+COMMITS: rev g22-r1: ×1
+SCOPE: shared/src/assist_toolcall.rs script census at merged truth
+       — the `$`-marker mechanism, script_stage_class rules,
+       case/in/) re-entry, history -c arm — vs dispatch
+       (shell/src/main.rs: u19_expand, u23/u30 census+exec, verb
+       table, exec_script bad-byte arm, cmd_history, u33 surface).
+METHOD: enumerate, never sample — every axis walked at mechanism
+        level on merged truth; verbatim script_gate verdicts on
+        every probed row (compiled against the production source);
+        git diff/recount for drift claims; pin-vacuity by mental
+        deletion of each emit/rule.
+PINS: kernel/tests/r01a-host/src/r_g22_r1_corr_rev1.rs (8 tests) +
+      `pub mod r_g22_r1_corr_rev1;` at lib.rs END — closed-hole
+      verdicts held at merged truth, sanctions held (incl. let/
+      expr/$(( parity), REV-1-1 minted-interactive collapse
+      (Interactive as-written vs Mutating minted + site-order +
+      no-dispatch-guard needles), REV-1-2 printable-shape coverage
+      + latent whitespace-verdict pins + site needles, REV-1-3
+      over-gate shape pins, mechanism needles verbatim (b'$'
+      marker x2, i=close+1;continue; x4, stage-class rules,
+      case/) re-entry, dispatch-side expansion/arg-scan/HISTORY
+      clear/bad-byte/u33 arms), own artifacts (mod LAST + row END
+      + report + sidecar fields), kernel/src recount.
+RE-AIMS: equal-or-greater (`Re-aim (g22-r1-corr-rev-1)` markers):
+         14 SUCCESSORS +1 member/+1 size (r_g17 49->50,
+         r_iommu_r1_corr 68->69, r_lo_rev1 61->62, r_pci_rev1
+         59->60, r_pci_rev1_corr 56->57, r_plat_rev1 55->56,
+         r_plat_wire2 47->48, r_plat_wire2_rev 46->47,
+         r_plat_wire_r1_corr 51->52, r_plat_wire_rev1 52->53,
+         r_u22 50->51, r_u23 45->46, r_urt_r1_corr 62->63,
+         r_urt_rev1 64->65); LAST_OK 45->46; 3 FAMILIES +1 row
+         member; ~57 last-mod disjunctions + ~30 last-row
+         disjunctions admitted the new END mod/row; 6 (file,n)
+         census tables re-derived +1 (r_fp_rev1, r_shell_rev1,
+         r_vfs2_rev1, r_g22_r1_corr, r_g22_rev1, r_plat_wire2_rev);
+         the nine-size literal mirrors [68usize,61,59,56,55,52,62,
+         64,51] -> [69usize,62,60,57,56,53,63,65,52] + string forms
+         ["68",...] -> ["69",...] in every file; LAST_OK 45 -> 46
+         pins re-derived in 7 files — zero kernel/src bytes.
+HONEST BOUNDS:
+  1. REV-1-1 is a class collapse, not an ungated hole — the y/n
+     consent displays the derived text; only the verdict label
+     lies (Mutating where Interactive refuses outright).
+  2. REV-1-2 is unreachable today — the bad-byte arm bounds the
+     exec alphabet to 0x20..=0x7e (space is its only whitespace);
+     the parity gap is latent, pinned as such.
+  3. REV-1-3 is over-gate — the sanctioned direction; never
+     under-gate.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    -> ok. 4824 passed; 0 failed; 19 ignored
+  tools/check-abi-freeze.sh
+    -> PASS: frozen surface identical to committed manifest
+VERDICT: REVISE — 0c/0M/1m/2n — the corrective is sound on its own
+         claims; three residuals filed (1m collapse + 2n).

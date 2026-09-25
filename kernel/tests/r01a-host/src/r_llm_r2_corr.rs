@@ -317,7 +317,9 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                                                                                 || last.trim() == "pub mod r_g22_r1_corr;"
                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u33;",
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u33;"
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's mod lands at END.
+                || last.trim() == "pub mod r_g22_r1_corr_rev1;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -729,7 +731,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["68", "61", "59", "56", "55", "52", "62", "64", "51"] {
+        for n in ["69", "62", "60", "57", "56", "53", "63", "65", "52"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

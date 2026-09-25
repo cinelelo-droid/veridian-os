@@ -653,7 +653,9 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_init_audit1;")
                 || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;")
                 // Re-aim (init-rev-1): the init review lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_init_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_init_rev1;")
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

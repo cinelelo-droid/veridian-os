@@ -570,7 +570,9 @@ mod tests {
                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                 || last_mod.trim() == "pub mod r_g22_r1_corr;"
                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                || last_mod.trim() == "pub mod r_u33;",
+                                                                                                || last_mod.trim() == "pub mod r_u33;"
+                // Re-aim (g22-r1-corr-rev-1): the corrective review's mod lands at END.
+                || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;",
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(

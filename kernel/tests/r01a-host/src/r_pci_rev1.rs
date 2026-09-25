@@ -708,7 +708,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_rev1;",
@@ -810,6 +810,8 @@ mod tests {
     "pub mod r_g22_rev1;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
+        // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
+        "pub mod r_g22_r1_corr_rev1;",
 ];
 let mine = mods
             .iter()
