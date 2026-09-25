@@ -272,7 +272,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || next_row.starts_with("| a-init-corr |")
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                || next_row.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                || next_row.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-rev-1 |"),
                     "an unexpected U-ledger row follows ipc-r1-corr: {next_row:?}"
     );
         }

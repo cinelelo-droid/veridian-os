@@ -537,7 +537,11 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
                 || last == Some("pub mod r_init_audit1;")
-                || last == Some("pub mod r_vfs2_rev1;"),
+                || last == Some("pub mod r_vfs2_rev1;")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                || last == Some("pub mod r_init_rev1;")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                                || last == Some("pub mod r_init_rev1;"),
             "the last module is not r_u29 (found: {last:?})"
         );
         let prior = lib
@@ -607,7 +611,9 @@ mod tests {
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                 || last.starts_with("| a-init-corr |")
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
         for cell in [
@@ -708,7 +714,7 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        for n in ["62", "55", "53", "50", "49", "46", "56", "58", "45"] {
+        for n in ["63", "56", "54", "51", "50", "47", "57", "59", "46"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -724,7 +730,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                src.contains("[62usize, 55, 53, 50, 49, 46, 56, 58, 45]"),
+                src.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"),
                 "{file} literal size table not re-derived"
             );
         }

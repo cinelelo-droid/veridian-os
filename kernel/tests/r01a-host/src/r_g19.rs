@@ -488,7 +488,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.starts_with("| a-init-corr |")
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
         // Re-aim (audit-shared-1): content cells pin the g19 row
@@ -636,7 +638,9 @@ mod tests {
                     // Re-aim (a-init-corr): the init corrective lane lands at END.
                                         || last == Some("pub mod r_init_corr1;")
                                         // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last == Some("pub mod r_vfs3_rev1;"),
+                                                                                || last == Some("pub mod r_vfs3_rev1;")
+                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                || last == Some("pub mod r_init_rev1;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
@@ -720,7 +724,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [62usize, 55, 53, 50, 49, 46, 56, 58, 45] {
+        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -730,7 +734,7 @@ mod tests {
         // Re-aim (merged): every union grew +2 vs this lane's cut.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[62usize, 55, 53, 50, 49, 46, 56, 58, 45]"));
+        assert!(c1.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

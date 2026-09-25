@@ -529,11 +529,12 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.pop().expect("no U-ledger rows");
-        assert!(
-            last.starts_with("| vfs3-rev-1 |"),
-            "the last U-ledger row is not | vfs3-rev-1 |: {last}"
-        );
+        // Re-aim (init-rev-1): successors land after — the own-row
+        // census targets this lane's row wherever it sits.
+        let last = *rows
+            .iter()
+            .rfind(|l| l.starts_with("| vfs3-rev-1 |"))
+            .expect("own ledger row missing");
         for m in [
             "rev/vfs-3",
             "rev vfs-3:",
@@ -552,9 +553,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_vfs3_rev1;",
+        assert!(
+            last_mod.trim() == "pub mod r_vfs3_rev1;"
+            // Re-aim (init-rev-1): the init review lane lands at END.
+            || last_mod.trim() == "pub mod r_init_rev1;",
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(

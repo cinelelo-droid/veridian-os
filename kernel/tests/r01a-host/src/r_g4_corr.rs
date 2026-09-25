@@ -336,7 +336,9 @@ mod tests {
         assert!(
             next_row.is_none()
                 || next_row.unwrap().starts_with("| G")
-                || next_row.unwrap().starts_with("| a-"),
+                || next_row.unwrap().starts_with("| a-")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                                || next_row.unwrap().starts_with("| init-rev-1 |"),
             "an unexpected G-ledger row follows a-g4-corr: {next_row:?}"
         );
         for needle in [
@@ -365,7 +367,9 @@ mod tests {
                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                 || prev.starts_with("| a-init-corr |")
                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                || prev.starts_with("| vfs3-rev-1 |"),
+                                                                                                || prev.starts_with("| vfs3-rev-1 |")
+                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                || prev.starts_with("| init-rev-1 |"),
             "the row before a-g4-corr is `{prev}`, expected `| G-rev-4 |`"
         );
         let sidecar_path = repo_root().join(SIDECAR);

@@ -501,7 +501,9 @@ mod tests {
         assert!(
             last.starts_with("| U26") || last.starts_with("| U")
                 // Re-aim (u28): the `| U28` row may end the family.
-                || last.starts_with("| U28"),
+                || last.starts_with("| U28")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                                || last.starts_with("| init-rev-1 |"),
             "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
@@ -629,7 +631,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     // Re-aim (audit-init-1): the init audit mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_init_audit1;")
-                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;")
+                // Re-aim (init-rev-1): the init review lane's mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_init_rev1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

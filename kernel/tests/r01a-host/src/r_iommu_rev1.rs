@@ -619,7 +619,7 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 35] = [
+        const FAMILIES: [&str; 36] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -664,6 +664,8 @@ mod tests {
             "| a-init-corr",
             // Re-aim (vfs3-rev-1): the vfs3 review row-prefix admitted.
             "| vfs3-rev-1",
+            // Re-aim (init-rev-1): the init review lane lands at END.
+            "| init-rev-1 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

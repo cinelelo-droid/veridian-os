@@ -357,7 +357,9 @@ mod tests {
         assert_eq!(succ, "audit-g1", "a different row follows G-corr-3");
         for later in rows {
             assert!(
-                later.starts_with('G') || later.starts_with("audit") || later.starts_with("a-"),
+                later.starts_with('G') || later.starts_with("audit") || later.starts_with("a-")
+                // Re-aim (init-rev-1): the init review lane row lands at END.
+                || later.starts_with("| init-rev-1 |"),
                 "unexpected ledger row after audit-g1: {later}"
             );
         }

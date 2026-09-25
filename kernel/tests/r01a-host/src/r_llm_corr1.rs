@@ -263,7 +263,9 @@ mod tests {
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 || last.starts_with("| a-init-corr |")
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-`/`| U` successor is admitted): {last}"
         );
     }
@@ -344,7 +346,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_corr1;"
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                || last.trim() == "pub mod r_init_rev1;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -842,7 +846,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [62usize, 55, 53, 50, 49, 46, 56, 58, 45] {
+        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

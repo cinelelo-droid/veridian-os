@@ -568,7 +568,9 @@ mod tests {
         // today); U21's own row still sits in the ledger.
         assert!(
             last.starts_with("| U") || last.starts_with("| g")
-                || last.starts_with("| plat-"),
+                || last.starts_with("| plat-")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger U-row must be a `| U`/`| g`/`| plat-` wave row (found: {last})"
         );
         assert!(

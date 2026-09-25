@@ -9915,6 +9915,13 @@ pub mod r_init_corr1;
 /// refusal, file-exists-row-unservable bound, zero client edits.
 pub mod r_vfs3_corr;
 
+/// init-rev-1 — the adversarial REVIEW lane over the merged
+/// a-init-corr corrective (bd6bf7b8): cap-transfer census + helper
+/// boundary, stash panic firing points, fb/pmm checked-adds +
+/// is_valid fb arm, BOOT_DOMAIN_TIDS gate, loader/sid32 refusals,
+/// Ambiguous census, zero-wire census. Verdict findings-filed
+/// (0c/0M/0m/1n — the mm/mod.rs calculate_total_physical residual).
+
 /// vfs3-rev-1 — the ADVERSARIAL REVIEW lane on the merged
 /// a-vfs3-corr corrective (merge `ec36f365` on
 /// `hoplite/parion-f1e092d0`): R-VFS2-REV-1-1 claimed FIXED —
@@ -9935,3 +9942,4 @@ pub mod r_vfs3_corr;
 /// structured echo). findings-filed 0c/0M/0m/2n. REVIEW —
 /// never fix.
 pub mod r_vfs3_rev1;
+pub mod r_init_rev1;

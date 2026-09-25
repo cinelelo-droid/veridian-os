@@ -438,7 +438,9 @@ mod tests {
             last.starts_with("| U")
                 || last.starts_with("| U24")
                 || last.starts_with("| U23")
-                || last.starts_with("| U26"),
+                || last.starts_with("| U26")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                                || last.starts_with("| init-rev-1 |"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U24's own row (not necessarily last — successors land after).
@@ -495,7 +497,9 @@ mod tests {
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 || last_any.starts_with("| a-init-corr |")
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last_any.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                || last_any.starts_with("| vfs3-rev-1 |")
+                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                                                                                || last_any.starts_with("| init-rev-1 |"),
             "the last U-ledger row must be a wave-family row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -605,7 +609,11 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || *last_mod == "pub mod r_vfs2_rev1;"
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                        || *last_mod == "pub mod r_init_audit1;",
+                                        || *last_mod == "pub mod r_init_audit1;"
+                                        // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || *last_mod == "pub mod r_init_rev1;"
+                                        // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || *last_mod == "pub mod r_init_rev1;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

@@ -348,7 +348,9 @@ mod tests {
             .lines()
             .find(|l| l.starts_with("| "));
         assert!(
-            next_row.is_none() || next_row.unwrap().starts_with("| a-"),
+            next_row.is_none() || next_row.unwrap().starts_with("| a-")
+            // Re-aim (init-rev-1): the init review lane lands at END.
+            || next_row.unwrap().starts_with("| init-rev-1 |"),
             "an unexpected G-ledger row follows G12: {next_row:?}"
         );
         let s = read_anchor(SIDECAR);

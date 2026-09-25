@@ -519,7 +519,9 @@ mod tests {
         let last = rows.last().expect("a 37.x ledger row exists");
         assert!(
             last.starts_with("| 37-rev |")
-                    || last.starts_with("| g"),
+                    || last.starts_with("| g")
+                    // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || last.starts_with("| init-rev-1 |"),
             "37-rev is the last ledger row (at END): {last:?}"
         );
         assert!(

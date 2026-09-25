@@ -383,7 +383,9 @@ mod tests {
         assert!(
             next_row.is_none()
                 || next_row.unwrap().starts_with("| G-")
-                || next_row.unwrap().starts_with("| a-"),
+                || next_row.unwrap().starts_with("| a-")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                                || next_row.unwrap().starts_with("| init-rev-1 |"),
             "an unexpected G-ledger row follows a-g1-corr: {next_row:?}"
         );
         let last = row;

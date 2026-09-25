@@ -503,7 +503,9 @@ mod tests {
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                 || last.starts_with("| a-init-corr |")
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
         // Re-aim (u29): cells check the U28 row itself, not the
@@ -603,7 +605,11 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || m.trim() == "pub mod r_vfs2_rev1;"
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                        || m.trim() == "pub mod r_init_audit1;",
+                                        || m.trim() == "pub mod r_init_audit1;"
+                                        // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || m.trim() == "pub mod r_init_rev1;"
+                                        // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || m.trim() == "pub mod r_init_rev1;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

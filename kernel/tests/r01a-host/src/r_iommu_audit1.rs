@@ -933,7 +933,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || t.starts_with("| a-init-corr |")
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                || t.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                || t.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
+                                                                                                                                                                                                                                                                                                                                || t.starts_with("| init-rev-1 |"),
                     "ledger row after audit-iommu-1 not whitelisted: {t}"
     );
             }

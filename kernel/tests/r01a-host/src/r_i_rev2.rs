@@ -561,7 +561,9 @@ mod tests {
         assert!(
             rows[rev_pos - 1].starts_with("| i1-corr2 |")
                 || rows[rev_pos - 1].starts_with("| a-")
-                || rows[rev_pos - 1].starts_with("| audit-"),
+                || rows[rev_pos - 1].starts_with("| audit-")
+                // Re-aim (init-rev-1): the init review lane lands at END.
+                                || rows[rev_pos - 1].starts_with("| init-rev-1 |"),
             "the row before i-rev-2 is `{}`, expected `| i1-corr2 |` or a review/corr row",
             rows[rev_pos - 1]
         );
@@ -581,7 +583,9 @@ mod tests {
                     || next_row.starts_with("| comp-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| sys") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") ||
                     next_row.starts_with("| vmm-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| audit-") || next_row.starts_with("| a-") || next_row.starts_with("| i") || next_row.starts_with("| cap-") || next_row.starts_with("| mem-") || next_row.starts_with("| virt-") || next_row.starts_with("| boot-") || next_row.starts_with("| comp-") || next_row.starts_with("| sys") || next_row.starts_with("| U")
-                    || next_row.starts_with("| g"),
+                    || next_row.starts_with("| g")
+                    // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || next_row.starts_with("| init-rev-1 |"),
                 "an unexpected U-ledger row follows i-rev-2: {next_row:?}"
             );
         }

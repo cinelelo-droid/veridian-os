@@ -378,7 +378,9 @@ mod tests {
         // Successor-whitelist (architect merge): U22's row followed.
         assert!(
             last.starts_with("| U")
-                    || last.starts_with("| g"),
+                    || last.starts_with("| g")
+                    // Re-aim (init-rev-1): the init review lane lands at END.
+                                        || last.starts_with("| init-rev-1 |"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U19's own row (not necessarily last — successors land after).

@@ -1,0 +1,616 @@
+//! Lane `init-rev-1` — the ADVERSARIAL REVIEW of the merged
+//! a-init-corr corrective (merge `8db2c563` into
+//! `hoplite/parion-f1e092d0`; subject commit `bd6bf7b8`, ×7).
+//! The review works the MERGED truth at HEAD, never the lane's own
+//! pin text. Verdict: `findings-filed` — **0c/0M/0m/1n**
+//! (R-INIT-REV-1-1, the `calculate_total_physical` residual).
+//!
+//!   * **F-INIT-1-1 (major) — VERIFIED.** One shared
+//!     `pub fn decode_cap_transfer_window(msg, cptrs) -> bool`
+//!     (libveridian/src/syscalls.rs:86) walks exactly
+//!     `extra_caps.min(3)` and returns `false` on the first `None`.
+//!     Six encoders ride it: `ipc_send`/`ipc_call`/`ipc_reply_recv`
+//!     (ULIB :116/:196/:296), `call_deadline_us` (URT :290),
+//!     `call_deadline` (VFS :1080), storage-d1 `call_deadline`
+//!     (VBLK :2547). The census attacks all closed: every other
+//!     `cap_transfer[i]` write is an honest `= Some(Capability`
+//!     marshal with `extra_caps = 1` declared (spawn_door/registry/
+//!     llm_agent/vision_agent/blk-tcg-client); no inlined
+//!     `match msg.cap_transfer[i]` twin exists outside the helper;
+//!     `extra_caps > 3` is refused kernel-side by
+//!     `resolve_send_caps` (`num_caps > MAX_EXTRA_CAPS`) before any
+//!     position ≥3 could mint; under-declared `extra_caps` loses
+//!     only the caller's own caps (honest); a `None` strictly
+//!     inside the window refuses the call (the audit's lie case).
+//!   * **F-INIT-1-2 — VERIFIED.** `PendingReservedSink::push`
+//!     sweeps the 24-slot buffer and panics on the 25th record;
+//!     the PT_FRAMES `else` arm panics on the 25th frame — both at
+//!     the drop point with the `F-INIT-1-2 fail-closed` marker
+//!     verbatim; both drain asserts
+//!     (`assert!(boot_info.add_reserved(...))`) stand.
+//!   * **F-INIT-1-3 — VERIFIED with one residual.** The
+//!     `fb_size.checked_add(4095)` arm, the four in-scope pmm
+//!     region-end checked-adds, and the `is_valid` framebuffer arm
+//!     (`size != 0`, `address + size <= 2^47`,
+//!     `stride*height*bpp <= size`) all fire on crafted input.
+//!     **R-INIT-REV-1-1 (nit):** `calculate_total_physical`
+//!     (kernel/src/mm/mod.rs:352) still sums `region.start +
+//!     region.size` unchecked — the same crafted-input class —
+//!     and rounds `max_addr + (1<<30) - 1` unchecked at :358; it
+//!     runs at :57 BEFORE `pmm.init_with_reservations` (:138), so a
+//!     wrap lands before the pmm's own checked sites can refuse.
+//!     Reach bound: `memory_map.regions()` is BootInfo-delivered;
+//!     the wrap under-maps the direct physical map — availability,
+//!     never privilege. Documented residual, mirroring the
+//!     original finding's severity class.
+//!   * **F-INIT-1-4 — VERIFIED.** `BOOT_DOMAIN_TIDS` (16 slots,
+//!     tid → service name) records at DRIVER_DOMAINS spawn
+//!     (init/src/main.rs:2743) BEFORE `arm_spawn_door` (:2787) —
+//!     write-before-publish, read-only after. The RUN|KILL|BUDGET
+//!     arm refuses `pool.tid_is_spawned(sender) ||
+//!     !is_pm_spawn_client(bound_name)`; `bound_name = None`
+//!     (unrecorded tid — non-DRIVER_DOMAINS services, spawned
+//!     programs) fails closed via `name.is_some_and`. Overflow
+//!     records drop + fail-closed print. Tid recycling is dead:
+//!     `NEXT_TID` is a monotonic `AtomicU64::fetch_add`
+//!     (kernel/src/sched/tcb.rs:481) — a tid never binds twice.
+//!   * **F-INIT-1-5 — VERIFIED.** `PullDrain::Ambiguous` arms are
+//!     verbatim at every pull consumer — the census covers MORE
+//!     than the report lists (toolcall ×13, shell ×12,
+//!     userland_rt/lib ×2, assistant ×2, bulkread ×1 — assistant
+//!     and bulkread consume `PullDrain` too; the doc's enumeration
+//!     is narrow, the substance holds).
+//!   * **F-INIT-1-6 — VERIFIED.** The panic handler prints
+//!     `[init] PANIC` + ` loc:file:line:col` + payload on SYS_PRINT
+//!     then `recovery_spin()` yields forever (halt kept, CPU-burn
+//!     killed). The loader's two unwraps are typed refusals —
+//!     `u32::try_from(generation)` and `resolved[i]` — each running
+//!     `spawn_unwind(spec, stage, claimed + 1, true)` where
+//!     `claimed + 1` covers the half-staged claim (no under-claim).
+//!   * **F-INIT-1-7 — VERIFIED.** `ask` bounds the provider sid
+//!     once at the mint edge: `u32::try_from(sid)` →
+//!     `[ASK] sid-overflow` + `process_exit()`; `sid32` has 49 refs
+//!     (1 decl + 48 consume sites), `sid as u32` count is 0 — no
+//!     surviving narrowing escape.
+//!   * **Zero-wire — VERIFIED.** `pub const SYS_` count in
+//!     shared/src/syscall_abi.rs = 105; `asm!` count in
+//!     libveridian/src/syscalls.rs = 15; kernel/src recount
+//!     246 files / 147,824 LoC — all held at merged HEAD.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/init-rev-1.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/init-rev-1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const ULIB: &str = "libveridian/src/syscalls.rs";
+    const URT: &str = "userland_rt/src/lib.rs";
+    const VFS: &str = "vfs_server/src/main.rs";
+    const VBLK: &str = "crates/virtio-blk-driver/src/main.rs";
+    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const INIT_MAIN: &str = "init/src/main.rs";
+    const LOADER: &str = "init/src/loader.rs";
+    const RUNTIME: &str = "init/src/runtime.rs";
+    const TCB: &str = "kernel/src/sched/tcb.rs";
+    const BOOT_MAIN: &str = "bootloader/src/main.rs";
+    const BOOT_PAGING: &str = "bootloader/src/paging.rs";
+    const MM_MOD: &str = "kernel/src/mm/mod.rs";
+    const PMM: &str = "kernel/src/mm/pmm.rs";
+    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
+    const BOOT_INFO: &str = "shared/src/boot_info.rs";
+    const SYS_ABI: &str = "shared/src/syscall_abi.rs";
+    const ASK: &str = "user/ask/src/main.rs";
+    const TOOLCALL: &str = "userland_rt/src/toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const ASSISTANT: &str = "assistant/src/main.rs";
+    const BULKREAD: &str = "user/bulkread/src/main.rs";
+
+    fn count(hay: &str, needle: &str) -> usize {
+        hay.matches(needle).count()
+    }
+
+    fn flat(s: &str) -> String {
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    fn u_ledger() -> String {
+        let t = read_anchor(TRACK_U);
+        t.split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger section missing")
+            .to_string()
+    }
+
+    /// The review report exists at `docs/init-rev-1.md` and carries
+    /// the verdict, the commit-shape needle, and the finding id.
+    #[test]
+    fn report_exists_and_shape() {
+        let rep = read_anchor(REPORT_MD);
+        for needle in [
+            "init-rev-1",
+            "rev/init-1",
+            "rev init-1: ×1",
+            "findings-filed",
+            "0c/0M/0m/1n",
+            "R-INIT-REV-1-1",
+            "calculate_total_physical",
+            "decode_cap_transfer_window",
+            "BOOT_DOMAIN_TIDS",
+            "PM_SPAWN_CLIENTS",
+            "r_init_rev1.rs",
+            "init-rev-1.cmd.txt",
+            "zero wire",
+        ] {
+            assert!(rep.contains(needle), "report missing `{needle}`");
+        }
+    }
+
+    /// F-INIT-1-1 — the shared helper exists verbatim, exactly once,
+    /// and every encoder rides it (no sixth+ encoder, no twin).
+    #[test]
+    fn helper_census_verbatim() {
+        let ulib = read_anchor(ULIB);
+        assert_eq!(
+            count(&ulib, "pub fn decode_cap_transfer_window"),
+            1,
+            "helper decl moved or duplicated"
+        );
+        // The exact signature — a byte-drifting twin signature would
+        // mean a second, non-shared decode.
+        assert!(
+            flat(&ulib).contains(
+                "pub fn decode_cap_transfer_window(msg: &MessageRegisters, cptrs: &mut [u64; 3]) -> bool"
+            ),
+            "helper signature drifted"
+        );
+        // The window is exactly the declared count clamped to the
+        // wire's 3-slot array; a None strictly inside refuses.
+        assert_eq!(
+            count(&ulib, "extra_caps.min(3)"),
+            1,
+            "the min(3) window must live only inside the helper"
+        );
+        assert!(
+            flat(&ulib).contains("None => return false"),
+            "the first-None refusal moved"
+        );
+        assert_eq!(
+            count(&ulib, "if !decode_cap_transfer_window(msg, &mut cptrs)"),
+            3,
+            "ULIB encoder call sites drifted (ipc_send/ipc_call/ipc_reply_recv)"
+        );
+        // The three deadline encoders ride the same helper.
+        for (file, site) in [
+            (URT, "userland_rt call_deadline_us"),
+            (VFS, "vfs_server call_deadline"),
+            (VBLK, "storage-d1 call_deadline"),
+        ] {
+            let src = read_anchor(file);
+            assert!(
+                src.contains("if !decode_cap_transfer_window(msg, &mut cptrs)"),
+                "{site} lost the shared decode"
+            );
+        }
+    }
+
+    /// Census completeness: the only `match msg.cap_transfer[i]`
+    /// Option-decode in the non-test tree is inside the helper —
+    /// a byte-similar twin would be an escape; every other
+    /// `cap_transfer[i]` site is an honest `= Some(Capability` write.
+    #[test]
+    fn census_completeness_no_twin() {
+        let mut decode_sites = 0usize;
+        let mut encode_writes = 0usize;
+        for e in walk_rs() {
+            // kernel/src/test.rs carries raw non-UTF8 bytes (a fixture) —
+            // lossy decode is safe: every census needle is pure ASCII and
+            // U+FFFD can never mint a match that isn't there.
+            let src = String::from_utf8_lossy(
+                &std::fs::read(&e).expect("rs unreadable"),
+            )
+            .into_owned();
+            decode_sites += count(&src, "match msg.cap_transfer[i]");
+            encode_writes += count(&src, "cap_transfer[0] = Some(Capability");
+        }
+        assert_eq!(decode_sites, 1, "a second Option-decode site exists");
+        // The eight honest marshals — spawn_door, registry,
+        // llm_agent, vision_agent, userland_rt, vfs_server,
+        // virtio-blk-driver, blk-tcg-client — each writes a concrete
+        // cap at position 0 and declares extra_caps = 1 beside it
+        // (registry's is conditional: no reply cap -> extra_caps = 0
+        // and no write). The `info.extra_caps = 1` tree count is also
+        // 8 — one declaration per Some entry, no window hole.
+        assert_eq!(
+            encode_writes, 8,
+            "honest cap_transfer marshal census drifted"
+        );
+        let mut declared = 0usize;
+        for e in walk_rs() {
+            let src = String::from_utf8_lossy(
+                &std::fs::read(&e).expect("rs unreadable"),
+            )
+            .into_owned();
+            declared += count(&src, "info.extra_caps = 1");
+        }
+        assert_eq!(
+            declared, 8,
+            "extra_caps = 1 declarations diverged from marshals"
+        );
+        // Receive-side walks (out.extra_caps_count.min(3)) are the
+        // kernel-deposited cap_slots — surveyed, not the send window.
+        let door = read_anchor(SPAWN_DOOR);
+        assert!(
+            door.contains("out.extra_caps_count.min(3)"),
+            "revoke_deposits receive-side walk moved"
+        );
+    }
+
+    /// Boundary: `extra_caps > 3` can never reach the wire — the
+    /// kernel refuses over-declared windows before any position ≥3
+    /// could mint a cptr.
+    #[test]
+    fn kernel_refuses_overdeclared_window() {
+        let h = read_anchor(HELPERS);
+        assert!(
+            h.contains("num_caps > MAX_EXTRA_CAPS")
+                && h.contains("too many extra caps (max 3)"),
+            "resolve_send_caps lost the >3 refusal"
+        );
+        let ulib = read_anchor(ULIB);
+        // The declared count itself is handed to the kernel raw —
+        // over-declare → kernel refuse, never a position-4 mint.
+        assert!(
+            ulib.contains("info.extra_caps"),
+            "extra_caps field surface moved"
+        );
+    }
+
+    /// F-INIT-1-2 — both stash panics fire at the drop point with
+    /// the marker verbatim; the drains' fail-closed asserts stand.
+    #[test]
+    fn stash_panic_markers_verbatim() {
+        let bm = read_anchor(BOOT_MAIN);
+        assert!(
+            bm.contains("[BOOT] pending-reserved stash capacity exceeded")
+                && bm.contains("F-INIT-1-2 fail-closed"),
+            "PendingReservedSink panic marker moved"
+        );
+        assert!(
+            count(&bm, "boot_info.add_reserved(") >= 2,
+            "a drain's fail-closed assert moved"
+        );
+        let bp = read_anchor(BOOT_PAGING);
+        assert!(
+            bp.contains("[BOOT] PT_FRAMES stash capacity exceeded")
+                && bp.contains("F-INIT-1-2 fail-closed"),
+            "PT_FRAMES panic marker moved"
+        );
+    }
+
+    /// F-INIT-1-3 — every fixed checked-add stands, and the one
+    /// surviving residual is pinned as DOCUMENTED (not silently
+    /// re-closed).
+    #[test]
+    fn checked_adds_and_the_residual() {
+        let mm = read_anchor(MM_MOD);
+        assert!(
+            mm.contains("fb_size.checked_add(4095)")
+                && mm.contains("[MM] framebuffer size overflow"),
+            "fb_size checked-add moved"
+        );
+        let pmm = read_anchor(PMM);
+        assert!(
+            count(&pmm, "checked_add(") >= 4,
+            "pmm region-end checked-adds drifted: {}",
+            count(&pmm, "checked_add(")
+        );
+        let bi = read_anchor(BOOT_INFO);
+        for needle in [
+            "fb.size != 0",
+            "checked_add(fb.size)",
+            "checked_mul",
+            "1u64 << 47",
+        ] {
+            assert!(bi.contains(needle), "is_valid fb arm missing `{needle}`");
+        }
+        // R-INIT-REV-1-1: the unchecked residual is still present and
+        // documented in the report — the pin records presence, not
+        // absence (a later fix closes it by deleting this assert).
+        assert!(
+            flat(&mm).contains("let end = region.start + region.size;"),
+            "the documented residual vanished — re-pin the report"
+        );
+        assert!(
+            flat(&mm).contains("max_addr + (1 << 30) - 1"),
+            "the round-up residual vanished — re-pin the report"
+        );
+        let rep = read_anchor(REPORT_MD);
+        assert!(
+            rep.contains("R-INIT-REV-1-1"),
+            "report lost the residual finding"
+        );
+    }
+
+    /// F-INIT-1-4 — BOOT_DOMAIN_TIDS write-before-publish ordering,
+    /// the gate arm, fail-closed on missing name, and the monotonic
+    /// tid evidence killing the recycling attack.
+    #[test]
+    fn boot_domain_gate_ordering() {
+        let sd = read_anchor(SPAWN_DOOR);
+        for needle in [
+            "static mut BOOT_DOMAIN_TIDS: [(u64, &'static str); 16]",
+            "pub fn record_boot_domain(",
+            "PM_SPAWN_CLIENTS: &[&str] = &[\"shell\"]",
+            "name.is_some_and(|n| PM_SPAWN_CLIENTS.contains(&n))",
+            "tid_is_spawned(sender)",
+            "!is_pm_spawn_client(bound_name)",
+            "bound_name = domain_name_of(sender)",
+            "pm-class membership dropped",
+        ] {
+            assert!(sd.contains(needle), "spawn_door missing `{needle}`");
+        }
+        let im = read_anchor(INIT_MAIN);
+        let rec = im
+            .find("record_boot_domain(")
+            .expect("boot-domain record call moved");
+        let arm = im
+            .find("arm_spawn_door(")
+            .expect("arm_spawn_door call moved");
+        assert!(
+            rec < arm,
+            "write-before-publish violated: record_boot_domain must precede arm_spawn_door"
+        );
+        // Recycling attack killed structurally: tids never recycle.
+        let tcb = read_anchor(TCB);
+        assert!(
+            tcb.contains("static NEXT_TID: core::sync::atomic::AtomicU64")
+                && tcb.contains("NEXT_TID.fetch_add(1"),
+            "NEXT_TID is not the monotonic mint"
+        );
+    }
+
+    /// F-INIT-1-5 — the Ambiguous-arm census, verbatim counts at
+    /// every pull consumer (broader than the report's list: the
+    /// assistant and bulkread consumers are included).
+    #[test]
+    fn ambiguous_arm_census() {
+        for (file, want) in [
+            (TOOLCALL, 13usize),
+            (SHELL, 12),
+            (URT, 2),
+            (ASSISTANT, 2),
+            (BULKREAD, 1),
+        ] {
+            let src = read_anchor(file);
+            assert_eq!(
+                count(&src, "PullDrain::Ambiguous"),
+                want,
+                "{file}: PullDrain::Ambiguous arm census drifted"
+            );
+        }
+    }
+
+    /// F-INIT-1-6 — the `[init] PANIC` marker emits on SYS_PRINT
+    /// before the yield-spin; the loader's unwraps are typed
+    /// refusals running `spawn_unwind(claimed + 1)`.
+    #[test]
+    fn panic_marker_and_loader_refusals() {
+        let im = read_anchor(INIT_MAIN);
+        assert!(
+            im.contains("print(\"[init] PANIC\")") && im.contains("recovery_spin()"),
+            "the panic-marker emit moved"
+        );
+        let rt = read_anchor(RUNTIME);
+        assert!(
+            rt.contains("pub(crate) fn recovery_spin() -> !"),
+            "recovery_spin moved"
+        );
+        let ld = read_anchor(LOADER);
+        for needle in [
+            "u32::try_from(generation)",
+            "claim generation exceeds the DDENV u32 field",
+            "claim resolve slot empty",
+            "claimed += 1",
+        ] {
+            assert!(ld.contains(needle), "loader missing `{needle}`");
+        }
+        assert_eq!(
+            count(&ld, "spawn_unwind(spec, stage, claimed + 1, true)"),
+            2,
+            "the typed refusals lost the claimed+1 unwind"
+        );
+    }
+
+    /// F-INIT-1-7 — the sid bound fires once at the mint edge and
+    /// every narrowing site consumes `sid32`; `sid as u32` = 0.
+    #[test]
+    fn sid32_bound_once_census() {
+        let ask = read_anchor(ASK);
+        assert_eq!(
+            count(&ask, "u32::try_from(sid)"),
+            1,
+            "the mint-edge bound moved"
+        );
+        assert!(
+            ask.contains("[ASK] sid-overflow") && ask.contains("process_exit()"),
+            "the typed refusal surface moved"
+        );
+        assert!(
+            count(&ask, "sid32") >= 49,
+            "sid32 consume census shrank: {}",
+            count(&ask, "sid32")
+        );
+        assert_eq!(
+            count(&ask, "sid as u32"),
+            0,
+            "a raw narrowing escape survives"
+        );
+    }
+
+    /// Zero-wire census — the wire alphabet is byte-identical:
+    /// no new SYS_* door, no new mint, no new wire word.
+    #[test]
+    fn zero_wire_census() {
+        let abi = read_anchor(SYS_ABI);
+        assert_eq!(
+            count(&abi, "pub const SYS_"),
+            105,
+            "the SYS_* surface grew"
+        );
+        let ulib = read_anchor(ULIB);
+        assert_eq!(count(&ulib, "asm!"), 15, "the ulib asm! census drifted");
+        // No new door op on the spawn door either.
+        let sd = read_anchor(SPAWN_DOOR);
+        assert!(
+            sd.contains("SPAWN_OP_RUN") && sd.contains("SPAWN_OP_KILL") && sd.contains("SPAWN_OP_BUDGET"),
+            "the gated op set moved"
+        );
+    }
+
+    /// The lane's own artifacts: the `| init-rev-1 |` row lands at
+    /// the END of `## U-ledger`, the sidecar exists with the field
+    /// block, and the pin file is named in both.
+    #[test]
+    fn ledger_row_at_end_and_sidecar() {
+        let ledger = u_ledger();
+        let last = ledger
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with('|'))
+            .expect("no ledger rows");
+        assert!(
+            last.starts_with("| init-rev-1 |"),
+            "the init-rev-1 row is not the ledger's last: {last}"
+        );
+        for needle in [
+            "rev/init-1",
+            "rev init-1: ×1",
+            "docs/init-rev-1.md",
+            "r_init_rev1.rs",
+            "init-rev-1.cmd.txt",
+            "findings-filed",
+            "Re-aim (init-rev-1)",
+        ] {
+            assert!(last.contains(needle), "ledger row missing `{needle}`");
+        }
+        let sidecar = std::fs::read_to_string(repo_root().join(SIDECAR))
+            .expect("sidecar unreadable");
+        for needle in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH:",
+            "SCOPE:",
+            "VERDICT:",
+            "GATES",
+            "rev/init-1",
+        ] {
+            assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
+        }
+    }
+
+    /// `pub mod r_init_rev1;` is lib.rs's LAST `pub mod`, declared
+    /// exactly once.
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        assert_eq!(
+            mods.last().map(|l| l.trim()),
+            Some("pub mod r_init_rev1;"),
+            "the last lib.rs mod is not r_init_rev1"
+        );
+        assert_eq!(
+            count(&lib, "pub mod r_init_rev1;"),
+            1,
+            "r_init_rev1 declared more than once"
+        );
+    }
+
+    /// The re-aim wave is recorded — every prior whitelist this lane
+    /// admits carries the `Re-aim (init-rev-1):` marker, and the
+    /// union arrays carry the member.
+    #[test]
+    fn re_aim_census() {
+        let mut marked = 0usize;
+        for e in std::fs::read_dir(repo_root().join("kernel/tests/r01a-host/src"))
+            .expect("src dir unreadable")
+        {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "rs") {
+                let src = std::fs::read_to_string(&p).expect("rs unreadable");
+                marked += count(&src, "Re-aim (init-rev-1)");
+            }
+        }
+        assert!(
+            marked >= 90,
+            "the init-rev-1 re-aim wave touched too few sites: {marked}"
+        );
+        // The SUCCESSORS/LAST_OK union files carry the member.
+        for f in [
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"pub mod r_init_rev1;\""),
+                "{f}: r_init_rev1 successor not admitted to the union"
+            );
+        }
+    }
+
+    /// kernel/src recount — the review touches no kernel/src byte;
+    /// the merged-truth census holds at 246 files / 147,824 LoC.
+    #[test]
+    fn kernel_src_recount_unchanged() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc) = (0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    loc += std::fs::read(&p)
+                        .expect("rs unreadable")
+                        .iter()
+                        .filter(|&&b| b == b'\n')
+                        .count();
+                }
+            }
+        }
+        assert_eq!(files, 246, "kernel/src file count drifted");
+        assert_eq!(loc, 147_824, "kernel/src LoC drifted");
+    }
+
+    /// Walk every .rs in the non-test tree for census pins.
+    fn walk_rs() -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        let mut stack = vec![repo_root()];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("dir unreadable") {
+                let p = e.unwrap().path();
+                let s = p.to_string_lossy().to_string();
+                if s.contains("/target/") || s.contains("/kernel/tests/") || s.contains("/.git/") {
+                    continue;
+                }
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        out
+    }
+}
