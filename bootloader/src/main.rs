@@ -84,6 +84,12 @@ impl PendingReservedSink {
                     return;
                 }
             }
+            // F-INIT-1-2: the 25th+ reservation used to drop silently
+            // while the drains were fail-closed — refuse to boot
+            // rather than truncate the reservation list (C-7 posture).
+            panic!(
+                "[BOOT] pending-reserved stash capacity exceeded — refusing to boot (F-INIT-1-2 fail-closed)"
+            );
         }
     }
 }

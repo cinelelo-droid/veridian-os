@@ -9891,3 +9891,15 @@ pub mod r_vfs2_rev1;
 // counts, census closures, verbatim anchors at cf47d021.
 pub mod r_init_audit1;
 pub mod r_shell_rev1;
+/// Lane `a-init-corr` (corr/init-1) — the audit-init-1 CORRECTIVE:
+/// F-INIT-1-1's four-site cptrs-decay closed by the shared
+/// `decode_cap_transfer_window` helper ridden by all six encoders
+/// (None-in-window refuses pre-syscall); F-INIT-1-2 both boot
+/// stashes fail-loud; F-INIT-1-3 checked adds + the fb.size
+/// is_valid arm; F-INIT-1-4 spawn authority gated to the
+/// pm-designated shell class via BOOT_DOMAIN_TIDS; F-INIT-1-5
+/// documented residual (Ambiguous arms verified); F-INIT-1-6
+/// panic-marker emit + loader typed refusals; F-INIT-1-7 sid
+/// bound-once. Pins: helper census, refuse surfaces, gate line,
+/// marker emits, ledger-row-END + sidecar fields + own-mod-LAST.
+pub mod r_init_corr1;

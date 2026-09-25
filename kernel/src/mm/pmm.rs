@@ -296,7 +296,7 @@ impl BuddyAllocator {
                     continue;
                 }
                 let rs = region.start;
-                let re = region.start + region.size;
+                let re = region.start.checked_add(region.size).expect("[PMM] region end overflow — refusing to boot (F-INIT-1-3 fail-closed)");
                 for &(ps, pe) in &prev[..seen] {
                     assert!(
                         rs >= pe || re <= ps,
@@ -392,7 +392,7 @@ impl BuddyAllocator {
                 push_reservation(
                     &mut reservations,
                     &mut res_count,
-                    (r.start, r.start + r.size),
+                    (r.start, r.start.checked_add(r.size).expect("[PMM] region end overflow — refusing to boot (F-INIT-1-3 fail-closed)")),
                 );
             }
         }
@@ -431,7 +431,7 @@ impl BuddyAllocator {
             crate::serial_println!(
                 "[PMM init] region: {:#x} - {:#x}",
                 region.start,
-                region.start + region.size
+                region.start.checked_add(region.size).expect("[PMM] region end overflow — refusing to boot (F-INIT-1-3 fail-closed)")
             );
 
             // Skip the first 1 MiB (real-mode IVT, BIOS data, etc.)
@@ -440,7 +440,7 @@ impl BuddyAllocator {
             } else {
                 region.start
             };
-            let region_end = region.start + region.size;
+            let region_end = region.start.checked_add(region.size).expect("[PMM] region end overflow — refusing to boot (F-INIT-1-3 fail-closed)");
 
             // Clip to the active reach window (F-BOOT-1-3).
             let region_start = region_start.max(window_lo);

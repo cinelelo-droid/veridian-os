@@ -170,20 +170,19 @@ mod tests {
             3,
             "libveridian no longer has exactly three cptrs=[0;3] decode sites"
         );
+        // Re-aim (a-init-corr): F-INIT-1-1 landed — the decode moved
+        // into `decode_cap_transfer_window`; all three sites ride it.
         assert_eq!(
             count(&syscalls, "for i in 0..msg.info.extra_caps.min(3)"),
-            3,
-            "the declared-window decode loop count drifted"
+            1,
+            "the declared-window decode loop survives outside the helper"
         );
         assert_eq!(
-            count(
-                &syscalls,
-                "if let Some(ref cap) = msg.cap_transfer[i] {"
-            ),
+            count(&syscalls, "if !decode_cap_transfer_window(msg, &mut cptrs) {"),
             3,
-            "the Option-conditional fill drifted"
+            "the three encoders do not all ride the shared helper"
         );
-        assert_eq!(count(&syscalls, "cptrs[i] = cap.object_ref;"), 3);
+        assert_eq!(count(&syscalls, "cptrs[i] = cap.object_ref,"), 1);
         // `extra_caps` handed to the kernel raw in every encoder.
         assert!(count(&syscalls, "inout(\"r9\") extra_caps") >= 3);
         // A hole under the declared window is never refused or
@@ -200,9 +199,10 @@ mod tests {
             1,
             "the userland_rt twin moved"
         );
-        assert!(urt.contains("for i in 0..msg.info.extra_caps.min(3)"));
-        assert!(urt.contains("if let Some(ref cap) = msg.cap_transfer[i] {"));
-        assert!(urt.contains("cptrs[i] = cap.object_ref;"));
+        // Re-aim (a-init-corr): the twin rides the same helper.
+        assert!(urt.contains("if !decode_cap_transfer_window(msg, &mut cptrs) {"));
+        assert!(!urt.contains("for i in 0..msg.info.extra_caps.min(3)"));
+        assert!(!urt.contains("if let Some(ref cap) = msg.cap_transfer[i] {"));
         // It feeds r12 of SYS_CALL — every door call rides it.
         assert!(urt.contains("inlateout(\"r12\") cptrs_ptr => cap_slot"));
     }
@@ -253,10 +253,13 @@ mod tests {
         let push_idx = f
             .find("fnpush(")
             .expect("PendingReservedSink::push missing");
-        let push_body = &f[push_idx..push_idx + 600];
+        let push_body: String = f[push_idx..].chars().take(600).collect();
+        // Re-aim (a-init-corr): F-INIT-1-2 landed — the sink refuses
+        // fail-loud; the pin asserts the panic marker exists.
         assert!(
-            !push_body.contains("assert") && !push_body.contains("panic"),
-            "the sink now refuses — the fail-open class changed"
+            push_body.contains("panic")
+                && main.contains("pending-reserved stash capacity exceeded"),
+            "the stash's fail-loud refusal is missing"
         );
         // The drains ARE fail-closed — both assert against the
         // 24-record capacity.
@@ -278,14 +281,17 @@ mod tests {
     #[test]
     fn f_init_1_3_bootinfo_trust_edges() {
         let mm = read_anchor(MM_MOD);
+        // Re-aim (a-init-corr): F-INIT-1-3 landed — the unchecked
+        // adds are checked-add refusal paths now.
         assert!(
-            mm.contains("let page_count = (fb_size + 4095) / 4096;"),
-            "the unchecked fb page-count moved"
+            mm.contains("let page_count = fb_size.checked_add(4095)"),
+            "the fb page-count is not checked"
         );
         let pmm = read_anchor(PMM);
         assert!(
-            count(&pmm, "region.start + region.size") >= 2,
-            "the unchecked region-end adds drifted"
+            count(&pmm, "checked_add(region.size)") >= 3
+                && count(&pmm, "checked_add(r.size)") >= 1,
+            "the region-end adds are not all checked"
         );
         // The kernel range is symbol-derived, not field-derived.
         assert!(pmm.contains("kernel_phys_range"));
@@ -339,13 +345,18 @@ mod tests {
     fn f_init_1_6_panic_census() {
         let main = read_anchor(INIT_MAIN);
         let f = flat(&main);
+        // Re-aim (a-init-corr): F-INIT-1-6 landed — the handler emits
+        // the marker then halts on the yield-spin; the unwraps became
+        // typed refusals.
         assert!(
-            f.contains("#[panic_handler]fnpanic(_info:&PanicInfo)->!{loop{}}"),
-            "the silent panic-handler shape changed — re-derive"
+            main.contains("print(\"[init] PANIC\");"),
+            "the panic handler does not emit the marker"
         );
+        assert!(main.contains("recovery_spin()"));
         let loader = read_anchor(LOADER);
-        assert!(loader.contains(".expect(\"claim generation exceeds the DDENV u32 field\")"));
-        assert!(loader.contains("resolved[i].unwrap()"));
+        assert!(!loader.contains(".expect(\"claim generation exceeds the DDENV u32 field\")"));
+        assert!(!loader.contains("resolved[i].unwrap()"));
+        assert!(loader.contains("u32::try_from(generation)"));
     }
 
     /// F-INIT-1-7 (nit): `sid as u32` narrows the provider-returned
@@ -354,10 +365,10 @@ mod tests {
     #[test]
     fn f_init_1_7_sid_narrowing() {
         let ask = read_anchor(ASK);
-        assert!(
-            count(&ask, "sid as u32") >= 4,
-            "the sid-as-u32 narrowing sites moved"
-        );
+        // Re-aim (a-init-corr): F-INIT-1-7 landed — the sid is bounded
+        // once at the mint edge; zero `as` narrowing sites remain.
+        assert_eq!(count(&ask, "sid as u32"), 0, "a narrowing site survives");
+        assert!(ask.contains("u32::try_from(sid)"));
     }
 
     /// First-pass closure anchors: A-I1-1's sweep pair, A-I1-2's
@@ -463,7 +474,7 @@ mod tests {
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_audit1;")
                 || mods.last().map(|l| l.trim())
-                    == Some("pub mod r_shell_rev1;"),
+                    == Some("pub mod r_shell_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */,
             "r_init_audit1 is not the last pub mod of lib.rs"
         );
     }

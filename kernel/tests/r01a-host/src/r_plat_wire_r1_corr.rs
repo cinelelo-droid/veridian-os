@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 42] = [
+        const SUCCESSORS: [&str; 43] = [
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -410,6 +410,8 @@ mod tests {
             "pub mod r_vfs2_corr;",
             // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs2_rev1;",
+            // Re-aim (a-init-corr): successor admitted at END.
+            "pub mod r_init_corr1;",
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

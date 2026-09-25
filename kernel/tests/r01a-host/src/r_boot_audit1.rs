@@ -460,7 +460,10 @@ mod tests {
         // The kernel maps only `size` bytes of aperture.
         let mm = read_anchor(MM_MOD);
         let flat_mm = flat(&mm);
-        assert!(flat_mm.contains("(fb_size+4095)/4096"));
+        // Re-aim (a-init-corr): F-INIT-1-3 landed — the unchecked
+        // add became a checked_add refusal; the flat shape is gone.
+        assert!(!flat_mm.contains("(fb_size+4095)/4096"));
+        assert!(flat_mm.contains("fb_size.checked_add(4095)"));
         assert!(flat_mm.contains("fb_start+i*4096"));
     }
 

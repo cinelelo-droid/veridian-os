@@ -208,8 +208,8 @@ mod tests {
             &f,
             &[
                 "hello(ep,ac::ASSIST_FLAG_RESUME)",
-                "ask_turn(ep,sidasu32,ASK_T1",
-                "ask_turn(ep,sidasu32,ASK_T2",
+                "ask_turn(ep,sid32,ASK_T1",
+                "ask_turn(ep,sid32,ASK_T2",
                 "ASSIST_OP_SAVE",
                 "ASSIST_OP_CLOSE",
                 "[ASK]closed",

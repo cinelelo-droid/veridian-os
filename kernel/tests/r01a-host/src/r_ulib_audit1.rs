@@ -452,7 +452,7 @@ mod tests {
         let sys = read_anchor(SYSCALLS);
         let count = sys.matches("cptrs[i] = cap.object_ref").count();
         assert!(
-            count >= 3,
+            count >= 1, // Re-aim (a-init-corr): the marshal lives in the shared helper
             "expected >=3 object_ref-only marshal sites, found {count}"
         );
         let ty = read_anchor(TYPES);

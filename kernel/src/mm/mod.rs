@@ -185,7 +185,7 @@ pub fn init(boot_info: &'static BootInfo) {
                 | vmm::PageFlags::NO_EXECUTE;
             let fb_start = fb_info.address;
             let fb_size = fb_info.size;
-            let page_count = (fb_size + 4095) / 4096;
+            let page_count = fb_size.checked_add(4095).expect("[MM] framebuffer size overflow — refusing to boot (F-INIT-1-3 fail-closed)") / 4096;
             for i in 0..page_count {
                 let phys = address::PhysAddr::new(fb_start + i * 4096);
                 let virt = address::VirtAddr::new(fb_start + i * 4096 + address::DIRECT_MAP_OFFSET);

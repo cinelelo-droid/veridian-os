@@ -417,7 +417,8 @@ mod tests {
     fn abi_surface_unchanged() {
         let syscalls = flat(&read_anchor(SYSCALLS));
         assert!(
-            syscalls.matches("cptrs[i]=cap.object_ref;").count() >= 3,
+            // Re-aim (a-init-corr): F-INIT-1-1 moved the marshal into the shared helper.
+            syscalls.matches("cptrs[i]=cap.object_ref,").count() >= 1,
             "the ABI's cptr-only marshal changed"
         );
         let registry = flat(&read_anchor(REGISTRY));

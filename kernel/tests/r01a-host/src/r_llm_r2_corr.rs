@@ -252,7 +252,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
+                    || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -678,7 +678,7 @@ mod tests {
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["59", "52", "50", "47", "46", "43", "53", "55", "42"] {
+        for n in ["60", "53", "51", "48", "47", "44", "54", "56", "43"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

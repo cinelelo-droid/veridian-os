@@ -33,7 +33,7 @@ pub mod d3_len;
 use core::ffi::c_void;
 use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_VERSION};
 use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
-use libveridian::syscalls::{print, yield_now};
+use libveridian::syscalls::{decode_cap_transfer_window, print, yield_now};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract;
 use veridian_shared::spawn_contract;
@@ -284,10 +284,11 @@ pub fn call_deadline_us(
     };
     let extra_caps = msg.info.extra_caps as u64;
     let mut cptrs = [0u64; 3];
-    for i in 0..msg.info.extra_caps.min(3) {
-        if let Some(ref cap) = msg.cap_transfer[i] {
-            cptrs[i] = cap.object_ref;
-        }
+    // F-INIT-1-1: a None hole inside the declared window refuses
+    // pre-syscall — cptr 0 would mint the sender's root CNode into
+    // the receiver's deposit (the shared decode owns the rule).
+    if !decode_cap_transfer_window(msg, &mut cptrs) {
+        return CALL_ERROR;
     }
     let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
     let ret: u64;

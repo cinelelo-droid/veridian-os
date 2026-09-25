@@ -70,6 +70,29 @@ pub unsafe fn syscall7(
     ret
 }
 
+/// Decode `msg.cap_transfer` into the flat `cptrs` array the kernel
+/// ABI takes on the IPC send legs (`[u64; N]` CPtr slot indices, not
+/// `Option<Capability>` structs). A `None` slot inside the declared
+/// `extra_caps` window would decay to cptr 0 —
+/// `BOOTSTRAP_ROOT_SELF_SLOT` — and the kernel's `resolve_send_caps`
+/// cannot distinguish intended-cptr-0 from a None-hole, so it would
+/// hand the receiver the sender's own root CNode cap, `CapRights::ALL`
+/// incl. GRANT, deposited verbatim on the send leg (F-INIT-1-1). A
+/// `None` in the window means the caller lied about its declared
+/// transfer; the leg refuses pre-syscall — every encoder surfaces the
+/// refusal through its own error convention (`u64::MAX` /
+/// `CALL_ERROR` / the zeroed `RecvOutput`). Returns `true` when the
+/// declared window decodes clean.
+pub fn decode_cap_transfer_window(msg: &MessageRegisters, cptrs: &mut [u64; 3]) -> bool {
+    for i in 0..msg.info.extra_caps.min(3) {
+        match msg.cap_transfer[i] {
+            Some(ref cap) => cptrs[i] = cap.object_ref,
+            None => return false,
+        }
+    }
+    true
+}
+
 /// Send an IPC message to an endpoint.
 ///
 /// Returns the row-1 result verbatim: `0` when the message delivered
@@ -90,10 +113,8 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) -> u64 {
     // Kernel ABI: R12 points at [u64; N] CPtrs, not Option<Capability>
     // structs (same extraction as ipc_call).
     let mut cptrs = [0u64; 3];
-    for i in 0..msg.info.extra_caps.min(3) {
-        if let Some(ref cap) = msg.cap_transfer[i] {
-            cptrs[i] = cap.object_ref;
-        }
+    if !decode_cap_transfer_window(msg, &mut cptrs) {
+        return u64::MAX;
     }
     let cptrs_ptr = if extra_caps > 0 {
         cptrs.as_ptr() as u64
@@ -172,10 +193,12 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, _wi
     // The kernel's resolve_send_caps expects a pointer to [u64; N] of CPtrs,
     // not the full Option<Capability> structs.
     let mut cptrs = [0u64; 3];
-    for i in 0..msg.info.extra_caps.min(3) {
-        if let Some(ref cap) = msg.cap_transfer[i] {
-            cptrs[i] = cap.object_ref;
-        }
+    if !decode_cap_transfer_window(msg, &mut cptrs) {
+        out.badge = 0;
+        out.sender_tid = 0;
+        out.words[0] = u64::MAX;
+        out.extra_caps_count = 0;
+        return;
     }
     let cptrs_ptr = if extra_caps > 0 {
         cptrs.as_ptr() as u64
@@ -270,10 +293,8 @@ pub fn ipc_reply_recv(
 
     // Extract CPtr slot indices from cap_transfer into a flat u64 array.
     let mut cptrs = [0u64; 3];
-    for i in 0..msg.info.extra_caps.min(3) {
-        if let Some(ref cap) = msg.cap_transfer[i] {
-            cptrs[i] = cap.object_ref;
-        }
+    if !decode_cap_transfer_window(msg, &mut cptrs) {
+        return u64::MAX;
     }
     let cptrs_ptr = if extra_caps > 0 {
         cptrs.as_ptr() as u64

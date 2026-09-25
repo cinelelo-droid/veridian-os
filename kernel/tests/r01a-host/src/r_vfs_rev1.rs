@@ -680,7 +680,8 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 || last.starts_with("| vfs2-rev-1 |")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                || last.starts_with("| audit-init-1 |"),
+                                || last.starts_with("| audit-init-1 |")
+                || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */,
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
         // Re-aim (audit-evid-1): the audit lane's row holds END; the
@@ -748,7 +749,7 @@ mod tests {
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last.trim() == "pub mod r_g21;"
                 // Re-aim (fp-rev-1): the review lane lands at END.
-                || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
+                || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                 || last.trim() == "pub mod r_evid_corr;"
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.

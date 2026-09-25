@@ -354,7 +354,8 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last.starts_with("| audit-init-1 |")
                                 // Re-aim (shell-rev-1): the shell review lane lands at END.
-                                                                || last.starts_with("| shell-rev-1 |"),
+                                                                || last.starts_with("| shell-rev-1 |")
+                || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */,
             "the last U-ledger row is not | a-vfs2-corr | or a successor: {last}"
         );
         // Re-aim (vfs2-rev-1): field census rides on this lane's own
@@ -417,7 +418,7 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
                                 || last.trim() == "pub mod r_init_audit1;"
                                 // Re-aim (shell-rev-1): the shell review lane lands at END.
-                                                                || last.trim() == "pub mod r_shell_rev1;",
+                                                                || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */,
             "the last lib.rs mod is not r_vfs2_corr or a successor (found: {last})"
         );
         assert_eq!(

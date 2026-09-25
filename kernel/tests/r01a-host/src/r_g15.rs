@@ -359,7 +359,8 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                 || last.starts_with("| audit-init-1 |")
                 // Re-aim (shell-rev-1): the shell review lane lands at END.
-                                || last.starts_with("| shell-rev-1 |"),
+                                || last.starts_with("| shell-rev-1 |")
+                || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */,
             "the G15 row is not the ledger's last row"
         );
         for m in [
