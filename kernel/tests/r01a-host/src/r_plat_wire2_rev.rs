@@ -419,15 +419,15 @@ mod tests {
             // `r_vfs_corr1` to every union — each size grows +1.
             // Re-aim (vfs-rev-1): the review lane appended
             // `r_vfs_rev1` to every union — each size grows +1.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 46),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 39),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 37),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 34),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 33),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 30),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 40),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 42),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 29),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 47),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 40),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 38),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 35),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 34),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 31),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 41),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 43),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 30),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -525,6 +525,12 @@ mod tests {
             assert!(
                 src.contains("\"pub mod r_evid1;\""),
                 "{path}: audit-evid-1 successor not admitted"
+            );
+            // Re-aim (u29): the dump-verbs lane's mod is admitted
+            // to every union it lands in (+1 each size).
+            assert!(
+                src.contains("\"pub mod r_u29;\""),
+                "{path}: u29 successor not admitted"
             );
             let size = format!("const SUCCESSORS: [&str; {n}]");
             assert!(
@@ -811,7 +817,7 @@ mod tests {
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 24] = [
+        const SUCCESSORS: [&str; 25] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -825,6 +831,8 @@ mod tests {
             "pub mod r_g18_r1_corr;",
             // Re-aim (g20): the repair lane's mod lands at END.
             "pub mod r_g20;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
             // Re-aim (a-shared-corr): successor admitted at END.
             "pub mod r_shared_corr;",
             // Re-aim (audit-vfs-1): successor admitted at END.

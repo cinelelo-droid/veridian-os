@@ -790,7 +790,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 30] = [
+        const SUCCESSORS: [&str; 31] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -810,6 +810,8 @@ mod tests {
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.

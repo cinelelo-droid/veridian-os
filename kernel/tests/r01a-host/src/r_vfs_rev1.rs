@@ -632,6 +632,8 @@ mod tests {
         assert!(
             last.starts_with("| vfs-rev-1 |")
                 // Re-aim (audit-evid-1): the audit lane's row lands at END.
+                // Re-aim (u29): the dump-verbs lane row lands at END.
+                || last.starts_with("| U29 |")
                 || last.starts_with("| audit-evid-1 |"),
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
@@ -691,6 +693,8 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfs_rev1;"
                 // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                // Re-aim (u29): the dump-verbs lane lands at END.
+                || last.trim() == "pub mod r_u29;"
                 || last.trim() == "pub mod r_evid1;",
             "the last lib.rs mod is not r_vfs_rev1"
         );

@@ -276,7 +276,9 @@ mod tests {
             "constGLOB_QLBRACK:u8=0x04;",
             "fnu27_qmark(b:u8)->u8{",
             "fnu27_lit(b:u8)->u8{",
-            "constU21_CONSUME:[&[u8];8]",
+            // Re-aim (u29): the consume seat admits the four
+            // dump/scan verbs — the census grew to twelve.
+            "constU21_CONSUME:[&[u8];12]",
             "constU21_PRODUCE_ONLY:[&[u8];23]",
             "u21_err(con,\"pipe\",b\"unsupported\")",
             "u21_err(con,\"pipe\",b\"malformed\")",
@@ -597,6 +599,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review row may end.
                 || last_row.contains("| vfs-rev-1 |")
                 // Re-aim (audit-evid-1): the audit lane's row lands at END.
+                // Re-aim (u29): the dump-verbs lane row lands at END.
+                || last_row.contains("| U29 |")
                 || last_row.contains("| audit-evid-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );

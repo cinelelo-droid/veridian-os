@@ -258,6 +258,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || last.trim() == "pub mod r_vfs_rev1;"
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    // Re-aim (u29): the dump-verbs lane lands at END.
+                    || last.trim() == "pub mod r_u29;"
                     || last.trim() == "pub mod r_evid1;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
@@ -753,7 +755,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [46usize, 39, 37, 34, 33, 30, 40, 42, 29] {
+        for n in [47usize, 40, 38, 35, 34, 31, 41, 43, 30] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

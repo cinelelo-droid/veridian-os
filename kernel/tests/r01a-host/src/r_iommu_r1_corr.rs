@@ -338,7 +338,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 46] = [
+        const SUCCESSORS: [&str; 47] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -378,6 +378,8 @@ mod tests {
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
             // Re-aim (audit-shared-1): successor admitted at END.
             "pub mod r_shared_audit1;",
             // Re-aim (g20): successor admitted at END.

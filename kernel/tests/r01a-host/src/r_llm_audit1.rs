@@ -1415,7 +1415,7 @@ mod tests {
         // Re-aim (g19): +78 on assist_toolcall.
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_936);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_939);
         assert_eq!(count("userland_rt/src/toolcall.rs"), 2_711);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
@@ -1830,7 +1830,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 23] = [
+        const LAST_OK: [&str; 24] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
@@ -1842,6 +1842,8 @@ mod tests {
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
             // Re-aim (audit-shell-1): the audit mod lands at END.

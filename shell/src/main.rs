@@ -4672,9 +4672,12 @@ const PIPE_MAX: usize = 4096;
 const PIPE_SEGS_MAX: usize = 8;
 /// The consume census — the row-filter verbs that accept `PIPE_IN`
 /// when their `<name>` operand is absent (an explicit operand
-/// always wins over the armed pipe — file-arg-beats-stdin).
-const U21_CONSUME: [&[u8]; 8] = [
+/// always wins over the armed pipe — file-arg-beats-stdin). The
+/// U29 dump/scan verbs sit here too: `cat tmp:x | hexdump` reads
+/// the staged rows exactly like `| head` does (POSIX stdin shape).
+const U21_CONSUME: [&[u8]; 12] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
+    b"od", b"hexdump", b"xxd", b"strings",
 ];
 /// The produce-only census — verbs whose con output is text rows
 /// (consumers produce too — `grep` mid-pipe is both). `true`/
@@ -8769,7 +8772,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -8789,7 +8792,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");
-    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut; <=8 stages)");
+    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings; <=8 stages)");
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
@@ -8802,6 +8805,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
     con_line(con, "  source/. <name> - run a file's lines through the shell (tmp:rc also runs at startup)");
     con_line(con, "  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)");
+    con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -8983,6 +8987,15 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
             return cmd_source(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
         }
         "history" => cmd_history(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U29 byte-dump + printable-scan verbs (A-U29-DUMP) —
+        // the same `from_utf8(..).ok()` arg fold every `&str` verb
+        // rides: non-UTF8 INPUT BYTES are the payload (they dump
+        // fine); a non-UTF8 ARG string folds to `None` and the
+        // verbs usage-refuse — the a-shell-corr unified posture ───
+        "od" => cmd_od(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "hexdump" => cmd_hexdump(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "xxd" => cmd_xxd(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "strings" => cmd_strings(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(
             con,
@@ -9668,6 +9681,927 @@ fn u28_history_to_file(con: u64, target: &str, append: bool) {
     vfs_bye(ep, Some(fd));
     let _ = cnode_revoke(ep);
     print("[SHELL] vfs epoch released\n");
+}
+
+// ── U29: byte-dump + printable-scan verbs ────────────────────────
+//
+// od / hexdump / xxd / strings — the shell is fully programmable
+// (chains, vars, pipes, loops, subst, rc, glob, history, editor)
+// but could not LOOK at binary content: every read verb is
+// line/text shaped and `file` sniffs only a 64-byte head. These
+// four verbs run client-side inside the shell's own machinery —
+// the caller's bound `vfs_read_bulk` windows over `tmp:`/`blk:`/
+// bare names, or the staged pipe rows — so zero wire changes,
+// zero new mints, R-U-4 intact (every byte travels the existing
+// read door; a name needing a door the verb lacks earns the typed
+// refusal, never a silent empty dump).
+//
+// The bound posture is the head/wc sibling census verbatim — no
+// third posture: windowed `vfs_read_bulk` pulls ≤VFS_READ_WINDOW,
+// total source bytes ≤U29_DUMP_MAX_BYTES (= HEAD_MAX_BYTES), an
+// `n < n_want` fold (sentinel content word, lapsed NEXT, got==0)
+// is the a-urt-corr typed io refusal via u13_err, and a tail the
+// bound or `-N` couldn't reach prints `+? more` — never silent.
+// `-j` skip reads-and-drops FORWARD only (non-seekable — inside
+// the same bound; a skip the read can't reach is the typed
+// `skip-past-end` refusal, GNU's "cannot skip past end" class).
+// Output rows stage in LINE_CAP buffers and ride con_write, so
+// `od tmp:x | grep aa` composes through U21's staging — all four
+// join U21_CONSUME (produce AND consume seats: `cat tmp:x |
+// strings` reads the staged rows the POSIX stdin way).
+//
+// od (POSIX-lite): `od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N len]
+// [-j skip] <name>`. `-A` picks the address radix — `x`/`d`/`o`
+// print the GNU fixed-width zero-padded offset (6/7/7), `n`
+// suppresses the column AND the trailing offset line. `-t`: `x1`
+// hex bytes (the default — the alphabet carries no octal types),
+// `x2` hex u16-LE units 8/row (a partial tail unit zero-pads the
+// absent byte — the POSIX unit read), `c` chars (named escapes
+// \0\a\b\f\n\r\t\v, printable verbatim, else 3-digit octal —
+// 4-wide right-aligned), `d1`/`d2` signed decimals (4/6-wide
+// right-aligned). `*` duplicate-row collapse stays OUT of the
+// alphabet — minimal; every byte read prints its own row.
+// `-N`/`-j` ride the checked `.parse::<u64>()` (F-SHELL-1-4 stays
+// closed — overflow is the usage arm, never a silent fold).
+//
+// hexdump: `hexdump [-C] <name>` — the canonical -C layout only:
+// `%08x` offset, 16 `hh ` fields (the extra space after byte 8),
+// the `|ascii|` gutter emitting `·` (U+00B7) for non-printables,
+// then the trailing offset line. `xxd <name>` ≡ the same layout —
+// the cousins share the emitter; `xxd -r` un-dump writes are out
+// of scope → `xxd: -r refused` (typed, never a write path).
+//
+// strings: `strings [-n min] [-t x|d|o|n] <name>` — printable runs
+// (0x20..=0x7e) ≥min (default U29_STRINGS_MIN=4, operand bound
+// U29_STRINGS_N_MAX=256 — the pending-run start stages `min`
+// bytes). `-t` prints the run's offset 7-wide space-padded in the
+// named radix; `n` (the default) omits it. A run over `min`
+// streams its tail through con_write_utf8 chunked — never
+// truncated, never buffered whole.
+
+/// Source bytes a dump/scan verb reads per invocation — the
+/// `head`/`wc` bound verbatim (`+? more` names the unread tail).
+const U29_DUMP_MAX_BYTES: u64 = 16384;
+/// Bytes per dump row — the canonical 16.
+const U29_ROW_BYTES: usize = 16;
+/// `strings` default run bound.
+const U29_STRINGS_MIN: u64 = 4;
+/// `strings -n` bound — the pending-run start stages `min` bytes,
+/// so the operand caps at the run-buffer width (the head `n
+/// exceeds` posture — a `-n` past it can't stage its own proof).
+const U29_STRINGS_N_MAX: u64 = 256;
+/// The lowercase hex table every dump field shares.
+const U29_HEX: &[u8; 16] = b"0123456789abcdef";
+/// The `od -t` format alphabet.
+const U29_T_X1: u8 = 0;
+const U29_T_X2: u8 = 1;
+const U29_T_C: u8 = 2;
+const U29_T_D1: u8 = 3;
+const U29_T_D2: u8 = 4;
+
+/// Append `v` at cursor `n` in `radix` (8/10/16), `pad`-filled to
+/// `width` — the od address column's zero-padded fixed-width shape
+/// and the strings `-t` column's space-padded one share this.
+/// A value wider than `width` simply prints (never truncs).
+fn u29_push_radix(
+    row: &mut [u8],
+    mut n: usize,
+    mut v: u64,
+    radix: u64,
+    width: usize,
+    pad: u8,
+) -> usize {
+    let mut tmp = [0u8; 22];
+    let mut i = tmp.len();
+    loop {
+        i -= 1;
+        tmp[i] = U29_HEX[(v % radix) as usize];
+        v /= radix;
+        if v == 0 {
+            break;
+        }
+    }
+    let digits = tmp.len() - i;
+    for _ in digits..width {
+        row[n] = pad;
+        n += 1;
+    }
+    row[n..n + digits].copy_from_slice(&tmp[i..]);
+    n + digits
+}
+
+/// The `-A`/`-t` radix letter → numeric radix (`x`16 `d`10 `o`8);
+/// `n` never reaches here — the no-offset arm stays letter-tested.
+fn u29_radix(r: u8) -> u64 {
+    match r {
+        b'x' => 16,
+        b'o' => 8,
+        _ => 10,
+    }
+}
+
+/// The GNU address width — 7 for every `-A` radix.
+fn u29_addr_width(_r: u8) -> usize {
+    7
+}
+
+/// A signed decimal cell into `out` — `out.len()`-wide
+/// right-aligned (`d1`: 4, `d2`: 6).
+fn u29_d_cell(out: &mut [u8], v: i64) {
+    out.fill(b' ');
+    let (neg, mut mag) = if v < 0 {
+        (true, (-(v as i128)) as u64)
+    } else {
+        (false, v as u64)
+    };
+    let mut tmp = [0u8; 20];
+    let mut i = 20;
+    loop {
+        i -= 1;
+        tmp[i] = b'0' + (mag % 10) as u8;
+        mag /= 10;
+        if mag == 0 {
+            break;
+        }
+    }
+    if neg {
+        i -= 1;
+        tmp[i] = b'-';
+    }
+    let len = 20 - i;
+    let start = out.len() - len;
+    out[start..].copy_from_slice(&tmp[i..]);
+}
+
+/// The `-t c` field for byte `b` into `out` — 3-wide right-aligned:
+/// named escapes `\0 \a \b \f \n \r \t \v`, printable ASCII
+/// verbatim, else the 3-digit octal code (GNU's ` 001` shape).
+fn u29_c_cell(out: &mut [u8], b: u8) {
+    out.fill(b' ');
+    let field: &[u8] = match b {
+        0 => b"\\0",
+        7 => b"\\a",
+        8 => b"\\b",
+        12 => b"\\f",
+        b'\n' => b"\\n",
+        b'\r' => b"\\r",
+        b'\t' => b"\\t",
+        11 => b"\\v",
+        0x20..=0x7e => {
+            out[2] = b;
+            return;
+        }
+        _ => {
+            out[0] = b'0' + ((b >> 6) & 7);
+            out[1] = b'0' + ((b >> 3) & 7);
+            out[2] = b'0' + (b & 7);
+            return;
+        }
+    };
+    out[3 - field.len()..].copy_from_slice(field);
+}
+
+/// One `od` row into `row` — the address column (unless `-A n`)
+/// then the `-t` fields over `chunk` (≤U29_ROW_BYTES). Returns the
+/// row length; `x2`/`d2` tail units pad the absent byte as 0.
+fn u29_od_row(
+    row: &mut [u8],
+    off: u64,
+    aradix: u8,
+    fmt: u8,
+    chunk: &[u8],
+) -> usize {
+    let mut n = 0usize;
+    if aradix != b'n' {
+        n = u29_push_radix(row, 0, off, u29_radix(aradix), u29_addr_width(aradix), b'0');
+    }
+    match fmt {
+        U29_T_X2 => {
+            for pair in chunk.chunks(2) {
+                let hi = pair.get(1).copied().unwrap_or(0);
+                row[n] = b' ';
+                row[n + 1] = U29_HEX[(hi >> 4) as usize];
+                row[n + 2] = U29_HEX[(hi & 0xf) as usize];
+                row[n + 3] = U29_HEX[(pair[0] >> 4) as usize];
+                row[n + 4] = U29_HEX[(pair[0] & 0xf) as usize];
+                n += 5;
+            }
+        }
+        U29_T_C => {
+            for &b in chunk {
+                row[n] = b' ';
+                u29_c_cell(&mut row[n + 1..n + 4], b);
+                n += 4;
+            }
+        }
+        U29_T_D1 => {
+            for &b in chunk {
+                row[n] = b' ';
+                u29_d_cell(&mut row[n + 1..n + 5], b as i8 as i64);
+                n += 5;
+            }
+        }
+        U29_T_D2 => {
+            for pair in chunk.chunks(2) {
+                let hi = pair.get(1).copied().unwrap_or(0);
+                row[n] = b' ';
+                u29_d_cell(
+                    &mut row[n + 1..n + 7],
+                    i16::from_le_bytes([pair[0], hi]) as i64,
+                );
+                n += 7;
+            }
+        }
+        _ => {
+            // U29_T_X1 — one ` hh` field per byte.
+            for &b in chunk {
+                row[n] = b' ';
+                row[n + 1] = U29_HEX[(b >> 4) as usize];
+                row[n + 2] = U29_HEX[(b & 0xf) as usize];
+                n += 3;
+            }
+        }
+    }
+    n
+}
+
+/// One canonical `-C` row into `row` — `%08x` + two spaces + 16
+/// `hh ` fields (extra space after byte 8, missing fields padded so
+/// `|` lands at a fixed column) + ` |ascii|` with `·` (U+00B7 =
+/// C2 B7) for non-printables. hexdump AND xxd ride this emitter.
+fn u29_c_row(row: &mut [u8], off: u64, chunk: &[u8]) -> usize {
+    let mut n = u29_push_radix(row, 0, off, 16, 8, b'0');
+    row[n] = b' ';
+    row[n + 1] = b' ';
+    n += 2;
+    for i in 0..U29_ROW_BYTES {
+        if i == 8 {
+            row[n] = b' ';
+            n += 1;
+        }
+        if i < chunk.len() {
+            let b = chunk[i];
+            row[n] = U29_HEX[(b >> 4) as usize];
+            row[n + 1] = U29_HEX[(b & 0xf) as usize];
+        } else {
+            row[n] = b' ';
+            row[n + 1] = b' ';
+        }
+        row[n + 2] = b' ';
+        n += 3;
+    }
+    row[n] = b' ';
+    row[n + 1] = b'|';
+    n += 2;
+    for &b in chunk {
+        if (0x20..=0x7e).contains(&b) {
+            row[n] = b;
+            n += 1;
+        } else {
+            row[n] = 0xC2;
+            row[n + 1] = 0xB7;
+            n += 2;
+        }
+    }
+    row[n] = b'|';
+    n + 1
+}
+
+/// The shared open arm — `cmd_head`'s door sequence verbatim:
+/// `resolve_ns` routing, the 32-byte wire bound, `fs_open` on the
+/// routed provider, `fs_stat_typed` (`is-dir` refuses typed),
+/// `fs_open_name`. `None` means the refusal already printed; the
+/// caller owns the epoch release on `Some`.
+fn u29_open(con: u64, verb: &str, name: &str) -> Option<(u64, u64, u64)> {
+    let (svc, path) = resolve_ns(name);
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": name exceeds the 32-byte wire bound");
+        return None;
+    }
+    let ep = fs_open(svc)?;
+    if ep == u64::MAX {
+        con_write(con, verb.as_bytes());
+        con_write(con, b" ");
+        con_write(con, svc.as_bytes());
+        refuse_line(con, " not registered");
+        return None;
+    }
+    print("[SHELL] ");
+    print(verb);
+    print(" name=");
+    print(path);
+    let (flen, ty) = match fs_stat_typed(ep, path) {
+        Ok(pair) => pair,
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, verb, d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return None;
+        }
+    };
+    if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
+        print(" is-dir\n");
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": is-dir");
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return None;
+    }
+    match fs_open_name(ep, path) {
+        Ok(fd) => Some((ep, fd, flen)),
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, verb, d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            None
+        }
+    }
+}
+
+/// The bounded forward pull every dump/scan verb shares —
+/// windowed `vfs_read_bulk` ≤VFS_READ_WINDOW over the open fd (or
+/// the staged pipe slice, `pipe`-side reads never open a door),
+/// `skip` source bytes read-and-dropped first (non-seekable,
+/// inside the bound), at most `limit` post-skip bytes delivered to
+/// `visit` (whose first arg is the chunk's ABSOLUTE source
+/// offset). `n < n_want` earns the a-urt-corr typed io refusal.
+/// Returns the TOTAL source bytes consumed — `consumed < flen` is
+/// the caller's `+? more` (bound or `-N` cut), never a silent tail.
+fn u29_pull(
+    con: u64,
+    verb: &str,
+    ep: u64,
+    fd: u64,
+    flen: u64,
+    pipe: Option<&[u8]>,
+    skip: u64,
+    limit: u64,
+    visit: &mut dyn FnMut(u64, &[u8]),
+) -> Option<u64> {
+    let mut buf = [0u8; VFS_READ_WINDOW as usize];
+    let mut consumed = 0u64;
+    let mut skipped = 0u64;
+    let mut delivered = 0u64;
+    while consumed < flen && consumed < U29_DUMP_MAX_BYTES && delivered < limit {
+        let n_want = core::cmp::min(VFS_READ_WINDOW, flen - consumed)
+            .min(U29_DUMP_MAX_BYTES - consumed);
+        // U21 pipe leg: the staged rows fill the same bounded
+        // window — no fs door opens (R-U-4 read-side only).
+        let got: Result<u64, u64> = match pipe {
+            Some(pb) => {
+                buf[..n_want as usize].copy_from_slice(
+                    &pb[consumed as usize..(consumed + n_want) as usize],
+                );
+                Ok(n_want)
+            }
+            None => userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf),
+        };
+        let n = match got {
+            Ok(n) => n,
+            Err(code) => {
+                print(" refused\n");
+                u13_err(con, verb, code);
+                return None;
+            }
+        };
+        // a-urt-corr/F-URT-1-1: the folded short Ok — sentinel
+        // content word or lapsed NEXT, the got==0 fold included —
+        // is the wire's io class, never a silent hole mid-file.
+        if n < n_want {
+            print(" refused\n");
+            u13_err(con, verb, D3_VFS_ERR_IO);
+            return None;
+        }
+        // The wire word-pads `n` — only the head `flen`-clamped
+        // span is real bytes (the `cat`/`head` real=min(n,flen-consumed)
+        // arm); zero pad past EOF is never emitted as dump data.
+        let real = core::cmp::min(n, flen - consumed);
+        let mut chunk = &buf[..real as usize];
+        let mut base = consumed;
+        // `-j` reads-and-drops forward — never seeks.
+        let drop = core::cmp::min(skip - skipped, real);
+        if drop > 0 {
+            chunk = &chunk[drop as usize..];
+            base += drop;
+            skipped += drop;
+        }
+        let avail = core::cmp::min(chunk.len() as u64, limit - delivered);
+        if avail > 0 {
+            visit(base, &chunk[..avail as usize]);
+            delivered += avail;
+        }
+        consumed += real;
+    }
+    Some(consumed)
+}
+
+/// A row-forming dump's mid-stream state — bytes accumulate into
+/// `pend` until U29_ROW_BYTES form a row (or the stream ends and
+/// the partial row flushes). `pstart` is `pend[0]`'s absolute
+/// source offset; `delivered` counts bytes visit() accepted so the
+/// trailing address lands at `skip + delivered`.
+struct U29Rows {
+    pend: [u8; U29_ROW_BYTES],
+    plen: usize,
+    pstart: u64,
+    delivered: u64,
+}
+
+/// `od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N len] [-j skip] <name>` —
+/// the POSIX-lite byte dump. Rows are 16 bytes; `*` collapse is
+/// deliberately absent (the minimal-alphabet decision, pinned).
+#[inline(never)]
+fn cmd_od(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut aradix = b'x';
+    let mut fmt = U29_T_X1;
+    let mut limit = u64::MAX;
+    let mut skip = 0u64;
+    let mut name = "";
+    let mut it = arg.split(' ').filter(|t| !t.is_empty());
+    let mut bad = false;
+    while let Some(tok) = it.next() {
+        if !tok.starts_with('-') {
+            if name.is_empty() {
+                name = tok;
+            } else {
+                bad = true;
+                break;
+            }
+            continue;
+        }
+        if tok.len() < 2 {
+            bad = true;
+            break;
+        }
+        let flag = &tok[..2];
+        let rest = tok[2..].strip_prefix('=').unwrap_or(&tok[2..]);
+        let val = if rest.is_empty() {
+            it.next().unwrap_or("")
+        } else {
+            rest
+        };
+        match flag {
+            "-A" => {
+                aradix = match val {
+                    "x" => b'x',
+                    "d" => b'd',
+                    "o" => b'o',
+                    "n" => b'n',
+                    _ => {
+                        bad = true;
+                        break;
+                    }
+                };
+            }
+            "-t" => {
+                fmt = match val {
+                    "x1" => U29_T_X1,
+                    "x2" => U29_T_X2,
+                    "c" => U29_T_C,
+                    "d1" => U29_T_D1,
+                    "d2" => U29_T_D2,
+                    _ => {
+                        bad = true;
+                        break;
+                    }
+                };
+            }
+            "-N" => {
+                // F-SHELL-1-4 stays closed — the checked fold.
+                let Ok(v) = val.parse::<u64>() else {
+                    bad = true;
+                    break;
+                };
+                limit = v;
+            }
+            "-j" => {
+                let Ok(v) = val.parse::<u64>() else {
+                    bad = true;
+                    break;
+                };
+                skip = v;
+            }
+            _ => {
+                bad = true;
+                break;
+            }
+        }
+    }
+    if bad || name.contains(' ') {
+        refuse_line(con, "usage: od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N len] [-j skip] <name>");
+        return;
+    }
+    // U21: an absent `<name>` reads PIPE_IN when armed — `od` and
+    // flagged `od` both take the staged rows; an explicit name
+    // always wins (file-arg-beats-stdin).
+    let pipe = if name.is_empty() { pipe_in() } else { None };
+    if name.is_empty() && pipe.is_none() {
+        refuse_line(con, "usage: od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N len] [-j skip] <name>");
+        return;
+    }
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if !name.is_empty() {
+        let Some((e, f, l)) = u29_open(con, "od", name) else {
+            return;
+        };
+        ep = e;
+        fd = f;
+        flen = l;
+        print(" a=");
+        print_dec(aradix as u64);
+        print(" t=");
+        print_dec(fmt as u64);
+        print(" j=");
+        print_dec(skip);
+        print("\n");
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] od name=-\n");
+    }
+    let mut st = U29Rows {
+        pend: [0u8; U29_ROW_BYTES],
+        plen: 0,
+        pstart: 0,
+        delivered: 0,
+    };
+    let mut visit = |base: u64, chunk: &[u8]| {
+        for (i, &b) in chunk.iter().enumerate() {
+            if st.plen == 0 {
+                st.pstart = base + i as u64;
+            }
+            st.pend[st.plen] = b;
+            st.plen += 1;
+            st.delivered += 1;
+            if st.plen == U29_ROW_BYTES {
+                let mut row = [0u8; LINE_CAP];
+                let rn = u29_od_row(&mut row, st.pstart, aradix, fmt, &st.pend);
+                con_write(con, &row[..rn]);
+                con_write(con, b"\r\n");
+                st.plen = 0;
+            }
+        }
+    };
+    let consumed = u29_pull(con, "od", ep, fd, flen, pipe, skip, limit, &mut visit);
+    let Some(consumed) = consumed else {
+        if ep != u64::MAX {
+            vfs_bye(ep, Some(fd));
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+        }
+        return;
+    };
+    // A `-j` the read could not reach (past EOF or past the bound)
+    // is the typed `skip-past-end` refusal — GNU's "cannot skip
+    // past end of combined input" class, never a silent empty dump.
+    let skipped_ok = skip <= consumed;
+    if !skipped_ok {
+        refuse_line(con, "od: skip-past-end");
+    } else {
+        if st.plen > 0 {
+            let mut row = [0u8; LINE_CAP];
+            let rn =
+                u29_od_row(&mut row, st.pstart, aradix, fmt, &st.pend[..st.plen]);
+            con_write(con, &row[..rn]);
+            con_write(con, b"\r\n");
+        }
+        // The trailing offset line — POSIX's end-address row;
+        // `-A n` suppresses it with the column.
+        if aradix != b'n' {
+            let mut row = [0u8; 16];
+            let rn = u29_push_radix(
+                &mut row,
+                0,
+                skip + st.delivered,
+                u29_radix(aradix),
+                u29_addr_width(aradix),
+                b'0',
+            );
+            con_write(con, &row[..rn]);
+            con_write(con, b"\r\n");
+        }
+        let more = (consumed < flen) as u64;
+        if more == 1 {
+            con_line(con, "+? more");
+        }
+        print(" rows-end=");
+        print_dec(skip + st.delivered);
+        print(" more=");
+        print_dec(more);
+        print("\n");
+    }
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
+}
+
+/// `hexdump [-C] <name>` — the canonical -C layout only; bare
+/// `hexdump <name>` ≡ `-C` (the cousin alias arm `xxd` shares the
+/// emitter through cmd_xxd).
+#[inline(never)]
+fn cmd_hexdump(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut name = arg;
+    if let Some(rest) = arg.strip_prefix("-C") {
+        let rest = rest.strip_prefix('=').unwrap_or(rest).trim_start();
+        name = rest;
+    } else if arg.starts_with('-') {
+        refuse_line(con, "usage: hexdump [-C] <name>");
+        return;
+    }
+    u29_dump_c(con, "hexdump", name, "usage: hexdump [-C] <name>");
+}
+
+/// `xxd <name>` ≡ the hexdump -C layout (the cousins share one
+/// emitter); `xxd -r` un-dump writes are out of scope — typed
+/// refusal, never a write path.
+#[inline(never)]
+fn cmd_xxd(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    if arg == "-r" || arg.starts_with("-r ") {
+        refuse_line(con, "xxd: -r refused");
+        return;
+    }
+    if arg.starts_with('-') {
+        refuse_line(con, "usage: xxd <name>");
+        return;
+    }
+    u29_dump_c(con, "xxd", arg, "usage: xxd <name>");
+}
+
+/// The canonical -C dump body hexdump/xxd share — 16-byte rows of
+/// `%08x` + `hh ` fields + ` |ascii|`, the trailing `%08x` line,
+/// `+? more` for the unread tail.
+fn u29_dump_c(con: u64, verb: &str, name: &str, usage: &str) {
+    let name = name.trim();
+    if name.is_empty() && pipe_in().is_none() {
+        refuse_line(con, usage);
+        return;
+    }
+    if !name.is_empty() && name.contains(' ') {
+        refuse_line(con, usage);
+        return;
+    }
+    let pipe = if name.is_empty() { pipe_in() } else { None };
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if !name.is_empty() {
+        let Some((e, f, l)) = u29_open(con, verb, name) else {
+            return;
+        };
+        ep = e;
+        fd = f;
+        flen = l;
+        print("\n");
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] ");
+        print(verb);
+        print(" name=-\n");
+    }
+    let mut st = U29Rows {
+        pend: [0u8; U29_ROW_BYTES],
+        plen: 0,
+        pstart: 0,
+        delivered: 0,
+    };
+    let mut visit = |base: u64, chunk: &[u8]| {
+        for (i, &b) in chunk.iter().enumerate() {
+            if st.plen == 0 {
+                st.pstart = base + i as u64;
+            }
+            st.pend[st.plen] = b;
+            st.plen += 1;
+            st.delivered += 1;
+            if st.plen == U29_ROW_BYTES {
+                let mut row = [0u8; LINE_CAP];
+                let rn = u29_c_row(&mut row, st.pstart, &st.pend);
+                con_write(con, &row[..rn]);
+                con_write(con, b"\r\n");
+                st.plen = 0;
+            }
+        }
+    };
+    let consumed =
+        u29_pull(con, verb, ep, fd, flen, pipe, 0, u64::MAX, &mut visit);
+    if let Some(consumed) = consumed {
+        if st.plen > 0 {
+            let mut row = [0u8; LINE_CAP];
+            let rn = u29_c_row(&mut row, st.pstart, &st.pend[..st.plen]);
+            con_write(con, &row[..rn]);
+            con_write(con, b"\r\n");
+        }
+        let mut row = [0u8; 16];
+        let rn = u29_push_radix(&mut row, 0, st.delivered, 16, 8, b'0');
+        con_write(con, &row[..rn]);
+        con_write(con, b"\r\n");
+        let more = (consumed < flen) as u64;
+        if more == 1 {
+            con_line(con, "+? more");
+        }
+        print(" rows-end=");
+        print_dec(st.delivered);
+        print(" more=");
+        print_dec(more);
+        print("\n");
+    }
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
+}
+
+/// `strings [-n min] [-t x|d|o|n] <name>` — printable runs
+/// (0x20..=0x7e) ≥min with an optional 7-wide space-padded offset
+/// column. The run's first `min` bytes stage in `runbuf`; a run
+/// past `min` streams its tail through con_write_utf8 — never
+/// truncated, never buffered whole.
+#[inline(never)]
+fn cmd_strings(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut min = U29_STRINGS_MIN;
+    let mut radix = b'n';
+    let mut name = "";
+    let mut it = arg.split(' ').filter(|t| !t.is_empty());
+    let mut bad = false;
+    while let Some(tok) = it.next() {
+        if !tok.starts_with('-') {
+            if name.is_empty() {
+                name = tok;
+            } else {
+                bad = true;
+                break;
+            }
+            continue;
+        }
+        if tok.len() < 2 {
+            bad = true;
+            break;
+        }
+        let flag = &tok[..2];
+        let rest = tok[2..].strip_prefix('=').unwrap_or(&tok[2..]);
+        let val = if rest.is_empty() {
+            it.next().unwrap_or("")
+        } else {
+            rest
+        };
+        match flag {
+            "-n" => {
+                let Ok(v) = val.parse::<u64>() else {
+                    bad = true;
+                    break;
+                };
+                if v == 0 || v > U29_STRINGS_N_MAX {
+                    refuse_line(
+                        con,
+                        "strings: n exceeds the 256-byte run bound",
+                    );
+                    return;
+                }
+                min = v;
+            }
+            "-t" => {
+                radix = match val {
+                    "x" => b'x',
+                    "d" => b'd',
+                    "o" => b'o',
+                    "n" => b'n',
+                    _ => {
+                        bad = true;
+                        break;
+                    }
+                };
+            }
+            _ => {
+                bad = true;
+                break;
+            }
+        }
+    }
+    if bad || name.contains(' ') {
+        refuse_line(con, "usage: strings [-n min] [-t x|d|o|n] <name>");
+        return;
+    }
+    let pipe = if name.is_empty() { pipe_in() } else { None };
+    if name.is_empty() && pipe.is_none() {
+        refuse_line(con, "usage: strings [-n min] [-t x|d|o|n] <name>");
+        return;
+    }
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if !name.is_empty() {
+        let Some((e, f, l)) = u29_open(con, "strings", name) else {
+            return;
+        };
+        ep = e;
+        fd = f;
+        flen = l;
+        print(" n=");
+        print_dec(min);
+        print("\n");
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] strings name=-\n");
+    }
+    // Run state across the pull windows: the first `min` bytes of
+    // a run stage in `runbuf` (proof before ANY byte prints); the
+    // byte reaching `min` emits the offset column + staged start,
+    // then the tail streams through `tailbuf` whole — never
+    // truncated, never buffered whole. A run dying under `min`
+    // drops silent (POSIX).
+    let mut runbuf = [0u8; U29_STRINGS_N_MAX as usize];
+    let mut rlen = 0u64;
+    let mut rstart = 0u64;
+    let mut tailbuf = [0u8; LINE_CAP];
+    let mut tn = 0usize;
+    let mut visit = |base: u64, chunk: &[u8]| {
+        for (i, &b) in chunk.iter().enumerate() {
+            if (0x20..=0x7e).contains(&b) {
+                if rlen == 0 {
+                    rstart = base + i as u64;
+                }
+                if rlen < min {
+                    runbuf[rlen as usize] = b;
+                } else {
+                    tailbuf[tn] = b;
+                    tn += 1;
+                    if tn == tailbuf.len() {
+                        con_write_utf8(con, &tailbuf[..tn]);
+                        tn = 0;
+                    }
+                }
+                rlen += 1;
+                if rlen == min {
+                    // The run just proved itself — offset column
+                    // (7-wide space-padded, GNU) + the staged start
+                    // emit BEFORE the first tail byte can stream.
+                    if radix != b'n' {
+                        let mut off = [0u8; 8];
+                        let on = u29_push_radix(
+                            &mut off,
+                            0,
+                            rstart,
+                            u29_radix(radix),
+                            7,
+                            b' ',
+                        );
+                        con_write(con, &off[..on]);
+                        con_write(con, b" ");
+                    }
+                    con_write_utf8(con, &runbuf[..min as usize]);
+                }
+            } else {
+                // Run end — a proved run flushes its tail + newline;
+                // a short one drops silent.
+                if rlen >= min {
+                    if tn > 0 {
+                        con_write_utf8(con, &tailbuf[..tn]);
+                        tn = 0;
+                    }
+                    con_write(con, b"\r\n");
+                } else {
+                    tn = 0;
+                }
+                rlen = 0;
+            }
+        }
+    };
+    let consumed =
+        u29_pull(con, "strings", ep, fd, flen, pipe, 0, u64::MAX, &mut visit);
+    if let Some(consumed) = consumed {
+        // EOF is a run boundary too — a proved tail run flushes.
+        if rlen >= min {
+            if tn > 0 {
+                con_write_utf8(con, &tailbuf[..tn]);
+            }
+            con_write(con, b"\r\n");
+        }
+        let more = (consumed < flen) as u64;
+        if more == 1 {
+            con_line(con, "+? more");
+        }
+        print(" more=");
+        print_dec(more);
+        print("\n");
+    }
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
 }
 
 // ── domain entry ──────────────────────────────────────────────────

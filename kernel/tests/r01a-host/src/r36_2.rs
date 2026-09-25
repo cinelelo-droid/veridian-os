@@ -456,13 +456,15 @@ mod tests {
             // (60 PT_LOAD + 4 stack + DDENV) — 5 over the U8 window's
             // 60, one over the freed pool band's 64 — so the window
             // moved to the surveyed-free band above the transient
-            // rodata windows (1340..1405, the demand's own edge,
-            // below the llm idx-1 floor at 1500).
-            "stage_span:SlotSpan{base:1340,limit:1405,}",
+            // rodata windows (1340..1410 — U.29's demand 70
+            // grew the window +5, still below the llm idx-1
+            // floor at 1500). Re-aim (u29).
+            "stage_span:SlotSpan{base:1340,limit:1410,}",
             // tmpfs staging (U.6): the free band above the door +
             // the shell's U.20-relocated staging window (the door
-            // 1059..1064 + the shell window 1340..1405 (the U.20 relocation) — the
-            // U11-freed pool band), below the rodata
+            // 1059..1064 + the shell window 1340..1410 — the U.20
+            // relocation grown +5 at U.29's demand 70, Re-aim (u29)
+            // — the U11-freed pool band), below the rodata
             // window (1200).
             "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {

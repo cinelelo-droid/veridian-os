@@ -490,8 +490,10 @@ mod tests {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
         }
         assert!(
-            shell.contains(" edit test [ if for while break continue source history\""),
-            "HELP_TEXT census row missing the control verbs (U28 appended `history`)"
+            // Re-aim (u29): the dump-verbs lane appended
+            // `od hexdump xxd strings` to the census row.
+            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings\""),
+            "HELP_TEXT census row missing the control verbs (U29 appended the dump/scan verbs)"
         );
         for row in [
             "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)",
@@ -729,7 +731,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 23] = [
+        const SUCCESSORS: [&str; 24] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -746,6 +748,8 @@ mod tests {
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
             // Re-aim (audit-shared-1): successor admitted at END.
             "pub mod r_shared_audit1;",
             // Re-aim (g20): successor admitted at END.

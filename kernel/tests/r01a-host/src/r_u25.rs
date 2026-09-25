@@ -568,6 +568,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || *last_mod == "pub mod r_vfs_rev1;"
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    // Re-aim (u29): the dump-verbs lane lands at END.
+                    || *last_mod == "pub mod r_u29;"
                     || *last_mod == "pub mod r_evid1;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );

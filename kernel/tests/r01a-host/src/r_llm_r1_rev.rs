@@ -186,6 +186,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || last.trim() == "pub mod r_vfs_rev1;"
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    // Re-aim (u29): the dump-verbs lane lands at END.
+                    || last.trim() == "pub mod r_u29;"
                     || last.trim() == "pub mod r_evid1;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
@@ -633,7 +635,7 @@ mod tests {
         // table now reads the post-corrective sizes.
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
-        for n in ["46", "39", "37", "34", "33", "30", "40", "42", "29"] {
+        for n in ["47", "40", "38", "35", "34", "31", "41", "43", "30"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

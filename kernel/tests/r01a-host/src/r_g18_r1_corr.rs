@@ -400,6 +400,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs_rev1;")
                 // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                // Re-aim (u29): the dump-verbs lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_u29;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_evid1;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
@@ -466,7 +468,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [46usize, 39, 37, 34, 33, 30, 40, 42, 29] {
+        for n in [47usize, 40, 38, 35, 34, 31, 41, 43, 30] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -474,7 +476,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
-        assert!(c1.contains("[46usize, 39, 37, 34, 33, 30, 40, 42, 29]"));
+        assert!(c1.contains("[47usize, 40, 38, 35, 34, 31, 41, 43, 30]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -498,7 +500,7 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 2711usize)", "(ASTOOL, 1936)"] {
+        for needle in ["(TOOLCALL, 2711usize)", "(ASTOOL, 1939)"] {
             assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
         }
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -508,7 +510,7 @@ mod tests {
         // assist_toolcall's cell now reads 1,526.
         // Re-aim (g19): the cells re-derived (+78/+185).
         // Re-aim (g20): +332/+46 at the repair lane's head.
-        for needle in ["shared/src/assist_toolcall.rs\"), 1_936",
+        for needle in ["shared/src/assist_toolcall.rs\"), 1_939",
                        "userland_rt/src/toolcall.rs\"), 2_711"] {
             assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
         }
@@ -558,9 +560,9 @@ mod tests {
         // Re-aim (llm-r2-corr): +100 on assist_toolcall.
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_936);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_939);
         assert_eq!(count("userland_rt/src/toolcall.rs"), 2_711);
-        assert_eq!(count("shell/src/main.rs"), 9_772);
+        assert_eq!(count("shell/src/main.rs"), 10_706);
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }
 }

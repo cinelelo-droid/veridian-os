@@ -4,7 +4,8 @@
 //! minted window's destination slots → `VM Pager: failed to
 //! retype init image frame`, the persona parked in
 //! `loop { yield_now() }` mid-boot). U.20's shell relocation to
-//! `1340..1405` plus U.19's `opt-level="z"` demand cut freed the
+//! `1340..1410` (Re-aim (u29): the U.20 window grown +5 at
+//! demand 70) plus U.19's `opt-level="z"` demand cut freed the
 //! band; the merged tree now runs the leg to completion under TCG:
 //! `validate_vm_pager_exception_ipc()` mints the transient
 //! init-image window `3700..3700+pages` through
@@ -59,7 +60,8 @@
 //!     steady-state marker; DRIVER_DOMAINS' spawn loop precedes
 //!     `sender_loop`'s invocation in `main`;
 //!   * the band is free of sibling minters — the shell's U.20
-//!     `stage_span:SlotSpan{base:1340,limit:1405,}` once, no
+//!     `stage_span:SlotSpan{base:1340,limit:1410,}` once (Re-aim
+//!     (u29): grown +5 at demand 70), no
 //!     `base:37__` occupier cell anywhere in the loader, the LLM
 //!     floors' worst-case extent `3600 + AGENT_MAX_IDX*32 +
 //!     LLM_WORKER_COUNT = 3699 < 3700` derived from the declared
@@ -285,7 +287,8 @@ mod tests {
     }
 
     /// The band is free of sibling minters: the shell's U.20 span
-    /// once at 1340..1405, no `base:37__` occupier cell in the
+    /// once at 1340..1410 (Re-aim (u29): grown +5 at demand 70), no
+    /// `base:37__` occupier cell in the
     /// loader's span table, the LLM worker floors' declared-literal
     /// worst case capping at 3699 < 3700, and the spawn pool's
     /// declared base at 3760 above it.
@@ -294,9 +297,9 @@ mod tests {
         let loader = read_anchor(INIT_LOADER);
         let fl = flat(&loader);
         assert_eq!(
-            fl.matches("stage_span:SlotSpan{base:1340,limit:1405,}").count(),
+            fl.matches("stage_span:SlotSpan{base:1340,limit:1410,}").count(),
             1,
-            "shell stage span must be [1340,1405) exactly once"
+            "shell stage span must be [1340,1410) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:3700,limit:3760,}",
@@ -595,7 +598,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 28] = [
+        const SUCCESSORS: [&str; 29] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -614,6 +617,8 @@ mod tests {
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
@@ -686,6 +691,8 @@ for m in &mods[mine + 1..] {
                 || *last_mod == "pub mod r_llm_r2_corr;"
                 // Re-aim (g19): the memsearch lane's mod lands at END.
                 || *last_mod == "pub mod r_g19;"
+                // Re-aim (u29): the dump-verbs lane's mod lands at END.
+                || *last_mod == "pub mod r_u29;"
                 // Re-aim (audit-shell-1): the audit mod lands at END.
                 || *last_mod == "pub mod r_s_audit2;"
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.

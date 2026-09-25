@@ -333,12 +333,12 @@ mod tests {
             .map(|n| src.matches(n).count())
             .sum::<usize>();
         }
-        // At bdfb8ecc: | i=88 | u=56 | U=113 | g=87 (344 single-char
-        // admits) across 97 pin files; broad 2-3-char admits = 287
+        // At bdfb8ecc+u29: | i=88 | u=56 | U=114 | g=87 (345 single-char
+        // admits) across 98 pin files; broad 2-3-char admits = 287
         // (| sys=87 | sch=40 | corr=52 | contrib=54 | lo-=54).
-        assert_eq!(singles, 344, "single-char ledger admits drifted");
+        assert_eq!(singles, 345, "single-char ledger admits drifted");
         assert_eq!(broad, 287, "broad ledger admits drifted");
-        assert_eq!(files, 97, "whitelist-carrying pin files drifted");
+        assert_eq!(files, 98, "whitelist-carrying pin files drifted");
     }
 
     /// F-EVID-1-10 disposition-pin: fn_body-style slicing terminates
@@ -365,11 +365,11 @@ mod tests {
                 slicers += 1;
             }
         }
-        // At bdfb8ecc: 38 files carry the `\n    fn ` terminator
+        // At bdfb8ecc+u29: 39 files carry the `\n    fn ` terminator
         // pattern; 12 of them slice with `.find(...)`. Any new
         // over-slice-prone slicer or repaired terminator re-derives
         // this census.
-        assert_eq!(files, 38, "fn_body terminator-pattern surface drifted");
+        assert_eq!(files, 39, "fn_body terminator-pattern surface drifted");
         assert_eq!(slicers, 12, "fn_body find-slicer surface drifted");
     }
 

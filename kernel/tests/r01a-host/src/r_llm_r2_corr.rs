@@ -123,7 +123,9 @@ mod tests {
                 || last.trim().starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
-                || last.trim().starts_with("| shared-rev-1") || last.trim().starts_with("| vfs-rev-1"),
+                || last.trim().starts_with("| shared-rev-1") || last.trim().starts_with("| vfs-rev-1")
+                // Re-aim (u29): the dump-verbs lane row lands at END.
+                || last.trim().starts_with("| U29"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -190,6 +192,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || last.trim() == "pub mod r_vfs_rev1;"
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    // Re-aim (u29): the dump-verbs lane lands at END.
+                    || last.trim() == "pub mod r_u29;"
                     || last.trim() == "pub mod r_evid1;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
@@ -434,7 +438,9 @@ mod tests {
         let tc_src = read_anchor(TOOLCALL_SHARED);
         let tc = flat(&tc_src);
         for needle in [
-            "constRUN_PIPE_CONSUME:[&[u8];8]=",
+            // Re-aim (u29): the mirror admits the four dump/scan
+            // verbs — the consume seat grew to 12.
+            "constRUN_PIPE_CONSUME:[&[u8];12]=",
             "constRUN_PIPE_PRODUCE_ONLY:[&[u8];22]=",
             "fnrun_pipe_produces(verb:&[u8])->bool{",
             "fnrun_pipe_consumes(verb:&[u8])->bool{",
@@ -584,7 +590,7 @@ mod tests {
         // r_urt_audit1 rides the census-cell class — no mod decl
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("(ASTOOL, 1936)") && ua.contains("Re-aim (llm-r2-corr)"),
+        assert!(ua.contains("(ASTOOL, 1939)") && ua.contains("Re-aim (llm-r2-corr)"),
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -596,7 +602,7 @@ mod tests {
         // table now reads the post-corrective sizes.
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
-        for n in ["46", "39", "37", "34", "33", "30", "40", "42", "29"] {
+        for n in ["47", "40", "38", "35", "34", "31", "41", "43", "30"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -638,6 +644,6 @@ mod tests {
         // The touched-file cell at this tree's real count.
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g20): +332 on assist_toolcall.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_936);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_939);
     }
 }

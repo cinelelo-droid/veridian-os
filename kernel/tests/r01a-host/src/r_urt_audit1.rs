@@ -185,7 +185,9 @@ mod tests {
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
             // Re-aim (llm-r2-corr): the span census grew +100 —
             // merged truth 1,526.
-            (ASTOOL, 1936),
+            // Re-aim (u29): the dump/scan verbs' shared pull +3 —
+            // merged truth 1,939.
+            (ASTOOL, 1939),
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
             // refusal arm + the VB1 test's new arms (F-SHARED-1-8).
@@ -193,7 +195,8 @@ mod tests {
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
-            (SHELL, 9772),
+            // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
+            (SHELL, 10706),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
