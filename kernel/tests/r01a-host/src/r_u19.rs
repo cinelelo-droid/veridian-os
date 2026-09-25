@@ -384,7 +384,8 @@ mod tests {
                                         // Re-aim (g22): the script lane lands at END.
                                                                                 || last.starts_with("| g22 |")
                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                                                || last.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U19's own row (not necessarily last — successors land after).

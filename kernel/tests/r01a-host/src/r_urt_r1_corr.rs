@@ -241,7 +241,7 @@ mod tests {
     // ── F-URT-REV-1-2 + F-URT-REV-1-1: merged-truth cells ─────────
 
     /// F-URT-REV-1-2 verified FIXED at merge (dispositioned here):
-    /// `SHELL_STAGE_LIMIT = 1415` (Re-aim (u30): demand 75) mirrors
+    /// `SHELL_STAGE_LIMIT = 1418` (Re-aim (u33): demand 78) mirrors
     /// the real band limit and
     /// the prose names the U.20 window — no `3700..3760`-as-
     /// shell-window claim survives in u5_spawn (`3760` legitimately
@@ -249,8 +249,8 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1415")); // Re-aim (u30): demand 75
-        assert!(u5.contains("1340..1415")); // Re-aim (u30)
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1418")); // Re-aim (u33): demand 78
+        assert!(u5.contains("1340..1418")); // Re-aim (u33)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
         // window" — is gone; only historical "U8-vintage"/
@@ -268,8 +268,8 @@ mod tests {
     }
 
     /// F-URT-REV-1-1 doc-honesty half: the span cell is
-    /// `base:1340,limit:1415` exactly once (U.20's relocation grown
-    /// +10 at U.30 — Re-aim (u30) —
+    /// `base:1340,limit:1418` exactly once (U.20's relocation grown
+    /// +10 at U.30, +3 at U.33 — Re-aim (u33) —
     /// the 1065..1128 move it superseded is gone, the 3700..3760
     /// window stays vacated), and the freed band has no permanent
     /// occupier: the vm-pager's transient init-image window at
@@ -281,9 +281,9 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1415,}").count(), // Re-aim (u30)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1418,}").count(), // Re-aim (u33)
             1,
-            "shell stage span must be [1340,1415) exactly once"
+            "shell stage span must be [1340,1418) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:1065,limit:1128,}",
@@ -299,7 +299,7 @@ mod tests {
         let chain = lsrc.find("944..999 (demand 50 at U.4)").expect("chain start missing");
         let tail = &lsrc[chain..chain + 2400];
                 // Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
-for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"] { // Re-aim (u30): chain doc extended
+for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415", "1340..1418"] { // Re-aim (u33): chain doc extended
             assert!(tail.contains(tok), "chain doc missing {tok}");
         }
         // No silent re-occupation of the freed band: no stage_span
@@ -321,7 +321,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
             "spawn_pool kept the stale 1065-occupation claim"
         );
         assert!(pool.contains("stays vacant"));
-        assert!(pool.contains("1340..1415")); // Re-aim (u30)
+        assert!(pool.contains("1340..1418")); // Re-aim (u33)
         // The fence cells: LLM worker floors cap below 3700; the
         // pool's declared territory starts at 3760.
         assert!(lsrc.contains("LLM_WORKER_NOTIF_BASE: u64 = 3600"));
@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 39] = [
+        const FAMILIES: [&str; 40] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -463,6 +463,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
+            "| U33 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -492,7 +493,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -586,6 +587,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
     "pub mod r_init_rev1;",
     // Re-aim (u30): the case lane lands at END.
     "pub mod r_u30;",
+    "pub mod r_u33;",
     // Re-aim (a-shell-corr): member restored — union dropped it.
     "pub mod r_shell_corr;",
     // Re-aim (u29): member restored — union dropped it.

@@ -727,7 +727,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 41] = [
+        const FAMILIES: [&str; 42] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -781,6 +781,7 @@ mod tests {
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
+            "| U33 |",  // Re-aim (u33): the arith lane lands at END.
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -810,7 +811,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 49] = [
+        const SUCCESSORS: [&str; 50] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -894,6 +895,7 @@ mod tests {
     "pub mod r_init_rev1;",
     // Re-aim (u30): the case lane lands at END.
     "pub mod r_u30;",
+    "pub mod r_u33;",
     // Re-aim (a-shell-corr): member restored — union dropped it.
     "pub mod r_shell_corr;",
     // Re-aim (u29): member restored — union dropped it.

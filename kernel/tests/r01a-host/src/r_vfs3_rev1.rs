@@ -564,7 +564,8 @@ mod tests {
             // Re-aim (g22): the script lane lands at END.
             || last_mod.trim() == "pub mod r_g22;"
             // Re-aim (u30): the case lane lands at END.
-                        || last_mod.trim() == "pub mod r_u30;",
+                        || last_mod.trim() == "pub mod r_u30;"
+                        || last_mod.trim() == "pub mod r_u33;",  // Re-aim (u33): r_u33 lands last
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(

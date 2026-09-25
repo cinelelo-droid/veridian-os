@@ -17,7 +17,7 @@
 //! `PIPE_IN` (separate statics — a stage can't overwrite rows it
 //! hasn't read yet); only the LAST stage writes console. The verb
 //! census is a parse-time check BEFORE stage 0 dispatches: stage 0
-//! must produce (`U21_PRODUCE_ONLY` = 23 + the consumers produce
+//! must produce (`U21_PRODUCE_ONLY` = 24 + the consumers produce
 //! mid-pipe), middles produce+consume (`U21_CONSUME` = the
 //! row-filter eight — grep/sort/uniq/head/tail/wc/tr/cut;
 //! `u21_pipe_lines` is `u17_scan_lines`' pure-RAM twin for
@@ -189,7 +189,7 @@ mod tests {
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
             "constU21_CONSUME:[&[u8];12]",
-            "constU21_PRODUCE_ONLY:[&[u8];23]",
+            "constU21_PRODUCE_ONLY:[&[u8];24]", // Re-aim (u33): expr joins the produce seat
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
             "staticmutPIPE_OUT_LEN:usize=0;",
@@ -213,7 +213,8 @@ mod tests {
 
     /// The verb censuses are verbatim — the twelve consume verbs
     /// (Re-aim (u29): the row-filter eight plus the dump/scan
-    /// four) and the twenty-three produce-only verbs; the census
+    /// four) and the twenty-four produce-only verbs
+    /// (Re-aim (u33): `expr` joined the produce seat); the census
     /// check orders stage 0 produce → last consume → middles both,
     /// all BEFORE stage 0 dispatches (a refused pipeline runs
     /// nothing).
@@ -236,9 +237,9 @@ mod tests {
         );
         assert!(
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];23]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",];"
+                "constU21_PRODUCE_ONLY:[&[u8];24]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",];" // Re-aim (u33): expr is produce-side
             ),
-            "U21_PRODUCE_ONLY must be the twenty-three produce verbs verbatim"
+            "U21_PRODUCE_ONLY must be the twenty-four produce verbs verbatim"
         );
         for tok in [
             "fnu21_consumes(verb:&[u8])->bool{",
@@ -574,7 +575,8 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || last.starts_with("| g22 |")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                || last.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger U-row must be a `| U`/`| g`/`| plat-` wave row (found: {last})"
         );
         assert!(

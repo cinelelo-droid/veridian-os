@@ -2472,7 +2472,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // slots of headroom). U.30's case/in/esac dispatch carried
     // the real demand to 75 — the band extended five slots
     // upward to 1340..1415, still inside the same
-    // surveyed-free span. The agent bands' contiguous claim is
+    // surveyed-free span. U.33's arithmetic evaluator carried
+    // the real demand to 78 (73 PT_LOAD + 4 stack + DDENV) —
+    // the band extended three slots upward to 1340..1418,
+    // still inside the same surveyed-free span (the llm idx-1
+    // floor at 1500 keeps 82 slots of headroom). The agent
+    // bands' contiguous claim is
     // unfenced by it — every agent base ≥1500 sits above it and
     // idx-0 still binds at vfs's 600 — and the vacated
     // 3700..3760 returns to the radix-top free span (the
@@ -2486,7 +2491,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 943,
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1415,
+            limit: 1418,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

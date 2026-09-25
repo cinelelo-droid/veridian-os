@@ -491,7 +491,8 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || rows[idx - 1].starts_with("| g22 |")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || rows[idx - 1].starts_with("| U30 |"),
+                                                                                                                                || rows[idx - 1].starts_with("| U30 |")
+                                                                                                                                || rows[idx - 1].starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the row before a-s1-corr is `{}`, expected an audit-family row",
             rows[idx - 1]
         );
@@ -517,7 +518,8 @@ mod tests {
                                         // Re-aim (g22): the script lane lands at END.
                                                                                 || next_row.starts_with("| g22 |")
                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                || next_row.starts_with("| U30 |"),
+                                                                                                                                                                || next_row.starts_with("| U30 |")
+                                                                                                                                                                || next_row.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
                 "an unexpected U-ledger row follows a-s1-corr: {next_row:?}"
             );
         }

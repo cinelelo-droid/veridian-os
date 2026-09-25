@@ -202,7 +202,7 @@ mod tests {
         // HELP_TEXT's census row carries the four after `history`.
         assert!(
             // Re-aim (u30): the case verb tail.
-            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringscase\""),
+            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet\""),
             "HELP_TEXT census row missing the dump/scan verbs"
         );
         // The dedicated help row is verbatim.
@@ -548,7 +548,8 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || last == Some("pub mod r_g22;")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || last == Some("pub mod r_u30;"),
+                                                                                                                                || last == Some("pub mod r_u30;")
+                                                                                                                                || last == Some("pub mod r_u33;"),  // Re-aim (u33): r_u33 lands last
             "the last module is not r_u29 (found: {last:?})"
         );
         let prior = lib
@@ -624,7 +625,8 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| g22 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
         // Re-aim (u30): the case lane pushed our row off END — rfind it.
@@ -727,7 +729,7 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        for n in ["65", "58", "56", "53", "52", "49", "59", "61", "48"] {
+        for n in ["66", "59", "57", "54", "53", "50", "60", "62", "49"] {  // Re-aim (u33): union sizes +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -743,7 +745,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                src.contains("[65usize, 58, 56, 53, 52, 49, 59, 61, 48]"),
+                src.contains("[66usize, 59, 57, 54, 53, 50, 60, 62, 49]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -752,19 +754,19 @@ mod tests {
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
             // Re-aim (u30): the case verb tail.
-            u23.contains("break continue source history od hexdump xxd strings case"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscase", // Re-aim (u30): the case verb tail.
-            "break continue source history od hexdump xxd strings case", // Re-aim (u30): the case verb tail.
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet", // Re-aim (u33): the expr/let verb tail.
+            "break continue source history od hexdump xxd strings case expr let", // Re-aim (u33): the expr/let verb tail.
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         let u28 = read_anchor("kernel/tests/r01a-host/src/r_u28.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscase", // Re-aim (u30): the case verb tail.
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet", // Re-aim (u33): the expr/let verb tail.
             "| U29",
             "pub mod r_u29;",
         ] {
@@ -788,7 +790,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2626)", "(SHELL, 11736)", "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
+        for needle in ["(ASTOOL, 2626)", "(SHELL, 12362)", "Re-aim (u29)"] { // Re-aim (u33): cells at merged truth
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

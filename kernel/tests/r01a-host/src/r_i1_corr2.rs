@@ -505,7 +505,8 @@ mod tests {
                 // Re-aim (g22): the script lane lands at END.
                                 || last.starts_with("| g22 |")
                                 // Re-aim (u30): the case lane lands at END.
-                                                                || last.starts_with("| U30 |"),
+                                                                || last.starts_with("| U30 |")
+                                                                || last.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
@@ -535,7 +536,8 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || rows[idx - 1].starts_with("| g22 |")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || rows[idx - 1].starts_with("| U30 |"),
+                                                                                                                                || rows[idx - 1].starts_with("| U30 |")
+                                                                                                                                || rows[idx - 1].starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the row before i1-corr2 is `{}`, expected the i-rev-1 row or a same-family row",
             rows[idx - 1]
         );

@@ -4,7 +4,8 @@
 //! minted window's destination slots → `VM Pager: failed to
 //! retype init image frame`, the persona parked in
 //! `loop { yield_now() }` mid-boot). U.20's shell relocation to
-//! `1340..1415` (Re-aim (u30): the U.20 window grown +10 at
+//! `1340..1418` (Re-aim (u33): the U.20 window grown +10 at U.30,
+//!   +3 at U.33 — the earlier +10 growth ran at
 //! demand 75) plus U.19's `opt-level="z"` demand cut freed the
 //! band; the merged tree now runs the leg to completion under TCG:
 //! `validate_vm_pager_exception_ipc()` mints the transient
@@ -60,7 +61,8 @@
 //!     steady-state marker; DRIVER_DOMAINS' spawn loop precedes
 //!     `sender_loop`'s invocation in `main`;
 //!   * the band is free of sibling minters — the shell's U.20
-//!     `stage_span:SlotSpan{base:1340,limit:1415,}` once (Re-aim
+//!     `stage_span:SlotSpan{base:1340,limit:1418,}` once (Re-aim
+//!   (u33): demand 78; Re-aim
 //!     (u30): grown +10 at demand 75), no
 //!     `base:37__` occupier cell anywhere in the loader, the LLM
 //!     floors' worst-case extent `3600 + AGENT_MAX_IDX*32 +
@@ -287,7 +289,7 @@ mod tests {
     }
 
     /// The band is free of sibling minters: the shell's U.20 span
-    /// once at 1340..1415 (Re-aim (u30): grown +10 at demand 75), no
+    /// once at 1340..1418 (Re-aim (u33): grown +3 at demand 78), no
     /// `base:37__` occupier cell in the
     /// loader's span table, the LLM worker floors' declared-literal
     /// worst case capping at 3699 < 3700, and the spawn pool's
@@ -297,9 +299,9 @@ mod tests {
         let loader = read_anchor(INIT_LOADER);
         let fl = flat(&loader);
         assert_eq!(
-            fl.matches("stage_span:SlotSpan{base:1340,limit:1415,}").count(),
+            fl.matches("stage_span:SlotSpan{base:1340,limit:1418,}").count(),
             1,
-            "shell stage span must be [1340,1415) exactly once"
+            "shell stage span must be [1340,1418) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:3700,limit:3760,}",
@@ -525,7 +527,8 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || last.starts_with("| g22 |")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                || last.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U22's own row (not necessarily last — successors land after).
@@ -588,7 +591,8 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last_any.starts_with("| g22 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U30 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U30 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` or `| a-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -630,7 +634,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 47] = [
+        const SUCCESSORS: [&str; 48] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -712,6 +716,7 @@ mod tests {
             "pub mod r_g22;",
             // Re-aim (u30): the case lane lands at END.
             "pub mod r_u30;",
+            "pub mod r_u33;",
             // Re-aim (a-shell-corr): member restored — union dropped it.
             "pub mod r_shell_corr;",
             // Re-aim (u29): member restored — union dropped it.
@@ -772,6 +777,7 @@ for m in &mods[mine + 1..] {
 
                 
                 || *last_mod == "pub mod r_u30;"
+                || *last_mod == "pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
                 // Re-aim (audit-shell-1): the audit mod lands at END.
                 || *last_mod == "pub mod r_s_audit2;"
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
@@ -824,7 +830,8 @@ for m in &mods[mine + 1..] {
                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                                                                                                 || last.trim() == "pub mod r_g22;"
                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u30;",
+                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u30;"
+                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u33;",  // Re-aim (u33): r_u33 lands last
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

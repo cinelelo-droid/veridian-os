@@ -236,7 +236,8 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || next_row.unwrap().starts_with("| g22 |")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || next_row.unwrap().starts_with("| U30 |"),
+                                                                                                                                || next_row.unwrap().starts_with("| U30 |")
+                                                                                                                                || next_row.unwrap().starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "an unexpected G-ledger row follows G14: {next_row:?}"
         );
     }

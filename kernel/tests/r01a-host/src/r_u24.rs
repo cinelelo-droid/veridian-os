@@ -444,7 +444,8 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || last.starts_with("| g22 |")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                || last.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U24's own row (not necessarily last — successors land after).
@@ -507,7 +508,8 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last_any.starts_with("| g22 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U30 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U30 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger row must be a wave-family row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -596,6 +598,7 @@ mod tests {
 
                     
                     || *last_mod == "pub mod r_u30;"
+                    || *last_mod == "pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
                     || *last_mod == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -632,7 +635,8 @@ mod tests {
                                         // Re-aim (g22): the script lane lands at END.
                                         || *last_mod == "pub mod r_g22;"
                                         // Re-aim (u30): the case lane lands at END.
-                                                                                || *last_mod == "pub mod r_u30;",
+                                                                                || *last_mod == "pub mod r_u30;"
+                                                                                || *last_mod == "pub mod r_u33;",  // Re-aim (u33): r_u33 lands last
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

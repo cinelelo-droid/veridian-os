@@ -144,7 +144,8 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| g22 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),  // Re-aim (u33): the arith lane lands at END
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -223,6 +224,7 @@ mod tests {
 
                     
                     || last.trim() == "pub mod r_u30;"
+                    || last.trim() == "pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -261,7 +263,8 @@ mod tests {
                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                 || last.trim() == "pub mod r_g22;"
                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                || last.trim() == "pub mod r_u30;",
+                                                                                                                                                                || last.trim() == "pub mod r_u30;"
+                                                                                                                                                                || last.trim() == "pub mod r_u33;",  // Re-aim (u33): r_u33 lands last
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -712,7 +715,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["65", "58", "56", "53", "52", "49", "59", "61", "48"] {
+        for n in ["66", "59", "57", "54", "53", "50", "60", "62", "49"] {  // Re-aim (u33): union sizes +1
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }
