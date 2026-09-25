@@ -1758,7 +1758,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 31] = [
+        const FAMILIES: [&str; 32] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1792,7 +1792,9 @@ mod tests {
             // Re-aim (vfs-rev-1): the review lane's row lands at END.
             "| vfs-rev-1",
             // Re-aim (fp-rev-1): the review lane's row lands at END.
-            "| fp-rev-1",
+            "| fp-rev-1",            // Re-aim (vfs2-rev-1): the review lane's row lands at END.
+            "| vfs2-rev-1",
+
         ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1805,6 +1807,8 @@ mod tests {
                 next_row.starts_with("| evid-r1-corr |") ||
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                 next_row.starts_with("| a-vfs2-corr |") ||
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                next_row.starts_with("| vfs2-rev-1 |") ||
                 FAMILIES.iter().any(|f| next_row.starts_with(f)),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
@@ -1873,7 +1877,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 33] = [
+        const LAST_OK: [&str; 34] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1932,6 +1936,8 @@ mod tests {
             // Re-aim (a-shell-corr): the shell corrective lands at END.
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs2_corr;",
+            // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
+            "pub mod r_vfs2_rev1;",
             "pub mod r_shell_corr;",
             // Re-aim (fp-rev-1): the review lane lands at END.
             "pub mod r_fp_rev1;",

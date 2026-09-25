@@ -648,7 +648,9 @@ mod tests {
                     || t.starts_with("| a-shell-corr |")
                     || t.starts_with("| evid-r1-corr |")
                     // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                    || t.starts_with("| a-vfs2-corr |"),
+                    || t.starts_with("| a-vfs2-corr |")
+                    // Re-aim (vfs2-rev-1): the review lane lands at END.
+                    || t.starts_with("| vfs2-rev-1 |"),
                     "ledger row after audit-plat-1 not whitelisted: {t}"
     );
             }

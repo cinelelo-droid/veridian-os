@@ -172,7 +172,9 @@ mod tests {
                 || last.trim().starts_with("| a-shell-corr |")
                 || last.trim().starts_with("| evid-r1-corr |")
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                || last.trim().starts_with("| a-vfs2-corr |"),
+                || last.trim().starts_with("| a-vfs2-corr |")
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.trim().starts_with("| vfs2-rev-1 |"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -259,7 +261,9 @@ mod tests {
                     || last.trim() == "pub mod r_shell_corr;"
                     || last.trim() == "pub mod r_evid_r1_corr;"
                     // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
-                    || last.trim() == "pub mod r_vfs2_corr;",
+                    || last.trim() == "pub mod r_vfs2_corr;"
+                    // Re-aim (vfs2-rev-1): the review lane lands at END.
+                    || last.trim() == "pub mod r_vfs2_rev1;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -670,7 +674,7 @@ mod tests {
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["56", "49", "47", "44", "43", "40", "50", "52", "39"] {
+        for n in ["57", "50", "48", "45", "44", "41", "51", "53", "40"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

@@ -491,7 +491,9 @@ mod tests {
                 || last.starts_with("| evid-r1-corr |")
                 || last.starts_with("| U29")
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                || last.starts_with("| a-vfs2-corr |"),
+                || last.starts_with("| a-vfs2-corr |")
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.starts_with("| vfs2-rev-1 |"),
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
         // Re-aim (u29): cells check the U28 row itself, not the
@@ -583,7 +585,9 @@ mod tests {
                     || m.trim() == "pub mod r_shell_corr;"
                     || m.trim() == "pub mod r_evid_r1_corr;"
                     // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
-                    || m.trim() == "pub mod r_vfs2_corr;",
+                    || m.trim() == "pub mod r_vfs2_corr;"
+                    // Re-aim (vfs2-rev-1): the review lane lands at END.
+                    || m.trim() == "pub mod r_vfs2_rev1;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

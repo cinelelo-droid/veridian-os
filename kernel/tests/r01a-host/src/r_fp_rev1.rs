@@ -602,7 +602,9 @@ mod tests {
         // Re-aim (a-vfs2-corr): the vfs2 corrective lands at END.
         assert!(
             last.trim() == "pub mod r_fp_rev1;"
-                || last.trim() == "pub mod r_vfs2_corr;",
+                || last.trim() == "pub mod r_vfs2_corr;"
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_vfs2_rev1;",
             "r_fp_rev1 must be the last pub mod of lib.rs"
         );
         assert_eq!(
@@ -619,20 +621,20 @@ mod tests {
     fn re_aims_equal_or_greater() {
         // (a) SUCCESSORS/LAST_OK union members + size bumps.
         for (file, n) in [
-            ("r_g17.rs", 37),
-            ("r_iommu_r1_corr.rs", 56),
-            ("r_lo_rev1.rs", 49),
-            ("r_pci_rev1.rs", 47),
-            ("r_pci_rev1_corr.rs", 44),
-            ("r_plat_rev1.rs", 43),
-            ("r_plat_wire2.rs", 35),
-            ("r_plat_wire2_rev.rs", 34),
-            ("r_plat_wire_r1_corr.rs", 39),
-            ("r_plat_wire_rev1.rs", 40),
-            ("r_u22.rs", 38),
-            ("r_u23.rs", 33),
-            ("r_urt_r1_corr.rs", 50),
-            ("r_urt_rev1.rs", 52),
+            ("r_g17.rs", 38),
+            ("r_iommu_r1_corr.rs", 57),
+            ("r_lo_rev1.rs", 50),
+            ("r_pci_rev1.rs", 48),
+            ("r_pci_rev1_corr.rs", 45),
+            ("r_plat_rev1.rs", 44),
+            ("r_plat_wire2.rs", 36),
+            ("r_plat_wire2_rev.rs", 35),
+            ("r_plat_wire_r1_corr.rs", 40),
+            ("r_plat_wire_rev1.rs", 41),
+            ("r_u22.rs", 39),
+            ("r_u23.rs", 34),
+            ("r_urt_r1_corr.rs", 51),
+            ("r_urt_rev1.rs", 53),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -650,7 +652,7 @@ mod tests {
         }
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_fp_rev1;\""));
-        assert!(llm.contains("const LAST_OK: [&str; 33]"));
+        assert!(llm.contains("const LAST_OK: [&str; 34]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -722,7 +724,7 @@ mod tests {
         }
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
+        for n in [57usize, 50, 48, 45, 44, 41, 51, 53, 40] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the fp-rev-1 +1"
@@ -742,7 +744,7 @@ mod tests {
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
-                src.contains("[56usize, 49, 47, 44, 43, 40, 50, 52, 39]"),
+                src.contains("[57usize, 50, 48, 45, 44, 41, 51, 53, 40]"),
                 "{file} size-table literal not re-derived"
             );
         }

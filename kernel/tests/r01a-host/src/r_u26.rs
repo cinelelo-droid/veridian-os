@@ -621,7 +621,9 @@ mod tests {
                     || lib[last_pos..].starts_with("pub mod r_shell_corr;")
                     || lib[last_pos..].starts_with("pub mod r_evid_r1_corr;")
                     // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_vfs2_corr;"),
+                    || lib[last_pos..].starts_with("pub mod r_vfs2_corr;")
+                    // Re-aim (vfs2-rev-1): the review lane lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

@@ -348,9 +348,18 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-vfs2-corr |"),
-            "the last U-ledger row is not | a-vfs2-corr |: {last}"
+            last.starts_with("| a-vfs2-corr |")
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.starts_with("| vfs2-rev-1 |"),
+            "the last U-ledger row is not | a-vfs2-corr | or a successor: {last}"
         );
+        // Re-aim (vfs2-rev-1): field census rides on this lane's own
+        // row, wherever it sits — not on the popped tail.
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| a-vfs2-corr |"))
+            .copied()
+            .unwrap_or(last);
         for m in [
             "corr/vfs-2",
             "corr vfs-2:",
@@ -359,7 +368,7 @@ mod tests {
             "r_vfs2_corr",
             "FIXED",
         ] {
-            assert!(last.contains(m), "| a-vfs2-corr | row missing {m}");
+            assert!(own.contains(m), "| a-vfs2-corr | row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -398,8 +407,10 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_vfs2_corr;",
-            "the last lib.rs mod is not r_vfs2_corr (found: {last})"
+            last.trim() == "pub mod r_vfs2_corr;"
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_vfs2_rev1;",
+            "the last lib.rs mod is not r_vfs2_corr or a successor (found: {last})"
         );
         assert_eq!(
             lib.lines()

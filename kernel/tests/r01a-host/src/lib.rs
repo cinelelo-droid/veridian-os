@@ -9862,3 +9862,13 @@ pub mod r_fp_rev1;
 /// refusal at request level, and the mint battery re-executed on
 /// the real production bound.
 pub mod r_vfs2_corr;
+
+/// vfs2-rev-1 — the a-vfs2-corr corrective's adversarial REVIEW
+/// lane: d3_wire_len_ok derivation re-proved const-honest, the
+/// four-site guard census re-derived mechanically (no 5th pack
+/// site), the WRITE-mints-sentinel-len evasion sliced to the
+/// documented bound, client refusal paths typed on every reader,
+/// the zero-client-edit claim diffed verbatim, and the residual
+/// F-VFS-1-2-class dirent-NAME residual on crafted image state
+/// filed as a note.
+pub mod r_vfs2_rev1;
