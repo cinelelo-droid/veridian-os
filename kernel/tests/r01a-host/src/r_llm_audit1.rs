@@ -1450,7 +1450,7 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_898); // Re-aim (g22): script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_913); // Re-aim (u36): trap arm +15
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_083); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 48] = [
+        const FAMILIES: [&str; 49] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1806,6 +1806,7 @@ mod tests {
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
+            "| U36 |",  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -1829,7 +1830,7 @@ mod tests {
             assert!(
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
                 // family row lands at END — admitted here.
-                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") ||  // Re-aim (g22-r2-corr)
+                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| U36 |") ||  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 next_row.starts_with("| evid-rev-1 |") || next_row.starts_with("| G23") ||
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
@@ -1920,7 +1921,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 55] = [
+        const LAST_OK: [&str; 56] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2009,6 +2010,7 @@ mod tests {
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
+        "pub mod r_u36;",  // Re-aim (u36)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
@@ -2071,3 +2073,8 @@ mod tests {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
+
+// Re-aim (audit-shared-2)
+// Re-aim (g18)
+// Re-aim (u25)
+// Re-aim (u26)

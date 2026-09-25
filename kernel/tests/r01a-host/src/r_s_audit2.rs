@@ -297,7 +297,7 @@ mod tests {
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
             "constU21_CONSUME:[&[u8];15]",
-            "constU21_PRODUCE_ONLY:[&[u8];26]", // Re-aim (u33): expr joins the produce seat
+            "constU21_PRODUCE_ONLY:[&[u8];27]", // Re-aim (u33): expr joins the produce seat
             "u21_err(con,\"pipe\",b\"unsupported\")",
             "u21_err(con,\"pipe\",b\"malformed\")",
             "u21_err(con,\"pipe\",b\"too-large\")",
@@ -663,7 +663,7 @@ mod tests {
             .expect("U-ledger has no rows");
         assert!(
             last_row.contains("audit-shell-1")
-                || last_row.contains("| g22-r2-corr |")  // Re-aim (g22-r2-corr)
+                || last_row.contains("| g22-r2-corr |") || last_row.contains("| U36 |") // Re-aim (g22-r2-corr) // Re-aim (u36)
                 // Re-aim (g22-r1-corr-rev-1): the review row may end.
                 || last_row.contains("| g22-r1-corr-rev-1 |")
                 || last_row.contains("| U32 |") || last_row.contains("| init-r1-corr |") || last_row.contains("| U32 |") || last_row.contains("| U34 |") || last_row.contains("| U32 |") || last_row.contains("| init-r1-corr |") || last_row.contains("| U32 |") || last_row.contains("| U32 |") || last_row.contains("| U35 |")

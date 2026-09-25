@@ -200,7 +200,7 @@ mod tests {
         );
         assert_eq!(
             read_anchor(LOADER).lines().count(),
-            4_200,
+            4_203,
             "init/src/loader.rs census drifted"
         );
     }
@@ -405,7 +405,7 @@ mod tests {
             "stage demand preflight moved — re-audit the staging contract"
         );
         assert!(
-            flat(&loader).contains("base:1340,") && flat(&loader).contains("limit:1424,"),
+            flat(&loader).contains("base:1340,") && flat(&loader).contains("limit:1425,"),
             "the shell stage window moved — re-audit staging bounds"
         );
         let cs = read_anchor(CLAIM_SPAN);
@@ -431,8 +431,11 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        let own = *rows.iter().find(|r| r.starts_with("| audit-mm-1 |")).expect("own row lost");
         assert!(
-            last.starts_with("| audit-mm-1 |"),
+            last.starts_with("| audit-mm-1 |")
+                // Re-aim (u36)
+                || last.starts_with("| U36"),
             "the last U-ledger row is not | audit-mm-1 |: {last}"
         );
         for m in [
@@ -443,7 +446,7 @@ mod tests {
             "mm_audit1.cmd.txt",
             "0c/2M/3m/5n",
         ] {
-            assert!(last.contains(m), "| audit-mm-1 | row missing {m}");
+            assert!(own.contains(m), "| audit-mm-1 | row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -471,9 +474,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_mm_audit1;",
+        assert!(
+            last.trim() == "pub mod r_mm_audit1;"
+                // Re-aim (u36): the final-POSIX lane lands at END.
+                || last.trim() == "pub mod r_u36;",
             "the last lib.rs mod is not r_mm_audit1 or a successor"
         );
         // The Re-aim marker sits above this lane's mod.
@@ -605,7 +609,7 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [78usize, 71, 69, 66, 65, 62, 72, 74, 61] {
+        for n in [79usize, 72, 70, 67, 66, 63, 73, 75, 62] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -613,7 +617,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            c1.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"),
+            c1.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]"),
             "r_llm_corr1's SUCCESSORS size mirror lost the +1 re-aim"
         );
     }

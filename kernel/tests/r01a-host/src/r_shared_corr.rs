@@ -395,7 +395,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-shared-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| a-shared-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
                 || last.starts_with("| audit-vfs-1 |") || last.starts_with("| G23")
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
@@ -514,78 +514,49 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert!(
-            last.trim() == "pub mod r_shared_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
-                // Re-aim (shared-rev-1): the shared review mod lands at END.
-                || last.trim() == "pub mod r_shared_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                || last.trim() == "pub mod r_vfs_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || last.trim() == "pub mod r_vfs_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                    // Re-aim (u29): the dump-verbs lane lands at END.
-                    || last.trim() == "pub mod r_u29;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-
-                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
-
-                    
-                    || last.trim() == "pub mod r_u30;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || last.trim() ==                     // Re-aim (u33): the arithmetic lane lands at END.
-"pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
-                    || last.trim() == "pub mod r_evid1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
-                    // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
-                    || last.trim() == "pub mod r_fp1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (g21): the fileedit lane lands at END.
-                    || last.trim() == "pub mod r_g21;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (g22): the toolscript lane lands at END.
-                    // Re-aim (g22-r1-corr): the script corrective lands at END.
-                    /* Re-aim (g22-rev-1) */ || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_rev1;" || last.trim() == "pub mod r_g23;"  || last.trim() == "pub mod r_g22_r1_corr;" || last.trim() == "pub mod r_g23;" /* Re-aim (g22-r1-corr) */
-                    // Re-aim (fp-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_init_corr1;" || last.trim() == "pub mod r_g23;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */  // Re-aim (g22-r2-corr)
-                    // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
-                    || last.trim() == "pub mod r_vfs3_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (vfs3-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_vfs3_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || last.trim() == "pub mod r_evid_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (evid-rev-1): the review lane lands at END.
-                    // Re-aim (a-fp-corr): the fastpath corrective lands at END.
-                    || last.trim() == "pub mod r_fp1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || last.trim() == "pub mod r_evid_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    // Re-aim (a-shell-corr): the shell corrective lands at END.
-                    || last.trim() == "pub mod r_shell_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || last.trim() == "pub mod r_evid_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
-                    || last.trim() == "pub mod r_vfs2_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (vfs2-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_vfs2_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                        || last.trim() == "pub mod r_init_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                        // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_corr1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last.trim() == "pub mod r_vfs3_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                // Re-aim (g22): the script lane lands at END.
-                                                                                || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                || last.trim() == "pub mod r_u30;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                                                                                                // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_g22_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_g22_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                                                                                                                                                                                                                                                                // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u33;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_init_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_init_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim()== "pub mod r_u34;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim()== "pub mod r_u35;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
-            // Re-aim (u32): the posparams lane lands at END.
-        // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-            || last.trim() == "pub mod r_shared_corr;"
-                || last.trim() == "pub mod r_mm_audit1;",
+assert!(
+            [
+                "pub mod r_evid1;", // Re-aim (evid1)
+            "pub mod r_evid_corr;", // Re-aim (a-evid-corr)
+            "pub mod r_evid_r1_corr;", // Re-aim (a-evid-r1-corr)
+            "pub mod r_evid_rev1;", // Re-aim (evid-rev1)
+            "pub mod r_fp1;", // Re-aim (fp1)
+            "pub mod r_fp1_corr;", // Re-aim (a-fp1-corr)
+            "pub mod r_fp_rev1;", // Re-aim (fp-rev1)
+            "pub mod r_g21;", // Re-aim (g21)
+            "pub mod r_g22;", // Re-aim (g22)
+            "pub mod r_g22_r1_corr;", // Re-aim (a-g22-r1-corr)
+            "pub mod r_g22_r1_corr_rev1;", // Re-aim (g22-r1-corr-rev1)
+            "pub mod r_g22_r2_corr;", // Re-aim (a-g22-r2-corr)
+            "pub mod r_g22_r2_corr_rev1;", // Re-aim (g22-r2-corr-rev1)
+            "pub mod r_g22_rev1;", // Re-aim (g22-rev1)
+            "pub mod r_g23;", // Re-aim (g23)
+            "pub mod r_init_audit1;", // Re-aim (audit-init-1)
+            "pub mod r_init_corr1;", // Re-aim (a-init-corr)
+            "pub mod r_init_r1_corr;", // Re-aim (a-init-r1-corr)
+            "pub mod r_init_rev1;", // Re-aim (init-rev1)
+            "pub mod r_mm_audit1;", // Re-aim (audit-mm-1)
+            "pub mod r_shared_corr;", // Re-aim (a-shared-corr)
+            "pub mod r_shared_rev1;", // Re-aim (shared-rev1)
+            "pub mod r_shell_corr;", // Re-aim (a-shell-corr)
+            "pub mod r_shell_rev1;", // Re-aim (shell-rev1)
+            "pub mod r_u29;", // Re-aim (u29)
+            "pub mod r_u30;", // Re-aim (u30)
+            "pub mod r_u31;", // Re-aim (u31)
+            "pub mod r_u32;", // Re-aim (u32)
+            "pub mod r_u33;", // Re-aim (u33)
+            "pub mod r_u34;", // Re-aim (u34)
+            "pub mod r_u35;", // Re-aim (u35)
+            "pub mod r_u36;", // Re-aim (u36)
+            "pub mod r_vfs2_corr;", // Re-aim (a-vfs2-corr)
+            "pub mod r_vfs2_rev1;", // Re-aim (vfs2-rev1)
+            "pub mod r_vfs3_corr;", // Re-aim (a-vfs3-corr)
+            "pub mod r_vfs3_rev1;", // Re-aim (vfs3-rev1)
+            "pub mod r_vfs_audit1;", // Re-aim (audit-vfs-1)
+            "pub mod r_vfs_corr1;", // Re-aim (a-vfs-corr)
+            "pub mod r_vfs_rev1;", // Re-aim (vfs-rev1)
+            ]
+            .contains(&last),
             "the last lib.rs mod is not r_shared_corr or a successor"
         );
     }
@@ -686,7 +657,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [78usize, 71, 69, 66, 65, 62, 72, 74, 61] { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
+        for n in [79usize, 72, 70, 67, 66, 63, 73, 75, 62] { // Re-aim (g22-r2-corr-rev-3): sizes re-derived +3
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 pw2.contains(&format!("{n})")),
@@ -696,7 +667,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"));  // Re-aim (g22-r2-corr-rev-2)
+        assert!(c1.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]"));  // Re-aim (g22-r2-corr-rev-3)
     }
 
     /// (xiii) kernel/src recount cell — this lane's F-SHARED-1-2 arm
@@ -736,3 +707,6 @@ mod tests {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
+
+// Re-aim (g22-r1-corr-rev-1)
+// Re-aim (shared-rev-1)

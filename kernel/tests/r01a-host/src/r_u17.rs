@@ -175,7 +175,7 @@ mod tests {
         }
         assert!(
             !f.contains("staticmutDIFF") && !f.contains("staticmutCMP")
-                && !f.contains("staticmutCUT") && !f.contains("staticmutTR")
+                && !f.contains("staticmutCUT") && !f.contains("staticmutTR_")  // Re-aim (u36): TRAP_* is a different family
                 && !f.contains("staticmutFILE_"),
             "U17 must not mint new staging statics — reuse SORT_LINES/SORT_LENS"
         );
@@ -405,7 +405,7 @@ mod tests {
         // sits immediately after U16's.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                     || last.starts_with("| g") || last.starts_with("| G23")
                     // Re-aim (init-rev-1): the init review lane lands at END.
                                         || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")

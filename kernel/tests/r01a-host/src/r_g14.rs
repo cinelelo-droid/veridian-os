@@ -228,7 +228,7 @@ mod tests {
         let next_row = rows.get(pos + 1).copied();
         assert!(
             next_row.is_none()
-                || next_row.unwrap().starts_with("| audit-") || next_row.unwrap().starts_with("| G23 |") ||  next_row.unwrap().starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || next_row.unwrap().starts_with("| plat-") || next_row.unwrap().starts_with("| G23")  // Re-aim (g22-r2-corr)
+                || next_row.unwrap().starts_with("| audit-") || next_row.unwrap().starts_with("| G23 |") ||  next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| U36 |") /* Re-aim (g23) */ || next_row.unwrap().starts_with("| plat-") || next_row.unwrap().starts_with("| G23")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                 || next_row.unwrap().starts_with("| G") || next_row.unwrap().starts_with("| G23")
                 || next_row.unwrap().starts_with("| a-") || next_row.unwrap().starts_with("| G23")
                 // Re-aim (init-rev-1): the init review lane lands at END.

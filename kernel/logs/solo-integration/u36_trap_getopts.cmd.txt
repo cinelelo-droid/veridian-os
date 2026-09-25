@@ -1,0 +1,133 @@
+timestamp_start=2026-09-25T18:05:16+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u36_trap_getopts.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u36_trap_getopts.com1.in, guest TX drained from kernel/logs/solo-integration/u36_trap_getopts.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (the 'trap getopts' census tail); trap legs: 'set z=u36deliv' + 'trap ''''env'''' EXIT' -> [SHELL] trap set EXIT, 'trap'/'trap -p' -> trap -- 'env' EXIT rows, 'trap ''''echo errfire'''' ERR' + 'badverb' -> [SHELL] trap deliver ERR + errfire, 'trap - ERR' -> [SHELL] trap reset ERR, 'trap badsig' -> trap: bad signal, 'trap a EXIT ERR INT EXIT' -> trap: too many sigs; getopts legs (OPTIND=1 re-armed per leg — POSIX carries the scan index across calls): 'getopts ab o -a' -> o=a + OPTIND=2, 'getopts ab o -z' -> getopts: illegal option -- z + o=?, 'getopts :ab o -z' -> silent OPTARG=z, 'getopts a:b o -a x' -> OPTARG=x, 'getopts a:b o -a' -> getopts: option requires an argument -- a, 'getopts 1a o -a' -> getopts: bad optstring, 'getopts ab' -> usage: getopts <optstring> <name> [args]; 'exit' -> cmd=exit + [SHELL] trap deliver EXIT + z=u36deliv + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 18:05:16 up  2:48,  0 users,  load average: 0.20, 0.70, 0.81
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u36_trap_getopts.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u36-esp -drive file=/tmp/u36-disks/u36_d1.96658.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u36.eDn2xZ.fd -display none
+note=TCG emulated-evidence for Track U.36 — the final POSIX builtins: `trap` arms a TRAP_MAX=3 table over the signal classes the userland shell actually observes (EXIT/ERR/INT — hardware signals don't exist here, the honest bound); actions re-dispatch through the SAME dispatch_line (flat delivery — TRAP_BUSY stops re-entry, 0 preserved); list/-p print bash-shape rows, -/empty-action disarms, unknown names `trap: bad signal`, a >TRAP_MAX tail run `trap: too many sigs`; `getopts` scans options through the var-table sanction verbatim (OPTIND/OPTARG/name via u19_assign — `read`'s own path + refusal classes), leading-colon silent mode binds `:`+OPTARG where non-silent prints `getopts: option requires an argument -- <c>`/`getopts: illegal option -- <c>`, `--` consumed, operands left, malformed optstrings `getopts: bad optstring`; class: trap set/reset Mutating (opaque action text — `source`'s precedent), trap/-p list ReadOnly, getopts ReadOnly; pipe seats: trap joins U21_PRODUCE_ONLY (27), getopts unseated; all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@568 -> [CONSOLE] irq4 fired@662
+iter1_order_pair_ok=[CONSOLE] close ack@672 -> [SHELL] console hello ack ver=1@674
+iter1_order_pair_ok=[D3] blk provider registered@477 -> [VFS] blk provider endpoint ok@573
+iter1_order_pair_ok=[D3] vfs registered@796 -> [ASSIST] WGT_OPEN name=model.gguf@807
+iter1_order_pair_ok=[SPAWN] door thread armed@588 -> [SPAWN] registered as pm@612
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@674 -> [SHELL] tmpfs epoch bound@688
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@688 -> [SHELL] rc name=rc@689
+iter1_order_pair_ok=[SHELL] rc name=rc@689 -> [SHELL] rc: no file@697
+iter1_order_pair_ok=[SHELL] rc: no file@697 -> rc_lines=0 rc_err=0@698
+iter1_order_pair_ok=rc_lines=0 rc_err=0@698 -> [SHELL] prompt up@714
+iter1_order_pair_ok=[TMPFS] serving door=97@580 -> [SHELL] cmd=help@913
+iter1_order_pair_ok=[SHELL] prompt up@714 -> [SHELL] cmd=help@913
+iter1_order_pair_ok=[SHELL] cmd=help@913 -> [SHELL] trap set EXIT@5439
+iter1_order_pair_ok=[SHELL] trap set EXIT@5439 -> trap -- 'env' EXIT@5459
+iter1_order_pair_ok=trap -- 'env' EXIT@5459 -> [SHELL] trap set ERR@5526
+iter1_order_pair_ok=[SHELL] trap set ERR@5526 -> [SHELL] trap deliver ERR@5550
+iter1_order_pair_ok=[SHELL] trap deliver ERR@5550 -> errfire@5552
+iter1_order_pair_ok=errfire@5552 -> [SHELL] trap reset ERR@5593
+iter1_order_pair_ok=[SHELL] trap reset ERR@5593 -> trap: bad signal@5600
+iter1_order_pair_ok=trap: bad signal@5600 -> trap: too many sigs@5657
+iter1_order_pair_ok=trap: too many sigs@5657 -> o=a@5707
+iter1_order_pair_ok=o=a@5707 -> OPTIND=2@5758
+iter1_order_pair_ok=OPTIND=2@5758 -> getopts: illegal option -- z@5809
+iter1_order_pair_ok=getopts: illegal option -- z@5809 -> o=?@5813
+iter1_order_pair_ok=o=?@5813 -> OPTARG=z@5916
+iter1_order_pair_ok=OPTARG=z@5916 -> OPTARG=x@5984
+iter1_order_pair_ok=OPTARG=x@5984 -> getopts: option requires an argument -- a@6034
+iter1_order_pair_ok=getopts: option requires an argument -- a@6034 -> getopts: bad optstring@6082
+iter1_order_pair_ok=getopts: bad optstring@6082 -> usage: getopts <optstring> <name> [args]@6085
+iter1_order_pair_ok=usage: getopts <optstring> <name> [args]@6085 -> [SHELL] cmd=exit@6104
+iter1_order_pair_ok=[SHELL] cmd=exit@6104 -> [SHELL] trap deliver EXIT@6105
+iter1_order_pair_ok=[SHELL] trap deliver EXIT@6105 -> z=u36deliv@6107
+iter1_order_pair_ok=z=u36deliv@6107 -> [SHELL] parked@6111
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=[SHELL] prompt up
+iter1_detail_found=xargs trap getopts
+iter1_detail_found=[SHELL] trap set EXIT
+iter1_detail_found=[SHELL] trap set ERR
+iter1_detail_found=trap -- 'env' EXIT
+iter1_detail_found=[SHELL] trap deliver ERR
+iter1_detail_found=errfire
+iter1_detail_found=[SHELL] trap reset ERR
+iter1_detail_found=trap: bad signal
+iter1_detail_found=trap: too many sigs
+iter1_detail_found=[SHELL] var set z
+iter1_detail_found=[SHELL] var set o
+iter1_detail_found=[SHELL] var set OPTIND
+iter1_detail_found=[SHELL] var set OPTARG
+iter1_detail_found=o=a
+iter1_detail_found=OPTIND=2
+iter1_detail_found=getopts: illegal option -- z
+iter1_detail_found=o=?
+iter1_detail_found=OPTARG=z
+iter1_detail_found=OPTARG=x
+iter1_detail_found=getopts: option requires an argument -- a
+iter1_detail_found=getopts: bad optstring
+iter1_detail_found=usage: getopts <optstring> <name> [args]
+iter1_detail_found=[SHELL] trap deliver EXIT
+iter1_detail_found=z=u36deliv
+iter1_detail_found=[SHELL] cmd=trap
+iter1_detail_found=[SHELL] cmd=getopts
+iter1_detail_found=[SHELL] cmd=echo
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_trap_cmd_count=7
+iter1_getopts_cmd_count=7
+iter1_echo_cmd_count=6
+iter1_env_cmd_count=1
+iter1_set_cmd_count=6
+iter1_badverb_cmd_count=1
+iter1_help_cmd_count=1
+iter1_trap_set_count=2
+iter1_trap_reset_count=1
+iter1_trap_deliver_count=2
+iter1_trap_list_count=2
+iter1_trap_bad_sig_count=1
+iter1_trap_too_many_count=1
+iter1_getopts_illegal_count=1
+iter1_getopts_req_arg_count=1
+iter1_getopts_bad_spec_count=1
+iter1_getopts_usage_count=1
+iter1_var_set_o_count=5
+iter1_shell_cmd_count=30
+iter1_prompt_count=29
+iter1_rx_byte_count=390
+iter1_busy_err_count=12
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=c657acc5084216056474de4ea1be8cef503a9cee93ccf8071a857ff2e9bfba73
+timestamp_end=2026-09-25T18:14:38+00:00
+exit_status=0
+VERDICT=PASS — U36 final-builtins legs green: trap arm/list/-p/reset rows + the ERR delivery through badverb + the bad-signal and too-many-sigs typed refusals + the EXIT delivery at exit, getopts scan through the var-table sanction (o/OPTIND/OPTARG binds verbatim), the illegal-option + required-arg reports, the silent-mode :/? binds, the bad-optstring + usage refusals, and every census cmd=trap/getopts row counted on the wire

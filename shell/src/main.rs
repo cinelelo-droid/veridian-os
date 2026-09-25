@@ -4829,11 +4829,14 @@ const U21_CONSUME: [&[u8]; 15] = [
 /// a pipeline has no subshell for the assignment to die inside.
 /// U35's `printf` sits here — it emits text rows and never reads
 /// a capture, so `a | printf` stays `pipe: err unsupported`.
-const U21_PRODUCE_ONLY: [&[u8]; 26] = [
+/// U36's `trap` joins — the list form emits `trap -- <action>
+/// <SIG>` rows like `env`/`history`; a `| trap` consume leg and a
+/// `| getopts` stage both stay `pipe: err unsupported` census-side.
+const U21_PRODUCE_ONLY: [&[u8]; 27] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
-    b"history", b"expr", b"read", b"printf",
+    b"history", b"expr", b"read", b"printf", b"trap",
 ];
 
 /// Producer-capture flag — set while a non-last stage dispatches.
@@ -10711,7 +10714,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -10749,6 +10752,8 @@ fn cmd_help(con: u64) {
     con_line(con, "  shift [n] - rotate the live source frame's positional args (past the count refuses)");
     con_line(con, "  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)");
     con_line(con, "  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)");
+    con_line(con, "  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = disarm)");
+    con_line(con, "  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting");
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
@@ -10995,6 +11000,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "xargs" => {
             return cmd_xargs(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
         }
+        // ─── U36 trap/getopts — the last POSIX builtins: the
+        // bounded trap table (opaque-code arms re-dispatch through
+        // `dispatch_line`) and the getopts option scanner (var-table
+        // binds through `u19_assign` — `read`'s own sanction) ───
+        "trap" => cmd_trap(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "getopts" => cmd_getopts(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(
             con,
@@ -11084,6 +11095,16 @@ fn u26_refuse(con: u64, verb: &str, tail: &str) {
 /// `$?`.
 fn u26_dispatch_row(con: u64, verb: &str, startup: bool, line: &[u8]) -> bool {
     let ran = dispatch_line(con, line);
+    // U36: the row's own ERR delivery — a failed row fires the armed
+    // ERR action (last-executed granularity), suppressed inside
+    // `[[tool:script]]` runs (SCRIPT_CAP): the script's consent
+    // display showed the as-written rows — a trap action is opaque
+    // code beyond that display.
+    if ran && unsafe { CMD_FAILED } && !unsafe { SCRIPT_CAP } {
+        if !u36_trap_deliver(con, U36_TRAP_ERR) {
+            return false;
+        }
+    }
     // F-SHELL-1-2: a provider-teardown leg inside this row (a verb's
     // own `vfs_bye`, or a `$(...)` leg's `vfs_release`) refused its
     // session close while this run held the provider — surface the
@@ -13453,6 +13474,539 @@ fn cmd_xargs(con: u64, arg: Option<&str>) -> bool {
     dispatch(con, &joined[..jlen])
 }
 
+// ── U36: `trap` + `getopts` — the last two POSIX builtins ─────────
+//
+// `trap` — the bounded trap table (the shell's own signal-class
+// machinery, bounded to the classes THIS userland can deliver):
+//   * `trap` / `trap -p` — list armed slots as POSIX `trap --
+//     <action> <SIG>` rows; unarmed slots never print.
+//   * `trap -` — reset every slot; `trap - <sig>...` — reset each
+//     named slot (POSIX's dash arm).
+//   * `trap <sig>...` — the condition-only operand: reset each
+//     named slot (POSIX's single-condition shape carried to the
+//     bounded list — there is no default-condition arm).
+//   * `trap <action> <sig>...` — arm the action on each named
+//     slot. The action/sig boundary rebuilds from the END — the
+//     maximal trailing run of signal names is the condition list,
+//     the text before it the action (`trap 'a b' EXIT` arrives
+//     flat as `a b EXIT` — the quote-strip precedent the u35
+//     printf boundary rebuild carries verbatim).
+//   * `trap '' <sig>` — POSIX's ignore form is UNREACHABLE here:
+//     the quote-strip grammar erases an empty quoted operand (the
+//     `echo ''` rule verbatim), so it arrives identical to
+//     `trap <sig>` = reset — behaviorally the same disarm in a
+//     shell that boots unarmed (documented bound).
+//   * Admitted names: EXIT, ERR, INT, `0`→EXIT, `SIGINT`→INT — the
+//     classes THIS userland can name. Hardware signals don't
+//     exist: EXIT delivers once, when the REPL's dispatch keeps
+//     the quit verdict (`quit`/`exit`/a propagated `source`/`eval`
+//     exit), before the epoch close; ERR delivers on a line's
+//     last-executed failure at the shell's own legs (REPL rows +
+//     `source`/rc rows — `$(…)`/eval'd text counts through the
+//     enclosing line; `[[tool:script]]` rows and the `[[tool:run]]`
+//     exec never deliver — the consent display showed the
+//     as-written text and a trap action is opaque code beyond it);
+//     INT is an admitted-but-dead slot — nothing in this userland
+//     raises it. A mid-line failure a later segment covers never
+//     fires (line granularity — POSIX's per-command rule is the
+//     documented divergence).
+//   * The action re-dispatches through `dispatch_line` — the SAME
+//     grammar every line takes, never a second executor.
+//     `TRAP_BUSY` keeps delivery flat (an action's own failure
+//     can't re-fire ERR); `$?` is preserved across delivery.
+//   * Bounds: TRAP_MAX=3 slots; action ≤ LINE_CAP by construction;
+//     a sig list per call > TRAP_MAX is `trap: too many sigs`;
+//     unknown names `trap: bad signal`; flag/arity shapes
+//     `trap: usage`.
+//   * Class: set/reset arms Mutating in `script_stage_class`
+//     (opaque code + audit-table mutation — `source`'s precedent);
+//     `trap`/`-p` list ReadOnly.
+//
+// `getopts <optstring> <name> [args]` — the POSIX option scanner:
+//   * optstring — leading `:` = silent mode; then letters each
+//     optionally `:`-marked (argument required). Anything else —
+//     empty, a non-letter, a `:` where a letter sits — is
+//     `getopts: bad optstring`.
+//   * Without `[args]` the scan rides the innermost live `source`
+//     frame's positional params (the U32 machinery — `$1..$N`,
+//     `shift`-rotated, honoring POS_BASE); with args, the explicit
+//     word list (> GETOPTS_ARGV_MAX → `getopts: too many args`).
+//   * OPTIND/OPTARG/name all bind through `u19_assign` — the
+//     var-table sanction verbatim (`read`'s own path, same refusal
+//     classes: `getopts: malformed name`, `... table full (16
+//     vars)`, ...); POSIX's unset legs ride `u19_unset`.
+//   * OPTIND reads back per call — unset → 1, digits → index
+//     (saturating `u32_pos_index`), anything else `getopts: bad
+//     optind`. The intra-arg pointer POSIX carries internally is
+//     GETOPT_INNER; a caller-set OPTIND resets it (GETOPT_SEEN
+//     mismatch — POSIX's own reset rule).
+//   * End of options — a non-option arg (left in place, OPTIND
+//     points AT it so `shift $((OPTIND-1))` leaves operands), a
+//     consumed `--` (OPTIND past it), or exhaustion — binds
+//     name=`?`, unsets OPTARG, returns nonzero (the loop-end
+//     status — a `fail()`, never a refusal row).
+//   * Reporting verbatim: unknown option — non-silent prints
+//     `getopts: illegal option -- <c>` + name=`?` + OPTARG unset;
+//     silent binds name=`?` + OPTARG=<c>. Missing argument —
+//     non-silent prints `getopts: option requires an argument --
+//     <c>` + name=`?` + OPTARG unset; silent binds name=`:` +
+//     OPTARG=<c>.
+//   * Class: ReadOnly — it IS the var-table sanction (OPTIND/
+//     OPTARG/name writes through `u19_assign` — `read`/`set`/
+//     `export`/`unset`'s own class).
+//   * Pipe seats: `trap` joins U21_PRODUCE_ONLY (the list form
+//     emits rows like `env`/`history`; a `| trap` consume leg
+//     refuses census-side `pipe: err unsupported`); `getopts`
+//     produces nothing — unseated, same census refusal.
+//   * All client-side — zero wire ops, no new op minted, R-U-4
+//     (tmpfs-only) intact.
+
+/// The bounded trap table — one slot per admitted class (the
+/// deliverable set is closed by construction: a fourth name is
+/// `trap: bad signal`, never a table write).
+const TRAP_MAX: usize = 3;
+/// The class names each slot prints in `trap`/`trap -p` rows.
+const U36_TRAP_NAMES: [&str; TRAP_MAX] = ["EXIT", "ERR", "INT"];
+const U36_TRAP_EXIT: usize = 0;
+const U36_TRAP_ERR: usize = 1;
+const U36_TRAP_INT: usize = 2;
+/// Action bytes per slot — an action is a shell line, bound at the
+/// grammar's own LINE_CAP (the arg tail can never outgrow it).
+static mut TRAP_ACT: [[u8; LINE_CAP]; TRAP_MAX] = [[0; LINE_CAP]; TRAP_MAX];
+/// Per-slot armed length — 0 is the default/unset state (delivers
+/// nothing, never lists). The POSIX ignore state (`trap ''`) is
+/// unreachable under the quote-strip grammar — the section header.
+static mut TRAP_LEN: [usize; TRAP_MAX] = [0; TRAP_MAX];
+/// Delivery guard — flat delivery: a trap action's own failure
+/// can't re-fire ERR, and a deliver-in-progress never nests.
+static mut TRAP_BUSY: bool = false;
+/// The getopts intra-arg scan index — the next option char inside
+/// the arg at GETOPT_SEEN (POSIX carries this pointer internally;
+/// OPTIND alone can't express it).
+static mut GETOPT_INNER: usize = 1;
+/// The OPTIND GETOPT_INNER belongs to — a caller-set OPTIND resets
+/// the inner index (POSIX's own reset rule).
+static mut GETOPT_SEEN: usize = 0;
+/// The explicit `[args]` bound — a longer list is `getopts: too
+/// many args` (the `source` argv bound verbatim).
+const GETOPTS_ARGV_MAX: usize = SOURCE_ARGV_MAX;
+
+/// Signal-name → slot — the admitted spellings: the three class
+/// names, `0` for EXIT (POSIX's pseudo-signal), `SIGINT` for INT
+/// (the SIG-prefixed form POSIX admits). Anything else is the
+/// caller's `trap: bad signal`.
+fn u36_trap_sig(w: &[u8]) -> Option<usize> {
+    match w {
+        b"EXIT" | b"0" => Some(U36_TRAP_EXIT),
+        b"ERR" => Some(U36_TRAP_ERR),
+        b"INT" | b"SIGINT" => Some(U36_TRAP_INT),
+        _ => None,
+    }
+}
+
+/// The trap/getopts family's typed refusal — `<verb>: <tag>` on
+/// the console + the serial tag (the `u34_err` shape verbatim).
+fn u36_err(con: u64, verb: &'static [u8], tag: &'static [u8]) {
+    fail();
+    con_write(con, verb);
+    con_write(con, b": ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(core::str::from_utf8(verb).unwrap_or("?"));
+    print(" tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// Deliver the armed action for `sig` — ONE mechanism: the action
+/// bytes re-dispatch through `dispatch_line`, the same grammar
+/// every line takes (never a second executor). Flat delivery:
+/// `TRAP_BUSY` stops the action's own failure from re-firing ERR
+/// and any nested delivery. `$?` survives — the trap observes the
+/// verdict, it doesn't rewrite it. Returns `keep` — the quit
+/// family inside an action propagates (`exit` in an ERR trap
+/// exits the shell, the `source`/`eval` propagation verbatim).
+fn u36_trap_deliver(con: u64, sig: usize) -> bool {
+    if unsafe { TRAP_BUSY } {
+        return true;
+    }
+    let len = unsafe { TRAP_LEN[sig] };
+    if len == 0 {
+        return true;
+    }
+    let acts = unsafe { &*(&raw const TRAP_ACT) };
+    let mut line = [0u8; LINE_CAP];
+    line[..len].copy_from_slice(&acts[sig][..len]);
+    print("[SHELL] trap deliver ");
+    print(U36_TRAP_NAMES[sig]);
+    print("\n");
+    let saved = unsafe { CMD_FAILED };
+    unsafe { TRAP_BUSY = true; }
+    let keep = dispatch_line(con, &line[..len]);
+    unsafe { TRAP_BUSY = false; }
+    unsafe { CMD_FAILED = saved; }
+    keep
+}
+
+/// One `trap -- '<action>' <SIG>` row — the POSIX `-p` display
+/// shape verbatim (the row re-evaluates into the same set form in
+/// a quote-preserving shell; the quote-strip grammar here makes
+/// the quotes cosmetic). Unarmed slots print `trap -- '' <SIG>`.
+fn u36_trap_row(con: u64, s: usize) {
+    let len = unsafe { TRAP_LEN[s] };
+    con_write(con, b"trap -- '");
+    if len > 0 {
+        let acts = unsafe { &*(&raw const TRAP_ACT) };
+        con_write(con, &acts[s][..len]);
+    }
+    con_write(con, b"' ");
+    con_write(con, U36_TRAP_NAMES[s].as_bytes());
+    con_write(con, b"\r\n");
+}
+
+/// `trap` — the section header's grammar: bare or `-p` lists;
+/// `-` resets (all, or each named slot); a signal-name run alone
+/// resets each; `<action> <sig>...` arms.
+#[inline(never)]
+fn cmd_trap(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    if arg.is_empty() {
+        // The bare list — POSIX `-p` rows for armed slots only
+        // (unset names never print here).
+        for i in 0..TRAP_MAX {
+            if unsafe { TRAP_LEN[i] } == 0 {
+                continue;
+            }
+            u36_trap_row(con, i);
+        }
+        return;
+    }
+    // Word census — LINE_CAP/2 bounds any word list (each word is
+    // ≥1 byte + its separator).
+    let mut words: [&str; LINE_CAP / 2] = [""; LINE_CAP / 2];
+    let mut n = 0usize;
+    for w in arg.split(' ') {
+        if w.is_empty() {
+            continue;
+        }
+        if n >= words.len() {
+            break; // unreachable — arg ≤ LINE_CAP
+        }
+        words[n] = w;
+        n += 1;
+    }
+    // The trailing signal-name run — the maximal suffix of sig
+    // names is the condition list, the text before it the action.
+    let mut tail = n;
+    while tail > 0 && u36_trap_sig(words[tail - 1].as_bytes()).is_some() {
+        tail -= 1;
+    }
+    let nsig = n - tail;
+    if words[0] == "-p" {
+        // `-p` — alone lists the armed slots (POSIX's print form);
+        // each named slot prints armed-or-not (the filtered print,
+        // same row shape — an unarmed slot's `''` row is the
+        // honest empty display). A non-name operand is the bad
+        // signal.
+        if tail != 1 {
+            u36_err(con, b"trap", b"bad signal");
+            return;
+        }
+        if nsig == 0 {
+            for i in 0..TRAP_MAX {
+                if unsafe { TRAP_LEN[i] } == 0 {
+                    continue;
+                }
+                u36_trap_row(con, i);
+            }
+            return;
+        }
+        for &w in &words[1..n] {
+            let s = match u36_trap_sig(w.as_bytes()) {
+                Some(s) => s,
+                None => continue, // unreachable — the run is names
+            };
+            u36_trap_row(con, s);
+        }
+        return;
+    }
+    if words[0] == "-" {
+        // Reset form — the dash arm's operands are names only; a
+        // non-name in the list is the bad signal itself.
+        if tail != 1 {
+            u36_err(con, b"trap", b"bad signal");
+            return;
+        }
+        if nsig == 0 {
+            for i in 0..TRAP_MAX {
+                unsafe { TRAP_LEN[i] = 0; }
+            }
+            print("[SHELL] trap reset all\n");
+        } else {
+            for &w in &words[1..n] {
+                let s = match u36_trap_sig(w.as_bytes()) {
+                    Some(s) => s,
+                    None => continue, // unreachable — the run is names
+                };
+                unsafe { TRAP_LEN[s] = 0; }
+                print("[SHELL] trap reset ");
+                print(U36_TRAP_NAMES[s]);
+                print("\n");
+            }
+        }
+        return;
+    }
+    if nsig == 0 {
+        // No signal name at the tail — the last word is the bad
+        // spec (single-word `trap foo` names itself; `trap a FOO`
+        // names FOO).
+        u36_err(con, b"trap", b"bad signal");
+        return;
+    }
+    if nsig > TRAP_MAX {
+        u36_err(con, b"trap", b"too many sigs");
+        return;
+    }
+    // Action = the text before the trailing run — empty is the
+    // condition-only reset; the span is slice-offset, never a
+    // re-split (the u35 printf boundary trick verbatim).
+    let action = if tail == 0 {
+        ""
+    } else {
+        let off = words[tail].as_ptr() as usize - arg.as_ptr() as usize;
+        arg[..off].trim_end()
+    };
+    if action.is_empty() {
+        for &w in &words[..n] {
+            let s = match u36_trap_sig(w.as_bytes()) {
+                Some(s) => s,
+                None => continue, // unreachable
+            };
+            unsafe { TRAP_LEN[s] = 0; }
+            print("[SHELL] trap reset ");
+            print(U36_TRAP_NAMES[s]);
+            print("\n");
+        }
+        return;
+    }
+    for &w in &words[tail..n] {
+        let s = match u36_trap_sig(w.as_bytes()) {
+            Some(s) => s,
+            None => continue, // unreachable — the run is names
+        };
+        let acts = unsafe { &mut *(&raw mut TRAP_ACT) };
+        acts[s][..action.len()].copy_from_slice(action.as_bytes());
+        unsafe { TRAP_LEN[s] = action.len(); }
+        print("[SHELL] trap set ");
+        print(U36_TRAP_NAMES[s]);
+        print("\n");
+    }
+}
+
+/// OPTIND's decimal write — the index is small (a ≤17 arg index or
+/// the caller's own digit var) so a 20-byte scratch always fits
+/// (`push_dec` carries the conversion).
+fn u36_optind_store(con: u64, name_optind: usize) {
+    let mut v = [0u8; 20];
+    let l = push_dec(&mut v, 0, name_optind as u64);
+    let _ = u19_assign(con, "getopts", b"OPTIND", &v[..l]);
+}
+
+/// The end-of-options close — name=`?`, OPTARG unset (POSIX's own
+/// unset leg), OPTIND at `i`, nonzero status (the loop-end
+/// verdict — a `fail()`, never a refusal row).
+fn u36_getopts_end(con: u64, name: &[u8], i: usize) {
+    let _ = u19_assign(con, "getopts", name, b"?");
+    u19_unset(b"OPTARG");
+    u36_optind_store(con, i);
+    fail();
+}
+
+/// `getopts <optstring> <name> [args]` — the section header's
+/// POSIX subset: OPTIND/OPTARG/name through the var table, `:`/
+/// `?` reporting verbatim, `--` end-of-options, operands left.
+#[inline(never)]
+fn cmd_getopts(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut words = arg.split(' ').filter(|w| !w.is_empty());
+    let (spec, name) = match (words.next(), words.next()) {
+        (Some(s), Some(n)) => (s, n),
+        _ => {
+            refuse_line(con, "usage: getopts <optstring> <name> [args]");
+            return;
+        }
+    };
+    // Optstring validation — leading `:` = silent mode; then each
+    // letter optionally `:`-marked. Anything else — empty body, a
+    // non-letter, a `:` where a letter sits — is the typed
+    // refusal, never a half-parsed spec.
+    let sb = spec.as_bytes();
+    let silent = sb.first() == Some(&b':');
+    let body = if silent { &sb[1..] } else { sb };
+    if body.is_empty() {
+        u36_err(con, b"getopts", b"bad optstring");
+        return;
+    }
+    let mut vi = 0usize;
+    while vi < body.len() {
+        if !body[vi].is_ascii_alphabetic() {
+            u36_err(con, b"getopts", b"bad optstring");
+            return;
+        }
+        vi += 1;
+        if vi < body.len() && body[vi] == b':' {
+            vi += 1;
+        }
+    }
+    // `name` pre-validation — the doomed bind never consumes the
+    // arg (the `read` precedent verbatim; the table-full class
+    // still rides `u19_assign` itself).
+    if !u19_name_shape(name.as_bytes()) {
+        con_write(con, b"getopts");
+        refuse_line(con, ": malformed name");
+        return;
+    }
+    if name.len() > SHELL_VAR_NAME_MAX {
+        con_write(con, b"getopts");
+        refuse_line(con, ": name exceeds the 24-byte bound");
+        return;
+    }
+    // The explicit argv — the word list past `name`, bounded.
+    let mut argv: [&str; GETOPTS_ARGV_MAX] = [""; GETOPTS_ARGV_MAX];
+    let mut argc = 0usize;
+    for w in words {
+        if argc >= GETOPTS_ARGV_MAX {
+            u36_err(con, b"getopts", b"too many args");
+            return;
+        }
+        argv[argc] = w;
+        argc += 1;
+    }
+    // OPTIND — the caller's scan index through the var table:
+    // unset → 1, digits → the index, anything else the typed
+    // refusal (`u32_pos_index` saturates — a digit run can't wrap).
+    let optind = match u19_lookup(b"OPTIND") {
+        b"" => 1usize,
+        v => match u32_pos_index(v) {
+            Some(v) if v >= 1 => v,
+            _ => {
+                u36_err(con, b"getopts", b"bad optind");
+                return;
+            }
+        },
+    };
+    // A caller-changed OPTIND resets the intra-arg pointer —
+    // POSIX's own reset rule (the state's OPTIND is the witness).
+    if optind != unsafe { GETOPT_SEEN } {
+        unsafe { GETOPT_INNER = 1; }
+        unsafe { GETOPT_SEEN = optind; }
+    }
+    // The scan list — explicit argv or the positional frame's
+    // remaining args (`u32_pos` honors the `shift` base verbatim).
+    let count = if argc > 0 { argc } else { u32_pos_count() };
+    let i = optind;
+    if i > count {
+        u36_getopts_end(con, name.as_bytes(), i);
+        return;
+    }
+    let cur: &[u8] = if argc > 0 {
+        argv[i - 1].as_bytes()
+    } else {
+        u32_pos(i)
+    };
+    if cur == b"--" {
+        // `--` ends options AND is consumed — OPTIND lands past it.
+        u36_getopts_end(con, name.as_bytes(), i + 1);
+        return;
+    }
+    if cur.len() < 2 || cur[0] != b'-' {
+        // A non-option (or a lone `-` operand) ends options and
+        // stays — OPTIND points AT it for the `shift` idiom.
+        u36_getopts_end(con, name.as_bytes(), i);
+        return;
+    }
+    // The intra-arg char — a state/arg desync (a user-set OPTIND
+    // mid-group, or a positional frame swap) resets to the head.
+    let mut inner = unsafe { GETOPT_INNER };
+    if inner >= cur.len() || inner < 1 {
+        inner = 1;
+    }
+    let c = cur[inner];
+    // `body` lookup — the char's spec position and its `:` marker.
+    let mut found: Option<(usize, bool)> = None;
+    {
+        let mut k = 0usize;
+        while k < body.len() {
+            let req = k + 1 < body.len() && body[k + 1] == b':';
+            if body[k] == c {
+                found = Some((k, req));
+                break;
+            }
+            k += 1 + req as usize;
+        }
+    }
+    // Advance — the next char in this arg, else the next arg.
+    let mut next_i = i;
+    let mut next_inner = inner + 1;
+    if next_inner >= cur.len() {
+        next_i = i + 1;
+        next_inner = 1;
+    }
+    match found {
+        None => {
+            // Unknown option — `?` reporting verbatim per mode.
+            if silent {
+                let _ = u19_assign(con, "getopts", name.as_bytes(), b"?");
+                let _ = u19_assign(con, "getopts", b"OPTARG", &cur[inner..inner + 1]);
+            } else {
+                con_write(con, b"getopts: illegal option -- ");
+                con_write(con, &cur[inner..inner + 1]);
+                con_write(con, b"\r\n");
+                let _ = u19_assign(con, "getopts", name.as_bytes(), b"?");
+                u19_unset(b"OPTARG");
+            }
+        }
+        Some((_, false)) => {
+            // Optional flag — name=<c>, OPTARG unset.
+            let _ = u19_assign(con, "getopts", name.as_bytes(), &cur[inner..inner + 1]);
+            u19_unset(b"OPTARG");
+        }
+        Some((_, true)) => {
+            // Argument required — rest-of-arg attaches, else the
+            // NEXT arg is the value, else the missing-arg report.
+            if inner + 1 < cur.len() {
+                let _ = u19_assign(con, "getopts", name.as_bytes(), &cur[inner..inner + 1]);
+                let _ = u19_assign(con, "getopts", b"OPTARG", &cur[inner + 1..]);
+                next_i = i + 1;
+                next_inner = 1;
+            } else if i + 1 <= count {
+                let val: &[u8] = if argc > 0 {
+                    argv[i].as_bytes()
+                } else {
+                    u32_pos(i + 1)
+                };
+                let _ = u19_assign(con, "getopts", name.as_bytes(), &cur[inner..inner + 1]);
+                let _ = u19_assign(con, "getopts", b"OPTARG", val);
+                next_i = i + 2;
+                next_inner = 1;
+            } else if silent {
+                let _ = u19_assign(con, "getopts", name.as_bytes(), b":");
+                let _ = u19_assign(con, "getopts", b"OPTARG", &cur[inner..inner + 1]);
+            } else {
+                con_write(con, b"getopts: option requires an argument -- ");
+                con_write(con, &cur[inner..inner + 1]);
+                con_write(con, b"\r\n");
+                let _ = u19_assign(con, "getopts", name.as_bytes(), b"?");
+                u19_unset(b"OPTARG");
+            }
+        }
+    }
+    u36_optind_store(con, next_i);
+    unsafe { GETOPT_INNER = next_inner; }
+    unsafe { GETOPT_SEEN = next_i; }
+}
+
 // ── domain entry ──────────────────────────────────────────────────
 
 #[unsafe(no_mangle)]
@@ -13518,7 +14072,7 @@ pub extern "C" fn rust_entry() -> ! {
             let _ = con_write(con, PROMPT);
             continue;
         }
-        let keep = if len > 0 {
+        let mut keep = if len > 0 {
             // U28: bang expansion judges the ring BEFORE the typed
             // line lands (`!!` = the previous entry), and the
             // record point precedes `dispatch_line` — a `source`d
@@ -13543,7 +14097,18 @@ pub extern "C" fn rust_entry() -> ! {
         } else {
             true
         };
+        // U36: a failed line fires the armed ERR trap — the same
+        // last-executed granularity the sourced-row leg takes; the
+        // quit family inside the action propagates (`exit` in an
+        // ERR trap exits the shell).
+        if keep && unsafe { CMD_FAILED } {
+            keep = u36_trap_deliver(con, U36_TRAP_ERR);
+        }
         if !keep {
+            // U36: the EXIT trap fires once — the shell's only
+            // observable exit; the action's own quit verdict is
+            // moot at the park leg.
+            let _ = u36_trap_deliver(con, U36_TRAP_EXIT);
             con_line(
                 con,
                 "shell: console epoch released, parking (not a shutdown)",

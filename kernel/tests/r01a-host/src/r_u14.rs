@@ -445,7 +445,7 @@ mod tests {
                 last.starts_with("| U34 |") ||
                 last.starts_with("| U35 |") ||
                 last.starts_with("| G23 |") /* Re-aim (g23) */
-                || last.starts_with("| g22-r2-corr |"),
+                || last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |"),  // Re-aim (u36)
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );

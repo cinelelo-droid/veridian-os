@@ -366,7 +366,7 @@ mod tests {
             (1040, 1059, "G7 agent-mem pool extension 1040..1058"),
             (1200, 1240, "test-registry rodata staging 1200..1239"),
             (1300, 1340, "test-echo rodata staging 1300..1339"),
-            (1340, 1419, "shell staging window 1340..1424 (U.20 relocation grown +10 at U.30, +3 at U.33, +1 at U.34 — demand's own edge 79, below the llm floor)"), // Re-aim (u34): demand 79 — supersedes the Re-aim (u33) 1418 cell
+            (1340, 1425, "shell staging window 1340..1425 (U.20 relocation grown +10 at U.30, +3 at U.33, +1 at U.34 — demand's own edge 79, below the llm floor)"), // Re-aim (u34): demand 79 — supersedes the Re-aim (u33) 1418 cell
             (1500, 1600, "llm frame staging (idx-1 stride floor 1500)"),
             (2000, 2040, "shell objects CPTR_SHELL_* 2000..2039"),
             (2500, 2600, "vision frame staging (idx-2 stride floor 2500)"),

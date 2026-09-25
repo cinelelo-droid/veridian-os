@@ -372,7 +372,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 78] = [
+        const SUCCESSORS: [&str; 79] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 41+1.
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
@@ -496,6 +496,7 @@ mod tests {
     // Re-aim (g23): the history lane lands at END.
     "pub mod r_g23;", "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+                    "pub mod r_u36;", /* Re-aim (u36) */
 ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -717,3 +718,29 @@ mod tests {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
+
+// Re-aim (a-lo-corr)
+// Re-aim (a-pci-corr)
+// Re-aim (a-plat-corr)
+// Re-aim (a-urt-corr)
+// Re-aim (audit-llm-1)
+// Re-aim (audit-pci-1)
+// Re-aim (audit-plat-1)
+// Re-aim (audit-shared-2)
+// Re-aim (g17)
+// Re-aim (g18)
+// Re-aim (iommu-re-1)
+// Re-aim (lo-rev-1)
+// Re-aim (pci-r1-corr)
+// Re-aim (pci-rev-1)
+// Re-aim (plat-rev-1)
+// Re-aim (plat-wire-2-rev)
+// Re-aim (plat-wire-rev-1)
+// Re-aim (plat-wire1)
+// Re-aim (u20)
+// Re-aim (u21)
+// Re-aim (u22)
+// Re-aim (u23)
+// Re-aim (u24)
+// Re-aim (urt-r1-corr)
+// Re-aim (urt-rev-1)

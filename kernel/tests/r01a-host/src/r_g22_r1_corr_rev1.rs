@@ -411,11 +411,20 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let recv = mods.last().map(|l| l.trim());
-        assert!(
-            recv == Some("pub mod r_g22_r1_corr_rev1;")
-                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;") || recv == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ // Re-aim (u32): the posparams lane lands at END.  // Re-aim (g22-r2-corr)
-                // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;") || recv == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ , // Re-aim (u32): the posparams lane lands at END.  , // Re-aim (g22-r2-corr),
+assert!(
+            [
+                "pub mod r_g22_r1_corr_rev1;", // Re-aim (g22-r1-corr-rev1)
+            "pub mod r_g22_r2_corr;", // Re-aim (a-g22-r2-corr)
+            "pub mod r_g22_r2_corr_rev1;", // Re-aim (g22-r2-corr-rev1)
+            "pub mod r_g23;", // Re-aim (g23)
+            "pub mod r_init_r1_corr;", // Re-aim (a-init-r1-corr)
+            "pub mod r_mm_audit1;", // Re-aim (audit-mm-1)
+            "pub mod r_u32;", // Re-aim (u32)
+            "pub mod r_u34;", // Re-aim (u34)
+            "pub mod r_u35;", // Re-aim (u35)
+            "pub mod r_u36;", // Re-aim (u36)
+            ]
+            .contains(&recv.unwrap_or("")),
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -440,7 +449,8 @@ mod tests {
         assert!(
             last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23") || last.starts_with("| g22-r2-corr-rev-1 |")  // Re-aim (g22-r2-corr) // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-mm-1)
-            || last.starts_with("| audit-mm-1 |"),
+            || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),  // Re-aim (g22-r2-corr)  // Re-aim (u36),
+
             "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
         let own = *rows
@@ -540,3 +550,5 @@ mod tests {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
+
+// Re-aim (g22-r1-corr)

@@ -189,7 +189,7 @@ mod tests {
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
             "constU21_CONSUME:[&[u8];15]",
-            "constU21_PRODUCE_ONLY:[&[u8];26]", // Re-aim (u33): expr joins the produce seat
+            "constU21_PRODUCE_ONLY:[&[u8];27]", // Re-aim (u33): expr joins the produce seat
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
             "staticmutPIPE_OUT_LEN:usize=0;",
@@ -237,7 +237,7 @@ mod tests {
         );
         assert!(
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];26]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",];" // Re-aim (u33): expr is produce-side
+                "constU21_PRODUCE_ONLY:[&[u8];27]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",];" // Re-aim (u33): expr is produce-side
             ),
             "U21_PRODUCE_ONLY must be the twenty-four produce verbs verbatim"
         );
@@ -568,7 +568,7 @@ mod tests {
         // last row is whatever lane landed latest (U23 control flow
         // today); U21's own row still sits in the ledger.
         assert!(
-            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| g") || last.starts_with("| G23")  // Re-aim (g22-r2-corr)
+            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */ || last.starts_with("| g") || last.starts_with("| G23")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                 || last.starts_with("| plat-") || last.starts_with("| G23")
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")
