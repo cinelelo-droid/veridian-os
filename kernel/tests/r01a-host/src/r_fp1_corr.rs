@@ -399,7 +399,10 @@ mod tests {
                 || last.trim() == "pub mod r_shell_corr;"
                 || last.trim() == "pub mod r_evid_r1_corr;"
                 // Re-aim (fp-rev-1): the fastpath review lane lands at END.
-                || last.trim() == "pub mod r_fp_rev1;",
+            // Re-aim (a-vfs2-corr): the vfs2 corrective lands after.
+                || last.trim() == "pub mod r_fp_rev1;"
+                // Re-aim (a-vfs2-corr): the vfs2 corrective lands at END.
+                || last.trim() == "pub mod r_vfs2_corr;",
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }

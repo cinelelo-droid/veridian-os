@@ -670,7 +670,7 @@ mod tests {
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["55", "48", "46", "43", "42", "39", "49", "51", "38"] {
+        for n in ["56", "49", "47", "44", "43", "40", "50", "52", "39"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

@@ -444,7 +444,7 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [55usize, 48, 46, 43, 42, 39, 49, 51, 38] {
+        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
             assert!(
                 pw2.contains(&format!("{n})"))
                     // Re-aim (evid-r1-corr): unions grew +1 again — sizes

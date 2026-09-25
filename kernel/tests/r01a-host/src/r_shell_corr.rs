@@ -455,6 +455,7 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         // Re-aim (fp-rev-1): a successor's row may be last — census own row.
+        // Re-aim (a-vfs2-corr): the vfs2 corrective's row likewise lands after.
         let last = *rows
             .iter()
             .rev()

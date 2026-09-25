@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 38] = [
+        const SUCCESSORS: [&str; 39] = [
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",

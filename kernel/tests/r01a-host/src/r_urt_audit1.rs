@@ -181,7 +181,8 @@ mod tests {
             // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
-            (URT_LIB, 863),
+            // Re-aim (a-vfs2-corr): d3_len.rs module landed.
+            (URT_LIB, 868),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
@@ -214,6 +215,7 @@ mod tests {
             (IPC, 137),
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
+            // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
             (TMPFS, 714),
             // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
         ] {

@@ -174,6 +174,7 @@ mod tests {
             (INVFILL, 150),
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
+            // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
             (TMPFS, 714),
             // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
             (VISION, 127),
