@@ -398,7 +398,9 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-vfs3-corr |"),
+            last.starts_with("| a-vfs3-corr |")
+            // Re-aim (a-init-corr): the init corrective lane lands at END.
+            || last.starts_with("| a-init-corr |"),
             "the last U-ledger row is not | a-vfs3-corr | (found: {last})"
         );
         for m in [

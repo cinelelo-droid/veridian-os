@@ -129,6 +129,66 @@ const SPAWNED_DOMAIN_PRIORITY: u64 = 128;
 static INITRAMFS_BASE: AtomicUsize = AtomicUsize::new(0);
 static INITRAMFS_LEN: AtomicUsize = AtomicUsize::new(0);
 
+/// F-INIT-1-4: the boot-domain tid → service-name map — init-internal
+/// bookkeeping for the pm-designated caller class. R-U-3 "init-only
+/// spawn" was implemented as "non-spawned-class": the authority gate
+/// refused only `pool.tid_is_spawned(sender)`, so every other caller
+/// class could RUN (bounded by the member-name manifest, never by the
+/// operator class). The door now binds the caller's declared service
+/// name at HELLO and admits RUN/KILL/BUDGET only to the pm-designated
+/// set. Written by main's DRIVER_DOMAINS loop — every record lands
+/// BEFORE `arm_spawn_door` starts the door thread (the thread create
+/// publishes the table), so it is write-before-publish, read-only
+/// thereafter. Bounded at DRIVER_DOMAINS' own cardinality and
+/// fail-closed: an unrecorded tid resolves `None`, which is never in
+/// the pm class.
+static mut BOOT_DOMAIN_TIDS: [(u64, &'static str); 16] = [(0, ""); 16];
+
+/// main records each boot domain's entry tid under its declared
+/// service name (`spec.service.name`; the service-less rows record
+/// `elf_name`, which can never equal a designated name). An overflow
+/// record is dropped — the domain then resolves `None` and fails
+/// closed out of the pm class, never admitted by accident.
+pub fn record_boot_domain(tid: u64, name: &'static str) {
+    unsafe {
+        let tab = &raw mut BOOT_DOMAIN_TIDS;
+        for i in 0..(*tab).len() {
+            if (*tab)[i].0 == 0 {
+                (*tab)[i] = (tid, name);
+                return;
+            }
+        }
+        print("[SPAWN] boot-domain tid table full — pm-class membership dropped (F-INIT-1-4 fail-closed)\n");
+    }
+}
+
+/// The caller's declared service name, or `None` for a tid the boot
+/// loop never recorded (spawned programs, domain-internal threads,
+/// unbound epochs).
+fn domain_name_of(tid: u64) -> Option<&'static str> {
+    unsafe {
+        let tab = &raw const BOOT_DOMAIN_TIDS;
+        for i in 0..(*tab).len() {
+            if (*tab)[i].0 == tid {
+                return Some((*tab)[i].1);
+            }
+        }
+    }
+    None
+}
+
+/// The pm-designated caller class — the service names whose domain
+/// may drive the init-authority ops. Today exactly the operator
+/// console: shell is the only domain authorized to RUN user
+/// programs; every other registered name (vfs, blk, assistant,
+/// console, tmpfs, tcg, vmm_smoke, e1000) and every unrecorded tid
+/// reads `forbidden`, never the op.
+const PM_SPAWN_CLIENTS: &[&str] = &["shell"];
+
+fn is_pm_spawn_client(name: Option<&'static str>) -> bool {
+    name.is_some_and(|n| PM_SPAWN_CLIENTS.contains(&n))
+}
+
 /// One pull stream the door stages between LIST/STATUS and the NEXTs
 /// that consume it — `armed` lapses per the contract rules.
 struct Pull {
@@ -601,6 +661,10 @@ extern "C" fn spawn_door_server_entry() -> ! {
     // The door thread owns the allocator — a local, not shared state.
     let mut pool = SpawnPool::new();
     let mut bound_tid: u64 = 0;
+    // F-INIT-1-4: the bound caller's declared service name — the
+    // HELLO records it once from the boot-domain table; the
+    // authority gate reads it (never re-derived per op).
+    let mut bound_name: Option<&'static str> = None;
     let mut epoch_ver: u64 = 0;
     let mut pull = Pull::new();
 
@@ -643,6 +707,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         {
                             print("[SPAWN] pm epoch reclaimed dead-tid\n");
                             bound_tid = 0;
+                            bound_name = None;
                         }
                         if bound_tid != 0 && bound_tid != sender {
                             sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
@@ -651,6 +716,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             ver_max as u32,
                         ) {
                             bound_tid = sender;
+                            bound_name = domain_name_of(sender);
                             epoch_ver = ver as u64;
                             pull.lapse();
                             sc::spawn_reply(sc::SPAWN_OP_ACK, ver as u64)
@@ -667,6 +733,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
                     } else {
                         bound_tid = 0;
+                        bound_name = None;
                         pull.lapse();
                         sc::spawn_reply(sc::SPAWN_OP_ACK, 0)
                     }
@@ -706,8 +773,19 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             // init-authority ops stay refused and
                             // its death is reclaimed — never a
                             // permanent brick. No code.)
+                            //
+                            // F-INIT-1-4: the non-spawned-class gate
+                            // alone left every unrecorded caller class
+                            // able to RUN — a name check on the
+                            // HELLO-bound service name (kernel-delivered
+                            // tid → the boot loop's own record — the
+                            // mark stays structural, never a
+                            // caller-supplied string) admits only the
+                            // pm-designated set. `bound_name = None`
+                            // fails closed out of the class.
                             sc::SPAWN_OP_RUN | sc::SPAWN_OP_KILL | sc::SPAWN_OP_BUDGET
-                                if pool.tid_is_spawned(sender) =>
+                                if pool.tid_is_spawned(sender)
+                                    || !is_pm_spawn_client(bound_name) =>
                             {
                                 pull.lapse();
                                 sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)

@@ -168,7 +168,9 @@ mod tests {
                 // Re-aim (shell-rev-1): the shell review lane lands at END.
                                 || line.contains("| shell-rev-1 |")
                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                || line.contains("| a-vfs3-corr |"),
+                                || line.contains("| a-vfs3-corr |")
+                                // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                || line.contains("| a-init-corr |"),
                 "ledger row lacks done status: {line}"
             );
             assert!(

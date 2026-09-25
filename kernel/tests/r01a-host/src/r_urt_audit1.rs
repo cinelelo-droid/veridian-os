@@ -182,7 +182,8 @@ mod tests {
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
             // Re-aim (a-vfs2-corr): d3_len.rs module landed.
-            (URT_LIB, 868),
+            (URT_LIB, 869),
+            // Re-aim (a-init-corr): URT_LIB +1 — the deadline twin rides the helper.
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
@@ -207,7 +208,8 @@ mod tests {
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
-            (ASK, 769),
+            (ASK, 780),
+            // Re-aim (a-init-corr): ASK +11 — the bounded sid32 conversion block.
             // Re-aim (g20): the t36–t42 repair legs (+55).
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
@@ -653,7 +655,9 @@ mod tests {
                         // Re-aim (vfs2-rev-1): the review lane lands at END.
                         || t.starts_with("| vfs2-rev-1 |")
                         // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                                || t.starts_with("| audit-init-1 |"),
+                                                || t.starts_with("| audit-init-1 |")
+                                                // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                                                || t.starts_with("| a-init-corr |"),
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

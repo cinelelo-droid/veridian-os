@@ -614,7 +614,7 @@ mod tests {
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || lib[last_pos..].starts_with("pub mod r_fp1_corr;")
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_fp_rev1;") || lib[last_pos..].starts_with("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
+                    || lib[last_pos..].starts_with("pub mod r_fp_rev1;") || lib[last_pos..].starts_with("pub mod r_shell_rev1;") || lib[last_pos..].starts_with("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || lib[last_pos..].starts_with("pub mod r_vfs3_corr;")
                     || lib[last_pos..].starts_with("pub mod r_evid_rev1;")

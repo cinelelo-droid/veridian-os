@@ -3071,12 +3071,33 @@ pub fn spawn_driver_domain(
                 // generation as a full word; the DDENV
                 // `claim_generation` wire field is u32 — bound it
                 // explicitly here, the only place the word narrows.
-                let generation32 = u32::try_from(generation)
-                    .expect("claim generation exceeds the DDENV u32 field");
+                // F-INIT-1-6: the bound is now a typed refusal — the
+                // i-th claim mint is already live, so the unwind
+                // covers claimed+1.
+                let generation32 = match u32::try_from(generation) {
+                    Ok(g) => g,
+                    Err(_) => {
+                        print("[loader] claim generation exceeds the DDENV u32 field; spawn denied\n");
+                        spawn_unwind(spec, stage, claimed + 1, true);
+                        return false;
+                    }
+                };
+                // F-INIT-1-6: the resolve slot is expected Some for
+                // every i < requests.len() (loop-1 invariant); an
+                // empty slot unwinds typed rather than panicking
+                // inside the corroborate call.
+                let resolved_claim = match resolved[i] {
+                    Some(r) => r,
+                    None => {
+                        print("[loader] claim resolve slot empty — internal mismatch; spawn denied\n");
+                        spawn_unwind(spec, stage, claimed + 1, true);
+                        return false;
+                    }
+                };
                 env.corroborate(
                     i,
                     inventory,
-                    resolved[i].unwrap(),
+                    resolved_claim,
                     req.namespace,
                     req.record_id,
                     req.class,

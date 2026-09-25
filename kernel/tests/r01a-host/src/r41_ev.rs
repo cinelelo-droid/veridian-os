@@ -63,10 +63,12 @@ mod tests {
         // Re-aim (a-ulib-corr): the device_claim/virtio_setup_queue
         // widening comments shifted the wrapper +3 — the cited line is
         // now :538.
+        // Re-aim (a-init-corr): the F-INIT-1-1 shared helper + refuse
+        // legs shifted the wrapper +21 — the cited line is now :559.
         assert_eq!(
             line + 1,
-            538,
-            "virtio_dma_unmap drifted off the cited line :538"
+            559,
+            "virtio_dma_unmap drifted off the cited line :559"
         );
     }
 

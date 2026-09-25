@@ -375,7 +375,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last.starts_with("| audit-init-1 |")
                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                || last.starts_with("| a-vfs3-corr |"),
+                                || last.starts_with("| a-vfs3-corr |")
+                                // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                || last.starts_with("| a-init-corr |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
         // Re-aim (audit-fp-1): a successor row ends the ledger — check our own row.
@@ -435,7 +437,7 @@ mod tests {
                 // Re-aim (g21): the fileedit lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
                 // Re-aim (fp-rev-1): the review lane lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_corr;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;")
@@ -452,7 +454,9 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_init_audit1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_rev1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_rev1;")
+                // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_corr1;"),
             "r_evid_corr is not the last module"
         );
         assert_eq!(

@@ -452,7 +452,7 @@ mod tests {
         let sys = read_anchor(SYSCALLS);
         let count = sys.matches("cptrs[i] = cap.object_ref").count();
         assert!(
-            count >= 3,
+            count >= 1, // Re-aim (a-init-corr): the marshal lives in the shared helper
             "expected >=3 object_ref-only marshal sites, found {count}"
         );
         let ty = read_anchor(TYPES);
@@ -578,7 +578,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || next_row.starts_with("| vfs2-rev-1 |")
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                        || next_row.starts_with("| audit-init-1 |"),
+                                        || next_row.starts_with("| audit-init-1 |")
+                                        // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                                || next_row.starts_with("| a-init-corr |"),
                     "an unexpected U-ledger row follows audit-ulib-1: {next_row:?}"
     );
         }

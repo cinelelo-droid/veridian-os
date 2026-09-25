@@ -33,6 +33,13 @@ fn alloc_page_table() -> u64 {
         if *count < (*frames).len() {
             (*frames)[*count] = phys;
             *count += 1;
+        } else {
+            // F-INIT-1-2: the 25th+ PT frame used to drop silently
+            // out of the reservation stash — fail loud rather than
+            // truncate (bounded today at 9 PT frames vs cap 24).
+            panic!(
+                "[BOOT] PT_FRAMES stash capacity exceeded — refusing to boot (F-INIT-1-2 fail-closed)"
+            );
         }
     }
     unsafe {

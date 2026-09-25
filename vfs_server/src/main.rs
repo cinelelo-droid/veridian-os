@@ -41,7 +41,8 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
-    cnode_revoke, print, retype, signal, tcb_bind_thread, thread_arg0, wait, yield_now,
+    cnode_revoke, decode_cap_transfer_window, print, retype, signal, tcb_bind_thread,
+    thread_arg0, wait, yield_now,
 };
 use libveridian::types::{
     Capability, CapRights, CapType, CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
@@ -1073,10 +1074,11 @@ fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
     };
     let extra_caps = msg.info.extra_caps as u64;
     let mut cptrs = [0u64; 3];
-    for i in 0..msg.info.extra_caps.min(3) {
-        if let Some(ref cap) = msg.cap_transfer[i] {
-            cptrs[i] = cap.object_ref;
-        }
+    // F-INIT-1-1: a None hole inside the declared window refuses
+    // pre-syscall — cptr 0 would mint the sender's root CNode into
+    // the receiver's deposit (the shared decode owns the rule).
+    if !decode_cap_transfer_window(msg, &mut cptrs) {
+        return u64::MAX;
     }
     let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
     let ret: u64;

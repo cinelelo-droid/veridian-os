@@ -468,7 +468,9 @@ mod tests {
                 // Re-aim (shell-rev-1): the shell review lane lands at END.
                                 || last.starts_with("| shell-rev-1 |")
                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                || last.starts_with("| a-vfs3-corr |"),
+                                || last.starts_with("| a-vfs3-corr |")
+                                // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                || last.starts_with("| a-init-corr |"),
             "a-shell-corr row lost its row-family shape"
         );
         for needle in [

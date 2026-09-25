@@ -2736,6 +2736,17 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         if crate::loader::spawn_driver_domain(domain_data, spec, &mut boot_tid)
                         {
                             crate::loader::start_domain_choreo(spec);
+                            // F-INIT-1-4: the domain's entry tid joins
+                            // the door's tid→name map under its declared
+                            // service name — the RUN/KILL/BUDGET gate
+                            // admits only the pm-designated class.
+                            crate::spawn_door::record_boot_domain(
+                                boot_tid,
+                                spec.service
+                                    .as_ref()
+                                    .map(|s| s.name)
+                                    .unwrap_or(spec.elf_name),
+                            );
                             // U.5 (R-U-6): init's spawn records become
                             // the process table — boot domains record
                             // the same shape pool programs do.
@@ -6121,7 +6132,25 @@ fn validate_console_and_shell() -> bool {
 }
 
 #[panic_handler]
-fn panic(_info: &PanicInfo) -> ! {
-    loop {}
+fn panic(info: &PanicInfo) -> ! {
+    // F-INIT-1-6: the silent `loop {}` burned the CPU and carried no
+    // marker — emit the panic payload on SYS_PRINT (allocation-free,
+    // lock-free) then halt on the yield-spin recovery shape (still a
+    // halt: never returns, makes no progress).
+    print("[init] PANIC");
+    if let Some(loc) = info.location() {
+        print(" ");
+        print(loc.file());
+        print(":");
+        print_u64(loc.line() as u64);
+        print(":");
+        print_u64(loc.column() as u64);
+    }
+    if let Some(msg) = info.payload().downcast_ref::<&'static str>() {
+        print(" ");
+        print(msg);
+    }
+    print("\n");
+    recovery_spin()
 }
 // force rebuild 2

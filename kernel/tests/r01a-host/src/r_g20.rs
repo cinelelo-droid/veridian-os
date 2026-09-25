@@ -745,7 +745,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                         || last.starts_with("| audit-init-1 |")
                                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                        || last.starts_with("| a-vfs3-corr |"),
+                                        || last.starts_with("| a-vfs3-corr |")
+                                        // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                                || last.starts_with("| a-init-corr |"),
             "the last U-ledger row is not | g20 |: {last}"
         );
         // Re-aim (a-shared-corr): the content census targets this
@@ -857,7 +859,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
+                    || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || last == Some("pub mod r_vfs3_corr;")
                     || last == Some("pub mod r_evid_corr;")
@@ -874,7 +876,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
                     || last == Some("pub mod r_init_audit1;")
-                    || last == Some("pub mod r_vfs2_rev1;"),
+                    || last == Some("pub mod r_vfs2_rev1;")
+                    // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                        || last == Some("pub mod r_init_corr1;"),
             "the last module is not r_g20 or a successor (found: {last:?})"
         );
         // And it sits after the g19 lane's module.
@@ -975,7 +979,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
+        for n in [61usize, 54, 52, 49, 48, 45, 55, 57, 44] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -986,7 +990,7 @@ mod tests {
         // Re-aim (merged): every union grew +2 vs g19's table.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]"));
+        assert!(c1.contains("[61usize, 54, 52, 49, 48, 45, 55, 57, 44]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

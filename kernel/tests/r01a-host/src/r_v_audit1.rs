@@ -176,7 +176,8 @@ mod tests {
         // sites (ipc_send, ipc_call, ipc_reply_recv).
         let syscalls = flat(&read_anchor(SYSCALLS));
         assert!(
-            syscalls.matches("cptrs[i]=cap.object_ref;").count() >= 3,
+            // Re-aim (a-init-corr): F-INIT-1-1 moved the marshal into the shared helper.
+            syscalls.matches("cptrs[i]=cap.object_ref,").count() >= 1,
             "cptr extraction changed — a narrowing field may now cross the ABI"
         );
         // The kernel resolves the cptr to the REAL cap and clones it

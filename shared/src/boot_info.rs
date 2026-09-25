@@ -208,11 +208,26 @@ impl BootInfo {
             && self.initramfs_start.is_some() == self.initramfs_size.is_some()
             && match &self.framebuffer {
                 Some(fb) => {
+                    // F-INIT-1-3: fb.size joins the contract — nonzero,
+                    // `address + size` cannot wrap, and the span must
+                    // end inside the direct-map reach (phys < 2^47) so
+                    // the kernel's `(fb.size + 4095) / 4096` page loop
+                    // and translate cannot wrap. The raster bound the
+                    // bootloader checked at fill time is re-asserted
+                    // here at the trust edge.
                     fb.address != 0
+                        && fb.size != 0
                         && fb.width != 0
                         && fb.height != 0
                         && fb.stride >= fb.width
                         && fb.bytes_per_pixel == 4
+                        && fb.address
+                            .checked_add(fb.size)
+                            .is_some_and(|end| end <= (1u64 << 47))
+                        && (fb.stride as u64)
+                            .checked_mul(fb.height as u64)
+                            .and_then(|px| px.checked_mul(u64::from(fb.bytes_per_pixel)))
+                            .is_some_and(|need| need <= fb.size)
                 }
                 None => true,
             }

@@ -499,7 +499,9 @@ mod tests {
                                 // Re-aim (shell-rev-1): the shell review lane lands at END.
                                                                 || last.starts_with("| shell-rev-1 |")
                                                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                                                || last.starts_with("| a-vfs3-corr |"),
+                                                                || last.starts_with("| a-vfs3-corr |")
+                                                                // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                                                                                || last.starts_with("| a-init-corr |"),
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
         // Re-aim (u29): cells check the U28 row itself, not the
@@ -582,7 +584,7 @@ mod tests {
                     || m.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || m.trim() == "pub mod r_fp_rev1;" || m.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
+                    || m.trim() == "pub mod r_fp_rev1;" || m.trim() == "pub mod r_shell_rev1;" || m.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || m.trim() == "pub mod r_vfs3_corr;"
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.

@@ -393,7 +393,9 @@ mod tests {
             // Re-aim (shell-rev-1): the shell review lane lands at END.
                         || rows[idx - 1].starts_with("| shell-rev-1 |")
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                        || rows[idx - 1].starts_with("| a-vfs3-corr |"),
+                        || rows[idx - 1].starts_with("| a-vfs3-corr |")
+                        // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                || rows[idx - 1].starts_with("| a-init-corr |"),
             "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
             rows[idx - 1]
         );

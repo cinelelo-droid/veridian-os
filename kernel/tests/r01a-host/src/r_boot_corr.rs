@@ -345,7 +345,10 @@ mod tests {
         // The kernel still maps only `size` bytes of aperture.
         let mm = read_anchor(MM_MOD);
         let flat_mm = flat(&mm);
-        assert!(flat_mm.contains("(fb_size+4095)/4096"));
+        // Re-aim (a-init-corr): F-INIT-1-3 landed — the unchecked
+        // add became a checked_add refusal; the flat shape is gone.
+        assert!(!flat_mm.contains("(fb_size+4095)/4096"));
+        assert!(flat_mm.contains("fb_size.checked_add(4095)"));
         assert!(flat_mm.contains("fb_start+i*4096"));
     }
 
@@ -489,7 +492,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || next_row.starts_with("| vfs2-rev-1 |")
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                        || next_row.starts_with("| audit-init-1 |"),
+                                        || next_row.starts_with("| audit-init-1 |")
+                                        // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                                || next_row.starts_with("| a-init-corr |"),
                     "an unexpected U-ledger row follows a-boot-corr: {next_row:?}"
     );
         }

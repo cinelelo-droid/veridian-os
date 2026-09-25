@@ -258,7 +258,9 @@ mod tests {
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                         || last_row.starts_with("| audit-init-1 |")
                                         // Re-aim (shell-rev-1): the shell review lane lands at END.
-                                                                                || last_row.starts_with("| shell-rev-1 |"),
+                                                                                || last_row.starts_with("| shell-rev-1 |")
+                                                                                // Re-aim (a-init-corr): the init corrective lane lands at END.
+                                                                                                                                                                || last_row.starts_with("| a-init-corr |"),
             "the wfix-1 row must be the ledger's last: {last_row}"
         );
         let sidecar = read_anchor(SIDECAR);
