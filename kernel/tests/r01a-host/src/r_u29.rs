@@ -522,7 +522,7 @@ mod tests {
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || last == Some("pub mod r_fp1_corr;")
                 // Re-aim (fp-rev-1): the review lane lands at END.
-                || last == Some("pub mod r_fp_rev1;")
+                || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
                 || last == Some("pub mod r_evid_rev1;")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
@@ -683,7 +683,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["55", "48", "46", "43", "42", "39", "49", "51", "38"] {
+        for n in ["56", "49", "47", "44", "43", "40", "50", "52", "39"] /* Re-aim (shell-rev-1) */ {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -698,7 +698,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[55usize, 48, 46, 43, 42, 39, 49, 51, 38]"),
+                src.contains("[56usize, 49, 47, 44, 43, 40, 50, 52, 39] /* Re-aim (shell-rev-1) */"),
                 "{file} literal size table not re-derived"
             );
         }

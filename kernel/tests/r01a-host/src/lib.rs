@@ -9846,3 +9846,6 @@ pub mod r_evid_r1_corr;
 pub mod r_shell_corr;
 
 pub mod r_fp_rev1;
+// shell-rev-1: the a-shell-corr corrective's adversarial
+// review lane (docs/shell-rev-1.md).
+pub mod r_shell_rev1;

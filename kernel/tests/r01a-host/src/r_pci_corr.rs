@@ -333,7 +333,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 31] = [
+        const FAMILIES: [&str; 32] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -370,6 +370,8 @@ mod tests {
             "| evid-r1-corr",
             // Re-aim (fp-rev-1): the review lane's row lands at END.
             "| fp-rev-1",
+            // Re-aim (shell-rev-1): the review lane's row lands at END.
+            "| shell-rev-1",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

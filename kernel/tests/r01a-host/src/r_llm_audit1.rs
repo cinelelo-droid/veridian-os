@@ -1758,7 +1758,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 31] = [
+        const FAMILIES: [&str; 32] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1793,6 +1793,8 @@ mod tests {
             "| vfs-rev-1",
             // Re-aim (fp-rev-1): the review lane's row lands at END.
             "| fp-rev-1",
+            // Re-aim (shell-rev-1): the review lane's row lands at END.
+            "| shell-rev-1",
         ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1871,7 +1873,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 32] = [
+        const LAST_OK: [&str; 33] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1931,6 +1933,8 @@ mod tests {
             "pub mod r_shell_corr;",
             // Re-aim (fp-rev-1): the review lane lands at END.
             "pub mod r_fp_rev1;",
+            // Re-aim (shell-rev-1): successor admitted at END.
+            "pub mod r_shell_rev1;",
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

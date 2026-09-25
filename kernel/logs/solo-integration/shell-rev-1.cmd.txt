@@ -1,0 +1,89 @@
+# shell-rev-1 — the a-shell-corr corrective's adversarial REVIEW lane.
+# Subject: corr/shell-1 merged at `a9a750c0` on hoplite/parion-f1e092d0 —
+# the docs/audit-shell-1.md (0c/2M/6m/8n) dispositions F-SHELL-1-1..8 made
+# real in shell/ + userland_rt/ (kernel/src untouched). Claims source:
+# docs/a-shell-corr.md + docs/audit-shell-1.md.
+# Review method: every claim re-derived at mechanism level at merge HEAD —
+# con_read_line's arms + all four callers sliced verbatim, the D3 epoch/
+# hold state machine traced over every teardown path (HELLO-fail, ACK
+# re-note, vfs_bye, toolcall bind-fail + release, untracked-under-hold),
+# u26_run_file's exit funnel, u26_dispatch_row's drain, the rc scan's
+# byte filter, u27_glob's bad-name arm, every fs_write_all call site,
+# the assist run-line gate's sentinel replay, and the escape census
+# (wire zero-diff, shell statics 30→30, urt +3 bounded tables).
+# Read-only on source: zero kernel/src bytes — only kernel/tests pins,
+# docs/shell-rev-1.md, TRACK-U row, this sidecar.
+# lane: rev/shell-1 off hoplite/parion-f1e092d0 (merge a9a750c0)
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-4bfc229d6637479c8a153276ec2dfdcc)
+BASE: hoplite/parion-f1e092d0 @ a9a750c0 (merge; parents 86c87ba9 + 5a92843a)
+BRANCH: rev/shell-1
+COMMITS: rev shell-1: ×1
+SCOPE: shell/src/main.rs + userland_rt/src/{lib,toolcall}.rs +
+       shared/src/assist_toolcall.rs + console/src/main.rs +
+       init/src/loader.rs (all read-only);
+       kernel/tests/r01a-host/src/r_shell_rev1.rs NEW + lib.rs END mod +
+       re-aim admissions suite-wide (16 SUCCESSORS/LAST_OK unions +1,
+       16 FAMILIES +1, 77 last-row + 27 last-mod disjunctions, pw2r
+       census + mirrors, r_fp_rev1's own-mod assert + census table);
+       TRACK-U-NATIVE-USERLAND.md U-ledger END row;
+       docs/shell-rev-1.md NEW (the report).
+METHOD: con_read_line arms + caller guards sliced verbatim at HEAD;
+       echo-erase accounting re-derived from console's unconditional
+       rx echo; the D3 machinery's note/forget site census + the
+       fail-closed untracked-under-hold tail + the single-funnel
+       unhold→release ordering; fs_write_all call census ==9 with the
+       per-verb delete arms; the escape census re-derived from
+       `git diff 5a92843a^ 5a92843a -- kernel/src shared/src` (empty)
+       + static-mut recounts (shell 30→30, urt 4 incl. 3 bounded D3
+       tables); kernel/src recount re-derived (246 files / 147,824
+       LoC — unchanged).
+
+VERDICT: findings-filed — 0c/0M/0m/5n
+  All seven review items VERIFIED at mechanism level:
+    1. F-1: usize::MAX on Enter+over at all four call sites; the
+       echo-erase is exactly balanced (1 erase per echoed refused
+       glyph; backspace gated on len > 0).
+    2. F-2: epoch forgery has no vector (forget on every teardown,
+       re-note on every ACK); untracked-under-hold fails closed;
+       D3_HELD_MAX counted (saturating add + free-slot fill);
+       unhold→release at the single post-hold funnel.
+    3. `session busy` drains once per row (verb-named u26_refuse);
+       the fd close already landed — no starvation path.
+    4. F-3: byte filter before dispatch (row + tail refuse), `bad
+       name` on provider names; third provider-read path (assist)
+       replays the same sentinel grammar, consent-gated — honest
+       different posture (R-SH-1-5).
+    5. F-6: all nine fs_write_all sites — cmd_append the documented
+       sole exception.
+    6. F-4/F-5/F-8 verbatim at HEAD.
+    7. Escape census: zero new minted authority, zero unbounded
+       stores, zero wire-shape change.
+  Five note-class residuals (docs/shell-rev-1.md):
+    R-SH-1-1: stale comments name `u26_refuse`/"journal refusal" —
+              the code deliberately uses the non-marking
+              con_write+con_line emit (comment drift only).
+    R-SH-1-2: a-shell-corr.md records stage_span 1340..1409 while
+              merged truth carries 1410 (u29's own +1, doc-acknowledged).
+    R-SH-1-3: D3 table-full edges unreachable today — an un-noted ep
+              is untracked and fails closed anyway; the hold table
+              cannot fill (HELD_MAX == SOURCE_DEPTH_MAX == 2).
+    R-SH-1-4: `+0 more` prints on a 1..5-byte pm_budget residue —
+              cosmetic, bounded, no store.
+    R-SH-1-5: assist run-lines replay the 0x01/0x02 grammar in
+              run_line_gate + dispatch_line identically — the third
+              provider-read path is consent-gated, not a skipped
+              sanitize class.
+
+GATES:
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+      --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> test result: ok. 4671 passed; 0 failed; 19 ignored
+  $ tools/check-abi-freeze.sh
+    -> PASS: frozen surface identical to committed manifest
+  $ cargo check -p veridian-kernel
+    -> Finished `dev` profile (warnings only; zero errors)
+
+TCG legs not run (host-side review surfaces — audit-evid-1 /
+fp-rev-1 precedent).
