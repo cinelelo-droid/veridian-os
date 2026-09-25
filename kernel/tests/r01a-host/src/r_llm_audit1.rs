@@ -1450,15 +1450,15 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_714); // Re-aim (g22): script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_833); // Re-aim (g22): script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_042); // Re-aim (g22): script arm
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_083); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
         assert!(
             // Re-aim (g22): script joined the alphabet (18).
-            shared.contains("pubconstTOOL_VERBS:[&str;18]="),
+            shared.contains("pubconstTOOL_VERBS:[&str;19]="),
             "the TOOL_VERBS alphabet size moved"
         );
         assert!(
@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1819,6 +1819,8 @@ mod tests {
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
     "| init-r1-corr |",
+    // Re-aim (g23): the history lane row lands at END.
+    "| G23 |",
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1915,7 +1917,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 49] = [
+        const LAST_OK: [&str; 50] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -2008,6 +2010,8 @@ mod tests {
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
     "pub mod r_init_r1_corr;",
+    // Re-aim (g23): the history lane lands at END.
+    "pub mod r_g23;",
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

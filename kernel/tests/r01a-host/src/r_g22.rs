@@ -119,7 +119,7 @@ mod tests {
     fn census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        assert_eq!(tc::TOOL_VERBS.len(), 18, "TOOL_VERBS drifted");
+        assert_eq!(tc::TOOL_VERBS.len(), 19, "TOOL_VERBS drifted"); // Re-aim (g23): history joined
         assert!(
             tc::TOOL_VERBS.contains(&"script"),
             "script left the verb census"
@@ -130,8 +130,8 @@ mod tests {
         );
         assert_eq!(
             tc::TOOL_REPAIR_SNAP.len(),
-            20,
-            "TOOL_REPAIR_SNAP drifted off the 18+2 alphabet"
+            21,
+            "TOOL_REPAIR_SNAP drifted off the 19+2 alphabet"
         );
         for v in tc::TOOL_VERBS {
             assert!(
@@ -140,6 +140,8 @@ mod tests {
             );
         }
         assert!(tc::TOOL_REPAIR_SNAP.contains(&"script"));
+        // Re-aim (g23): the history verb joined the snap alphabet.
+        assert!(tc::TOOL_REPAIR_SNAP.contains(&"history"));
         assert_eq!(
             tc::TOOL_RUN_VERBS.len(),
             9,
@@ -655,7 +657,7 @@ mod tests {
         let ex = flat(top_fn_body(&u, "pub fn exec("));
         assert!(
             ex.contains(
-                "tc::ToolCall::Run{..}|tc::ToolCall::Confirm{..}|tc::ToolCall::Edit(_)|tc::ToolCall::Script{..}"
+                "tc::ToolCall::Run{..}|tc::ToolCall::Confirm{..}|tc::ToolCall::Edit(_)|tc::ToolCall::Script{..}|tc::ToolCall::History{..}"
             ),
             "exec's mutation arm lost the script refusal"
         );
@@ -868,7 +870,7 @@ mod tests {
                         // Re-aim (u33): the arithmetic lane lands at END.
                                                 || last == Some("pub mod r_u33;")
                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                || last == Some("pub mod r_u31;") || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_init_r1_corr;"), // Re-aim (g22-r1-corr-rev-1) 
+                                                                                                || last == Some("pub mod r_u31;") || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") ||  last == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") ||  last == Some("pub mod r_g23;"), // Re-aim (g22-r1-corr-rev-1) 
             "the last module is not r_g22 or a successor (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g21;").expect("r_g21 mod missing");
@@ -964,7 +966,7 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [72usize, 65, 63, 60, 59, 56, 66, 68, 55] {
+        for n in [73usize, 66, 64, 61, 60, 57, 67, 69, 56] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -972,7 +974,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"));
+        assert!(c1.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

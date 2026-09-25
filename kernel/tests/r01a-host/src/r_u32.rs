@@ -368,7 +368,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;"),
+            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") ||  last == Some("pub mod r_g23;"), // Re-aim (g23)
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
         assert_eq!(
@@ -573,7 +573,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["72", "65", "63", "60", "59", "56", "66", "68", "55"] {
+        for n in ["73", "66", "64", "61", "60", "57", "67", "69", "56"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -587,7 +587,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"),
+                src.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -606,7 +606,7 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 12786)", "Re-aim (u32)"] {
+        for needle in ["(SHELL, 12856)", "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Marker census — every touched file carries the lane's

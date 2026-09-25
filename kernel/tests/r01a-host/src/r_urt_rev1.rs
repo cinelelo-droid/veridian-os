@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 45] = [
+        const FAMILIES: [&str; 46] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -517,6 +517,8 @@ mod tests {
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
     "| init-r1-corr |",
+    // Re-aim (g23): the history lane row lands at END.
+    "| G23 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -549,7 +551,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 68] = [
+        const SUCCESSORS: [&str; 69] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -662,6 +664,8 @@ mod tests {
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
     "pub mod r_init_r1_corr;",
+    // Re-aim (g23): the history lane lands at END.
+    "pub mod r_g23;",
 ];
 let mods: Vec<&str> = lib
             .lines()

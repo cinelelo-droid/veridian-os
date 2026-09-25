@@ -622,7 +622,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| plat`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 48] = [
+        const FAMILIES: [&str; 50] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -686,7 +686,11 @@ mod tests {
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
     "pub mod r_init_r1_corr;",
+    // Re-aim (g23): the history lane lands at END.
+    "pub mod r_g23;",
     "| init-r1-corr |",
+    // Re-aim (g23): the history lane row lands at END.
+    "| G23 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -720,7 +724,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -824,6 +828,8 @@ mod tests {
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
     "pub mod r_init_r1_corr;",
+    // Re-aim (g23): the history lane lands at END.
+    "pub mod r_g23;",
 ];
 let mine = mods
             .iter()

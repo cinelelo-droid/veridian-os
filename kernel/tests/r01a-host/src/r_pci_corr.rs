@@ -333,7 +333,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -394,6 +394,8 @@ mod tests {
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
     "| init-r1-corr |",
+    // Re-aim (g23): the history lane row lands at END.
+    "| G23 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

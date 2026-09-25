@@ -340,7 +340,7 @@ mod tests {
         let tc = flat(&read_anchor(ASTOOL));
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "constRUN_PIPE_PRODUCE_ONLY:[&[u8];22]=",
+            "constRUN_PIPE_PRODUCE_ONLY:[&[u8];23]=",
             "pubconstTOOL_REFUSED_RUN_VERB:&[u8]=b\"refusedrun:verbnotallowed\";",
         ] {
             assert!(tc.contains(needle), "gate mirror missing `{needle}`");
@@ -435,7 +435,7 @@ mod tests {
             last == Some("pub mod r_u31;")
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
                 || last == Some("pub mod r_g22_r1_corr_rev1;")
-                || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;")
+                || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") ||  last == Some("pub mod r_g23;") // Re-aim (g23)
                 || last == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last == Some("pub mod r_g21;")
@@ -513,7 +513,7 @@ mod tests {
                 || last.starts_with("| a-vfs3-corr |")
                 || last.starts_with("| a-init-corr |")
                 || last.starts_with("| vfs3-rev-1 |")
-                || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |"), // Re-aim (u32): the posparams lane lands at END.
+                || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") ||  last.starts_with("| G23 |"), // Re-aim (u32): the posparams lane lands at END. // Re-aim (g23)
             "last U-ledger row is `{last}` — the eval lane's row must end the family"
         );
         let own = *rows
@@ -627,7 +627,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["72", "65", "63", "60", "59", "56", "66", "68", "55"] {
+        for n in ["73", "66", "64", "61", "60", "57", "67", "69", "56"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -646,7 +646,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"),
+                src.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -696,7 +696,7 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 2714)",
+            "(ASTOOL, 2833)",
             "| U31",
             "pub mod r_u31;",
             // Re-aim (u32): the posparams lane lands at END.
@@ -704,7 +704,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2714)", "(SHELL, 12786)"] {
+        for needle in ["(ASTOOL, 2833)", "(SHELL, 12856)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —
