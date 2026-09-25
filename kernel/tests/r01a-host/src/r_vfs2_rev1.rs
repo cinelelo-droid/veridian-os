@@ -380,20 +380,28 @@ mod tests {
     #[test]
     fn residual_image_name_class_note() {
         let vfs = code(&read_anchor(VFS));
-        // The LS arm packs the image name into the dirent with no
-        // name-word bound — between the arm and its arm_pull there
-        // is no `d3_wire_name_ok` consult on the dirent name.
+        // Re-aim (a-vfs3-corr): R-VFS2-REV-1-1 is FIXED — the LS arm
+        // now consults `d3_wire_name_ok(&nw)` on the built wire
+        // field ahead of the pack. This pin is retired at equal
+        // strength: it now asserts the closure stays closed.
         let arm = vfs.find("D3_VFS_LS=>{").expect("vfs LS arm moved");
         let pull = vfs[arm..].find("sess.arm_pull(").expect("vfs LS arm_pull moved");
         let region = &vfs[arm..arm + pull];
         assert!(
             region.contains("nw[..nlen].copy_from_slice(&name[..nlen]);"),
-            "vfs LS name pack changed shape — re-census the residual"
+            "vfs LS name pack changed shape — re-census"
         );
         assert!(
-            !region.contains("d3_wire_name_ok"),
-            "the dirent-name residual is closed — retire this note"
+            region.contains("d3_wire_name_ok(&nw)"),
+            "the dirent-name residual re-opened — the LS arm lost the name bound"
         );
+        // The guard precedes the pack — the refused field can never
+        // reach `copy_from_slice`.
+        let gp = region.find("d3_wire_name_ok(&nw)").expect("guard moved");
+        let pp = region
+            .find("buf[wlen..wlen+32].copy_from_slice(&nw)")
+            .expect("pack moved");
+        assert!(gp < pp, "vfs LS arm: bound no longer precedes the pack");
         // The image validator admits ASCII punctuation including the
         // sentinel bytes' own octets — no packed-word check exists
         // on the parse path.
@@ -464,7 +472,9 @@ mod tests {
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
             || last.starts_with("| audit-init-1 |")
             // Re-aim (shell-rev-1): the shell review lane lands at END.
-                        || last.starts_with("| shell-rev-1 |"),
+                        || last.starts_with("| shell-rev-1 |")
+                        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+                        || last.starts_with("| a-vfs3-corr |"),
             "the last U-ledger row is not | vfs2-rev-1 |: {last}"
         );
         // Re-aim (audit-init-1): a successor's row may be last — the
@@ -520,7 +530,9 @@ mod tests {
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             || last.trim() == "pub mod r_init_audit1;"
             // Re-aim (shell-rev-1): the shell review lane lands at END.
-                        || last.trim() == "pub mod r_shell_rev1;",
+                        || last.trim() == "pub mod r_shell_rev1;"
+                        // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+                        || last.trim() == "pub mod r_vfs3_corr;",
             "the last lib.rs mod is not r_vfs2_rev1 (found: {last})"
         );
         assert_eq!(
@@ -540,20 +552,21 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK union members + size bumps — the
         // fifteen files the a-vfs2-corr wave enumerated, now +1.
         for (file, n) in [
-            ("r_g17.rs", 40),
-            ("r_iommu_r1_corr.rs", 59),
-            ("r_lo_rev1.rs", 52),
-            ("r_pci_rev1.rs", 50),
-            ("r_pci_rev1_corr.rs", 47),
-            ("r_plat_rev1.rs", 46),
-            ("r_plat_wire2.rs", 38),
-            ("r_plat_wire2_rev.rs", 37),
-            ("r_plat_wire_r1_corr.rs", 42),
-            ("r_plat_wire_rev1.rs", 43),
-            ("r_u22.rs", 41),
-            ("r_u23.rs", 36),
-            ("r_urt_r1_corr.rs", 53),
-            ("r_urt_rev1.rs", 55),
+            // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+            ("r_g17.rs", 41),
+            ("r_iommu_r1_corr.rs", 60),
+            ("r_lo_rev1.rs", 53),
+            ("r_pci_rev1.rs", 51),
+            ("r_pci_rev1_corr.rs", 48),
+            ("r_plat_rev1.rs", 47),
+            ("r_plat_wire2.rs", 39),
+            ("r_plat_wire2_rev.rs", 38),
+            ("r_plat_wire_r1_corr.rs", 43),
+            ("r_plat_wire_rev1.rs", 44),
+            ("r_u22.rs", 42),
+            ("r_u23.rs", 37),
+            ("r_urt_r1_corr.rs", 54),
+            ("r_urt_rev1.rs", 56),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -571,7 +584,8 @@ mod tests {
         }
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_vfs2_rev1;\""));
-        assert!(llm.contains("const LAST_OK: [&str; 36]"));
+        // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
+        assert!(llm.contains("const LAST_OK: [&str; 37]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -599,7 +613,8 @@ mod tests {
         }
         // (c) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [59usize, 52, 50, 47, 46, 43, 53, 55, 42] {
+        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the vfs2-rev-1 +1"
@@ -621,14 +636,16 @@ mod tests {
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
-                src.contains("[59usize, 52, 50, 47, 46, 43, 53, 55, 42]"),
+                // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
+                src.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]"),
                 "{file} size-table literal not re-derived"
             );
         }
         for file in ["r_llm_r1_rev.rs", "r_u29.rs", "r_llm_r2_corr.rs"] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
-                src.contains("\"59\", \"52\", \"50\", \"47\", \"46\", \"43\", \"53\", \"55\", \"42\""),
+                // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
+                src.contains("\"60\", \"53\", \"51\", \"48\", \"47\", \"44\", \"54\", \"56\", \"43\""),
                 "{file} string size-table literal not re-derived"
             );
         }

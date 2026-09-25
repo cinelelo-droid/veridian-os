@@ -784,7 +784,9 @@ mod tests {
             // Re-aim (vfs2-rev-1): the review lane lands at END.
             || last.starts_with("| vfs2-rev-1 |")
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                        || last.starts_with("| audit-init-1 |"),
+                        || last.starts_with("| audit-init-1 |")
+                        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+                        || last.starts_with("| a-vfs3-corr |"),
             "the last U-ledger row is not | g21 |: {last}"
         );
         let mine = *rows
@@ -877,6 +879,8 @@ mod tests {
             last == Some("pub mod r_g21;")
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
+                // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+                || last == Some("pub mod r_vfs3_corr;")
                 // Re-aim (evid-rev-1): the review lane's mod lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || last == Some("pub mod r_fp1_corr;")
@@ -970,7 +974,8 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [59usize, 52, 50, 47, 46, 43, 53, 55, 42] {
+        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -978,7 +983,8 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[59usize, 52, 50, 47, 46, 43, 53, 55, 42]"));
+        // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
+        assert!(c1.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

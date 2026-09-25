@@ -260,7 +260,9 @@ mod tests {
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
             || rows[0].contains("| audit-init-1 |")
             // Re-aim (shell-rev-1): the shell review lane lands at END.
-                        || rows[0].contains("| shell-rev-1 |"),
+                        || rows[0].contains("| shell-rev-1 |")
+                        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+                        || rows[0].contains("| a-vfs3-corr |"),
             "dispositions table header missing"
         );
         for (i, row) in rows[1..].iter().enumerate() {
