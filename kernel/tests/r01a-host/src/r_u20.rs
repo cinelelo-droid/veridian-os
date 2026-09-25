@@ -428,7 +428,9 @@ mod tests {
             // Re-aim (g22): the script lane lands at END.
                         || last.starts_with("| g22 |")
                         // Re-aim (u30): the case lane lands at END.
-                                                || last.starts_with("| U30 |"),
+                                                || last.starts_with("| U30 |")
+                                                // Re-aim (g22-rev-1): the script review lands at END.
+                                                                                                || last.starts_with("| g22-rev-1 |"),
             "the last U-ledger U-row must be a `| U`/`| g` wave row (found: {last})"
         );
         let u20 = rows

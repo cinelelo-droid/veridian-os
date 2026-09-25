@@ -525,7 +525,9 @@ mod tests {
                                         // Re-aim (g22): the script lane lands at END.
                                                                                 || last.starts_with("| g22 |")
                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                                                // Re-aim (g22-rev-1): the script review lands at END.
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |"),
             "37-rev is the last ledger row (at END): {last:?}"
         );
         assert!(

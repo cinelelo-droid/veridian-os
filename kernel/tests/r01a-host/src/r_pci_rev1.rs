@@ -616,7 +616,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 41] = [
+        const FAMILIES: [&str; 42] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -670,6 +670,8 @@ mod tests {
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
+            // Re-aim (g22-rev-1): the script review lands at END.
+            "| g22-rev-1 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -703,7 +705,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 56] = [
+        const SUCCESSORS: [&str; 57] = [
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_rev1;",
@@ -799,6 +801,8 @@ mod tests {
     "pub mod r_shell_corr;",
     // Re-aim (u29): member restored — union dropped it.
     "pub mod r_u29;",
+    // Re-aim (g22-rev-1): the script review lands at END.
+    "pub mod r_g22_rev1;",
 ];
 let mine = mods
             .iter()

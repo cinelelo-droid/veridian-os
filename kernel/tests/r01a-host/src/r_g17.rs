@@ -478,7 +478,9 @@ mod tests {
                                 // Re-aim (g22): the script lane lands at END.
                                                                 || last.starts_with("| g22 |")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || last.starts_with("| U30 |"),
+                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                // Re-aim (g22-rev-1): the script review lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -550,7 +552,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 46] = [
+        const SUCCESSORS: [&str; 47] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -629,6 +631,8 @@ mod tests {
             "pub mod r_vfs3_corr;",
             // Re-aim (vfs3-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs3_rev1;",
+            // Re-aim (g22-rev-1): the g22 review lane mod lands at END.
+            "pub mod r_g22_rev1;",
                     // Re-aim (g22): the toolscript lane lands at END.
             "pub mod r_g22;",
             // Re-aim (u30): the case lane lands at END.

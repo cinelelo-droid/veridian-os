@@ -741,7 +741,7 @@ mod tests {
         // families below the row. Re-aim (ai-g17): `| g` joins —
         // the AI-pillar gNN lanes' lowercase family (its rows are
         // `| gNN-*`, a case-distinct family from `| G`).
-        const FAMILIES: [&str; 36] = [
+        const FAMILIES: [&str; 37] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -790,6 +790,8 @@ mod tests {
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
+            // Re-aim (g22-rev-1): the script review lands at END.
+            "| g22-rev-1 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
