@@ -479,6 +479,8 @@ mod tests {
                                                                 || last.starts_with("| g22 |") || last.starts_with("| G23")
                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                 || last.starts_with("| U30 |") || last.starts_with("| G23")
+                    // Re-aim (g22-r3-corr): own row admitted at END.
+                    || last.starts_with("| g22-r3-corr |")
                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| g22-rev-1 |") || last.starts_with("| G23")
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
@@ -558,7 +560,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 22+1.
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -663,6 +665,7 @@ mod tests {
     "pub mod r_u35;",
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
 ];
 for m in &mods[mine + 1..] {
             assert!(

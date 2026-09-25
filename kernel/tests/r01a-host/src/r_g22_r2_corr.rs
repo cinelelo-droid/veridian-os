@@ -326,6 +326,14 @@ mod tests {
             ("echo hi > tmp:x", "unquoted redirect"),
             ("run srv:x", "run verb"),
             ("source tmp:x", "source verb"),
+            // Re-aim (g22-r3-corr): `eval` is a mint verb — the
+            // joined args re-enter dispatch_line uncensused, so it
+            // sits in the Mutating head table like `source`
+            // (R-G22-R2-REV-1-1). The old tuple asserted ReadOnly
+            // under "inner dispatch refuses" — inner dispatch RUNS
+            // the verb; the label was false and enshrined the hole.
+            ("eval rm tmp:v", "eval head — a mint verb, Mutating like source"),
+            ("eval 'source tmp:f'", "eval mints source through the join"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -339,7 +347,6 @@ mod tests {
             ("ls $$", "pid read via ls — non-scanning verb"),
             ("wc $?", "status read via wc"),
             ("ls tmp:", "bare read"),
-            ("eval rm tmp:v", "eval head — inner dispatch refuses"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -375,7 +382,9 @@ mod tests {
             recv == Some("pub mod r_g22_r2_corr;")
                 || recv == Some("pub mod r_g22_r2_corr_rev1;")
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || recv == Some("pub mod r_mm_audit1;"),
+                || recv == Some("pub mod r_mm_audit1;")
+                // Re-aim (g22-r3-corr): the r3 corrective lands at END.
+                || recv == Some("pub mod r_g22_r3_corr;"),
             "own mod is not lib.rs's last: {recv:?}"
         );
         let rev = lib
@@ -394,7 +403,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |"),  // Re-aim (g22-r2-corr-rev-1)
+            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r3-corr |"),  // Re-aim (g22-r3-corr)
             "the last U-ledger row is not | g22-r2-corr |: {last}"
         );
         // Re-aim (g22-r2-corr-rev-1): the cell check applies only

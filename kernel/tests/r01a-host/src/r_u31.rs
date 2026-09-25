@@ -453,7 +453,9 @@ mod tests {
                 // Re-aim (u31-merge): merged successors land at END.
                 || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
+                || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;")
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || last == Some("pub mod r_g22_r3_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
             "the last module is not r_u31 (found: {last:?})"
         );
         let prior = lib
@@ -629,7 +631,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["78", "71", "69", "66", "65", "62", "72", "74", "61"] { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["79", "72", "70", "67", "66", "63", "73", "75", "62"] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -648,7 +650,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"),  // Re-aim (g22-r2-corr-rev-1)
+                src.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
@@ -698,7 +700,7 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 2898)",
+            "(ASTOOL, 2939)" /* Re-aim (g22-r3-corr) */,
             "| U31",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
@@ -709,7 +711,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2898)", "(SHELL, 13561)"] {
+        for needle in ["(ASTOOL, 2939)" /* Re-aim (g22-r3-corr) */, "(SHELL, 13561)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

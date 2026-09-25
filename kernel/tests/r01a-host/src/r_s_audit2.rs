@@ -717,6 +717,8 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit's row lands at END.
                 || last_row.contains("| audit-init-1 |")
                 || last_row.contains("| vfs2-rev-1 |")
+                    // Re-aim (g22-r3-corr): own row admitted at END.
+                    || last_row.contains("| g22-r3-corr |")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last_row.contains("| audit-init-1 |")
                                 // Re-aim (shell-rev-1): the shell review lane lands at END.

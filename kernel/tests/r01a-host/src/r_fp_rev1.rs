@@ -642,7 +642,9 @@ mod tests {
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.trim() == "pub mod r_vfs3_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                || last.trim() == "pub mod r_init_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                                                                                                                || last.trim() == "pub mod r_init_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || last.trim() == "pub mod r_g22_r3_corr;"  // Re-aim (g22-r2-corr)
                                                                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                                                                 || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                                                                                                                                 // Re-aim (u30): the case lane lands at END.
@@ -675,18 +677,18 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK union members + size bumps.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 59),  // Re-aim (g22-r2-corr-rev-1)
-            ("r_iommu_r1_corr.rs", 78),  // Re-aim (g22-r2-corr-rev-1)
+            ("r_g17.rs", 60), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_iommu_r1_corr.rs", 79), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             ("r_lo_rev1.rs", 53),
             ("r_pci_rev1.rs", 51),
-            ("r_pci_rev1_corr.rs", 66),  // Re-aim (g22-r2-corr-rev-1)
+            ("r_pci_rev1_corr.rs", 67), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             ("r_plat_rev1.rs", 54),
             ("r_plat_wire2.rs", 54),
-            ("r_plat_wire2_rev.rs", 56),  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_r1_corr.rs", 61),  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire2_rev.rs", 57), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_r1_corr.rs", 62), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             ("r_plat_wire_rev1.rs", 51),
-            ("r_u22.rs", 61),  // Re-aim (g22-r2-corr-rev-1)
-            ("r_u23.rs", 55),  // Re-aim (g22-r2-corr-rev-1)
+            ("r_u22.rs", 62), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_u23.rs", 56), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             ("r_urt_r1_corr.rs", 49),
             ("r_urt_rev1.rs", 49),
         ] {
@@ -707,7 +709,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_fp_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 55]" /* Re-aim (g22-r2-corr-rev-1) */));
+        assert!(llm.contains("const LAST_OK: [&str; 56]" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -780,7 +782,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [78usize, 71, 69, 66, 65, 62, 72, 74, 61] { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [79usize, 72, 70, 67, 66, 63, 73, 75, 62] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the fp-rev-1 +1"
@@ -801,7 +803,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"),  // Re-aim (g22-r2-corr-rev-1)
+                src.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} size-table literal not re-derived"
             );
         }

@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 66] = [
+        const SUCCESSORS: [&str; 67] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 29+1.
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
@@ -306,6 +306,7 @@ mod tests {
     // Re-aim (g23): the history lane lands at END.
     "pub mod r_g23;", "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
 ];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -397,6 +398,8 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
                         || line.starts_with("| a-vfs2-corr |") || line.starts_with("| G")
                         // Re-aim (vfs2-rev-1): the review lane lands at END.
                         || line.starts_with("| vfs2-rev-1 |") || line.starts_with("| G")
+                    // Re-aim (g22-r3-corr): own row admitted at END.
+                    || line.starts_with("| g22-r3-corr |")
                         // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                                 || line.starts_with("| audit-init-1 |") || line.starts_with("| G")
                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.

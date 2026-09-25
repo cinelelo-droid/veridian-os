@@ -176,6 +176,8 @@ mod tests {
                     || last.starts_with("| vfs2-rev-1 |") || last.starts_with("| G23")
                     // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                         || last.starts_with("| audit-init-1 |") || last.starts_with("| G23")
+                    // Re-aim (g22-r3-corr): own row admitted at END.
+                    || last.starts_with("| g22-r3-corr |")
                                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
                                         || last.starts_with("| a-vfs3-corr |") || last.starts_with("| G23")
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
@@ -272,7 +274,9 @@ mod tests {
                     // Re-aim (g22-r1-corr): the script corrective lands at END.
                     /* Re-aim (g22-rev-1) */ || last.trim() == "pub mod r_g22;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_rev1;" || last.trim() == "pub mod r_g23;"  || last.trim() == "pub mod r_g22_r1_corr;" || last.trim() == "pub mod r_g23;" /* Re-aim (g22-r1-corr) */
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_init_corr1;" || last.trim() == "pub mod r_g23;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */  // Re-aim (g22-r2-corr)
+                    || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_init_corr1;" || last.trim() == "pub mod r_g23;"
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || last.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */  // Re-aim (g22-r2-corr)
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || last.trim() == "pub mod r_vfs3_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                     // Re-aim (vfs3-rev-1): the review lane lands at END.

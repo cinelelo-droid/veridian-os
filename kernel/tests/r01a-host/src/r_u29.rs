@@ -543,7 +543,9 @@ mod tests {
                 || last == Some("pub mod r_init_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 || last == Some("pub mod r_vfs2_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                || last == Some("pub mod r_init_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_init_rev1;") || last == Some("pub mod r_g23;")
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || last == Some("pub mod r_g22_r3_corr;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || last == Some("pub mod r_init_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                                 // Re-aim (g22): the script lane lands at END.
@@ -747,7 +749,7 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        for n in ["78", "71", "69", "66", "65", "62", "72", "74", "61"] { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["79", "72", "70", "67", "66", "63", "73", "75", "62"] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -763,7 +765,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                src.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"),  // Re-aim (g22-r2-corr-rev-1)
+                src.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
@@ -802,7 +804,7 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 2898)",
+            "(ASTOOL, 2939)" /* Re-aim (g22-r3-corr) */,
             "| U29",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
@@ -811,7 +813,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2898)", "(SHELL, 13561)", "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
+        for needle in ["(ASTOOL, 2939)" /* Re-aim (g22-r3-corr) */, "(SHELL, 13561)", "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

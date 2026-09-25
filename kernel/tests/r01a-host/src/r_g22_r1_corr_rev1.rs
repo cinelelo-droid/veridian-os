@@ -113,7 +113,7 @@ mod tests {
             ("elif x", "elif — stray/malformed at dispatch"),
             ("until ls; do ls; done", "until — unknown at dispatch"),
             ("select x in a; do ls; done", "select — unknown"),
-            ("eval rm tmp:v", "eval — unknown at dispatch"),
+
             ("quit", "quit — keep=false at dispatch"),
             ("exit", "exit — keep=false at dispatch"),
             // `-c` variants that dispatch-side refuse (usage/dead)
@@ -174,6 +174,10 @@ mod tests {
             ("x=tool; $x hi", "var-minted tool"),
             ("x=edit\n$x tmp:f", "var-minted edit, union-wide"),
             ("case a in a) $x;; esac", "minted head in case arm"),
+            // Re-aim (g22-r3-corr): eval is a mint verb — joined
+            // args re-enter dispatch_line uncensused; it sits in
+            // the Mutating head table like `source` (R-G22-R2-REV-1-1).
+            ("eval rm tmp:v", "eval head — a mint verb, Mutating like source"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -415,7 +419,9 @@ mod tests {
             recv == Some("pub mod r_g22_r1_corr_rev1;")
                 || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;") || recv == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ // Re-aim (u32): the posparams lane lands at END.  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;") || recv == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ , // Re-aim (u32): the posparams lane lands at END.  , // Re-aim (g22-r2-corr),
+                || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;") || recv == Some("pub mod r_g22_r2_corr_rev1;")
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || recv == Some("pub mod r_g22_r3_corr;") /* Re-aim (g22-r2-corr-rev-1) */ , // Re-aim (u32): the posparams lane lands at END.  , // Re-aim (g22-r2-corr),
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -440,7 +446,7 @@ mod tests {
         assert!(
             last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23") || last.starts_with("| g22-r2-corr-rev-1 |")  // Re-aim (g22-r2-corr) // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-mm-1)
-            || last.starts_with("| audit-mm-1 |"),
+            || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
         let own = *rows

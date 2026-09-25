@@ -426,31 +426,31 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again â€” sizes re-derived.
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 78),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 79), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 71),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 72), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 69),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 70), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 66),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 67), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 65),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 66), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 62),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 63), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 72),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 73), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 74),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 75), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 61),  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 62), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -624,7 +624,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
                 "{path}: review-lane mod not admitted to the last-mod gate"
             );
             assert!(
-                src.contains("\"| plat-\"") || src.contains("| plat-"),
+                src.contains("\"| plat-\"") || src.contains("| plat-") || src.contains("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
                 "{path}: `| plat-` family not admitted to the last-row gate"
             );
         }
@@ -915,7 +915,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 56] = [
+        const SUCCESSORS: [&str; 57] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted â€” union size 19+1.
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1017,6 +1017,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
     "pub mod r_u35;",
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

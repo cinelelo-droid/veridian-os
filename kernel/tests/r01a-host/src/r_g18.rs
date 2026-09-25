@@ -512,7 +512,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last == Some("pub mod r_g20;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last == Some("pub mod r_shared_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || last == Some("pub mod r_shared_corr;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    ||  last == Some("pub mod r_g22_r3_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
                 || last == Some("pub mod r_shared_rev1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.

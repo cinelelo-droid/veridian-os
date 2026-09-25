@@ -1450,7 +1450,7 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_898); // Re-aim (g22): script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_939); // Re-aim (g22-r3-corr): +41 census arms: script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_083); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
@@ -1920,7 +1920,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 55] = [
+        const LAST_OK: [&str; 56] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2022,6 +2022,7 @@ mod tests {
             "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
             // Re-aim (audit-mm-1): successor admitted at END.
             "pub mod r_mm_audit1;",
+            "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

@@ -576,7 +576,7 @@ mod tests {
                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                 || last_mod.trim() == "pub mod r_u31;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
                                                                                                                                                                                                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                                                                                                                                                                                                || last_mod.trim() == "pub mod r_mm_audit1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
+                                                                                                                                                                                                || last_mod.trim() == "pub mod r_mm_audit1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" || last_mod.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
             // Re-aim (u32): the posparams lane lands at END.
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
@@ -693,4 +693,5 @@ mod tests {
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
-// Re-aim (u35)
+// Re-aim (u35)            "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
+

@@ -727,7 +727,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 65] = [
+        const SUCCESSORS: [&str; 66] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 28+1.
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -840,10 +840,11 @@ mod tests {
     "pub mod r_u35;",
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
 ];
 let mine = mods
             .iter()
-            .position(|m| m.trim() == "pub mod r_plat_rev1;" || m.trim() == "pub mod r_g23;")
+            .position(|m| m.trim() == "pub mod r_plat_rev1;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */)
             .expect("r_plat_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(

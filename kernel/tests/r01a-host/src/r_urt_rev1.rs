@@ -554,7 +554,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 74] = [
+        const SUCCESSORS: [&str; 75] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 37+1.
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
@@ -676,6 +676,7 @@ mod tests {
     "pub mod r_u35;",
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
 ];
 let mods: Vec<&str> = lib
             .lines()

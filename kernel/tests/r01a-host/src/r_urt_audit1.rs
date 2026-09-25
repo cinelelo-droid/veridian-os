@@ -195,7 +195,9 @@ mod tests {
             // merged truth 1,939.
             // Re-aim (g22-r1-corr): the derived-text marker + stage
             // class + case-arm re-entry +88 — merged truth 2,714.
-            (ASTOOL, 2898),
+            // Re-aim (g22-r3-corr): eval Mutating + run-side
+            // trim-parity/sourced-tail arms +41 — merged truth 2,939.
+            (ASTOOL, 2939),
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0

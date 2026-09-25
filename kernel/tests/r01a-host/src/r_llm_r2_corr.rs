@@ -325,7 +325,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_init_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_init_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim()== "pub mod r_u34;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u32;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r1_corr_rev1;" || last.trim() == "pub mod r_g23;" || last.trim()== "pub mod r_u35;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || last.trim() == "pub mod r_mm_audit1;",
+                || last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */,
             // Re-aim (u32): the posparams lane lands at END.
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
@@ -724,7 +724,7 @@ mod tests {
         // r_urt_audit1 rides the census-cell class — no mod decl
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("(ASTOOL, 2898)") /* Re-aim (g22) */ && ua.contains("Re-aim (llm-r2-corr)"),
+        assert!(ua.contains("(ASTOOL, 2939)") /* Re-aim (g22) */ && ua.contains("Re-aim (llm-r2-corr)"),
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -738,7 +738,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["78", "71", "69", "66", "65", "62", "72", "74", "61"] { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
+        for n in ["79", "72", "70", "67", "66", "63", "73", "75", "62"] /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -782,7 +782,7 @@ mod tests {
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g20): +332 on assist_toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_898); // Re-aim (g22)
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_939); // Re-aim (g22-r3-corr): +41 census arms
     }
 }
 // Re-aim (init-r1-corr)

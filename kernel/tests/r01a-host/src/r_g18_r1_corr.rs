@@ -432,7 +432,9 @@ mod tests {
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs_corr1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")
+                    // Re-aim (g22-r3-corr): own mod admitted at END.
+                    || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r3_corr;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                 // Re-aim (u29): the dump-verbs lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u29;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
@@ -559,7 +561,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [78usize, 71, 69, 66, 65, 62, 72, 74, 61] { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
+        for n in [79usize, 72, 70, 67, 66, 63, 73, 75, 62] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 pw2.contains(&format!("{n})")),
@@ -570,7 +572,7 @@ mod tests {
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[78usize, 71, 69, 66, 65, 62, 72, 74, 61]"));  // Re-aim (g22-r2-corr-rev-2)
+        assert!(c1.contains("[79usize, 72, 70, 67, 66, 63, 73, 75, 62]" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-2)
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -594,7 +596,7 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 3083usize)", "(ASTOOL, 2898)"] /* Re-aim (g22): script arm + gate census */ {
+        for needle in ["(TOOLCALL, 3083usize)", "(ASTOOL, 2939)" /* Re-aim (g22-r3-corr) */] /* Re-aim (g22): script arm + gate census */ {
             assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
         }
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -606,7 +608,7 @@ mod tests {
         // Re-aim (g20): +332/+46 at the repair lane's head.
         // Re-aim (g22): script arm + census at merged truth.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        for needle in ["shared/src/assist_toolcall.rs\"), 2_898",
+        for needle in ["shared/src/assist_toolcall.rs\"), 2_939",
                        "userland_rt/src/toolcall.rs\"), 3_083"] {
             assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
         }
@@ -658,7 +660,7 @@ mod tests {
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_898); // Re-aim (g22): script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_939); // Re-aim (g22-r3-corr): +41 census arms: script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_083); // Re-aim (g22): script arm
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.

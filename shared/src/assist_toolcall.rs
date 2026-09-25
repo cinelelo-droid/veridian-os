@@ -1798,7 +1798,10 @@ fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
 /// non-dispatchables). G.23: `history` rides the alphabet for
 /// its READ shape — `$(history -c)` is the sole arg-shaped
 /// mutation the depth census still refuses (the ring-clear a
-/// span's consent display can't answer for).
+/// span's consent display can't answer for). R-G22-R2-REV-1-3:
+/// the depth census's stage arm now also refuses an
+/// `echo`/`history` tail carrying a `$`-sourced form — the
+/// expansion-carried `>`/`>>` a byte census can't see.
 fn run_subst_verb_ok(verb: &[u8]) -> bool {
     (verb == b"echo"
         || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb)))
@@ -2013,20 +2016,36 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
                 // mutations riding inside a span whose effect the
                 // consent display can never show. The
                 // `script_stage_class` rule verbatim — refuse-side
-                // only, the sanctioned direction.
-                if &stage[..head_end] == b"history" {
-                    let rest = &stage[head_end..];
-                    let at = rest
-                        .iter()
-                        .position(|&b| b != b' ')
-                        .unwrap_or(rest.len());
-                    let mut arg = &rest[at..];
-                    while arg.last() == Some(&b' ') {
-                        arg = &arg[..arg.len() - 1];
-                    }
-                    if arg == b"-c" || arg.contains(&b'>') {
-                        return false;
-                    }
+                // only, the sanctioned direction. R-G22-R2-REV-1-2
+                // (g22-r3-corr): the tail trims EXACTLY like
+                // dispatch's `arg.unwrap_or("").trim()` — every
+                // Unicode-whitespace shape of `-c` shares the class
+                // the verb will dispatch as (the space-only strip
+                // let `$(history -c\t)` slip the census into a `-c`
+                // exec).
+                let tail = &stage[head_end..];
+                if &stage[..head_end] == b"history"
+                    && (core::str::from_utf8(tail).unwrap_or("").trim()
+                        == "-c"
+                        || tail.contains(&b'>'))
+                {
+                    return false;
+                }
+                // R-G22-R2-REV-1-3 (g22-r3-corr): the `>`-mint tail
+                // arm's run-side sibling — inside `$( )`, an
+                // `echo`/`history` stage whose tail carries a
+                // SOURCED expansion (`$NAME`/`${NAME}`/`$(` — the
+                // `tail_dollar_sourced` alphabet the script side
+                // established) refuses: the byte census can never
+                // see the `>`/`>>` an expansion splices into the
+                // verb's post-strip arg scan (`ls $(echo $x)`
+                // minted a `u14_write_gate` write inside a
+                // consented line while `ls $(echo 'a>b')` refused).
+                if (&stage[..head_end] == b"echo"
+                    || &stage[..head_end] == b"history")
+                    && tail_dollar_sourced(tail)
+                {
+                    return false;
                 }
             }
             let verb = run_stage_verb(stage);
@@ -2489,9 +2508,19 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
 ///   the EXPANDED tail — a SOURCED expansion (`$NAME`/`${NAME}`/
 ///   `$(…)`, the forms whose expansion can carry `>`/`>>`) can
 ///   mint a redirect into `u14_write_gate` (`echo $(cat tmp:f)`,
-///   `echo $(history)`). Fixed-literal forms can't reach the
-///   channel — `$$`/`$?`/`$<digit>`/`$-`/trailing-`$` splice
-///   verbatim bytes, never sourced output (R-G22-R1-REV-1-3);
+///   `echo $(history)`). `$$`/`$?`/`$-`/trailing-`$` splice
+///   verbatim bytes, never sourced output (R-G22-R1-REV-1-3).
+///   `$<digit>`/`$@`/`$*`/`$#` are NOT fixed splices — they read
+///   the innermost live `source` frame's caller-controlled args
+///   (`u32_pos`/`u32_pos_joined`/`u32_pos_count`, armed by
+///   `u32_pos_install` inside `u26_run_file`). They ride ReadOnly
+///   today by REACHABILITY, not by splice shape: `u32_frame()`
+///   is `None` unless `SOURCE_DEPTH > 0`, and the only
+///   frame-armer (`source`/`.` — and any mint verb that could
+///   re-enter it, like `eval`) is Mutating at every census, so
+///   no ReadOnly-classed row can arm a frame. The invariant to
+///   keep: a positional-bearing tail can never dispatch under a
+///   live frame on an ungated path (R-G22-R2-REV-1-4);
 /// * `history -c` clears the session's audit ring — a mutation
 ///   class of its own (R-G22-REV-1-2), not the var-table
 ///   sanction's session-state writes.
@@ -2549,10 +2578,15 @@ fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
 /// Whether a `echo`/`history` tail carries a SOURCED expansion
 /// — `$NAME`/`${NAME}` read caller-controlled var bytes and
 /// `$(` splices captured output, so either can carry `>`/`>>`
-/// into the verb's post-strip arg scan. `$$`, `$?`, `$<digit>`,
-/// `$-`, and a trailing `$` expand to fixed literals under
-/// `u19_expand` — the `>`-mint channel is unreachable through
-/// them, so they ride the read-only class (R-G22-R1-REV-1-3).
+/// into the verb's post-strip arg scan. `$$`, `$?`, `$-`, and a
+/// trailing `$` expand to fixed literals under `u19_expand`;
+/// `$<digit>`/`$@`/`$*`/`$#` read the innermost live `source`
+/// frame — caller-controlled bytes, not literals — but stay
+/// read-only by reachability: a frame arms only inside
+/// `u26_run_file` (`u32_pos_install`), reachable solely through
+/// Mutating heads (`source`/`.`, and mint verbs like `eval`),
+/// so no ReadOnly-classed row ever sees a live frame
+/// (R-G22-R2-REV-1-4).
 fn tail_dollar_sourced(tail: &[u8]) -> bool {
     let mut i = 0usize;
     while i + 1 < tail.len() {
@@ -2572,19 +2606,26 @@ fn tail_dollar_sourced(tail: &[u8]) -> bool {
 /// mutations (spawn/kill are system state — the caller's gated
 /// doors); `source`/`.` run an opaque file — its statements are
 /// beyond the consent display, so the whole script gates on the
-/// honest bound; the `edit`/`ed`/`ask`/`tool`/`toolrep`/`toolseq`
-/// heads are interactive (the U20 REPL ban verbatim — refuse at
-/// parse, never gate or run); `quit`/`exit` stay ReadOnly — the
-/// exec's keep=false verdict owns them (`refused dispatch` mid-
-/// script, never a parked REPL). Everything else — assigns,
-/// observation verbs, unknown heads — is the read-only class
-/// whose dispatch-side verdict lands inline.
+/// honest bound; `eval` is a mint verb — `cmd_eval` joins its
+/// args and re-enters `dispatch_line` uncensused, so the joined
+/// text can mint ANY verb (`rm`, `source`, a `;`-chain, an
+/// echo-tail `>` splice) behind a head the consent display reads
+/// as `eval` — the same structural reason `source` sits in this
+/// class (R-G22-R2-REV-1-1); the `edit`/`ed`/`ask`/`tool`/
+/// `toolrep`/`toolseq` heads are interactive (the U20 REPL ban
+/// verbatim — refuse at parse, never gate or run); `quit`/`exit`
+/// stay ReadOnly — the exec's keep=false verdict owns them
+/// (`refused dispatch` mid-script, never a parked REPL).
+/// Everything else — assigns, observation verbs, unknown heads —
+/// is the read-only class whose dispatch-side verdict lands
+/// inline.
 pub fn script_head_class(head: &[u8]) -> ScriptClass {
     if TOOL_RUN_VERBS.iter().any(|v| v.as_bytes() == head)
         || head == b"run"
         || head == b"kill"
         || head == b"source"
         || head == b"."
+        || head == b"eval"
     {
         return ScriptClass::Mutating;
     }
