@@ -403,7 +403,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") /* Re-aim (rev-class-1) */,  // Re-aim (g22-r3-corr)
+            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,  // Re-aim (g22-r3-corr)
             "the last U-ledger row is not | g22-r2-corr |: {last}"
         );
         // Re-aim (g22-r2-corr-rev-1): the cell check applies only
@@ -507,7 +507,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_166, 571, 135), /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }

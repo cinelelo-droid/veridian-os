@@ -322,7 +322,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 50] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 51] /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -390,12 +390,13 @@ mod tests {
     "| U34 |",
     "| U35 |",
     "| rev-class-1 |",  // Re-aim (rev-class-1): review lane row admitted at END
+    "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") /* Re-aim (rev-class-1) */,
+                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
                     "ledger row after a-plat-corr not whitelisted: {t}"
                 );
             }
@@ -434,7 +435,7 @@ mod tests {
         // The a-plat-corr corrective's +74 LoC over the a-pci-corr
         // merged truth 146,573 → 246 / 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 148_166), /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        assert_eq!((files, loc), (246, 148_238), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
     }
 }
 // Re-aim (init-r1-corr)

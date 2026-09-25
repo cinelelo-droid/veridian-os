@@ -186,11 +186,11 @@ impl CNode {
         if index >= self.num_slots() {
             return Err("cnode slot index out of range");
         }
-        Ok(
-            without_interrupts(|| {
-                CNODE_POOL.lock().slots[self.pool_index + index].replace(cap)
-            }),
-        )
+        let old = without_interrupts(|| {
+            CNODE_POOL.lock().slots[self.pool_index + index].replace(cap)
+        });
+        crate::cap::space::bump_cap_mutation_epoch();
+        Ok(old)
     }
 
     /// Remove and return the capability at the given slot index.
@@ -198,7 +198,13 @@ impl CNode {
         if index >= self.num_slots() {
             return None;
         }
-        without_interrupts(|| CNODE_POOL.lock().slots[self.pool_index + index].take())
+        let old = without_interrupts(|| {
+            CNODE_POOL.lock().slots[self.pool_index + index].take()
+        });
+        if old.is_some() {
+            crate::cap::space::bump_cap_mutation_epoch();
+        }
+        old
     }
 
     /// Get a copy of the capability at the given slot index.

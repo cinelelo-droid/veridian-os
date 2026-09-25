@@ -841,3 +841,11 @@ LoC net, +0 unsafe, +0 `asm!` over the a-mm-corr figure
 (148,125 / 571 / 135); the audit-class-1 corrective: `syscall/mod.rs`
 +19, `cap/space.rs` +11, `vm.rs` +5, `sched/tcb.rs` +3,
 `ipc/message.rs` +3.
+
+## a-class-rev-corr recount row (2026-09-25 — re-derived post-a-class-rev-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 148,238 LoC / 571 lexical unsafe / 135 `asm!`** — +72
+LoC net, +0 unsafe, +0 `asm!` over the a-class-corr figure
+(148,166 / 571 / 135); the rev-class-1 corrective: `syscall/mod.rs`
++36, `cap/space.rs` +20, `cap/cnode.rs` +7, `sched/tcb.rs` +9.

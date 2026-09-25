@@ -1,0 +1,14 @@
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.41s
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-47823aa8675cd1b7)
+
+running 4954 tests
+…
+test result: ok. 4954 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.95s
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s

@@ -581,7 +581,17 @@ impl Tcb {
     }
 
     /// Set the thread's CSpace root capability.
+    ///
+    /// A root swap invalidates the derived IoPort ranges: they are minted
+    /// only from the current root's grants (`recompute_ioport_ranges` /
+    /// the grant writer), so a same-generation root change must not let
+    /// the old root's ranges ride along (R-CLASS-REV-1-1).
     pub fn set_cspace(&mut self, cap: Capability) {
+        if self.cspace_root.as_ref().map(|old| old.object_handle())
+            != Some(cap.object_handle())
+        {
+            self.allowed_io_ranges = [None; MAX_IO_RANGES];
+        }
         self.cspace_root = Some(cap);
     }
 

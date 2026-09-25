@@ -6793,88 +6793,124 @@ fn idx_of(handle: u64) -> u64 {
 /// T8b: after an IoPort capability is revoked, recompute the allowed I/O
 /// port ranges for every thread whose CSpace root was affected. The
 /// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
-fn recompute_ioport_ranges() {
-    // Phase 1: under THREADS locks only, collect the cspace root of every
-    // occupied thread slot. REV-01: retain the full cap so the Phase-2
-    // lookup revalidates generation + edge — a dead or recycled root
-    // contributes no ranges.
-    // The slot's generation is captured with the root so Phase 3
-    // writes only the incarnation Phase 1 observed.
-    let mut thread_roots: [(usize, u64, Option<Capability>); scheduler::MAX_THREADS] =
-        core::array::from_fn(|_| (0, 0, None));
-    let mut thread_count = 0;
-    for idx in 0..scheduler::MAX_THREADS {
-        if let Some((generation, Some(root_cap))) =
-            scheduler::with_tcb_mut(idx, |tcb| (tcb.generation, tcb.cspace_root.clone()))
-        {
-            thread_roots[thread_count] = (idx, generation, Some(root_cap));
-            thread_count += 1;
-        }
-    }
-    if thread_count == 0 {
-        return;
-    }
+/// Maximum sweeps when capability mutations race a recompute
+/// (R-CLASS-REV-1-2). Each attempt restarts from a fresh Phase-1
+/// capture and a fresh `CAP_SPACE` snapshot, so a racing mutation is
+/// picked up whole. When every attempt straddles a mutation the final
+/// one still stamps: its `distinct` table is a consistent in-hold
+/// snapshot (strictly fresher than the pre-sweep state), and each
+/// racing mutation bumps the epoch for its own door's recompute, so
+/// convergence follows the last writer.
+const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;
 
-    // Phase 2: under CAP_SPACE only, compute the remaining IoPort ranges for
-    // each distinct cspace root. The distinct key is the exact handle —
-    // two caps naming the same slot at different generations are distinct.
-    let mut distinct: [(
-        crate::cap::capability::ObjectHandle,
-        [Option<(u16, u16)>; crate::sched::tcb::MAX_IO_RANGES],
-    );
-        scheduler::MAX_THREADS] = [(
-        crate::cap::capability::ObjectHandle {
-            id: 0,
-            generation: 0,
-        },
-        [None; crate::sched::tcb::MAX_IO_RANGES],
-    ); scheduler::MAX_THREADS];
-    let mut distinct_count = 0;
-    {
-        let space = crate::cap::space::CAP_SPACE.lock();
+fn recompute_ioport_ranges() {
+    for _attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS {
+        // Phase 1: under THREADS locks only, collect the cspace root of
+        // every occupied thread slot. REV-01: retain the full cap so the
+        // Phase-2 lookup revalidates generation + edge — a dead or
+        // recycled root contributes no ranges.
+        // The slot's generation is captured with the root so Phase 3
+        // writes only the incarnation Phase 1 observed.
+        let mut thread_roots: [(usize, u64, Option<Capability>); scheduler::MAX_THREADS] =
+            core::array::from_fn(|_| (0, 0, None));
+        let mut thread_count = 0;
+        for idx in 0..scheduler::MAX_THREADS {
+            if let Some((generation, Some(root_cap))) =
+                scheduler::with_tcb_mut(idx, |tcb| (tcb.generation, tcb.cspace_root.clone()))
+            {
+                thread_roots[thread_count] = (idx, generation, Some(root_cap));
+                thread_count += 1;
+            }
+        }
+        if thread_count == 0 {
+            return;
+        }
+
+        // Phase 2: under CAP_SPACE only, compute the remaining IoPort
+        // ranges for each distinct cspace root. The distinct key is the
+        // exact handle — two caps naming the same slot at different
+        // generations are distinct. The mutation epoch is read inside
+        // the hold, so `distinct` corresponds to exactly that epoch
+        // (R-CLASS-REV-1-2).
+        let epoch;
+        let mut distinct: [(
+            crate::cap::capability::ObjectHandle,
+            [Option<(u16, u16)>; crate::sched::tcb::MAX_IO_RANGES],
+        );
+            scheduler::MAX_THREADS] = [(
+            crate::cap::capability::ObjectHandle {
+                id: 0,
+                generation: 0,
+            },
+            [None; crate::sched::tcb::MAX_IO_RANGES],
+        ); scheduler::MAX_THREADS];
+        let mut distinct_count = 0;
+        {
+            let space = crate::cap::space::CAP_SPACE.lock();
+            epoch = crate::cap::space::cap_mutation_epoch();
+            for i in 0..thread_count {
+                let Some(root_cap) = thread_roots[i].2.as_ref() else {
+                    continue;
+                };
+                let root = root_cap.object_handle();
+                let mut found = false;
+                for j in 0..distinct_count {
+                    if distinct[j].0 == root {
+                        found = true;
+                        break;
+                    }
+                }
+                if !found {
+                    distinct[distinct_count].0 = root;
+                    distinct[distinct_count].1 = if space.cap_usable(root_cap) {
+                        space.ioport_ranges_for_root(root.id)
+                    } else {
+                        [None; crate::sched::tcb::MAX_IO_RANGES]
+                    };
+                    distinct_count += 1;
+                }
+            }
+        }
+
+        // Phase 3: under THREADS locks only, rewrite allowed_io_ranges
+        // for each thread whose root lost or changed caps.
         for i in 0..thread_count {
-            let Some(root_cap) = thread_roots[i].2.as_ref() else {
-                continue;
-            };
-            let root = root_cap.object_handle();
-            let mut found = false;
+            let (idx, generation) = (thread_roots[i].0, thread_roots[i].1);
+            let root = thread_roots[i].2.as_ref().map(|cap| cap.object_handle());
+            let mut ranges = [None; crate::sched::tcb::MAX_IO_RANGES];
             for j in 0..distinct_count {
-                if distinct[j].0 == root {
-                    found = true;
+                if Some(distinct[j].0) == root {
+                    ranges = distinct[j].1;
                     break;
                 }
             }
-            if !found {
-                distinct[distinct_count].0 = root;
-                distinct[distinct_count].1 = if space.cap_usable(root_cap) {
-                    space.ioport_ranges_for_root(root.id)
-                } else {
-                    [None; crate::sched::tcb::MAX_IO_RANGES]
-                };
-                distinct_count += 1;
-            }
+            // Three identity checks, all revalidated under THREADS
+            // (R-CLASS-REV-1-1/-1-2):
+            // - A recycled slot's new occupant is skipped: its ranges
+            //   come from its own grants, never from the prior
+            //   incarnation's root.
+            // - A same-generation root swap is skipped: the capture's
+            //   handle must still be the thread's installed root —
+            //   `set_cspace` cleared the ranges at the swap, so the new
+            //   root keeps none until its own grants install them.
+            // - A capability mutation racing Phase 3 skips the
+            //   remaining threads: the outer attempt recomputes against
+            //   the newer epoch, and the mutation's own door re-runs
+            //   this sweep.
+            let _ = scheduler::with_tcb_mut(idx, |tcb| {
+                if tcb.generation == generation
+                    && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root
+                    && crate::cap::space::cap_mutation_epoch() == epoch
+                {
+                    tcb.allowed_io_ranges = ranges;
+                }
+            });
         }
-    }
-
-    // Phase 3: under THREADS locks only, rewrite allowed_io_ranges for each
-    // thread whose root lost or changed caps.
-    for i in 0..thread_count {
-        let (idx, generation) = (thread_roots[i].0, thread_roots[i].1);
-        let root = thread_roots[i].2.as_ref().map(|cap| cap.object_handle());
-        let mut ranges = [None; crate::sched::tcb::MAX_IO_RANGES];
-        for j in 0..distinct_count {
-            if Some(distinct[j].0) == root {
-                ranges = distinct[j].1;
-                break;
-            }
+        if crate::cap::space::cap_mutation_epoch() == epoch {
+            return;
         }
-        // A recycled slot's new occupant is skipped: its ranges come from
-        // its own grants, never from the prior incarnation's root.
-        let _ = scheduler::with_tcb_mut(idx, |tcb| {
-            if tcb.generation == generation {
-                tcb.allowed_io_ranges = ranges;
-            }
-        });
+        // A mutation raced the compute/stamp window — recompute from a
+        // fresh capture.
     }
 }
 

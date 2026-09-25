@@ -18,6 +18,7 @@ mod tests {
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const SYSCALL: &str = "kernel/src/syscall/mod.rs";
     const SPACE: &str = "kernel/src/cap/space.rs";
+    const CNODE: &str = "kernel/src/cap/cnode.rs";
     const VM: &str = "kernel/src/vm.rs";
     const VMX: &str = "kernel/src/arch/x86_64/vmx.rs";
     const TCB: &str = "kernel/src/sched/tcb.rs";
@@ -89,7 +90,10 @@ mod tests {
             "Phase-1 capture lost the generation"
         );
         assert!(
-            body.contains("if tcb.generation == generation {\n                tcb.allowed_io_ranges = ranges;"),
+            body.contains("if tcb.generation == generation {\n                tcb.allowed_io_ranges = ranges;")
+                || body.contains(
+                    "if tcb.generation == generation\n                    && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"
+                ), /* Re-aim (a-class-rev-corr): the Phase-3 write keeps its incarnation gate under the deeper epoch-gated shape */
             "ungated Phase-3 write back"
         );
         // Sibling grant path carries the same incarnation discipline.
@@ -107,10 +111,10 @@ mod tests {
         assert!(t.contains("PLACEHOLDER_TID: u64 = 0"));
     }
 
-    /// (iii) R-CLASS-REV-1-1's mechanism pinned: a same-generation root
-    /// swap exists (`SYS_TCB_CONFIGURE` r8 → `configure_user_thread` →
-    /// `set_cspace` with no generation bump) and the Phase-3 gate does
-    /// not authenticate the root handle.
+    /// (iii) Re-aim (a-class-rev-corr): R-CLASS-REV-1-1 CLOSED —
+    /// `set_cspace` clears `allowed_io_ranges` on a root-handle change
+    /// and Phase 3 revalidates the thread's live root against the
+    /// Phase-1 capture, so a same-generation root swap stamps nothing.
     #[test]
     fn residual_1_1_same_incarnation_root_swap() {
         let s = read_anchor(SYSCALL);
@@ -136,20 +140,32 @@ mod tests {
         let t = read_anchor(TCB);
         let sc = fn_body(&t, "pub fn set_cspace(");
         assert!(sc.contains("self.cspace_root = Some(cap);"));
-        assert!(!sc.contains("generation"), "set_cspace now bumps generation — close R-CLASS-REV-1-1");
-        // The gate compares incarnation only — Phase 3 never re-reads the
-        // thread's live root, so a same-generation swap slips through.
+        assert!(!sc.contains("generation"), "set_cspace bumped generation — the contract is handle identity, not incarnation");
+        // Re-aim (a-class-rev-corr): a root-identity change clears the
+        // derived ranges at the swap — the durable residue is gone.
+        assert!(
+            sc.contains("self.allowed_io_ranges = [None; MAX_IO_RANGES];"),
+            "set_cspace no longer clears ranges on a root change — R-CLASS-REV-1-1 reopened"
+        );
+        assert!(
+            sc.contains("old.object_handle()") && sc.contains("cap.object_handle()"),
+            "set_cspace compares root handles — drifted"
+        );
+        // Phase 3 now re-reads the thread's live root: incarnation AND
+        // root handle, both under the THREADS hold.
         let body = fn_body(&s, "fn recompute_ioport_ranges()");
         let p3 = &body[body.find("// Phase 3").unwrap()..];
         assert!(
-            !p3.contains("tcb.cspace_root"),
-            "Phase 3 re-checks the thread's live root — R-CLASS-REV-1-1 closed; re-aim"
+            p3.contains("tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"),
+            "Phase 3 lost the live-root revalidation — R-CLASS-REV-1-1 reopened"
         );
     }
 
-    /// (iv) R-CLASS-REV-1-2's mechanism pinned: Phase 2's CAP_SPACE
-    /// sweep and Phase 3's stamp are separate holds — root-content
-    /// mutation between them is invisible to the gate.
+    /// (iv) Re-aim (a-class-rev-corr): R-CLASS-REV-1-2 CLOSED — a
+    /// capability-content mutation epoch is sealed inside
+    /// `CNode::insert`/`remove` under CAP_SPACE; Phase 2 reads it in
+    /// its own hold, Phase 3 gates each stamp on it, and the sweep
+    /// restarts (bounded) while it moved.
     #[test]
     fn residual_1_2_phase_non_atomicity() {
         let s = read_anchor(SYSCALL);
@@ -163,14 +179,37 @@ mod tests {
             2,
             "Phase-2/Phase-3 loop pair changed — re-audit R-CLASS-REV-1-2"
         );
-        // The stamp loop runs AFTER the hold's closing brace.
+        // The stamp loop runs AFTER the hold's closing brace — the
+        // lock order is unchanged; the epoch makes the gap detectable.
         let p3 = body.find("// Phase 3").expect("Phase-3 comment moved");
         let hold = body
             .find("let space = crate::cap::space::CAP_SPACE.lock();")
             .unwrap();
         assert!(
             hold < p3 && body[hold..p3].contains("    }"),
-            "Phase-2 hold reaches into Phase 3 — atomic; close R-CLASS-REV-1-2"
+            "Phase-2 hold reaches into Phase 3 — the lock order changed; re-audit"
+        );
+        // Re-aim (a-class-rev-corr): the epoch is read inside the
+        // Phase-2 hold, gates every Phase-3 stamp, and drives a bounded
+        // restart; the seal sites are the CNode insert/remove chokes.
+        let seg = &body[hold..p3];
+        assert!(
+            seg.find("epoch = crate::cap::space::cap_mutation_epoch();")
+                .is_some_and(|e| e < seg.find("for i in 0..thread_count").unwrap_or(usize::MAX)),
+            "Phase 2 no longer snapshots the epoch inside CAP_SPACE"
+        );
+        assert!(body.contains("cap_mutation_epoch() == epoch"), "Phase-3 stamp lost the epoch gate");
+        assert!(body.contains("for _attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"), "bounded restart gone");
+        assert!(s.contains("const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;"));
+        let sp = read_anchor(SPACE);
+        assert!(sp.contains("static CAP_MUTATION_EPOCH: AtomicU64"));
+        assert!(sp.contains("pub(crate) fn cap_mutation_epoch() -> u64"));
+        assert!(sp.contains("pub(crate) fn bump_cap_mutation_epoch()"));
+        let cn = read_anchor(CNODE);
+        assert_eq!(
+            cn.matches("crate::cap::space::bump_cap_mutation_epoch();").count(),
+            2,
+            "epoch sealed at both CNode chokes (insert + remove)"
         );
     }
 
@@ -343,6 +382,20 @@ mod tests {
         let ca = read_anchor("kernel/tests/r01a-host/src/r_class_audit1.rs");
         assert!(ca.contains("| rev-class-1 |"), "r_class_audit1 last-row pin not re-aimed");
         assert!(ca.contains("pub mod r_class_rev1;"), "r_class_audit1 last-mod pin not re-aimed");
+        // Re-aim (a-class-rev-corr): the corrective's own re-aims —
+        // the END-row admissions and recount cells — carry the marker.
+        let mut n2 = 0usize;
+        let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.extension().is_some_and(|x| x == "rs") {
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                    n2 += t.matches("Re-aim (a-class-rev-corr)").count();
+                }
+            }
+        }
+        assert!(n2 >= 150, "a-class-rev-corr re-aim census under-counted: {n2}");
     }
 
     /// (x) Ledger row last, sidecar present, own mod last in lib.rs.
@@ -351,7 +404,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| rev-class-1 |"), "rev-class-1 row not last");
+        assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */, "rev-class-1 row not last");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -371,7 +424,49 @@ mod tests {
         assert_eq!(last_mod, "pub mod r_class_rev1;");
     }
 
-    /// (xi) kernel/src recount — review lanes touch no kernel/src bytes.
+    /// (xi) Re-aim (a-class-rev-corr): the corrective's own
+    /// deliverables — the write-up, the new sidecar, and the
+    /// `rev-class-1` row's closure note.
+    #[test]
+    fn corr_doc_sidecar_and_ledger_note() {
+        let d = read_anchor("docs/a-class-rev-corr.md");
+        for n in [
+            "a-class-rev-corr",
+            "corr/class-rev-1",
+            "R-CLASS-REV-1-1",
+            "R-CLASS-REV-1-2",
+            "CAP_MUTATION_EPOCH",
+            "IOPORT_RECOMPUTE_ATTEMPTS",
+            "148,238",
+        ] {
+            assert!(d.contains(n), "corrective doc missing `{n}`");
+        }
+        let t = read_anchor(TRACK_U);
+        let led = &t[t.find("## U-ledger").unwrap()..];
+        let row = led
+            .lines()
+            .find(|l| l.starts_with("| rev-class-1 |"))
+            .unwrap();
+        assert!(
+            row.contains("RESIDUALS CLOSED by `a-class-rev-corr`"),
+            "rev-class-1 row lacks the closure note"
+        );
+        assert_eq!(
+            led.lines().filter(|l| l.starts_with("| a-class-rev-corr |")).count(),
+            1
+        );
+        let sc = read_anchor("kernel/logs/solo-integration/a-class-rev-corr.cmd.txt");
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
+            assert!(sc.contains(n), "corr sidecar missing `{n}`");
+        }
+    }
+
+    /// (xii) kernel/src recount — the corrective touched kernel/src;
+    /// the cell moved to the re-derived truth. Re-aim (a-class-rev-corr).
     #[test]
     fn recount_cells_unchanged() {
         let mut stack = vec![repo_root().join("kernel/src")];
@@ -393,6 +488,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_166, 571, 135));
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_238, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
     }
 }
