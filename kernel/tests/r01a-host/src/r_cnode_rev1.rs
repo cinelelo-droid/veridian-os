@@ -326,7 +326,7 @@ mod tests {
             // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
             // binding + the list_malformed refusal arms — 10,777 ->
             // 10,788.
-            (SPACE_RS, 10790usize), // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment
+            (SPACE_RS, 10801usize), // Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment
             (CDT_RS, 423),
             (CNODE_RS, 242),
             (CAPABILITY_RS, 661),

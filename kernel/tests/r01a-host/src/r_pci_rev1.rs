@@ -481,7 +481,7 @@ mod tests {
 
     /// The two filed residuals are re-aimed at the fixed truth:
     /// Re-aim (pci-r1-corr): recount cells re-derived 146_573 -> 146_596 on the
-    /// lane tree; merged truth 148_125 after the interleaved a-plat-corr. Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /// lane tree; merged truth 148_166 after the interleaved a-plat-corr. Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
     /// F-PCI-REV-1-1 — RESOLVED (pci-r1-corr): the hop-domain gate
     /// now lives INSIDE the PCI scope-type arm
     /// (`matches!(scope_type, ENDPOINT | BRIDGE)`) — unknown scope
@@ -879,7 +879,7 @@ let mine = mods
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_125, 571, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 148_166, 571, 135), /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

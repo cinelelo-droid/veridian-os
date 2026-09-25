@@ -559,7 +559,7 @@ mod tests {
         // The kernel bounds extra words and delivers verbatim.
         let ksys = flat(&read_anchor(KSYSCALL));
         assert!(
-            ksys.matches("ifextra_words>7{").count() >= 2,
+            ksys.matches("ifextra_words>crate::ipc::message::MAX_MSG_WORDS-1{").count() >= 2,
             "a kernel extra_words bound moved"
         );
         let helpers = flat(&read_anchor(KHELPERS));

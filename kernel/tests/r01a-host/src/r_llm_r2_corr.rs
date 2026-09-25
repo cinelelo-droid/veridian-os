@@ -775,7 +775,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_125, 571, 135),
+            (246, 148_166, 571, 135), /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
         // The touched-file cell at this tree's real count.

@@ -350,7 +350,7 @@ mod tests {
         // `<8` WRITE row can only be satisfied by a full 8-word send.
         let kern = code(&read_anchor("kernel/src/syscall/mod.rs"));
         assert!(count(&kern, "msg.info.length=1+extra_words;") >= 2);
-        assert!(count(&kern, "extra_words>7") >= 2);
+        assert!(count(&kern, "extra_words>crate::ipc::message::MAX_MSG_WORDS-1") >= 2);
     }
 
     /// (iii) F-VFS-1-2 — the refused set DERIVES from the wire
@@ -917,7 +917,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_125, 571, 135),
+            (246, 148_166, 571, 135), /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted off merged truth"
         );
     }

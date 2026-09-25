@@ -4570,6 +4570,7 @@ impl CapabilitySpace {
         for vcpu_id in table.iter().flatten() {
             if let Some(vcpu) = self.vcpu_object_mut(*vcpu_id) {
                 vcpu.latch.lock().dying = false;
+                vcpu.dying_mirror.store(false, core::sync::atomic::Ordering::Release);
             }
         }
     }
@@ -6108,6 +6109,7 @@ impl CapabilitySpace {
             staged_inject: None,
             pause_pending: false,
             kick_pending: core::sync::atomic::AtomicBool::new(false),
+            dying_mirror: core::sync::atomic::AtomicBool::new(false),
             resident_cpu: core::sync::atomic::AtomicU8::new(vm::VCPU_RESIDENT_NONE),
             backend_state,
         })?;
@@ -6840,15 +6842,18 @@ impl CapabilitySpace {
     /// `allowed_io_ranges` after an IoPort cap is revoked. `None`
     /// marks a vacant slot — a (0, 0) range is a real port-0-only
     /// grant, not vacancy (a-sys-corr, F-SYS-1-5).
-    pub(crate) fn ioport_ranges_for_root(&self, root_cnode_id: u64) -> [Option<(u16, u16)>; 4] {
-        let mut ranges = [None; 4];
+    pub(crate) fn ioport_ranges_for_root(
+        &self,
+        root_cnode_id: u64,
+    ) -> [Option<(u16, u16)>; crate::sched::tcb::MAX_IO_RANGES] {
+        let mut ranges = [None; crate::sched::tcb::MAX_IO_RANGES];
         if let Some(cnode) = self.cnode(root_cnode_id) {
             for slot_idx in 0..cnode.num_slots() {
                 if let Some(cap) = cnode.get(slot_idx) {
                     if cap.cap_type == CapType::IoPort {
                         let start = (cap.object_ref & 0xFFFF) as u16;
                         let end = ((cap.object_ref >> 16) & 0xFFFF) as u16;
-                        for i in 0..4 {
+                        for i in 0..crate::sched::tcb::MAX_IO_RANGES {
                             if ranges[i].is_none() {
                                 ranges[i] = Some((start, end));
                                 break;
@@ -9141,6 +9146,7 @@ impl CapabilitySpace {
                         CapType::Vcpu => {
                             if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
                                 vcpu.latch.lock().dying = false;
+                                vcpu.dying_mirror.store(false, core::sync::atomic::Ordering::Release);
                             }
                         }
                         CapType::Vm => space.unlatch_vm_vcpus(obj_id),
@@ -9156,6 +9162,7 @@ impl CapabilitySpace {
                         CapType::Vcpu => {
                             if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
                                 vcpu.latch.lock().dying = false;
+                                vcpu.dying_mirror.store(false, core::sync::atomic::Ordering::Release);
                             }
                         }
                         CapType::Vm => space.unlatch_vm_vcpus(obj_id),
@@ -10239,6 +10246,7 @@ impl CapabilitySpace {
         for &id in latched.iter() {
             if let Some(v) = self.vcpu_object_mut(id) {
                 v.latch.lock().dying = false;
+                v.dying_mirror.store(false, core::sync::atomic::Ordering::Release);
             }
         }
     }
@@ -10309,6 +10317,7 @@ impl CapabilitySpace {
                     return Err("Vm-family teardown refused: vCPU still in flight (park it first)");
                 }
                 latch.dying = true;
+                vcpu.dying_mirror.store(true, core::sync::atomic::Ordering::Release);
                 drop(latch);
                 if latched.push(opt).is_err() {
                     self.release_preflight_latches(&latched);
@@ -10347,6 +10356,7 @@ impl CapabilitySpace {
                 return Err("Vm-family teardown refused: vCPU still in flight (park it first)");
             }
             latch.dying = true;
+            vcpu.dying_mirror.store(true, core::sync::atomic::Ordering::Release);
             drop(latch);
             if latched.push(obj_id).is_err() {
                 self.release_preflight_latches(&latched);
@@ -10391,6 +10401,7 @@ impl CapabilitySpace {
             // check already established `Parked` with no runner — set it
             // here so both paths share this helper.
             vcpu.latch.lock().dying = true;
+            vcpu.dying_mirror.store(true, core::sync::atomic::Ordering::Release);
             if let Err(reason) = vcpu.detach() {
                 crate::serial_println!("[TEARDOWN] vCPU {} quarantined: {}", vcpu_id, reason);
                 report.quarantined += 1;

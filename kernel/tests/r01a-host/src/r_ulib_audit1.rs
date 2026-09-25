@@ -487,7 +487,7 @@ mod tests {
         let ty = read_anchor(TYPES);
         assert!(ty.contains("pub struct RecvOutput"));
         let m = read_anchor(SYS_MOD);
-        assert!(m.contains("extra_words > 7"));
+        assert!(m.contains("extra_words > crate::ipc::message::MAX_MSG_WORDS - 1" /* Re-aim (a-class-corr) */));
         let helpers = read_anchor(HELPERS);
         assert!(helpers.contains("num_caps > MAX_EXTRA_CAPS"));
         assert!(helpers.contains("cptrs_user_ptr == 0"));

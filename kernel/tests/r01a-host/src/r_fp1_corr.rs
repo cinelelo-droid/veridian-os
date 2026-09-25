@@ -550,7 +550,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("148_125") || src.contains("147,854"),
+                src.contains("148_125") || src.contains("148_166") /* Re-aim (a-class-corr) */ || src.contains("147,854"),
                 "{file} recount cell not re-derived"
             );
         }
@@ -597,7 +597,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_125),
+            (246, 148_166), /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — re-derive the merged truth"
         );
     }

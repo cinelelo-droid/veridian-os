@@ -251,8 +251,8 @@ mod tests {
         assert!(sys.contains("tcb.allowed_io_ranges[i]=Some((start,end));"));
         assert!(sys.contains("slot.is_none()"));
         let tcb = flat(&read_anchor(TCB));
-        assert!(tcb.contains("puballowed_io_ranges:[Option<(u16,u16)>;4]"));
-        assert!(tcb.contains("allowed_io_ranges:[None;4],"));
+        assert!(tcb.contains("puballowed_io_ranges:[Option<(u16,u16)>;MAX_IO_RANGES]"));
+        assert!(tcb.contains("allowed_io_ranges:[None;MAX_IO_RANGES],"));
         let sched = flat(&read_anchor(SCHED));
         assert!(sched.contains("entry.tcb.allowed_io_ranges.iter().flatten()"));
         assert!(
@@ -261,9 +261,9 @@ mod tests {
         );
         let space = flat(&read_anchor(SPACE));
         assert!(space.contains(
-            "fnioport_ranges_for_root(&self,root_cnode_id:u64)->[Option<(u16,u16)>;4]"
+            "fnioport_ranges_for_root(&self,root_cnode_id:u64,)->[Option<(u16,u16)>;crate::sched::tcb::MAX_IO_RANGES]" /* Re-aim (a-class-corr) */
         ));
-        assert!(space.contains("letmutranges=[None;4];"));
+        assert!(space.contains("letmutranges=[None;crate::sched::tcb::MAX_IO_RANGES];" /* Re-aim (a-class-corr) */));
         // The revoke-time recompute rewrites the TCB field from the
         // cap-space reader — the port-0 grant survives both rebuilds.
         assert!(sys.contains("ioport_ranges_for_root(root.id)"));

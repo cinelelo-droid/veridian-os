@@ -509,7 +509,7 @@ mod tests {
             }
         }
         assert_eq!(files, 246, "kernel/src file count drifted");
-        assert_eq!(loc, 148_125, "kernel/src LoC drifted");
+        assert_eq!(loc, 148_166, "kernel/src LoC drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 }
 // Re-aim (init-r1-corr)

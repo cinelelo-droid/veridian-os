@@ -421,7 +421,7 @@ mod tests {
         assert_eq!(files, 246, "kernel/src file count drifted");
         // Re-aim (init-r1-corr): +30 kernel/src LoC — the
         // checked_add census conversions in mm/mod.rs + mm/pmm.rs.
-        assert_eq!(loc, 148_125, "kernel/src LoC drifted");
+        assert_eq!(loc, 148_166, "kernel/src LoC drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 }
 // Re-aim (u34)

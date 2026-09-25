@@ -561,6 +561,9 @@ pub struct VcpuObject {
     /// to target the resident IPI — the latch itself cannot serve the
     /// door (see `kick_pending`).
     pub resident_cpu: AtomicU8,
+    /// Lock-free mirror of `latch.dying`, stored at every latch write so
+    /// `kick` refuses a dying vCPU even when the latch is contended.
+    pub dying_mirror: AtomicBool,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: VcpuBackendState,
 }
@@ -1617,8 +1620,8 @@ impl VcpuObject {
     /// Never spins on the vCPU latch: `run` holds it across the whole
     /// in-flight `vmrun`, so the flag + `resident_cpu` mirror are
     /// atomic. The latch is `try_lock`'d only for the dying refusal —
-    /// a contended latch means an in-flight run, where the flag still
-    /// lands. Returns on latch+IPI, never on the exit (P36-R2); a
+    /// a contended latch falls back to the `dying_mirror` atomic, so an
+    /// in-flight run still takes the flag and a teardown still refuses. Returns on latch+IPI, never on the exit (P36-R2); a
     /// second kick on a latched flag coalesces to `Ok`.
     ///
     /// # Safety
@@ -1628,10 +1631,12 @@ impl VcpuObject {
     /// logical cpu.
     pub unsafe fn kick(vcpu: *mut VcpuObject) -> Result<(), VmmError> {
         let v = unsafe { &*vcpu };
-        if let Some(latch) = v.latch.try_lock() {
-            if latch.dying {
-                return Err(VmmError::VcpuDying);
-            }
+        let dying = match v.latch.try_lock() {
+            Some(latch) => latch.dying,
+            None => v.dying_mirror.load(Ordering::Acquire),
+        };
+        if dying {
+            return Err(VmmError::VcpuDying);
         }
         v.kick_pending.store(true, Ordering::Release);
         let resident = v.resident_cpu.load(Ordering::Acquire);
@@ -2292,7 +2297,7 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
             // I/O qualification word (Intel SDM): access size one-hot at
             // bits [2:0] (0→1B, 1→2B, 3→4B), bit 3 = IN (clear means
             // OUT), port at [31:16] — the layout `io_width`/`io_port`/
-            // `io_is_input` pins at vmx.rs:820–835.
+            // `io_is_input` decode in vmx.rs.
             let size = match qual & 0x7 {
                 0 => 1u8,
                 1 => 2,

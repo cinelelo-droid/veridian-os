@@ -198,7 +198,7 @@ mod tests {
         // Consumer census — the authority paths read alongside.
         assert_eq!(
             read_anchor(SPACE).lines().count(),
-            10_790, // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc
+            10_801, // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc
             "cap/space.rs census drifted"
         );
         assert_eq!(
@@ -578,7 +578,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_125, 571, 135), /* Re-aim (a-mm-corr) */
+            (246, 148_166, 571, 135), /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ 
             "kernel/src recount drifted off merged truth"
         );
     }

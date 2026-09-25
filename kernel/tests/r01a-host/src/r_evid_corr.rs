@@ -541,7 +541,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148125, 571, 135),
+            (246, 148166, 571, 135), // Re-aim (a-class-corr): +41 kernel/src LoC
             "kernel/src recount drifted — this lane must move zero bytes"
         );
     }

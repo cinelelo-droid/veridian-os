@@ -392,7 +392,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_125),
+            (246, 148_166), /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — this lane must not touch kernel/src"
         );
     }

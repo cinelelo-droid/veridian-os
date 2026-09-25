@@ -1270,6 +1270,9 @@ pub mod sched {
         /// name one type across both builds.
         pub use super::scheduler::TestTcb as Tcb;
 
+        /// Mirror of `sched::tcb::MAX_IO_RANGES`.
+        pub const MAX_IO_RANGES: usize = 4;
+
         /// Mirror of `sched::tcb::PendingIpc` — the payload a commit
         /// installs on a blocked receiver.
         ///

@@ -801,7 +801,7 @@ mod tests {
         // kernel/src census is unchanged at merged truth.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert!(g17.contains("(246, 148_125, 571, 135)"));
+        assert!(g17.contains("(246, 148_166, 571, 135)") /* Re-aim (a-class-corr) */);
     }
 
     /// Successor-whitelist fallout: every union the lane lands

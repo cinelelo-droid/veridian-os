@@ -218,7 +218,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             );
 
             let extra_words = frame.r10 as usize;
-            if extra_words > 7 {
+            if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
                 crate::serial_println!("[SYSCALL] SYS_SEND: extra_words must be <= 7");
                 return u64::MAX;
             }
@@ -3101,7 +3101,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("thread incarnation changed since the capability probe");
                 }
                 let mut found_empty = None;
-                for i in 0..4 {
+                for i in 0..crate::sched::tcb::MAX_IO_RANGES {
                     let slot = tcb.allowed_io_ranges[i];
                     if slot == Some((start, end)) {
                         return Ok(());
@@ -3376,7 +3376,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let extra_words = frame.r10 as usize;
-            if extra_words > 7 {
+            if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
                 crate::serial_println!("[SYSCALL] SYS_CALL: extra_words must be <= 7");
                 return u64::MAX;
             }
@@ -6798,14 +6798,16 @@ fn recompute_ioport_ranges() {
     // occupied thread slot. REV-01: retain the full cap so the Phase-2
     // lookup revalidates generation + edge — a dead or recycled root
     // contributes no ranges.
-    let mut thread_roots: [(usize, Option<Capability>); scheduler::MAX_THREADS] =
-        core::array::from_fn(|_| (0, None));
+    // The slot's generation is captured with the root so Phase 3
+    // writes only the incarnation Phase 1 observed.
+    let mut thread_roots: [(usize, u64, Option<Capability>); scheduler::MAX_THREADS] =
+        core::array::from_fn(|_| (0, 0, None));
     let mut thread_count = 0;
     for idx in 0..scheduler::MAX_THREADS {
-        if let Some(root_cap) =
-            scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.clone()).flatten()
+        if let Some((generation, Some(root_cap))) =
+            scheduler::with_tcb_mut(idx, |tcb| (tcb.generation, tcb.cspace_root.clone()))
         {
-            thread_roots[thread_count] = (idx, Some(root_cap));
+            thread_roots[thread_count] = (idx, generation, Some(root_cap));
             thread_count += 1;
         }
     }
@@ -6816,19 +6818,22 @@ fn recompute_ioport_ranges() {
     // Phase 2: under CAP_SPACE only, compute the remaining IoPort ranges for
     // each distinct cspace root. The distinct key is the exact handle —
     // two caps naming the same slot at different generations are distinct.
-    let mut distinct: [(crate::cap::capability::ObjectHandle, [Option<(u16, u16)>; 4]);
+    let mut distinct: [(
+        crate::cap::capability::ObjectHandle,
+        [Option<(u16, u16)>; crate::sched::tcb::MAX_IO_RANGES],
+    );
         scheduler::MAX_THREADS] = [(
         crate::cap::capability::ObjectHandle {
             id: 0,
             generation: 0,
         },
-        [None; 4],
+        [None; crate::sched::tcb::MAX_IO_RANGES],
     ); scheduler::MAX_THREADS];
     let mut distinct_count = 0;
     {
         let space = crate::cap::space::CAP_SPACE.lock();
         for i in 0..thread_count {
-            let Some(root_cap) = thread_roots[i].1.as_ref() else {
+            let Some(root_cap) = thread_roots[i].2.as_ref() else {
                 continue;
             };
             let root = root_cap.object_handle();
@@ -6844,7 +6849,7 @@ fn recompute_ioport_ranges() {
                 distinct[distinct_count].1 = if space.cap_usable(root_cap) {
                     space.ioport_ranges_for_root(root.id)
                 } else {
-                    [None; 4]
+                    [None; crate::sched::tcb::MAX_IO_RANGES]
                 };
                 distinct_count += 1;
             }
@@ -6854,16 +6859,22 @@ fn recompute_ioport_ranges() {
     // Phase 3: under THREADS locks only, rewrite allowed_io_ranges for each
     // thread whose root lost or changed caps.
     for i in 0..thread_count {
-        let idx = thread_roots[i].0;
-        let root = thread_roots[i].1.as_ref().map(|cap| cap.object_handle());
-        let mut ranges = [None; 4];
+        let (idx, generation) = (thread_roots[i].0, thread_roots[i].1);
+        let root = thread_roots[i].2.as_ref().map(|cap| cap.object_handle());
+        let mut ranges = [None; crate::sched::tcb::MAX_IO_RANGES];
         for j in 0..distinct_count {
             if Some(distinct[j].0) == root {
                 ranges = distinct[j].1;
                 break;
             }
         }
-        let _ = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges = ranges);
+        // A recycled slot's new occupant is skipped: its ranges come from
+        // its own grants, never from the prior incarnation's root.
+        let _ = scheduler::with_tcb_mut(idx, |tcb| {
+            if tcb.generation == generation {
+                tcb.allowed_io_ranges = ranges;
+            }
+        });
     }
 }
 
@@ -7111,14 +7122,22 @@ fn dma_map_and_record(
         space.dma_release_phys_range(hpa, len);
         return u64::MAX;
     }
-    let _ = record_window(
+    if record_window(
         handle,
         DmaWindow {
             iova: vaddr,
             hpa,
             len,
         },
-    );
+    )
+    .is_err()
+    {
+        // No live record to verify against — the install and the
+        // retention unwind so nothing stays mapped unrecorded.
+        let _ = crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len);
+        space.dma_release_phys_range(hpa, len);
+        return u64::MAX;
+    }
     vaddr
 }
 

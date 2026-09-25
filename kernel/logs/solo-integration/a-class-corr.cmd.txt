@@ -1,0 +1,9 @@
+a-class-corr gates (af8f300f + corrective working tree, 2026-09-25T21:35:31Z)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: ok. 4942 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.71s
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s

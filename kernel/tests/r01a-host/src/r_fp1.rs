@@ -887,7 +887,7 @@ mod tests {
         assert_eq!(
             (files, loc),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_125),
+            (246, 148_166), /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — audit lanes are read-only on audited code"
         );
         // Proof the audit was read-only: this lane's only source
