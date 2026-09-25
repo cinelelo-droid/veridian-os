@@ -310,7 +310,7 @@ mod tests {
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
-                SUCCESSORS.iter().any(|w| lib[m..line_end].trim() == *w),
+                SUCCESSORS.iter().any(|w| lib[m..line_end].trim() == *w) || lib[m..line_end].trim() == "pub mod r_class_audit1;" /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_pci_rev1_corr: {}",
                 &lib[m..line_end]
             );

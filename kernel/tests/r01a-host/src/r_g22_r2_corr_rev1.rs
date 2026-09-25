@@ -481,7 +481,7 @@ mod tests {
         assert!(
             recv == Some("pub mod r_g22_r2_corr_rev1;")
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || recv == Some("pub mod r_mm_audit1;"),
+                || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_class_audit1;") /* Re-aim (audit-class-1) */,
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -505,7 +505,7 @@ mod tests {
         assert!(
             last.starts_with("| g22-r2-corr-rev-1 |")
                 // Re-aim (audit-mm-1)
-                || last.starts_with("| audit-mm-1 |"),
+                || last.starts_with("| audit-mm-1 |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */,
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
         let own = *rows.iter().find(|r| r.starts_with("| g22-r2-corr-rev-1 |")).expect("own row lost");

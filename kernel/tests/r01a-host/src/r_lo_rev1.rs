@@ -729,7 +729,7 @@ mod tests {
 let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;" || m.trim() == "pub mod r_g23;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_lo_rev1: {m}"
             );
         }

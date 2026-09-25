@@ -2024,7 +2024,8 @@ mod tests {
             "pub mod r_mm_audit1;",
 ];
         assert!(
-            LAST_OK.contains(mods.last().expect("no mods")),
+            LAST_OK.contains(mods.last().expect("no mods"))
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;"), // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

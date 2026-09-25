@@ -9999,3 +9999,6 @@ pub mod r_g22_r2_corr_rev1;
 // try_lock drop + mmio no-invalidation the majors. The pins assert the
 // findings stay filed on their verbatim needles.
 pub mod r_mm_audit1;
+// audit-class-1: class-scoped audit pins — 14-class census, F-CLASS-1-1..6
+// and verified-consistent classes stand on verbatim source needles.
+pub mod r_class_audit1;

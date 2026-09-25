@@ -199,7 +199,7 @@ mod tests {
                 || last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")  // Re-aim (g22-r2-corr)
                 || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
+                || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_class_audit1;") /* Re-aim (audit-class-1) */ || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
             "lib.rs tail drifted off the corrective lane: {last:?}"
         );
         assert_eq!(
@@ -223,7 +223,7 @@ mod tests {
         assert!(
             last.starts_with("| init-r1-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23")  // Re-aim (g22-r2-corr)
             // Re-aim (audit-mm-1): the mm audit's row lands at END.
-            || last.starts_with("| audit-mm-1 |"),
+            || last.starts_with("| audit-mm-1 |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */,
             "the last U-ledger row is not | init-r1-corr |: {last}"
         );
         for m in [

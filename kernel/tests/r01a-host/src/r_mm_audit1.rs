@@ -432,9 +432,16 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| audit-mm-1 |"),
+            // Re-aim (audit-class-1): the class audit's row lands at END.
+            last.starts_with("| audit-mm-1 |") || last.starts_with("| audit-class-1 |"),
             "the last U-ledger row is not | audit-mm-1 |: {last}"
         );
+        // Re-aim (audit-class-1): field checks follow the audit-mm-1 row.
+        let last = if last.starts_with("| audit-class-1 |") {
+            rows.iter().rev().find(|r| r.starts_with("| audit-mm-1 |")).copied().expect("audit-mm-1 row gone")
+        } else {
+            last
+        };
         for m in [
             "audit/mm-1",
             "audit mm-1:",
@@ -471,9 +478,9 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_mm_audit1;",
+        // Re-aim (audit-class-1): the class audit's mod lands at END.
+        assert!(
+            last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_class_audit1;",
             "the last lib.rs mod is not r_mm_audit1 or a successor"
         );
         // The Re-aim marker sits above this lane's mod.

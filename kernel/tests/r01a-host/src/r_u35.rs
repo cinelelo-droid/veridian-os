@@ -274,7 +274,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert!(last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ || last == Some("pub mod r_mm_audit1;") /* Re-aim (audit-mm-1) */,
+        assert!(last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_class_audit1;") /* Re-aim (audit-class-1) */ /* Re-aim (audit-mm-1) */,
             "the last module is not r_u35: {last:?}"
         );
         assert_eq!(
@@ -298,7 +298,7 @@ mod tests {
         assert!(
             last.starts_with("| U35 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |")  // Re-aim (g22-r2-corr) // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-mm-1)
-            || last.starts_with("| audit-mm-1 |"),
+            || last.starts_with("| audit-mm-1 |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */,
             "the last U-ledger row is not | U35 |: {last}"
         );
         // Re-aim (g23): the history lane's row lands at END — the

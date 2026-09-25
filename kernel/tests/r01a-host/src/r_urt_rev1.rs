@@ -687,7 +687,7 @@ let mods: Vec<&str> = lib
             .expect("r_urt_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| m.trim() == *w),
+                SUCCESSORS.iter().any(|w| m.trim() == *w) || m.trim() == "pub mod r_class_audit1;" /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_urt_rev1: {m}"
             );
         }

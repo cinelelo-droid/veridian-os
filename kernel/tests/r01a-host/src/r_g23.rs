@@ -566,7 +566,7 @@ mod tests {
         assert!(
             last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
             // Re-aim (audit-mm-1)
-            || last.starts_with("| audit-mm-1 |"),
+            || last.starts_with("| audit-mm-1 |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */,
             "the last U-ledger row is not | G23 |: {last}"
         );
         rows.push(last);
@@ -664,7 +664,7 @@ mod tests {
         assert!(
             last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */
             // Re-aim (audit-mm-1)
-            || last == Some("pub mod r_mm_audit1;"),
+            || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_class_audit1;") /* Re-aim (audit-class-1) */,
             "r_g23 is not the last pub mod of lib.rs: {last:?}"
         );
         let prior = lib

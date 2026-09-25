@@ -1,0 +1,21 @@
+# audit-class-1 — gate evidence (verbatim tails)
+TIMESTAMP: 2026-09-25T18:28:33Z
+BRANCH: audit/class-1 (cut from origin/hoplite/parion-f1e092d0 @ 036d2bfb)
+SCOPE: kernel/src shared shell userland_rt init vfs_server tmpfs llm_agent registry vision_agent (kernel/src/virtio for virtio*)
+METHOD: 14-class tree-wide rg census; see docs/audit-class-1.md
+PINS: kernel/tests/r01a-host/src/r_class_audit1.rs
+VERDICT: findings-filed 0c/1M/1m/4n (x6)
+
+GATES
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test vmm_vb1::contract::tests::ops_table_is_self_consistent ... ok
+
+test result: ok. 4921 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.64s
+
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 529 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.62s
