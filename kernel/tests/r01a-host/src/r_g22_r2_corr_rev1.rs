@@ -501,7 +501,7 @@ mod tests {
         assert!(
             recv == Some("pub mod r_g22_r2_corr_rev1;")
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */
+                || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") || recv == Some("pub mod r_class_audit1;") /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
                     // Re-aim (g22-r3-corr): own mod admitted at END.
                     || recv == Some("pub mod r_g22_r3_corr;"),
             "own mod is not lib.rs's last: {recv:?}"
@@ -527,7 +527,7 @@ mod tests {
         assert!(
             last.starts_with("| g22-r2-corr-rev-1 |")
                 // Re-aim (audit-mm-1)
-                || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
+                || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
         let own = *rows.iter().find(|r| r.starts_with("| g22-r2-corr-rev-1 |")).expect("own row lost");

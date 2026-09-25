@@ -396,9 +396,15 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-mm-corr |"),
+            // Re-aim (audit-class-1): the class audit's row lands at END.
+            last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |"),
             "the last U-ledger row is not | a-mm-corr |: {last}"
         );
+        let last = if last.starts_with("| audit-class-1 |") {
+            rows.iter().rev().find(|r| r.starts_with("| a-mm-corr |")).copied().expect("a-mm-corr row gone")
+        } else {
+            last
+        };
         for m in [
             "corr/mm-1",
             "corr mm-1:",
@@ -435,9 +441,9 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_mm_corr1;",
+        // Re-aim (audit-class-1): the class audit's mod lands at END.
+        assert!(
+            last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;",
             "the last lib.rs mod is not r_mm_corr1 or a successor"
         );
         let pos = lib.rfind("pub mod r_mm_corr1;").unwrap();

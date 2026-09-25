@@ -634,7 +634,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_urt_r1_corr: {m}"
             );
         }

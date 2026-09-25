@@ -478,7 +478,8 @@ mod tests {
         // Re-aim (a-mm-corr): the corrective row now sits at END —
         // | audit-mm-1 | must be the immediately preceding row (or
         // still the last until the corrective merges).
-        let audit_row = if last.starts_with("| a-mm-corr") {
+        // Re-aim (audit-class-1): the class audit row may sit at END too.
+        let audit_row = if last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") {
             rows
                 .iter()
                 .rev()
@@ -492,6 +493,12 @@ mod tests {
             audit_row.starts_with("| audit-mm-1 |"),
             "the row beneath | a-mm-corr | is not | audit-mm-1 |: {audit_row}"
         );
+        // Re-aim (audit-class-1): field checks follow the audit-mm-1 row.
+        let last = if last.starts_with("| audit-class-1 |") {
+            rows.iter().rev().find(|r| r.starts_with("| audit-mm-1 |")).copied().expect("audit-mm-1 row gone")
+        } else {
+            last
+        };
         for m in [
             "audit/mm-1",
             "audit mm-1:",
@@ -532,7 +539,7 @@ mod tests {
         // r_mm_audit1's decl remains directly beneath it.
         assert!(
             last.trim() == "pub mod r_mm_audit1;"
-                || last.trim() == "pub mod r_mm_corr1;",
+                || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" /* Re-aim (audit-class-1) */,
             "the last lib.rs mod is not r_mm_audit1 or a successor"
         );
         // The Re-aim marker sits above this lane's mod.
