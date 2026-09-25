@@ -718,7 +718,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 67] = [
+        const SUCCESSORS: [&str; 68] = [
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_rev1;",
@@ -832,7 +832,8 @@ mod tests {
     "pub mod r_u34;",
     "pub mod r_u35;",
             
-        ];
+                    "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+];
 let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_pci_rev1;" || m.trim() == "pub mod r_g23;")
