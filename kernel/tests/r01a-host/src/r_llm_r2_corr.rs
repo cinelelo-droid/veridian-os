@@ -162,6 +162,8 @@ mod tests {
                 // Re-aim (u29): the dump-verbs lane row lands at END.
                 || last.trim().starts_with("| U29")
                 // Re-aim (evid-rev-1): the review lane lands at END.
+                // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                || last.trim().starts_with("| a-fp-corr |")
                 || last.trim().starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
@@ -239,6 +241,8 @@ mod tests {
                     || last.trim() == "pub mod r_g21;"
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the fastpath corrective lands at END.
+                    || last.trim() == "pub mod r_fp1_corr;"
                     || last.trim() == "pub mod r_evid_rev1;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
@@ -650,7 +654,7 @@ mod tests {
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["51", "44", "42", "39", "38", "35", "45", "47", "34"] {
+        for n in ["52", "45", "43", "40", "39", "36", "46", "48", "35"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -686,7 +690,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
         // The touched-file cell at this tree's real count.

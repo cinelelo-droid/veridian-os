@@ -269,6 +269,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 || last.starts_with("| shared-rev-1") || last.starts_with("| vfs-rev-1")
                 // Re-aim (evid-rev-1): the review lane lands at END.
+                // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                || last.starts_with("| a-fp-corr |")
                 || last.starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
@@ -340,6 +342,8 @@ mod tests {
                     || last.trim() == "pub mod r_g21;"
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the fastpath corrective lands at END.
+                    || last.trim() == "pub mod r_fp1_corr;"
                     || last.trim() == "pub mod r_evid_rev1;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
@@ -967,11 +971,12 @@ mod tests {
     #[test]
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-        assert!(g17.contains("(246, 147_636, 570, 135)"));
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        assert!(g17.contains("(246, 147_824, 570, 135)"));
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         // The corr lane's own recount pin still holds.
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(corr.contains("merged truth") || corr.contains("147_636"));
+        assert!(corr.contains("merged truth") || corr.contains("147_824"));
     }
 }

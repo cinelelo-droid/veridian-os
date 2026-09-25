@@ -81,8 +81,11 @@ mod tests {
         let sched = flat(&read_anchor(SCHED));
         assert_eq!(
             sched.matches("q.current==Some(thread_idx)").count(),
-            3,
-            "the suspend/resume/pre-block q.current refuse census drifted"
+            // Re-aim (a-fp-corr): the timer drain's mutation leg now
+            // carries the same consult — an event naming the still-
+            // current thread defers its re-push instead of marking it.
+            4,
+            "the suspend/resume/pre-block/drain q.current refuse census drifted"
         );
         assert_eq!(
             sched.matches("unlink_ipc_waiter=true;").count(),
@@ -596,6 +599,8 @@ mod tests {
                     next_row.starts_with("| tcb-") ||
                     next_row.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || next_row.starts_with("| a-fp-corr |")
                     || next_row.starts_with("| evid-rev-1 |"),
                     "an unexpected U-ledger row follows ipc-rev-1: {next_row:?}"
     );

@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 39] = [
+        const SUCCESSORS: [&str; 40] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -254,6 +254,8 @@ mod tests {
             "pub mod r_evid_corr;",
             // Re-aim (audit-fp-1): the audit lane successor admitted at END.
             "pub mod r_fp1;",
+            // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+            "pub mod r_fp1_corr;",
         
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
@@ -335,6 +337,8 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
                     line.starts_with("| vfs-") ||
                         line.starts_with("| g")
                         // Re-aim (evid-rev-1): the review lane lands at END.
+                        // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                        || line.starts_with("| a-fp-corr |")
                         || line.starts_with("| evid-rev-1 |"),
                     "ledger row after | pci-r1-corr | not whitelisted: {line}"
                 );
@@ -407,7 +411,8 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 147_636, 570, 135),  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74 Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74 Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 34] = [
+        const SUCCESSORS: [&str; 35] = [
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -392,6 +392,8 @@ mod tests {
                 "pub mod r_evid_corr;",
                 // Re-aim (audit-fp-1): the audit lane successor admitted at END.
                 "pub mod r_fp1;",
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                "pub mod r_fp1_corr;",
 
         
             // Re-aim (evid-rev-1): the review lane lands at END.
@@ -552,7 +554,8 @@ for l in lib[mine..].lines().skip(1) {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 147_636, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

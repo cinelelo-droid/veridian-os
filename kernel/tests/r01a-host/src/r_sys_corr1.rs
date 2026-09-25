@@ -128,7 +128,13 @@ mod tests {
             "ipc_test::arm must be the sole `rsi as u8` survivor"
         );
         assert!(sys.contains("crate::cap::ipc_test::arm(frame.rsiasu8)"));
-        assert!(sys.contains("CapRights::from_bits(frame.r10asu32)"));
+        // Re-aim (a-fp-corr): F-FP-1-3's fix — the MINT rights decode
+        // is now the try_from/decoder convention, same class as the
+        // seven door-arg decodes pinned above. The bare `as u32`
+        // truncation no longer survives.
+        assert!(!sys.contains("CapRights::from_bits(frame.r10asu32)"));
+        assert!(sys.contains("u32::try_from(frame.r10)"));
+        assert!(sys.contains("CapRights::from_bits(bits)"));
         // Checked decodes on the seven doors + RETYPE.
         assert!(sys.contains("u8::try_from(frame.r10)"));
         assert_eq!(sys.matches("u16::try_from(frame.rsi)").count(), 3);
@@ -313,6 +319,8 @@ mod tests {
                     next_row.starts_with("| tcb-") ||
                     next_row.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || next_row.starts_with("| a-fp-corr |")
                     || next_row.starts_with("| evid-rev-1 |"),
                     "an unexpected U-ledger row follows a-sys-corr: {next_row:?}"
     );

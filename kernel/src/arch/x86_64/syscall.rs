@@ -180,6 +180,15 @@ pub unsafe extern "C" fn syscall_entry() {
         "mov r14, [rsp + 88]",
         "mov r15, [rsp + 96]",
 
+        // a-fp-corr (F-FP-1-1): r8/r9/r10 are contract registers on
+        // every delivery (the slowpath's write-set includes them),
+        // not scratch — pop them from the kframe the same way
+        // fastpath_resume_trampoline does instead of resuming with
+        // whatever kernel state they held at entry.
+        "mov r8, [rsp + 48]",
+        "mov r9, [rsp + 56]",
+        "mov r10, [rsp + 64]",
+
         // Load payload registers from gs:
         "mov rax, gs:[56]",      // Target RAX
         "mov rsi, gs:[64]",      // Target RSI
@@ -297,6 +306,74 @@ pub fn set_kernel_stack(rsp: u64) {
     }
     unsafe {
         CPU_LOCAL[cpu].kernel_rsp = rsp;
+    }
+}
+
+/// a-fp-corr (F-FP-1-1): the reply leg's commit — the verbatim twin
+/// of the slowpath's `tx_frame` write-set in mod.rs's SYS_REPLY_RECV
+/// arm. The client's `r14` out-ptr gets the same
+/// `write_recv_output_to_vspace` copyout every `ipc_call` exposes, and
+/// `copyout_failed` writes only `SYS_ERR_IPC_COPYOUT` (other fields
+/// untouched) — identical to the slowpath's C3 contract. The reply
+/// door refuses caps and extra words (`r9`/`r10` != 0), so the
+/// deposited set is structurally empty here.
+fn fastpath_reply_commit(
+    frame: &crate::syscall::SyscallFrame,
+    tx_frame: &mut crate::syscall::SyscallFrame,
+    tx_vspace: crate::mm::address::PhysAddr,
+    tx_vspace_gen: u64,
+) {
+    let msg = crate::ipc::message::MessageRegisters::one_word(frame.rdx, frame.rsi);
+    let cap_slots: [u64; 3] = [0; 3];
+    let cap_count = 0usize;
+    let mut copyout_failed = false;
+    let tx_out_ptr = tx_frame.r14;
+    if tx_out_ptr != 0 {
+        if tx_vspace != crate::mm::address::PhysAddr::ZERO {
+            if let Err(err) = crate::syscall::write_recv_output_to_vspace(
+                tx_vspace,
+                tx_vspace_gen,
+                tx_out_ptr,
+                0,
+                &msg,
+                &cap_slots,
+                cap_count,
+            ) {
+                copyout_failed = true;
+                crate::serial_println!(
+                    "[FASTPATH] SYS_REPLY_RECV copy_to_user failed: {}",
+                    err
+                );
+            }
+        } else {
+            copyout_failed = true;
+            crate::serial_println!(
+                "[FASTPATH] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+            );
+        }
+    }
+    if copyout_failed {
+        // C3 (PLAN-PHASE9 9.1): typed error, never a success shape
+        // over an unwritten buffer — the remaining fields stay as
+        // saved, exactly like the slowpath leg.
+        tx_frame.rax = crate::syscall::SYS_ERR_IPC_COPYOUT;
+    } else {
+        tx_frame.r9 = cap_count as u64;
+        if cap_count > 0 {
+            tx_frame.r12 = cap_slots[0];
+        } else {
+            tx_frame.r12 = 0;
+        }
+        tx_frame.rdx = frame.rdx;
+        tx_frame.rax = frame.rsi;
+        tx_frame.r8 = frame.r8;
+        tx_frame.r10 = frame.r10;
+        // F-22-2 (22.4e): R13 is reserved — pass 0, do not echo a
+        // stale register.
+        tx_frame.r13 = 0;
+        // a-sys-corr (F-SYS-1-2): R14 the same — pass 0, never the
+        // caller's out-ptr VA.
+        tx_frame.r14 = 0;
     }
 }
 
@@ -524,6 +601,34 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);
         }
 
+        // a-fp-corr (F-FP-1-1): the receiver's frame gets the slowpath
+        // receiver-leg contract write-set verbatim (mod.rs SYS_CALL
+        // commit) — a later resume through fastpath_resume_trampoline
+        // full-pops every field, so the saved frame must carry the
+        // whole contract, not just the four CPU_LOCAL payload regs.
+        // The CALL door refused caps/extra words (`r9`/`r10` != 0), so
+        // the deposited set is structurally empty.
+        let cap_count = 0usize;
+        let cap_slots: [u64; 3] = [0; 3];
+        rx_frame.rdx = frame.rdx;
+        rx_frame.rsi = sender_tid;
+        rx_frame.rdi = endpoint_cap.badge;
+        rx_frame.rax = frame.rsi;
+        rx_frame.r8 = frame.r8;
+        rx_frame.r9 = cap_count as u64;
+        rx_frame.r10 = frame.r10;
+        if cap_count > 0 {
+            rx_frame.r12 = cap_slots[0];
+        } else {
+            rx_frame.r12 = 0;
+        }
+        // F-22-2 (22.4e): R13 was the receive-window input — now
+        // reserved; pass 0, do not echo the caller's stale register.
+        rx_frame.r13 = 0;
+        // a-sys-corr (F-SYS-1-2): R14 the same — pass 0, never the
+        // caller's out-ptr VA.
+        rx_frame.r14 = 0;
+
         unsafe {
             // Update CPU_LOCAL and TSS with receiver's kernel stack top!
             let rx_kstack = receiver_entry.tcb.kernel_stack_top;
@@ -629,16 +734,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut crate::syscall::SyscallFrame) };
 
-        if tx_frame.rax != 33 && tx_frame.rsi != 0 {
-            // C3 (PLAN-PHASE10 10.1): out-struct replies take the complete
-            // slowpath, which performs the reply copyout with the 9.1 typed
-            // SYS_ERR_IPC_COPYOUT contract. The fastpath is copyout-free by
-            // construction — register-only for SYS_CALL clients and
-            // no-out_ptr receivers alike.
-            drop(client_lock);
-            current_entry.tcb.reply_owed = Some(reply_idx);
-            return 0;
-        }
+        // a-fp-corr (F-FP-1-1): the gate that stood here is gone —
+        // `tx_frame.rax != 33` was dead by construction (reply_owed
+        // binds CALL-framed clients only) and it probed `rsi` where
+        // the ABI's out-ptr field is `r14`. There is no refusal left:
+        // a client carrying an out-ptr now gets the same
+        // write_recv_output_to_vspace copyout the slowpath performs
+        // (fastpath_reply_commit below) instead of being pushed off
+        // the fastpath.
 
         current_entry.tcb.syscall_frame = frame as *mut crate::syscall::SyscallFrame as u64;
 
@@ -772,6 +875,17 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);
                 }
 
+                // a-fp-corr (F-FP-1-1): commit the full slowpath
+                // reply-leg contract — the r14 out-ptr copyout plus
+                // the r9/r12/r8/r10/r13/r14 register set (typed
+                // SYS_ERR_IPC_COPYOUT on copyout failure, like C3).
+                fastpath_reply_commit(
+                    frame,
+                    tx_frame,
+                    client_entry.tcb.vspace_root,
+                    client_entry.tcb.vspace_generation,
+                );
+
                 unsafe {
                     // Update CPU_LOCAL and TSS with client's kernel stack top!
                     let client_kstack = client_entry.tcb.kernel_stack_top;
@@ -782,10 +896,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     CPU_LOCAL[cpu].target_rsp = tx_frame.user_rsp;
                     CPU_LOCAL[cpu].target_rip = tx_frame.user_rip;
                     CPU_LOCAL[cpu].target_rflags = tx_frame.user_rflags;
-                    CPU_LOCAL[cpu].target_rax = frame.rsi; // reply word0
-                    CPU_LOCAL[cpu].target_rsi = 0;
-                    CPU_LOCAL[cpu].target_rdi = 0;
-                    CPU_LOCAL[cpu].target_rdx = frame.rdx; // reply label
+                    // a-fp-corr (F-FP-1-1): deliver the committed frame
+                    // fields — rax carries SYS_ERR_IPC_COPYOUT on a
+                    // failed copyout, and rsi/rdi stay the client's
+                    // saved inputs exactly like the slowpath leaves
+                    // them (they are not reply-leg outputs).
+                    CPU_LOCAL[cpu].target_rax = tx_frame.rax;
+                    CPU_LOCAL[cpu].target_rsi = tx_frame.rsi;
+                    CPU_LOCAL[cpu].target_rdi = tx_frame.rdi;
+                    CPU_LOCAL[cpu].target_rdx = tx_frame.rdx;
                     CPU_LOCAL[cpu].target_kframe = tx_frame_addr;
                 }
 
@@ -851,13 +970,20 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // a-ipc-corr (F-IPC-1-3): the fastpath delivers registers only
         // — a queued send carrying capabilities must take the
         // slowpath's ipc_deposit_and_commit. Refuse before pop.
+        // a-fp-corr (F-FP-1-1): same class — a multi-word send carries
+        // words beyond word0 that ride only the server's r14
+        // out-struct; the door refused non-zero server r14, so those
+        // words are undeliverable here. The slowpath serves them (or
+        // flags r8=1 on an r14==0 server); refuse rather than
+        // silently truncate the message.
         let next_has_caps = next_client_entry.tcb.ipc_message.info.extra_caps != 0
             || next_client_entry
                 .tcb
                 .ipc_message
                 .cap_transfer
                 .iter()
-                .any(|slot| slot.is_some());
+                .any(|slot| slot.is_some())
+            || next_client_entry.tcb.ipc_message.info.length > 1;
         if next_has_caps {
             drop(next_client_lock);
             drop(client_lock);
@@ -907,11 +1033,16 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
-        // Update old client's reply registers in its SyscallFrame
-        tx_frame.rax = frame.rsi;
-        tx_frame.rsi = 0;
-        tx_frame.rdi = 0;
-        tx_frame.rdx = frame.rdx;
+        // a-fp-corr (F-FP-1-1): the old client's reply commit is the
+        // same full slowpath contract as the no-next arm — r14
+        // out-ptr copyout plus the r9/r12/r8/r10/r13/r14 register
+        // set (typed SYS_ERR_IPC_COPYOUT on copyout failure).
+        fastpath_reply_commit(
+            frame,
+            tx_frame,
+            client_entry.tcb.vspace_root,
+            client_entry.tcb.vspace_generation,
+        );
 
         // Transition old client to Ready
         client_entry.tcb.state = ThreadState::Ready;
@@ -1006,6 +1137,17 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 next_client_idx,
             );
         }
+
+        // a-fp-corr (F-FP-1-1): the slowpath's chained leg stamps
+        // the server's own frame with r8 (has-more-words flag),
+        // r9 (deposited cap count) and r12 (slot0) — all 0 here
+        // because the door refused caps and the multi-word gate
+        // above refused length > 1, but the saved frame must carry
+        // the contract explicitly: the server's r8/r12 inputs on
+        // its REPLY_RECV are free to be non-zero.
+        frame.r8 = 0;
+        frame.r9 = 0;
+        frame.r12 = 0;
 
         // Server stays Running. Since server is current thread, no kernel stack switch is needed.
         unsafe {

@@ -481,6 +481,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 || last_any.starts_with("| shared-rev-1") || last_any.starts_with("| vfs-rev-1")
                 // Re-aim (evid-rev-1): the review lane lands at END.
+                // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                || last_any.starts_with("| a-fp-corr |")
                 || last_any.starts_with("| evid-rev-1 |"),
             "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})"
         );
@@ -580,6 +582,8 @@ mod tests {
                     || *last_mod == "pub mod r_g21;"
                     || *last_mod == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the fastpath corrective lands at END.
+                    || *last_mod == "pub mod r_fp1_corr;"
                     || *last_mod == "pub mod r_evid_rev1;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
@@ -613,7 +617,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

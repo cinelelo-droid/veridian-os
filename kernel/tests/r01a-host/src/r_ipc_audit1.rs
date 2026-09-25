@@ -485,7 +485,14 @@ mod tests {
         // Client checks exist — migrating + state + frame.
         assert!(flat_fp.contains("ifclient_entry.tcb.is_migrating"));
         assert!(flat_fp.contains("ifclient_entry.tcb.state!=ThreadState::BlockedOnReceive"));
-        assert!(flat_fp.contains("iftx_frame.rax!=33&&tx_frame.rsi!=0"));
+        // Re-aim (a-fp-corr): the dead gate is removed — `reply_owed`
+        // already binds CALL clients (rax==33) and the ABI out-ptr is
+        // r14, not rsi. The reply leg now reads the out-ptr from
+        // `tx_frame.r14` like the slowpath, and the copyout-failure
+        // parity assigns `tx_frame.rax = SYS_ERR_IPC_COPYOUT`.
+        assert!(!flat_fp.contains("iftx_frame.rax!=33&&tx_frame.rsi!=0"));
+        assert!(flat_fp.contains("lettx_out_ptr=tx_frame.r14;"));
+        assert!(flat_fp.contains("tx_frame.rax=crate::syscall::SYS_ERR_IPC_COPYOUT"));
         // Re-aim (a-ipc-corr): the check now exists — the consumed
         // binding is only honored when the client's reply_thread
         // names this server; a mismatch restores reply_owed and
@@ -866,6 +873,8 @@ mod tests {
                     next_row.starts_with("| tcb-") ||
                     next_row.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || next_row.starts_with("| a-fp-corr |")
                     || next_row.starts_with("| evid-rev-1 |"),
                     "an unexpected U-ledger row follows audit-ipc-1: {next_row:?}"
     );

@@ -118,6 +118,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 || last.starts_with("| shared-rev-1") || last.starts_with("| vfs-rev-1")
                 // Re-aim (evid-rev-1): the review lane lands at END.
+                // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                || last.starts_with("| a-fp-corr |")
                 || last.starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
@@ -200,6 +202,8 @@ mod tests {
                     || last.trim() == "pub mod r_g21;"
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the fastpath corrective lands at END.
+                    || last.trim() == "pub mod r_fp1_corr;"
                     || last.trim() == "pub mod r_evid_rev1;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
@@ -650,7 +654,7 @@ mod tests {
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["51", "44", "42", "39", "38", "35", "45", "47", "34"] {
+        for n in ["52", "45", "43", "40", "39", "36", "46", "48", "35"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }
@@ -661,10 +665,11 @@ mod tests {
     #[test]
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-        assert!(g17.contains("(246, 147_636, 570, 135)"));
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        assert!(g17.contains("(246, 147_824, 570, 135)"));
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(corr.contains("merged truth") || corr.contains("147_636"));
+        assert!(corr.contains("merged truth") || corr.contains("147_824"));
     }
 }

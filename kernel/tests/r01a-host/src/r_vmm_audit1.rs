@@ -545,6 +545,8 @@ mod tests {
                     t.starts_with("| tcb-") ||
                     t.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || t.starts_with("| a-fp-corr |")
                     || t.starts_with("| evid-rev-1 |"),
                     "ledger row after audit-vmm-1 not whitelisted: {t}"
     );

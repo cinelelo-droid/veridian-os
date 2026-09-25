@@ -752,6 +752,8 @@ mod tests {
                     t.starts_with("| tcb-") ||
                     t.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || t.starts_with("| a-fp-corr |")
                     || t.starts_with("| evid-rev-1 |"),
                     "ledger row after audit-cnode-1 not whitelisted: {t}"
     );
@@ -829,7 +831,8 @@ mod tests {
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 147_636), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        assert_eq!((files, loc), (246, 147_824), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.

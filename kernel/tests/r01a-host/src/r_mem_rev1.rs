@@ -699,7 +699,8 @@ mod tests {
         // 246 files / 146,500.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (246, 147_636, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
@@ -795,6 +796,8 @@ mod tests {
                     next_row.starts_with("| tcb-") ||
                     next_row.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || next_row.starts_with("| a-fp-corr |")
                     || next_row.starts_with("| evid-rev-1 |"),
                     "an unexpected U-ledger row follows mem-rev-1: {next_row:?}"
     );

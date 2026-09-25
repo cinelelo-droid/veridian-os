@@ -360,6 +360,8 @@ mod tests {
                     line.starts_with("| sys") ||
                     line.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || line.starts_with("| a-fp-corr |")
                     || line.starts_with("| evid-rev-1 |"),
                     "ledger row after | a-tcb-corr | not whitelisted: {line}"
     );

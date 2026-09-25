@@ -444,6 +444,8 @@ mod tests {
                 || last.starts_with("| U")
                 || last.starts_with("| plat-")
                 || last.starts_with("| audit-")
+                // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
+                || last.starts_with("| a-fp-corr |")
                 || last.starts_with("| a-")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                 || last.starts_with("| llm-")
@@ -451,6 +453,8 @@ mod tests {
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 || last.starts_with("| shared-rev-1") || last.starts_with("| vfs-rev-1")
                 // Re-aim (evid-rev-1): the review lane lands at END.
+                // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                || last.starts_with("| a-fp-corr |")
                 || last.starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
@@ -523,7 +527,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 32] = [
+        const SUCCESSORS: [&str; 33] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -576,6 +580,8 @@ mod tests {
                 "pub mod r_evid_corr;",
                 // Re-aim (audit-fp-1): the audit lane successor admitted at END.
                 "pub mod r_fp1;",
+                // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
+                "pub mod r_fp1_corr;",
 
         
             // Re-aim (evid-rev-1): the review lane lands at END.
@@ -618,7 +624,8 @@ for m in &mods[mine + 1..] {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_636, 570, 135),
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 147_824, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

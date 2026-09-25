@@ -569,6 +569,8 @@ mod tests {
                         t.starts_with("| iommu-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| tcb-") || t.starts_with("| cnode-") || t.starts_with("| vmm-") || t.starts_with("| U") || t.starts_with("| sys") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| ulib-") || t.starts_with("| ipc-") || t.starts_with("| mem-") || t.starts_with("| sch-") || t.starts_with("| cap-") || t.starts_with("| contrib") || t.starts_with("| G") || t.starts_with("| i") || t.starts_with("| u") || t.starts_with("| corr")
                         || t.starts_with("| g")
                         // Re-aim (evid-rev-1): the review lane lands at END.
+                        // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                        || t.starts_with("| a-fp-corr |")
                         || t.starts_with("| evid-rev-1 |"),
                     "ledger row after audit-pci-1 not whitelisted: {t}"
                 );
@@ -633,6 +635,7 @@ mod tests {
         // dmar +25, main +39 minus the net of removed lines) →
         // 246 / 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 147_636), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        assert_eq!((files, loc), (246, 147_824), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
     }
 }

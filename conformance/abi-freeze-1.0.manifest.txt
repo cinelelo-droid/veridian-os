@@ -581,7 +581,7 @@ body SYS_THREAD_ID sha256:e776f3fae51d3a2e
 body SYS_THREAD_ARG0 sha256:c0f3f0a718b4acc4
 body SYS_PRINT sha256:aeddd389a7f6bb98
 body SYS_YIELD sha256:661d418b31787391
-body SYS_CNODE_MINT sha256:9a0d9670cfa14e7b
+body SYS_CNODE_MINT sha256:e31974b630440383
 body SYS_CNODE_MOVE sha256:ada3b3516386d21e
 body SYS_CNODE_REVOKE sha256:a3ae8d311d11ef5d
 body SYS_SIGNAL sha256:cf89133b943095c9
@@ -1395,6 +1395,7 @@ a-i1-corr (A-I1-1) | corr/a-i1 | shared/src/spawn_contract.rs — SPAWN_ERR_STAL
 a-sch-corr (A-SCH-1-1) | corr/sched-1 | kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs — SYS_ERR_IPC_CANCELLED u64::MAX - 19 adjoined under the SYS_ERR_* tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by SYS_TCB_SUSPEND now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed
 a-shared-corr (F-SHARED-1-1/2/4) | corr/shared-1 | kernel/src/syscall/mod.rs — SYS_DEVICE_RESERVED_72/78/79 adjoined to a second typed reserved arm → SYS_ERR_DMA_UNSUPPORTED; shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR const + is_lapse_word adjoined; CSPACE_*_SLOT RHS re-pointed to crate::slot_layout::BOOTSTRAP_ROOT_* (literal-equal aliases); §2 census + §4 rows 72/78/79 text | §8 reserved-row re-typing + record-class const surface: reserved doors 72/78/79 return the same typed refusal as 67–69 instead of the _-tail u64::MAX — an intentional wire-shape change for three never-implemented rows (same claim ⇒ same shape); the lapse floor is a userland-side classification bound, not a wire value; the slot aliases carry identical literals — no implemented row's wire shape changed
 a-evid-corr (F-EVID-1-1/1-2) | corr/evid-1 | the guard itself: tools/check_abi_scope.py marker↔drift scope check replacing the presence-only comm loop in tools/check-abi-freeze.sh; tools/freeze_manifest.py watch-set extension — every watched .rs's pub/pub(...) consts/type-aliases/structs(field lists+#[repr])/enums(variants+discriminants+reprs)/fns(impl-qualified sigs)/statics/trait-names, dispatch body sha256 rows + match-sites, freeze-doc §N prose hashes, docs/ring0/decisions/ file *content* hashes; conformance/abi-freeze-1.0.manifest.txt regenerated | record-class: guard-hardening under the F-EVID-1 corrective — zero wire values changed; the same pinned surface, now enumerating far more of it, and a fabricated/unrelated marker no longer legitimizes drift it does not name
+a-fp-corr (F-FP-1-3) | corr/fp-1 | kernel/src/syscall/mod.rs — the SYS_CNODE_MINT dispatch arm body: the rights-bits decode CapRights::from_bits(frame.r10 as u32) → u32::try_from(frame.r10) then CapRights::from_bits(bits), with a typed u64::MAX refusal + serial log on ≥2³² (dispatch body sha256 + match-sites drift only; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment) | record-class: decoder-convention hardening under the F-FP-1 corrective — the door's wire contract is unchanged (same args, same success/refusal shape); a ≥2³² rights word now refuses instead of truncating before the rights mask — an inert-or-stricter change on a door that never accepted those bits
 
 [decisions docs/ring0/decisions]
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e

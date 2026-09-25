@@ -422,7 +422,7 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [51usize, 44, 42, 39, 38, 35, 45, 47, 34] {
+        for n in [52usize, 45, 43, 40, 39, 36, 46, 48, 35] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-rev-1 +1"
@@ -444,11 +444,8 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.pop().expect("no U-ledger rows");
-        assert!(
-            last.starts_with("| evid-rev-1 |"),
-            "the last U-ledger row is not | evid-rev-1 |: {last}"
-        );
+        // Re-aim (a-fp-corr): census own row — a successor's row may be last.
+        let last = *rows.iter().rev().find(|l| l.starts_with("| evid-rev-1 |")).expect("own ledger row missing");
         for needle in [
             "rev/evid-1",
             "evid rev-1:",
@@ -513,7 +510,9 @@ mod tests {
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
         assert!(
-            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;"),
+            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;")
+            // Re-aim (a-fp-corr): the corrective lane lands at END.
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;"),
             "r_evid_rev1 is not the last module"
         );
         assert_eq!(

@@ -346,6 +346,8 @@ mod tests {
                     next_row.starts_with("| tcb-") ||
                     next_row.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
+                    // Re-aim (a-fp-corr): the corrective lane row lands at END.
+                    || next_row.starts_with("| a-fp-corr |")
                     || next_row.starts_with("| evid-rev-1 |"),
                     "an unexpected U-ledger row follows a-ulib-corr: {next_row:?}"
     );
