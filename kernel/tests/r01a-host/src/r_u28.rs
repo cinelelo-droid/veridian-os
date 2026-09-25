@@ -544,7 +544,9 @@ mod tests {
                     // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
                     || m.trim() == "pub mod r_vfs_corr1;"
                     // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                    || m.trim() == "pub mod r_vfs_rev1;",
+                    || m.trim() == "pub mod r_vfs_rev1;"
+                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    || m.trim() == "pub mod r_evid1;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

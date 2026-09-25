@@ -640,7 +640,9 @@ mod tests {
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
                 || *last_mod == "pub mod r_vfs_corr1;"
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || *last_mod == "pub mod r_vfs_rev1;",
+                || *last_mod == "pub mod r_vfs_rev1;"
+                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    || *last_mod == "pub mod r_evid1;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

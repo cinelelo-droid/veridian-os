@@ -419,15 +419,15 @@ mod tests {
             // `r_vfs_corr1` to every union — each size grows +1.
             // Re-aim (vfs-rev-1): the review lane appended
             // `r_vfs_rev1` to every union — each size grows +1.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 45),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 38),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 36),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 33),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 32),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 29),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 39),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 41),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 28),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 46),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 39),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 37),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 34),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 33),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 30),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 40),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 42),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 29),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -519,6 +519,12 @@ mod tests {
             assert!(
                 src.contains("\"pub mod r_shared_corr;\""),
                 "{path}: a-shared-corr successor not admitted"
+            );
+            // Re-aim (audit-evid-1): the evidence-layer audit lane
+            // appended `r_evid1` to every union — each size grows +1.
+            assert!(
+                src.contains("\"pub mod r_evid1;\""),
+                "{path}: audit-evid-1 successor not admitted"
             );
             let size = format!("const SUCCESSORS: [&str; {n}]");
             assert!(
@@ -805,7 +811,7 @@ mod tests {
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 23] = [
+        const SUCCESSORS: [&str; 24] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -845,7 +851,9 @@ mod tests {
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
             // Re-aim (vfs-rev-1): successor admitted at END.
-            "pub mod r_vfs_rev1;",
+            "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                "pub mod r_evid1;",
+
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

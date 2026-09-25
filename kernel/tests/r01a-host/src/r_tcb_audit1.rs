@@ -719,8 +719,9 @@ mod tests {
     fn readme_tally_row_present() {
         let readme = read_anchor(README_MD);
         assert!(
-            readme.contains("findings-filed` 25"),
+            readme.contains("findings-filed` 26"),
             // re-aimed (architect merge): audit-pci-1 row 25 landed
+            // Re-aim (audit-evid-1): the evidence-layer audit row 26 landed.
             "audit tally drifted"
         );
         assert!(readme.contains("AUDIT-REPORT-TCB-1.md"));

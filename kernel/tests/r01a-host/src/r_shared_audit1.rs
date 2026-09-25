@@ -143,7 +143,9 @@ mod tests {
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
                 || last.starts_with("| a-vfs-corr |")
                 // Re-aim (vfs-rev-1): the vfs review row may end.
-                || last.starts_with("| vfs-rev-1 |"),
+                || last.starts_with("| vfs-rev-1 |")
+                    // Re-aim (audit-evid-1): the audit lane's row may end the ledger.
+                    || last.starts_with("| audit-evid-1 |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -197,7 +199,9 @@ mod tests {
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
                 || last.trim() == "pub mod r_vfs_corr1;"
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || last.trim() == "pub mod r_vfs_rev1;",
+                || last.trim() == "pub mod r_vfs_rev1;"
+                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    || last.trim() == "pub mod r_evid1;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }

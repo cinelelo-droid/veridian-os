@@ -480,7 +480,9 @@ mod tests {
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
                 || last == Some("pub mod r_vfs_corr1;")
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || last == Some("pub mod r_vfs_rev1;"),
+                || last == Some("pub mod r_vfs_rev1;")
+                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    || last == Some("pub mod r_evid1;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
