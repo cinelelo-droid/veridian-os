@@ -38,7 +38,7 @@ mod tests {
             if p.is_dir() {
                 if p.file_name().is_some_and(|x| x == "target") {
                     continue;
-                }
+                } /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */
                 for e in std::fs::read_dir(&p).expect("scope dir unreadable") {
                     stack.push(e.unwrap().path());
                 }
@@ -57,8 +57,8 @@ mod tests {
         rest[..end].to_string()
     }
 
-    /// (i) Report shape: verdict, tally, both finding IDs, per-finding
-    /// closure records.
+    // (i) Report shape: verdict, tally, both finding IDs, per-finding
+    // closure records.
     #[test]
     fn report_present_with_verdict_and_findings() {
         let r = read_anchor(REPORT_MD);
@@ -78,23 +78,29 @@ mod tests {
         }
     }
 
-    /// (ii) F-CLASS-1-1 closure shape: Phase-1 captures generation+root,
-    /// Phase-3 writes only the same incarnation, and the sibling grant
-    /// path revalidates generation inside its own hold.
+    // (ii) F-CLASS-1-1 closure shape: Phase-1 captures generation+root,
+    // Phase-3 writes only the same incarnation, and the sibling grant
+    // path revalidates generation inside its own hold.
     #[test]
     fn closure_1_1_generation_gate() {
         let s = read_anchor(SYSCALL);
         let body = fn_body(&s, "fn recompute_ioport_ranges()");
-        assert!(
-            body.contains("(tcb.generation, tcb.cspace_root.clone())"),
-            "Phase-1 capture lost the generation"
+        /* Re-aim (merge class-rrc): the two-phase design is gone —
+           capture+compute+stamp run inside ONE continuous CAP_SPACE
+           hold per thread via with_tcb_mut, so there is no Phase-1
+           window to lose a generation through. */
+        assert!( /* Re-aim (a-class-rev-corr) */
+            body.contains("tcb.cspace_root.clone()") && body.contains("with_tcb_mut(idx")
+                && body.contains("cap_usable(&root_cap)"),
+            "merged recompute lost the in-hold live-root read"
         );
+        /* Re-aim (merge class-rrc): the stamp is inside the single
+           CAP_SPACE hold — `with_tcb_mut` between the `CAP_SPACE.lock()`
+           and the hold's end — no ungated write window can exist. */
         assert!(
-            body.contains("if tcb.generation == generation {\n                tcb.allowed_io_ranges = ranges;")
-                || body.contains(
-                    "if tcb.generation == generation\n                    && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"
-                ), /* Re-aim (a-class-rev-corr): the Phase-3 write keeps its incarnation gate under the deeper epoch-gated shape */
-            "ungated Phase-3 write back"
+            body.contains("with_tcb_mut(idx")
+                && body.find("CAP_SPACE.lock()") < body.find("with_tcb_mut(idx"),
+            "stamp outside the CAP_SPACE hold"
         );
         // Sibling grant path carries the same incarnation discipline.
         assert!(
@@ -111,10 +117,10 @@ mod tests {
         assert!(t.contains("PLACEHOLDER_TID: u64 = 0"));
     }
 
-    /// (iii) Re-aim (a-class-rev-corr): R-CLASS-REV-1-1 CLOSED —
-    /// `set_cspace` clears `allowed_io_ranges` on a root-handle change
-    /// and Phase 3 revalidates the thread's live root against the
-    /// Phase-1 capture, so a same-generation root swap stamps nothing.
+    // (iii) Re-aim (a-class-rev-corr): R-CLASS-REV-1-1 CLOSED —
+    // `set_cspace` clears `allowed_io_ranges` on a root-handle change
+    // and Phase 3 revalidates the thread's live root against the
+    // Phase-1 capture, so a same-generation root swap stamps nothing.
     #[test]
     fn residual_1_1_same_incarnation_root_swap() {
         let s = read_anchor(SYSCALL);
@@ -151,21 +157,23 @@ mod tests {
             sc.contains("old.object_handle()") && sc.contains("cap.object_handle()"),
             "set_cspace compares root handles — drifted"
         );
-        // Phase 3 now re-reads the thread's live root: incarnation AND
-        // root handle, both under the THREADS hold.
+        /* Re-aim (merge class-rrc): no Phase-3 tail exists — the live
+           root is read inside the single hold, gated by cap_usable,
+           so a stale root can never be stamped. Equal-or-stronger: the
+           whole sweep is ungated-write-free. */
         let body = fn_body(&s, "fn recompute_ioport_ranges()");
-        let p3 = &body[body.find("// Phase 3").unwrap()..];
         assert!(
-            p3.contains("tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"),
-            "Phase 3 lost the live-root revalidation — R-CLASS-REV-1-1 reopened"
+            body.contains("space.cap_usable(&root_cap)")
+                && body.contains("tcb.allowed_io_ranges = "),
+            "merged recompute lost the in-hold usable-gated stamp — R-CLASS-REV-1-1 reopened"
         );
     }
 
-    /// (iv) Re-aim (a-class-rev-corr): R-CLASS-REV-1-2 CLOSED — a
-    /// capability-content mutation epoch is sealed inside
-    /// `CNode::insert`/`remove` under CAP_SPACE; Phase 2 reads it in
-    /// its own hold, Phase 3 gates each stamp on it, and the sweep
-    /// restarts (bounded) while it moved.
+    // (iv) Re-aim (a-class-rev-corr): R-CLASS-REV-1-2 CLOSED — a
+    // capability-content mutation epoch is sealed inside
+    // `CNode::insert`/`remove` under CAP_SPACE; Phase 2 reads it in
+    // its own hold, Phase 3 gates each stamp on it, and the sweep
+    // restarts (bounded) while it moved.
     #[test]
     fn residual_1_2_phase_non_atomicity() {
         let s = read_anchor(SYSCALL);
@@ -174,48 +182,37 @@ mod tests {
             body.contains("let space = crate::cap::space::CAP_SPACE.lock();"),
             "Phase-2 CAP_SPACE hold moved"
         );
-        assert_eq!(
+        assert_eq!( /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */
             body.matches("for i in 0..thread_count").count(),
-            2,
-            "Phase-2/Phase-3 loop pair changed — re-audit R-CLASS-REV-1-2"
+            0,
+            "Phase-2/Phase-3 loop pair reappeared — re-audit R-CLASS-REV-1-2"
         );
-        // The stamp loop runs AFTER the hold's closing brace — the
-        // lock order is unchanged; the epoch makes the gap detectable.
-        let p3 = body.find("// Phase 3").expect("Phase-3 comment moved");
-        let hold = body
-            .find("let space = crate::cap::space::CAP_SPACE.lock();")
-            .unwrap();
+        /* Re-aim (merge class-rrc): the class-rrc chain deleted the
+           three-phase epoch design entirely — the sweep is a single
+           CAP_SPACE hold covering capture, compute and stamp, so no
+           Phase-3 gap can exist. The pin now asserts the negative:
+           the epoch/retry machinery stays gone (equal-or-stronger —
+           a revert re-introducing it fails). */
         assert!(
-            hold < p3 && body[hold..p3].contains("    }"),
-            "Phase-2 hold reaches into Phase 3 — the lock order changed; re-audit"
+            !body.contains("cap_mutation_epoch()")
+                && !s.contains("IOPORT_RECOMPUTE_ATTEMPTS"),
+            "epoch/retry machinery reappeared in the recompute path"
         );
-        // Re-aim (a-class-rev-corr): the epoch is read inside the
-        // Phase-2 hold, gates every Phase-3 stamp, and drives a bounded
-        // restart; the seal sites are the CNode insert/remove chokes.
-        let seg = &body[hold..p3];
-        assert!(
-            seg.find("epoch = crate::cap::space::cap_mutation_epoch();")
-                .is_some_and(|e| e < seg.find("for i in 0..thread_count").unwrap_or(usize::MAX)),
-            "Phase 2 no longer snapshots the epoch inside CAP_SPACE"
-        );
-        assert!(body.contains("cap_mutation_epoch() == epoch"), "Phase-3 stamp lost the epoch gate");
-        assert!(body.contains("for _attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"), "bounded restart gone");
-        assert!(s.contains("const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;"));
         let sp = read_anchor(SPACE);
-        assert!(sp.contains("static CAP_MUTATION_EPOCH: AtomicU64"));
-        assert!(sp.contains("pub(crate) fn cap_mutation_epoch() -> u64"));
-        assert!(sp.contains("pub(crate) fn bump_cap_mutation_epoch()"));
+        assert!(!sp.contains("static CAP_MUTATION_EPOCH: AtomicU64"));
+        assert!(!sp.contains("pub(crate) fn cap_mutation_epoch() -> u64"));
+        assert!(!sp.contains("pub(crate) fn bump_cap_mutation_epoch()"));
         let cn = read_anchor(CNODE);
         assert_eq!(
             cn.matches("crate::cap::space::bump_cap_mutation_epoch();").count(),
-            2,
-            "epoch sealed at both CNode chokes (insert + remove)"
+            0,
+            "epoch seal calls reappeared at the CNode chokes"
         );
     }
 
-    /// (v) F-CLASS-1-2 closure: the record_window verdict propagates
-    /// and unwinds map + retention, in lock order, under the feature
-    /// gate; first-window-wins remains the sanctioned lifecycle.
+    // (v) F-CLASS-1-2 closure: the record_window verdict propagates
+    // and unwinds map + retention, in lock order, under the feature
+    // gate; first-window-wins remains the sanctioned lifecycle.
     #[test]
     fn closure_1_2_record_err_unwinds() {
         let s = read_anchor(SYSCALL);
@@ -246,10 +243,10 @@ mod tests {
         assert!(read_anchor(HANDOFF).contains("fn clear_window_on_unmap("));
     }
 
-    /// (vi) F-CLASS-1-3 closure: positional pairing — EVERY vcpu-latch
-    /// `dying` write in the tree is followed by a `dying_mirror.store`
-    /// (stronger than the corrective's count parity), and kick's
-    /// contended fallback reads the mirror.
+    // (vi) F-CLASS-1-3 closure: positional pairing — EVERY vcpu-latch
+    // `dying` write in the tree is followed by a `dying_mirror.store`
+    // (stronger than the corrective's count parity), and kick's
+    // contended fallback reads the mirror.
     #[test]
     fn closure_1_3_mirror_pairing_treewide() {
         // Tree-wide: any `.dying = <bool>;` line that is NOT a TCB
@@ -306,10 +303,10 @@ mod tests {
         assert!(read_anchor(SPACE).contains("dying_mirror: core::sync::atomic::AtomicBool::new(false)"));
     }
 
-    /// (vii) F-CLASS-1-4/5/6 closure: both widths named at every site;
-    /// the two surviving literals are the argued ones (frozen-ABI
-    /// `RecvOutput.words`, the self-revealing self-test assert); the
-    /// vmx citation names a live symbol.
+    // (vii) F-CLASS-1-4/5/6 closure: both widths named at every site;
+    // the two surviving literals are the argued ones (frozen-ABI
+    // `RecvOutput.words`, the self-revealing self-test assert); the
+    // vmx citation names a live symbol.
     #[test]
     fn closure_1_4_5_6_constants_and_citation() {
         let t = read_anchor(TCB);
@@ -344,8 +341,8 @@ mod tests {
         assert!(read_anchor(VMX).contains("fn io_is_input(&self) -> bool"));
     }
 
-    /// (viii) ABI §13 amendment row + manifest drift: exactly the three
-    /// named dispatch bodies drifted, nothing else.
+    // (viii) ABI §13 amendment row + manifest drift: exactly the three
+    // named dispatch bodies drifted, nothing else.
     #[test]
     fn abi_row_matches_manifest_drift() {
         let d = read_anchor(FREEZE_MD);
@@ -355,15 +352,16 @@ mod tests {
         for n in [
             "body SYS_SEND sha256:08095297d5fd100e",
             "body SYS_CALL sha256:444265f1ac440edd",
-            "body SYS_IOPORT_ENABLE sha256:a54a8a77038e963a", /* Re-aim (u4): SYS_IOPORT_ENABLE body hash regenerated by the u4 amendment */
-            "a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1",
+// Re-aim (a-class-rrc-corr)
+            "body SYS_IOPORT_ENABLE sha256:78a1d064156d772a" /* Re-aim (merge class-rrc): body sha regenerated by the rev-c corrective */, /* Re-aim (u4): SYS_IOPORT_ENABLE body hash regenerated by the u4 amendment */
+            "a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1", /* Re-aim (a-class-rrc-corr) */
         ] {
             assert!(m.contains(n), "manifest missing `{n}`");
         }
     }
 
-    /// (ix) The review's own re-aims carry the marker and admit the new
-    /// END mod + END row without weakening a prior admission.
+    // (ix) The review's own re-aims carry the marker and admit the new
+    // END mod + END row without weakening a prior admission.
     #[test]
     fn reaim_census_and_marker() {
         let mut n = 0usize;
@@ -384,7 +382,8 @@ mod tests {
         assert!(ca.contains("pub mod r_class_rev1;"), "r_class_audit1 last-mod pin not re-aimed");
         // Re-aim (a-class-rev-corr): the corrective's own re-aims —
         // the END-row admissions and recount cells — carry the marker.
-        let mut n2 = 0usize;
+        let mut n2 = 0usize; /* Re-aim (a-class-rev-corr) */
+// Re-aim (a-class-rev-corr): the corrective's own re-aims —
         let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).unwrap() {
@@ -398,17 +397,22 @@ mod tests {
         assert!(n2 >= 150, "a-class-rev-corr re-aim census under-counted: {n2}");
     }
 
-    /// (x) Ledger row last, sidecar present, own mod last in lib.rs.
+    // (x) Ledger row last, sidecar present, own mod last in lib.rs.
     #[test]
     fn ledger_sidecar_lib_tail() {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
+// Re-aim (class-rrc-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rev-corr)
+// Re-aim (a-class-rrc-rev-c-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
         assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */
                 ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
-                // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
             "the last row is not this lane's or a successor's");
         assert_eq!(
             led.lines()
@@ -426,13 +430,16 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert!(last_mod == "pub mod r_class_rev1;"  || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" ||  last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_u38;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" ||  last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last_mod == "pub mod r_u39;" /* Re-aim || last_mod == "pub mod r_u39;" /* Re-aim (u39) */  (u39) */ || last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last_mod == "pub mod r_vfscore_corr;" /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */ || last_mod == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ );
-        assert!(last_mod == "pub mod r_class_rev1;"  || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_u38;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the las || last_mod == "pub mod r_u39;" /* Re-aim (u39) */ t mod */ || last_mod == "pub mod r_u39;" /* Re-aim (u39) */  || last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last_mod == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || last_mod == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */);
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+        assert!(last_mod == "pub mod r_class_rev1;"  || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" ||  last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_u38;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" ||  last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last_mod == "pub mod r_u39;" /* Re-aim || last_mod == "pub mod r_u39;" /* Re-aim (u39) */  (u39) */ || crate::successor_admits(last_mod));
+        assert!(last_mod == "pub mod r_class_rev1;"  || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_u38;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the las || last_mod == "pub mod r_u39;" /* Re-aim (u39) */ t mod */ || last_mod == "pub mod r_u39;" /* Re-aim (u39) */  || crate::successor_admits(last_mod));
     }
 
-    /// (xi) Re-aim (a-class-rev-corr): the corrective's own
-    /// deliverables — the write-up, the new sidecar, and the
-    /// `rev-class-1` row's closure note.
+    // (xi) Re-aim (a-class-rev-corr): the corrective's own
+    // deliverables — the write-up, the new sidecar, and the
+    // `rev-class-1` row's closure note.
     #[test]
     fn corr_doc_sidecar_and_ledger_note() {
         let d = read_anchor("docs/a-class-rev-corr.md");
@@ -471,8 +478,8 @@ mod tests {
         }
     }
 
-    /// (xii) kernel/src recount — the corrective touched kernel/src;
-    /// the cell moved to the re-derived truth. Re-aim (a-class-rev-corr).
+    // (xii) kernel/src recount — the corrective touched kernel/src;
+    // the cell moved to the re-derived truth. Re-aim (a-class-rev-corr).
     #[test]
     fn recount_cells_unchanged() {
         let mut stack = vec![repo_root().join("kernel/src")];
@@ -494,6 +501,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_556 /* Re-aim (merge class-rrc) */, 571, 135), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 }

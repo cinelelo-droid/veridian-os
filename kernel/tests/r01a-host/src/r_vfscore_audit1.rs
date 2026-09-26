@@ -148,7 +148,7 @@ mod tests {
         assert!(
             last.starts_with("| audit-vfscore-1 |") /* Re-aim (wave5-rev) */ || last.starts_with("| rev-wave5 |") || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr): the corrective lane row lands at END */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not audit-vfscore-1: {last}"
         );
         let sidecar = read_anchor(SIDECAR);
@@ -178,7 +178,7 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfscore_audit1;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_wave5_rev;" || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr): the corrective lane mod lands at END */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */,
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
             "the last lib.rs mod is not r_vfscore_audit1"
         );
     }

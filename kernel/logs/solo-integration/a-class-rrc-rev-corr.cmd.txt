@@ -1,0 +1,41 @@
+# a-class-rrc-rev-corr — solo-integration sidecar
+# Lane: the corrective closing all five findings filed by docs/class-rrc-rev-1.md
+# (R-CLASS-RRC-REV-1-1..5) on corrective commit `8ecd871c` of `corr/class-rrc`.
+
+TIMESTAMP: 2026-09-26T00Z (UTC, session clock)
+RUNNER: r01a-host (host-side pin suite)
+BASE: rev/class-rrc @ 3d37aa93a111b972a680d1feaa9c9a475cf86a82
+BRANCH: corr/class-rrc-rev
+COMMITS: 1 (`corr class-rrc-rev: ×1`)
+SCOPE: kernel/src/syscall/mod.rs (grant_io_range helper; single-hold
+recompute_ioport_ranges; fused cross-root SYS_IOPORT_ENABLE; MOVE arm
+moved_ioport via Result<bool>), kernel/src/cap/space.rs
+(move_cap_between_slots -> Result<bool>; epoch machinery removed;
+removed_ioport in the destroyed-tree loop), kernel/src/cap/cnode.rs
+(IoPort-scoped bumps removed; generic cap-epoch seals remain),
+docs/a-class-rrc-rev-corr.md, docs/ring0/ABI-FREEZE-1.0.md (§13 row),
+conformance/abi-freeze-1.0.manifest.txt (regenerated),
+docs/ring0/R0_14_TCB_STATEMENT.md (cluster/total cells re-derived),
+TRACK-U-NATIVE-USERLAND.md (closure note + END row),
+kernel/tests/r01a-host/src/r_class_rrc_rev1.rs (closure pins) +
+equal-or-greater re-aims across the tripped historical pins.
+PINS: 10 closure pins in r_class_rrc_rev1.rs; marker
+`// Re-aim (a-class-rrc-rev-corr)` / `/* Re-aim (a-class-rrc-rev-corr) */`.
+VERDICT: corrective complete — all five findings closed at mechanism level.
+
+GATES
+-----
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4987 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+
+$ cargo check -p veridian-kernel --features component-manifest --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s

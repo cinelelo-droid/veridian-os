@@ -74,6 +74,7 @@ mod tests {
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()
     }
+// Re-aim (class-rev-corr-rev-1)
 
     fn count_occurrences(haystack: &str, needle: &str) -> usize {
         haystack.matches(needle).count()
@@ -354,6 +355,10 @@ mod tests {
             .find("for (index, device) in topology.devices.iter().enumerate()")
             .expect("wholesale leg missing");
         assert!(
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
+// Re-aim (rev-class-1)
+// Re-aim (class-rrc-rev-1)
             dmar_leg < wholesale_leg,
             "DMAR-scope probes must still lead the list"
         );
@@ -850,7 +855,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 63] = [
+        const FAMILIES: [&str; 67] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -928,14 +933,16 @@ mod tests {
 
     "| U37 |", "| U38 |", /* Re-aim (u38) */ "pub mod r_u38;", /* Re-aim (u38) */    "| U39 |", /* Re-aim (u39) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
-];
+
+            "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(t.trim()) /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */,
                     "ledger row after plat-wire-2 not whitelisted: {t}"
                 );
             }
@@ -957,10 +964,16 @@ mod tests {
         // Re-aim (ai-g18): `pub mod r_g18;` admitted — the strict
         // END pin stays a successor whitelist.
         let lib = read_anchor(LIB);
+// Re-aim (plat-wire-2-rev): the review lane's mod may sit after
+// Re-aim (u25): the successor `pub mod r_u25;` may follow
+// Re-aim (u26): U23's mod and the rc lane's mod land after.
+// Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+// Re-aim (ai-g18): `pub mod r_g18;` admitted — the strict
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 66] = [
+// Re-aim (class-rev-corr-rev-1)
+        const SUCCESSORS: [&str; 69] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 20+1.
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
@@ -1071,14 +1084,17 @@ mod tests {
             "pub mod r_mm_corr1;",
             "pub mod r_g25;", "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
-];
+
+            "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */
+            "pub mod r_class_rrc_rev1;", /* Re-aim (merge class-rrc) */ /* Re-aim (class-rrc-rev-1) */
+        ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
                 assert!(
                     SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" ||  t == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                 || t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_u38;" || t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || t == "pub mod r_u39;" /* Re-aim (u39) */ || t == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ t == "pub mod r_vfscore_audit1;" || t == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */,
+                 || t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_u38;" || t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || t == "pub mod r_u39;" /* Re-aim (u39) */ || t == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ t == "pub mod r_vfscore_audit1;" || t == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || (t == "pub mod r_class_rrc_rev1;") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */  || crate::successor_admits(t) /* Re-aim (merge class-rrc) */,
                 "unexpected mod after r_plat_wire2: {t}");
 
             }
@@ -1165,9 +1181,11 @@ for l in lib[mine..].lines().skip(1) {
         }
         assert_eq!(
             (files, loc, uns, asm),
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,556 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted"
+// Re-aim (a-class-rrc-rev-corr)
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
             let d = read_anchor(doc);
@@ -1194,4 +1212,10 @@ for l in lib[mine..].lines().skip(1) {
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)

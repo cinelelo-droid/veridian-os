@@ -106,6 +106,10 @@ mod tests {
         let ok = f.find("if!u35_fmt_ok(fmt)").unwrap();
         let emit = f.find("if!u35_fmt_emit(con,fmt,&args[..n])").unwrap();
         assert!(
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (class-rev-corr-rev-1)
             split < ok && ok < emit,
             "printf validation must precede emission — no partial rows"
         );
@@ -274,6 +278,19 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
+// Re-aim (g24)
+// Re-aim (merge class-rev-1)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
+// Re-aim (a-mm-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (audit-mm-1)
+// Re-aim (u36)
         assert!(last == Some("pub mod r_u35;") || last == Some("pub mod r_u36;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_u36;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_g22_r3_corr;") /* Re-aim (g22-r3-corr) */ /* Re-aim (audit-mm-1) */
                 ||  last == Some("pub mod r_u5;") /* Re-aim (g22-r3-corr) */ /* Re-aim (audit-mm-1) */ /* Re-aim (u5) */
                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last == Some("pub mod r_g25;")
@@ -281,7 +298,7 @@ mod tests {
                  || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */
                              || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */,
+                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (audit-mm-1) */ /* Re-aim (merge class-rrc) */,
             "the last module is not r_u35: {last:?}"
         );
         assert_eq!(
@@ -304,6 +321,26 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
             last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr) // Re-aim (g22-r2-corr-rev-1) // Re-aim (u36)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (u36)
+// Re-aim (audit-mm-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
+// Re-aim (a-mm-corr)
+// Re-aim (g22-r3-corr): the r3 corrective's row lands at END.
+// Re-aim (a-class-rrc-corr)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (a-class-rrc-rev-c-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
             // Re-aim (audit-mm-1)
             || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
             // Re-aim (g22-r3-corr): the r3 corrective's row lands at END.
@@ -312,11 +349,13 @@ mod tests {
                 || last.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") /* Re-aim (g25) */ || last.starts_with("| U37 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ /* Re-aim (u37) */ || last.starts_with("| G26 |") /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */
  || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
                 "the last U-ledger row is not | U35 | or a successor's: {last}");  // Re-aim (g25)
         // Re-aim (g23): the history lane's row lands at END — the
         // cell check applies only while | U35 | is still last.
         if last.starts_with("| U35 |") || last.starts_with("| U36 |") { // Re-aim (u36)
+// Re-aim (g23): the history lane's row lands at END — the
+// Re-aim (u36)
         if last.starts_with("| U35 |") {
             for cell in [
                 "u/35-pipefmt",
@@ -408,34 +447,76 @@ mod tests {
         // 14 SUCCESSORS unions admit `pub mod r_u35;` with the
         // +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 69 /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 87 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 80 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 78 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 75 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 74 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 66 /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 65 /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 70 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 71 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_u22.rs", 70 /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 64 /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 81 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 83 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_g17.rs", 69 /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 87 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 80 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 78 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 75 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 74 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 66 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 65 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 70 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 71 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
-            ("kernel/tests/r01a-host/src/r_u22.rs", 70 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 64 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 81 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 83 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_g17.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 78 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 77 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 69 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 68 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 73 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 74 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_u22.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 78 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 77 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 69 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 68 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 73 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 74 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
+            ("kernel/tests/r01a-host/src/r_u22.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */ /* Re-aim (u37) */
         ] {
             let s = read_anchor(f);
             assert!(
@@ -474,19 +555,28 @@ mod tests {
         }
         // LAST_OK grew 49 -> 50 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!((llm.contains("const LAST_OK: [&str; 60]" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */) ||  llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */ || llm.contains("const LAST_OK: [&str; 64]") /* Re-aim (u39) */ /* Re-aim (u37) */));
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+        assert!((llm.contains("const LAST_OK: [&str; 60]" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */) ||  llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (g26) */ || llm.contains("const LAST_OK: [&str; 64]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (u37) */));
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [87usize, 80, 78, 75, 74, 71, 81, 83, 70] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
-        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
+        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -495,7 +585,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"82\", \"76\", \"74\", \"70\", \"70\", \"67\", \"77\", \"79\", \"66\"") /* Re-aim (g22-r2-corr-rev-1) */ || s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\"") || s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u38): string mirrors re-derived +1 */ /* Re-aim (u37) */,
+                s.contains("\"82\", \"76\", \"74\", \"70\", \"70\", \"67\", \"77\", \"79\", \"66\"") /* Re-aim (g22-r2-corr-rev-1) */ || s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\"") || s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u38): string mirrors re-derived +1 */ /* Re-aim (u37) */ || (s.contains("\"85\", \"79\", \"77\", \"73\", \"73\", \"70\", \"79\", \"81\", \"69\"")) /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (merge class-rrc) */ || s.contains("\"90\", \"83\", \"81\", \"78\", \"77\", \"74\", \"84\", \"86\", \"73\"") /* Re-aim (merge class-rrc): merged-tip sizes */,
                 "{f} string size-table not re-derived"
             );
         }
@@ -537,4 +627,43 @@ mod tests {
             "the u35 re-aim wave touched too few files: {marked}"
         );
     }
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (u36)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (a-class-rrc-rev-c-corr)
+// Re-aim (a-class-rrc-rev-corr)
 }

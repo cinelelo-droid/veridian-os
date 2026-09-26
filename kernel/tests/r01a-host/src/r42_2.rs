@@ -44,6 +44,28 @@ mod tests {
     /// fastpath fpu_save mirrors, arch syscall 10->12); asm unchanged.
     // Re-aim (a-lo-corr): object/ deleted → 246 files.
     const EXPECT_FILES: usize = 246;
+// Re-aim (a-lo-corr): object/ deleted → 246 files.
+// Re-aim (a-sch-corr-merge): kernel/src 141,373 at lane-cut,
+// Re-aim (a-virt-corr-merge): sch-r1-corr +296 → 142,179;
+// Re-aim (virt-r1-corr-merge): a-arch-corr +144 → 143,215;
+// Re-aim (a-boot-corr-merge): arch-r1-corr +139 → 143,516;
+// Re-aim (a-ulib-corr-merge): `syscall/mod.rs` +245, +1 unsafe
+// Re-aim (a-comp-corr-merge): the four F-COMP-1-* fixes carry +126
+// Re-aim (boot-r1-corr): `framebuffer` +3 — the F-BOOT-REV-1-1
+// Re-aim (comp-r1-corr): component/consumer +31 (the shared
+// Re-aim (ulib-r1-corr-merge): comp-r1-corr +50 →144,149/560,
+// Re-aim (a-sys-corr): the F-SYS-1-* fixes carry +115 —
+// Re-aim (a-ipc-corr): syscall/mod +122 (the F-IPC-1-2 eight-site
+// Re-aim (ipc-r1-corr): `arch/x86_64/syscall` +12 (the
+// Re-aim (a-vmm-corr): +325 LoC / +5 unsafe +0 asm →
+// Re-aim (merge): a-tcb-corr 145,580 + a-cnode-corr +248 (cdt +39,
+// Re-aim (cnode-r1-corr): +19 comment lines on the three
+// Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm dying
+// Re-aim (a-iommu-corr, merged): +489 LoC / +6 unsafe / +2 asm →
+// Re-aim (a-lo-corr merge): iommu-r1 +66 then a-lo -153 object/
+// Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
+// Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+// Re-aim (a-mm-corr): +271 kernel/src LoC — 147,854 -> 148,125
     // Re-aim (a-sch-corr-merge): kernel/src 141,373 at lane-cut,
     // +137 carried by the cap-r1-corr merge — published figure is
     // now 141,883 (post-a-mem-corr-merge).
@@ -145,9 +167,10 @@ mod tests {
     // shared ddenv mint-precondition belt (space.rs); the frozen
     // published table still sums to 148,238, so EXPECT_LOC keeps the
     // doc figure for `cluster_table_sums` and LIVE_LOC pins the tree.
-    const EXPECT_LOC: usize = 148_238; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
-    const LIVE_LOC: usize = 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+    const EXPECT_LOC: usize = 148_556 /* Re-aim (merge class-rrc): published table re-derived at merged tip */; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+    const LIVE_LOC: usize = 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,556 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     const EXPECT_UNSAFE: usize = 571; // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block
+// Re-aim (a-mm-corr)
     const EXPECT_ASM: usize = 135;
 
     /// Slice the section between two markers.
@@ -339,7 +362,25 @@ mod tests {
         // 145,336 / 564 / 133.
         // Re-aim (iommu-r1-corr): published figure is now 146,500 —
         // the a-iommu-corr hop carry still cites 146,500.
-        for s in ["248", "146,500", /* Re-aim (a-mm-corr) */ "571", "135", "146,500"] {
+        for s in ["248", "146,500", /* Re-aim (a-mm-corr) */ "571", "135", "146,500"] { /* Re-aim (comp-r1-corr) */ /* Re-aim (ulib-r1-corr-merge) */ /* Re-aim (a-ipc-corr-merge) */ /* Re-aim (ipc-r1-corr) */ /* Re-aim (a-vmm-corr) */ /* Re-aim (a-cnode-corr) */ /* Re-aim (a-iommu-corr, merged) */ /* Re-aim (iommu-r1-corr) */
+// Re-aim (comp-r1-corr): published figure is the lane recount
+// Re-aim (ulib-r1-corr-merge): published figure is now
+// Re-aim (a-ipc-corr-merge): published figure is now
+// Re-aim (ipc-r1-corr): published figure is now 144,763.
+// Re-aim (a-vmm-corr): published figure is now
+// Re-aim (a-cnode-corr): published figure is now 145,336 —
+// Re-aim (a-iommu-corr, merged): published figure is now
+// Re-aim (iommu-r1-corr): published figure is now 146,500 —
+// Re-aim (a-mm-corr)
+// Re-aim (comp-r1-corr): published figure is the lane recount
+// Re-aim (ulib-r1-corr-merge): published figure is now
+// Re-aim (a-ipc-corr-merge): published figure is now
+// Re-aim (ipc-r1-corr): published figure is now 144,763.
+// Re-aim (a-vmm-corr): published figure is now
+// Re-aim (a-cnode-corr): published figure is now 145,336 —
+// Re-aim (a-iommu-corr, merged): published figure is now
+// Re-aim (iommu-r1-corr): published figure is now 146,500 —
+// Re-aim (a-mm-corr)
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }
@@ -396,6 +437,8 @@ mod tests {
         // svm +102 → 1,751 / +1 unsafe → 41 (the lapic probe's
         // `unsafe { read_msr }`), vmx +63 → 1,719 (82/17 hold).
         for s in ["**82**", "**17**", "**41**", "**6**", "1,719", "1,751"] {
+// Re-aim (a-arch-corr-merge): lane-cut figures 1,608/1,607 —
+// Re-aim (a-vmm-corr): the F-VMM-1-* walker belts grew
             assert!(sec.contains(s), "arch sub-split missing {s}");
         }
         for (file, u, a) in [

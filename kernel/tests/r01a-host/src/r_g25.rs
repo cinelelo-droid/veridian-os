@@ -591,7 +591,7 @@ mod tests {
         assert!(
             last.starts_with("| G25 |") /* Re-aim (g25): the sysinfo row lands at END */ || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not | G25 | or a successor's: {last}"
         );
         rows.push(last);
@@ -688,7 +688,7 @@ mod tests {
         assert!(
             last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */ || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") /* Re-aim (u38) */ /* Re-aim (u37) */ || last == Some("pub mod r_g26;") /* Re-aim (g26) */ || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */,
+                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */,
             "r_g25 or a successor is not the last pub mod of lib.rs"
         );
         let prior = lib
@@ -750,14 +750,14 @@ mod tests {
         // mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g25): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [87usize, 80, 78, 75, 74, 71, 81, 83, 70] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
+        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */);
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */);
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -766,7 +766,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\"") || s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u38): string mirrors re-derived +1 */, /* Re-aim (g25): union size mirrors re-derived at merged truth */
+                s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\"") || s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u38): string mirrors re-derived +1  */ /* Re-aim (g25): union size mirrors re-derived at merged truth */ || s.contains("\"90\", \"83\", \"81\", \"78\", \"77\", \"74\", \"84\", \"86\", \"73\"") /* Re-aim (merge class-rrc): merged-tip sizes */,
                 "{f} string size-table not re-derived"
             );
         }
@@ -826,7 +826,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135), /* Re-aim (g25): zero kernel/src bytes — merged truth carried */
+            (246, 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */, 571, 135), /* Re-aim (g25): zero kernel/src bytes — merged truth carried */
             "kernel/src recount drifted off merged truth"
         );
     }

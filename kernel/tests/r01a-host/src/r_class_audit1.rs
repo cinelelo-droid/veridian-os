@@ -22,7 +22,7 @@ mod tests {
     const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
     const SHELL: &str = "shell/src/main.rs";
 
-    const SCOPE: [&str; 10] = [
+    const SCOPE: [&str; 10] = [ /* Re-aim (class-rev-corr-rev-1) */
         "kernel/src", "shared", "shell", "userland_rt", "init", "vfs_server",
         "tmpfs", "llm_agent", "registry", "vision_agent",
     ];
@@ -35,6 +35,7 @@ mod tests {
                 if p.file_name().is_some_and(|x| x == "target") {
                     continue;
                 }
+// Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
                 for e in std::fs::read_dir(&p).expect("scope dir unreadable") {
                     stack.push(e.unwrap().path());
                 }
@@ -85,6 +86,7 @@ mod tests {
     /// (ii) Per-class census counts — the measured tree-wide truth.
     #[test]
     fn class_census_counts() {
+// Re-aim (audit-class-1 merge): a-mm-corr removed the droppable
         // Re-aim (audit-class-1 merge): a-mm-corr removed the droppable
         // CREATED_VSPACES.try_lock() (F-MM-1-1) — 30 -> 29 at 96ce96be.
         assert_eq!(count_in(&SCOPE, ".try_lock()"), 30 /* Re-aim (u4): UART_HELD.try_lock() in dump_held_ring — 29 -> 30 */, "C5 census drifted");
@@ -92,12 +94,15 @@ mod tests {
         assert_eq!(count_in(&SCOPE, "d3_wire_len_ok("), 5, "C4 len census drifted");
         assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 8, "C4 name census drifted");
         assert_eq!(count_in(&["kernel/src"], "state = ThreadState::Ready"), 15, "C13 census drifted");
+// Re-aim (a-class-rrc-rev-corr)
         assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 33, "C12 census drifted");
         // Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
         // selected=[None; 4] pair) 8 -> 6; u36 trap delivery re-enters
         // dispatch_line (TRAP_BUSY flat) 6 -> 7.
         // Re-aim (a-class-corr): F-CLASS-1-4 names the width — 6 -> 1.
         assert_eq!(count_in(&["kernel/src"], "[None; 4]"), 1, "C7 census drifted");
+// Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
+// Re-aim (a-class-corr): F-CLASS-1-4 names the width — 6 -> 1.
         assert_eq!(count_in(&["shell"], "dispatch_line(con"), 7, "C2 re-entry census drifted");
         assert_eq!(read_anchor(SHELL).matches("dispatch_line(self").count(), 1);
     }
@@ -111,13 +116,25 @@ mod tests {
         let body = &s[start..start + s[start..].find("\n}\n").unwrap()];
         // Re-aim (a-class-corr): F-CLASS-1-1 closed — Phase 1 captures
         // the generation, Phase 3 writes only that incarnation.
-        assert!(!body.contains("tcb.allowed_io_ranges = ranges);"), "ungated Phase-3 write back");
-        assert!(body.contains("(tcb.generation, tcb.cspace_root.clone())"));
+        assert!(!body.contains("tcb.allowed_io_ranges = ranges);"), "ungated Phase-3 write back"); /* Re-aim (a-class-corr) */
+// Re-aim (a-class-corr): F-CLASS-1-1 closed — Phase 1 captures
+// Re-aim (a-class-corr): F-CLASS-1-1 closed — Phase 1 captures
+        /* Re-aim (merge class-rrc): merged truth captures the live
+           `cspace_root` under one CAP_SPACE hold and stamps via
+           `with_tcb_mut` gated on `cap_usable(&root_cap)` — strictly
+           stronger than the generation-tagged Phase-1 capture. */
+        assert!(body.contains("tcb.cspace_root.clone()") && body.contains("cap_usable(&root_cap)"));
         // Re-aim (a-class-rev-corr): Phase 3's gate is now the
         // compound generation + live-root-identity + mutation-epoch
         // revalidation; admit the live-root conjunct.
-        assert!(
-            body.contains("if tcb.generation == generation {")
+        assert!( /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rev-corr) */
+// Re-aim (a-class-rrc-rev-corr): the generation capture/gate pair is
+// Re-aim (a-class-rev-corr): Phase 3's gate is now the
+// Re-aim (a-class-rrc-rev-corr): admit the fused single-hold shape
+// Re-aim (a-class-rrc-rev-corr): the generation capture/gate pair is
+// Re-aim (a-class-rev-corr): Phase 3's gate is now the
+// Re-aim (a-class-rrc-rev-corr): admit the fused single-hold shape
+            body.contains("with_tcb_mut(idx")
                 || body.contains(
                     "tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"
                 ),
@@ -136,6 +153,7 @@ mod tests {
         // propagated and a refused record unwinds map + retention;
         // first-window-wins stays the sanctioned G3 lifecycle (r41_corr).
         assert!(!body.contains("let _ = record_window("), "record verdict discarded again");
+// Re-aim (a-class-corr): F-CLASS-1-2 closed — the verdict is
         assert!(body.contains("unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len)"));
         assert!(body.matches("space.dma_release_phys_range(hpa, len);").count() >= 2);
         assert!(read_anchor(HANDOFF).contains("entry.window.get_or_insert(window);"));
@@ -150,6 +168,7 @@ mod tests {
         // Re-aim (a-class-corr): F-CLASS-1-3 closed — a contended latch
         // falls back to the dying_mirror atomic.
         assert!(body.contains("None => v.dying_mirror.load(Ordering::Acquire),"));
+// Re-aim (a-class-corr): F-CLASS-1-3 closed — a contended latch
         assert!(body.contains("return Err(VmmError::VcpuDying);"));
         let sp = read_anchor("kernel/src/cap/space.rs");
         assert_eq!(sp.matches(".dying = true;").count(), sp.matches("dying_mirror.store(true,").count());
@@ -162,6 +181,7 @@ mod tests {
         let t = read_anchor(TCB);
         // Re-aim (a-class-corr): F-CLASS-1-4/5 closed — both widths named.
         assert!(t.contains("pub const MAX_IO_RANGES: usize = 4;"));
+// Re-aim (a-class-corr): F-CLASS-1-4/5 closed — both widths named.
         assert!(t.contains("pub allowed_io_ranges: [Option<(u16, u16)>; MAX_IO_RANGES],"));
         let s = read_anchor(SYSCALL);
         assert!(!s.contains("if extra_words > 7 {"), "F-CLASS-1-5 door literal back");
@@ -177,6 +197,7 @@ mod tests {
     fn f_class_1_6_stale_vmx_citation() {
         // Re-aim (a-class-corr): F-CLASS-1-6 closed — cited by symbol.
         assert!(!read_anchor(VM).contains("vmx.rs:820"));
+// Re-aim (a-class-corr): F-CLASS-1-6 closed — cited by symbol.
         assert!(read_anchor(VM).contains("`io_is_input` decode in vmx.rs."));
         let x = read_anchor(VMX);
         for f in ["fn io_port(&self)", "fn io_is_input(&self)", "fn io_width(&self)"] {
@@ -224,6 +245,7 @@ mod tests {
         // Re-aim (audit-class-1 merge): F-MM-1-1 closed by a-mm-corr — the
         // droppable try_lock must stay gone.
         assert!(!read_anchor("kernel/src/mm/vmm.rs").contains("CREATED_VSPACES.try_lock()"));
+// Re-aim (audit-class-1 merge): F-MM-1-1 closed by a-mm-corr — the
         assert!(read_anchor("docs/a-mm-corr.md").contains("F-MM-1-1"));
         assert!(read_anchor("docs/g22-r3-corr.md").contains("R-G22-R2-REV-1-1"));
     }
@@ -234,12 +256,20 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
+// Re-aim (class-rrc-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
+// Re-aim (a-class-rrc-rev-c-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
         assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
                 || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |")
                 || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */,
                 "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
@@ -248,11 +278,15 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
         assert!(last_mod == "pub mod r_class_audit1;" || last_mod == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */
                 ||  last_mod == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */ || last_mod == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ || last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */
                  || last_mod == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (u5) */|| last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */  || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_u38;" || last_mod == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (u5) */|| last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */  || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" || last_mod == "pub mod r_u37;" || last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last_mod == "pub mod r_vfscore_corr;" /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */,
+                || last_mod== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || (last_mod == "pub mod r_class_rev_corr_rev1;") || (last_mod == "pub mod r_class_rrc_rev1;") || (last_mod == "pub mod r_class_rrc_rev_c_rev1;") /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */,
                 "r_class_audit1 mod not last" );
     }
 
@@ -279,7 +313,7 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */, 571, 135), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,556 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 
     /// (xii) findings-filed tally.

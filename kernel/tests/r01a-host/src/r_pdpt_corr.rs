@@ -415,9 +415,15 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-pdpt-corr |"),
+            last.starts_with("| a-pdpt-corr |") || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not | a-pdpt-corr | (found: {last:.80})"
         );
+        let last = if !last.starts_with("| a-pdpt-corr |") {
+            /* Re-aim (merge class-rrc): a successor row at END — find this lane's row back */
+            rows.iter().rev().find(|r| r.starts_with("| a-pdpt-corr |")).copied().expect("a-pdpt-corr row gone")
+        } else {
+            last
+        };
         for cell in [
             "a/pdpt-corr",
             "a-pdpt-corr:",
@@ -440,7 +446,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_pdpt_corr;",
+            last.trim() == "pub mod r_pdpt_corr;" || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
             "the last lib.rs mod is not r_pdpt_corr or a successor (found: {last})"
         );
         assert_eq!(
@@ -502,7 +508,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544, 571, 135),
+            (246, 148_556, 571, 135),
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }

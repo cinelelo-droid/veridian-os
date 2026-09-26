@@ -1,0 +1,68 @@
+# class-rrc-rev-c-rev-1 — FINAL adversarial review lane for the
+# a-class-rrc-rev-corr corrective (IoPort allowed-range derivation).
+# Subject: docs/a-class-rrc-rev-corr.md closing R-CLASS-RRC-REV-1-1..5 —
+# retry/exhaustion design deleted; recompute_ioport_ranges sweeps
+# MAX_THREADS under ONE continuous CAP_SPACE hold (per-thread
+# capture+compute+stamp inside one with_tcb_mut); IOPORT_MUTATION_EPOCH
+# removed; move_cap_between_slots -> Result<bool> with in-hold IoPort
+# flag; cross-root SYS_IOPORT_ENABLE fuses coverage check + grant write
+# under CAP_SPACE->THREADS[target] via shared grant_io_range;
+# reclaim_pass flags removed_ioport; ABI §13 row added.
+# This round decides whether the design is structurally sound.
+# Scope: kernel/tests/r01a-host/src (pins + re-aims) +
+# docs/rev-class-rrc-rev-c.md + TRACK-U-NATIVE-USERLAND.md + this
+# sidecar; kernel/src + shared/src + tools/ untouched. REVIEW — never fix.
+# lane: rev/class-rrc-rev-c off origin/corr/class-rrc-rev (ec4301e)
+
+TIMESTAMP: 2026-09-26
+RUNNER: devin (session devin-9a8efb10eb904b3b8f7b9d3c3b0c2a53)
+BASE: origin/corr/class-rrc-rev (ec4301efeb99db46f49fa1cd8a2ddaffb53db458)
+BRANCH: rev/class-rrc-rev-c
+COMMITS: rev class-rrc-rev-c: ×1
+SCOPE: kernel/tests/r01a-host/src/lib.rs (`pub mod r_class_rrc_rev_c_rev1;`
+       at END);
+       kernel/tests/r01a-host/src/r_class_rrc_rev_c_rev1.rs NEW (13 pins:
+       single-CAP_SPACE-hold sweep shape, per-thread with_tcb_mut
+       capture+compute+stamp, lock-order CLEAN census (no THREADS ->
+       CAP_SPACE acquisition; IRQ purge try_lock+deferral), sweep
+       completeness across grant/revoke/move/mint/derive/delete/
+       destroy + cspace_root change paths, grant_io_range first-vacant
+       + dedupe + full-error semantics, cross-root fused arm in-hold
+       root revalidation, same-root else-arm uncovered-window
+       (R-CLASS-RRC-REV-C-1 filed), wholesale-overwrite convergence,
+       epoch removal (no dangling callers; CAP_MUTATION_EPOCH
+       write-only nit filed), reclaim_pass removed_ioport flag,
+       MAX_IO_RANGES=4 truncation nit, kernel/src recount
+       246/148,266/571/135, own artifacts + ledger-END + own-mod-LAST);
+       ~140 prior pin files re-aimed at equal-or-greater
+       (`// Re-aim (rev class-rrc-rev-c)` markers);
+       docs/rev-class-rrc-rev-c.md NEW;
+       TRACK-U-NATIVE-USERLAND.md `| rev-class-rrc-rev-c |` at
+       `## U-ledger` END.
+VERDICT: ACCEPT — findings-filed 0c/0M/2m/3n — the single-hold sweep
+       design is structurally sound; no redesign needed. m-1 same-root
+       SYS_IOPORT_ENABLE else-arm has no CAP_SPACE hold and no coverage
+       check (minor stale-grant window); m-2 unprivileged callers can
+       amplify the MAX_THREADS sweep cost. n-1 nested-cap IoPort ranges
+       silently die under top-level-slot derivation (pre-existing
+       invariant, documented); n-2 CAP_MUTATION_EPOCH now write-only;
+       n-3 MAX_IO_RANGES=4 silent truncation at capacity.
+
+# === gate tails (verbatim) ===
+# G1 — host suite (neutral cwd, E0152 workaround)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5000 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out
+
+# G2 — ABI freeze
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+# G3 — cargo check clean
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+# G4 — bringup self-tests feature
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)

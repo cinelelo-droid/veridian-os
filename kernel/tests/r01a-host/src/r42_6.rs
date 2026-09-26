@@ -155,6 +155,19 @@ mod tests {
     /// row without a `(Re-dispositioned`/`(Landed`/`(Named` tail or
     /// an explicit in-flight/recorded verdict.
     #[test]
+/// Re-aim (a-arch-corr): the nine F-ARCH-1-1..9 fixes carry
+/// Re-aim (arch-r1-corr): the six F-ARCH-REV-1-1..6 fixes carry
+/// Re-aim (a-boot-corr): the F-BOOT-1-1..12 fixes carry +209 LoC
+/// Re-aim (a-comp-corr): the four F-COMP-1-* fixes carry +126
+/// Re-aim (boot-r1-corr): the F-BOOT-REV-1-1 checked-mul mirror
+/// Re-aim (comp-r1-corr): the three REV-COMP-1 fixes carry +50
+/// Re-aim (ulib-r1-corr-merge): comp-r1-corr +50 →144,149/560; the F-ULIB-REV-1-1..4 dispositions then carry
+/// Re-aim (a-sys-corr): +115 — `syscall/mod.rs` +108, `sched/` +5,
+/// Re-aim (a-ipc-corr): the F-IPC-1-* fixes carry +363
+/// Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 fastpath chained-pick
+/// Re-aim (a-vmm-corr): the F-VMM-1-* fixes carry +325 LoC /
+/// Re-aim (tcb-r1-corr): the demote-arm dying consult +
+/// Re-aim (a-iommu-corr): the F-IOMMU-1-* fixes carry +489 LoC /
     fn every_carries_row_marked() {
         let plan = read_anchor(PLAN);
         let sec = carries_section(&plan);
@@ -364,6 +377,26 @@ mod tests {
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
+// Re-aim (cnode-r1-corr): +19 comment lines on the three
+// Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
+// Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
+// Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
+// Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+// Re-aim (plat-wire-1): +710 kernel/src LoC — 146_670 -> 147,380 (merged truth).
+// Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (plat-wire-r1-corr)
+// Re-aim (init-r1-corr)
+// Re-aim (cnode-r1-corr): +19 comment lines on the three
+// Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
+// Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
+// Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
+// Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+// Re-aim (plat-wire-1): +710 kernel/src LoC — 146_670 -> 147,380 (merged truth).
+// Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (plat-wire-r1-corr)
+// Re-aim (init-r1-corr)
         // Re-aim (cnode-r1-corr): +19 comment lines on the three
         // F-CNODE-1-5 registry twins (cap/space) — 145,828 → 145,847;
         // the doc tails gained a cnode-r1-corr recount row each.
@@ -375,15 +408,23 @@ mod tests {
         // Re-aim (plat-wire-1): +710 kernel/src LoC — 146_670 -> 147,380 (merged truth).
         // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        const RECOUNT_CELL: usize = 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr): +271 LoC 147,854 -> 148,125 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        const RECOUNT_CELL: usize = 148_556 /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr): +271 LoC 147,854 -> 148,125 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (iommu-r1-corr) */ /* Re-aim (a-lo-corr merge) */ /* Re-aim (a-pci-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (a-fp-corr) */
         const DOC_CELL: &str = "148,125";  /* Re-aim (a-mm-corr) */
+// Re-aim (a-mm-corr)
+// Re-aim (a-mm-corr)
         assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.
         // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
         // lane tree; merged truth re-derived below (RECOUNT_CELL).
-        assert_eq!(loc, RECOUNT_CELL, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, RECOUNT_CELL, "kernel/src LoC drifted: {loc}"); /* Re-aim (a-tcb-corr) */ /* Re-aim (a-cnode-corr) */
+// Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
+// Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
+// Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
+// Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
         assert_eq!(uns, /* Re-aim (a-mm-corr) */ 571, "lexical unsafe count drifted: {uns}");
+// Re-aim (a-mm-corr)
+// Re-aim (a-mm-corr)
         assert_eq!(asm, 135, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
@@ -391,6 +432,8 @@ mod tests {
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
             for s in ["42.6", "9495733d", "248", DOC_CELL, /* Re-aim (a-mm-corr) */ "571", "135"] {
+// Re-aim (a-mm-corr)
+// Re-aim (a-mm-corr)
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

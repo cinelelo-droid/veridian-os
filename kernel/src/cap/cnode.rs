@@ -120,6 +120,10 @@ fn free_slots(start: usize) {
             }
         }
     });
+    // a-class-rrc-rev-c-corr (R-CLASS-RRC-REV-C-4): no content epoch
+    // seals a CNode retire — the write-only cap-mutation epoch is gone;
+    // the range sweep holds CAP_SPACE across compute+stamp, so no
+    // mutation can interleave with it and there is nothing to seal.
 }
 
 /// A Capability Node — a fixed-size table of capability slots.
@@ -189,7 +193,6 @@ impl CNode {
         let old = without_interrupts(|| {
             CNODE_POOL.lock().slots[self.pool_index + index].replace(cap)
         });
-        crate::cap::space::bump_cap_mutation_epoch();
         Ok(old)
     }
 
@@ -201,9 +204,6 @@ impl CNode {
         let old = without_interrupts(|| {
             CNODE_POOL.lock().slots[self.pool_index + index].take()
         });
-        if old.is_some() {
-            crate::cap::space::bump_cap_mutation_epoch();
-        }
         old
     }
 

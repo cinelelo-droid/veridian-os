@@ -433,26 +433,6 @@ impl TcbObject {
 /// Global capability-space/object registry.
 pub static CAP_SPACE: Mutex<CapabilitySpace> = Mutex::new(CapabilitySpace::new());
 
-/// Mutation epoch for capability content (a-class-rev-corr /
-/// R-CLASS-REV-1-2): bumped inside `CNode::insert`/`CNode::remove`, the
-/// only paths that install or retire a capability in a CNode. Every
-/// bump happens under the `CAP_SPACE` hold, so a sweep that reads the
-/// epoch inside its own `CAP_SPACE` hold sees exactly the contents the
-/// epoch names; a reader outside the hold uses it to notice that the
-/// contents moved. `Release`/`Acquire` pairing keeps the bump ordered
-/// after the slot write it seals.
-static CAP_MUTATION_EPOCH: AtomicU64 = AtomicU64::new(0);
-
-/// Current capability-content mutation epoch.
-pub(crate) fn cap_mutation_epoch() -> u64 {
-    CAP_MUTATION_EPOCH.load(Ordering::Acquire)
-}
-
-/// Seal a capability-content mutation (`CNode::insert`/`remove`).
-pub(crate) fn bump_cap_mutation_epoch() {
-    CAP_MUTATION_EPOCH.fetch_add(1, Ordering::Release);
-}
-
 /// NF-C1-1 (Phase 20.8): which phase of `ipc_deposit_and_commit`
 /// refused, so callers can preserve the pre-existing requeue
 /// semantics per failure class.
@@ -6801,13 +6781,18 @@ impl CapabilitySpace {
         unsafe { vm::VcpuObject::regs(vcpu_ptr, op, reg_id, value) }
     }
 
+    /// MOVE a cap between slots. `Ok(moved_ioport)` reports whether the
+    /// cap that actually moved was IoPort-typed — derived inside this
+    /// hold from the cap that was removed, so the caller's sweep
+    /// decision can never race a same-slot mutation (a-class-rrc-rev-corr,
+    /// R-CLASS-RRC-REV-1-3).
     pub(crate) fn move_cap_between_slots(
         &mut self,
         root_cnode_id: u64,
         source_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let source_slot = usize::try_from(source_cptr).map_err(|_| "invalid source cptr")?;
         let source_cap = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
@@ -6867,9 +6852,10 @@ impl CapabilitySpace {
         // `insert_cap_slot` on its original install and keeps its CDT
         // edge + generation verbatim — EXECUTE ban, Authority mask, gen
         // stamp, and rooted edge all still hold.
+        let moved_ioport = cap.cap_type == CapType::IoPort;
         let replaced = dest_cnode.insert(dest_slot, cap)?;
         debug_assert!(replaced.is_none());
-        Ok(())
+        Ok(moved_ioport)
     }
 
     /// Compute the first four (start, end) I/O port ranges encoded in all
@@ -6881,6 +6867,15 @@ impl CapabilitySpace {
     /// `allowed_io_ranges` after an IoPort cap is revoked. `None`
     /// marks a vacant slot — a (0, 0) range is a real port-0-only
     /// grant, not vacancy (a-sys-corr, F-SYS-1-5).
+    ///
+    /// a-class-rrc-rev-c-corr (R-CLASS-RRC-REV-C-5): past
+    /// `MAX_IO_RANGES` IoPort caps the derivation truncates
+    /// DETERMINISTICALLY — slots are scanned in increasing index order
+    /// and the first `MAX_IO_RANGES` IoPort caps win; excess caps are
+    /// dropped identically on every sweep, so the truncated answer is
+    /// stable, never input-order dependent. The enable door refuses
+    /// explicitly (`u64::MAX`) once a thread's `allowed_io_ranges` is
+    /// full — a grant is never silently dropped on the install path.
     pub(crate) fn ioport_ranges_for_root(
         &self,
         root_cnode_id: u64,
@@ -7893,6 +7888,7 @@ impl CapabilitySpace {
         dest_slot: usize,
     ) -> Result<(), &'static str> {
         self.move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
+            .map(|_| ())
     }
 
     #[cfg(test)]
@@ -8532,12 +8528,15 @@ pub fn mint_cap_to_cnode_slot(
     )
 }
 
+/// MOVE a cap between slots — returns whether the moved cap was
+/// IoPort-typed so the caller can drive the range sweep off the same
+/// hold that performed the move (a-class-rrc-rev-corr, R-CLASS-RRC-REV-1-3).
 pub fn move_cap_between_slots(
     root: &Capability,
     source_cptr: u64,
     dest_cnode_cptr: u64,
     dest_slot: usize,
-) -> Result<(), &'static str> {
+) -> Result<bool, &'static str> {
     let mut space = CAP_SPACE.lock();
     if !space.cap_usable(root) {
         return Err("CSpace root is dead or recycled");
@@ -9034,6 +9033,14 @@ impl CapabilitySpace {
                 for i in 0..slots {
                     if let Some(cap) = cnode.remove(i) {
                         Self::note_swept_cap(&cap, &mut released, &mut anchor_dead);
+                        // a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-5): an
+                        // IoPort cap retired from the destroyed tree's own
+                        // slots drives the range sweep too — the foreign-
+                        // corpse pass below only sees caps minted
+                        // OUTSIDE the tree.
+                        if cap.cap_type == CapType::IoPort {
+                            report.removed_ioport = true;
+                        }
                         if Self::cap_edge_valid_with(&cap, &cdt) {
                             cdt.revoke(cap.cdt_node);
                         }

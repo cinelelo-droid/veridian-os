@@ -297,7 +297,8 @@ mod tests {
         let f = flat(&read_anchor(CASES));
         // Re-aim (g21): the fileedit lane's gated verb joined (17).
         assert!(
-            f.contains(
+// Re-aim (g22): script joined the c_tool_bounds census (18).
+            f.contains( /* Re-aim (g22) */
                 // Re-aim (g22): script joined the c_tool_bounds census (18).
                 "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]"
             ) || f.contains("TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]")

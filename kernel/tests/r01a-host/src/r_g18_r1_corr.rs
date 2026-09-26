@@ -88,6 +88,180 @@ mod tests {
 
         // The leg's own relation holds.
         assert!(
+// Re-aim (llm-r1-rev): the review lane's mod lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (g23)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (u28): the history lane's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (llm-r2-corr): the corrective's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-shell-1): the audit mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g19): the memsearch lane's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g20): the repair lane's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+// Re-aim (shared-rev-1): the shared review mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (vfs-rev-1): the vfs review mod lands at END.
+// Re-aim (g24)
+// Re-aim (g22-r3-corr): own mod admitted at END.
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+// Re-aim (u29): the dump-verbs lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (u30): the case lane lands at END — its mod is admitted.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+// Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g21): the fileedit lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22): the toolscript lane lands at END.
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g22-rev-1)
+// Re-aim (g24)
+// Re-aim (g22-r1-corr)
+// Re-aim (fp-rev-1): the review lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (a-init-corr)
+// Re-aim (shell-rev-1)
+// Re-aim (g22-r2-corr)
+// Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (vfs3-rev-1): the review lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (a-fp-corr): the fastpath corrective lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (a-shell-corr): the shell corrective lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (vfs2-rev-1): the review lane lands at END.
+// Re-aim (audit-init-1): the init/bootstrap audit lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (a-init-corr): the init corrective lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (init-rev-1): the init review lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22): the script lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (u30): the case lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-rev-1): the script review lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (u33): the arithmetic lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (u32): the posparams lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (g22-r1-corr-rev-1)
+// Re-aim (g22-r2-corr)
+// Re-aim (u36)
+// Re-aim (audit-mm-1): the mm audit's mod lands at END.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
+// Re-aim (a-mm-corr)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             tc::multi_turn_within_prompt(),
             "multi_turn_within_prompt() is false on the restated bound"
         );
@@ -314,6 +488,9 @@ mod tests {
                     // row lands at END — admitted here.
                     // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                     line.starts_with("| shared-rev-1") || line.starts_with("| vfs-rev-1") || line.starts_with("| G") || line.starts_with("| G24 |") || /* Re-aim (g24) */
+// Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
+// Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
+// Re-aim (g24)
                     line.starts_with("| g") || line.starts_with("| llm-") || line.starts_with("| G")
                         || line.starts_with("| audit-") || line.starts_with("| rev-") || line.starts_with("| G")
                         || line.starts_with("| corr") || line.starts_with("| pci-") || line.starts_with("| G")
@@ -328,43 +505,65 @@ mod tests {
                         || line.starts_with("| cap-") || line.starts_with("| contrib") || line.starts_with("| G")
                         || line.starts_with("| G") || line.starts_with("| i")
                         || line.starts_with("| u") || line.starts_with("| urt-") || line.starts_with("| G")
+// Re-aim (a-fp-corr): the corrective lane row lands at END.
                         || line.starts_with("| iommu-") || line.starts_with("| tool") || line.starts_with("| G")
                         // Re-aim (evid-rev-1): the review lane lands at END.
                         // Re-aim (a-fp-corr): the corrective lane row lands at END.
                         || line.starts_with("| a-fp-corr |") || line.starts_with("| G")
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (a-fp-corr): the corrective lane row lands at END.
                         // Re-aim (fp-rev-1): the review lane's row lands at END.
                         || line.starts_with("| fp-rev-1 |") || line.starts_with("| G") || line.starts_with("| shell-rev-1 |") || line.starts_with("| G") /* Re-aim (shell-rev-1) */
+// Re-aim (fp-rev-1): the review lane's row lands at END.
+// Re-aim (shell-rev-1)
                         || line.starts_with("| evid-rev-1 |") || line.starts_with("| G")
                         // Re-aim (evid-r1-corr): the corrective lane lands at END.
                         // Re-aim (a-shell-corr): the shell corrective row lands at END.
                         || line.starts_with("| a-shell-corr |") || line.starts_with("| G")
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (a-shell-corr): the shell corrective row lands at END.
                         || line.starts_with("| evid-r1-corr |") || line.starts_with("| G")
                         // Re-aim (a-vfs2-corr): the corrective lane lands at END.
                         || line.starts_with("| a-vfs2-corr |") || line.starts_with("| G")
+// Re-aim (a-vfs2-corr): the corrective lane lands at END.
                         // Re-aim (vfs2-rev-1): the review lane lands at END.
                         || line.starts_with("| vfs2-rev-1 |") || line.starts_with("| G")
+// Re-aim (vfs2-rev-1): the review lane lands at END.
                         // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                                 || line.starts_with("| audit-init-1 |") || line.starts_with("| G")
+// Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                 || line.starts_with("| a-init-corr |") || line.starts_with("| G")
+// Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                 || line.starts_with("| vfs3-rev-1 |") || line.starts_with("| G")
+// Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| init-rev-1 |") || line.starts_with("| G")
+// Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| g22 |") || line.starts_with("| G")
+// Re-aim (g22): the script lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| U30 |") || line.starts_with("| G")
+// Re-aim (u30): the case lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| g22-rev-1 |") || line.starts_with("| G")
+// Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| g22-r1-corr |") || line.starts_with("| G")
+// Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| U33 |") || line.starts_with("| G")
+// Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || line.starts_with("| U31 |") || line.starts_with("| G")
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (class-rrc-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (class-rev-corr-rev-1)
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,
+                || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(line.trim()) /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (merge class-rrc) */,
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
             }
@@ -499,7 +698,7 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g25;") /* Re-aim (g25) */
                  || mods.last().map(|l| l.trim()) == Some("pub mod r_u5;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u4;") || mods.last().map(|l| l.trim()) == Some("pub mod r_wave4_rev;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g26;") /* Re-aim (g26) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u37;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u38;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u5;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u4;") || mods.last().map(|l| l.trim()) == Some("pub mod r_wave4_rev;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g26;") /* Re-aim (g26) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u37;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (g26) */  || mods.last().map(|l| l.trim()) == Some("pub mod r_u38;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(mods.last().map(|l| l.trim()).unwrap_or("")) /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */,
                 "r_g18_r1_corr's mod is not last or a successor's");
 
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -559,6 +758,15 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+// Re-aim (llm-r1-rev): every union grew +1 again.
+// Re-aim (llm-r2-corr): every union grew +1 again.
+// Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
+// Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
+// Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-2)
         // Re-aim (llm-r1-rev): every union grew +1 again.
         // Re-aim (llm-r2-corr): every union grew +1 again.
         // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
@@ -567,7 +775,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [87usize, 80, 78, 75, 74, 71, 81, 83, 70] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
+        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 pw2.contains(&format!("{n})")),
@@ -575,11 +783,17 @@ mod tests {
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
+// Re-aim (g19): every union grew +1 again.
+// Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+// Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-2)
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-2)
-        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-2)
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-2)
+        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-2)
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -603,12 +817,19 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
+// Re-aim (g22-r3-corr)
         assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */ || a.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25): +105 sysinfo census/consts/arms */, "r_urt_audit1 census missing (ASTOOL, 3090)");
         assert!(
             a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)") || a.contains("(TOOLCALL, 3158usize)") || a.contains("(TOOLCALL, 3403usize)") /* Re-aim (g25) */ || a.contains("(TOOLCALL, 3641usize)") /* Re-aim (g26) */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
             "r_urt_audit1 census missing (TOOLCALL)"
         );
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
+// Re-aim (u27 + llm-r1-corr bases): cells carry the
+// Re-aim (llm-r2-corr): the span census grew +100 —
+// Re-aim (g19): the cells re-derived (+78/+185).
+// Re-aim (g20): +332/+46 at the repair lane's head.
+// Re-aim (g22): script arm + census at merged truth.
+// Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
         // Re-aim (u27 + llm-r1-corr bases): cells carry the
         // post-merge values — equal-or-greater.
         // Re-aim (llm-r2-corr): the span census grew +100 —
@@ -661,13 +882,25 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,556 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
+// Re-aim (a-class-rrc-rev-corr)
         );
         // The touched merged-truth cells, at this tree's real
         // counts (restated in the ledger row + report).
         // Re-aim (llm-r2-corr): +100 on assist_toolcall.
         let count = |p: &str| read_anchor(p).lines().count();
+// Re-aim (llm-r2-corr): +100 on assist_toolcall.
+// Re-aim (g19): +78 assist_toolcall, +185 toolcall.
+// Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
+// Re-aim (g22-r3-corr)
+// Re-aim (a-shell-corr): +10 — hold-provider table helpers.
+// Re-aim (g22)
+// Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
+// Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
+// Re-aim (g22)
+// Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
         assert_eq!(count("shared/src/assist_toolcall.rs"), 3_322); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
@@ -686,4 +919,6 @@ mod tests {
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)

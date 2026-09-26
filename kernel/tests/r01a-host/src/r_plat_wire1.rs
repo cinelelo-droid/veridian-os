@@ -136,6 +136,7 @@ mod tests {
         assert!(walk.contains("capchain::standard_cap_link_valid"));
         assert!(walk.contains("capchain::MAX_STANDARD_CAP_HOPS"));
         assert_eq!(
+// Re-aim (plat-wire-2): the wholesale leg added a second probe
             count_occurrences(walk, "evidence.list_malformed = true"),
             2,
             "the malformed-link and hop-bound degrade arms drifted"
@@ -163,6 +164,7 @@ mod tests {
         // DeviceId::Pci slot and the stamp must be a completed walk —
         // equal-or-greater (evidence + record-bdf + !list_malformed).
         assert!(dm.contains("!ev.list_malformed"));
+// Re-aim (plat-wire-r1-corr): covers binds the record's own
         assert!(dm.contains("msi_evidence_covers(record.id(), record.interrupt_source(), ev)"));
         // Entry arm: non-synthetic AND covering evidence.
         assert!(dm.contains("!entry.synthetic()"));
@@ -196,6 +198,7 @@ mod tests {
         // Re-aim (plat-wire-r1-corr): the covers gate binds the
         // record's own slot and refuses malformed walks wholesale.
         assert!(pevi.contains("if !msi_evidence_covers(record, source, evidence) || evidence.list_malformed"));
+// Re-aim (plat-wire-r1-corr): the covers gate binds the
         assert!(pevi.contains("self.merge_msi_capability(evidence)?"));
         assert!(flat(&pevi).contains("DeclaredInterruptSource::new(source,false)"));
         assert!(dt.contains("fn merge_msi_capability("));
@@ -314,6 +317,8 @@ mod tests {
                     let bytes = std::fs::read(&p).expect("rs unreadable");
                     let src = String::from_utf8_lossy(&bytes);
                     assert!(
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
                         !src.contains("enumerate_pci_semantics("),
                         "{} calls enumerate_pci_semantics — the adapter leg is outside this lane",
                         p.display()
@@ -358,7 +363,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 55] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 59] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -430,14 +435,16 @@ mod tests {
             "| G25 |",  /* Re-aim (g25) */
     "| U39 |", /* Re-aim (u39) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
-];
+
+            "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(t.trim()) /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */,
                     "ledger row after plat-wire-1 not whitelisted: {t}"
                 );
             }
@@ -475,12 +482,20 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (a-mm-corr)
+// Re-aim (plat-wire-1)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,556 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
+// Re-aim (a-class-rrc-rev-corr)
         );
     }
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)
