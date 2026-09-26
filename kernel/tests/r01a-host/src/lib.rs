@@ -10091,3 +10091,7 @@ pub mod r_g26;
 // compares (produce-only), all over the U17 staged arms; the
 // U37-class `<verb>: flag` refusals + `--` terminator verbatim.
 pub mod r_u39;
+// `r_vfscore_audit1` — the 33rd audit cycle: veridian-vfs-core spine
+// audit (path/namespace/mount/fd_table/security/ipc/memory/transports/
+// fs_mock/server+client) — 0c/4M/13m/3n findings-filed.
+pub mod r_vfscore_audit1;
