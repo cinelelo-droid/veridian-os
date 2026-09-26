@@ -3110,56 +3110,53 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let start = (ioport_cap.object_ref & 0xFFFF) as u16;
             let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
 
-            // a-class-rrc-corr (R-CLASS-REV-CORR-1-3): a cross-root enable
-            // mints only from the TARGET's own root grants — the caller's
+            // a-class-rrc-corr (R-CLASS-REV-CORR-1-3): an enable mints
+            // only from the TARGET's own root grants — the caller's
             // IoPort cap proves authority over the request, but the range
-            // written onto a foreign-rooted thread must be one the
-            // target's root already grants.
+            // written onto the target's TCB must be one the target's
+            // root already grants.
             //
-            // a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-4): for the
-            // cross-root case the coverage check and the grant write run
-            // under ONE combined hold — CAP_SPACE outer, the target's
-            // THREADS slot inner (the ratified CAP_SPACE → THREADS
-            // order) — so the target's cspace root cannot be swapped and
-            // the covering cap cannot be revoked between check and
-            // stamp. The root identity is therefore revalidated in-hold,
-            // not just the generation.
-            let result = if caller_root != target_root {
-                let space = crate::cap::space::CAP_SPACE.lock();
-                scheduler::with_tcb_mut(target_idx, |tcb| {
-                    if tcb.generation != target_gen {
-                        return Err("thread incarnation changed since the capability probe");
-                    }
-                    if tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
-                        != Some(target_root)
-                    {
-                        return Err("thread cspace root changed since the capability probe");
-                    }
-                    if !space
-                        .ioport_ranges_for_root(target_root.id)
-                        .iter()
-                        .flatten()
-                        .any(|&(s, e)| s <= start && end <= e)
-                    {
-                        return Err("range not in target's root grants");
-                    }
-                    grant_io_range(tcb, start, end)
-                })
-            } else {
+            // a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-4) + a-class-rrc-
+            // rev-c-corr (R-CLASS-RRC-REV-C-1): ONE fused path serves both
+            // the cross-root and the same-root case — CAP_SPACE outer,
+            // the target's THREADS slot inner (the ratified CAP_SPACE →
+            // THREADS order) — so neither the target's cspace root nor
+            // the covering cap can change between the coverage check and
+            // the stamp. Generation AND root identity are revalidated
+            // in-hold for both cases; a same-root cap revoked between
+            // the probe and the stamp is refused by coverage instead of
+            // minting a range no live cap grants. A same-root cap held
+            // below the root's top level is likewise refused — the
+            // derivation is top-level-slot scoped by design (F-CAP-1-7 /
+            // R-CLASS-RRC-REV-C-3, documented residual), so the refusal
+            // matches what the next sweep would restore anyway.
+            let space = crate::cap::space::CAP_SPACE.lock();
+            let result = scheduler::with_tcb_mut(target_idx, |tcb| {
+                // a-tcb-corr (F-TCB-1-4): the grant lands only on the
+                // probed incarnation — a recycled occupant never
+                // inherits the bound record's I/O range.
+                if tcb.generation != target_gen {
+                    return Err("thread incarnation changed since the capability probe");
+                }
+                if tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
+                    != Some(target_root)
+                {
+                    return Err("thread cspace root changed since the capability probe");
+                }
+                if !space
+                    .ioport_ranges_for_root(target_root.id)
+                    .iter()
+                    .flatten()
+                    .any(|&(s, e)| s <= start && end <= e)
+                {
+                    return Err("range not in target's root grants");
+                }
                 // a-sys-corr (F-SYS-1-5): vacancy is `None`, not the (0,0)
                 // sentinel — port 0 is a real ISA port, so a (0,0) grant
                 // is a value that records like every other range and
                 // survives the switch-time rebuild.
-                scheduler::with_tcb_mut(target_idx, |tcb| {
-                    // a-tcb-corr (F-TCB-1-4): the grant lands only on the
-                    // probed incarnation — a recycled occupant never
-                    // inherits the bound record's I/O range.
-                    if tcb.generation != target_gen {
-                        return Err("thread incarnation changed since the capability probe");
-                    }
-                    grant_io_range(tcb, start, end)
-                })
-            };
+                grant_io_range(tcb, start, end)
+            });
 
             match result {
                 Some(Ok(())) => {
@@ -6835,9 +6832,12 @@ fn idx_of(handle: u64) -> u64 {
 
 /// SYS_IOPORT_ENABLE's install leg: place `(start, end)` into the first
 /// vacant `allowed_io_ranges` slot — a (0,0) grant is a real value
-/// (a-sys-corr, F-SYS-1-5), never a vacancy marker. Runs under whatever
-/// hold the caller assembled (THREADS[target], or the combined
-/// CAP_SPACE → THREADS[target] hold for the cross-root case).
+/// (a-sys-corr, F-SYS-1-5), never a vacancy marker. Runs under the
+/// caller's combined CAP_SPACE → THREADS[target] hold (both arms use
+/// the one fused path since a-class-rrc-rev-c-corr). At `MAX_IO_RANGES`
+/// capacity the door refuses EXPLICITLY — `Err` propagates to the
+/// arm's `u64::MAX` wire refusal (R-CLASS-RRC-REV-C-5): an enable is
+/// never silently dropped or truncated into an unrelated slot.
 fn grant_io_range(
     tcb: &mut crate::sched::tcb::Tcb,
     start: u16,
@@ -6857,6 +6857,8 @@ fn grant_io_range(
         tcb.allowed_io_ranges[i] = Some((start, end));
         Ok(())
     } else {
+        // R-CLASS-RRC-REV-C-5: capacity is an explicit refusal, not a
+        // silent drop — the door's frozen error code is `u64::MAX`.
         Err("no free allowed_io_ranges slots in TCB")
     }
 }
@@ -6881,6 +6883,19 @@ fn grant_io_range(
 /// There is no epoch to race, no retry bound, and no exhaustion tail —
 /// so churn can never strip a domain's grants, and a revoked range can
 /// never be resurrected by a stale snapshot.
+///
+/// a-class-rrc-rev-c-corr (R-CLASS-RRC-REV-C-2): the cost bound is
+/// documented, not removed — one sweep is `MAX_THREADS` × (one
+/// `THREADS[idx]` hold + one top-level root scan), all inside a single
+/// `CAP_SPACE` hold taken with interrupts masked (non-preemptible per
+/// trigger, bounded per trigger). Every call site already coalesces:
+/// the sweep runs only when a door's in-hold verdict reports an
+/// IoPort-affecting mutation (`moved_ioport`, `removed_ioport`, destroy
+/// reports, cspace teardown) — generic cap churn never triggers it.
+/// (R-CLASS-RRC-REV-C-5): derivation past `MAX_IO_RANGES` is a
+/// deterministic truncation — `ioport_ranges_for_root` fills slots in
+/// increasing slot-index order, so the first four IoPort caps in the
+/// root win and the excess are dropped identically on every sweep.
 pub(crate) fn recompute_ioport_ranges() {
     let space = crate::cap::space::CAP_SPACE.lock();
     for idx in 0..scheduler::MAX_THREADS {

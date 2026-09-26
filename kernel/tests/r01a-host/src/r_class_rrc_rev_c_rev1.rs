@@ -4,12 +4,14 @@
 //! 0c/0M/2m/3n on `ec4301ef`). The pins re-derive the corrective's
 //! closures at mechanism level — they fail if the single-hold sweep,
 //! the fused cross-root enable, the in-hold `moved_ioport` flag, or the
-//! flag sites are reverted — and pin this round's residual findings at
-//! their sites, so a fix or a drift trips them (the same-root validity
-//! TOCTOU, the non-Minimal `ROOT_IOPORT_SLOT` reach, the liveness-blind
-//! derivation scan, the write-only cap epoch).
+//! flag sites are reverted. Re-aim (a-class-rrc-rev-c-corr): the
+//! residual-finding pins are now flipped to closure pins for
+//! `corr/class-rrc-rev-c` — the enable's single fused path, the
+//! cap-epoch machinery census-0, the deterministic documented
+//! truncation — so a partial revert trips them.
 //! Marker convention: `// Re-aim (rev class-rrc-rev-c)` on every
-//! assert re-aimed by this lane on files it extends.
+//! assert re-aimed by this lane on files it extends; the corrective
+//! marks its flips `// Re-aim (a-class-rrc-rev-c-corr)`.
 
 #[cfg(test)]
 mod tests {
@@ -18,6 +20,11 @@ mod tests {
     const MY_MD: &str = "docs/rev-class-rrc-rev-c.md";
     const REPORT_MD: &str = "docs/class-rrc-rev-1.md";
     const CORR_MD: &str = "docs/a-class-rrc-rev-corr.md";
+    // Re-aim (a-class-rrc-rev-c-corr): the corrective report is
+    // pinned alongside the review reports it closes.
+    const CORR2_MD: &str = "docs/a-class-rrc-rev-c-corr.md";
+    const SIDECAR2: &str =
+        "kernel/logs/solo-integration/a-class-rrc-rev-c-corr.cmd.txt";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/class-rrc-rev-c-rev-1.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -88,6 +95,19 @@ mod tests {
         let c = read_anchor(CORR_MD);
         for n in ["a-class-rrc-rev-corr", "corr/class-rrc-rev"] {
             assert!(c.contains(n), "corrective report missing `{n}`");
+        }
+        // Re-aim (a-class-rrc-rev-c-corr): the follow-on corrective
+        // report must exist and name its closures.
+        let c2 = read_anchor(CORR2_MD);
+        for n in [
+            "a-class-rrc-rev-c-corr",
+            "corr/class-rrc-rev-c",
+            "R-CLASS-RRC-REV-C-1",
+            "R-CLASS-RRC-REV-C-4",
+            "R-CLASS-RRC-REV-C-5",
+            "lock order",
+        ] {
+            assert!(c2.contains(n), "rev-c corrective report missing `{n}`");
         }
     }
 
@@ -171,19 +191,21 @@ mod tests {
         );
     }
 
-    /// (iv) Axis 4 — the IoPort epoch machinery is gone tree-wide and
-    /// the generic cap epoch is now write-only (R-CLASS-RRC-REV-C-4's
-    /// dead-machinery observation: `cap_mutation_epoch()` counts the
-    /// accessor def + the bumper def + three bump sites — a fifth
-    /// meaning a reader appeared, a fourth meaning the dead accessor
-    /// was removed; either drift trips).
+    /// (iv) R-CLASS-RRC-REV-C-4 CLOSED by `a-class-rrc-rev-c-corr` —
+    /// Re-aim (a-class-rrc-rev-c-corr): the write-only
+    /// `CAP_MUTATION_EPOCH` (accessor + bumper + three bump sites in
+    /// cnode.rs) is removed tree-wide; zero occurrences remain, so any
+    /// resurrection or partial revert trips the census.
     #[test]
-    fn epoch_dead_cap_epoch_write_only() {
+    fn epoch_machinery_fully_removed() {
         for n in [
             "IOPORT_MUTATION_EPOCH",
             "ioport_mutation_epoch",
             "bump_ioport_mutation_epoch",
             "IOPORT_RECOMPUTE_ATTEMPTS",
+            "CAP_MUTATION_EPOCH",
+            "cap_mutation_epoch",
+            "bump_cap_mutation_epoch",
         ] {
             assert_eq!(
                 count_in(&["kernel/src"], n),
@@ -191,58 +213,62 @@ mod tests {
                 "epoch/retry residue `{n}` still present in kernel/src"
             );
         }
-        assert_eq!(
-            count_in(&["kernel/src"], "cap_mutation_epoch()"),
-            5,
-            "cap_mutation_epoch census drifted — reader added or dead accessor removed"
-        );
-        assert_eq!(
-            count_in(&["kernel/src"], "bump_cap_mutation_epoch();"),
-            3,
-            "cap-epoch bump census drifted"
-        );
     }
 
-    /// (v) R-CLASS-RRC-REV-C-1 — the same-root arm's authority check is
-    /// still split from its stamp: the caller's IoPort cap is resolved
-    /// under a dropped `CAP_SPACE` hold, and the `else` branch stamps
-    /// under `with_tcb_mut` alone with only the thread generation
-    /// revalidated. This pin asserts the unfused shape — fusing the cap
-    /// liveness check into the hold (the finding's closure) trips it.
+    /// (v) R-CLASS-RRC-REV-C-1 CLOSED by `a-class-rrc-rev-c-corr` —
+    /// Re-aim (a-class-rrc-rev-c-corr): the same-root arm is gone; ONE
+    /// fused path covers both cases — CAP_SPACE outer, THREADS[target]
+    /// inner — with generation AND root identity revalidated in-hold and
+    /// the coverage check gating the grant write. The TOCTOU the finding
+    /// named (cap revoked between probe and stamp) is closed: the stamp
+    /// re-derives coverage inside the hold.
     #[test]
-    fn same_root_enable_validity_toctou() {
+    fn fused_enable_single_path() {
         let sc = read_anchor(SYSCALL);
         let en = sc.find("SYS_IOPORT_ENABLE").expect("enable arm gone");
         let arm = &sc[en..en + 14000.min(sc.len() - en)];
         let lookup = arm
             .find("lookup_typed_cptr(frame.rsi, CapType::IoPort")
             .expect("IoPort lookup gone");
-        let split = arm
-            .find("if caller_root != target_root")
-            .expect("root split gone");
-        assert!(lookup < split, "cap lookup no longer precedes the root split");
-        let else_ = arm[split..]
-            .find("} else {")
-            .map(|o| split + o)
-            .expect("same-root else branch gone");
-        // The else arm ends at the `};` closing `let result = ...`.
-        let eend = arm[else_..]
-            .find("};")
-            .map(|o| else_ + o)
-            .expect("else arm terminator gone");
-        let else_branch = &arm[else_..eend];
+        // No two-arm split survives — the enable arm must not branch on
+        // caller_root == target_root for its write path.
         assert!(
-            else_branch.contains("scheduler::with_tcb_mut(target_idx")
-                && else_branch.contains("grant_io_range(tcb, start, end)")
-                && else_branch.contains("tcb.generation != target_gen"),
-            "same-root stamp shape drifted"
+            !arm.contains("caller_root != target_root")
+                && !arm.contains("caller_root == target_root"),
+            "a root-split two-arm enable shape is back — closure regressed"
         );
+        let hold = arm
+            .find("let space = crate::cap::space::CAP_SPACE.lock();")
+            .expect("fused CAP_SPACE hold gone");
+        let write = arm
+            .find("with_tcb_mut(target_idx")
+            .expect("ranges write gone");
         assert!(
-            !else_branch.contains("CAP_SPACE")
-                && !else_branch.contains("cap_usable")
-                && !else_branch.contains("cap_still_live"),
-            "same-root arm now revalidates the cap in-hold — finding closed, re-aim this pin"
+            lookup < hold && hold < write,
+            "probe < CAP_SPACE hold < in-hold write order broken"
         );
+        // Inside the ONE closure: generation, root identity, coverage,
+        // then the grant write — in that order.
+        let seg = &arm[write..];
+        let g = seg.find("tcb.generation != target_gen").expect("gen revalidation gone");
+        let r = seg
+            .find("tcb.cspace_root.as_ref().map(|cap| cap.object_handle())")
+            .expect("root revalidation gone");
+        let c = seg
+            .find("ioport_ranges_for_root(target_root.id)")
+            .expect("coverage check gone");
+        let w = seg.find("grant_io_range(tcb, start, end)").expect("grant write gone");
+        assert!(
+            g < r && r < c && c < w,
+            "fused in-hold order gen<root<coverage<write broken"
+        );
+        for n in [
+            "thread cspace root changed since the capability probe",
+            "range not in target's root grants",
+            "s <= start && end <= e",
+        ] {
+            assert!(seg.contains(n), "fused enable missing `{n}`");
+        }
     }
 
     /// (vi) R-CLASS-RRC-REV-C-3/-4 sites — `grant_io_range` is
@@ -404,6 +430,12 @@ mod tests {
             assert!(doc.contains(n), "ABI §13 doc row missing `{n}`");
             assert!(man.contains(n), "manifest row missing `{n}`");
         }
+        // Re-aim (a-class-rrc-rev-c-corr): the fused-enable drift is
+        // amendment-named in doc and manifest.
+        for n in ["a-class-rrc-rev-c-corr", "corr/class-rrc-rev-c"] {
+            assert!(doc.contains(n), "ABI §13 doc row missing `{n}`");
+            assert!(man.contains(n), "manifest row missing `{n}`");
+        }
         assert!(
             man.contains("SYS_CNODE_MOVE") && man.contains("SYS_IOPORT_ENABLE"),
             "manifest lost the named dispatch arms"
@@ -416,13 +448,15 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
+        // Re-aim (a-class-rrc-rev-c-corr): the corrective row now
+        // terminates the ledger; the review row stays in the census.
         assert!(
-            last.starts_with("| rev-class-rrc-rev-c |"),
-            "rev-class-rrc-rev-c row not last: {last}"
+            last.starts_with("| a-class-rrc-rev-c-corr |"),
+            "a-class-rrc-rev-c-corr row not last: {last}"
         );
         assert_eq!(
             led.lines()
-                .filter(|l| l.starts_with("| rev-class-rrc-rev-c |"))
+                .filter(|l| l.starts_with("| a-class-rrc-rev-c-corr |"))
                 .count(),
             1
         );
@@ -433,6 +467,7 @@ mod tests {
             "| a-class-rrc-corr |",
             "| class-rrc-rev-1 |",
             "| a-class-rrc-rev-corr |",
+            "| rev-class-rrc-rev-c |",
         ] {
             assert!(
                 led.lines().any(|l| l.starts_with(r)),
@@ -443,8 +478,14 @@ mod tests {
         for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
+        // Re-aim (a-class-rrc-rev-c-corr): the corrective sidecar is
+        // pinned present with the same gate-tail contract.
+        let sc2 = read_anchor(SIDECAR2);
+        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+            assert!(sc2.contains(n), "corr sidecar missing `{n}`");
+        }
         let lib = read_anchor(LIB_RS);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ") || l.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */).last().unwrap();
+        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ") || l.starts_with("| rev-class-rrc-rev-c |") || l.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */).last().unwrap();
         assert_eq!(last_mod, "pub mod r_class_rrc_rev_c_rev1;");
     }
 
@@ -470,6 +511,20 @@ mod tests {
                 }
             }
         }
+        // Re-aim (a-class-rrc-rev-c-corr): count the corrective's own
+        // marker family too.
+        let mut corr2 = 0usize;
+        let mut stack2 = vec![repo_root().join("kernel/tests/r01a-host/src")];
+        while let Some(dir) = stack2.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.extension().is_some_and(|x| x == "rs") {
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                    corr2 += t.matches("Re-aim (a-class-rrc-rev-c-corr)").count();
+                }
+            }
+        }
+        assert!(corr2 >= 1, "a-class-rrc-rev-c-corr re-aim census under-counted: {corr2}");
         assert!(mine >= 1, "rev class-rrc-rev-c re-aim census under-counted: {mine}");
         assert!(rrc_corr >= 227, "a-class-rrc-rev-corr markers regressed: {rrc_corr}");
         assert!(rrc_rev >= 373, "class-rrc-rev-1 markers regressed: {rrc_rev}");
@@ -502,7 +557,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266, 571, 135),
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_263 /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,263 */, 571, 135),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

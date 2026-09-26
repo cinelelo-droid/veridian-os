@@ -200,14 +200,21 @@ mod tests {
             );
         }
         let sp = read_anchor(SPACE);
-        assert!(sp.contains("static CAP_MUTATION_EPOCH: AtomicU64"));
-        assert!(sp.contains("pub(crate) fn cap_mutation_epoch() -> u64"));
-        assert!(sp.contains("pub(crate) fn bump_cap_mutation_epoch()"));
+        /* Re-aim (a-class-rrc-rev-c-corr): R-CLASS-RRC-REV-C-4 closed —
+           the epoch was write-only dead state; it is now removed
+           tree-wide, so presence means residue, not sealing. */
+        for gone in [
+            "static CAP_MUTATION_EPOCH",
+            "fn cap_mutation_epoch(",
+            "fn bump_cap_mutation_epoch(",
+        ] {
+            assert!(!sp.contains(gone), "cap-epoch residue `{gone}` in space.rs");
+        }
         let cn = read_anchor(CNODE);
         assert_eq!(
-            cn.matches("crate::cap::space::bump_cap_mutation_epoch();").count(),
-            3, // Re-aim (a-class-rrc-corr): free_slots seals too
-            "epoch sealed at both CNode chokes (insert + remove)"
+            cn.matches("bump_cap_mutation_epoch").count(),
+            0, /* Re-aim (a-class-rrc-rev-c-corr): bump sites removed */
+            "cap-epoch bump call survived in cnode.rs"
         );
     }
 
@@ -353,7 +360,7 @@ mod tests {
         for n in [
             "body SYS_SEND sha256:08095297d5fd100e",
             "body SYS_CALL sha256:444265f1ac440edd",
-            "body SYS_IOPORT_ENABLE sha256:670eedfd1cc0c69e", /* Re-aim (a-class-rrc-rev-corr): fused coverage/write hold drifted the arm body */
+            "body SYS_IOPORT_ENABLE sha256:78a1d064156d772a", /* Re-aim (a-class-rrc-rev-c-corr): single fused path (same-root coverage + grant under CAP_SPACE→THREADS) drifted the body */ /* Re-aim (a-class-rrc-rev-corr): fused coverage/write hold drifted the arm body */
             "body SYS_CNODE_MOVE sha256:5243670b6a42c3da", /* Re-aim (a-class-rrc-rev-corr): in-hold moved_ioport return drifted the arm body */
             "a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-1..5) | corr/class-rrc-rev", /* Re-aim (a-class-rrc-rev-corr): ABI §13 amendment row */
             "a-class-rrc-corr (R-CLASS-REV-CORR-1-1..5) | corr/class-rrc", // Re-aim (a-class-rrc-corr): ABI §13 amendment row
@@ -405,7 +412,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */, "rev-class-1 row not last");
+        assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */, "rev-class-1 row not last");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -489,6 +496,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_263 /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,263 */ /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
     }
 }

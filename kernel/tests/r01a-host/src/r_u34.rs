@@ -324,7 +324,7 @@ mod tests {
         // Ledger history preserved — U33's row still there.
         assert!(
             rows.iter()
-                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith") || r.starts_with("| G24 |") || r.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */), /* Re-aim (g24) */
+                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith") || r.starts_with("| G24 |") || r.starts_with("| rev-class-rrc-rev-c |") || r.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */), /* Re-aim (g24) */
             "U33 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's fields verbatim.

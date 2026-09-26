@@ -594,7 +594,7 @@ mod tests {
         assert!(
             last.starts_with("| G24 |")
                 || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
-                || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */, // Re-aim (merge class-rev-1): corr row at END
+                || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */, // Re-aim (merge class-rev-1): corr row at END
             "the last U-ledger row is not | G24 |: {last}"
         );
         rows.push(last);
@@ -832,7 +832,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135), /* Re-aim (merge class-rev-1) */
+            (246, 148_263 /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,263 */ /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135), /* Re-aim (merge class-rev-1) */
             "kernel/src recount drifted off merged truth"
         ) /* Re-aim (a-class-rrc-rev-corr) */;
     }

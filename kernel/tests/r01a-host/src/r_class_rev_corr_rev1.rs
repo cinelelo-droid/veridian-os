@@ -104,13 +104,15 @@ mod tests {
         );
         let space = read_anchor(SPACE);
         // Re-aim (a-class-rrc-rev-corr): the IoPort-scoped epoch machinery
-        // is deleted; the generic cap epoch and its chokes stay.
+        // is deleted. /* Re-aim (a-class-rrc-rev-c-corr): R-CLASS-RRC-
+        // REV-C-4 closed — the generic cap epoch was write-only dead
+        // state; it is now removed tree-wide, so presence means residue. */
         for n in [
             "CAP_MUTATION_EPOCH",
-            "cap_mutation_epoch()",
-            "bump_cap_mutation_epoch()",
+            "cap_mutation_epoch",
+            "bump_cap_mutation_epoch",
         ] {
-            assert!(space.contains(n), "space.rs missing `{n}`");
+            assert!(!space.contains(n), "cap-epoch residue `{n}` in space.rs");
         }
         for n in ["IOPORT_MUTATION_EPOCH", "ioport_mutation_epoch", "bump_ioport_mutation_epoch"] {
             assert!(!space.contains(n), "epoch residue `{n}` survived in space.rs");
@@ -215,11 +217,15 @@ mod tests {
         // Re-aim (a-class-rrc-rev-corr): the write path is `grant_io_range`
         // invoked inside the fused CAP_SPACE -> THREADS[target] hold.
         assert!(arm.contains("grant_io_range(tcb, start, end)"), "enable arm lost its ranges write");
+        // Re-aim (a-class-rrc-rev-c-corr): R-CLASS-RRC-REV-C-1 closed —
+        // the same-root arm runs the SAME fused coverage+write hold, so
+        // the `caller_root != target_root` split is gone; the target-root
+        // gate now guards every enable, not just cross-root ones.
         assert!(
-            arm.contains("caller_root != target_root")
+            !arm.contains("caller_root != target_root")
                 && arm.contains("ioport_ranges_for_root(target_root.id)")
                 && arm.contains("range not in target's root grants"),
-            "cross-root arm lost its target-root gate"
+            "enable arm lost its target-root gate (now applies to both arms)"
         );
         // The coverage check and the write are one hold: CAP_SPACE outer,
         // with_tcb_mut inner, root identity revalidated in-hold.
@@ -238,16 +244,17 @@ mod tests {
     fn free_slots_seals_epoch() {
         let cn = read_anchor(CNODE);
         let body = fn_body(&cn, "fn free_slots(");
-        // Re-aim (a-class-rrc-rev-corr): the IoPort-scoped seal is gone with
-        // the epoch — `free_slots` keeps only the generic cap bump.
+        // Re-aim (a-class-rrc-rev-c-corr): R-CLASS-RRC-REV-C-4 closed —
+        // the write-only cap epoch is removed; `free_slots` carries no
+        // seal at all and every bump site is gone tree-wide.
         assert!(
-            body.contains("bump_cap_mutation_epoch();") && !body.contains("ioport"),
-            "free_slots must keep the generic bump only"
+            !body.contains("bump_cap_mutation_epoch") && !body.contains("ioport"),
+            "free_slots must carry no epoch seal"
         );
         assert_eq!(
-            cn.matches("bump_cap_mutation_epoch();").count(),
-            3,
-            "cap-epoch bump census in cnode.rs drifted"
+            cn.matches("bump_cap_mutation_epoch").count(),
+            0,
+            "cap-epoch bump residue in cnode.rs"
         );
         assert_eq!(
             cn.matches("bump_ioport_mutation_epoch").count(),
@@ -257,18 +264,18 @@ mod tests {
         // The kind gates are gone with the epoch they sealed.
         let ins = fn_body(&cn, "pub fn insert(");
         assert!(
-            !ins.contains("installs_ioport") && ins.contains("bump_cap_mutation_epoch"),
-            "insert lost its generic seal or kept a dead gate"
+            !ins.contains("installs_ioport") && !ins.contains("bump_cap_mutation_epoch"),
+            "insert kept a dead gate or epoch seal"
         );
         let rem = fn_body(&cn, "pub fn remove(");
         assert!(
-            rem.contains("bump_cap_mutation_epoch") && !rem.contains("bump_ioport"),
-            "remove lost its generic seal or kept a dead gate"
+            !rem.contains("bump_cap_mutation_epoch") && !rem.contains("bump_ioport"),
+            "remove kept a dead gate or epoch seal"
         );
         assert_eq!(
-            count_in(&["kernel/src"], "bump_cap_mutation_epoch();"),
-            3,
-            "bump call census drifted"
+            count_in(&["kernel/src"], "bump_cap_mutation_epoch"),
+            0,
+            "cap-epoch bump census drifted — residue survived"
         );
     }
 
@@ -359,7 +366,7 @@ mod tests {
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(
-            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */,
+            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */,
             "a-class-rrc-corr row not last: {last}"
         );
         assert_eq!(
@@ -407,7 +414,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */, 571, 135),
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_263 /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,263 */ /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */, 571, 135),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}") /* Re-aim (a-class-rrc-rev-corr) */;
     }
 }

@@ -173,10 +173,13 @@ mod tests {
         }
         let cn = read_anchor(CNODE);
         let body = fn_body(&cn, "fn free_slots(");
+        /* Re-aim (a-class-rrc-rev-c-corr): R-CLASS-RRC-REV-C-4 closed —
+           the generic cap epoch was write-only and is now removed; no
+           seal remains at any choke. */
         assert!(
-            body.contains("bump_cap_mutation_epoch();")
+            !body.contains("bump_cap_mutation_epoch")
                 && !body.contains("ioport"),
-            "free_slots still carries an IoPort-scoped bump or lost the cap bump"
+            "free_slots carries an epoch bump or IoPort-scoped gate"
         );
     }
 
@@ -337,7 +340,7 @@ mod tests {
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         // Re-aim (a-class-rrc-rev-corr): this corrective's row is last.
         assert!(
-            last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */,
+            last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */,
             "a-class-rrc-rev-corr row not last: {last}"
         );
         assert_eq!(
@@ -402,7 +405,7 @@ mod tests {
             }
         }
         // Re-aim (a-class-rrc-rev-corr): re-derived at this lane's HEAD.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266, 571, 135),
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_263 /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,263 */, 571, 135),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

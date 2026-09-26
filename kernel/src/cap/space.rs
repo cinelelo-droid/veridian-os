@@ -418,26 +418,6 @@ impl TcbObject {
 /// Global capability-space/object registry.
 pub static CAP_SPACE: Mutex<CapabilitySpace> = Mutex::new(CapabilitySpace::new());
 
-/// Mutation epoch for capability content (a-class-rev-corr /
-/// R-CLASS-REV-1-2): bumped inside `CNode::insert`/`CNode::remove`, the
-/// only paths that install or retire a capability in a CNode. Every
-/// bump happens under the `CAP_SPACE` hold, so a sweep that reads the
-/// epoch inside its own `CAP_SPACE` hold sees exactly the contents the
-/// epoch names; a reader outside the hold uses it to notice that the
-/// contents moved. `Release`/`Acquire` pairing keeps the bump ordered
-/// after the slot write it seals.
-static CAP_MUTATION_EPOCH: AtomicU64 = AtomicU64::new(0);
-
-/// Current capability-content mutation epoch.
-pub(crate) fn cap_mutation_epoch() -> u64 {
-    CAP_MUTATION_EPOCH.load(Ordering::Acquire)
-}
-
-/// Seal a capability-content mutation (`CNode::insert`/`remove`).
-pub(crate) fn bump_cap_mutation_epoch() {
-    CAP_MUTATION_EPOCH.fetch_add(1, Ordering::Release);
-}
-
 /// NF-C1-1 (Phase 20.8): which phase of `ipc_deposit_and_commit`
 /// refused, so callers can preserve the pre-existing requeue
 /// semantics per failure class.
@@ -6868,6 +6848,15 @@ impl CapabilitySpace {
     /// `allowed_io_ranges` after an IoPort cap is revoked. `None`
     /// marks a vacant slot — a (0, 0) range is a real port-0-only
     /// grant, not vacancy (a-sys-corr, F-SYS-1-5).
+    ///
+    /// a-class-rrc-rev-c-corr (R-CLASS-RRC-REV-C-5): past
+    /// `MAX_IO_RANGES` IoPort caps the derivation truncates
+    /// DETERMINISTICALLY — slots are scanned in increasing index order
+    /// and the first `MAX_IO_RANGES` IoPort caps win; excess caps are
+    /// dropped identically on every sweep, so the truncated answer is
+    /// stable, never input-order dependent. The enable door refuses
+    /// explicitly (`u64::MAX`) once a thread's `allowed_io_ranges` is
+    /// full — a grant is never silently dropped on the install path.
     pub(crate) fn ioport_ranges_for_root(
         &self,
         root_cnode_id: u64,
