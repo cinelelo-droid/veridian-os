@@ -437,7 +437,7 @@ mod tests {
                  || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ // Re-aim (g22-r2-corr), // Re-aim (u36)
                         || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */,
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */,
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }
@@ -556,7 +556,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("148_125") || src.contains("148_238") || src.contains("148_480") || src.contains("148_544" /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */) /* Re-aim (a-wave4-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ || src.contains("147,854") /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */,
+                src.contains("148_125") || src.contains("148_238") || src.contains("148_480") || src.contains("148_549" /* Re-aim (a-wave5-corr): cell re-derived 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */) /* Re-aim (a-wave4-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ || src.contains("147,854") /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */,
                 "{file} recount cell not re-derived"
             );
         }
@@ -603,7 +603,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — re-derive the merged truth"
         );
     }

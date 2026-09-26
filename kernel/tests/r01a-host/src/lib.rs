@@ -10107,3 +10107,11 @@ pub mod r_vfscore_corr;
 // arm mirrored into map_huge_page + the full host walker census, and
 // the vfs3-rev-1 N-2 fail-closed disposition documented + pinned.
 pub mod r_pdpt_corr;
+
+
+// `r_wave5_corr` — the a-wave5-corr corrective wave: all five
+// wave-5 findings closed (REVISE 0c/1M/0m/4n -> findings-closed):
+// the pre-pathb name bound, both drop-loop floors, memsearch at both
+// census depths, the `--` arm on u17_two_names, and the loader
+// telemetry NX parity.
+pub mod r_wave5_corr;

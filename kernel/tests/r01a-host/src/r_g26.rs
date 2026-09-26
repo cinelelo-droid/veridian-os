@@ -726,7 +726,7 @@ mod tests {
                  || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                              || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */,
             "the last U-ledger row is not | G26 |: {last}"
         );
         rows.push(last);
@@ -837,7 +837,7 @@ mod tests {
                 || last == Some("pub mod r_g24;") /* Re-aim (g26) */
                  || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ /* Re-aim (merge class-rev-1): r_class_rev1 lands last */ || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */,
+                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || last == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */,
             "neither r_g26 nor a prior END mod is the last pub mod of lib.rs"
         );
         let prior = lib
@@ -902,14 +902,14 @@ mod tests {
         // mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g26): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [87usize, 80, 78, 75, 74, 71, 81, 83, 70] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
+        for n in [88usize, 81, 79, 76, 75, 72, 82, 84, 71] /* Re-aim (a-wave5-corr): union sizes +1 */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */);
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */);
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -918,7 +918,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */, /* Re-aim (g26): audit-class-1 ∪ g26 unions grew each +1 — merged-truth sizes */
+                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */, /* Re-aim (g26): audit-class-1 ∪ g26 unions grew each +1 — merged-truth sizes */
                 "{f} string size-table not re-derived"
             );
         }
@@ -978,7 +978,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135), /* Re-aim (merge class-rev-1) */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135), /* Re-aim (merge class-rev-1) */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
         );
     }

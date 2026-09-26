@@ -2158,7 +2158,10 @@ fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
 /// a capture — the var-table read is a tool-tag verb, never a
 /// shell builtin). G.26: `search` joins the same class — the
 /// tmpfs-content recall is a tool-tag verb with no dispatch arm
-/// either.
+/// either. a-wave5-corr / n-WAVE5-2: `memsearch` closes the
+/// class — the sole TOOL_VERBS member without a shell arm the
+/// exclusion lists were missing (a chain/`$(`-headed `memsearch`
+/// staged clean then dispatched `unknown command`).
 fn run_subst_verb_ok(verb: &[u8]) -> bool {
     (verb == b"echo"
         || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb)))
@@ -2169,6 +2172,9 @@ fn run_subst_verb_ok(verb: &[u8]) -> bool {
         && verb != b"vars"
         && verb != b"sysinfo" // G.25: the census block stages as a `t\n` result, never a REPL word
         && verb != b"search"
+        // a-wave5-corr / n-WAVE5-2: `memsearch` closes the class —
+        // a TOOL_VERBS member since G.19 with no dispatch arm.
+        && verb != b"memsearch"
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -2434,7 +2440,10 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
                     || verb == b"script"
                     || verb == b"vars"
                     || verb == b"sysinfo"
-                    || verb == b"search")
+                    || verb == b"search"
+                    // a-wave5-corr / n-WAVE5-2: `memsearch` closes
+                    // the class — tool-tag verb, no shell arm.
+                    || verb == b"memsearch")
             {
                 return false;
             }
