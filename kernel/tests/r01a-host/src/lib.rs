@@ -10033,3 +10033,6 @@ pub mod r_shell_r3_rev1;
 
 // shell-r3c-rev-1 — adversarial REVIEW of corrective a-shell-r3-corr.
 pub mod r_shell_r3c_rev1;
+
+// shell-r3cc-rev-1 — adversarial REVIEW of corrective a-shell-r3c-corr.
+pub mod r_shell_r3cc_rev1;

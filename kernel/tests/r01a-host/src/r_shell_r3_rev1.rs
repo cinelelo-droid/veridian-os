@@ -494,7 +494,8 @@ mod tests {
         // END after this lane's — own-mod admits either.
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3_rev1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3c_rev1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3c_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */,
             "own mod is not lib.rs's last"
         );
         assert!(
@@ -517,7 +518,8 @@ mod tests {
         } else {
             assert!(
                 last.starts_with("| a-shell-r3-corr |")
-                    || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */,
+                    || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */
+                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */,
                 "the last U-ledger row is neither | shell-r3-rev-1 | nor a successor's: {last}"
             );
             // Re-aim (shell-r3c-rev-1): field-check whichever successor
@@ -543,7 +545,9 @@ mod tests {
                 ] {
                     assert!(last.contains(m), "| a-shell-r3c-corr | row missing {m}");
                 }
-            } else {
+            // Re-aim (shell-r3cc-rev-1): the r3cc review lane's row is
+            // admitted by the assert above but carries its own fields.
+            } else if last.starts_with("| shell-r3c-rev-1 |") {
                 for m in [
                     "rev/shell-r3c",
                     "rev shell-r3c",
