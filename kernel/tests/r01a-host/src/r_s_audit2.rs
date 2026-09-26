@@ -749,7 +749,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's row lands at END.
                 || last_row.contains("| audit-mm-1 |") || last_row.contains("| a-mm-corr |") || last_row.contains("| audit-class-1 |") || last_row.contains("| rev-class-1 |") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */
                 ||  last_row.contains("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */
-                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */,
+                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */,
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

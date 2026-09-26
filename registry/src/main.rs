@@ -1,3 +1,35 @@
+//! registry — the naming service (`spawn_agent` idx 0).
+//!
+//! Wire: `OP_REGISTER` deposits the provider's door cap (badge-0
+//! callers only); `OP_LOOKUP` answers with a cap-deposit reply.
+//! The frozen wire carries **no UNREGISTER/WITHDRAW op** — U-2 makes
+//! owner death the withdrawal path: a row whose owner tid is proven
+//! dead is released in place, so the sweep IS the lease sweep (the
+//! row's `(name, deposit, owner_tid)` triple is the whole lease —
+//! release frees all three). R-U-7 stands verbatim: a stale door
+//! fails typed on CALL anyway, so this is hygiene — correctness never
+//! depended on the sweep.
+//!
+//! Sweep discipline — bounded and lazy; never an unbounded pass per
+//! op:
+//!   * **lazy leg** — each mutating op (`OP_REGISTER`, the wire's
+//!     only one) advances `sweep_cursor` by at most `SWEEP_BUDGET`
+//!     row probes (`sweep_bounded`), so a dead row's residency is
+//!     bounded by ⌈MAX_SERVICES / SWEEP_BUDGET⌉ mutating ops without
+//!     waiting on a name consult or capacity pressure.
+//!   * **capacity leg** — `sweep_dead`'s full pass (≤ MAX_SERVICES
+//!     probes) fires only when admission finds the table still full
+//!     after the lazy leg: a full table of live rows refuses
+//!     REGISTRY_FULL; dead rows reclaim first.
+//!   * **per-hit consult** — `lookup` probes the matched row's owner
+//!     before serving: a stale row NEVER resolves live regardless of
+//!     sweep timing (NOT_FOUND, never a dead cap).
+//!   * **one proof** — every leg reuses the same liveness query
+//!     verbatim: `tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, tid)`
+//!     fails iff the tid has no live thread (the init-minted
+//!     WRITE|REVOKE scratch TCB). Unarmed → no sweep → the
+//!     append-only posture stands: nothing is reclaimed without
+//!     proof.
 #![no_std]
 #![no_main]
 
@@ -12,6 +44,11 @@ use libveridian::types::{
 };
 
 const MAX_SERVICES: usize = 32;
+/// U-2: the lazy leg's per-op probe bound — each mutating op walks at
+/// most this many rows, so dead-row residency drains inside
+/// ⌈MAX_SERVICES / SWEEP_BUDGET⌉ registrations and no op ever runs an
+/// unbounded pass. Strictly below the capacity leg's full pass.
+const SWEEP_BUDGET: usize = 4;
 
 struct Registry {
     // F-LO-1-8: each row also carries the registrar's tid (kernel-
@@ -19,6 +56,11 @@ struct Registry {
     // prove a dead holder instead of serving its row forever.
     services: [(ServiceName, u64, u64); MAX_SERVICES],
     count: usize,
+    // U-2: the lazy leg's rotating cursor — the next unprobed row.
+    // Releases shrink `count` and swap-remove pulls an unprobed row
+    // into the freed slot, so the cursor holds position on a release
+    // and clamps back in range otherwise.
+    sweep_cursor: usize,
 }
 
 impl Registry {
@@ -26,6 +68,7 @@ impl Registry {
         Self {
             services: [(ServiceName([0; 32]), 0, 0); MAX_SERVICES],
             count: 0,
+            sweep_cursor: 0,
         }
     }
 
@@ -64,6 +107,33 @@ impl Registry {
             } else {
                 i += 1;
             }
+        }
+    }
+
+    /// U-2: the lazy withdrawal leg — at most `SWEEP_BUDGET` probes
+    /// per call, walking `sweep_cursor` across the table. The probe
+    /// is the same liveness proof every dead-owner leg uses verbatim
+    /// (`tcb_bind_thread` on the init-minted scratch TCB — it fails
+    /// iff the owner tid has no live thread). A proven-dead row is
+    /// released in place: swap-remove pulls the last row into the
+    /// cursor slot, so holding position probes the swapped-in row
+    /// next rather than skipping it; a live row advances the cursor.
+    /// Dead rows drain inside ⌈MAX_SERVICES / SWEEP_BUDGET⌉ mutating
+    /// ops — no consult or capacity pressure required.
+    fn sweep_bounded(&mut self) {
+        let mut probes = 0;
+        while probes < SWEEP_BUDGET && self.count > 0 {
+            if self.sweep_cursor >= self.count {
+                self.sweep_cursor = 0;
+            }
+            if tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[self.sweep_cursor].2)
+                .is_err()
+            {
+                self.release(self.sweep_cursor);
+            } else {
+                self.sweep_cursor += 1;
+            }
+            probes += 1;
         }
     }
 
@@ -144,6 +214,14 @@ pub extern "C" fn _start() -> ! {
                 if out.badge != 0 {
                     status = 5; // REGISTER_DENIED
                 } else if let Some(req) = RegisterRequest::from_message(&msg) {
+                    // U-2: the lazy sweep leg — the wire's only
+                    // mutating op advances the withdrawal sweep by at
+                    // most SWEEP_BUDGET probes ahead of the consult,
+                    // so dead rows drain on ordinary traffic instead
+                    // of waiting for a lookup miss or a full table.
+                    if probe_armed {
+                        registry.sweep_bounded();
+                    }
                     // A-V1-5: the registry is one row per name — a
                     // duplicate REGISTER refuses typed instead of
                     // appending an unreachable row (LOOKUP takes the
