@@ -350,7 +350,8 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_wave4_corr;" || last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25) */ || last_mod.trim() == "pub mod r_u37;" || last_mod.trim() == "pub mod r_u38;" /* Re-aim (u38) */ /* Re-aim (u37) */ || last_mod.trim() == "pub mod r_g26;" /* Re-aim (g26) */ || last_mod.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last_mod.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last_mod.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last_mod.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
+                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last_mod.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_mod.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
+
             "r_wave4_corr is not the last mod in lib.rs"
         );
         let tracker = read_anchor(TRACKER);
@@ -365,7 +366,8 @@ mod tests {
         assert!(
             last_row.starts_with("| a-wave4-corr |") || last_row.starts_with("| G25 |") /* Re-aim (g25) */ || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| U38 |") /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || last_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last_row.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
+                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last_row.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_row.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
+
             "a-wave4-corr is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

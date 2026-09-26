@@ -10115,3 +10115,8 @@ pub mod r_pdpt_corr;
 // census depths, the `--` arm on u17_two_names, and the loader
 // telemetry NX parity.
 pub mod r_wave5_corr;
+
+// `r_vfscore_rev1` — the vfscore-rev-1 adversarial review of
+// a-vfscore-corr (593ca55e): REVISE 0c/0M/2m/2n — claims verified,
+// open mutation-before-admission + teardown free-ordering residuals.
+pub mod r_vfscore_rev1;
