@@ -525,7 +525,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         assert!(
-            mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;") || mods.last().map(|l| l.trim()) == Some("/* Re-aim (g23) */ pub mod r_g23;")
+            mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_rrc_rev_c_rev1;") /* Re-aim (rev class-rrc-rev-c) */ || mods.last().map(|l| l.trim()) == Some("/* Re-aim (g23) */ pub mod r_g23;")
             // Re-aim (g22): the script lane lands at END.
             || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
             // Re-aim (u30): the case lane lands at END.

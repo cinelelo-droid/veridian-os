@@ -433,7 +433,7 @@ mod tests {
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_corr1;")
                 || mods.last().map(|l| l.trim())
-                    == Some("pub mod r_vfs3_corr;")
+                    == Some("pub mod r_vfs3_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_rrc_rev_c_rev1;") /* Re-aim (rev class-rrc-rev-c) */
                     // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                     || mods.last().map(|l| l.trim())
                         == Some("pub mod r_vfs3_rev1;")

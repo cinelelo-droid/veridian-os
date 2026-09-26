@@ -619,7 +619,7 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 54] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 55] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -693,7 +693,8 @@ mod tests {
             "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
             // Re-aim (class-rrc-rev-1): the review lane lands at END.
             "| class-rrc-rev-1",
-        ];
+        
+            "| rev-class-rrc-rev-c |", /* Re-aim (rev class-rrc-rev-c) */ ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {

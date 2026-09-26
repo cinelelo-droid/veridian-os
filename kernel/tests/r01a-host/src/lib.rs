@@ -10039,3 +10039,10 @@ pub mod r_class_rev_corr_rev1;
 // MOVE probe/move TOCTOU, cross-root coverage TOCTOU, removed_ioport
 // tree-slot gap).
 pub mod r_class_rrc_rev1;
+// rev-class-rrc-rev-c: FINAL adversarial-review pins for the
+// a-class-rrc-rev-corr corrective — all five closures verified at
+// mechanism level, verdict ACCEPT (design structurally sound), five
+// residuals filed (same-root enable validity TOCTOU, sweep DoS reach,
+// nested-cap non-durability, liveness-blind derivation, write-only cap
+// epoch).
+pub mod r_class_rrc_rev_c_rev1;

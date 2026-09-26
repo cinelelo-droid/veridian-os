@@ -474,7 +474,7 @@ mod tests {
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_audit1;")
                 || mods.last().map(|l| l.trim())
-                    == Some("pub mod r_shell_rev1;")
+                    == Some("pub mod r_shell_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_rrc_rev_c_rev1;") /* Re-aim (rev class-rrc-rev-c) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_corr;") || mods.last().map(|l| l.trim()) == Some("/* Re-aim (g23) */ pub mod r_g23;")
                     // Re-aim (a-init-corr): the init corrective lane lands at END.

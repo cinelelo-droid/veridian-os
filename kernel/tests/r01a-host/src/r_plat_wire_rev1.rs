@@ -727,7 +727,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 56] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
+        const FAMILIES: [&str; 57] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -803,7 +803,8 @@ mod tests {
             "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
             // Re-aim (class-rrc-rev-1): the review lane lands at END.
             "| class-rrc-rev-1",
-        ];
+        
+            "| rev-class-rrc-rev-c |", /* Re-aim (rev class-rrc-rev-c) */ ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -832,7 +833,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 69] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (class-rev-corr-rev-1) */ = [
+        const SUCCESSORS: [&str; 70] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (class-rev-corr-rev-1) */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 25+1.
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
@@ -950,7 +951,8 @@ mod tests {
             "pub mod r_class_rev_corr_rev1;",  /* Re-aim (class-rev-corr-rev-1) */
             // Re-aim (class-rrc-rev-1): the review lane lands at END.
             "pub mod r_class_rrc_rev1;",
-        ];
+        
+            "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (rev class-rrc-rev-c) */ ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

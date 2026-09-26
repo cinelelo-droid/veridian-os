@@ -465,7 +465,7 @@ mod tests {
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [84usize, 78, 76, 72, 72, 69, 78, 80, 68] /* Re-aim (class-rrc-rev-1): +1s */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [85usize, 79, 77, 73, 73, 70, 79, 81, 69] /* Re-aim (rev class-rrc-rev-c): sizes re-derived +1 */ /* Re-aim (class-rrc-rev-1): +1s */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
@@ -603,7 +603,7 @@ mod tests {
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_evid_r1_corr;")
                 || mods.last().map(|l| l.trim())
-                == Some("pub mod r_shell_corr;")
+                == Some("pub mod r_shell_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_rrc_rev_c_rev1;") /* Re-aim (rev class-rrc-rev-c) */
                 // Re-aim (fp-rev-1): the fastpath review lane lands at END.
             // Re-aim (a-vfs2-corr): the vfs2 corrective lands after.
                 || mods.last().map(|l| l.trim())

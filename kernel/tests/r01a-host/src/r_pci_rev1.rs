@@ -616,7 +616,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 56] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
+        const FAMILIES: [&str; 57] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -692,7 +692,8 @@ mod tests {
             "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
             // Re-aim (class-rrc-rev-1): the review lane lands at END.
             "| class-rrc-rev-1",
-        ];
+        
+            "| rev-class-rrc-rev-c |", /* Re-aim (rev class-rrc-rev-c) */ ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -725,7 +726,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 76] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (class-rev-corr-rev-1) */ = [
+        const SUCCESSORS: [&str; 77] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (class-rev-corr-rev-1) */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 32+1.
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
@@ -851,7 +852,8 @@ mod tests {
             "pub mod r_class_rev_corr_rev1;",  /* Re-aim (class-rev-corr-rev-1) */
             // Re-aim (class-rrc-rev-1): the review lane lands at END.
             "pub mod r_class_rrc_rev1;",
-        ];
+        
+            "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (rev class-rrc-rev-c) */ ];
 let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_pci_rev1;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */)

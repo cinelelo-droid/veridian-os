@@ -588,7 +588,7 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_llm_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g18-rev-1): the review lane lands at END.
                 || lib[last_pos..].starts_with("pub mod r_g18_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
-                || lib[last_pos..].starts_with("pub mod r_llm_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_llm_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;") || lib[last_pos..].starts_with("pub mod r_class_rrc_rev_c_rev1;") /* Re-aim (rev class-rrc-rev-c) */  // Re-aim (g22-r2-corr)
                 // Re-aim (u27): the glob lane's mod sits at END.
                 || lib[last_pos..].starts_with("pub mod r_u27;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 || lib[last_pos..].starts_with("pub mod r_g18_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)

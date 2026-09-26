@@ -694,6 +694,7 @@ mod tests {
                 || last_row.contains("| U30 |")
                 || last_row.contains("| U33 |")  // Re-aim (u33): the arith lane lands at END
                 || last_row.contains("| audit-evid-1 |")
+                || last_row.contains("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                 // Re-aim (audit-fp-1): the audit lane row lands at END.
                 || last_row.contains("| audit-fp-1 |")

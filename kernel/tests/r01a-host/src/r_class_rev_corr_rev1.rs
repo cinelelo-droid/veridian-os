@@ -359,7 +359,7 @@ mod tests {
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(
-            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") /* Re-aim (a-class-rrc-rev-corr) */,
+            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */,
             "a-class-rrc-corr row not last: {last}"
         );
         assert_eq!(
@@ -379,7 +379,7 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert!(last_mod == "pub mod r_class_rev_corr_rev1;" || last_mod == "pub mod r_class_rrc_rev1;" /* Re-aim (class-rrc-rev-1) */, "last mod drifted: {last_mod:?}");
+        assert!(last_mod == "pub mod r_class_rev_corr_rev1;" || last_mod == "pub mod r_class_rrc_rev1;" || last_mod == "pub mod r_class_rrc_rev_c_rev1;" /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */, "last mod drifted: {last_mod:?}");
     }
 
     /// (xi) kernel/src recount — this lane edits kernel/src; the cells

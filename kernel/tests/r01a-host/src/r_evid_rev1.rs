@@ -445,7 +445,7 @@ mod tests {
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [84usize, 78, 76, 72, 72, 69, 78, 80, 68] /* Re-aim (class-rrc-rev-1): +1s */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [85usize, 79, 77, 73, 73, 70, 79, 81, 69] /* Re-aim (rev class-rrc-rev-c): sizes re-derived +1 */ /* Re-aim (class-rrc-rev-1): +1s */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})"))
                     // Re-aim (evid-r1-corr): unions grew +1 again — sizes
@@ -537,7 +537,7 @@ mod tests {
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
         assert!(
-            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_rrc_rev_c_rev1;") /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
             // Re-aim (a-fp-corr): the corrective lane lands at END.
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)

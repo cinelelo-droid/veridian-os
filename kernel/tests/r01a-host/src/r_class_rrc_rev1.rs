@@ -337,7 +337,7 @@ mod tests {
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         // Re-aim (a-class-rrc-rev-corr): this corrective's row is last.
         assert!(
-            last.starts_with("| a-class-rrc-rev-corr |"),
+            last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") /* Re-aim (rev class-rrc-rev-c) */,
             "a-class-rrc-rev-corr row not last: {last}"
         );
         assert_eq!(
@@ -373,7 +373,7 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert_eq!(last_mod, "pub mod r_class_rrc_rev1;");
+        assert!(last_mod == "pub mod r_class_rrc_rev1;" || last_mod == "pub mod r_class_rrc_rev_c_rev1;" /* Re-aim (rev class-rrc-rev-c) */);
     }
 
     /// (x) kernel/src recount — this lane DOES edit kernel/src; the
