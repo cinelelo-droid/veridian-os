@@ -10086,3 +10086,7 @@ pub mod r_u38;
 // window-scan engine verbatim), door-side ReadOnly/NoConfirm.
 pub mod r_g26;
 // Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).
+// `r_vfscore_audit1` — the 33rd audit cycle: veridian-vfs-core spine
+// audit (path/namespace/mount/fd_table/security/ipc/memory/transports/
+// fs_mock/server+client) — 0c/4M/13m/3n findings-filed.
+pub mod r_vfscore_audit1;

@@ -670,7 +670,8 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ || lib[last_pos..].starts_with("pub mod r_g25;")
                  /* Re-aim (g22-r3-corr) */ /* Re-aim (g25) */
                 || lib[last_pos..].starts_with("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || lib[last_pos..].starts_with("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || lib[last_pos..].starts_with("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
-                || lib[last_pos..].starts_with("pub mod r_wave4_rev;") || lib[last_pos..].starts_with("pub mod r_u37;") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ || lib[last_pos..].starts_with("pub mod r_u38;") || lib[last_pos..].starts_with("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (u38) */,
+                || lib[last_pos..].starts_with("pub mod r_wave4_rev;") || lib[last_pos..].starts_with("pub mod r_u37;") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ || lib[last_pos..].starts_with("pub mod r_u38;") || lib[last_pos..].starts_with("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (u38) */
+            /* Re-aim (vfscore-audit1) */ || lib[last_pos..].starts_with("pub mod r_vfscore_audit1;"),
                  /* Re-aim (g22-r3-corr) */
             "the last mod must be r_u26's or a successor's");
         // Re-derive the merged truth: this lane touches no kernel/src.

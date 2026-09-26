@@ -269,7 +269,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
-        assert!(last_mod == Some("pub mod r_u37;") || last_mod == Some("pub mod r_u38;") /* Re-aim (u38) */ || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */, 
+        assert!(last_mod == Some("pub mod r_u37;") || last_mod == Some("pub mod r_u38;") /* Re-aim (u38) */ || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */
+            /* Re-aim (vfscore-audit1) */ || last_mod == Some("pub mod r_vfscore_audit1;"), 
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -280,7 +281,8 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U37 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ || last.starts_with("| G26 |") /* Re-aim (g26) */,
+            last.starts_with("| U37 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ || last.starts_with("| G26 |") /* Re-aim (g26) */
+            /* Re-aim (vfscore-audit1) */ || last.starts_with("| audit-vfscore-1 |"),
             "the last U-ledger row is not | U37 |: {last}"
         );
         // Re-aim (u38): the row cells are verified only while
