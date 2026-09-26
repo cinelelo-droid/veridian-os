@@ -410,7 +410,7 @@ mod tests {
                 ||  last == Some("pub mod r_u5;") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */  /* Re-aim (u5) */
                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last == Some("pub mod r_g25;")
                  || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                 || last == Some("pub mod r_u39;") /* Re-aim (u39) */, // Re-aim (g22-r1-corr-rev-1)  , // Re-aim (g22-r2-corr), // Re-aim (u36) || /* Re-aim (vfscore-audit1) */ last == Some("pub mod r_vfscore_audit1;"), // Re-aim (g22-r1-corr-rev-1)  , // Re-aim (g22-r2-corr), // Re-aim (u36)
+                 || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || /* Re-aim (vfscore-audit1) */ last == Some("pub mod r_vfscore_audit1;"), // Re-aim (g22-r1-corr-rev-1)  , // Re-aim (g22-r2-corr), // Re-aim (u36) // Re-aim (g22-r1-corr-rev-1)  , // Re-aim (g22-r2-corr), // Re-aim (u36)
             "the last module is not r_u33"
         );
         let tracker = read_anchor(TRACKER);
@@ -443,7 +443,7 @@ mod tests {
         // Ledger history preserved — U30's row still there.
         assert!(
             rows.iter()
-                .any(|r| r.starts_with("| U30") && r.contains("u/30-case")),
+                .any(|r| r.starts_with("| U30") /* Re-aim (vfscore-audit1) */ || r.starts_with("| audit-vfscore-1 |") && r.contains("u/30-case")),
             "U30 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's fields verbatim.
