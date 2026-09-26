@@ -375,7 +375,7 @@ mod tests {
                     // Re-aim (g22-r3-corr): own mod admitted at END.
                     || last == Some("pub mod r_g22_r3_corr;")
                 ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
                 ,
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
@@ -432,7 +432,7 @@ mod tests {
         assert!(
 
  last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| G23") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| U36 |")
-                ||  last.starts_with("| U5 |") /* Re-aim (u5) */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row ends the family */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */, // Re-aim (g22-r2-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
+                ||  last.starts_with("| U5 |") /* Re-aim (u5) */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row ends the family */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */, // Re-aim (g22-r2-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
         let last = *rows

@@ -10048,3 +10048,9 @@ pub mod r_u2;
 // per transition, panic-dump read path); the unclaimed arm stays the
 // byte-identical TCG evidence channel.
 pub mod r_u4;
+
+// wave-4-rev: adversarial review of the wave-4 batch (u5 assist sid
+// epoch tag, m-38-2 DDENV mint precondition, u2 registry sweep,
+// u4 claimed-UART print gate) — verdict SOUND 0c/0M/3m/2n; findings
+// pinned at current truth in docs/reviews/REVIEW-WAVE4-2026-09-26.md.
+pub mod r_wave4_rev;
