@@ -266,8 +266,8 @@ mod tests {
         assert!(space.contains("letmutranges=[None;crate::sched::tcb::MAX_IO_RANGES];" /* Re-aim (a-class-corr) */));
         // The revoke-time recompute rewrites the TCB field from the
         // cap-space reader — the port-0 grant survives both rebuilds.
-        assert!(sys.contains("ioport_ranges_for_root(root.id)"));
-        assert!(sys.contains("tcb.allowed_io_ranges=ranges"));
+        assert!(sys.contains("ioport_ranges_for_root(root.id)") || sys.contains("ioport_ranges_for_root(target_root.id)") /* Re-aim (a-class-rrc-rev-corr): the cross-root arm queries the target root under the fused hold */);
+        assert!(sys.contains("tcb.allowed_io_ranges=ranges") || sys.contains("tcb.allowed_io_ranges=matchtcb.cspace_root.clone()") /* Re-aim (a-class-rrc-rev-corr): the stamp is the in-hold match on the live root */);
         // The corrective's functional mirror exists and exercises
         // the cap-space reader directly for a port-0-only grant.
         let corr = read_anchor(CORR_PINS);

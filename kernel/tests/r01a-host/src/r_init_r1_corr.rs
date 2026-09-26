@@ -421,7 +421,7 @@ mod tests {
         assert_eq!(files, 246, "kernel/src file count drifted");
         // Re-aim (init-r1-corr): +30 kernel/src LoC — the
         // checked_add census conversions in mm/mod.rs + mm/pmm.rs.
-        assert_eq!(loc, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, "kernel/src LoC drifted"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+        assert_eq!(loc, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, "kernel/src LoC drifted"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 }
 // Re-aim (u34)

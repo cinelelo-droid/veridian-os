@@ -326,9 +326,9 @@ mod tests {
             // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
             // binding + the list_malformed refusal arms — 10,777 ->
             // 10,788.
-            (SPACE_RS, 10844usize), /* Re-aim (a-class-rrc-corr): +23 IOPORT epoch */ /* Re-aim (a-class-rev-corr): +20 epoch */ // Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment
+            (SPACE_RS, 10839usize), /* Re-aim (a-class-rrc-rev-corr): -5 — epoch machinery + bump sites removed */ /* Re-aim (a-class-rrc-corr): +23 IOPORT epoch */ /* Re-aim (a-class-rev-corr): +20 epoch */ // Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment
             (CDT_RS, 423),
-            (CNODE_RS, 265), /* Re-aim (a-class-rrc-corr): +17 epoch seals — free_slots dual-bump + kind-gated IoPort bumps */ /* Re-aim (a-class-rev-corr): +7 epoch seals */
+            (CNODE_RS, 255), /* Re-aim (a-class-rrc-rev-corr): -10 — IoPort bump sites removed */ /* Re-aim (a-class-rrc-corr): +17 epoch seals — free_slots dual-bump + kind-gated IoPort bumps */ /* Re-aim (a-class-rev-corr): +7 epoch seals */
             (CAPABILITY_RS, 661),
             (UNTYPED_RS, 263),
             (CAP_MOD_RS, 178),

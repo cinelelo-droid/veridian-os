@@ -15,7 +15,7 @@ pub use telemetry::*;
 
 use veridian_shared::syscall_abi::PolicyRules;
 
-use crate::cap::capability::{CapRights, CapType, Capability};
+use crate::cap::capability::{CapRights, CapType};
 use crate::ipc::endpoint::{ReceiveResult, SendResult};
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
@@ -2312,16 +2312,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // a-class-rrc-corr (R-CLASS-REV-CORR-1-2): a MOVE out of a
             // root's top-level slots shrinks IoPort reachability without
             // a REVOKE — recompute when the moved cap was IoPort-typed.
-            let moved_ioport = crate::cap::space::lookup_cap(&root, frame.rdi)
-                .is_some_and(|cap| cap.cap_type == CapType::IoPort);
-
+            // a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-3): the flag is
+            // returned by the move itself — observed on the cap actually
+            // removed under the same CAP_SPACE hold, so a racing mutation
+            // of the source slot cannot desync the sweep decision.
             match crate::cap::space::move_cap_between_slots(
                 &root,
                 frame.rdi,
                 frame.rsi,
                 dest_slot,
             ) {
-                Ok(()) => {
+                Ok(moved_ioport) => {
                     if moved_ioport {
                         recompute_ioport_ranges();
                     }
@@ -3114,51 +3115,51 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // IoPort cap proves authority over the request, but the range
             // written onto a foreign-rooted thread must be one the
             // target's root already grants.
-            if caller_root != target_root {
-                let covered = {
-                    let space = crate::cap::space::CAP_SPACE.lock();
-                    space
+            //
+            // a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-4): for the
+            // cross-root case the coverage check and the grant write run
+            // under ONE combined hold — CAP_SPACE outer, the target's
+            // THREADS slot inner (the ratified CAP_SPACE → THREADS
+            // order) — so the target's cspace root cannot be swapped and
+            // the covering cap cannot be revoked between check and
+            // stamp. The root identity is therefore revalidated in-hold,
+            // not just the generation.
+            let result = if caller_root != target_root {
+                let space = crate::cap::space::CAP_SPACE.lock();
+                scheduler::with_tcb_mut(target_idx, |tcb| {
+                    if tcb.generation != target_gen {
+                        return Err("thread incarnation changed since the capability probe");
+                    }
+                    if tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
+                        != Some(target_root)
+                    {
+                        return Err("thread cspace root changed since the capability probe");
+                    }
+                    if !space
                         .ioport_ranges_for_root(target_root.id)
                         .iter()
                         .flatten()
                         .any(|&(s, e)| s <= start && end <= e)
-                };
-                if !covered {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_IOPORT_ENABLE: range not in target's root grants"
-                    );
-                    return u64::MAX;
-                }
-            }
-
-            // a-sys-corr (F-SYS-1-5): vacancy is `None`, not the (0,0)
-            // sentinel — port 0 is a real ISA port, so a (0,0) grant is
-            // a value that records like every other range and survives
-            // the switch-time rebuild.
-            let result = scheduler::with_tcb_mut(target_idx, |tcb| {
-                // a-tcb-corr (F-TCB-1-4): the grant lands only on the
-                // probed incarnation — a recycled occupant never
-                // inherits the bound record's I/O range.
-                if tcb.generation != target_gen {
-                    return Err("thread incarnation changed since the capability probe");
-                }
-                let mut found_empty = None;
-                for i in 0..crate::sched::tcb::MAX_IO_RANGES {
-                    let slot = tcb.allowed_io_ranges[i];
-                    if slot == Some((start, end)) {
-                        return Ok(());
+                    {
+                        return Err("range not in target's root grants");
                     }
-                    if slot.is_none() && found_empty.is_none() {
-                        found_empty = Some(i);
+                    grant_io_range(tcb, start, end)
+                })
+            } else {
+                // a-sys-corr (F-SYS-1-5): vacancy is `None`, not the (0,0)
+                // sentinel — port 0 is a real ISA port, so a (0,0) grant
+                // is a value that records like every other range and
+                // survives the switch-time rebuild.
+                scheduler::with_tcb_mut(target_idx, |tcb| {
+                    // a-tcb-corr (F-TCB-1-4): the grant lands only on the
+                    // probed incarnation — a recycled occupant never
+                    // inherits the bound record's I/O range.
+                    if tcb.generation != target_gen {
+                        return Err("thread incarnation changed since the capability probe");
                     }
-                }
-                if let Some(i) = found_empty {
-                    tcb.allowed_io_ranges[i] = Some((start, end));
-                    Ok(())
-                } else {
-                    Err("no free allowed_io_ranges slots in TCB")
-                }
-            });
+                    grant_io_range(tcb, start, end)
+                })
+            };
 
             match result {
                 Some(Ok(())) => {
@@ -6832,152 +6833,66 @@ fn idx_of(handle: u64) -> u64 {
     handle
 }
 
-/// T8b: after an IoPort capability is revoked, recompute the allowed I/O
-/// port ranges for every thread whose CSpace root was affected. The
-/// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
-/// Maximum sweeps when IoPort-reachability mutations race a recompute
-/// (R-CLASS-REV-1-2 / a-class-rrc-corr R-CLASS-REV-CORR-1-1). The
-/// convergence gate is the IoPort-scoped mutation epoch: only mutations
-/// that can change an `allowed_io_ranges` answer bump it, so unrelated
-/// cap churn (frames, endpoints, TCB mints/moves) cannot starve the
-/// stamp. Each attempt restarts from a fresh Phase-1 capture and a fresh
-/// `CAP_SPACE` snapshot, so a racing mutation is picked up whole. When
-/// every attempt still straddles a mutation the sweep fails closed:
-/// stamping the stale snapshot could resurrect a just-revoked range, so
-/// the final attempt instead clears the captured threads' ranges — the
-/// racing mutation's own door re-runs this sweep and re-installs the
-/// legitimate grants. Exhaustion can never leave a revoked range live.
-const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;
+/// SYS_IOPORT_ENABLE's install leg: place `(start, end)` into the first
+/// vacant `allowed_io_ranges` slot — a (0,0) grant is a real value
+/// (a-sys-corr, F-SYS-1-5), never a vacancy marker. Runs under whatever
+/// hold the caller assembled (THREADS[target], or the combined
+/// CAP_SPACE → THREADS[target] hold for the cross-root case).
+fn grant_io_range(
+    tcb: &mut crate::sched::tcb::Tcb,
+    start: u16,
+    end: u16,
+) -> Result<(), &'static str> {
+    let mut found_empty = None;
+    for i in 0..crate::sched::tcb::MAX_IO_RANGES {
+        let slot = tcb.allowed_io_ranges[i];
+        if slot == Some((start, end)) {
+            return Ok(());
+        }
+        if slot.is_none() && found_empty.is_none() {
+            found_empty = Some(i);
+        }
+    }
+    if let Some(i) = found_empty {
+        tcb.allowed_io_ranges[i] = Some((start, end));
+        Ok(())
+    } else {
+        Err("no free allowed_io_ranges slots in TCB")
+    }
+}
 
+/// T8b: after an IoPort capability is revoked (or a CSpace torn down),
+/// recompute the allowed I/O port ranges for every thread from its
+/// CSpace root's current top-level IoPort caps.
+///
+/// a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-1/-1-2): the sweep converges
+/// by construction — ONE continuous `CAP_SPACE` hold spans each thread's
+/// root capture, the range compute, and the stamp. Every door that can
+/// change an `allowed_io_ranges` answer (insert, remove, move, mint,
+/// copy, revoke, destroy, CNode retire) commits its slot writes under
+/// `CAP_SPACE`, so no reachability mutation can interleave with the
+/// sweep at all. The per-slot `THREADS[idx]` holds inside follow the
+/// ratified CAP_SPACE → THREADS order (the same nesting
+/// `ipc_deposit_and_commit` uses; no site takes CAP_SPACE under a
+/// THREADS hold) and serialize each stamp against that thread's own
+/// `set_cspace`/recycle — a root swap mid-sweep is either observed whole
+/// in the slot read or clears the ranges at the swap itself. A thread
+/// whose root died is cleared by `cap_usable` inside the same hold.
+/// There is no epoch to race, no retry bound, and no exhaustion tail —
+/// so churn can never strip a domain's grants, and a revoked range can
+/// never be resurrected by a stale snapshot.
 pub(crate) fn recompute_ioport_ranges() {
-    for attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS {  // a-class-rrc-corr: attempt index gates the fail-closed tail
-        // Phase 1: under THREADS locks only, collect the cspace root of
-        // every occupied thread slot. REV-01: retain the full cap so the
-        // Phase-2 lookup revalidates generation + edge — a dead or
-        // recycled root contributes no ranges.
-        // The slot's generation is captured with the root so Phase 3
-        // writes only the incarnation Phase 1 observed.
-        let mut thread_roots: [(usize, u64, Option<Capability>); scheduler::MAX_THREADS] =
-            core::array::from_fn(|_| (0, 0, None));
-        let mut thread_count = 0;
-        for idx in 0..scheduler::MAX_THREADS {
-            if let Some((generation, Some(root_cap))) =
-                scheduler::with_tcb_mut(idx, |tcb| (tcb.generation, tcb.cspace_root.clone()))
-            {
-                thread_roots[thread_count] = (idx, generation, Some(root_cap));
-                thread_count += 1;
-            }
-        }
-        if thread_count == 0 {
-            return;
-        }
-
-        // Phase 2: under CAP_SPACE only, compute the remaining IoPort
-        // ranges for each distinct cspace root. The distinct key is the
-        // exact handle — two caps naming the same slot at different
-        // generations are distinct. The mutation epoch is read inside
-        // the hold, so `distinct` corresponds to exactly that epoch
-        // (R-CLASS-REV-1-2).
-        let epoch;
-        let mut distinct: [(
-            crate::cap::capability::ObjectHandle,
-            [Option<(u16, u16)>; crate::sched::tcb::MAX_IO_RANGES],
-        );
-            scheduler::MAX_THREADS] = [(
-            crate::cap::capability::ObjectHandle {
-                id: 0,
-                generation: 0,
-            },
-            [None; crate::sched::tcb::MAX_IO_RANGES],
-        ); scheduler::MAX_THREADS];
-        let mut distinct_count = 0;
-        {
-            let space = crate::cap::space::CAP_SPACE.lock();
-            // a-class-rrc-corr: gate on the IoPort-scoped epoch — only
-            // mutations that can change IoPort reachability retire an
-            // in-flight snapshot, so unrelated churn cannot starve us.
-            epoch = crate::cap::space::ioport_mutation_epoch();
-            for i in 0..thread_count {
-                let Some(root_cap) = thread_roots[i].2.as_ref() else {
-                    continue;
-                };
-                let root = root_cap.object_handle();
-                let mut found = false;
-                for j in 0..distinct_count {
-                    if distinct[j].0 == root {
-                        found = true;
-                        break;
-                    }
+    let space = crate::cap::space::CAP_SPACE.lock();
+    for idx in 0..scheduler::MAX_THREADS {
+        let _ = scheduler::with_tcb_mut(idx, |tcb| {
+            tcb.allowed_io_ranges = match tcb.cspace_root.clone() {
+                // REV-01: a dead or recycled root contributes no ranges.
+                Some(root_cap) if space.cap_usable(&root_cap) => {
+                    space.ioport_ranges_for_root(root_cap.object_handle().id)
                 }
-                if !found {
-                    distinct[distinct_count].0 = root;
-                    distinct[distinct_count].1 = if space.cap_usable(root_cap) {
-                        space.ioport_ranges_for_root(root.id)
-                    } else {
-                        [None; crate::sched::tcb::MAX_IO_RANGES]
-                    };
-                    distinct_count += 1;
-                }
-            }
-        }
-
-        // Phase 3: under THREADS locks only, rewrite allowed_io_ranges
-        // for each thread whose root lost or changed caps.
-        for i in 0..thread_count {
-            let (idx, generation) = (thread_roots[i].0, thread_roots[i].1);
-            let root = thread_roots[i].2.as_ref().map(|cap| cap.object_handle());
-            let mut ranges = [None; crate::sched::tcb::MAX_IO_RANGES];
-            for j in 0..distinct_count {
-                if Some(distinct[j].0) == root {
-                    ranges = distinct[j].1;
-                    break;
-                }
-            }
-            // Three identity checks, all revalidated under THREADS
-            // (R-CLASS-REV-1-1/-1-2):
-            // - A recycled slot's new occupant is skipped: its ranges
-            //   come from its own grants, never from the prior
-            //   incarnation's root.
-            // - A same-generation root swap is skipped: the capture's
-            //   handle must still be the thread's installed root —
-            //   `set_cspace` cleared the ranges at the swap, so the new
-            //   root keeps none until its own grants install them.
-            // - A capability mutation racing Phase 3 skips the
-            //   remaining threads: the outer attempt recomputes against
-            //   the newer epoch, and the mutation's own door re-runs
-            //   this sweep.
-            let _ = scheduler::with_tcb_mut(idx, |tcb| {
-                if tcb.generation == generation
-                    && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root
-                    && crate::cap::space::ioport_mutation_epoch() == epoch
-                {
-                    tcb.allowed_io_ranges = ranges;
-                }
-            });
-        }
-        if crate::cap::space::ioport_mutation_epoch() == epoch {
-            return;
-        }
-        // A mutation raced the compute/stamp window — recompute from a
-        // fresh capture. On the last attempt the sweep fails closed
-        // (R-CLASS-REV-CORR-1-1): stamping the stale snapshot could
-        // re-install a just-revoked range, so clear the captured
-        // threads' ranges instead; the racing mutation's own door
-        // re-runs this sweep and restores the legitimate grants.
-        if attempt + 1 == IOPORT_RECOMPUTE_ATTEMPTS {
-            for i in 0..thread_count {
-                let (idx, generation) = (thread_roots[i].0, thread_roots[i].1);
-                let root = thread_roots[i].2.as_ref().map(|cap| cap.object_handle());
-                let _ = scheduler::with_tcb_mut(idx, |tcb| {
-                    if tcb.generation == generation
-                        && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root
-                    {
-                        tcb.allowed_io_ranges =
-                            [None; crate::sched::tcb::MAX_IO_RANGES];
-                    }
-                });
-            }
-        }
+                _ => [None; crate::sched::tcb::MAX_IO_RANGES],
+            };
+        });
     }
 }
 

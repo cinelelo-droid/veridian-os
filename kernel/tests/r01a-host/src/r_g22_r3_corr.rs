@@ -527,7 +527,7 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (a-mm-corr): a later corrective's row claims END.
         assert!(
-            last.starts_with("| g22-r3-corr |") || last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */,
+            last.starts_with("| g22-r3-corr |") || last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") /* Re-aim (a-class-rrc-rev-corr) */,
             "the last U-ledger row is not | g22-r3-corr |: {last}"
         );
         for m in [
@@ -623,8 +623,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+            (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — a census lane touches no kernel/src bytes"
-        );
+        ) /* Re-aim (a-class-rrc-rev-corr) */;
     }
 }

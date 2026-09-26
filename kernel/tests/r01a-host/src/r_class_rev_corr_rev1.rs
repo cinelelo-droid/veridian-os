@@ -103,30 +103,36 @@ mod tests {
             "set_cspace lacks the handle-gated clear"
         );
         let space = read_anchor(SPACE);
+        // Re-aim (a-class-rrc-rev-corr): the IoPort-scoped epoch machinery
+        // is deleted; the generic cap epoch and its chokes stay.
         for n in [
             "CAP_MUTATION_EPOCH",
             "cap_mutation_epoch()",
             "bump_cap_mutation_epoch()",
-            "IOPORT_MUTATION_EPOCH",
-            "ioport_mutation_epoch()",
-            "bump_ioport_mutation_epoch()",
         ] {
             assert!(space.contains(n), "space.rs missing `{n}`");
         }
+        for n in ["IOPORT_MUTATION_EPOCH", "ioport_mutation_epoch", "bump_ioport_mutation_epoch"] {
+            assert!(!space.contains(n), "epoch residue `{n}` survived in space.rs");
+        }
         let sc = read_anchor(SYSCALL);
         let body = fn_body(&sc, "fn recompute_ioport_ranges(");
+        // Re-aim (a-class-rrc-rev-corr): the stamp's atomicity replaces the
+        // triple gate — one CAP_SPACE hold spans the whole sweep and the
+        // per-thread root read + range compute + write are indivisible.
+        let hold = body.find("let space = crate::cap::space::CAP_SPACE.lock();").expect("sweep hold gone");
+        let loop_ = body.find("for idx in 0..scheduler::MAX_THREADS").expect("sweep loop gone");
+        assert!(hold < loop_, "CAP_SPACE hold no longer precedes the sweep loop");
         for n in [
-            "tcb.generation == generation",
-            "tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root",
-            "ioport_mutation_epoch() == epoch",
+            "scheduler::with_tcb_mut(idx, |tcb|",
+            "space.cap_usable(&root_cap)",
+            "space.ioport_ranges_for_root(root_cap.object_handle().id)",
         ] {
-            assert!(body.contains(n), "Phase-3 gate missing `{n}`");
+            assert!(body.contains(n), "single-hold sweep missing `{n}`");
         }
-        // Lock order: Phase 2's epoch read is inside the CAP_SPACE hold.
         assert!(
-            body.contains("let space = crate::cap::space::CAP_SPACE.lock();")
-                && body.contains("epoch = crate::cap::space::ioport_mutation_epoch();"),
-            "Phase-2 epoch read not inside the CAP_SPACE hold"
+            !body.contains("ioport_mutation_epoch") && !body.contains("attempt"),
+            "retry/epoch residue inside the sweep"
         );
     }
 
@@ -137,25 +143,22 @@ mod tests {
     #[test]
     fn sweep_convergent_fail_closed() {
         let sc = read_anchor(SYSCALL);
-        assert!(sc.contains("const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;"), "attempt bound moved");
-        assert!(
-            sc.contains("for attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"),
-            "retry loop shape moved"
-        );
+        // Re-aim (a-class-rrc-rev-corr): convergence is structural — no
+        // attempt bound, no retry loop, no exhaustion tail to pin.
+        for gone in [
+            "const IOPORT_RECOMPUTE_ATTEMPTS",
+            "for attempt in 0..",
+            "if attempt + 1 ==",
+        ] {
+            assert!(!sc.contains(gone), "retry scaffold `{gone}` survived");
+        }
         let body = fn_body(&sc, "fn recompute_ioport_ranges(");
-        // Two IoPort-epoch gates inside the sweep: the per-thread stamp
-        // gate and the loop-end early-return. No unconditional stamp.
-        assert_eq!(
-            body.matches("ioport_mutation_epoch() == epoch").count(),
-            2,
-            "epoch gate count drifted — an unconditional stamp appeared or a gate vanished"
-        );
-        // Fail-closed tail on exhaustion: clears the captured threads'
-        // ranges instead of stamping a stale snapshot.
+        // The only clear left is the per-thread dead-root default, and it
+        // lands under the same hold that computed it — never a mass clear.
         assert!(
-            body.contains("if attempt + 1 == IOPORT_RECOMPUTE_ATTEMPTS")
-                && body.contains("tcb.allowed_io_ranges =\n                            [None; crate::sched::tcb::MAX_IO_RANGES];"),
-            "fail-closed exhaustion tail missing"
+            !body.contains("for i in 0..thread_count")
+                && body.contains("[None; crate::sched::tcb::MAX_IO_RANGES]"),
+            "a tree-wide clear tail survived or the dead-root arm vanished"
         );
         // Callers of the sweep, tree-wide: the revoke arm, the MOVE
         // arm, the destroy door, both component teardown paths, and the
@@ -209,12 +212,22 @@ mod tests {
         let sc = read_anchor(SYSCALL);
         let en = sc.find("SYS_IOPORT_ENABLE").expect("enable arm gone");
         let arm = &sc[en..en + 12000.min(sc.len() - en)];
-        assert!(arm.contains("allowed_io_ranges"), "enable arm lost its ranges write");
+        // Re-aim (a-class-rrc-rev-corr): the write path is `grant_io_range`
+        // invoked inside the fused CAP_SPACE -> THREADS[target] hold.
+        assert!(arm.contains("grant_io_range(tcb, start, end)"), "enable arm lost its ranges write");
         assert!(
             arm.contains("caller_root != target_root")
                 && arm.contains("ioport_ranges_for_root(target_root.id)")
                 && arm.contains("range not in target's root grants"),
             "cross-root arm lost its target-root gate"
+        );
+        // The coverage check and the write are one hold: CAP_SPACE outer,
+        // with_tcb_mut inner, root identity revalidated in-hold.
+        assert!(
+            arm.contains("let space = crate::cap::space::CAP_SPACE.lock();")
+                && arm.contains("with_tcb_mut(target_idx, |tcb|")
+                && arm.contains("thread cspace root changed since the capability probe"),
+            "cross-root arm lost the fused hold — TOCTOU reopened"
         );
     }
 
@@ -225,30 +238,32 @@ mod tests {
     fn free_slots_seals_epoch() {
         let cn = read_anchor(CNODE);
         let body = fn_body(&cn, "fn free_slots(");
-        for n in ["bump_cap_mutation_epoch();", "bump_ioport_mutation_epoch();"] {
-            assert!(body.contains(n), "free_slots missing `{n}`");
-        }
+        // Re-aim (a-class-rrc-rev-corr): the IoPort-scoped seal is gone with
+        // the epoch — `free_slots` keeps only the generic cap bump.
+        assert!(
+            body.contains("bump_cap_mutation_epoch();") && !body.contains("ioport"),
+            "free_slots must keep the generic bump only"
+        );
         assert_eq!(
             cn.matches("bump_cap_mutation_epoch();").count(),
             3,
             "cap-epoch bump census in cnode.rs drifted"
         );
         assert_eq!(
-            cn.matches("bump_ioport_mutation_epoch();").count(),
-            3,
-            "ioport-epoch bump census in cnode.rs drifted"
+            cn.matches("bump_ioport_mutation_epoch").count(),
+            0,
+            "ioport-epoch bump residue in cnode.rs"
         );
-        // Kind-gated: insert/remove only seal the IoPort epoch when the
-        // written or evicted cap is an IoPort.
+        // The kind gates are gone with the epoch they sealed.
         let ins = fn_body(&cn, "pub fn insert(");
         assert!(
-            ins.contains("installs_ioport = cap.cap_type == CapType::IoPort"),
-            "insert lost its IoPort kind gate"
+            !ins.contains("installs_ioport") && ins.contains("bump_cap_mutation_epoch"),
+            "insert lost its generic seal or kept a dead gate"
         );
         let rem = fn_body(&cn, "pub fn remove(");
         assert!(
-            rem.contains("old_cap.cap_type == CapType::IoPort"),
-            "remove lost its IoPort kind gate"
+            rem.contains("bump_cap_mutation_epoch") && !rem.contains("bump_ioport"),
+            "remove lost its generic seal or kept a dead gate"
         );
         assert_eq!(
             count_in(&["kernel/src"], "bump_cap_mutation_epoch();"),
@@ -344,7 +359,7 @@ mod tests {
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(
-            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */,
+            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") /* Re-aim (a-class-rrc-rev-corr) */,
             "a-class-rrc-corr row not last: {last}"
         );
         assert_eq!(
@@ -392,7 +407,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_366, 571, 135),
-            "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */, 571, 135),
+            "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}") /* Re-aim (a-class-rrc-rev-corr) */;
     }
 }

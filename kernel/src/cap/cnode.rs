@@ -7,7 +7,7 @@
 //! Wraps the global memory pool in a spin::Mutex and uses local interrupt disabling
 //! to prevent deadlocks when accessed from interrupt contexts.
 
-use super::capability::{CapType, Capability};
+use super::capability::Capability;
 use crate::arch::x86_64::interrupts::without_interrupts;
 use spin::Mutex;
 
@@ -122,10 +122,11 @@ fn free_slots(start: usize) {
     });
     // a-class-rrc-corr (R-CLASS-REV-CORR-1-4): retiring a CNode's slots
     // is a capability mutation — the retire funnels here from `Drop` —
-    // so both epochs seal it: the global content epoch, and the
-    // IoPort-reachability epoch for the IoPort-bearing-root case.
+    // so the global content epoch seals it. (a-class-rrc-rev-corr,
+    // R-CLASS-RRC-REV-1-1: the IoPort-scoped epoch is gone — the sweep
+    // holds CAP_SPACE across compute+stamp, so no mutation can race it
+    // and there is nothing to seal against.)
     crate::cap::space::bump_cap_mutation_epoch();
-    crate::cap::space::bump_ioport_mutation_epoch();
 }
 
 /// A Capability Node — a fixed-size table of capability slots.
@@ -192,18 +193,10 @@ impl CNode {
         if index >= self.num_slots() {
             return Err("cnode slot index out of range");
         }
-        // a-class-rrc-corr: the IoPort epoch keys on kind — an insert
-        // bumps it when the installed or the evicted cap is IoPort.
-        let installs_ioport = cap.cap_type == CapType::IoPort;
         let old = without_interrupts(|| {
             CNODE_POOL.lock().slots[self.pool_index + index].replace(cap)
         });
         crate::cap::space::bump_cap_mutation_epoch();
-        if installs_ioport
-            || old.as_ref().is_some_and(|c| c.cap_type == CapType::IoPort)
-        {
-            crate::cap::space::bump_ioport_mutation_epoch();
-        }
         Ok(old)
     }
 
@@ -215,11 +208,8 @@ impl CNode {
         let old = without_interrupts(|| {
             CNODE_POOL.lock().slots[self.pool_index + index].take()
         });
-        if let Some(old_cap) = old.as_ref() {
+        if old.is_some() {
             crate::cap::space::bump_cap_mutation_epoch();
-            if old_cap.cap_type == CapType::IoPort {
-                crate::cap::space::bump_ioport_mutation_epoch();
-            }
         }
         old
     }

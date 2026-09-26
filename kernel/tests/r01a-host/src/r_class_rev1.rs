@@ -85,16 +85,18 @@ mod tests {
     fn closure_1_1_generation_gate() {
         let s = read_anchor(SYSCALL);
         let body = fn_body(&s, "fn recompute_ioport_ranges()");
+        /* Re-aim (a-class-rrc-rev-corr): the retry/epoch design is gone —
+           capture, compute and stamp are ONE indivisible step per thread
+           under a continuous CAP_SPACE hold, so no incarnation can drift
+           between snapshot and write; the incarnation discipline the old
+           Phase-1/Phase-3 pair enforced is subsumed by atomicity. */
+        let hold = body.find("let space = crate::cap::space::CAP_SPACE.lock();").expect("sweep hold gone");
+        let loop_ = body.find("for idx in 0..scheduler::MAX_THREADS").expect("sweep loop gone");
+        assert!(hold < loop_, "CAP_SPACE hold no longer precedes the sweep loop");
         assert!(
-            body.contains("(tcb.generation, tcb.cspace_root.clone())"),
-            "Phase-1 capture lost the generation"
-        );
-        assert!(
-            body.contains("if tcb.generation == generation {\n                tcb.allowed_io_ranges = ranges;")
-                || body.contains(
-                    "if tcb.generation == generation\n                    && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"
-                ), /* Re-aim (a-class-rev-corr): the Phase-3 write keeps its incarnation gate under the deeper epoch-gated shape */
-            "ungated Phase-3 write back"
+            body.contains("scheduler::with_tcb_mut(idx, |tcb|")
+                && body.contains("tcb.allowed_io_ranges = match tcb.cspace_root.clone()"),
+            "per-thread atomic capture+stamp shape gone"
         );
         // Sibling grant path carries the same incarnation discipline.
         assert!(
@@ -154,10 +156,15 @@ mod tests {
         // Phase 3 now re-reads the thread's live root: incarnation AND
         // root handle, both under the THREADS hold.
         let body = fn_body(&s, "fn recompute_ioport_ranges()");
-        let p3 = &body[body.find("// Phase 3").unwrap()..];
+        /* Re-aim (a-class-rrc-rev-corr): the stamp reads the thread's live
+           `cspace_root` INSIDE its own per-slot hold, under the continuous
+           CAP_SPACE hold — a same-generation root swap is observed
+           atomically at stamp time (strictly stronger than the old
+           Phase-3 revalidation). */
         assert!(
-            p3.contains("tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"),
-            "Phase 3 lost the live-root revalidation — R-CLASS-REV-1-1 reopened"
+            body.contains("tcb.allowed_io_ranges = match tcb.cspace_root.clone()")
+                && body.contains("space.cap_usable(&root_cap)"),
+            "in-hold live-root read gone — R-CLASS-REV-1-1 reopened"
         );
     }
 
@@ -170,40 +177,28 @@ mod tests {
     fn residual_1_2_phase_non_atomicity() {
         let s = read_anchor(SYSCALL);
         let body = fn_body(&s, "fn recompute_ioport_ranges()");
+        /* Re-aim (a-class-rrc-rev-corr): non-atomicity is closed by
+           construction — ONE continuous CAP_SPACE hold spans capture,
+           compute and stamp for every thread; there is no inter-hold gap
+           for an epoch to detect, hence no epoch and no retry scaffold. */
         assert!(
             body.contains("let space = crate::cap::space::CAP_SPACE.lock();"),
-            "Phase-2 CAP_SPACE hold moved"
+            "CAP_SPACE hold moved"
         );
-        // Re-aim (a-class-rrc-corr): the fail-closed exhaustion tail
-        // adds a third thread_count loop — it clears captured threads'
-        // ranges instead of stamping the stale snapshot.
-        assert_eq!(
-            body.matches("for i in 0..thread_count").count(),
-            3,
-            "Phase-2/Phase-3/fail-closed loop triple changed — re-audit R-CLASS-REV-1-2"
-        );
-        // The stamp loop runs AFTER the hold's closing brace — the
-        // lock order is unchanged; the epoch makes the gap detectable.
-        let p3 = body.find("// Phase 3").expect("Phase-3 comment moved");
         let hold = body
             .find("let space = crate::cap::space::CAP_SPACE.lock();")
             .unwrap();
+        let loop_ = body.find("for idx in 0..scheduler::MAX_THREADS").expect("sweep loop gone");
         assert!(
-            hold < p3 && body[hold..p3].contains("    }"),
-            "Phase-2 hold reaches into Phase 3 — the lock order changed; re-audit"
+            hold < loop_ && !body[hold..].contains("drop(space)"),
+            "the sweep hold must span the whole thread loop"
         );
-        // Re-aim (a-class-rev-corr): the epoch is read inside the
-        // Phase-2 hold, gates every Phase-3 stamp, and drives a bounded
-        // restart; the seal sites are the CNode insert/remove chokes.
-        let seg = &body[hold..p3];
-        assert!(
-            seg.find("epoch = crate::cap::space::ioport_mutation_epoch();") /* Re-aim (a-class-rrc-corr): IoPort-scoped epoch */
-                .is_some_and(|e| e < seg.find("for i in 0..thread_count").unwrap_or(usize::MAX)),
-            "Phase 2 no longer snapshots the epoch inside CAP_SPACE"
-        );
-        assert!(body.contains("ioport_mutation_epoch() == epoch"), "Phase-3 stamp lost the epoch gate"); // Re-aim (a-class-rrc-corr): IoPort-scoped epoch
-        assert!(body.contains("for attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"), "bounded restart gone"); // Re-aim (a-class-rrc-corr): the index gates the fail-closed tail
-        assert!(s.contains("const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;"));
+        for gone in ["attempt", "thread_count", "ioport_mutation_epoch", "IOPORT_RECOMPUTE_ATTEMPTS"] {
+            assert!(
+                !body.contains(gone),
+                "retry/epoch residue `{gone}` survived inside the sweep"
+            );
+        }
         let sp = read_anchor(SPACE);
         assert!(sp.contains("static CAP_MUTATION_EPOCH: AtomicU64"));
         assert!(sp.contains("pub(crate) fn cap_mutation_epoch() -> u64"));
@@ -358,7 +353,9 @@ mod tests {
         for n in [
             "body SYS_SEND sha256:08095297d5fd100e",
             "body SYS_CALL sha256:444265f1ac440edd",
-            "body SYS_IOPORT_ENABLE sha256:87c2c7b0e3ad5b62", // Re-aim (a-class-rrc-corr): cross-root target-grant gate drifted the arm body
+            "body SYS_IOPORT_ENABLE sha256:670eedfd1cc0c69e", /* Re-aim (a-class-rrc-rev-corr): fused coverage/write hold drifted the arm body */
+            "body SYS_CNODE_MOVE sha256:5243670b6a42c3da", /* Re-aim (a-class-rrc-rev-corr): in-hold moved_ioport return drifted the arm body */
+            "a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-1..5) | corr/class-rrc-rev", /* Re-aim (a-class-rrc-rev-corr): ABI §13 amendment row */
             "a-class-rrc-corr (R-CLASS-REV-CORR-1-1..5) | corr/class-rrc", // Re-aim (a-class-rrc-corr): ABI §13 amendment row
             "a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1",
         ] {
@@ -408,7 +405,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */, "rev-class-1 row not last");
+        assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ || last.starts_with("| a-class-rrc-rev-corr |") /* Re-aim (a-class-rrc-rev-corr) */, "rev-class-1 row not last");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -492,6 +489,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
     }
 }

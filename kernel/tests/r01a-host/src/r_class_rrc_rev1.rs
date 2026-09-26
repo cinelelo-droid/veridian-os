@@ -1,14 +1,13 @@
-//! Lane `rev/class-rrc` (r_class_rrc_rev1): the adversarial REVIEW of
-//! corrective `8ecd871c` on `corr/class-rrc` (`a-class-rrc-corr`,
-//! closing R-CLASS-REV-CORR-1-1..5 from `docs/class-rev-corr-rev-1.md`).
-//! Verdict at review HEAD: `findings-filed` — **0c/1M/1m/3n**. All five
-//! closures land at the mechanism level; five findings are filed
-//! (R-CLASS-RRC-REV-1-1..5): the epoch still starves under unprivileged
-//! cnode churn (`free_slots` bumps unconditionally), the fail-closed
-//! tail mass-clears every captured thread's ranges with no restamp, the
-//! `moved_ioport` probe/move pair runs under two `CAP_SPACE` holds, the
-//! cross-root enable coverage check is TOCTOU against its later write,
-//! and `removed_ioport` misses the destroyed tree's own slots (latent).
+//! Lane `corr/class-rrc-rev` (r_class_rrc_rev1, flipped to closure pins
+//! by `a-class-rrc-rev-corr`): the pins this lane's review
+//! (`class-rrc-rev-1`, verdict `findings-filed` 0c/1M/1m/3n on
+//! `8ecd871c`) filed against the retry/exhaustion sweep now pin its
+//! replacement — a single continuous `CAP_SPACE` hold spanning
+//! capture+compute+stamp in the ratified CAP_SPACE → THREADS order, the
+//! IoPort-mutation epoch machinery deleted, both TOCTOU windows fused,
+//! and `removed_ioport` covering the destroyed tree's own slots.
+//! Marker convention: `// Re-aim (a-class-rrc-rev-corr)` on every
+//! flipped/re-aimed assert.
 
 #[cfg(test)]
 mod tests {
@@ -16,8 +15,9 @@ mod tests {
 
     const REPORT_MD: &str = "docs/class-rrc-rev-1.md";
     const CORR_MD: &str = "docs/a-class-rrc-corr.md";
+    const MY_MD: &str = "docs/a-class-rrc-rev-corr.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str = "kernel/logs/solo-integration/class-rrc-rev-1.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/a-class-rrc-rev-corr.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const SYSCALL: &str = "kernel/src/syscall/mod.rs";
     const SPACE: &str = "kernel/src/cap/space.rs";
@@ -49,8 +49,9 @@ mod tests {
         rest[..end].to_string()
     }
 
-    /// (i) Report shapes: the review report stands at its HEAD verdict
-    /// and the corrective report it reviews names the five closures.
+    /// (i) Report shapes: the review report still stands at its HEAD
+    /// verdict, the corrective report it reviewed stands, and this
+    /// lane's own corrective report names all five closures.
     #[test]
     fn report_shape() {
         let d = read_anchor(REPORT_MD);
@@ -76,43 +77,62 @@ mod tests {
         ] {
             assert!(c.contains(n), "corrective report missing `{n}`");
         }
+        // Re-aim (a-class-rrc-rev-corr): this lane's corrective report.
+        let m = read_anchor(MY_MD);
+        for n in [
+            "a-class-rrc-rev-corr",
+            "corr/class-rrc-rev",
+            "R-CLASS-RRC-REV-1-1",
+            "R-CLASS-RRC-REV-1-2",
+            "R-CLASS-RRC-REV-1-3",
+            "R-CLASS-RRC-REV-1-4",
+            "R-CLASS-RRC-REV-1-5",
+        ] {
+            assert!(m.contains(n), "this corrective's report missing `{n}`");
+        }
     }
 
-    /// (ii) Closures stand — the corrective's mechanism is present as
-    /// claimed: the IoPort epoch static and its kind-gated seals, the
-    /// Phase-2 in-hold read, the Phase-3 triple gate, the fail-closed
-    /// tail, the caller census (7), the destroy-report consumers (3),
-    /// the cross-root gate, and the `.cspace_root =` census (2).
+    /// (ii) Closure of 1-1/1-2 — the sweep converges by construction:
+    /// ONE continuous `CAP_SPACE` hold spans the whole `MAX_THREADS`
+    /// loop, and each thread's capture (`cspace_root` read), compute
+    /// (`cap_usable` + `ioport_ranges_for_root`) and stamp
+    /// (`allowed_io_ranges =`) run inside its own `with_tcb_mut` hold
+    /// nested under it — the ratified CAP_SPACE → THREADS order. There
+    /// is no retry loop, no epoch gate and no exhaustion tail to
+    /// starve or mass-clear.
     #[test]
-    fn closures_stand() {
-        let space = read_anchor(SPACE);
-        for n in ["IOPORT_MUTATION_EPOCH", "ioport_mutation_epoch()", "bump_ioport_mutation_epoch()"] {
-            assert!(space.contains(n), "space.rs missing `{n}`");
-        }
-        let cn = read_anchor(CNODE);
-        let ins = fn_body(&cn, "pub fn insert(");
-        assert!(ins.contains("cap.cap_type == CapType::IoPort"), "insert lost its IoPort gate");
-        let rem = fn_body(&cn, "pub fn remove(");
-        assert!(rem.contains("old_cap.cap_type == CapType::IoPort"), "remove lost its IoPort gate");
+    fn single_hold_sweep_convergent() {
         let sc = read_anchor(SYSCALL);
         let body = fn_body(&sc, "fn recompute_ioport_ranges(");
+        // Re-aim (a-class-rrc-rev-corr): the CAP_SPACE hold is taken
+        // BEFORE the thread loop — capture and stamp can never observe
+        // a mixed-epoch cap space.
+        let hold = body
+            .find("let space = crate::cap::space::CAP_SPACE.lock();")
+            .expect("CAP_SPACE hold gone");
+        let loop_ = body
+            .find("for idx in 0..scheduler::MAX_THREADS")
+            .expect("thread loop gone");
+        assert!(hold < loop_, "CAP_SPACE hold no longer precedes the sweep loop");
         for n in [
-            "tcb.generation == generation",
-            "tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root",
-            "ioport_mutation_epoch() == epoch",
+            "scheduler::with_tcb_mut(idx, |tcb|",
+            "space.cap_usable(&root_cap)",
+            "space.ioport_ranges_for_root(root_cap.object_handle().id)",
+            "tcb.allowed_io_ranges = match tcb.cspace_root.clone()",
+            "[None; crate::sched::tcb::MAX_IO_RANGES]",
         ] {
-            assert!(body.contains(n), "Phase-3 gate missing `{n}`");
+            assert!(body.contains(n), "single-hold sweep missing `{n}`");
         }
-        assert!(
-            body.contains("let space = crate::cap::space::CAP_SPACE.lock();")
-                && body.contains("epoch = crate::cap::space::ioport_mutation_epoch();"),
-            "Phase-2 epoch read not inside the CAP_SPACE hold"
-        );
-        assert_eq!(
-            body.matches("ioport_mutation_epoch() == epoch").count(),
-            2,
-            "epoch gate count drifted — an unconditional stamp appeared or a gate vanished"
-        );
+        // No retry scaffold survives inside the sweep.
+        for n in ["attempt", "IOPORT_RECOMPUTE_ATTEMPTS", "ioport_mutation_epoch"] {
+            assert!(
+                !body.contains(n),
+                "retry/epoch residue `{n}` survived inside the sweep"
+            );
+        }
+        // The sweep's door census is unchanged: the five mod.rs doors
+        // plus the two component-manifest teardown sites still call it
+        // (each post-hold — no caller holds CAP_SPACE across the call).
         assert_eq!(
             count_in(&["kernel/src"], "recompute_ioport_ranges();"),
             7,
@@ -130,179 +150,218 @@ mod tests {
         );
     }
 
-    /// (iii) R-CLASS-RRC-REV-1-1 — defective shape pinned: `free_slots`
-    /// seals the IoPort epoch UNCONDITIONALLY, and the aborting-retype /
-    /// reclaim / destroy paths reach it through `clear_registry_object`
-    /// → `CNode::drop` with no IoPort involvement — so the claimed
-    /// IoPort scoping does not stop unprivileged starvation.
+    /// (iii) Closure of 1-1 — the starvable design is gone, not
+    /// narrowed: the IoPort-mutation epoch static, its accessor, its
+    /// bumper and the attempt bound are deleted tree-wide, and
+    /// `free_slots` seals only the generic cap epoch. There is nothing
+    /// left for unprivileged cnode churn to starve — the sweep cannot
+    /// abandon a stamp at all.
     #[test]
-    fn epoch_starvable_via_free_slots() {
+    fn epoch_gone_not_starvable() {
+        // Re-aim (a-class-rrc-rev-corr): zero occurrences tree-wide.
+        for n in [
+            "IOPORT_MUTATION_EPOCH",
+            "ioport_mutation_epoch",
+            "bump_ioport_mutation_epoch",
+            "IOPORT_RECOMPUTE_ATTEMPTS",
+        ] {
+            assert_eq!(
+                count_in(&["kernel/src"], n),
+                0,
+                "epoch/retry residue `{n}` still present in kernel/src"
+            );
+        }
         let cn = read_anchor(CNODE);
         let body = fn_body(&cn, "fn free_slots(");
-        // The bump pair fires after the pool zeroing with no kind gate —
-        // a non-IoPort cnode retirement retires an in-flight sweep.
         assert!(
-            body.contains("bump_cap_mutation_epoch();\n    crate::cap::space::bump_ioport_mutation_epoch();"),
-            "free_slots bump pair not unconditional"
-        );
-        let drop_body = fn_body(&cn, "fn drop(&mut self)");
-        assert!(drop_body.contains("free_slots(self.pool_index)"), "CNode::drop no longer funnels free_slots");
-        // The unprivileged bump source: a FAILED retype clears a freshly
-        // allocated cnode object, dropping it through `free_slots`.
-        let space = read_anchor(SPACE);
-        let cr = fn_body(&space, "fn clear_registry_object(");
-        assert!(
-            cr.contains("CapType::CNode => clear!(self.cnodes)") && cr.contains("slot.object = None"),
-            "abort_retype's cnode drop path moved"
-        );
-        let ab = fn_body(&space, "fn abort_retype(");
-        assert!(ab.contains("clear_registry_object(cap_type, handle)"), "abort_retype lost its cnode clear");
-        // The overclaimed sentence stands verbatim in the corrective doc.
-        let d = read_anchor(CORR_MD)
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect::<String>();
-        assert!(
-            d.contains("threadspammingcapopscannolongerstarvetheretrywindow"),
-            "corrective doc no longer carries the overclaim"
+            body.contains("bump_cap_mutation_epoch();")
+                && !body.contains("ioport"),
+            "free_slots still carries an IoPort-scoped bump or lost the cap bump"
         );
     }
 
-    /// (iv) R-CLASS-RRC-REV-1-2 — defective shape pinned: the exhaustion
-    /// tail clears EVERY captured thread's ranges (all of
-    /// `thread_roots`, not a scoped subset) and no door re-stamps them —
-    /// the sweep-caller census is the remove-side set only.
+    /// (iv) Closure of 1-2 — no exhaustion tail exists to mass-clear:
+    /// the sweep body has no `for i in 0..thread_count` clear loop and
+    /// clears only as the per-thread `None`-array default for a
+    /// rootless/dead-rooted thread, stamped under the same hold that
+    /// read the root.
     #[test]
-    fn exhaustion_tail_mass_clears_no_restamp() {
+    fn no_exhaustion_tail_no_mass_clear() {
         let sc = read_anchor(SYSCALL);
         let body = fn_body(&sc, "fn recompute_ioport_ranges(");
-        assert!(body.contains("if attempt + 1 == IOPORT_RECOMPUTE_ATTEMPTS"), "tail gate moved");
-        let tail = &body[body.find("if attempt + 1 == IOPORT_RECOMPUTE_ATTEMPTS").unwrap()..];
-        // The clear iterates every captured thread — not the ones the
-        // mutation actually raced — and revalidates only generation+root
-        // (no epoch check in the tail closure).
+        // Re-aim (a-class-rrc-rev-corr): the per-thread clear is the
+        // `_ =>` arm of the in-hold match — it fires only for a thread
+        // whose OWN root is absent or unusable, never for a foreign
+        // domain's churn.
         assert!(
-            tail.contains("for i in 0..thread_count")
-                && tail.contains("[None; crate::sched::tcb::MAX_IO_RANGES];")
-                && !tail.contains("ioport_mutation_epoch()"),
-            "exhaustion tail is not the unscoped mass-clear"
+            !body.contains("for i in 0..thread_count")
+                && !body.contains("thread_roots"),
+            "a tree-wide exhaustion tail survived"
         );
-        // No restamp: the seven callers are the remove-side doors plus
-        // self-tests; install-side doors (mint/copy/retype/move-IN) and
-        // cnode-lifecycle churn never re-run the sweep.
-        assert_eq!(count_in(&["kernel/src"], "recompute_ioport_ranges();"), 7, "caller census moved");
-        let d = read_anchor(CORR_MD)
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect::<String>();
-        assert!(
-            d.contains("theracingmutation'sowndoorre-runsthesweeptorestorelegitimategrants"),
-            "corrective doc no longer carries the restamp claim"
-        );
+        let clear = body
+            .find("[None; crate::sched::tcb::MAX_IO_RANGES]")
+            .expect("dead-root clear arm gone");
+        let usable = body.find("cap_usable").expect("cap_usable gate gone");
+        assert!(usable < clear, "dead-root clear arm precedes the usable gate");
     }
 
-    /// (v) R-CLASS-RRC-REV-1-3 — defective shape pinned: the MOVE arm
-    /// probes `moved_ioport` via `lookup_cap` BEFORE the separate-hold
-    /// `move_cap_between_slots` — the flag and the mutation are not
-    /// serialized under one `CAP_SPACE` hold.
+    /// (v) Closure of 1-3 — the MOVE arm no longer probes: the
+    /// `moved_ioport` verdict is `move_cap_between_slots`' own
+    /// in-hold return (`Result<bool, _>`), so the flag and the mutation
+    /// are serialized under the same `CAP_SPACE` hold.
     #[test]
-    fn move_probe_move_two_hold_toctou() {
+    fn move_flag_in_hold_not_probe() {
+        let space = read_anchor(SPACE);
+        let sig = space
+            .find("pub fn move_cap_between_slots(")
+            .expect("move_cap_between_slots gone");
+        let sig_span = &space[sig..sig + 400.min(space.len() - sig)];
+        // Re-aim (a-class-rrc-rev-corr): the wrapper returns the flag.
+        assert!(
+            sig_span.contains("Result<bool"),
+            "move_cap_between_slots no longer returns the IoPort flag"
+        );
         let sc = read_anchor(SYSCALL);
         let mv = sc.find("SYS_CNODE_MOVE").expect("MOVE arm gone");
         let rv = sc.find("SYS_CNODE_REVOKE").expect("REVOKE arm gone");
         assert!(mv < rv, "door order drifted");
         let arm = &sc[mv..rv];
-        let probe = arm.find("lookup_cap(&root, frame.rdi)").expect("pre-move probe gone");
-        let mv_call = arm.find("move_cap_between_slots(").expect("move call gone");
-        assert!(probe < mv_call, "probe/move order drifted");
-        // The flag is read from the probe's resolution, not returned by
-        // the in-hold move — the TOCTOU the finding files.
         assert!(
-            arm.contains("let moved_ioport = crate::cap::space::lookup_cap(&root, frame.rdi)"),
-            "moved_ioport no longer a pre-move probe"
+            arm.contains("Ok(moved_ioport) => {")
+                && arm.contains("if moved_ioport {")
+                && arm.contains("recompute_ioport_ranges();"),
+            "MOVE arm no longer consumes the in-hold flag"
+        );
+        assert!(
+            !arm.contains("lookup_cap(&root, frame.rdi)"),
+            "the pre-move lookup_cap probe is back — TOCTOU reopened"
         );
     }
 
-    /// (vi) R-CLASS-RRC-REV-1-4 — defective shape pinned: the cross-root
-    /// coverage check computes `covered` under a `CAP_SPACE` hold that
-    /// ends before the `with_tcb_mut` stamp.
+    /// (vi) Closure of 1-4 — the cross-root coverage check and the
+    /// grant write run under ONE combined hold: `CAP_SPACE.lock()`
+    /// outer, `with_tcb_mut(target_idx, …)` inner, with the target's
+    /// cspace root identity revalidated in-hold before the coverage
+    /// predicate is evaluated.
     #[test]
-    fn cross_root_coverage_toctou() {
+    fn cross_root_enable_fused_hold() {
         let sc = read_anchor(SYSCALL);
         let en = sc.find("SYS_IOPORT_ENABLE").expect("enable arm gone");
         let arm = &sc[en..en + 12000.min(sc.len() - en)];
-        let covered = arm.find("let covered = {").expect("coverage block gone");
-        let write = arm.find("with_tcb_mut(target_idx").expect("ranges write gone");
+        // Re-aim (a-class-rrc-rev-corr): coverage computed inside the
+        // THREADS hold, under CAP_SPACE — no drop between check & write.
+        let hold = arm
+            .find("let space = crate::cap::space::CAP_SPACE.lock();")
+            .expect("cross-root CAP_SPACE hold gone");
+        let write = arm
+            .find("with_tcb_mut(target_idx")
+            .expect("ranges write gone");
+        assert!(hold < write, "CAP_SPACE hold no longer wraps the write");
         assert!(
-            covered < write,
-            "coverage check no longer precedes the separate-hold write"
+            arm.contains("thread cspace root changed since the capability probe"),
+            "in-hold root revalidation gone"
+        );
+        let cov = arm
+            .find("ioport_ranges_for_root(target_root.id)")
+            .expect("coverage check gone");
+        assert!(
+            cov > write,
+            "coverage check no longer inside the with_tcb_mut hold"
         );
         assert!(
-            arm.contains("ioport_ranges_for_root(target_root.id)")
-                && arm.contains("s <= start && end <= e"),
-            "coverage predicate moved"
+            arm.contains("s <= start && end <= e"),
+            "inclusive-end coverage predicate drifted"
         );
     }
 
-    /// (vii) R-CLASS-RRC-REV-1-5 — defective shape pinned: the flag is
-    /// written exactly once, inside the foreign-cspace total sweep; the
-    /// Phase-2b tree-clear loop (`cnode.remove(i)` on the destroyed
-    /// tree's own slots) carries no `removed_ioport` write.
+    /// (vii) Closure of 1-5 — `report.removed_ioport = true;` fires at
+    /// TWO sites: the destroyed tree's own top-level slot loop AND the
+    /// foreign-cspace total sweep.
     #[test]
-    fn removed_ioport_flag_misses_tree_slots() {
+    fn removed_ioport_covers_tree_slots() {
         let space = read_anchor(SPACE);
+        // Re-aim (a-class-rrc-rev-corr): two flag sites, tree-loop first.
         assert_eq!(
             space.matches("report.removed_ioport = true;").count(),
-            1,
-            "a second flag site appeared — the tree-clear gap closed or drifted"
+            2,
+            "removed_ioport flag census drifted"
         );
-        // The flag write sits inside the total sweep over `space.cnodes`
-        // (foreign corpses), after the tree's own slots were cleared.
-        let sweep = space.find("for cnode_slot in space.cnodes.iter_mut()").expect("total sweep gone");
-        let flag = space.find("report.removed_ioport = true;").expect("flag write gone");
-        assert!(sweep < flag, "flag write moved out of the total sweep");
+        let tree = space
+            .find("for &id in scope.tree.iter()")
+            .expect("destroyed-tree slot loop gone");
+        let first_flag = space
+            .find("report.removed_ioport = true;")
+            .expect("tree-loop flag write gone");
+        assert!(
+            tree < first_flag,
+            "first flag write moved out of the destroyed-tree loop"
+        );
     }
 
-    /// (viii) Re-aim census — this lane's markers meet the floor and the
-    /// prior lanes' markers are untouched.
+    /// (viii) Re-aim census — this corrective's markers meet the floor
+    /// and every prior lane's markers are untouched.
     #[test]
     fn re_aim_census() {
         let src_dir = repo_root().join("kernel/tests/r01a-host/src");
-        let (mut mine, mut rrc, mut crcr, mut prior) = (0usize, 0usize, 0usize, 0usize);
+        let (mut mine, mut rrc_rev, mut rrc, mut crcr, mut prior) =
+            (0usize, 0usize, 0usize, 0usize, 0usize);
         let mut stack = vec![src_dir];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).unwrap() {
                 let p = e.unwrap().path();
                 if p.extension().is_some_and(|x| x == "rs") {
                     let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
-                    mine += t.matches("Re-aim (class-rrc-rev-1)").count();
+                    mine += t.matches("Re-aim (a-class-rrc-rev-corr)").count();
+                    rrc_rev += t.matches("Re-aim (class-rrc-rev-1)").count();
                     rrc += t.matches("Re-aim (a-class-rrc-corr)").count();
                     crcr += t.matches("Re-aim (class-rev-corr-rev-1)").count();
                     prior += t.matches("Re-aim (a-class-rev-corr)").count();
                 }
             }
         }
-        assert!(mine >= 1, "class-rrc-rev-1 re-aim census under-counted: {mine}");
+        // Re-aim (a-class-rrc-rev-corr): this lane re-aims every pin the
+        // new END row trips — the same census class as the review's.
+        assert!(mine >= 100, "a-class-rrc-rev-corr re-aim census under-counted: {mine}");
+        assert!(rrc_rev >= 100, "class-rrc-rev-1 markers regressed: {rrc_rev}");
         assert!(rrc >= 1, "a-class-rrc-corr markers regressed: {rrc}");
         assert!(crcr >= 130, "class-rev-corr-rev-1 markers regressed: {crcr}");
         assert!(prior >= 150, "a-class-rev-corr markers regressed: {prior}");
     }
 
-    /// (ix) Ledger row last, sidecar present, own mod last in lib.rs.
+    /// (ix) Ledger row last + closure note on the review row, sidecar
+    /// present, own mod last in lib.rs (flipped in place — no new mod).
     #[test]
     fn ledger_sidecar_lib_tail() {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
+        // Re-aim (a-class-rrc-rev-corr): this corrective's row is last.
         assert!(
-            last.starts_with("| class-rrc-rev-1 |"),
-            "class-rrc-rev-1 row not last: {last}"
+            last.starts_with("| a-class-rrc-rev-corr |"),
+            "a-class-rrc-rev-corr row not last: {last}"
         );
         assert_eq!(
-            led.lines().filter(|l| l.starts_with("| class-rrc-rev-1 |")).count(),
+            led.lines()
+                .filter(|l| l.starts_with("| a-class-rrc-rev-corr |"))
+                .count(),
             1
         );
-        for r in ["| rev-class-1 |", "| a-class-rev-corr |", "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |"] {
+        // The review row carries the closure note naming this lane.
+        let rev_row = led
+            .lines()
+            .find(|l| l.starts_with("| class-rrc-rev-1 |"))
+            .expect("class-rrc-rev-1 row gone");
+        assert!(
+            rev_row.contains("RESIDUALS CLOSED by `a-class-rrc-rev-corr`"),
+            "review row missing the closure note"
+        );
+        for r in [
+            "| rev-class-1 |",
+            "| a-class-rev-corr |",
+            "| class-rev-corr-rev-1 |",
+            "| a-class-rrc-corr |",
+            "| class-rrc-rev-1 |",
+        ] {
             assert!(
                 led.lines().any(|l| l.starts_with(r)),
                 "prior ledger row `{r}` vanished"
@@ -317,10 +376,12 @@ mod tests {
         assert_eq!(last_mod, "pub mod r_class_rrc_rev1;");
     }
 
-    /// (x) kernel/src recount — this lane edits no kernel/src; the cells
-    /// must equal the corrective's HEAD values (re-derived there).
+    /// (x) kernel/src recount — this lane DOES edit kernel/src; the
+    /// cells are re-derived at the corrective HEAD (the epoch machinery
+    /// and retry scaffold removed, the single-hold sweep + fused checks
+    /// added: 246/148,266/571/135).
     #[test]
-    fn recount_cells_unchanged() {
+    fn recount_cells() {
         let mut stack = vec![repo_root().join("kernel/src")];
         let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
         while let Some(dir) = stack.pop() {
@@ -340,7 +401,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_366, 571, 135),
+        // Re-aim (a-class-rrc-rev-corr): re-derived at this lane's HEAD.
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266, 571, 135),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

@@ -550,7 +550,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("148_125") || src.contains("148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */") || src.contains("148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */") /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ || src.contains("147,854"),
+                src.contains("148_125") || src.contains("148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */") || src.contains("148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */") /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ || src.contains("147,854") || src.contains("148_266") /* Re-aim (a-class-rrc-rev-corr) */,
                 "{file} recount cell not re-derived"
             );
         }
@@ -597,9 +597,9 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+            (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — re-derive the merged truth"
-        );
+        ) /* Re-aim (a-class-rrc-rev-corr) */;
     }
 }
 // Re-aim (init-r1-corr)

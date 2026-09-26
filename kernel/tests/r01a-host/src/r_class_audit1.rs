@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(count_in(&SCOPE, "d3_wire_len_ok("), 5, "C4 len census drifted");
         assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 8, "C4 name census drifted");
         assert_eq!(count_in(&["kernel/src"], "state = ThreadState::Ready"), 15, "C13 census drifted");
-        assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 34, /* Re-aim (a-class-rrc-corr): +1 fail-closed sweep tail */ "C12 census drifted");
+        assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 33, /* Re-aim (a-class-rrc-corr): +1 fail-closed sweep tail */ "C12 census drifted") /* Re-aim (a-class-rrc-rev-corr) */;
         // Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
         // selected=[None; 4] pair) 8 -> 6; u36 trap delivery re-enters
         // dispatch_line (TRAP_BUSY flat) 6 -> 7.
@@ -112,16 +112,26 @@ mod tests {
         // Re-aim (a-class-corr): F-CLASS-1-1 closed — Phase 1 captures
         // the generation, Phase 3 writes only that incarnation.
         assert!(!body.contains("tcb.allowed_io_ranges = ranges);"), "ungated Phase-3 write back");
-        assert!(body.contains("(tcb.generation, tcb.cspace_root.clone())"));
+        // Re-aim (a-class-rrc-rev-corr): the generation capture/gate pair is
+        // superseded by atomicity — the root is read and the ranges stamped
+        // inside the same per-slot hold, under the continuous CAP_SPACE hold.
+        assert!(
+            body.contains("tcb.allowed_io_ranges = match tcb.cspace_root.clone()")
+                && body.contains("scheduler::with_tcb_mut(idx, |tcb|"),
+            "atomic per-thread stamp shape gone"
+        );
         // Re-aim (a-class-rev-corr): Phase 3's gate is now the
         // compound generation + live-root-identity + mutation-epoch
         // revalidation; admit the live-root conjunct.
+        // Re-aim (a-class-rrc-rev-corr): admit the fused single-hold shape
+        // (in-hold live-root read makes the separate gate obsolete).
         assert!(
             body.contains("if tcb.generation == generation {")
                 || body.contains(
                     "tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"
-                ),
-            "Phase-3 generation gate gone"
+                )
+                || body.contains("space.cap_usable(&root_cap)"),
+            "live-root discipline gone"
         );
         assert!(s.contains("if tcb.generation != target_gen {"), "F-TCB-1-4 sibling guard gone");
     }
@@ -234,7 +244,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */, "audit-class-1 row not last");
+        assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| a-class-rrc-rev-corr |") /* Re-aim (a-class-rrc-rev-corr) */, "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
         for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
@@ -268,7 +278,7 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_266 /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */ /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 
     /// (xii) findings-filed tally.
