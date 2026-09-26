@@ -175,7 +175,9 @@ mod tests {
             // Re-aim (g21): +128 — the `Edit` exec arm, the
             // `exec_edit` gate trait member, and the tool_loop's
             // census→propose→reparse→apply arm.
-            (TOOLCALL, 3122usize),
+            // Re-aim (u5): +29 — the drain_lapsed typed note + the
+            // BAD_SID mid-drain classify + the stale-bound ABORT.
+            (TOOLCALL, 3151usize),
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
@@ -202,20 +204,24 @@ mod tests {
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
             // refusal arm + the VB1 test's new arms (F-SHARED-1-8).
-            (ASCONTRACT, 663),
+            // Re-aim (u5): +23 — the sid slot|epoch layout doc +
+            // the four ASSIST_SID_* consts (A-U5-1 amendment).
+            (ASCONTRACT, 686),
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
-            (SHELL, 14213),
+            // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
+            (SHELL, 14219),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
-            (ASK, 951),
+            // Re-aim (u5): +10 — the typed session-lapsed note.
+            (ASK, 961),
             // Re-aim (a-init-corr): ASK +11 — the bounded sid32 conversion block.
             // Re-aim (g20): the t36–t42 repair legs (+55).
             (BULKREAD, 504),

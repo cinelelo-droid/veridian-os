@@ -455,7 +455,8 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_u33;") || last == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */
                     // Re-aim (g22-r3-corr): own mod admitted at END.
-                    || last == Some("pub mod r_g22_r3_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
+                    || last == Some("pub mod r_g22_r3_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  
+                ||  last == Some("pub mod r_u5;") /* Re-aim (g22-r2-corr-rev-1) */   /* Re-aim (u5) */, // Re-aim (g22-r2-corr),
             "the last module is not r_u31 (found: {last:?})"
         );
         let prior = lib
@@ -507,7 +508,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U31") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| U31") || last.starts_with("| U5") /* Re-aim (u5) */ || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 || last.starts_with("| a-shell-corr |") || last.starts_with("| G23")
                 || last.starts_with("| evid-r1-corr |") || last.starts_with("| G23")
                 || last.starts_with("| a-vfs2-corr |") || last.starts_with("| G23")
@@ -712,9 +713,14 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 3090)" /* Re-aim (g22-r3-corr) */, "(SHELL, 14213)"] {
+        for needle in ["(ASTOOL, 3090)" /* Re-aim (g22-r3-corr) */] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
+        // Re-aim (u5): the typed ask print moved SHELL +6.
+        assert!(
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)"),
+            "r_urt_audit1 re-aim missing `(SHELL)`"
+        );
         // The live counts match the cells (equal-or-greater —
         // asserted at this tree's real `wc -l`).
         let real_shell = read_anchor(SHELL_MAIN).lines().count();

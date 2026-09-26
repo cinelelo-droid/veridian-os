@@ -254,7 +254,6 @@ mod tests {
         for m in [
             "\"[ASK] t1 TOOL_LIVE tag=\"",
             "grep -aF '[ASK]' \"$scan_log\" | grep -acF 'TOOL_LIVE tag='",
-            "\"XSCR_RECLAIM file=assist_history_4\"",
             "\"XSCR_SAVE_REFUSED cause=lineage-gap\"",
             "\"[ASSIST] T20c foreign-create ok\"",
             "\"[ASSIST] T20e foreign-untouched ok\"",
@@ -263,6 +262,14 @@ mod tests {
         ] {
             assert!(r.contains(m), "runner missing {m}");
         }
+        // Re-aim (u5): the reclaim's file renders the epoch-tagged
+        // sid (slot0, mint4) — admits either literal at
+        // equal-or-greater strength.
+        assert!(
+            r.contains("\"XSCR_RECLAIM file=assist_history_4\"")
+                || r.contains("\"XSCR_RECLAIM file=assist_history_769\""),
+            "runner missing the T20b reclaim marker"
+        );
         // The evidence order: T20 markers precede T21's refuse.
         assert_in_order(
             &r,

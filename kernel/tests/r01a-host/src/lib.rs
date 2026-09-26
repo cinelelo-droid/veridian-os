@@ -10027,3 +10027,7 @@ pub mod r_g24;
 // rev-class-1: adversarial-review pins for the a-class-corr corrective —
 // closure shapes verified + the two same-incarnation residuals filed.
 pub mod r_class_rev1;
+// u5: the ASSIST sid carries a per-slot epoch tag (the in-epoch
+// twin hazard) — `SLOT_EPOCH` mint-bump + direct-index resolution —
+// and ask's bounded-stale drain types `drain_lapsed` (n-U-4).
+pub mod r_u5;

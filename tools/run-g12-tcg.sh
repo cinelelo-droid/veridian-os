@@ -439,23 +439,23 @@ CHAIN_G=(
     # CREATE still lands at bound+1; a foreign-deleted lineage
     # refuses typed and the retry heals; foreign pads survive a
     # reclaim under a full tmpfs.
-    "XSCR_SAVE sid=7"
-    "XSCR_RECLAIM file=assist_history_4"
-    "XSCR_SAVE sid=8"
+    "XSCR_SAVE sid=1537"
+    "XSCR_RECLAIM file=assist_history_769"
+    "XSCR_SAVE sid=1793"
     "[ASSIST] T20c foreign-create ok"
     "XSCR_SAVE_REFUSED cause=lineage-gap"
-    "XSCR_SAVE sid=9"
+    "XSCR_SAVE sid=2049"
     "[ASSIST] T20d lineage-gap refused+healed ok"
-    "XSCR_RECLAIM file=assist_history_6"
-    "XSCR_SAVE sid=10"
+    "XSCR_RECLAIM file=assist_history_1281"
+    "XSCR_SAVE sid=2305"
     "[ASSIST] T20e foreign-untouched ok"
     "[ASSIST] T20 namespace-bound ok"
     # T21 (m-G3-5): a well-formed forged ASCR on the lineage name —
     # the provenance witness refuses it typed.
     "XSCR_RESUME_REFUSED cause=forgery"
     "[ASSIST] T21 forged-transcript refused ok"
-    "XSCR_RECLAIM file=assist_history_7"
-    "XSCR_SAVE sid=11"
+    "XSCR_RECLAIM file=assist_history_1537"
+    "XSCR_SAVE sid=2561"
     "[ASSIST] ASSIST_EVIDENCE_PASS"
     "[ASSIST] ASSIST_REGISTERED name=assistant"
     "[ASSIST] serving door=97"

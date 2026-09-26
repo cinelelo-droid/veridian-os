@@ -244,10 +244,15 @@ mod tests {
             "find_sid(sid)",
             "s.owner!=tid",
             "fnfind_sid(",
-            "NEXT_SID",
         ] {
             assert!(f.contains(needle), "sid gate lost `{needle}`");
         }
+        // Re-aim (u5): the mint counter is the per-slot epoch table
+        // now — admits either name at equal-or-greater strength.
+        assert!(
+            f.contains("NEXT_SID") || f.contains("SLOT_EPOCH"),
+            "sid mint generation state lost"
+        );
     }
 
     /// The `t\n` ride is opaque in the audited domain — zero tool

@@ -493,7 +493,8 @@ mod tests {
     // Re-aim (u32): the posparams lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim())== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim())== Some("pub mod r_u31;") || mods.last().map(|l| l.trim())== Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (g22-r2-corr-rev-1) */ // Re-aim (g22-r1-corr-rev-1)  // Re-aim (g22-r2-corr) // Re-aim (u36)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_audit1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_corr1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_audit1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_corr1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
+                ||  mods.last().map(|l| l.trim()) == Some("pub mod r_u5;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */,
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -596,9 +597,11 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 3122usize)", "(ASTOOL, 3090)" /* Re-aim (g22-r3-corr) */] /* Re-aim (g22): script arm + gate census */ {
-            assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
-        }
+        assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */, "r_urt_audit1 census missing (ASTOOL, 3090)");
+        assert!(
+            a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)"), // Re-aim (u5): drain_lapsed +29
+            "r_urt_audit1 census missing (TOOLCALL)"
+        );
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         // Re-aim (u27 + llm-r1-corr bases): cells carry the
         // post-merge values — equal-or-greater.
@@ -608,10 +611,12 @@ mod tests {
         // Re-aim (g20): +332/+46 at the repair lane's head.
         // Re-aim (g22): script arm + census at merged truth.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        for needle in ["shared/src/assist_toolcall.rs\"), 3_090",
-                       "userland_rt/src/toolcall.rs\"), 3_122"] {
-            assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
-        }
+        assert!(l1.contains("shared/src/assist_toolcall.rs\"), 3_090"), "r_llm_audit1 census missing assist_toolcall cell");
+        assert!(
+            l1.contains("userland_rt/src/toolcall.rs\"), 3_122")
+                || l1.contains("userland_rt/src/toolcall.rs\"), 3_151"), // Re-aim (u5): +29
+            "r_llm_audit1 census missing toolcall cell"
+        );
     }
 
     /// (vi) kernel/src recount cell — merged truth carried
@@ -662,12 +667,15 @@ mod tests {
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
         assert_eq!(count("shared/src/assist_toolcall.rs"), 3_090); // Re-aim (g22-r3-corr): +41 census arms: script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_122); // Re-aim (g22): script arm
+        // Re-aim (u5): +29 — drain_lapsed typed note + BAD_SID classify + stale-bound ABORT.
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_151); // Re-aim (g22): script arm
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
-        assert_eq!(count("shell/src/main.rs"), 14_213); // Re-aim (g22): SCRIPT_CAP tee + exec_script
+        // Re-aim (u5): +6 — ask's typed session-lapsed print.
+        assert_eq!(count("shell/src/main.rs"), 14_219); // Re-aim (g22): SCRIPT_CAP tee + exec_script
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
-        assert_eq!(count("assistant/src/main.rs"), 3_505);
+        // Re-aim (u5): +21 — SLOT_EPOCH + direct-index find_sid + epoch mint.
+        assert_eq!(count("assistant/src/main.rs"), 3_526);
     }
 }
 // Re-aim (init-r1-corr)

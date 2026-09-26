@@ -52,6 +52,20 @@
 //! closed one (`ERR BAD_SID`), and eviction never blocks a legal
 //! HELLO.
 //!
+//! The sid is a slot|epoch pair, not a bare ordinal (U-5 — the
+//! in-epoch twin hazard): its low `ASSIST_SID_SLOT_BITS` bits carry
+//! `slot + 1` (the +1 keeps sid 0 unmintable — 0 stays the "no
+//! session" sentinel every tid-zeroed lineage already means) and the
+//! remaining high bits carry the slot's mint epoch — bumped on every
+//! HELLO install into that slot, starting at 0. Resolution indexes
+//! the slot directly and compares the full sid word: a stale sid — a
+//! closed or evicted epoch on a slot since re-minted — lands on the
+//! same slot but fails the epoch compare, so the re-minted twin is
+//! never addressable through it and a forged `slot|epoch` guess is
+//! `ERR BAD_SID` like any other miss. The epoch field wraps at
+//! `ASSIST_SID_EPOCH_MASK` mints per slot (16,777,216 — the same
+//! bounded-wrap posture the bare counter had at u32).
+//!
 //! Epoch rules (cloned from D3, re-keyed per session):
 //!
 //!   * Any op carrying a sid that does not resolve to a live session
@@ -283,6 +297,15 @@ pub const ASSIST_CHUNK_BYTES: usize = ASSIST_CHUNK_WORDS * ASSIST_WORD_BYTES;
 /// Session table bound — a domain never holds more live sessions;
 /// HELLO at capacity evicts the least-recently-touched live session.
 pub const ASSIST_MAX_SESSIONS: u32 = 4;
+/// U-5 epoch tag — the sid's low bits carry the slot key `slot + 1`
+/// (0 is never minted); the high bits carry the slot's mint epoch.
+pub const ASSIST_SID_SLOT_BITS: u32 = 8;
+/// Mask over the sid's slot-key field.
+pub const ASSIST_SID_SLOT_MASK: u32 = (1 << ASSIST_SID_SLOT_BITS) - 1;
+/// Shift of the sid's per-slot mint-epoch field.
+pub const ASSIST_SID_EPOCH_SHIFT: u32 = ASSIST_SID_SLOT_BITS;
+/// Mask over the sid's mint-epoch field (wraps to 0 past it).
+pub const ASSIST_SID_EPOCH_MASK: u32 = u32::MAX >> ASSIST_SID_SLOT_BITS;
 /// Prompt stage bound (bytes). `PROMPT_COMMIT` `total_len` and every
 /// `PROMPT_CHUNK` `byte_off + 40` must satisfy this.
 pub const ASSIST_MAX_PROMPT_BYTES: u32 = 1024;

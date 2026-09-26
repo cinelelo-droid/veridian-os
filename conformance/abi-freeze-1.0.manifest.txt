@@ -864,6 +864,10 @@ ASSIST_WORD_BYTES: usize = 8
 ASSIST_CHUNK_WORDS: usize = 5
 ASSIST_CHUNK_BYTES: usize = ASSIST_CHUNK_WORDS * ASSIST_WORD_BYTES
 ASSIST_MAX_SESSIONS: u32 = 4
+ASSIST_SID_SLOT_BITS: u32 = 8
+ASSIST_SID_SLOT_MASK: u32 = (1 << ASSIST_SID_SLOT_BITS) - 1
+ASSIST_SID_EPOCH_SHIFT: u32 = ASSIST_SID_SLOT_BITS
+ASSIST_SID_EPOCH_MASK: u32 = u32::MAX >> ASSIST_SID_SLOT_BITS
 ASSIST_MAX_PROMPT_BYTES: u32 = 1024
 ASSIST_MAX_OUT_BYTES: u32 = 2048
 ASSIST_MAX_NEW_TOKENS: u32 = 256
@@ -1409,6 +1413,7 @@ a-mm-corr (F-MM-1-6/1-7/1-8) | corr/mm-1 | kernel/src/syscall/mod.rs — three d
 a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1 | kernel/src/syscall/mod.rs — three dispatch arm bodies (dispatch body sha256 drift only): SYS_SEND and SYS_CALL bound extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 instead of the literal 7 (F-CLASS-1-5 — the constant carries the same bound); SYS_IOPORT_ENABLE iterates 0..crate::sched::tcb::MAX_IO_RANGES instead of the literal 4 (F-CLASS-1-4 — same bound) | record-class: named-constant substitution under the audit-class-1 corrective — every door's wire contract is unchanged (same args, same bounds, same refusal shape)
 
 [decisions docs/ring0/decisions]
+A-U5-1-ASSIST-EPOCH-TAG.md sha256:e2db683578ee02cf
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e
 ADR-0002-SHAREDFRAME-LIFECYCLE.md sha256:a92075fefd3cdbff
 ADR-0003-MADT-DRIVEN-SMP-BOOTSTRAP.md sha256:01232e7184b57ee1
