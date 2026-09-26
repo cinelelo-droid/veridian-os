@@ -10040,3 +10040,11 @@ pub mod r_m38_2;
 // probes per mutating op) plus the retained capacity leg; owner death
 // is withdrawal on the frozen wire; stale rows never resolve live.
 pub mod r_u2;
+
+// u4: n-U-2 claimed-UART print gate — claim-owned once bound is not
+// TX-exclusive: while a live thread's IoPort grant table covers COM1's
+// 0x3F8..=0x3FF span, serial_print(ln)! diverts to an 8192-byte
+// overwrite-oldest held ring (one [uart] claimed/released wire marker
+// per transition, panic-dump read path); the unclaimed arm stays the
+// byte-identical TCG evidence channel.
+pub mod r_u4;

@@ -2040,7 +2040,8 @@ mod tests {
             LAST_OK.contains(mods.last().expect("no mods"))
                 || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */
                 ||  mods.last().map(|m| m.trim()) == Some("pub mod r_u5;") /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */, // Re-aim (audit-class-1): class audit mod admitted at END
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
+                , // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
@@ -2079,7 +2080,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_241, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
+            (246, 148_480, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
         );
     }

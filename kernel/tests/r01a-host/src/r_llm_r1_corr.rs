@@ -341,7 +341,8 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (g22-r3-corr) */ /* Re-aim (u5) */
-                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */,
+                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */
+                ,
             // Re-aim (u32): the posparams lane lands at END.
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
@@ -705,7 +706,7 @@ mod tests {
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert!(g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_241, 571, 135)") /* Re-aim (m38-2) */ /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */);
+        assert!(g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_480, 571, 135)") /* Re-aim (m38-2) */ /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */); /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");

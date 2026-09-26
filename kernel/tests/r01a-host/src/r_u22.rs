@@ -770,7 +770,8 @@ mod tests {
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
-                ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */,
+                ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */
+                ,
                 "unexpected mod after r_u22: {m}");
 
         }
@@ -892,8 +893,8 @@ for m in &mods[mine + 1..] {
                 || *last_mod == "pub mod r_g24;"  /* Re-aim (g24) */
                 || *last_mod == "pub mod r_g22_r3_corr;"
                 ||  *last_mod == "pub mod r_u5;" /* Re-aim (u5) */
-                || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */,
-            // Re-aim (u32): the posparams lane lands at END.
+                || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */
+                ,            // Re-aim (u32): the posparams lane lands at END.
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

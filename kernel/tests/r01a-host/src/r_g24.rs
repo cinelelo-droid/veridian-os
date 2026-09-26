@@ -596,7 +596,8 @@ mod tests {
                 || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
                 || last.starts_with("| a-class-rev-corr |")
                 ||  last.starts_with("| U5 |") /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */, // Re-aim (merge class-rev-1): corr row at END
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                , // Re-aim (merge class-rev-1): corr row at END
             "the last U-ledger row is not | G24 |: {last}"
         );
         rows.push(last);
@@ -695,7 +696,8 @@ mod tests {
             last == Some("pub mod r_g24;")
                 || last == Some("pub mod r_class_rev1;")
                 ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */, /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
+                , /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
             "neither r_g24 nor r_class_rev1 is the last pub mod of lib.rs"
         );
         let prior = lib
@@ -836,7 +838,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_241, 571, 135), /* Re-aim (merge class-rev-1) */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
+            (246, 148_480, 571, 135), /* Re-aim (merge class-rev-1) */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
         );
     }

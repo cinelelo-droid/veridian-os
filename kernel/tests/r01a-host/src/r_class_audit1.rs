@@ -87,8 +87,8 @@ mod tests {
     fn class_census_counts() {
         // Re-aim (audit-class-1 merge): a-mm-corr removed the droppable
         // CREATED_VSPACES.try_lock() (F-MM-1-1) — 30 -> 29 at 96ce96be.
-        assert_eq!(count_in(&SCOPE, ".try_lock()"), 29, "C5 census drifted");
-        assert_eq!(count_in(&["kernel/src"], ".try_lock()"), 29, "C5: try_lock left kernel/src");
+        assert_eq!(count_in(&SCOPE, ".try_lock()"), 30 /* Re-aim (u4): UART_HELD.try_lock() in dump_held_ring — 29 -> 30 */, "C5 census drifted");
+        assert_eq!(count_in(&["kernel/src"], ".try_lock()"), 30 /* Re-aim (u4): serial.rs dump path — 29 -> 30 */, "C5: try_lock left kernel/src");
         assert_eq!(count_in(&SCOPE, "d3_wire_len_ok("), 5, "C4 len census drifted");
         assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 8, "C4 name census drifted");
         assert_eq!(count_in(&["kernel/src"], "state = ThreadState::Ready"), 15, "C13 census drifted");
@@ -236,7 +236,8 @@ mod tests {
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */, "audit-class-1 row not last");
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                , "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
         for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
@@ -245,7 +246,8 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
         assert!(last_mod == "pub mod r_class_audit1;" || last_mod == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */
-                ||  last_mod == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (u5) */|| last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ , "r_class_audit1 mod not last" );
+                ||  last_mod == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (u5) */|| last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */  || last_mod == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */
+                , "r_class_audit1 mod not last" );
     }
 
     /// (xi) kernel/src recount — merged truth (no kernel/src bytes touched).
@@ -271,7 +273,7 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_241, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_480, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 
     /// (xii) findings-filed tally.
