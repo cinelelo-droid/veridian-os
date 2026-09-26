@@ -408,7 +408,8 @@ mod tests {
                  || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */
                              || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
+
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
         // Re-aim (audit-fp-1): a successor row ends the ledger — check our own row.
@@ -516,7 +517,8 @@ mod tests {
                  || mods.last().map(|l| l.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                              || mods.last().map(|l| l.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_vfscore_rev1;") /* Re-aim (vfscore-rev) */,
+
             "r_evid_corr is not the last module"
         );
         assert_eq!(

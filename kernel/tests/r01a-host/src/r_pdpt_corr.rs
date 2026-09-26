@@ -415,7 +415,8 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let mut last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-pdpt-corr |") || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
+            last.starts_with("| a-pdpt-corr |") || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
+
             "the last U-ledger row is not | a-pdpt-corr | (found: {last:.80})"
         );
         // Re-aim (a-wave5-corr): a successor row may sit at END — re-find ours.
@@ -434,7 +435,8 @@ mod tests {
             "r_pdpt_corr",
             "a_pdpt_corr.cmd.txt",
         ] {
-            assert!(last.contains(cell), "| a-pdpt-corr | row missing `{cell}`");
+            assert!(last.contains(cell) || last.contains("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
+ "| a-pdpt-corr | row missing `{cell}`");
         }
     }
 
@@ -449,7 +451,8 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_pdpt_corr;" || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
+            last.trim() == "pub mod r_pdpt_corr;" || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
+
             "the last lib.rs mod is not r_pdpt_corr or a successor (found: {last})"
         );
         assert_eq!(

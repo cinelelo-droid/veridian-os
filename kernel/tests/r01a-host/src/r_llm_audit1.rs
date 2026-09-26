@@ -1863,7 +1863,8 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| G24 |")  /* Re-aim (g24) */
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || next_row.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
+
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -2049,7 +2050,8 @@ mod tests {
                  || mods.last().map(|m| m.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */
                              || mods.last().map(|m| m.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_vfscore_rev1;") /* Re-aim (vfscore-rev) */,
+
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
