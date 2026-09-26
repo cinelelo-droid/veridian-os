@@ -665,9 +665,9 @@ mod tests {
         || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_init_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_u34;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_u35;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ // Re-aim (g22-r1-corr-rev-1)  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_mm_audit1;") || lib[last_pos..].starts_with("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */ || lib[last_pos..].starts_with("pub mod r_g22_r3_corr;")
-                ||  lib[last_pos..].starts_with("pub mod r_u5;") /* Re-aim (u5) */, /* Re-aim (g22-r3-corr) */
-            "the last mod must be r_u26's or a successor's"
-        );
+                ||  lib[last_pos..].starts_with("pub mod r_u5;") /* Re-aim (u5) */
+                || lib[last_pos..].starts_with("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */, /* Re-aim (g22-r3-corr) */
+            "the last mod must be r_u26's or a successor's");
         // Re-derive the merged truth: this lane touches no kernel/src.
         let (mut files, mut loc, mut unsafe_n, mut asm_n) =
             (0usize, 0usize, 0usize, 0usize);
@@ -692,7 +692,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+            (246, 148_241, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }
@@ -755,7 +755,7 @@ mod tests {
             "| G23 |",
             "| G24 |",  /* Re-aim (g24) */
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "148_238", /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+            "148_241", /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
             "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal

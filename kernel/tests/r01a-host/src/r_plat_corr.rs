@@ -399,7 +399,8 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
+                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */,
                     "ledger row after a-plat-corr not whitelisted: {t}"
                 );
             }
@@ -438,7 +439,7 @@ mod tests {
         // The a-plat-corr corrective's +74 LoC over the a-pci-corr
         // merged truth 146,573 → 246 / 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 148_238), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        assert_eq!((files, loc), (246, 148_241), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
     }
 }
 // Re-aim (init-r1-corr)

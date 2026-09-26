@@ -1144,7 +1144,10 @@ const CLAIM_HANDLE_TAG: u64 = 1 << 48;
 /// a ≤256 KiB ROM window ≤64 page caps, small BARs a few more —
 /// a record whose mint count exceeds the budget refuses
 /// `ClaimError::Failed` at plan time, never truncates silently.
-const MAX_CLAIM_IOMEM_MINTS: usize = 192;
+/// A-M38-2: the budget is the shared contract — corroborate refuses
+/// the same over-budget record at `InventoryPage::resolve`.
+const MAX_CLAIM_IOMEM_MINTS: usize =
+    veridian_shared::ddenv::CLAIM_IOMEM_MINT_BUDGET as usize;
 
 /// Largest install window a claim can produce: every minted IoMem
 /// chunk cap + every IRQ singleton + the DMA authority + the device
@@ -3106,7 +3109,7 @@ impl CapabilitySpace {
                 // silently truncated install set. The mint count is
                 // the SAME enumerator `ddenv::window_chunk_count`
                 // publishes — occupancy cannot diverge from the plan.
-                if window.phys() % 4096 != 0 || len % 4096 != 0 {
+                if !veridian_shared::ddenv::window_mintable(window.phys(), len) {
                     // The defect is permanent for this record, so the
                     // claim is terminally unsatisfiable: DEVICE_FAILED,
                     // recorded nowhere (it is a declare-time defect,

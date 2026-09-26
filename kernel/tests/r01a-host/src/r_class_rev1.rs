@@ -405,7 +405,8 @@ mod tests {
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */
-                ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */, "rev-class-1 row not last");
+                ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */, "rev-class-1 row not last");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -422,7 +423,7 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert!(last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */);
+        assert!(last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ );
     }
 
     /// (xi) Re-aim (a-class-rev-corr): the corrective's own
@@ -489,6 +490,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_238, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_241, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
     }
 }

@@ -1067,6 +1067,7 @@ DDENV_CLASS_NETWORK: u8 = 4
 DDENV_CLASS_SERIAL: u8 = 5
 DDENV_CLASS_GENERIC: u8 = 6
 IOMEM_CHUNK_SIZE_BITS: [u8; 3] = [30, 21, 12]
+CLAIM_IOMEM_MINT_BUDGET: u64 = 192
 
 [types shared/src/ddenv.rs]
 
@@ -1082,6 +1083,8 @@ Ddenv repr(C) {magic: u32; version: u32; device_count: u32; _reserved: u32; devi
 const fn iomem_chunk_size_bits(phys: u64, remaining: u64) -> u8
 const fn window_chunk_count(phys: u64, len: u64) -> u64
 const fn device_window_len(mmio: &[crate::inventory::InvMmio], irq_count: u8, has_dma_scope: bool) -> u16
+const fn window_mintable(phys: u64, len: u64) -> bool
+const fn mint_precondition(mmio: &[crate::inventory::InvMmio], mmio_count: u8, irq_count: u8,) -> bool
 Ddenv::const fn new() -> Self
 Ddenv::fn corroborate(&mut self, i: usize, page: &crate::inventory::InventoryPage, resolved: crate::inventory::ResolvedClaim, namespace: u8, record_id: u64, class: u8, access: u8, base_slot: u16, generation: u32,)
 
@@ -1413,6 +1416,7 @@ a-mm-corr (F-MM-1-6/1-7/1-8) | corr/mm-1 | kernel/src/syscall/mod.rs — three d
 a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1 | kernel/src/syscall/mod.rs — three dispatch arm bodies (dispatch body sha256 drift only): SYS_SEND and SYS_CALL bound extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 instead of the literal 7 (F-CLASS-1-5 — the constant carries the same bound); SYS_IOPORT_ENABLE iterates 0..crate::sched::tcb::MAX_IO_RANGES instead of the literal 4 (F-CLASS-1-4 — same bound) | record-class: named-constant substitution under the audit-class-1 corrective — every door's wire contract is unchanged (same args, same bounds, same refusal shape)
 
 [decisions docs/ring0/decisions]
+A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
 A-U5-1-ASSIST-EPOCH-TAG.md sha256:e2db683578ee02cf
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e
 ADR-0002-SHAREDFRAME-LIFECYCLE.md sha256:a92075fefd3cdbff

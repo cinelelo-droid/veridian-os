@@ -743,7 +743,12 @@ mod tests {
             "mmio_mints > MAX_CLAIM_IOMEM_MINTS",
             "window_chunk_count(w.phys(), w.len())",
         ] {
-            assert!(src.contains(needle), "space.rs must carry `{needle}`");
+            assert!(
+                src.contains(needle)
+                    || (needle == "MAX_CLAIM_IOMEM_MINTS: usize = 192"
+                        && src.contains("CLAIM_IOMEM_MINT_BUDGET as usize")), /* Re-aim (m38-2): budget aliases the shared contract */
+                "space.rs must carry `{needle}`"
+            );
         }
     }
 
@@ -1545,7 +1550,12 @@ mod tests {
             // hpa_end unreachable.
             "MmioWindow::new(target_phys, total_size)",
         ] {
-            assert!(src.contains(needle), "space.rs must carry `{needle}`");
+            assert!(
+                src.contains(needle)
+                    || (needle == "window.phys() % 4096 != 0 || len % 4096 != 0"
+                        && src.contains("window_mintable(window.phys(), len)")), /* Re-aim (m38-2): the belt routes through ddenv::window_mintable */
+                "space.rs must carry `{needle}`"
+            );
         }
         // The exclusive-map belt: the whole-extent exclusivity check is
         // what keeps one hpa extent single-guest — pinned verbatim.

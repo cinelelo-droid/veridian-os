@@ -1074,7 +1074,12 @@ mod tests {
             "window_chunk_count",
             "IOMEM_CHUNK_SIZE_BITS.contains(&size_bits)",
         ] {
-            assert!(space_src.contains(needle), "space.rs must carry `{needle}`");
+            assert!(
+                space_src.contains(needle)
+                    || (needle == "MAX_CLAIM_IOMEM_MINTS: usize = 192"
+                        && space_src.contains("CLAIM_IOMEM_MINT_BUDGET as usize")), /* Re-aim (m38-2): budget aliases the shared contract */
+                "space.rs must carry `{needle}`"
+            );
         }
         let vm_src = read_anchor("kernel/src/vm.rs");
         for needle in ["granule_bits", "fn map_iomem", "unmap_leaf", "map_leaf"] {
