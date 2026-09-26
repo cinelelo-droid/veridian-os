@@ -146,7 +146,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| audit-vfscore-1 |"),
+            last.starts_with("| audit-vfscore-1 |") /* Re-aim (wave5-rev) */ || last.starts_with("| rev-wave5 |"),
             "the last U-ledger row is not audit-vfscore-1: {last}"
         );
         let sidecar = read_anchor(SIDECAR);
@@ -173,9 +173,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_vfscore_audit1;",
+        assert!(
+            last.trim() == "pub mod r_vfscore_audit1;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_wave5_rev;",
             "the last lib.rs mod is not r_vfscore_audit1"
         );
     }

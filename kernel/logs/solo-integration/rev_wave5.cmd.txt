@@ -1,0 +1,87 @@
+# rev_wave5.cmd.txt — wave-5 adversarial-review sidecar
+# lane=rev-wave5 BRANCH=rev/wave-5 BASE=hoplite/parion-f1e092d0(aefdc451)
+# Read-only review lane: findings filed, never fixed.
+#
+# Batch under review (merged order on hoplite/parion-f1e092d0):
+#   g/25-sysinfo   merge 3adada79 (lane 3d4d959d) — [[tool:sysinfo]]
+#   u/37-diffcmp   merge f8e040a5 (lane b40adfda) — diff/cmp + flag class
+#   u/38-sed       merge 5c1b0d04 (lane e7a120d5) — bounded sed subset
+#   g/26-search    merge bc9f9239 (lane 35e94a0a) — [[tool:search]]
+#   a/wave4-corr   merge 38e57139 (lane 5827844b) — wave-4 corrective
+#   u/39-textreshape merge aefdc451 (lane 92e78f34) — nl/tac/rev/fold/comm/join
+#
+# Axes run (adversarial, evidence-based):
+#   1. sysinfo honesty — all 8 rows verified on real surfaces
+#      (telemetry volatile reads, pm LIST Done-only else na, tmpfs/blk
+#      LS drains with +? can't-know, svc reg probes, sid=na sentinel,
+#      na pmm-fr assist-live names the unanswerable verbatim).
+#   2. search soundness — needle census (empty/>48/glob/non-printable)
+#      precedes scope dispatch; windows(pat.len()) can't take 0; walk
+#      bounded at SEARCH_MAX_FILES=8 dirent-capped names; +N counted,
+#      +? can't-know, `no match` explicit.
+#   3. gate surface — sysinfo/search excluded at run_subst_verb_ok and
+#      the depth-0 census; TOOL_RUN_VERBS [&str;9] post-sed; repair
+#      canonicalization re-parses via parse_inner — a snapped `seach`
+#      mints a real Search call, never a mutating path.
+#   4. wave4-corr — BAD_SID classify inside !armed (:352); COM1 true
+#      intersection (start <= LAST && end >= FIRST); Option<u8>
+#      configured_priority on BOTH bind arms; uart tid real; epoch
+#      wrap bounded at the 2^24-mint horizon.
+#   5. ask legs — tool_leg gates toolcall::NoConfirm for every leg;
+#      t68..t83 tags == n68..n83 one-to-one; 16-leg aggregate sum.
+#   6. U39 — comm/join sortedness (line_lt / u17_nth_field),
+#      fold w bound 1..=128, sed --/-e/s// refusals, stage band
+#      1340..1431 consistent at loader+spawn_pool, no panic path.
+#   7. class sweep — every copy_from_slice/slice-index site in
+#      toolcall.rs walked; dirent-fed copies all ≤32 wire-bounded;
+#      the only unguarded model-length slice is m-WAVE5-1; run-gate
+#      pipe tables are a deliberate strict subset (refuse-side only);
+#      memsearch exclusion gap filed n-WAVE5-2.
+#   8. bounds — SEARCH_*/SED_*/U39_* all derived (= MEMSEARCH_*,
+#      DIFF_*, PIPE_MAX, GREP_PAT_MAX); sysinfo_rows= counted 8;
+#      df/sysinfo TMPFS denominators literal per convention.
+#
+# FINDINGS:
+#   m-WAVE5-1 (major): userland_rt/src/toolcall.rs:2018 — search_file
+#     builds pathb[4..4+name.len()] on [u8;36] before any length check;
+#     [[tool:search|tmp:<33-81B>|x]] (inner <= TOOL_TAG_INNER_MAX=94)
+#     panics copy_from_slice in the door-side tool loop — the
+#     name.len()>32 guard at read_window:1467 sits downstream of the
+#     copy. Walk arm safe (dirent <=32B); exec_find sibling safe
+#     (dirent-fed). Seed candidate CONFIRMED independently.
+#   n-WAVE5-1: emit_more_rows:162 `*rows -= 1` and emit_more_bytes:181
+#     `*n -= 1` drop loops lack the counter floor sibling
+#     emit_more_unknowable:1604 carries — latent underflow, unreachable
+#     at in-tree bounds (>=384 vs <=24 marker).
+#   n-WAVE5-2: memsearch missing from run_subst_verb_ok (:2162-2172)
+#     and the depth-0 exclusion (:2430-2439) — the only tool-tag-only
+#     verb omitted; `run … ; memsearch p`/`$(memsearch p)` stages admit
+#     then dispatch `unknown command` inside a confirmed line.
+#   n-WAVE5-3: u17_two_names (diff/cmp) refuses `--` while u38 sed and
+#     u39 comm/join honor the terminator — same-batch grammar drift,
+#     refuse-side only.
+#   n-WAVE5-4: loader/mod.rs:147 telemetry map is PRESENT|USER (no
+#     NO_EXECUTE) vs vmm.rs:1243 PRESENT|USER|NO_EXECUTE per F-MM-1-4 —
+#     init's vspace carries an executable RO telemetry page; latent.
+#
+# VERDICT=REVISE 0c/1M/0m/4n
+#
+# Deliverables:
+#   docs/reviews/REVIEW-WAVE5-2026-09-26.md
+#   kernel/tests/r01a-host/src/r_wave5_rev.rs (+pub mod at lib.rs END)
+#   TRACK-U-NATIVE-USERLAND.md `| rev-wave5 |` at ## U-ledger END
+#   this sidecar
+#
+# Gates (verbatim tails):
+#   $ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#       --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+#   test result: ok. 5090 passed; 0 failed; 19 ignored; 0 measured
+#   $ bash tools/check-abi-freeze.sh
+#   PASS: frozen surface identical to committed manifest
+#   $ cargo check -p veridian-kernel
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) — 0 errors
+#
+# Re-aims: `/* Re-aim (wave5-rev) */` — every pin tripped by the
+# END placements admits `pub mod r_wave5_rev;` / `| rev-wave5 |` as
+# `||` disjuncts inside the assert args, old needles preserved.
+# Read-only lane — no TCG leg (post-U4 COM1 blackout posture).

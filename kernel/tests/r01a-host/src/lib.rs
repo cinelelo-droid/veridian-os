@@ -10095,3 +10095,5 @@ pub mod r_u39;
 // audit (path/namespace/mount/fd_table/security/ipc/memory/transports/
 // fs_mock/server+client) — 0c/4M/13m/3n findings-filed.
 pub mod r_vfscore_audit1;
+pub mod r_wave5_rev;
+
