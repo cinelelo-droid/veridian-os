@@ -457,7 +457,8 @@ mod tests {
                     // Re-aim (g22-r3-corr): own mod admitted at END.
                     || last == Some("pub mod r_g22_r3_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  
                 ||  last == Some("pub mod r_u5;") /* Re-aim (g22-r2-corr-rev-1) */   /* Re-aim (u5) */
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */, // Re-aim (g22-r2-corr),
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
+                , // Re-aim (g22-r2-corr),
             "the last module is not r_u31 (found: {last:?})"
         );
         let prior = lib
@@ -492,7 +493,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_241, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
+            (246, 148_480, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }
@@ -519,7 +520,7 @@ mod tests {
                 || last.starts_with("| a-vfs3-corr |") || last.starts_with("| G23")
                 || last.starts_with("| a-init-corr |") || last.starts_with("| G23")
                 || last.starts_with("| vfs3-rev-1 |") || last.starts_with("| G23")
-                || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row ends the family */, // Re-aim (u32): the posparams lane lands at END. // Re-aim (u36)
+                || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row ends the family */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */, // Re-aim (u32): the posparams lane lands at END. // Re-aim (u36) .strip()
             "last U-ledger row is `{last}` — the eval lane's row must end the family"
         );
         let own = *rows

@@ -3120,6 +3120,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             match result {
                 Some(Ok(())) => {
+                    // n-U-2: the only range-binding verb — a COM1-covering
+                    // grant claims the UART for its owner; re-poll the
+                    // invariant (one wire marker per transition).
+                    crate::serial::uart_claim_poll();
                     let current_idx = scheduler::current_thread_idx();
                     if current_idx == Some(target_idx) {
                         for port in start..=end {
@@ -6823,6 +6827,8 @@ fn recompute_ioport_ranges() {
             }
         }
         if thread_count == 0 {
+            // n-U-2: no live thread can hold COM1 — re-poll releases it.
+            crate::serial::uart_claim_poll();
             return;
         }
 
@@ -6907,11 +6913,15 @@ fn recompute_ioport_ranges() {
             });
         }
         if crate::cap::space::cap_mutation_epoch() == epoch {
+            // n-U-2: the stamped tables are settled — re-poll the claim.
+            crate::serial::uart_claim_poll();
             return;
         }
         // A mutation raced the compute/stamp window — recompute from a
         // fresh capture.
     }
+    // n-U-2: attempts exhausted — evaluate whatever was stamped last.
+    crate::serial::uart_claim_poll();
 }
 
 /// T6: translate every page of [vaddr, vaddr+len) in `vmm` and prove the
@@ -7380,6 +7390,9 @@ pub(crate) fn cspace_dispatch_self_test() {
         .expect("self-test bootstrap Untyped");
     scheduler::with_tcb_mut(current_idx, |tcb| tcb.set_cspace(root.clone()))
         .expect("install self-test CSpace");
+    // n-U-2: the root swap dropped this thread's derived ranges —
+    // re-poll the UART claim invariant.
+    crate::serial::uart_claim_poll();
 
     crate::cap::space::retype_into_slot(
         &root,

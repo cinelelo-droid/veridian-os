@@ -598,7 +598,8 @@ mod tests {
             .expect("ledger rows missing");
         assert!(
             last_row.starts_with("| m-38-2 |")
-                || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */,
+                || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                ,
             "U-ledger END row is not `| m-38-2 |` — got {last_row:?}"
         );
         let sc = read_anchor(SIDECAR);
@@ -613,8 +614,8 @@ mod tests {
             .expect("no pub mod lines");
         assert!(
             last_mod.trim() == "pub mod r_m38_2;"
-                || last_mod.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */,
-            "r_m38_2 is not lib.rs's last mod"
+                || last_mod.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod.trim() == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */
+                ,            "r_m38_2 is not lib.rs's last mod"
         );
     }
 

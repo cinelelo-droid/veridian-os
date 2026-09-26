@@ -1,0 +1,17 @@
+lane=u4
+TIMESTAMP=2026-09-26T04:40:00Z
+BRANCH=u/4-uart-gate
+SCOPE=n-U-2 claimed-UART print gate: UART_CLAIMED AtomicBool re-derived by uart_claim_poll() from live threads' tcb.allowed_io_ranges covering COM1 (0x3F8..=0x3FF); SerialPort::write_str diverts to the 8192-byte overwrite-oldest UART_HELD ring while claimed; exactly one wire marker per transition ([uart] claimed by <tid> / [uart] released, <k> bytes held in ring) via the lock-free emergency path; dump_held_ring() is the panic-dump read path (try_lock, never blocks, early-out keeps unclaimed panic byte-identical); unclaimed path byte-identical (TCG evidence channel); macros verbatim-untouched. Poll-site census = 7: SYS_IOPORT_ENABLE grant arm (syscall/mod.rs), recompute_ioport_ranges 3 exits (grant-after-cap-hold + post-revoke sweep), Tcb::set_cspace root swaps x2 (configure + bringup self-test), delete_thread_impl.
+METHOD=host pins + freeze gate + kernel check; no TCG leg (pin lane — unclaimed path pinned byte-identical)
+$ grep -rn 'uart_claim_poll()' kernel/src
+kernel/src/syscall/mod.rs: 5 sites (SYS_IOPORT_ENABLE arm + recompute_ioport_ranges x3 + cspace self-test)
+kernel/src/sched/scheduler.rs: 2 sites (configure set_cspace + delete_thread_impl)
+kernel/src census total = 7, all pinned
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+$ cargo check --manifest-path kernel/Cargo.toml -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5006 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+VERDICT=GREEN — u4 gate landed: one flag re-derived from live-thread allowed_io_ranges at every mutation site (7 pinned); bounded 8KiB overwrite-oldest ring while claimed + exactly one wire marker per transition on the lock-free emergency path; panic-dump read path; unclaimed arm byte-identical to today (TCG evidence channel intact); serial_print(ln)! signatures unchanged, zero call-site edits

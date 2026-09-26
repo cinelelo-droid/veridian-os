@@ -3671,6 +3671,9 @@ pub fn configure_user_thread(
     }
     entry_slot.tcb.state = ThreadState::Inactive;
     drop(thread);
+    // n-U-2: a root swap drops the old root's derived IoPort ranges —
+    // re-poll the UART claim invariant with no THREADS lock held.
+    crate::serial::uart_claim_poll();
     // R0.8 Phase 24.5a: a CNode bound as a thread's CSpace root IS a
     // spawned-domain root (ADR-0005). Register it `Minimal` when it
     // carries no profile so SYS_DEVICE_CLAIM's §2.4 OwningRoot check
@@ -4184,6 +4187,10 @@ fn delete_thread_impl(
         *thread = None;
         drop(thread);
         drop(q);
+
+        // n-U-2: the erased slot's IoPort ranges died with it — re-poll
+        // the UART claim invariant (no scheduler locks held here).
+        crate::serial::uart_claim_poll();
 
         // F-ARCH-REV-1-2 (arch-r1-corr): retire the deleted index's FPU
         // owner record on EVERY core's queue — the record lives on

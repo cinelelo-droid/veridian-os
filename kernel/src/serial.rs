@@ -9,10 +9,16 @@
 //! with hardware. All unsafe operations are encapsulated in safe abstractions.
 
 use core::fmt;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
 /// Base I/O port for COM1.
 const COM1_PORT: u16 = 0x3F8;
+
+/// First port of COM1's 16550 register span — [`COM1_PORT`].
+pub const COM1_PORT_FIRST: u16 = COM1_PORT;
+/// Last port of COM1's 16550 register span (8 registers, 0x3F8..=0x3FF).
+pub const COM1_PORT_LAST: u16 = 0x3FF;
 
 // UART register offsets from base port
 const DATA_REG: u16 = 0; // Data register (read/write)
@@ -107,7 +113,17 @@ impl SerialPort {
 
 impl fmt::Write for SerialPort {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        self.write_string(s);
+        // n-U-2 (R0_14 U-4): while COM1 is claim-owned by a non-kernel
+        // thread the locked print path diverts to the held ring —
+        // claim-owned once bound is not TX-exclusive, so kernel debug
+        // prints must not interleave on the owner's wire. The
+        // unclaimed arm is the byte-identical path of record (the TCG
+        // evidence channel): straight to TX via `write_string`.
+        if UART_CLAIMED.load(Ordering::Acquire) {
+            UART_HELD.lock().push_str(s);
+        } else {
+            self.write_string(s);
+        }
         Ok(())
     }
 }
@@ -130,6 +146,203 @@ pub fn emergency_write_hex(v: u64) {
     }
     if let Ok(s) = core::str::from_utf8(&buf) {
         emergency_write_str(s);
+    }
+}
+
+/// Emergency-write a u64 in decimal (no fmt machinery, no lock).
+pub fn emergency_write_dec(v: u64) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    let mut v = v;
+    if v == 0 {
+        emergency_write_str("0");
+        return;
+    }
+    while v > 0 {
+        i -= 1;
+        buf[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+    if let Ok(s) = core::str::from_utf8(&buf[i..]) {
+        emergency_write_str(s);
+    }
+}
+
+/// Emergency-write raw bytes — the held-ring dump payload path. Same
+/// lock-free always-wire discipline, same `\n` → `\r\n` mapping; never
+/// gated by the claim flag.
+pub fn emergency_write_bytes(bytes: &[u8]) {
+    let port = SerialPort::new(COM1_PORT);
+    for &byte in bytes {
+        if byte == b'\n' {
+            port.write_byte(b'\r');
+        }
+        port.write_byte(byte);
+    }
+}
+
+// ─── n-U-2 (R0_14 U-4): claimed-UART print gate ─────────────────────────
+//
+// Claim-owned once bound is not TX-exclusive: when a non-kernel thread's
+// `allowed_io_ranges` covers COM1's register span the UART belongs to
+// that owner, and kernel debug prints must not interleave on its wire —
+// the interleave WAS the TCG evidence channel's hazard (a driver reading
+// the port would see kernel text mid-protocol). While claimed the locked
+// `serial_print(ln)!` path diverts into a bounded held ring below; the
+// flag and the markers ride the lock-free emergency path so a marker is
+// never gated by the gate it announces.
+//
+// Invariant: `UART_CLAIMED` is true iff at least one live thread holds a
+// COM1-covering range in `tcb.allowed_io_ranges`. Every site that can
+// install or drop such a range re-polls:
+//   - `SYS_IOPORT_ENABLE` — the only verb binding a range to a thread
+//     (a minted-but-never-enabled IoPort cap grants nothing);
+//   - `recompute_ioport_ranges` — the post-revoke sweep, which also
+//     derives ranges for roots still holding an IoPort cap (a granter);
+//   - `Tcb::set_cspace` root swaps on live threads (grant tables are
+//     per-root — a swap drops the old root's ranges);
+//   - thread-slot erasure in `delete_thread_impl`.
+// Exactly one wire marker per transition — never a silent mute:
+//   claim:   `[uart] claimed by <tid>`
+//   release: `[uart] released, <k> bytes held in ring`
+// The read path is panic-dump: `dump_held_ring` emits the retained tail
+// on the wire at panic.
+
+/// The claim flag — set iff a live non-kernel thread's grant table
+/// covers COM1's span. Cleared the moment no live thread does.
+static UART_CLAIMED: AtomicBool = AtomicBool::new(false);
+
+/// Byte bound of the held-output ring.
+pub const UART_HELD_RING_BYTES: usize = 8192;
+
+/// Monotonic count of bytes ever gated into the ring (the held seq —
+/// readable lock-free for the release marker's `<k>`).
+static UART_HELD_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// The held ring — overwrite-oldest once full.
+struct HeldRing {
+    buf: [u8; UART_HELD_RING_BYTES],
+    /// Write cursor; the oldest retained byte is `next - len` mod cap.
+    next: usize,
+    /// Retained byte count (saturates at [`UART_HELD_RING_BYTES`]).
+    len: usize,
+}
+
+/// Gated print bytes while COM1 is claim-owned. Taken only inside the
+/// `SERIAL` hold (print path) or alone (`dump_held_ring` `try_lock`) —
+/// lock order is always SERIAL → UART_HELD, never the reverse.
+static UART_HELD: Mutex<HeldRing> = Mutex::new(HeldRing::new());
+
+impl HeldRing {
+    const fn new() -> Self {
+        Self {
+            buf: [0; UART_HELD_RING_BYTES],
+            next: 0,
+            len: 0,
+        }
+    }
+
+    /// Overwrite-oldest append: once the ring is full each new byte
+    /// displaces the oldest retained byte.
+    fn push_str(&mut self, s: &str) {
+        for &byte in s.as_bytes() {
+            self.buf[self.next] = byte;
+            self.next = (self.next + 1) % UART_HELD_RING_BYTES;
+            if self.len < UART_HELD_RING_BYTES {
+                self.len += 1;
+            }
+            UART_HELD_SEQ.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Emit the retained tail oldest → newest. Once wrapped the tail is
+    /// the two slices `[next..CAP)` then `[0..next)`; before the first
+    /// wrap it is `[0..len)`.
+    fn emit_oldest_first(&self, mut emit: impl FnMut(&[u8])) {
+        if self.len < UART_HELD_RING_BYTES {
+            emit(&self.buf[..self.len]);
+        } else {
+            emit(&self.buf[self.next..]);
+            emit(&self.buf[..self.next]);
+        }
+    }
+}
+
+/// Whether an IoPort grant range `[start, end]` covers the whole COM1
+/// register span — the grant that makes a thread the UART's owner.
+pub const fn ioport_range_covers_com1(start: u16, end: u16) -> bool {
+    start <= COM1_PORT_FIRST && end >= COM1_PORT_LAST
+}
+
+/// Re-evaluate the claim invariant after a grant-table mutation site:
+/// claim on the first observed COM1-holding thread, release when no
+/// live thread holds one. Exactly one marker per transition — the CAS
+/// picks a single emitter under racing pollers, and markers ride the
+/// ungated emergency path so the announce is never itself gated.
+///
+/// Callers must hold no `THREADS` slot lock: the poll takes each slot's
+/// lock in turn.
+pub fn uart_claim_poll() {
+    let mut holder = None;
+    for idx in 0..crate::sched::scheduler::MAX_THREADS {
+        if crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+            tcb.allowed_io_ranges
+                .iter()
+                .flatten()
+                .any(|&(start, end)| ioport_range_covers_com1(start, end))
+        }) == Some(true)
+        {
+            holder = Some(idx);
+            break;
+        }
+    }
+    match holder {
+        Some(tid) => {
+            if UART_CLAIMED
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                emergency_write_str("\n[uart] claimed by ");
+                emergency_write_dec(tid as u64);
+                emergency_write_str("\n");
+            }
+        }
+        None => {
+            if UART_CLAIMED
+                .compare_exchange(true, false, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                emergency_write_str("\n[uart] released, ");
+                emergency_write_dec(UART_HELD_SEQ.load(Ordering::Acquire));
+                emergency_write_str(" bytes held in ring\n");
+            }
+        }
+    }
+}
+
+/// The held ring's read path: dump the retained tail on the wire.
+/// Panic-visible by construction — lock-free emergency writes plus a
+/// `try_lock` on the ring (a panic can preempt a mid-hold printer, so
+/// this must never block; a busy ring reports itself rather than
+/// strand the panic). A no-op while the UART has never been claimed
+/// and never gated a byte — an unclaimed panic stays byte-identical.
+pub fn dump_held_ring() {
+    if UART_HELD_SEQ.load(Ordering::Acquire) == 0 && !UART_CLAIMED.load(Ordering::Acquire) {
+        return;
+    }
+    match UART_HELD.try_lock() {
+        Some(ring) => {
+            emergency_write_str("\n[uart] held ring dump — held_bytes=");
+            emergency_write_dec(UART_HELD_SEQ.load(Ordering::Acquire));
+            emergency_write_str(" tail=");
+            emergency_write_dec(ring.len as u64);
+            emergency_write_str(" bytes:\n");
+            ring.emit_oldest_first(emergency_write_bytes);
+            emergency_write_str("\n[uart] end held ring dump\n");
+        }
+        None => {
+            emergency_write_str("\n[uart] held ring busy — lock held at panic\n");
+        }
     }
 }
 
