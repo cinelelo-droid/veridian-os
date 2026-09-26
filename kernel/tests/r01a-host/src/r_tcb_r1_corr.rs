@@ -504,7 +504,7 @@ mod tests {
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
             || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
-            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */,
+            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,
                     "ledger row after | tcb-r1-corr | not whitelisted: {line}"
     );
             }

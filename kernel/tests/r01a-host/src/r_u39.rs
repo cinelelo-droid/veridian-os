@@ -301,7 +301,7 @@ mod tests {
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
         assert!(
-            last_mod == Some("pub mod r_u39;"),
+            last_mod == Some("pub mod r_u39;") || last_mod == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -312,9 +312,16 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U39 |"),
+            last.starts_with("| U39 |") || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,
             "the last U-ledger row is not | U39 |: {last}"
         );
+        /* Re-aim (wave5-rev): when a successor row holds END, the
+           content cells below read this lane's own row. */
+        let last = if last.starts_with("| rev-wave5 |") {
+            rows.iter().rev().find(|r| r.starts_with("| U39 |")).copied().expect("U39 row gone")
+        } else {
+            last
+        };
         for cell in [
             "u/39-textreshape",
             "u39:",

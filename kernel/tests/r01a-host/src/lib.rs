@@ -10091,3 +10091,4 @@ pub mod r_g26;
 // compares (produce-only), all over the U17 staged arms; the
 // U37-class `<verb>: flag` refusals + `--` terminator verbatim.
 pub mod r_u39;
+pub mod r_wave5_rev;
