@@ -590,8 +590,8 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| G25 |") /* Re-aim (g25): the sysinfo row lands at END */,
-            "the last U-ledger row is not | G25 |: {last}"
+            last.starts_with("| G25 |") /* Re-aim (g25): the sysinfo row lands at END */ || last.starts_with("| U37 |") /* Re-aim (u37) */,
+            "the last U-ledger row is not | G25 | or a successor's: {last}"
         );
         rows.push(last);
         let last = *rows
@@ -685,8 +685,8 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */,
-            "r_g25 is not the last pub mod of lib.rs"
+            last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */ || last == Some("pub mod r_u37;") /* Re-aim (u37) */,
+            "r_g25 or a successor is not the last pub mod of lib.rs"
         );
         let prior = lib
             .rfind("pub mod r_u4;") /* Re-aim (u4) */
@@ -747,14 +747,14 @@ mod tests {
         // mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g25): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] {
+        for n in [84usize, 77, 75, 72, 71, 68, 78, 80, 67] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 78, 80, 67]"));
+        assert!(c1.contains("[84usize, 77, 75, 72, 71, 68, 78, 80, 67]"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -763,7 +763,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"78\", \"80\", \"67\""), /* Re-aim (g25): union size mirrors re-derived at merged truth */
+                s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\""), /* Re-aim (g25): union size mirrors re-derived at merged truth */
                 "{f} string size-table not re-derived"
             );
         }

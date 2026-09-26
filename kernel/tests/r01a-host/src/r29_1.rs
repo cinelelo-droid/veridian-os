@@ -48,7 +48,7 @@ mod tests {
         out
     }
 
-    /// Concatenated `shared/src/*.rs` — the door-name universe.
+    /// Concatenated `shared/src/*.rs` — the door-name universe.*/
     fn shared_sources() -> String {
         let dir = crate::source_pins::repo_root().join("shared/src");
         let mut hay = String::new();

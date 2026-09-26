@@ -589,9 +589,9 @@ mod tests {
         assert!(
             !unmap.contains("authority.is_none()"),
             "the authority gate survived on unmap"
-        );
-        // The drain-by-record contract is named.
-        assert!(unmap.contains("drain by record") || unmap.contains("by record"));
+            );
+            // The drain-by-record contract is named.
+            assert!(unmap.contains("drain by record") || unmap.contains("by record"));
         let revoke = fn_body(&modrs, "pub(crate) fn revoke_domain_mappings(");
         assert!(revoke.contains("unmap_iova("), "revoke lost the drain call");
     }
@@ -742,7 +742,7 @@ mod tests {
         // the AI-pillar gNN lanes' lowercase family (its rows are
         // `| gNN-*`, a case-distinct family from `| G`).
 
-        const FAMILIES: [&str; 51] /* Re-aim (g25): +1 member */ /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 52] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -789,7 +789,7 @@ mod tests {
             "| G23 |",
             "| G24 |", "| G25 |",  /* Re-aim (g25) */  /* Re-aim (g24) */
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "| U36 |",  // Re-aim (u36)
+            "| U36 |", "| U37 |",  // Re-aim (u37)  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -817,7 +817,8 @@ mod tests {
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f))
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */,
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */,
                     "ledger row after a-iommu-corr not whitelisted: {t}"
                 );
             }

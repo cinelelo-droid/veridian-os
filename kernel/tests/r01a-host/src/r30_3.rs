@@ -1,5 +1,5 @@
 //! Phase 30.3 (p30/e-boot): host pins for the guest-boot artifact
-//! builders in `vmm_smoke/src/boot/*` — the bzImage setup-header
+//! builders in `vmm_smoke/src/boot/*` — the bzImage setup-header*/
 //! parser, the zero-page (`boot_params`) builder, the flat GDT image,
 //! the ACPI-as-data emitters, and the 32-bit entry-state record —
 //! exercised against the REAL checked-in payload

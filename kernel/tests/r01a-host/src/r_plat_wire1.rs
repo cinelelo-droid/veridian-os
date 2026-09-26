@@ -358,7 +358,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 52] /* Re-aim (g25): +1 member */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 52] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -407,7 +407,7 @@ mod tests {
             "| G23 |",
             "| G24 |",  /* Re-aim (g24) */
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "| U36 |",  // Re-aim (u36)
+            "| U36 |", "| U37 |",  // Re-aim (u37)  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -427,14 +427,15 @@ mod tests {
     "| U34 |",
     "| U35 |",
             // Re-aim (g24): the vars lane lands at END.
-            "| G24 |", "| G25 |",  /* Re-aim (g25) */
+            "| G25 |",  /* Re-aim (g25) */
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */,
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */,
                     "ledger row after plat-wire-1 not whitelisted: {t}"
                 );
             }

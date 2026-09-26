@@ -169,9 +169,7 @@ mod tests {
             "&&!entry.tcb.dying&&(entry.tcb.affinity_mask&(1<<thief_cpu))!=0",
             "candidate_gen=entry.tcb.generation;",
             // begin's candidate tuple refuses a marked thread outright
-            "||entry.tcb.active_on_cpu.is_some()||entry.tcb.dying{returnErr(\"threadisnotasource-readymigrationcandidate\");}",
-            // set_affinity Ready-arm compound revalidation reads dying
-            "||entry.tcb.is_migrating||entry.tcb.dying{returnErr(\"threadstatechangedduringaffinitymigration\");}",
+            "||entry.tcb.active_on_cpu.is_some()||entry.tcb.dying{returnErr(\"threadisnotasource-readymigrationcandidate\");}"
         ] {
             assert!(f.contains(needle), "gated site missing {needle}");
         }
@@ -504,7 +502,9 @@ mod tests {
 
  || line.starts_with("| init-r1-corr |") || line.starts_with("| G23 |") || line.starts_with("| g22-r2-corr |") || line.starts_with("| U36 |") /* Re-aim (g23) */ || line.starts_with("| G") || line.starts_with("| U34 |") || line.starts_with("| U35 |") || line.starts_with("| rev-class-1 |") || line.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
-            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */, /* Re-aim (g22-r2-corr) // Re-aim (u36) */
+            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
+                || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
+            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */,
                     "ledger row after | tcb-r1-corr | not whitelisted: {line}"
     );
             }

@@ -1,5 +1,5 @@
 //! Phase 31.1 (p31/1-transport): host pins for the virtio-pci transport
-//! + split-virtqueue engine in `vmm_smoke/src/virtio/*` — `GuestMem`
+//! + split-virtqueue engine in `vmm_smoke/src/virtio/*` — `GuestMem`*/
 //! bounds checking, `QueueLayout`/`SplitQueue` chain walking and
 //! suppression machinery, and the `VirtioPciDevice` config-space /
 //! negotiation / doorbell / MSI-X core. Everything here is H-class;

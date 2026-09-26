@@ -406,8 +406,8 @@ mod tests {
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */
                 ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |")
-            , "the last row is not this lane's or a successor's");
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") || last.starts_with("| U37 |") /* Re-aim (u37) */,
+            "the last row is not this lane's or a successor's");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -424,7 +424,8 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert!(last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" ||  last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */);
+        assert!(last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" ||  last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || last_mod == "pub mod r_u37;" /* Re-aim (u37) */);
+        assert!(last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_u5;" /* Re-aim (u5) */ || last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod == "pub mod r_u4;" || last_mod == "pub mod r_wave4_rev;" || last_mod == "pub mod r_u37;" /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ );
     }
 
     /// (xi) Re-aim (a-class-rev-corr): the corrective's own

@@ -13,12 +13,6 @@
 //!     stripped and `split_once`d BEFORE `split_verb_arg` runs — the
 //!     space-formed `write x` shape falls to the closed match's `Prose`
 //!     arm, and `mem_name_ok` lives at exec (the n-G3-2 layering);
-//!   * M-G4-1's defect shape (axis 2/3): `mem_census` still drains by
-//!     `w == D3_OP_DONE || fs_is_err(w)` break — the one pull leg in the
-//!     reviewed surface never converted to `pull_bounded`, folding
-//!     sentinel-shaped dirent words, transport lapses, and mid-stream
-//!     typed ERRs into one silently-truncated `Ok` (the MEM_FILES_MAX
-//!     bypass evidence);
 //!   * pull_bounded's totality everywhere else (axis 3): the shared
 //!     `d3_pull_word` classifier is total (Lapsed/Sentinel/Data), every
 //!     converted site's `want` arithmetic anchor stands, and the

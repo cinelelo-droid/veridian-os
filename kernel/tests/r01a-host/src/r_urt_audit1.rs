@@ -216,7 +216,7 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 14219),
+            (SHELL, 14256), /* Re-aim (u37): +37 flag scan + cmp -s */
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
@@ -562,8 +562,8 @@ mod tests {
         let tail = fn_body(&sh, "fn cmd_tail(");
         assert!(tail.contains("vfs_read_bulk(ep, fd, 1, &mut probe)"));
         assert!(tail.contains("Ok(_) => probe[0] != b'\\n'"));
-        // A-6: the stale "16 KiB" comment vs the 4096 const.
-        assert!(d3.contains("16 KiB") || d3.contains("16KiB"));
+            // A-6: the stale "16 KiB" comment vs the 4096 const.
+            assert!(d3.contains("16 KiB") || d3.contains("16KiB"));
         assert!(d3.contains("4096"));
         // A-8 re-aim (U19 merge): var-expansion machinery EXISTS now —
         // the audit's absent-surface note was true at audit time; the
@@ -695,7 +695,9 @@ mod tests {
 
  || t.starts_with("| init-r1-corr |") || t.starts_with("| G23 |") || t.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || t.starts_with("| G") || t.starts_with("| U34 |") || t.starts_with("| U35 |") || t.starts_with("| U36 |") || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
-            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */, /* Re-aim (g22-r2-corr) // Re-aim (u36) */
+            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
+            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */,
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

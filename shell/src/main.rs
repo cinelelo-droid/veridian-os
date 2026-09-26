@@ -8900,11 +8900,27 @@ fn u17_stage_bytes(
 /// The shared two-operand preflight — `<verb> <a> <b>` split, ns
 /// resolution, and both 32-byte name bounds checked before a door
 /// opens. `Some(((svc_a, path_a), (svc_b, path_b)))`.
+///
+/// U37's flag rule rides here — any `-x` token in the operand text
+/// is the unsupported-flag refusal `verb: flag` (`diff` admits no
+/// flags; `cmp`'s one flag, `-s`, is already stripped by its
+/// caller). Flags lead operands in this grammar; a dash-named file
+/// stays reachable through its `tmp:`/`blk:` prefix, which never
+/// leads with the dash.
 fn u17_two_names<'a>(
     con: u64,
     verb: &str,
     arg: Option<&'a str>,
 ) -> Option<(&'static str, &'a str, &'static str, &'a str)> {
+    if let Some(raw) = arg {
+        for tok in raw.split(' ') {
+            if tok.len() > 1 && tok.starts_with('-') {
+                con_write(con, verb.as_bytes());
+                refuse_line(con, ": flag");
+                return None;
+            }
+        }
+    }
     let Some((a, b)) = split_two(arg) else {
         con_write(con, b"usage: ");
         con_write(con, verb.as_bytes());
@@ -8939,7 +8955,8 @@ fn u17_two_names<'a>(
 /// smallest `(di+dj)` ≤ `2*DIFF_SYNC_MAX` whose rows compare equal
 /// resyncs; a stalemate drains both remainders as the closing hunk.
 /// Not minimal-edit (named honest) — every emitted row is still a
-/// real staged line.
+/// real staged line. No flags — a `-x` token is `u17_two_names`'s
+/// `diff: flag` refusal (U37).
 #[inline(never)]
 fn cmd_diff(con: u64, arg: Option<&str>) {
     let Some((svc_a, path_a, svc_b, path_b)) =
@@ -9022,13 +9039,29 @@ fn cmd_diff(con: u64, arg: Option<&str>) {
     print("\n");
 }
 
-/// `cmp <a> <b>` — byte compare on two staged flat halves: the first
-/// mismatch reports `differ: byte N line M` (1-based POSIX offsets,
-/// the line counted in `a`); an equal common prefix of unequal
-/// lengths reports `EOF on <shorter> byte N line M`; `identical`
-/// closes the equal case. `CMP_MAX_BYTES` is the staging bound.
+/// `cmp [-s] <a> <b>` — byte compare on two staged flat halves: the
+/// first mismatch reports `differ: byte N line M` (1-based POSIX
+/// offsets, the line counted in `a`); an equal common prefix of
+/// unequal lengths reports `EOF on <shorter> byte N line M`;
+/// `identical` closes the equal case. `CMP_MAX_BYTES` is the
+/// staging bound.
+///
+/// U37's minimal flag subset — a leading `-s` arms the silent leg:
+/// verdict by `$?` alone, console rows suppressed, COM1 journals
+/// still carried. `-l` and every other `-x` token refuse
+/// `cmp: flag` inside `u17_two_names`.
 #[inline(never)]
 fn cmd_cmp(con: u64, arg: Option<&str>) {
+    let mut rest = arg.unwrap_or("").trim_start();
+    let mut silent = false;
+    while let Some(r) = rest.strip_prefix("-s") {
+        if !r.is_empty() && !r.starts_with(' ') {
+            break;
+        }
+        silent = true;
+        rest = r.trim_start();
+    }
+    let arg = if silent { Some(rest) } else { arg };
     let Some((svc_a, path_a, svc_b, path_b)) =
         u17_two_names(con, "cmp", arg)
     else {
@@ -9056,7 +9089,9 @@ fn cmd_cmp(con: u64, arg: Option<&str>) {
         off += 1;
     }
     if off == n && alen == blen {
-        con_line(con, "cmp: identical");
+        if !silent {
+            con_line(con, "cmp: identical");
+        }
         print(" verdict=identical\n");
         return;
     }
@@ -9067,18 +9102,20 @@ fn cmd_cmp(con: u64, arg: Option<&str>) {
         }
     }
     fail();
-    if off == n {
-        let shorter = if alen < blen { path_a } else { path_b };
-        con_write(con, b"cmp: EOF on ");
-        con_write(con, shorter.as_bytes());
-    } else {
-        con_write(con, b"cmp: differ");
+    if !silent {
+        if off == n {
+            let shorter = if alen < blen { path_a } else { path_b };
+            con_write(con, b"cmp: EOF on ");
+            con_write(con, shorter.as_bytes());
+        } else {
+            con_write(con, b"cmp: differ");
+        }
+        con_write(con, b" byte ");
+        print_dec_sid(con, off as u32 + 1);
+        con_write(con, b" line ");
+        print_dec_sid(con, line_no as u32);
+        con_write(con, b"\r\n");
     }
-    con_write(con, b" byte ");
-    print_dec_sid(con, off as u32 + 1);
-    con_write(con, b" line ");
-    print_dec_sid(con, line_no as u32);
-    con_write(con, b"\r\n");
     print(" verdict=differ off=");
     print_dec(off as u64);
     print("\n");
@@ -10823,7 +10860,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  find <path> <substr> - name match (+dir named, hits bounded +? more)");
     con_line(con, "  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)");
     con_line(con, "  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical");
-    con_line(con, "  cmp <a> <b> - byte compare: differ byte/line, EOF, or identical");
+    con_line(con, "  cmp [-s] <a> <b> - byte compare: differ byte/line, EOF, or identical");
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");

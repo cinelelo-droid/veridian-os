@@ -10054,7 +10054,6 @@ pub mod r_u4;
 // u4 claimed-UART print gate) — verdict SOUND 0c/0M/3m/2n; findings
 // pinned at current truth in docs/reviews/REVIEW-WAVE4-2026-09-26.md.
 pub mod r_wave4_rev;
-
 // a-wave4-corr: the wave-4 corrective — closes all five findings:
 // m-WAVE4-1 the mid-drain BAD_SID classify moves INSIDE the `!armed`
 // gate (armed-window words stay payload-opaque verbatim);
@@ -10065,7 +10064,15 @@ pub mod r_wave4_rev;
 // prints the real tid; n-WAVE4-2 the stale-sid prose names the
 // 2^24-mint bounded wrap verbatim.
 pub mod r_wave4_corr;
-
 // g25 sysinfo verb: ReadOnly [[tool:sysinfo]] — exec_sysinfo rows
 // mint, |-arg refusal, depth-0 rule, sysinfo_rows trailer.
 pub mod r_g25;
+// u37: the diff/cmp read-pair re-pin + flag-refusal lane — `diff` and
+// `cmp` shipped in u17; this lane lands the spec's two remaining
+// deltas: the `<verb>: flag` unsupported-flag refusal class (rides
+// `u17_two_names`, covers both verbs + every operand position) and
+// `cmp -s` (the minimal flag subset — verdict by `$?` alone, console
+// rows suppressed, `verdict=` COM1 journals still carried). The dual
+// `tmp:`+`blk:`/bare→vfs namespace contract is kept verbatim — the
+// sibling read-verb convention (tmpfs-only is the write rule R-U-4).
+pub mod r_u37;

@@ -66,9 +66,9 @@ mod tests {
     fn alphabet_wave2() {
         let f = flat(&read_anchor(TOOLCALL));
         assert!(
-            f.contains(// Re-aim (g22): script joined the alphabet (18).
-                "TOOL_VERBS:[&str;19]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]") || f.contains(// Re-aim (g22): script joined the alphabet (18).,
-                "TOOL_VERBS:[&str;21]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\"]") /* Re-aim (g25) */,
+            f.contains("TOOL_VERBS:[&str;19]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]")
+                || f.contains("TOOL_VERBS:[&str;18]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\"]") /* Re-aim (g22): script joined the alphabet (18) */
+                || f.contains("TOOL_VERBS:[&str;21]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\"]") /* Re-aim (g25) */,
             "TOOL_VERBS is not the 19-verb set verbatim (Re-aim g21)"
         );
         for m in [

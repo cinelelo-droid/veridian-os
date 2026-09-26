@@ -59,7 +59,7 @@ mod tests {
         out
     }
 
-    /// Concatenated `shared/src/*.rs` — the const/fn universe (the
+    /// Concatenated `shared/src/*.rs` — the const/fn universe (the*/
     /// r29_1 phantom-door scan shape).
     fn shared_sources() -> String {
         let dir = crate::source_pins::repo_root().join("shared/src");

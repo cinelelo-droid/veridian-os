@@ -330,8 +330,8 @@ mod tests {
             .last()
             .expect("ledger rows missing");
         assert!(
-            last_row.starts_with("| U2 |") || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last_row.starts_with("| G25 |"),
-            "U-ledger END row is not `| U2 |` — got {last_row:?}"
+            last_row.starts_with("| U2 |") || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") /* Re-aim (u37) */ || last_row.starts_with("| G25 |") /* Re-aim (g25) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */,
+                "U-ledger END row is not `| U2 |` — got {last_row:?}"
         );
         let sc = read_anchor(SIDECAR);
         for needle in ["lane=u2", "VERDICT=", "cargo test", "check-abi-freeze"] {
@@ -344,7 +344,8 @@ mod tests {
             .last()
             .expect("no mods in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_u2;" || last_mod.trim() == "pub mod r_u4;" || last_mod.trim() == "pub mod r_wave4_rev;" ||  last_mod.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25) */
+            last_mod.trim() == "pub mod r_u2;" || last_mod.trim() == "pub mod r_u4;" || last_mod.trim() == "pub mod r_wave4_rev;" || last_mod.trim() == "pub mod r_u37;" /* Re-aim (u37) */ || last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */,
+                "r_u2 is not lib.rs's last mod"
         );
     }
 

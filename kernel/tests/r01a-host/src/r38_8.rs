@@ -16,11 +16,6 @@
 mod tests {
     use crate::source_pins::read_anchor;
 
-    /// The named flags/minors each got a verbatim disposition line —
-    /// the merge-report items dispositioned verbatim: the
-    /// `MAX_VIRTIO_DEVICES`=4 bound accepted-limitation (4/4 covers
-    /// the declared set; growth rides the first lane that names a
-    /// fifth claim-facing device); the kbd/tab `BandExhausted` rc=…ee
     /// floor accepted (registration consumes table slots only, zero
     /// IRQ band); the `serial_interleave_suspect` residual accepted
     /// (the teardown-order line is ONE SYS_PRINT; the runner's splice

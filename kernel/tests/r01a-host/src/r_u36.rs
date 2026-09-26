@@ -345,10 +345,10 @@ mod tests {
         // `pub mod r_u36;` with the +1 size re-derived.
         for (f, n) in [
             ("kernel/tests/r01a-host/src/r_g17.rs", 65 /* Re-aim (g25) */),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 83),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 84),
             ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 77),
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 75),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 71),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 72),
             ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 71),
             ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 63 /* Re-aim (g25) */),
             ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 62 /* Re-aim (g25) */),
@@ -400,14 +400,14 @@ mod tests {
         assert!(llm.contains("const LAST_OK: [&str; 60]") || llm.contains("const LAST_OK: [&str; 61]") /* Re-aim (a-wave4-corr) */);
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] {
+        for n in [84usize, 77, 75, 72, 71, 68, 78, 80, 67] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 78, 80, 67]"));
+        assert!(c1.contains("[84usize, 77, 75, 72, 71, 68, 78, 80, 67]"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -416,7 +416,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"78\", \"80\", \"67\""),
+                s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\""),
                 "{f} string size-table not re-derived"
             );
         }
