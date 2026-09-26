@@ -455,7 +455,8 @@ for l in lib[mine..].lines().skip(1) {
             if t.starts_with("pub mod ") {
                 assert!(
                     SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
-                ||  t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */,
+                ||  t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
+                || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */,
                     "unexpected mod after r_plat_wire_r1_corr: {t}"
                 );
             }
@@ -590,7 +591,8 @@ for l in lib[mine..].lines().skip(1) {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
+                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */,
                     "ledger row after plat-wire-r1-corr not whitelisted: {t}"
                 );
             }
@@ -643,7 +645,7 @@ for l in lib[mine..].lines().skip(1) {
         assert_eq!(
             (files, loc, uns, asm),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 148_241, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

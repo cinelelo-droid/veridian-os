@@ -138,6 +138,67 @@ pub const fn device_window_len(mmio: &[crate::inventory::InvMmio], irq_count: u8
     slots
 }
 
+// ── A-M38-2: corroborate-vs-mint precondition single-source ────────
+// The claim mint's structural record preconditions, published here so
+// the inventory's corroborate path (`InventoryPage::resolve`) refuses
+// exactly the record shapes `SYS_DEVICE_CLAIM`'s install plan refuses:
+// a page entry can never corroborate a claim the mint cannot complete.
+
+/// The claim mint's IoMem-chunk budget per claim — the kernel's
+/// `MAX_CLAIM_IOMEM_MINTS` names this value. A record whose declared
+/// windows decompose to more chunk caps than the budget is terminally
+/// unsatisfiable: refused whole by both sides, never truncated.
+pub const CLAIM_IOMEM_MINT_BUDGET: u64 = 192;
+
+/// The claim-mint precondition for one declared window (A-M38-2):
+/// nonzero length, 4 KiB-aligned base and length, and a
+/// non-overflowing extent — the shape `MmioWindow` construction
+/// guarantees and the mint plan belts per window. A window that fails
+/// here can never produce an `IoMem` cap.
+#[must_use]
+pub const fn window_mintable(phys: u64, len: u64) -> bool {
+    len != 0 && phys % 4096 == 0 && len % 4096 == 0 && phys.checked_add(len).is_some()
+}
+
+/// The claim mint's record precondition over the published inventory
+/// shape (A-M38-2): the declared counts must name published entries —
+/// `mmio_count` inside `mmio`'s bound (never clamped — a count beyond
+/// the array corroborates nothing) and `irq_count` inside
+/// [`DDENV_MAX_IRQ`] — every declared window must satisfy
+/// [`window_mintable`], and the window set's total chunk mints must
+/// fit [`CLAIM_IOMEM_MINT_BUDGET`] (the mint refuses mid-plan past it,
+/// leaving a half-installed window otherwise). What this does NOT
+/// cover — the `has_dma_scope` install-set divergence that stays
+/// deferred — is the amendment's recorded residual.
+#[must_use]
+pub const fn mint_precondition(
+    mmio: &[crate::inventory::InvMmio],
+    mmio_count: u8,
+    irq_count: u8,
+) -> bool {
+    let mmio_n = mmio_count as usize;
+    if mmio_n > mmio.len() || mmio_n > DDENV_MAX_MMIO {
+        return false;
+    }
+    if irq_count as usize > DDENV_MAX_IRQ {
+        return false;
+    }
+    let mut mints = 0u64;
+    let mut i = 0usize;
+    while i < mmio_n {
+        let w = &mmio[i];
+        if !window_mintable(w.phys, w.len) {
+            return false;
+        }
+        mints += window_chunk_count(w.phys, w.len);
+        if mints > CLAIM_IOMEM_MINT_BUDGET {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 /// One claimed MMIO window (§2.2 + A-38-1: one `IoMem` cap per
 /// admitted CHUNK of the window — `cap_slot` names the first chunk's
 /// slot and the run occupies `chunk_count` consecutive slots).

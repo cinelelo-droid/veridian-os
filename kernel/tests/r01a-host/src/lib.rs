@@ -10031,3 +10031,7 @@ pub mod r_class_rev1;
 // twin hazard) — `SLOT_EPOCH` mint-bump + direct-index resolution —
 // and ask's bounded-stale drain types `drain_lapsed` (n-U-4).
 pub mod r_u5;
+// m-38-2: A-M38-2 DDENV corroborate-vs-mint precondition divergence —
+// the first 1.x amendment lane; shared `mint_precondition` single
+// source + pins on the divergence table and the deferred DMA cell.
+pub mod r_m38_2;

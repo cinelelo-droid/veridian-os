@@ -263,6 +263,14 @@ impl InventoryPage {
             if class != rec.class || class_tag != rec.class_tag {
                 return None;
             }
+            // A-M38-2: the record must satisfy the claim mint's own
+            // structural preconditions — declared counts inside the
+            // published bounds and every window mintable inside the
+            // chunk budget — so corroboration never publishes a slot
+            // run for a claim the mint would refuse partway through.
+            if !crate::ddenv::mint_precondition(&rec.mmio, rec.mmio_count, rec.irq_count) {
+                return None;
+            }
             Some(ResolvedClaim::Device {
                 index,
                 window_len: crate::ddenv::device_window_len(
