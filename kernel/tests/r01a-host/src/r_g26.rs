@@ -723,7 +723,8 @@ mod tests {
                 ||  last.starts_with("| U5 |") /* Re-aim (u5) */
                 || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| G25 |") /* Re-aim (g25) */ || last.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */
                 || last.starts_with("| G24 |") /* Re-aim (g26) */
-                 || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */, // Re-aim (merge class-rev-1): corr row at END
+                 || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
+                             || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */,
             "the last U-ledger row is not | G26 |: {last}"
         );
         rows.push(last);
@@ -832,7 +833,7 @@ mod tests {
                 ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */
                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_g25;") /* Re-aim (g25) */ || last == Some("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
                 || last == Some("pub mod r_g24;") /* Re-aim (g26) */
-                 || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */, /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
+                 || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ /* Re-aim (merge class-rev-1): r_class_rev1 lands last */ || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */,
             "neither r_g26 nor a prior END mod is the last pub mod of lib.rs"
         );
         let prior = lib

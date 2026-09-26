@@ -116,10 +116,21 @@ impl<'a> Iterator for PathComponents<'a> {
 /// A normalised, absolute or relative path stored in a fixed-size buffer.
 ///
 /// Created by [`normalize_path_bytes`].
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Eq)]
 pub struct NormalizedPath {
     len: u16,
     buf: [u8; VFS_MAX_PATH_LEN],
+}
+
+impl PartialEq for NormalizedPath {
+    /// Two normalised paths are equal iff their contents (`buf[..len]`)
+    /// are equal.  Bytes past `len` are dead storage: `..`/`//`
+    /// normalisation rewinds arithmetically without clearing them, so
+    /// comparing the whole padded buffer would report equal paths as
+    /// unequal.
+    fn eq(&self, other: &Self) -> bool {
+        self.as_bytes() == other.as_bytes()
+    }
 }
 
 impl fmt::Debug for NormalizedPath {
@@ -252,25 +263,38 @@ impl NormalizedPath {
 
     /// Return the suffix of `self` after stripping `prefix`.
     ///
+    /// The strip is component-wise (matching `starts_with`), so it is
+    /// correct even when `self` and `prefix` differ in absoluteness —
+    /// a relative prefix on an absolute path, or vice versa.
+    ///
     /// If `prefix` equals `self`, the result is [`NormalizedPath::EMPTY`].
     pub fn strip_prefix(&self, prefix: &NormalizedPath) -> VfsResult<NormalizedPath> {
         if !self.starts_with(prefix) {
             return Err(VfsError::InvalidPath);
         }
-        let suffix = &self.as_bytes()[prefix.len()..];
-        if suffix.is_empty() {
-            return Ok(NormalizedPath::EMPTY);
+        // Drop the components matched by `prefix` and rejoin the rest
+        // as a relative path.  Components are already normalised, so
+        // the remainder can be assembled directly.
+        let skip = prefix.components().count();
+        let mut out = NormalizedPath::EMPTY;
+        for comp in self.components().skip(skip) {
+            let name = comp.as_bytes();
+            if name.is_empty() {
+                continue;
+            }
+            if out.len != 0 {
+                out.buf[out.len as usize] = b'/';
+                out.len += 1;
+            }
+            let copy_len = name.len().min(VFS_MAX_COMPONENT_LEN);
+            if (out.len as usize) + copy_len > VFS_MAX_PATH_LEN {
+                return Err(VfsError::InvalidPath);
+            }
+            out.buf[out.len as usize..out.len as usize + copy_len]
+                .copy_from_slice(&name[..copy_len]);
+            out.len += copy_len as u16;
         }
-        // Remove leading slash to get a relative path.
-        let suffix = if suffix.first() == Some(&b'/') {
-            &suffix[1..]
-        } else {
-            suffix
-        };
-        if suffix.is_empty() {
-            return Ok(NormalizedPath::EMPTY);
-        }
-        normalize_path_bytes(suffix)
+        Ok(out)
     }
 }
 

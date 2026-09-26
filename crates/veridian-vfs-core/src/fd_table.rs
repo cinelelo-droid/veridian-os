@@ -472,38 +472,56 @@ impl FileDescriptorTable {
         }
     }
 
-    /// Associate a full `FdEntry` with `fd`.  Returns the previous entry,
-    /// if any.
-    pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry) -> Option<FdEntry> {
-        let idx = Self::index(fd)?;
+    /// Associate a full `FdEntry` with `fd`.
+    ///
+    /// Returns `Ok(Some(prev))` when an `Occupied` slot was displaced,
+    /// `Ok(None)` when a `Free` slot was freshly stored.  A `Reserved`
+    /// or in-flight (offer/move/claim) slot is refused with `Busy` —
+    /// refusing is distinct from storing.
+    ///
+    /// # Errors
+    ///
+    /// - `InvalidFd` if `fd` is out of range.
+    /// - `Busy` if the slot is reserved or in an in-flight delivery state.
+    pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry) -> VfsResult<Option<FdEntry>> {
+        let idx = Self::index(fd).ok_or(VfsError::InvalidFd)?;
         match self.slots[idx] {
-            FdSlot::Reserved => None,
+            FdSlot::Reserved => Err(VfsError::Busy),
             FdSlot::CopyOfferUncertain { .. }
             | FdSlot::MoveOfferUncertain { .. }
             | FdSlot::MovePending { .. }
             | FdSlot::MoveResolving { .. }
-            | FdSlot::ClaimResolving { .. } => None,
+            | FdSlot::ClaimResolving { .. } => Err(VfsError::Busy),
             FdSlot::Free => {
                 self.slots[idx] = FdSlot::Occupied(entry);
-                None
+                Ok(None)
             }
             FdSlot::Occupied(prev) => {
                 self.slots[idx] = FdSlot::Occupied(entry);
-                Some(prev)
+                Ok(Some(prev))
             }
         }
     }
 
     /// Remove the entry at `fd`, returning it if it existed.
+    ///
+    /// Any state that still carries a locally-owned `FdEntry` —
+    /// `Occupied` or any in-flight offer/move/claim state — is cleared
+    /// and its entry returned, so a descriptor parked mid-delivery is
+    /// never unclosable.
     pub fn close(&mut self, fd: FileDescriptor) -> Option<FdEntry> {
         let idx = Self::index(fd)?;
-        match self.slots[idx] {
-            FdSlot::Occupied(entry) => {
-                self.slots[idx] = FdSlot::Free;
-                Some(entry)
-            }
-            _ => None,
-        }
+        let entry = match self.slots[idx] {
+            FdSlot::Occupied(entry)
+            | FdSlot::CopyOfferUncertain { entry, .. }
+            | FdSlot::MoveOfferUncertain { entry, .. }
+            | FdSlot::MovePending { entry, .. }
+            | FdSlot::MoveResolving { entry, .. }
+            | FdSlot::ClaimResolving { entry, .. } => entry,
+            _ => return None,
+        };
+        self.slots[idx] = FdSlot::Free;
+        Some(entry)
     }
 
     /// Allocate the lowest available FD and bind it to `(handle, flags, mode)`.
@@ -546,7 +564,9 @@ impl FileDescriptorTable {
         }
     }
 
-    /// Return the number of open descriptors.
+    /// Return the number of open descriptors — every slot that still
+    /// carries a locally-owned `FdEntry`, including descriptors parked
+    /// in an in-flight offer/move/claim state.
     pub fn len(&self) -> usize {
         self.slots
             .iter()
@@ -704,7 +724,7 @@ mod tests {
         let mut table = FileDescriptorTable::new();
         let e = sample_entry();
 
-        table.set(FileDescriptor(5), e);
+        table.set(FileDescriptor(5), e).unwrap();
         let got = table.get(FileDescriptor(5)).expect("should exist");
         assert_eq!(got.handle, e.handle);
         assert_eq!(got.flags, e.flags);
@@ -720,7 +740,7 @@ mod tests {
         let mut table = FileDescriptorTable::new();
         let e = sample_entry();
 
-        table.set(FileDescriptor(3), e);
+        table.set(FileDescriptor(3), e).unwrap();
         let first = table.close(FileDescriptor(3));
         assert!(first.is_some());
 
@@ -733,7 +753,10 @@ mod tests {
         let mut table = FileDescriptorTable::new();
         assert!(table.get(FileDescriptor(-1)).is_none());
         assert!(table.get(FileDescriptor(MAX_FD_COUNT as i32)).is_none());
-        assert!(table.set(FileDescriptor(-1), sample_entry()).is_none());
+        assert_eq!(
+            table.set(FileDescriptor(-1), sample_entry()),
+            Err(VfsError::InvalidFd)
+        );
         assert!(table.close(FileDescriptor(-1)).is_none());
     }
 
@@ -933,7 +956,7 @@ mod tests {
         let fd = res.fd;
         let e = sample_entry();
 
-        assert!(table.set(fd, e).is_none());
+        assert_eq!(table.set(fd, e), Err(VfsError::Busy));
         assert_eq!(table.reserved_count(), 1);
 
         table.commit_prepared_reservation(res, e); // Token is still valid
@@ -1024,7 +1047,14 @@ mod tests {
         let prepared = table.prepare_move_pending(fd).unwrap();
         table.commit_move_pending(prepared, HandleDeliveryId::new(7));
         assert!(table.get(fd).is_none());
-        assert!(table.close(fd).is_none());
+        // F-10: a descriptor parked mid-move is still closeable —
+        // close consumes the in-flight state and frees the slot.
+        assert!(table.close(fd).is_some());
+        let res = table.prepare_reservation().unwrap();
+        let fd = res.fd;
+        table.commit_prepared_reservation(res, e);
+        let prepared = table.prepare_move_pending(fd).unwrap();
+        table.commit_move_pending(prepared, HandleDeliveryId::new(8));
         assert_eq!(table.prepare_move_pending(fd), Err(VfsError::Busy));
     }
 
@@ -1103,7 +1133,7 @@ mod tests {
     }
 
     #[test]
-    fn test_phase4ic3_copy_uncertain_close_and_set_are_non_consuming() {
+    fn test_phase4ic3_copy_uncertain_close_consumes_and_frees() {
         let mut table = FileDescriptorTable::new();
         let entry = sample_entry();
         let fd = table
@@ -1111,9 +1141,13 @@ mod tests {
             .unwrap();
         let prepared = table.prepare_move_pending(fd).unwrap();
         table.commit_copy_offer_uncertain(prepared, 11, ProcessId::new(7), VfsRights::READ_DATA);
-        assert!(table.close(fd).is_none());
-        assert!(table.set(fd, sample_entry()).is_none());
-        assert_eq!(table.get(fd), Some(entry));
+        // F-10: close clears an in-flight state and returns its entry;
+        // a descriptor parked mid-offer is never unclosable.
+        assert_eq!(table.close(fd), Some(entry));
+        assert_eq!(table.get(fd), None);
+        // The freed slot can be rebound.
+        assert_eq!(table.set(fd, sample_entry()), Ok(None));
+        assert_eq!(table.get(fd), Some(sample_entry()));
     }
 
     #[test]
@@ -1189,8 +1223,12 @@ mod tests {
         );
         assert_eq!(table.get(fd), None);
         assert!(!table.contains(fd));
-        assert!(table.close(fd).is_none());
-        assert!(table.set(fd, sample_entry()).is_none());
+        // ClaimResolving still carries an entry, so it counts as open.
+        assert_eq!(table.len(), 1);
+        // F-10: close frees the in-flight slot and returns its entry.
+        assert!(table.close(fd).is_some());
+        assert_eq!(table.len(), 0);
+        assert_eq!(table.set(fd, sample_entry()), Ok(None));
         assert_eq!(table.len(), 1);
     }
 

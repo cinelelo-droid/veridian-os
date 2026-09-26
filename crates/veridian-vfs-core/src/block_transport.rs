@@ -16,7 +16,7 @@ use crate::ipc::{
     VfsReplyHeader, WriteRequest, WriteResponse, VFS_DIRENT_NAME_MAX,
 };
 use crate::mock_transport::VfsTransport;
-use crate::types::{FileMode, FileStat, FileType, ProcessId, SeekWhence, VfsHandle};
+use crate::types::{FileMode, FileStat, FileType, OpenFlags, ProcessId, SeekWhence, VfsHandle};
 
 /// Size of every sector in a D1 filesystem image.
 pub const D1_SECTOR_SIZE: usize = 512;
@@ -56,6 +56,9 @@ struct OpenFile {
     owner: ProcessId,
     entry: u8,
     offset: u64,
+    /// Open-intent flags sealed at `send_open`; `send_write` requires
+    /// `can_write()` on the handle, not just the entry mask bit.
+    flags: OpenFlags,
 }
 
 /// A `no_std`, mask-governed [`VfsTransport`] over caller-provided sector
@@ -319,6 +322,7 @@ where
             owner: req.header.pid,
             entry: entry_index as u8,
             offset: 0,
+            flags: req.flags,
         });
 
         OpenResponse {
@@ -464,6 +468,11 @@ where
         let entry = self.entries[open.entry as usize];
         if !entry.writable {
             return fail(VfsError::ReadOnly);
+        }
+        // The handle itself must carry write intent — a writable entry
+        // does not rescue an open that was read-only.
+        if !open.flags.can_write() {
+            return fail(VfsError::PermissionDenied);
         }
         let count = u64::from(req.buf.len);
         let end = match open.offset.checked_add(count) {

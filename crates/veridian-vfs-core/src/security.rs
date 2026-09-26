@@ -508,8 +508,7 @@ impl SecurityContextTable {
         credentials: VfsCredentials,
         privately_owned: bool,
     ) -> VfsResult<SecurityContextId> {
-        let id =
-            SecurityContextId::new(self.next_id.checked_add(0).ok_or(VfsError::InternalError)?);
+        let id = SecurityContextId::new(self.next_id);
         let idx = self
             .entries
             .iter()
@@ -1046,35 +1045,39 @@ pub mod file_mode_bits {
     /// - CreateFile / CreateDirectory / RemoveFile / RemoveDirectory → write bit
     /// - Traverse → execute bit
     ///
-    /// `ReadMetadata` and `Rename` are handled separately (see below).
-    pub const fn required_dac_bit(op: AccessOperation, is_directory: bool) -> FileMode {
+    /// `ReadMetadata`/`WriteMetadata` apply to either kind; `Rename` is
+    /// checked against the parent directory (write).
+    ///
+    /// Returns `None` for op/kind combinations that are not meaningful
+    /// (e.g. `ListDirectory` on a file, `ReadData` on a directory) —
+    /// callers must fail closed on `None`.
+    pub const fn required_dac_bit(op: AccessOperation, is_directory: bool) -> Option<FileMode> {
         match (op, is_directory) {
-            (AccessOperation::ReadData, false) => OWNER_READ,
-            (AccessOperation::WriteData, false) => OWNER_WRITE,
-            (AccessOperation::ListDirectory, true) => OWNER_READ,
+            (AccessOperation::ReadData, false) => Some(OWNER_READ),
+            (AccessOperation::WriteData, false) => Some(OWNER_WRITE),
+            (AccessOperation::ListDirectory, true) => Some(OWNER_READ),
             (AccessOperation::CreateFile, true)
             | (AccessOperation::CreateDirectory, true)
             | (AccessOperation::RemoveFile, true)
-            | (AccessOperation::RemoveDirectory, true) => OWNER_WRITE,
-            (AccessOperation::Traverse, true) => OWNER_EXECUTE,
+            | (AccessOperation::RemoveDirectory, true) => Some(OWNER_WRITE),
+            (AccessOperation::Traverse, true) => Some(OWNER_EXECUTE),
             // ReadMetadata uses OWNER_READ as the base check (information
             // disclosure is gated on read-like access).
-            (AccessOperation::ReadMetadata, _) => OWNER_READ,
+            (AccessOperation::ReadMetadata, _) => Some(OWNER_READ),
             // WriteMetadata uses OWNER_WRITE (changing attributes).
-            (AccessOperation::WriteMetadata, _) => OWNER_WRITE,
+            (AccessOperation::WriteMetadata, _) => Some(OWNER_WRITE),
             // Rename needs write on the parent, but the caller maps it to
             // CreateFile/RemoveFile checks — fallback to WRITE.
-            (AccessOperation::Rename, _) => OWNER_WRITE,
-            // Non-directory Traverse is not meaningful; default to EXECUTE.
-            (AccessOperation::Traverse, false) => OWNER_EXECUTE,
-            // Directory ReadData is not meaningful; default to READ.
+            (AccessOperation::Rename, _) => Some(OWNER_WRITE),
+            // Meaningless op/kind combinations fail closed.
             (AccessOperation::ReadData, true)
             | (AccessOperation::WriteData, true)
             | (AccessOperation::ListDirectory, false)
             | (AccessOperation::CreateFile, false)
             | (AccessOperation::CreateDirectory, false)
             | (AccessOperation::RemoveFile, false)
-            | (AccessOperation::RemoveDirectory, false) => OWNER_READ,
+            | (AccessOperation::RemoveDirectory, false)
+            | (AccessOperation::Traverse, false) => None,
         }
     }
 }
@@ -1099,6 +1102,21 @@ pub fn check_access(
     credentials: &VfsCredentials,
     node_sec: &NodeSecurityMetadata,
     operation: AccessOperation,
+) -> VfsResult<()> {
+    let is_directory = (node_sec.mode & FileMode::TYPE_MASK) == FileMode::TYPE_DIR;
+    check_access_for_kind(credentials, node_sec, operation, is_directory)
+}
+
+/// Like [`check_access`] but takes the node kind explicitly.
+///
+/// Callers that know the open intent was a directory (`DIRECTORY` flag
+/// already validated against the node) use this so the DAC bit mapping
+/// sees the true kind even when a node's stored mode lacks `TYPE_DIR`.
+pub fn check_access_for_kind(
+    credentials: &VfsCredentials,
+    node_sec: &NodeSecurityMetadata,
+    operation: AccessOperation,
+    is_directory: bool,
 ) -> VfsResult<()> {
     // Step 1: capability-right check.
     let required_cap = match operation {
@@ -1131,8 +1149,10 @@ pub fn check_access(
     let class_mask = dac_class_mask(dac_class);
 
     // Step 3: DAC bit check.
-    let is_directory = (node_sec.mode & FileMode::TYPE_MASK) == FileMode::TYPE_DIR;
-    let required_bit = file_mode_bits::required_dac_bit(operation, is_directory);
+    let Some(required_bit) = file_mode_bits::required_dac_bit(operation, is_directory) else {
+        // Meaningless op/kind combination — deny.
+        return Err(VfsError::PermissionDenied);
+    };
     // Adjust the required bit to the class-specific position.
     let adjusted = match dac_class {
         DacClass::Owner => required_bit,
@@ -1175,13 +1195,18 @@ pub fn compute_granted_open_rights(
 ) -> VfsRights {
     let mut rights = VfsRights::NONE;
 
-    // The process always gets READ_METADATA and WRITE_METADATA if it
-    // holds those capabilities (DAC for metadata is checked on each
-    // stat/fsync call rather than sealed at open time in this design).
-    if creds.has_right(VfsRights::READ_METADATA) {
+    // Metadata rights are sealed at open time like data rights: the
+    // process must hold the capability AND pass the DAC check on the
+    // node.  `handle_stat` (and peers) consult only the sealed rights —
+    // there is no per-call DAC re-check — so the DAC leg must run here.
+    if creds.has_right(VfsRights::READ_METADATA)
+        && check_access(creds, node_sec, AccessOperation::ReadMetadata).is_ok()
+    {
         rights |= VfsRights::READ_METADATA;
     }
-    if creds.has_right(VfsRights::WRITE_METADATA) {
+    if creds.has_right(VfsRights::WRITE_METADATA)
+        && check_access(creds, node_sec, AccessOperation::WriteMetadata).is_ok()
+    {
         rights |= VfsRights::WRITE_METADATA;
     }
 
@@ -1201,11 +1226,14 @@ pub fn compute_granted_open_rights(
 
     // For directory opens, grant LIST_DIRECTORY and TRAVERSE
     // if the process has the necessary capability and DAC permits.
+    // The DIRECTORY flag is authoritative for the kind here — a node
+    // that survived the directory-type check earlier in open is a
+    // directory regardless of what a mock node's mode advertises.
     if open_flags.is_directory() {
-        if check_access(creds, node_sec, AccessOperation::ListDirectory).is_ok() {
+        if check_access_for_kind(creds, node_sec, AccessOperation::ListDirectory, true).is_ok() {
             rights |= VfsRights::LIST_DIRECTORY;
         }
-        if check_access(creds, node_sec, AccessOperation::Traverse).is_ok() {
+        if check_access_for_kind(creds, node_sec, AccessOperation::Traverse, true).is_ok() {
             rights |= VfsRights::TRAVERSE;
         }
     }

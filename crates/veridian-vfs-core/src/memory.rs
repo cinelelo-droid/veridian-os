@@ -82,12 +82,19 @@ impl Region {
         }
     }
 
+    /// Inclusive-range probe.  Both bounds are computed with checked
+    /// arithmetic: a range that overflows `u64` is refused (returns
+    /// `false`) rather than wrapped.
     fn contains(&self, addr: u64, size: u32) -> bool {
         if size == 0 {
             return false;
         }
-        let end = addr.wrapping_add(size as u64);
-        let region_end = self.ptr.wrapping_add(self.len as u64);
+        let Some(end) = addr.checked_add(size as u64) else {
+            return false;
+        };
+        let Some(region_end) = self.ptr.checked_add(self.len as u64) else {
+            return false;
+        };
         addr >= self.ptr && end <= region_end
     }
 }

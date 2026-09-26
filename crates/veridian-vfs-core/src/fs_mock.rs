@@ -13,12 +13,12 @@
 //!
 //! | Constant                     | Value  |
 //! |------------------------------|--------|
-//! | `VFS_MOCK_MAX_NODES`         | 64     |
-//! | `VFS_MOCK_MAX_FILE_DATA`     | 16     |
+//! | `VFS_MOCK_MAX_NODES`         | 16     |
+//! | `VFS_MOCK_MAX_FILE_DATA`     | 8      |
 //! | `VFS_MOCK_MAX_OPEN_FILES`    | 128    |
-//! | `VFS_MOCK_MAX_FILE_SIZE`     | 4096   |
+//! | `VFS_MOCK_MAX_FILE_SIZE`     | 256    |
 //! | `VFS_MOCK_MAX_NAME_LEN`      | 64     |
-//! | `VFS_MOCK_MAX_DIR_ENTRIES`   | 16     |
+//! | `VFS_MOCK_MAX_DIR_ENTRIES`   | 8      |
 
 use crate::error::{VfsError, VfsResult};
 use crate::path::NormalizedPath;

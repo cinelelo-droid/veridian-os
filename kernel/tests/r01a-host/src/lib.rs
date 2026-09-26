@@ -10097,3 +10097,7 @@ pub mod r_u39;
 pub mod r_vfscore_audit1;
 pub mod r_wave5_rev;
 
+
+// `r_vfscore_corr` — the a-vfscore-corr corrective wave: all 20
+// audit-vfscore-1 findings closed (0c/4M/13m/3n -> findings-closed).
+pub mod r_vfscore_corr;

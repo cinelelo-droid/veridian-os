@@ -236,7 +236,7 @@ mod tests {
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
         assert!(
-            last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || last_mod == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */,
+            last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || last_mod == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || last_mod == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -247,7 +247,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,
+            last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */,
             "the last U-ledger row is not | U38 |: {last}"
         );
         if last.starts_with("| U38 |") {

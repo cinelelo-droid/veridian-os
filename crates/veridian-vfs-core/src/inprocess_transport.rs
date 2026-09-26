@@ -225,6 +225,12 @@ impl VfsTransport for InProcessVfsTransport {
     }
 
     fn send_read(&mut self, req: &ReadRequest) -> ReadResponse {
+        // Same wire-hygiene floor as the server's read path: the
+        // request itself is validated before any field is trusted.
+        if let Err(e) = req.validate() {
+            return mk_err_read(e, req.header.request_id, req.header.pid);
+        }
+
         // Validate buffer (must be writable — server writes into it).
         if let Err(e) = self.memory.validate_buffer_access(req.buf, true) {
             return mk_err_read(e, req.header.request_id, req.header.pid);
@@ -299,6 +305,12 @@ impl VfsTransport for InProcessVfsTransport {
     }
 
     fn send_write(&mut self, req: &WriteRequest) -> WriteResponse {
+        // Same wire-hygiene floor as the server's write path: the
+        // request itself is validated before any field is trusted.
+        if let Err(e) = req.validate() {
+            return mk_err_write(e, req.header.request_id, req.header.pid);
+        }
+
         // Validate buffer (must be readonly — server reads from it).
         if let Err(e) = self.memory.validate_buffer_access(req.buf, false) {
             return mk_err_write(e, req.header.request_id, req.header.pid);
@@ -322,6 +334,16 @@ impl VfsTransport for InProcessVfsTransport {
             Ok(e) => e,
             Err(e) => return mk_err_write(e, req.header.request_id, req.header.pid),
         };
+
+        // Same read-only mount gate as the server's write path — the in-process
+        // path must not bypass the sealed mount_read_only bit.
+        if entry.mount_read_only {
+            return mk_err_write(
+                VfsError::ReadOnly,
+                req.header.request_id,
+                req.header.pid,
+            );
+        }
 
         // Check that the handle was granted write rights.
         if !entry.granted_rights.contains(VfsRights::WRITE_DATA) {

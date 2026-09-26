@@ -76,6 +76,15 @@ pub struct NamespaceResolution {
     /// `NormalizedPath::EMPTY` means the path matched the mount point
     /// exactly (not root `/`).
     pub relative_path: NormalizedPath,
+    /// Flags of the matching mount entry.
+    pub flags: MountFlags,
+}
+
+impl NamespaceResolution {
+    /// Return `true` if the resolved mount is read-only.
+    pub fn is_read_only(&self) -> bool {
+        self.flags.contains(MountFlags::READ_ONLY)
+    }
 }
 
 // ===========================================================================
@@ -169,6 +178,19 @@ impl NamespaceView {
         flags: MountFlags,
         registry: &mut MountRegistry,
     ) -> VfsResult<MountId> {
+        if !path.is_absolute() {
+            return Err(VfsError::InvalidMount);
+        }
+        // A mount point may be bound at most once per view: a second
+        // entry at the same path would shadow the first under
+        // longest-prefix resolution.
+        for candidate in self.visible_mounts.iter().flatten() {
+            if let Some(entry) = registry.lookup(*candidate) {
+                if entry.mount_point == path {
+                    return Err(VfsError::AlreadyExists);
+                }
+            }
+        }
         let mount_id = registry.allocate(path, driver_id, flags)?;
 
         // Add to visibility list.
@@ -237,6 +259,7 @@ impl NamespaceView {
             namespace_path: abs_path,
             mount_path,
             relative_path: mount_res.suffix,
+            flags: mount_res.flags,
         })
     }
 }
@@ -350,24 +373,40 @@ impl NamespaceTable {
         self.next_namespace_id = self
             .next_namespace_id
             .checked_add(1)
-            .unwrap_or(self.next_namespace_id);
+            .ok_or(VfsError::InternalError)?;
 
         self.slots[index] = Some(NamespaceView::new(id, root_path, flags));
         Ok(id)
     }
 
-    /// Remove the namespace identified by `namespace_id`.
+    /// Remove the namespace identified by `namespace_id` and free every
+    /// [`MountId`] its view owns in `registry`.
+    ///
+    /// Ownership rule: a [`MountId`] allocated via [`NamespaceView::mount`]
+    /// is owned by exactly that view.  It is freed either by the view's
+    /// `unmount` or by this teardown — never shared with another view.
     ///
     /// # Errors
     ///
     /// - `NamespaceNotFound` if the id is not registered.
-    pub fn remove_namespace(&mut self, namespace_id: NamespaceId) -> VfsResult<()> {
+    pub fn remove_namespace(
+        &mut self,
+        namespace_id: NamespaceId,
+        registry: &mut MountRegistry,
+    ) -> VfsResult<()> {
         let idx = self
             .slots
             .iter()
             .position(|s| s.as_ref().is_some_and(|v| v.id == namespace_id))
             .ok_or(VfsError::NamespaceNotFound)?;
-        self.slots[idx] = None;
+        if let Some(view) = self.slots[idx].take() {
+            for mount_id in view.visible_mounts.iter().flatten() {
+                // Ids already freed via the view's `unmount` are absent
+                // from `visible_mounts`; a MountNotFound here means the
+                // ownership rule above was violated by a direct free.
+                registry.free(*mount_id)?;
+            }
+        }
         Ok(())
     }
 
@@ -543,11 +582,12 @@ mod tests {
     #[test]
     fn test_remove_namespace() {
         let mut table = new_ns_table();
+        let mut reg = new_registry();
         let id = table
             .create_namespace(np("/"), NamespaceFlags::NONE)
             .unwrap();
         assert_eq!(table.len(), 1);
-        table.remove_namespace(id).unwrap();
+        table.remove_namespace(id, &mut reg).unwrap();
         assert_eq!(table.len(), 0);
         assert!(!table.contains(id));
     }
@@ -555,8 +595,9 @@ mod tests {
     #[test]
     fn test_remove_missing_fails() {
         let mut table = new_ns_table();
+        let mut reg = new_registry();
         assert_eq!(
-            table.remove_namespace(NamespaceId(1)),
+            table.remove_namespace(NamespaceId(1), &mut reg),
             Err(VfsError::NamespaceNotFound)
         );
     }
@@ -869,7 +910,7 @@ mod tests {
             .mount(np("/home"), FsDriverId(20), MountFlags::empty(), &mut reg)
             .unwrap();
 
-        table.remove_namespace(id_a).unwrap();
+        table.remove_namespace(id_a, &mut reg).unwrap();
 
         // id_b still works.
         let res_b = table

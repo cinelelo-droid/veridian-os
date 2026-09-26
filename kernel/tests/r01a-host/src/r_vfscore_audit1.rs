@@ -146,7 +146,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| audit-vfscore-1 |") /* Re-aim (wave5-rev) */ || last.starts_with("| rev-wave5 |"),
+            last.starts_with("| audit-vfscore-1 |") /* Re-aim (wave5-rev) */ || last.starts_with("| rev-wave5 |") || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr): the corrective lane row lands at END */,
             "the last U-ledger row is not audit-vfscore-1: {last}"
         );
         let sidecar = read_anchor(SIDECAR);
@@ -174,7 +174,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_vfscore_audit1;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_wave5_rev;",
+            last.trim() == "pub mod r_vfscore_audit1;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_wave5_rev;" || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr): the corrective lane mod lands at END */,
             "the last lib.rs mod is not r_vfscore_audit1"
         );
     }
@@ -215,58 +215,69 @@ mod tests {
         assert!(ipc.contains("18 => Some(Self::AcknowledgeHandleClaim),"));
     }
 
-    /// (v) F-VFSCORE-1-1 — `MountResolution` keeps exactly its 3-field
-    /// shape (`{mount_id, driver_id, suffix}` — no flags) while
-    /// `MountFlags::READ_ONLY` is minted and stored on `MountEntry`.
+    /// (v) F-VFSCORE-1-1 — `MountResolution` kept its 3-field shape
+    /// (`{mount_id, driver_id, suffix}` — no flags) while
+    /// `MountFlags::READ_ONLY` was minted and stored on `MountEntry`.
+    /// Re-aim (a-vfscore-corr): the finding is FIXED — the resolution
+    /// now carries `flags: MountFlags` + `is_read_only()`, and every
+    /// mutating dispatch consults it (open/create/mkdir/unlink/rmdir on
+    /// `resolution.is_read_only()`, rename on both legs, write through
+    /// the sealed `mount_read_only` bit on the open-file entry).
     #[test]
     fn f1_read_only_flag_dropped_at_resolution() {
         let mount = read_anchor(MOUNT);
         assert!(mount.contains("pub const READ_ONLY: Self = Self(0x0000_0001);"));
-        // The resolution record carries only mount_id/driver_id/suffix.
+        // The resolution record now carries the mount's flags.
         let block = between(&mount, "pub struct MountResolution {", "}\n");
         for field in [
             "pub mount_id: MountId,",
             "pub driver_id: FsDriverId,",
             "pub suffix: NormalizedPath,",
+            "pub flags: MountFlags,",
         ] {
             assert!(block.contains(field), "MountResolution missing `{field}`");
         }
+        assert!(mount.contains("pub fn is_read_only(&self) -> bool"));
+        let srv = read_anchor(SERVER);
         assert!(
-            !block.contains("flags"),
-            "MountResolution grew a flags field — re-check F-VFSCORE-1-1"
+            count(&srv, ".is_read_only()") >= 6,
+            "read-only dispatch gates census drifted"
         );
+        assert!(srv.contains("entry.mount_read_only"));
     }
 
-    /// (vi) F-VFSCORE-1-2 — `remove_namespace` frees nothing; the
-    /// namespace's `visible_mounts` MountIds leak in MountRegistry.
-    /// Plus F-20's silent non-bump mint.
+    /// (vi) F-VFSCORE-1-2 — `remove_namespace` freed nothing; the
+    /// namespace's `visible_mounts` MountIds leaked in MountRegistry.
+    /// Re-aim (a-vfscore-corr): the finding is FIXED — teardown now
+    /// iterates the view's `visible_mounts` and frees every id through
+    /// the registry (`registry.free(*mount_id)?`); the F-20 silent
+    /// non-bump mint is a `checked_add(1)`.
     #[test]
     fn f2_remove_namespace_leaks_registry_slots() {
         let ns = read_anchor(NAMESPACE);
         let body = between(&ns, "pub fn remove_namespace(", "/// Find the first free slot index.");
-        assert!(body.contains("self.slots[idx] = None;"));
-        assert!(
-            !body.contains("free("),
-            "remove_namespace now frees mounts — re-check F-VFSCORE-1-2"
-        );
-        // F-20: silent non-bump on id wrap (policy divergence).
-        assert!(ns.contains(".unwrap_or(self.next_namespace_id)"));
-        // The view-level remove_mount does free — the leak is
-        // specifically the table-level remove.
-        assert!(ns.contains("let _ = registry.free(mount_id);"));
+        assert!(body.contains("self.slots[idx].take()"));
+        assert!(body.contains("view.visible_mounts"));
+        assert!(body.contains("registry.free(*mount_id)?"));
+        // F-20: silent non-bump on id wrap (policy divergence) is gone.
+        assert!(!ns.contains(".unwrap_or(self.next_namespace_id)"));
+        assert!(ns.contains("checked_add(1)"));
+        // The view-level unmount also frees through the registry.
+        assert!(ns.contains("registry.free(mount_id)"));
     }
 
-    /// (vii) F-VFSCORE-1-3 — `MockFsDriver::create` mints the handle
+    /// (vii) F-VFSCORE-1-3 — `MockFsDriver::create` minted the handle
     /// with no `fs.open_node` — `open`/`duplicate_handle` both call it.
+    /// Re-aim (a-vfscore-corr): the finding is FIXED — `create` now
+    /// calls `fs.open_node(node_id)?` right after `create_file`, so the
+    /// minted handle always refers to a node whose `open_count`
+    /// includes it.
     #[test]
     fn f3_create_never_open_node() {
         let srv = read_anchor(SERVER);
         let create_body = between(&srv, "pub fn create(", "/// Create a new directory.");
         assert!(create_body.contains("fs.create_file(path, mode, b\"\", owner, group)?"));
-        assert!(
-            !create_body.contains("open_node"),
-            "create now calls open_node — re-check F-VFSCORE-1-3"
-        );
+        assert!(create_body.contains("fs.open_node(node_id)?;"));
         // Siblings that DO call it — the divergence pins.
         let open_body = between(&srv, "pub fn open(", "/// Close a handle.");
         assert!(open_body.contains("fs.open_node(node_id)?;"));
@@ -274,13 +285,15 @@ mod tests {
         assert!(dup_body.contains("fs.open_node(s_node_id)?;"));
     }
 
-    /// (viii) F-VFSCORE-1-4 — `Region::contains` wraps on both bounds.
+    /// (viii) F-VFSCORE-1-4 — `Region::contains` wrapped on both bounds.
+    /// Re-aim (a-vfscore-corr): the finding is FIXED — both bounds now
+    /// use `checked_add` and refuse (return false) on overflow.
     #[test]
     fn f4_region_contains_wraps() {
         let mem = read_anchor(MEMORY);
         let fmem = flat(&mem);
-        assert!(fmem.contains("letend=addr.wrapping_add(sizeasu64);"));
-        assert!(fmem.contains("letregion_end=self.ptr.wrapping_add(self.lenasu64);"));
+        assert!(fmem.contains("letSome(end)=addr.checked_add(sizeasu64)else{returnfalse;};"));
+        assert!(fmem.contains("letSome(region_end)=self.ptr.checked_add(self.lenasu64)else{returnfalse;};"));
         assert!(fmem.contains("addr>=self.ptr&&end<=region_end"));
         // The downstream index sites that panic post-wrap.
         assert!(mem.contains("let offset = (path.ptr - region.ptr) as usize;"));
@@ -294,15 +307,18 @@ mod tests {
     fn f5_open_node_before_slot_check() {
         let srv = read_anchor(SERVER);
         let open_body = between(&srv, "pub fn open(", "/// Close a handle.");
-        let open_node_pos = open_body
-            .find("fs.open_node(node_id)?;")
-            .expect("open lost its open_node");
+        // Re-aim (a-vfscore-corr): the finding is FIXED — the slot
+        // reservation and counter mint now run BEFORE `open_node`, so a
+        // table-full return cannot leak `open_count`.
         let slot_pos = open_body
             .find("ok_or(VfsError::TooManyOpenFilesGlobal)?")
             .expect("open lost its slot check");
+        let open_node_pos = open_body
+            .find("fs.open_node(node_id)?;")
+            .expect("open lost its open_node");
         assert!(
-            open_node_pos < slot_pos,
-            "open_node moved after the slot check — re-check F-VFSCORE-1-5"
+            slot_pos < open_node_pos,
+            "open_node moved before the slot check — re-check F-VFSCORE-1-5"
         );
         // duplicate_handle's correct order (slot before open_node).
         let dup_body = between(&srv, "pub fn duplicate_handle(", "/// Create a new file explicitly");
@@ -317,9 +333,14 @@ mod tests {
     #[test]
     fn f6_path_eq_stale_tail_live_at_rename() {
         let path = read_anchor(PATH);
-        // The derived eq over the whole padded buffer.
+        // Re-aim (a-vfscore-corr): the finding is FIXED — the derived eq
+        // over the padded buffer is replaced by a manual impl that
+        // compares `buf[..len]` only, so stale tail bytes cannot deny a
+        // self-rename.
         let decl = between(&path, "/// Created by [`normalize_path_bytes`].", "pub struct NormalizedPath");
-        assert!(decl.contains("PartialEq"), "NormalizedPath lost derived PartialEq");
+        assert!(!decl.contains("PartialEq"), "NormalizedPath re-grew derived PartialEq");
+        assert!(path.contains("impl PartialEq for NormalizedPath {"));
+        assert!(path.contains("self.as_bytes() == other.as_bytes()"));
         // `..` rewind moves a cursor, never clears bytes.
         assert!(path.contains("out_pos = comp_starts[comp_count as usize];"));
         let fs = read_anchor(FS_MOCK);
@@ -340,7 +361,11 @@ mod tests {
     fn f7_strip_prefix_byte_slice() {
         let path = read_anchor(PATH);
         assert!(path.contains("if !self.starts_with(prefix) {"));
-        assert!(path.contains("let suffix = &self.as_bytes()[prefix.len()..];"));
+        // Re-aim (a-vfscore-corr): the finding is FIXED — the result is
+        // now built component-wise (skip the matched components, rejoin
+        // the rest) instead of slicing raw bytes at `prefix.len()`.
+        assert!(!path.contains("let suffix = &self.as_bytes()[prefix.len()..];"));
+        assert!(path.contains("self.components().skip(skip)"));
     }
 
     /// (xii) F-VFSCORE-1-8 — `unregister_driver` releases the fs with no
@@ -351,10 +376,10 @@ mod tests {
         let body = between(&srv, "pub fn unregister_driver(", "/// Borrow a driver by id.");
         assert!(body.contains("self.drivers[idx] = None;"));
         assert!(body.contains("pool.release(idx);"));
-        assert!(
-            !body.contains("open") && !body.contains("handle"),
-            "unregister_driver grew an open-handle check — re-check F-8"
-        );
+        // Re-aim (a-vfscore-corr): the finding is FIXED — unregister now
+        // refuses `Busy` while the driver still has open handles.
+        assert!(body.contains("open_count() > 0"));
+        assert!(body.contains("return Err(VfsError::Busy);"));
     }
 
     /// (xiii) F-VFSCORE-1-9 — first-wins strict-tie resolution on both
@@ -373,13 +398,12 @@ mod tests {
             assert!(mount.contains(needle), "mount entry missing `{needle}`");
         }
         let m_body = between(&mount, "pub fn mount(", "pub fn mount_at_free_slot(");
-        // The slot's AlreadyExists is an occupied-slot refusal — no
-        // existing entry's mount_point is ever compared.
         assert!(m_body.contains("self.slots[index].is_some()"));
-        assert!(
-            !m_body.contains("starts_with") && !m_body.contains("mount_point =="),
-            "mount() grew a duplicate-mount-point check — re-check F-9"
-        );
+        // Re-aim (a-vfscore-corr): the finding is FIXED — an existing
+        // entry at the same mount point is refused `AlreadyExists` in
+        // both mount entry points.
+        assert!(m_body.contains("e.mount_point == mount_point"));
+        assert!(m_body.contains("return Err(VfsError::AlreadyExists);"));
     }
 
     /// (xiv) F-VFSCORE-1-10 — fd_table surface: `set()` silent-drops on
@@ -387,8 +411,12 @@ mod tests {
     #[test]
     fn f10_fd_table_surface_hazards() {
         let fd = read_anchor(FD_TABLE);
+        // Re-aim (a-vfscore-corr): the finding is FIXED — `set()` now
+        // returns `VfsResult` and refuses `Busy` on Reserved and every
+        // in-flight state instead of silently dropping the entry.
         let set_body = between(&fd, "pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry)", "/// Remove the entry at `fd`");
-        assert!(set_body.contains("FdSlot::Reserved => None,"));
+        assert!(set_body.contains("VfsResult<Option<FdEntry>>"));
+        assert!(set_body.contains("FdSlot::Reserved => Err(VfsError::Busy),"));
         assert!(set_body.contains("FdSlot::MoveResolving { .. }"));
         let len_body = between(&fd, "pub fn len(&self) -> usize", "#[cfg(test)]");
         for needle in [
@@ -404,8 +432,12 @@ mod tests {
         let get_body = between(&fd, "pub fn get(&self, fd: FileDescriptor) -> Option<FdEntry>", "/// Associate a full `FdEntry`");
         assert!(get_body.contains("FdSlot::Occupied(entry) | FdSlot::CopyOfferUncertain { entry, .. }"));
         let close_body = between(&fd, "pub fn close(&mut self, fd: FileDescriptor) -> Option<FdEntry>", "/// Allocate the lowest available FD");
-        assert!(close_body.contains("FdSlot::Occupied(entry) =>"));
-        assert!(close_body.contains("_ => None,"));
+        // Re-aim (a-vfscore-corr): close now consumes every
+        // entry-carrying state, not just Occupied — a descriptor parked
+        // mid-delivery is never unclosable.
+        assert!(close_body.contains("FdSlot::Occupied(entry)"));
+        assert!(close_body.contains("FdSlot::ClaimResolving { entry, .. }"));
+        assert!(close_body.contains("_ => return None,"));
     }
 
     /// (xv) F-VFSCORE-1-11 — `required_dac_bit` catch-all tail maps
@@ -415,13 +447,19 @@ mod tests {
     fn f11_dac_catchall_and_metadata_sealing() {
         let sec = read_anchor(SECURITY);
         let fsec = flat(&sec);
-        // Catch-all tail of required_dac_bit.
-        assert!(fsec.contains("(AccessOperation::RemoveDirectory,false)=>OWNER_READ,}"));
-        // Metadata rights granted purely on capability.
-        assert!(sec.contains("if creds.has_right(VfsRights::READ_METADATA) {"));
-        assert!(sec.contains("if creds.has_right(VfsRights::WRITE_METADATA) {"));
-        // The doc comment promising per-call DAC that doesn't exist.
-        assert!(sec.contains("DAC for metadata is checked on each"));
+        // Re-aim (a-vfscore-corr): the finding is FIXED —
+        // `required_dac_bit` returns `Option<FileMode>` and the
+        // meaningless op/kind combinations fail closed (`None`).
+        assert!(fsec.contains("(AccessOperation::Traverse,false)=>None,}"));
+        assert!(sec.contains(
+            "pub const fn required_dac_bit(op: AccessOperation, is_directory: bool) -> Option<FileMode>"
+        ));
+        // Metadata rights are now sealed at open time via `check_access`
+        // — capability AND DAC, not capability alone.
+        assert!(sec.contains("check_access(creds, node_sec, AccessOperation::ReadMetadata).is_ok()"));
+        assert!(sec.contains("check_access(creds, node_sec, AccessOperation::WriteMetadata).is_ok()"));
+        // The doc drift promising a per-call DAC that didn't exist.
+        assert!(!sec.contains("DAC for metadata is checked on each"));
         // Dead checked_add(0).
         assert!(sec.contains("checked_add(0)"));
     }
@@ -432,12 +470,15 @@ mod tests {
     #[test]
     fn f12_ipc_census_gaps() {
         let ipc = read_anchor(IPC);
-        assert!(ipc.contains("pub const VFS_FLAG_RESERVED_MASK: u32 = 0xFFFF_0000;"));
+        // Re-aim (a-vfscore-corr): the dead RESERVED_MASK const is
+        // removed; `validate_eof` carries the EOF-entry shape; the
+        // has_entry==1 arm still runs the strict entry validate while
+        // the zero-entry arm runs `validate_eof`.
+        assert!(!ipc.contains("VFS_FLAG_RESERVED_MASK"));
         assert!(ipc.contains("pub fn validate_eof(&self) -> VfsResult<()> {"));
-        // The has_entry==1 arm calls entry.validate() — which is
-        // identical to validate_eof (name_len>=1 never enforced).
         assert!(ipc.contains("if self.has_entry == 1 {"));
         assert!(ipc.contains("self.entry.validate()?;"));
+        assert!(ipc.contains("self.entry.validate_eof()?;"));
         // Claim/Cancel request validates lack the delivery_id==0 refusal
         // that Observe/AckMove/AckClaim all have.
         let claim = between(&ipc, "impl ClaimHandleRequest", "impl ClaimHandleResponse");
@@ -448,9 +489,14 @@ mod tests {
         assert!(observe.contains("self.delivery_id == 0 || self.source_handle == 0"));
         let path = read_anchor(PATH);
         assert!(path.contains("pub fn validate_path_ref_meta(path: PathRef)"));
-        // Request validates call path.validate() (flags only) — never
-        // the meta bound.
+        // Re-aim (a-vfscore-corr): the meta bound now has production
+        // callers — every request carrying a PathRef runs it after
+        // `path.validate()`.
         assert!(ipc.contains("self.path.validate()?;"));
+        assert!(
+            count(&ipc, "crate::path::validate_path_ref_meta(") >= 7,
+            "path-meta bound callers census drifted"
+        );
     }
 
     /// (xvii) F-VFSCORE-1-13 — `is_ok() = self.0 >= 0`: positive
@@ -460,7 +506,11 @@ mod tests {
     fn f13_result_code_open_positive() {
         let err = read_anchor(ERROR);
         let ferr = flat(&err);
-        assert!(ferr.contains("self.0>=0"), "is_ok() no longer `>= 0`");
+        // Re-aim (a-vfscore-corr): the finding is FIXED — the result
+        // alphabet is closed: only `0` is success; positive
+        // out-of-alphabet codes now classify as errors and fail the
+        // unknown-error guard below.
+        assert!(ferr.contains("self.0==0"), "is_ok() no longer `== 0`");
         let ipc = read_anchor(IPC);
         assert!(ipc.contains(
             "if self.result.is_err() && VfsError::from_result_code(self.result).is_none()"
@@ -473,11 +523,16 @@ mod tests {
     #[test]
     fn f14_inprocess_read_write_skip_validate() {
         let inp = read_anchor(INPROC_T);
+        // Re-aim (a-vfscore-corr): the finding is FIXED — both paths now
+        // run `req.validate()` first; `send_write` also consults the
+        // sealed `mount_read_only` bit so the in-process path cannot
+        // bypass the read-only gate.
         let read_body = between(&inp, "fn send_read(", "fn send_write(");
-        assert!(!read_body.contains("req.validate()"), "send_read grew validate");
+        assert!(read_body.contains("req.validate()"), "send_read lost validate");
         assert!(!read_body.contains("handle_read"), "send_read now routes to handle_read");
         let write_body = between(&inp, "fn send_write(", "fn send_seek(");
-        assert!(!write_body.contains("req.validate()"), "send_write grew validate");
+        assert!(write_body.contains("req.validate()"), "send_write lost validate");
+        assert!(write_body.contains("entry.mount_read_only"));
         assert!(!write_body.contains("handle_write"), "send_write now routes to handle_write");
         // The sibling ops DO route through handle_*.
         assert!(inp.contains("self.server.handle_readdir(req)"));
@@ -491,11 +546,17 @@ mod tests {
     fn f15_readdir_truncation_and_seek_parity() {
         let srv = read_anchor(SERVER);
         let rd = between(&srv, "pub fn readdir(", "/// Duplicate an existing driver handle");
-        assert!(rd.contains("let index = state.offset as u32;"));
+        // Re-aim (a-vfscore-corr): the finding is FIXED — the index is a
+        // checked `try_from`, not a truncating `as u32`, and the
+        // one-entry cursor advance is saturating.
+        assert!(rd.contains("u32::try_from(state.offset).map_err(|_| VfsError::InvalidInput)?"));
         let seek = between(&srv, "pub fn seek(", "/// Return [`FileStat`]");
-        assert!(seek.contains("SeekWhence::Cur => current_offset.wrapping_add(offset)"));
-        assert!(seek.contains("size.wrapping_add(offset)"));
-        assert!(!seek.contains("kind"), "seek grew a kind check — re-check F-15");
+        // Seek now discriminates handle kind and computes in i128.
+        assert!(seek.contains("SeekWhence::Cur => current_offset as i128"));
+        assert!(seek.contains("kind"));
+        assert!(seek.contains("HandleKind::File"));
+        assert!(seek.contains("HandleKind::Directory"));
+        assert!(!seek.contains("wrapping_add"));
         // Block's divergent clamp policy on the same op.
         let bt = read_anchor(BLOCK_T);
         assert!(bt.contains("new_offset.clamp(0, entry.byte_len.min(i64::MAX as u64) as i128)"));
@@ -507,23 +568,23 @@ mod tests {
     #[test]
     fn f16_mock_transport_dishonesty() {
         let mt = read_anchor(MOCK_T);
-        // Claim mints a fresh handle even when no record matched.
-        assert!(mt.contains("if !has_record || allocated_for_claim {"));
-        assert!(mt.contains("self.next_handle += 1;"));
+        // Re-aim (a-vfscore-corr): the finding is FIXED — claim fails
+        // closed (`NotFound`) on an unknown delivery id, cancel verifies
+        // the caller is the offer's source, `End` seeks anchor at
+        // MOCK_STAT_SIZE, and per-handle cursors replace the single
+        // shared offset.
+        assert!(mt.contains("if !has_record {"));
+        assert!(mt.contains("checked_add(1)"));
         let cancel = between(
             &mt,
             "fn send_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse {",
             "fn send_observe_handle_move(",
         );
         assert!(cancel.contains("record.delivery_id == req.delivery_id"));
-        assert!(
-            !cancel.contains("source_pid"),
-            "mock cancel grew a pid check — re-check F-16"
-        );
-        // `End => req.offset` treats End as Set.
-        assert!(mt.contains("crate::types::SeekWhence::End => req.offset,"));
-        // Single shared offset for all handles.
-        assert!(mt.contains("current_offset: i64"));
+        assert!(cancel.contains("record.source_pid != req.header.pid"));
+        assert!(mt.contains("SeekWhence::End => MOCK_STAT_SIZE as i128 + req.offset as i128,"));
+        assert!(mt.contains("MOCK_READDIR_DONE"));
+        assert!(mt.contains("open_handles: [MockOpenHandle; MAX_MOCK_OPEN_HANDLES]"));
     }
 
     /// (xxi) F-VFSCORE-1-17 — block transport's `OpenFile` carries no
@@ -536,10 +597,13 @@ mod tests {
         assert!(of.contains("owner: ProcessId,"));
         assert!(of.contains("entry: u8,"));
         assert!(of.contains("offset: u64,"));
-        assert!(!of.contains("flags"), "OpenFile grew a flags field — re-check F-17");
+        // Re-aim (a-vfscore-corr): the finding is FIXED — `OpenFile`
+        // seals the open-intent flags and `send_write` requires
+        // `can_write()` on the handle, not just the entry mask bit.
+        assert!(of.contains("flags: OpenFlags,"));
         let sw = between(&bt, "fn send_write(", "fn send_seek(");
         assert!(sw.contains("if !entry.writable {"));
-        assert!(!sw.contains("can_write"), "send_write grew an intent check");
+        assert!(sw.contains("!open.flags.can_write()"));
     }
 
     /// (xxii) F-VFSCORE-1-18 — client wire hygiene: the two `as u32`
@@ -548,14 +612,16 @@ mod tests {
     #[test]
     fn f18_client_wire_hygiene() {
         let cli = read_anchor(CLIENT);
-        assert_eq!(count(&cli, "Ok(rsp.bytes as u32)"), 2);
-        assert!(cli.contains("Ok(rsp.offset as u64)"));
+        // Re-aim (a-vfscore-corr): the finding is FIXED — byte counts go
+        // through `try_from` with a `rsp.bytes > buffer.len` wire
+        // consistency guard; the seek offset is `u64::try_from`'d; open
+        // refuses an invalid handle before allocating.
+        assert_eq!(count(&cli, "u32::try_from(rsp.bytes)"), 2);
+        assert!(cli.contains("rsp.bytes > buffer.len as u64"));
+        assert!(cli.contains("u64::try_from(rsp.offset)"));
         let open_body = between(&cli, "pub fn open(", "// -- close");
         assert!(open_body.contains("match self.fd_table.allocate(handle, flags, mode)"));
-        assert!(
-            !open_body.contains("handle.is_valid"),
-            "open grew a handle validity check"
-        );
+        assert!(open_body.contains("!rsp.handle.is_valid()"));
         assert!(cli.contains("if rsp.delivery_id == 0 {"));
         // check_reply_identity pins: abi/rid/pid/opcode all verified.
         let cri = between(&cli, "fn check_reply_identity(", "fn decode_open_flags");
@@ -571,18 +637,21 @@ mod tests {
     #[test]
     fn f19_types_latent_traps() {
         let ty = read_anchor(TYPES);
-        assert!(ty.contains("Self(v & 0x03FF)"));
+        // Re-aim (a-vfscore-corr): the finding is FIXED — the mask now
+        // covers the full 0x07FF flag alphabet including DIRECTORY;
+        // `SeekWhence` declares `#[repr(u8)]`; `FileStat::validate`
+        // rejects a non-zero `_pad`.
+        assert!(ty.contains("Self(v & 0x07FF)"));
         assert!(ty.contains("pub const DIRECTORY: Self = Self(0x0400);"));
-        // SeekWhence: derive line followed by bare `pub enum` — no repr.
         let sw = between(&ty, "// SeekWhence", "pub enum SeekWhence");
-        assert!(!sw.contains("#[repr"), "SeekWhence grew a repr — re-check F-19");
+        assert!(sw.contains("#[repr(u8)]"), "SeekWhence lost its repr");
         let fstat = between(
             &ty,
-            "/// Validate reserved fields (`reserved` must be zero).",
+            "/// Validate reserved fields (`reserved` and `_pad` must be zero).",
             "impl fmt::Display for FileStat",
         );
         assert!(fstat.contains("self.reserved != 0"));
-        assert!(!fstat.contains("_pad"), "FileStat::validate grew a _pad check");
+        assert!(fstat.contains("self._pad != [0; 7]"));
         // decode_open_flags' KNOWN_FLAGS includes DIRECTORY — the two
         // flag alphabets diverge by construction.
         let cli = read_anchor(CLIENT);
@@ -595,21 +664,26 @@ mod tests {
     #[test]
     fn f20_policy_drift_and_misc() {
         let ns = read_anchor(NAMESPACE);
-        assert!(ns.contains(".unwrap_or(self.next_namespace_id)"));
+        // Re-aim (a-vfscore-corr): the finding is FIXED — the three id
+        // mints are uniform `checked_add(1)` fail-closed; unlink now
+        // refuses the mount root (typed `IsDirectory`); the fs_mock doc
+        // table matches the real bounds.
+        assert!(!ns.contains(".unwrap_or(self.next_namespace_id)"));
+        assert!(ns.contains("checked_add(1)"));
         let mount = read_anchor(MOUNT);
-        assert!(mount.contains("wrapping_add(1)"));
+        assert!(!mount.contains("wrapping_add(1)"));
+        assert!(mount.contains("checked_add(1)"));
         let srv = read_anchor(SERVER);
-        // rmdir has the mount-root Busy guard; unlink's body doesn't.
+        // rmdir's mount-root Busy guard; unlink now guards too (typed
+        // IsDirectory — unlink of a mount root is a directory target).
         assert!(srv.contains("return self.mk_err_rmdir(req, VfsError::Busy);"));
         let unlink = between(&srv, "pub fn handle_unlink(", "/// Handle an `OP_RMDIR` request.");
-        assert!(
-            !unlink.contains("relative_path.is_empty()"),
-            "unlink grew the mount-root guard — re-check F-20"
-        );
+        assert!(unlink.contains("relative_path.is_empty()"));
+        assert!(unlink.contains("VfsError::IsDirectory"));
         let fs = read_anchor(FS_MOCK);
-        // Stale doc table: claims 64/16/128/4096/64/16.
-        assert!(fs.contains("| `VFS_MOCK_MAX_NODES`         | 64     |"));
-        assert!(fs.contains("| `VFS_MOCK_MAX_FILE_SIZE`     | 4096   |"));
+        // Doc table now matches the real bounds.
+        assert!(fs.contains("| `VFS_MOCK_MAX_NODES`         | 16     |"));
+        assert!(fs.contains("| `VFS_MOCK_MAX_FILE_SIZE`     | 256    |"));
         // Swallowed driver close.
         assert!(srv.contains("let _ = driver.close("));
     }

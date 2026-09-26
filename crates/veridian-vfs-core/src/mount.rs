@@ -106,6 +106,15 @@ pub struct MountResolution {
     pub driver_id: FsDriverId,
     /// Path suffix after the mount point (always relative or empty).
     pub suffix: NormalizedPath,
+    /// Flags of the matching mount entry.
+    pub flags: MountFlags,
+}
+
+impl MountResolution {
+    /// Return `true` if the resolved mount is read-only.
+    pub fn is_read_only(&self) -> bool {
+        self.flags.contains(MountFlags::READ_ONLY)
+    }
 }
 
 // ===========================================================================
@@ -193,6 +202,16 @@ impl MountTable {
         if self.slots[index].is_some() {
             return Err(VfsError::AlreadyExists);
         }
+        // A mount point may be bound at most once per table: a second
+        // entry at the same path would shadow the first under
+        // longest-prefix resolution.
+        if self
+            .slots
+            .iter()
+            .any(|s| s.as_ref().is_some_and(|e| e.mount_point == mount_point))
+        {
+            return Err(VfsError::AlreadyExists);
+        }
         self.slots[index] = Some(MountEntry {
             mount_point,
             mount_id,
@@ -222,6 +241,13 @@ impl MountTable {
     ) -> VfsResult<usize> {
         if !mount_point.is_absolute() {
             return Err(VfsError::InvalidMount);
+        }
+        if self
+            .slots
+            .iter()
+            .any(|s| s.as_ref().is_some_and(|e| e.mount_point == mount_point))
+        {
+            return Err(VfsError::AlreadyExists);
         }
         let index = self.find_free_slot().ok_or(VfsError::TooManyMounts)?;
         self.slots[index] = Some(MountEntry {
@@ -309,6 +335,7 @@ impl MountTable {
                 mount_id: entry.mount_id,
                 driver_id: entry.driver_id,
                 suffix,
+                flags: entry.flags,
             }
         })
     }
@@ -396,7 +423,10 @@ impl MountRegistry {
             .ok_or(VfsError::TooManyMounts)?;
 
         let mount_id = MountId(self.next_id);
-        self.next_id = self.next_id.wrapping_add(1);
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or(VfsError::InternalError)?;
 
         self.entries[idx] = Some(MountEntry {
             mount_point,
@@ -408,6 +438,13 @@ impl MountRegistry {
     }
 
     /// Free the mount entry identified by `mount_id`.
+    ///
+    /// Ownership rule: every allocated [`MountId`] is owned by exactly
+    /// one [`NamespaceView`](crate::namespace::NamespaceView).  The id
+    /// must be freed only through that view's `unmount` or through
+    /// namespace teardown (`NamespaceTable::remove_namespace`), which
+    /// frees all of the view's mount ids.  Callers must not `free` an
+    /// id that is still listed in any view's `visible_mounts`.
     ///
     /// # Errors
     ///
@@ -484,6 +521,7 @@ impl MountRegistry {
                 mount_id: entry.mount_id,
                 driver_id: entry.driver_id,
                 suffix,
+                flags: entry.flags,
             }
         })
     }
