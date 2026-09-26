@@ -21,12 +21,15 @@ impl VfsResultCode {
         self.0
     }
 
+    /// The result-code alphabet is closed: only `0` is success.
+    /// Positive codes are out-of-alphabet and treated as errors so a
+    /// forged reply cannot mint an unrecognised "success".
     pub const fn is_ok(self) -> bool {
-        self.0 >= 0
+        self.0 == 0
     }
 
     pub const fn is_err(self) -> bool {
-        self.0 < 0
+        self.0 != 0
     }
 }
 
