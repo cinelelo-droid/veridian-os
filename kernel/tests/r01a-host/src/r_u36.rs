@@ -397,7 +397,7 @@ mod tests {
         }
         // LAST_OK grew 53 -> 54 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 60]"));
+        assert!(llm.contains("const LAST_OK: [&str; 60]") || llm.contains("const LAST_OK: [&str; 61]") /* Re-aim (a-wave4-corr) */);
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");

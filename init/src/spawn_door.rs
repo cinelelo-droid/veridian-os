@@ -109,17 +109,17 @@ const PULL_WORDS_CAP: usize = crate::proc_table::PROC_TABLE_MAX * sc::SPAWN_ROW_
 /// TCB (loader.rs `tcb_set_priority(spec.tcb_slot, 128)`).
 ///
 /// a-i1-corr/A-I1-4 contract line — **`128` is THE sanctioned
-/// probe-priority**: every liveness probe (the band sweep's
-/// `tcb_set_priority`, the epoch collision's and the kill
-/// victim-identity check's `SYS_TCB_BIND_THREAD` on the scratch TCB)
-/// writes the probing object's stored priority onto the probed
-/// thread, and the retype default is 128 (`space.rs` — a scratch TCB
-/// is minted carrying it). The sweep's write IS the bound: the
-/// kernel early-returns the same-priority set as a true no-op only
-/// while every ring-3 domain runs at 128, which the spawn path's own
-/// `tcb_set_priority(spec.tcb_slot, 128)` guarantees. A read-only
-/// liveness verb is the cleaner shape but over-scope for a note —
-/// this line is load-bearing and pinned.
+/// probe-priority**, SUPERSEDED at a-wave4-corr (m-WAVE4-3): the
+/// scratch-TCB liveness probes (the epoch collision's and the kill
+/// victim-identity check's `SYS_TCB_BIND_THREAD` on the probe slot)
+/// no longer write the probing object's stored priority onto the
+/// probed thread — `TcbObject::configured_priority` is `None` until
+/// `set_priority` runs, so a bare retype binds read-only (the
+/// read-only liveness verb this note deferred as over-scope). The
+/// band sweep's `tcb_set_priority(band.tcb_slot,
+/// SPAWNED_DOMAIN_PRIORITY)` write stands verbatim — it configures
+/// the DOMAIN's own TCB, not a probe. The `128` line stays
+/// load-bearing for spawned domains.
 const SPAWNED_DOMAIN_PRIORITY: u64 = 128;
 
 /// The initramfs range the door resolves `name.elf` against —
@@ -650,12 +650,11 @@ extern "C" fn spawn_door_server_entry() -> ! {
     // M-U2-1: the door's tid-liveness probe — a scratch TCB retyped
     // once into SPAWN_DOOR_PROBE_TCB_SLOT. `SYS_TCB_BIND_THREAD` on
     // it resolves a tid to live-or-dead (fails iff the tid→thread
-    // table has no entry — the 28.7 reaper erased the thread); the
-    // retyped object's default priority 128 makes its priority-apply
-    // on a live thread the same-priority no-op the band-reap probe
-    // established. A failed retype leaves the door serving — the
-    // collision path then just reports `busy` (conservative, never
-    // a false reclaim).
+    // table has no entry — the 28.7 reaper erased the thread) and is
+    // read-only on the probed thread: the never-priority-configured
+    // scratch applies nothing (a-wave4-corr/m-WAVE4-3). A failed
+    // retype leaves the door serving — the collision path then just
+    // reports `busy` (conservative, never a false reclaim).
     let probe_tcb_armed = retype_tcb(SPAWN_DOOR_PROBE_TCB_SLOT) == 0;
 
     // The door thread owns the allocator — a local, not shared state.

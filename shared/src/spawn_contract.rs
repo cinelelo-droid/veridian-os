@@ -299,10 +299,11 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // (`bound_tid != sender`) probes the bound holder's liveness through
 // the door's scratch TCB — `SYS_TCB_BIND_THREAD` fails iff the
 // kernel's tid→thread table has no entry (the 28.7 reaper erased
-// the thread). The retyped object carries the default priority 128
-// every ring-3 domain already runs at, so the bind's priority-apply
-// on a live thread is the same-priority no-op the band-reap probe
-// established (M-U-1b). A PROVEN-dead holder frees the epoch and
+// the thread). The retyped probe object is never priority-
+// configured, so the bind applies NOTHING to a live holder — the
+// read-only liveness path a-wave4-corr (m-WAVE4-3) made structural,
+// superseding the same-priority no-op posture (M-U-1b). A PROVEN-dead
+// holder frees the epoch and
 // this HELLO is admitted; the reclaim is journaled
 // `pm epoch reclaimed dead-tid`. A dying-but-not-yet-reaped holder
 // still reads live — the next HELLO catches it, the same
@@ -357,14 +358,13 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // per the amendment convention; every existing op's wire shape is
 // unchanged.
 //
-// A-I1-4 sanctioned probe-priority. `SYS_TCB_BIND_THREAD` applies
-// the probe object's stored priority to the probed thread — the
-// U-corr2 amendment already establishes a retyped scratch TCB
-// carries default priority `128`, the same value every ring-3
-// domain runs at (the band sweep's `SPAWNED_DOMAIN_PRIORITY`). The
-// write is the bound: `128` is THE sanctioned probe-priority, a
-// load-bearing contract line — a read-only liveness verb is the
-// cleaner shape but over-scope for a note.
+// A-I1-4 sanctioned probe-priority — SUPERSEDED at a-wave4-corr
+// (m-WAVE4-3): `SYS_TCB_BIND_THREAD` no longer applies the probe
+// object's stored priority to the probed thread — the bind arm
+// reads `configured_priority()`, which is `None` on a never-
+// `set_priority`'d scratch TCB (retype default `128` untouched),
+// so the sanctioned probe-priority posture is retired by the
+// read-only liveness verb this record deferred to as over-scope.
 
 #[cfg(test)]
 mod tests {

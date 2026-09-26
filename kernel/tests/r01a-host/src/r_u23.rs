@@ -854,7 +854,7 @@ for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
-                || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" ||  *m == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
                 ,
                 "unexpected mod after r_u23: {m}"
             );
@@ -893,7 +893,7 @@ for m in &mods[mine + 1..] {
             // Re-aim (plat-wire-2): kernel/src cells unchanged by
             // the userland wave — merged truth (246/147,624/570/135).
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_480, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_528, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
         );
     }

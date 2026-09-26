@@ -559,7 +559,7 @@ struct Session {
 static mut SESSIONS: [Option<Session>; MAX_LIVE] = [None, None, None, None];
 /// U-5: the per-slot mint epoch — bumped at every HELLO install and
 /// folded into the sid's high bits, so a stale sid can never resolve
-/// the slot's re-minted twin. Wraps at `ASSIST_SID_EPOCH_MASK`.
+/// the slot's re-minted twin within the `ASSIST_SID_EPOCH_MASK` wrap.
 static mut SLOT_EPOCH: [u32; MAX_LIVE] = [0; MAX_LIVE];
 static mut CLOCK: u64 = 0;
 
@@ -697,7 +697,8 @@ fn alloc_slot() -> usize {
 /// Resolve a sid to its live slot. The sid IS the binding evidence:
 /// its low byte names the slot (keyed +1 so 0 stays unmintable) and
 /// the full-word compare proves the mint epoch still lives — a stale
-/// sid lands on the same slot but never resolves the twin (U-5).
+/// sid lands on the same slot but never resolves the twin inside the
+/// 2^24-mint epoch horizon (U-5 — the bounded-wrap bound).
 fn find_sid(sid: u32) -> Option<usize> {
     let key = (sid & ASSIST_SID_SLOT_MASK) as usize;
     if key == 0 || key > MAX_LIVE {
@@ -1639,7 +1640,7 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
             // U-5 epoch tag: the minted sid is `epoch<<8 | slot+1` —
             // the slot's epoch bumps on every install, so a sid a
             // client held across an eviction/close can never resolve
-            // the re-minted session.
+            // the re-minted session inside the 2^24-mint horizon.
             let sid = unsafe {
                 let epochs = &mut *(&raw mut SLOT_EPOCH);
                 let sid = (epochs[si] << ASSIST_SID_EPOCH_SHIFT) | (si as u32 + 1);

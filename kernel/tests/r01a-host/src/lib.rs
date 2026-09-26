@@ -10054,3 +10054,14 @@ pub mod r_u4;
 // u4 claimed-UART print gate) — verdict SOUND 0c/0M/3m/2n; findings
 // pinned at current truth in docs/reviews/REVIEW-WAVE4-2026-09-26.md.
 pub mod r_wave4_rev;
+
+// a-wave4-corr: the wave-4 corrective — closes all five findings:
+// m-WAVE4-1 the mid-drain BAD_SID classify moves INSIDE the `!armed`
+// gate (armed-window words stay payload-opaque verbatim);
+// m-WAVE4-2 the COM1 claim check becomes intersection (a sub-span
+// grant like 0x3F8 alone is driving-capable); m-WAVE4-3 the bind
+// arms forward `configured_priority()` so a never-configured probe
+// scratch binds read-only; n-WAVE4-1 the `[uart] claimed by` marker
+// prints the real tid; n-WAVE4-2 the stale-sid prose names the
+// 2^24-mint bounded wrap verbatim.
+pub mod r_wave4_corr;

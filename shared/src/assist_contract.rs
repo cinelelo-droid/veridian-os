@@ -61,10 +61,14 @@
 //! the slot directly and compares the full sid word: a stale sid — a
 //! closed or evicted epoch on a slot since re-minted — lands on the
 //! same slot but fails the epoch compare, so the re-minted twin is
-//! never addressable through it and a forged `slot|epoch` guess is
-//! `ERR BAD_SID` like any other miss. The epoch field wraps at
-//! `ASSIST_SID_EPOCH_MASK` mints per slot (16,777,216 — the same
-//! bounded-wrap posture the bare counter had at u32).
+//! never addressable through it within the epoch horizon — the
+//! bounded wrap below; past it the sid MAY collide (the bound
+//! a-wave4-corr/n-WAVE4-2 records verbatim) — and a forged
+//! `slot|epoch` guess is `ERR BAD_SID` like any other miss. The
+//! epoch field wraps at `ASSIST_SID_EPOCH_MASK` — never within
+//! 2^24 mints of a slot; past that wrap the sid MAY collide — the
+//! recorded bound (16,777,216 — the same bounded-wrap posture the
+//! bare counter had at u32).
 //!
 //! Epoch rules (cloned from D3, re-keyed per session):
 //!

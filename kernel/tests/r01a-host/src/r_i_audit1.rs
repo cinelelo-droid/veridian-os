@@ -530,7 +530,8 @@ mod tests {
         // object's stored priority, apply it to the target.
         assert!(
             sc.contains("tcb_obj.bind_thread(target_idx,bind_gen)")
-                && sc.contains("Ok((tcb_obj.priority(),bind_gen))")
+                && (sc.contains("Ok((tcb_obj.priority(),bind_gen))")
+                    || sc.contains("Ok((tcb_obj.configured_priority(),bind_gen))")) /* Re-aim (a-wave4-corr): m-WAVE4-3 fix — the bind arm forwards the configured-priority option; a never-configured scratch binds read-only */
                 && sc.contains("set_thread_priority(target_idx,priority,Some(bound_gen)"),
             "the bind's priority-apply is gone — re-audit A-I1-4"
         );

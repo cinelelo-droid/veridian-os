@@ -381,6 +381,12 @@ pub(crate) struct TcbObject {
     _phys_base: PhysAddr,
     _size_bits: u8,
     priority: u8,
+    /// a-wave4-corr (m-WAVE4-3): set only once `set_priority` has
+    /// configured a real value. A bind through a bare scratch/probe
+    /// TCB (retype default still installed) applies NOTHING to the
+    /// bound thread — the liveness probe stays read-only instead of
+    /// writing 128 onto the probed owner.
+    priority_configured: bool,
     /// a-tcb-corr (F-TCB-1-4): the binding records the incarnation
     /// (thread idx, slot generation), not the index alone — a recycled
     /// index can never be mistaken for the bound thread at probe time.
@@ -394,6 +400,15 @@ impl TcbObject {
 
     pub(crate) fn set_priority(&mut self, priority: u8) {
         self.priority = priority;
+        self.priority_configured = true;
+    }
+
+    /// The priority a bind should apply to the bound thread: `Some`
+    /// only once `set_priority` configured one; `None` while the
+    /// object still carries the retype default — a bare scratch/probe
+    /// bind is read-only on the probed thread (a-wave4-corr).
+    pub(crate) fn configured_priority(&self) -> Option<u8> {
+        self.priority_configured.then_some(self.priority)
     }
 
     pub(crate) fn bound_thread_idx(&self) -> Option<usize> {
@@ -2373,6 +2388,7 @@ impl CapabilitySpace {
                     _phys_base: phys_base,
                     _size_bits: object_size_bits,
                     priority: 128,
+                    priority_configured: false,
                     bound_thread: None,
                 })?;
                 self.tcbs[(handle.id - 1) as usize].parent = parent_ref;

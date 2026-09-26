@@ -334,19 +334,26 @@ pub fn assist_turn(
                 // way.
                 break;
             }
-            // U-5: the sid carries its mint epoch — a stale sid can
-            // never resolve the slot's re-minted twin, so a mid-drain
-            // BAD_SID is THIS session's lapse, never armable data
-            // (the DONE-tail rule's residual ambiguity is traded for
-            // the epoch-exact truth). Typed once via `drain_lapsed`;
-            // the same sid is never retried.
-            if w & 0xffff_ffff == ac::ASSIST_OP_ERR
-                && ac::assist_reply_split(w).1 == ac::ASSIST_ERR_BAD_SID
-            {
-                out.drain_lapsed = true;
-                break;
-            }
             if !armed {
+                // U-5: the sid carries its mint epoch — a stale sid
+                // never resolves the slot's re-minted twin inside the
+                // epoch horizon (2^24 mints per slot, the bounded-wrap
+                // bound A-U5-1 records; past the wrap the sid MAY
+                // collide), so a BAD_SID on an UNARMED drain is THIS
+                // session's lapse, never armable data. a-wave4-corr
+                // (m-WAVE4-1): the classify lives INSIDE the `!armed`
+                // gate — within an armed pull window every word is
+                // payload-opaque verbatim (the DONE-tail rule at
+                // contract :102-105), so a staged TOKEN data word
+                // like `0x000000040000005c` cannot type a lapse and
+                // truncate a live emission. Typed once via
+                // `drain_lapsed`; the same sid is never retried.
+                if w & 0xffff_ffff == ac::ASSIST_OP_ERR
+                    && ac::assist_reply_split(w).1 == ac::ASSIST_ERR_BAD_SID
+                {
+                    out.drain_lapsed = true;
+                    break;
+                }
                 if w == ac::ASSIST_OP_DONE {
                     break;
                 }

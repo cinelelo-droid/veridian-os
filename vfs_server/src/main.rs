@@ -482,10 +482,11 @@ fn serve(
     // U-corr2 (M-U2-2): the sweep's liveness probe — a scratch TCB
     // self-retyped once from the bootstrap Untyped into
     // DOMAIN_SERVICE_PROBE_TCB_SLOT. `SYS_TCB_BIND_THREAD` fails iff
-    // the tid→thread table has no entry (dead); its priority-apply
-    // on a live thread is a true no-op (retype default 128 = every
-    // ring-3 domain's priority). Unarmed → no sweep → sessions-full
-    // stands (conservative: nothing reclaimed without proof).
+    // the tid→thread table has no entry (dead) and is read-only on
+    // the probed thread — the scratch TCB is never priority-
+    // configured, so the bind applies nothing (a-wave4-corr/
+    // m-WAVE4-3). Unarmed → no sweep → sessions-full stands
+    // (conservative: nothing reclaimed without proof).
     let probe_armed = retype(
         CSPACE_BOOTSTRAP_UNTYPED_SLOT,
         DOMAIN_SERVICE_PROBE_TCB_SLOT,

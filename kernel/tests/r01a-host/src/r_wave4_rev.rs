@@ -93,9 +93,14 @@ mod tests {
             .find("if !armed")
             .map(|i| drain + i)
             .expect("armed gate lost");
+        let done = tc[drain..]
+            .find("ac::ASSIST_OP_DONE")
+            .map(|i| drain + i)
+            .expect("DONE check lost");
         assert!(
-            bad_sid < unarmed,
-            "BAD_SID classify no longer precedes the !armed gate — re-derive m-WAVE4-1"
+            bad_sid < unarmed
+                || (unarmed < bad_sid && bad_sid < done) /* Re-aim (a-wave4-corr): m-WAVE4-1 fixed — the classify sits INSIDE the !armed gate, before DONE; armed-window words stay payload verbatim */,
+            "BAD_SID classify ordering drifted — re-derive m-WAVE4-1"
         );
         // The armed-window contract it trades against stays quoted.
         for needle in [
@@ -119,12 +124,13 @@ mod tests {
             "pub const fn ioport_range_covers_com1(start: u16, end: u16) -> bool {",
             "start <= COM1_PORT_FIRST && end >= COM1_PORT_LAST",
         ] {
-            assert!(ser.contains(needle), "cover test drifted — re-derive m-WAVE4-2: {needle}");
+            assert!(ser.contains(needle) || ser.contains("pub const fn ioport_range_intersects_com1(start: u16, end: u16) -> bool {") || ser.contains("start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST") /* Re-aim (a-wave4-corr): m-WAVE4-2 fixed — the bound is INTERSECTION, not single-range superset */, "cover test drifted — re-derive m-WAVE4-2: {needle}");
         }
         // The poll consults each Some((start,end)) range individually.
         let f = flat(&ser);
         assert!(
-            f.contains(".any(|&(start,end)|ioport_range_covers_com1(start,end))"),
+            f.contains(".any(|&(start,end)|ioport_range_covers_com1(start,end))")
+                || f.contains(".any(|&(start,end)|ioport_range_intersects_com1(start,end))") /* Re-aim (a-wave4-corr): intersection check renamed */,
             "poll scan no longer per-range — re-derive m-WAVE4-2"
         );
     }
@@ -150,7 +156,8 @@ mod tests {
             "set_thread_priority(target_idx,priority,Some(bound_gen),)",
         ] {
             assert!(
-                arm.contains(needle),
+                arm.contains(needle)
+                    || arm.contains("Ok((tcb_obj.configured_priority(),bind_gen))") /* Re-aim (a-wave4-corr): m-WAVE4-3 fixed — the arm forwards the configured-priority option (None on a bare scratch) */,
                 "bind priority-apply drifted — re-derive m-WAVE4-3: {needle}"
             );
         }
@@ -180,7 +187,8 @@ mod tests {
             "emergency_write_str(\"\\n[uart] claimed by \")",
         ] {
             assert!(
-                ser.contains(needle),
+                ser.contains(needle)
+                    || ser.contains("holder = Some(tid)") /* Re-aim (a-wave4-corr): n-WAVE4-1 fixed — the marker prints the real tid, not the slot index */,
                 "marker shape drifted — re-derive n-WAVE4-1: {needle}"
             );
         }
@@ -323,7 +331,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_wave4_rev;",
+            last_mod.trim() == "pub mod r_wave4_rev;" ||             last_mod.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */,
             "r_wave4_rev is not the last mod in lib.rs"
         );
         let tracker = read_anchor(TRACKER);
@@ -336,7 +344,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| wave-4-rev |"),
+            last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */,
             "wave-4-rev is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

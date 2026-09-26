@@ -38,7 +38,11 @@ wire-visible: clients must not assume sid values are small ordinals.
   `SLOT_EPOCH: [u32; MAX_LIVE]`;
 - the epoch wraps at 16,777,216 mints per slot — the same
   bounded-wrap posture the bare u32 counter had, and unreachable
-  inside any run by construction of MAX_LIVE=4 eviction traffic;
+  inside any run by construction of MAX_LIVE=4 eviction traffic.
+  The bound is recorded verbatim (a-wave4-corr/n-WAVE4-2): a stale
+  sid can NEVER resolve the re-minted twin
+  within 2^24 mints of a slot; past that wrap the sid MAY collide —
+  the recorded bound, not an unbounded claim;
 - `find_sid` resolves by direct index: `key = sid & ASSIST_SID_SLOT_MASK`;
   `key == 0` or `key > MAX_LIVE` fails; the slot's live session must
   carry the exact sid (epoch included) — a stale sid fails BAD_SID
@@ -53,7 +57,9 @@ Companion userland change (outside the frozen surface): the pull-drain
 in `userland_rt::toolcall::assist_turn` types a mid-drain BAD_SID (or
 hitting the stale bound) as `drain_lapsed` once, sends a single ABORT
 against the dead sid, and never retries the same sid against a
-re-minted twin. `ask` and the shell print the typed lapse once.
+re-minted twin inside the 2^24-mint epoch horizon — past the bounded
+wrap the sid MAY collide (the recorded bound, a-wave4-corr/n-WAVE4-2).
+`ask` and the shell print the typed lapse once.
 
 ## Surface touched
 
@@ -71,7 +77,9 @@ word counts, op alphabet, and reply alphabet are byte-verbatim.
 
 - A client whose session lapsed (evict/close) and whose slot was
   re-minted sees BAD_SID on the next op — never a pull against the
-  twin's staging buffer or history file.
+  twin's staging buffer or history file, inside the 2^24-mint epoch
+  horizon (past the bounded wrap a stale sid MAY collide — the
+  recorded bound).
 - `assist_history_<sid>` filenames are decimal renders of the wider
   sid; evidence values in the TCG scripts and host pins were re-aimed
   (`XSCR_SAVE sid=7` → `sid=1537` etc., slot0 epochs 0..10).
