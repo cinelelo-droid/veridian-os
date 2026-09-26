@@ -216,7 +216,7 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 14644), /* Re-aim (u37): +37 flag scan + cmp -s */
+            (SHELL, 15505), /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),

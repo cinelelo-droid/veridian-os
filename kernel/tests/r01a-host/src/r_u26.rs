@@ -342,7 +342,7 @@ mod tests {
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
             // Re-aim (u30): the case verb tail.
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetopts\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoin\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -670,7 +670,7 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ || lib[last_pos..].starts_with("pub mod r_g25;")
                  /* Re-aim (g22-r3-corr) */ /* Re-aim (g25) */
                 || lib[last_pos..].starts_with("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || lib[last_pos..].starts_with("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || lib[last_pos..].starts_with("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
-                || lib[last_pos..].starts_with("pub mod r_wave4_rev;") || lib[last_pos..].starts_with("pub mod r_u37;") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ || lib[last_pos..].starts_with("pub mod r_u38;") || lib[last_pos..].starts_with("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (u38) */,
+                || lib[last_pos..].starts_with("pub mod r_wave4_rev;") || lib[last_pos..].starts_with("pub mod r_u37;") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ || lib[last_pos..].starts_with("pub mod r_u38;") || lib[last_pos..].starts_with("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (u38) */ || lib[last_pos..]. starts_with("pub mod r_u39;") /* Re-aim (u39) */,
                  /* Re-aim (g22-r3-corr) */
             "the last mod must be r_u26's or a successor's");
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -763,7 +763,7 @@ mod tests {
             "148_528", /* Re-aim (a-wave4-corr): kernel/src LoC 148,480 -> 148,528 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal
+            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join\\\"", /* Re-aim (u39) */
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }

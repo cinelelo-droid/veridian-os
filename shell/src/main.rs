@@ -5200,11 +5200,13 @@ const PIPE_SEGS_MAX: usize = 8;
 /// pass-through and xargs' inner-verb output stage onward exactly
 /// like `grep` mid-pipe. U38's `sed` joins — the stream editor
 /// reads the staged rows when its `tmp:` operand is absent and its
-/// stdout rows stage onward like `grep`'s.
-const U21_CONSUME: [&[u8]; 16] = [
+/// stdout rows stage onward like `grep`'s. U39's `nl`/`tac`/`rev`/
+/// `fold` join — the row-shapers read the staged rows when their
+/// `[name]` operand is absent, exactly like `sort` mid-pipe.
+const U21_CONSUME: [&[u8]; 20] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
     b"od", b"hexdump", b"xxd", b"strings", b"read", b"tee", b"xargs",
-    b"sed",
+    b"sed", b"nl", b"tac", b"rev", b"fold",
 ];
 /// The produce-only census — verbs whose con output is text rows
 /// (consumers produce too — `grep` mid-pipe is both). `true`/
@@ -5220,11 +5222,14 @@ const U21_CONSUME: [&[u8]; 16] = [
 /// U36's `trap` joins — the list form emits `trap -- <action>
 /// <SIG>` rows like `env`/`history`; a `| trap` consume leg and a
 /// `| getopts` stage both stay `pipe: err unsupported` census-side.
-const U21_PRODUCE_ONLY: [&[u8]; 27] = [
+/// U39's `comm`/`join` sit here — the two-operand compares emit
+/// rows and never read a capture (their inputs are always files).
+const U21_PRODUCE_ONLY: [&[u8]; 29] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
-    b"history", b"expr", b"read", b"printf", b"trap",
+    b"history", b"expr", b"read", b"printf", b"trap", b"comm",
+    b"join",
 ];
 
 /// Producer-capture flag — set while a non-last stage dispatches.
@@ -9940,6 +9945,850 @@ fn cmd_file(con: u64, arg: Option<&str>) {
     }
 }
 
+// ── U39: the text-reshape verbs — nl/tac/rev/fold/comm/join ───────
+//
+// Six POSIX row-shapers over the shared staging discipline: `nl`
+// numbers lines, `tac` reverses line order, `rev` reverses each
+// line's bytes, `fold` hard-wraps at a width, `comm` prints the
+// three-column compare of two sorted files, `join` equijoins two
+// sorted files on a key field. `nl`/`tac`/`rev`/`fold` are U21 pipe
+// consumers (an absent `[name]` reads `PIPE_IN` — file-arg-beats-
+// stdin); `comm`/`join` take two required file operands and join
+// the produce-only census. Every input rides the U17 staged arms —
+// `u17_scan_lines`/`u17_stage_lines`/`u21_pipe_lines` under
+// `U39_MAX_LINES` × `DIFF_LINE_LEN` rows and `U39_MAX_BYTES` on the
+// wire — and every over-bound or unsupported form types its refusal
+// (never a silent clamp, never a panic). Flag grammar per U37: any
+// `-x` token outside the verb's own set is `<verb>: flag`; `--`
+// terminates flags; operands ride after flags; a dash-named file
+// stays reachable through its `tmp:`/`blk:` prefix.
+
+/// U39: the shared staged-line bound — the same `DIFF_MAX_LINES`
+/// the `diff` halves rent (256 rows of ≤`DIFF_LINE_LEN`); `comm`/
+/// `join` stage one operand per `SORT_LINES` half exactly like
+/// `diff`, the streaming verbs bound their row census by it.
+const U39_MAX_LINES: usize = DIFF_MAX_LINES;
+/// U39: the operand byte cap — `DIFF_MAX_BYTES` verbatim (256 rows
+/// × 128+newline): a longer file can never fit the stage, so the
+/// preflight refuses `too-large` before a byte moves.
+const U39_MAX_BYTES: u64 = DIFF_MAX_BYTES;
+/// U39: `fold`'s default width — the POSIX 80 columns.
+const FOLD_W_DEFAULT: u64 = 80;
+/// U39: `fold`'s max width — a `-w` past `DIFF_LINE_LEN` (a staged
+/// row's own bound) can never wrap, so it refuses `bad width`
+/// rather than parsing as a no-op.
+const FOLD_W_MAX: u64 = DIFF_LINE_LEN as u64;
+
+/// `nl [-b t|a] [name]` — line numbering over the bounded line
+/// stream: `-b t` (the default) numbers only non-empty rows,
+/// `-b a` numbers every row; a numbered row prints
+/// `<n>\t<line>` — the 1-based index, a tab, the row bytes. A `-b`
+/// outside {`t`,`a`} is `nl: bad style`, a `-`-word outside
+/// {-b,--} is the U37-class `nl: flag` refusal, a second operand
+/// is `nl: too many operands`, an absent operand reads the armed
+/// pipe or types `usage:`.
+#[inline(never)]
+fn cmd_nl(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut all = false;
+    let mut name: Option<&str> = None;
+    let mut done = false;
+    let mut toks = arg.split(' ').filter(|t| !t.is_empty());
+    while let Some(tok) = toks.next() {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok == "-b" {
+            match toks.next() {
+                Some("t") => {}
+                Some("a") => all = true,
+                _ => {
+                    refuse_line(con, "nl: bad style");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 2 && tok.starts_with("-b") {
+            match tok[2..].strip_prefix('=').unwrap_or(&tok[2..]) {
+                "t" => {}
+                "a" => all = true,
+                _ => {
+                    refuse_line(con, "nl: bad style");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"nl");
+            refuse_line(con, ": flag");
+            return;
+        } else if name.is_none() {
+            name = Some(tok);
+        } else {
+            refuse_line(con, "nl: too many operands");
+            return;
+        }
+    }
+    // U21: an absent `[name]` reads `PIPE_IN` when armed — an
+    // explicit operand always wins (file-arg-beats-stdin).
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
+        refuse_line(con, "usage: nl [-b t|a] [name]");
+        return;
+    }
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(con, "nl: name exceeds the 32-byte wire bound");
+            return;
+        }
+        let Some(ep_) = u17_epoch(con, "nl", svc, path) else {
+            return;
+        };
+        ep = ep_;
+        let Some((fd_, flen_)) =
+            u17_stat_open(con, "nl", ep, path, U39_MAX_BYTES)
+        else {
+            u17_release(ep, None);
+            return;
+        };
+        fd = fd_;
+        flen = flen_;
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] nl name=-\n");
+    }
+    let mut n: u64 = 0;
+    let mut on_line = |line: &[u8]| {
+        if all || !line.is_empty() {
+            n += 1;
+            print_dec_sid(con, n as u32);
+            con_write(con, b"\t");
+        }
+        con_write_utf8(con, line);
+        con_write(con, b"\r\n");
+    };
+    let verdict = match pipe {
+        Some(pb) => u21_pipe_lines(pb, U39_MAX_LINES, &mut on_line),
+        None => u17_scan_lines(ep, fd, flen, U39_MAX_LINES, &mut on_line),
+    };
+    match verdict {
+        LineScan::Done { lines } => {
+            print(" lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::TooLarge { lines } => {
+            refuse_line(con, "nl: too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u17_err(con, "nl", code);
+        }
+    }
+    if ep != u64::MAX {
+        u17_release(ep, Some(fd));
+    }
+}
+
+/// `tac [name]` — the line-order reversal: stage the operand's rows
+/// (≤`U39_MAX_LINES` × `DIFF_LINE_LEN`, ≤`U39_MAX_BYTES` on the
+/// wire — an oversized operand refuses honestly) into a
+/// `SORT_LINES` half and emit them last-to-first. No flags — any
+/// `-x` is the `tac: flag` refusal (U37); input is the optional
+/// file operand or the armed pipe.
+#[inline(never)]
+fn cmd_tac(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut name: Option<&str> = None;
+    let mut done = false;
+    for tok in arg.split(' ').filter(|t| !t.is_empty()) {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"tac");
+            refuse_line(con, ": flag");
+            return;
+        } else if name.is_none() {
+            name = Some(tok);
+        } else {
+            refuse_line(con, "tac: too many operands");
+            return;
+        }
+    }
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
+        refuse_line(con, "usage: tac [name]");
+        return;
+    }
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (rows, _) = stage.split_at_mut(U39_MAX_LINES);
+    let (rlens, _) = lens.split_at_mut(U39_MAX_LINES);
+    let n = match name {
+        Some(nm) => {
+            let (svc, path) = resolve_ns(nm);
+            if path.is_empty() || path.len() > VFS_NAME_CAP {
+                refuse_line(
+                    con,
+                    "tac: name exceeds the 32-byte wire bound",
+                );
+                return;
+            }
+            match u17_stage_lines(
+                con, "tac", svc, path, U39_MAX_BYTES, rows, rlens,
+            ) {
+                Some(n) => n,
+                None => return,
+            }
+        }
+        None => {
+            let pb = pipe.unwrap();
+            print("[SHELL] tac name=-");
+            let mut n = 0usize;
+            let mut s = 0usize;
+            let mut over = false;
+            for i in 0..pb.len() {
+                if pb[i] == b'\n' {
+                    let l = &pb[s..i];
+                    if l.len() > DIFF_LINE_LEN || n >= U39_MAX_LINES {
+                        over = true;
+                        break;
+                    }
+                    rows[n][..l.len()].copy_from_slice(l);
+                    rlens[n] = l.len() as u16;
+                    n += 1;
+                    s = i + 1;
+                }
+            }
+            if !over && s < pb.len() {
+                let l = &pb[s..];
+                if l.len() > DIFF_LINE_LEN || n >= U39_MAX_LINES {
+                    over = true;
+                } else {
+                    rows[n][..l.len()].copy_from_slice(l);
+                    rlens[n] = l.len() as u16;
+                    n += 1;
+                }
+            }
+            if over {
+                con_write(con, b"tac");
+                refuse_line(con, ": too-large");
+                return;
+            }
+            n
+        }
+    };
+    for i in (0..n).rev() {
+        con_write_utf8(con, &rows[i][..rlens[i] as usize]);
+        con_write(con, b"\r\n");
+    }
+    print(" lines=");
+    print_dec(n as u64);
+    print("\n");
+}
+
+/// `rev [name]` — the per-line byte reversal (ASCII bytes; the line
+/// structure survives — row order and the `U39_MAX_LINES`/
+/// `DIFF_LINE_LEN` bounds are unchanged). No flags — any `-x` is
+/// `rev: flag`; input is the optional file operand or the armed
+/// pipe.
+#[inline(never)]
+fn cmd_rev(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut name: Option<&str> = None;
+    let mut done = false;
+    for tok in arg.split(' ').filter(|t| !t.is_empty()) {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"rev");
+            refuse_line(con, ": flag");
+            return;
+        } else if name.is_none() {
+            name = Some(tok);
+        } else {
+            refuse_line(con, "rev: too many operands");
+            return;
+        }
+    }
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
+        refuse_line(con, "usage: rev [name]");
+        return;
+    }
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(con, "rev: name exceeds the 32-byte wire bound");
+            return;
+        }
+        let Some(ep_) = u17_epoch(con, "rev", svc, path) else {
+            return;
+        };
+        ep = ep_;
+        let Some((fd_, flen_)) =
+            u17_stat_open(con, "rev", ep, path, U39_MAX_BYTES)
+        else {
+            u17_release(ep, None);
+            return;
+        };
+        fd = fd_;
+        flen = flen_;
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] rev name=-\n");
+    }
+    let mut on_line = |line: &[u8]| {
+        let mut r = [0u8; DIFF_LINE_LEN];
+        for (i, &b) in line.iter().enumerate() {
+            r[line.len() - 1 - i] = b;
+        }
+        con_write_utf8(con, &r[..line.len()]);
+        con_write(con, b"\r\n");
+    };
+    let verdict = match pipe {
+        Some(pb) => u21_pipe_lines(pb, U39_MAX_LINES, &mut on_line),
+        None => u17_scan_lines(ep, fd, flen, U39_MAX_LINES, &mut on_line),
+    };
+    match verdict {
+        LineScan::Done { lines } => {
+            print(" lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::TooLarge { lines } => {
+            refuse_line(con, "rev: too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u17_err(con, "rev", code);
+        }
+    }
+    if ep != u64::MAX {
+        u17_release(ep, Some(fd));
+    }
+}
+
+/// `fold [-w N] [name]` — the hard wrap at column `N` (default
+/// `FOLD_W_DEFAULT` = 80): each input row emits as `⌈len/w⌉`
+/// consecutive output rows of ≤`w` bytes — bytes `0..w`, then
+/// `w..2w`, no word-boundary care (the POSIX hard shape).
+/// `-w N`/`-wN`/`-w=N` all parse; a non-decimal, `0`, or
+/// >`FOLD_W_MAX` width is `fold: bad width`; other flags are
+/// `fold: flag`. Input is the optional file operand or the armed
+/// pipe under the shared line bounds.
+#[inline(never)]
+fn cmd_fold(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut w: usize = FOLD_W_DEFAULT as usize;
+    let mut name: Option<&str> = None;
+    let mut done = false;
+    let mut toks = arg.split(' ').filter(|t| !t.is_empty());
+    while let Some(tok) = toks.next() {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok == "-w" {
+            match toks.next().and_then(|v| v.parse::<u64>().ok()) {
+                Some(v) if (1..=FOLD_W_MAX).contains(&v) => {
+                    w = v as usize;
+                }
+                _ => {
+                    refuse_line(con, "fold: bad width");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 2 && tok.starts_with("-w") {
+            let v = tok[2..].strip_prefix('=').unwrap_or(&tok[2..]);
+            match v.parse::<u64>() {
+                Ok(v) if (1..=FOLD_W_MAX).contains(&v) => {
+                    w = v as usize;
+                }
+                _ => {
+                    refuse_line(con, "fold: bad width");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"fold");
+            refuse_line(con, ": flag");
+            return;
+        } else if name.is_none() {
+            name = Some(tok);
+        } else {
+            refuse_line(con, "fold: too many operands");
+            return;
+        }
+    }
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
+        refuse_line(con, "usage: fold [-w N] [name]");
+        return;
+    }
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(
+                con,
+                "fold: name exceeds the 32-byte wire bound",
+            );
+            return;
+        }
+        let Some(ep_) = u17_epoch(con, "fold", svc, path) else {
+            return;
+        };
+        ep = ep_;
+        let Some((fd_, flen_)) =
+            u17_stat_open(con, "fold", ep, path, U39_MAX_BYTES)
+        else {
+            u17_release(ep, None);
+            return;
+        };
+        fd = fd_;
+        flen = flen_;
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] fold name=-\n");
+    }
+    let mut on_line = |line: &[u8]| {
+        if line.is_empty() {
+            con_write(con, b"\r\n");
+            return;
+        }
+        let mut i = 0usize;
+        while i < line.len() {
+            let e = core::cmp::min(i + w, line.len());
+            con_write_utf8(con, &line[i..e]);
+            con_write(con, b"\r\n");
+            i = e;
+        }
+    };
+    let verdict = match pipe {
+        Some(pb) => u21_pipe_lines(pb, U39_MAX_LINES, &mut on_line),
+        None => u17_scan_lines(ep, fd, flen, U39_MAX_LINES, &mut on_line),
+    };
+    match verdict {
+        LineScan::Done { lines } => {
+            print(" lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::TooLarge { lines } => {
+            refuse_line(con, "fold: too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u17_err(con, "fold", code);
+        }
+    }
+    if ep != u64::MAX {
+        u17_release(ep, Some(fd));
+    }
+}
+
+/// `comm [-1] [-2] [-3] <a> <b>` — the three-column compare of two
+/// sorted files: column 1 holds `a`-only rows, column 2 `b`-only,
+/// column 3 the common rows; each `-N` suppresses its column and
+/// the surviving columns' leading tabs shrink left (the GNU shape —
+/// `comm -12` emits clean intersections). `-1`/`-2`/`-3` combine in
+/// one token (`-12`) or separate ones; a `-x` outside `123` is
+/// `comm: flag`. Both operands are required files (never the pipe
+/// seat — produce-only); they stage into the two `SORT_LINES`
+/// halves ≤`U39_MAX_LINES` each, and a row below its file's
+/// previous is `comm: unsorted`.
+#[inline(never)]
+fn cmd_comm(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut sup = [false; 3];
+    let mut ops: [&str; 2] = ["", ""];
+    let mut nops = 0usize;
+    let mut done = false;
+    for tok in arg.split(' ').filter(|t| !t.is_empty()) {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            let mut ok = true;
+            for &b in &tok.as_bytes()[1..] {
+                match b {
+                    b'1' => sup[0] = true,
+                    b'2' => sup[1] = true,
+                    b'3' => sup[2] = true,
+                    _ => ok = false,
+                }
+            }
+            if !ok {
+                con_write(con, b"comm");
+                refuse_line(con, ": flag");
+                return;
+            }
+        } else if nops < ops.len() {
+            ops[nops] = tok;
+            nops += 1;
+        } else {
+            refuse_line(con, "comm: too many operands");
+            return;
+        }
+    }
+    if nops < 2 {
+        refuse_line(con, "usage: comm [-123] <a> <b>");
+        return;
+    }
+    let (svc_a, path_a) = resolve_ns(ops[0]);
+    let (svc_b, path_b) = resolve_ns(ops[1]);
+    if path_a.is_empty()
+        || path_a.len() > VFS_NAME_CAP
+        || path_b.is_empty()
+        || path_b.len() > VFS_NAME_CAP
+    {
+        refuse_line(con, "comm: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (rows_a, rows_b) = stage.split_at_mut(U39_MAX_LINES);
+    let (lens_a, lens_b) = lens.split_at_mut(U39_MAX_LINES);
+    let Some(na) = u17_stage_lines(
+        con, "comm", svc_a, path_a, U39_MAX_BYTES, rows_a, lens_a,
+    ) else {
+        return;
+    };
+    let Some(nb) = u17_stage_lines(
+        con, "comm", svc_b, path_b, U39_MAX_BYTES, rows_b, lens_b,
+    ) else {
+        return;
+    };
+    // The contract is sorted inputs — a row strictly below its
+    // file's previous types `comm: unsorted` (equal rows are the
+    // duplicate-line arm, not disorder).
+    for i in 1..na {
+        if line_lt(
+            &rows_a[i][..lens_a[i] as usize],
+            &rows_a[i - 1][..lens_a[i - 1] as usize],
+        ) {
+            refuse_line(con, "comm: unsorted");
+            return;
+        }
+    }
+    for i in 1..nb {
+        if line_lt(
+            &rows_b[i][..lens_b[i] as usize],
+            &rows_b[i - 1][..lens_b[i - 1] as usize],
+        ) {
+            refuse_line(con, "comm: unsorted");
+            return;
+        }
+    }
+    let (mut i, mut j) = (0usize, 0usize);
+    let mut common = 0u64;
+    while i < na || j < nb {
+        if j >= nb
+            || (i < na
+                && line_lt(
+                    &rows_a[i][..lens_a[i] as usize],
+                    &rows_b[j][..lens_b[j] as usize],
+                ))
+        {
+            if !sup[0] {
+                con_write_utf8(con, &rows_a[i][..lens_a[i] as usize]);
+                con_write(con, b"\r\n");
+            }
+            i += 1;
+        } else if i >= na
+            || line_lt(
+                &rows_b[j][..lens_b[j] as usize],
+                &rows_a[i][..lens_a[i] as usize],
+            )
+        {
+            if !sup[1] {
+                if !sup[0] {
+                    let _ = con_write(con, b"\t");
+                }
+                con_write_utf8(con, &rows_b[j][..lens_b[j] as usize]);
+                con_write(con, b"\r\n");
+            }
+            j += 1;
+        } else {
+            if !sup[2] {
+                for _ in 0..((!sup[0] as usize) + (!sup[1] as usize)) {
+                    let _ = con_write(con, b"\t");
+                }
+                con_write_utf8(con, &rows_a[i][..lens_a[i] as usize]);
+                con_write(con, b"\r\n");
+            }
+            common += 1;
+            i += 1;
+            j += 1;
+        }
+    }
+    print(" common=");
+    print_dec(common);
+    print("\n");
+}
+
+/// Emit one `join` output row: the shared key first, then `a`'s
+/// fields except its key field, then `b`'s except its — every later
+/// field preceded by `sep`. A field index past the line's count
+/// emits empty (the byte-split grammar mints empty fields on
+/// doubled separators; default `sep` is the space).
+fn u39_join_row(
+    con: u64,
+    a: &[u8],
+    f1: u64,
+    b: &[u8],
+    f2: u64,
+    sep: u8,
+    key: &[u8],
+) {
+    con_write_utf8(con, key);
+    let an = 1 + a.iter().filter(|&&x| x == sep).count() as u64;
+    for k in 1..=an {
+        if k != f1 {
+            let _ = con_write(con, &[sep]);
+            if let Some(f) = u17_nth_field(a, sep, k) {
+                con_write_utf8(con, f);
+            }
+        }
+    }
+    let bn = 1 + b.iter().filter(|&&x| x == sep).count() as u64;
+    for k in 1..=bn {
+        if k != f2 {
+            let _ = con_write(con, &[sep]);
+            if let Some(f) = u17_nth_field(b, sep, k) {
+                con_write_utf8(con, f);
+            }
+        }
+    }
+    con_write(con, b"\r\n");
+}
+
+/// `join [-1 F] [-2 F] [-t C] <a> <b>` — the equijoin on field `F`
+/// (default 1) of two sorted files: rows whose key fields compare
+/// equal emit `<key><sep><a's other fields><sep><b's other
+/// fields>`; equal-key runs cross-product (the POSIX shape).
+/// `-t` sets the field separator to exactly one byte (default
+/// space; longer is `join: separator must be one char`); a
+/// non-decimal or `0` field number is `join: bad field`; a key
+/// below its file's previous is `join: unsorted`; other flags are
+/// `join: flag`. Both operands are required files — the verb sits
+/// in the produce-only census.
+#[inline(never)]
+fn cmd_join(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut f1: u64 = 1;
+    let mut f2: u64 = 1;
+    let mut sep: u8 = b' ';
+    let mut ops: [&str; 2] = ["", ""];
+    let mut nops = 0usize;
+    let mut done = false;
+    let mut toks = arg.split(' ').filter(|t| !t.is_empty());
+    while let Some(tok) = toks.next() {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && (tok == "-1" || tok == "-2") {
+            let v = match toks.next().and_then(|v| v.parse::<u64>().ok())
+            {
+                Some(v) if v >= 1 => v,
+                _ => {
+                    refuse_line(con, "join: bad field");
+                    return;
+                }
+            };
+            if tok == "-1" {
+                f1 = v;
+            } else {
+                f2 = v;
+            }
+        } else if !done
+            && tok.len() > 2
+            && (tok.starts_with("-1") || tok.starts_with("-2"))
+        {
+            let v = match tok[2..]
+                .strip_prefix('=')
+                .unwrap_or(&tok[2..])
+                .parse::<u64>()
+            {
+                Ok(v) if v >= 1 => v,
+                _ => {
+                    refuse_line(con, "join: bad field");
+                    return;
+                }
+            };
+            if tok.starts_with("-1") {
+                f1 = v;
+            } else {
+                f2 = v;
+            }
+        } else if !done && tok == "-t" {
+            match toks.next() {
+                Some(v) if v.len() == 1 => sep = v.as_bytes()[0],
+                Some(_) => {
+                    refuse_line(
+                        con,
+                        "join: separator must be one char",
+                    );
+                    return;
+                }
+                None => {
+                    refuse_line(con, "join: bad separator");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 2 && tok.starts_with("-t") {
+            let v = tok[2..].strip_prefix('=').unwrap_or(&tok[2..]);
+            if v.len() == 1 {
+                sep = v.as_bytes()[0];
+            } else {
+                refuse_line(con, "join: separator must be one char");
+                return;
+            }
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"join");
+            refuse_line(con, ": flag");
+            return;
+        } else if nops < ops.len() {
+            ops[nops] = tok;
+            nops += 1;
+        } else {
+            refuse_line(con, "join: too many operands");
+            return;
+        }
+    }
+    if nops < 2 {
+        refuse_line(con, "usage: join [-1 F] [-2 F] [-t C] <a> <b>");
+        return;
+    }
+    let (svc_a, path_a) = resolve_ns(ops[0]);
+    let (svc_b, path_b) = resolve_ns(ops[1]);
+    if path_a.is_empty()
+        || path_a.len() > VFS_NAME_CAP
+        || path_b.is_empty()
+        || path_b.len() > VFS_NAME_CAP
+    {
+        refuse_line(con, "join: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (rows_a, rows_b) = stage.split_at_mut(U39_MAX_LINES);
+    let (lens_a, lens_b) = lens.split_at_mut(U39_MAX_LINES);
+    let Some(na) = u17_stage_lines(
+        con, "join", svc_a, path_a, U39_MAX_BYTES, rows_a, lens_a,
+    ) else {
+        return;
+    };
+    let Some(nb) = u17_stage_lines(
+        con, "join", svc_b, path_b, U39_MAX_BYTES, rows_b, lens_b,
+    ) else {
+        return;
+    };
+    // Sortedness rides the KEYS — a key strictly below its file's
+    // previous types `join: unsorted` (equal keys are the equijoin's
+    // run arm, not disorder).
+    for i in 1..na {
+        let p = u17_nth_field(
+            &rows_a[i - 1][..lens_a[i - 1] as usize],
+            sep,
+            f1,
+        )
+        .unwrap_or(b"");
+        let k = u17_nth_field(&rows_a[i][..lens_a[i] as usize], sep, f1)
+            .unwrap_or(b"");
+        if line_lt(k, p) {
+            refuse_line(con, "join: unsorted");
+            return;
+        }
+    }
+    for i in 1..nb {
+        let p = u17_nth_field(
+            &rows_b[i - 1][..lens_b[i - 1] as usize],
+            sep,
+            f2,
+        )
+        .unwrap_or(b"");
+        let k = u17_nth_field(&rows_b[i][..lens_b[i] as usize], sep, f2)
+            .unwrap_or(b"");
+        if line_lt(k, p) {
+            refuse_line(con, "join: unsorted");
+            return;
+        }
+    }
+    let (mut i, mut j) = (0usize, 0usize);
+    let mut joined = 0u64;
+    while i < na && j < nb {
+        let ka =
+            u17_nth_field(&rows_a[i][..lens_a[i] as usize], sep, f1)
+                .unwrap_or(b"");
+        let kb =
+            u17_nth_field(&rows_b[j][..lens_b[j] as usize], sep, f2)
+                .unwrap_or(b"");
+        if line_lt(ka, kb) {
+            i += 1;
+        } else if line_lt(kb, ka) {
+            j += 1;
+        } else {
+            // Equal keys: the a-run × b-run cross product.
+            let mut i2 = i + 1;
+            while i2 < na
+                && u17_nth_field(
+                    &rows_a[i2][..lens_a[i2] as usize],
+                    sep,
+                    f1,
+                )
+                .unwrap_or(b"")
+                    == ka
+            {
+                i2 += 1;
+            }
+            let mut j2 = j + 1;
+            while j2 < nb
+                && u17_nth_field(
+                    &rows_b[j2][..lens_b[j2] as usize],
+                    sep,
+                    f2,
+                )
+                .unwrap_or(b"")
+                    == kb
+            {
+                j2 += 1;
+            }
+            for ai in i..i2 {
+                for bj in j..j2 {
+                    u39_join_row(
+                        con,
+                        &rows_a[ai][..lens_a[ai] as usize],
+                        f1,
+                        &rows_b[bj][..lens_b[bj] as usize],
+                        f2,
+                        sep,
+                        ka,
+                    );
+                    joined += 1;
+                }
+            }
+            i = i2;
+            j = j2;
+        }
+    }
+    print(" joined=");
+    print_dec(joined);
+    print("\n");
+}
+
 // ── assistant client legs (the G5-deferred second client) ─────────
 
 /// The shell's conversation sid — one persistent v2 session whose
@@ -11232,7 +12081,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -11252,10 +12101,12 @@ fn cmd_help(con: u64) {
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");
-    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed; <=8 stages)");
+    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold; <=8 stages)");
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)");
+    con_line(con, "  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)");
+    con_line(con, "  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
     con_line(con, "  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)");
@@ -11453,6 +12304,16 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "basename" => cmd_basename(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "dirname" => cmd_dirname(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "sed" => cmd_sed(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U39 text-reshape verbs — the bounded row-shapers:
+        // `nl`/`tac`/`rev`/`fold` stream one operand or the armed
+        // pipe (U21 consumers); `comm`/`join` stage two sorted
+        // operands in the shared arena's halves (produce-only) ───
+        "nl" => cmd_nl(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "tac" => cmd_tac(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "rev" => cmd_rev(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "fold" => cmd_fold(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "comm" => cmd_comm(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "join" => cmd_join(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         // ─── U19 variable verbs — one table; `set`/`export` twins,
         // `env`/bare-`set` list, `unset` removes ───
         "set" => cmd_set(con, arg.and_then(|r| core::str::from_utf8(r).ok())),

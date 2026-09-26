@@ -159,15 +159,15 @@ mod tests {
     fn u36_help_and_census() {
         let f = flat(&read_anchor(SHELL_MAIN));
         assert!(
-            f.contains("stringscaseexprletevalshiftreadprintfteexargstrapgetopts\""),
+            f.contains("stringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoin\""),
             "HELP_TEXT census tail missing the final builtins"
         );
         for needle in [
             "\"trap[-p|-][action][SIG..]-traptableonEXIT/ERR/INT",
             "\"getopts<spec><name>[args]-optionscanintovars:OPTIND/OPTARG",
-            "constU21_CONSUME:[&[u8];16]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",",
-            "b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",];",
-            "constU21_PRODUCE_ONLY:[&[u8];27]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",];",
+            "constU21_CONSUME:[&[u8];20]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",",
+            "b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",b\"nl\",b\"tac\",b\"rev\",b\"fold\",];",
+            "constU21_PRODUCE_ONLY:[&[u8];29]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",b\"comm\",b\"join\",];",
         ] {
             assert!(f.contains(needle), "census missing `{needle}`");
         }
@@ -222,15 +222,15 @@ mod tests {
     fn u36_staging_band() {
         let loader = flat(&read_anchor(LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1427,}").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1431,}" /* Re-aim (u39) */).count(),
             1,
-            "shell stage span must be [1340,1427) exactly once"
+            "shell stage span must be [1340,1431) exactly once"
         );
         let pool = read_anchor(SPAWN_POOL);
-        assert!(pool.contains("1340..1427"), "spawn_pool band doc not re-aimed");
+        assert!(pool.contains("1340..1431") /* Re-aim (u39) */, "spawn_pool band doc not re-aimed");
         let u5 = read_anchor(U5_SPAWN);
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427"),
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") /* Re-aim (u39) */,
             "u5_spawn band pin not re-aimed"
         );
     }
@@ -343,20 +343,20 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u36;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 67 /* Re-aim (g26) */),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 85),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 78),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 76),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 73),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 72),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 64 /* Re-aim (g25) */),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 63 /* Re-aim (g25) */),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 68),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 69),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 68 /* Re-aim (g25) */),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 62 /* Re-aim (g25) */),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 79),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 81),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 68 /* Re-aim (u39) */ /* Re-aim (g26) */),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 86 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 79 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 77 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 74 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 73 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 65 /* Re-aim (u39) */ /* Re-aim (g25) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 64 /* Re-aim (u39) */ /* Re-aim (g25) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 69 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 70 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 69 /* Re-aim (u39) */ /* Re-aim (g25) */),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 63 /* Re-aim (u39) */ /* Re-aim (g25) */),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 80 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 82 /* Re-aim (u39) */),
             ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 60),
         ] {
             let s = read_anchor(f);
@@ -399,14 +399,14 @@ mod tests {
         assert!(llm.contains("const LAST_OK: [&str; 60]") || llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */ /* Re-aim (a-wave4-corr) */);
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [85usize, 78, 76, 73, 72, 69, 79, 81, 68] {
+        for n in [86usize, 79, 77, 74, 73, 70, 80, 82, 69] /* Re-aim (u39) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]"));
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") /* Re-aim (u39) */);
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -415,7 +415,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\"") || s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") /* Re-aim (u38): string mirrors re-derived +1 */,
+                s.contains("\"84\", \"77\", \"75\", \"72\", \"71\", \"68\", \"78\", \"80\", \"67\"") || s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") /* Re-aim (u39) */ /* Re-aim (u38): string mirrors re-derived +1 */,
                 "{f} string size-table not re-derived"
             );
         }

@@ -661,7 +661,7 @@ mod tests {
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (g22-r2-corr-rev-1) */   /* Re-aim (u5) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" ||  last.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g25;" /* Re-aim (g25) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" || last.trim() == "pub mod r_u37;" || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                , // Re-aim (g22-r2-corr), // Re-aim (u36)
+                 || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */, // Re-aim (g22-r2-corr), // Re-aim (u36)
             // Re-aim (u32): the posparams lane lands at END.
             "r_fp_rev1 must be the last pub mod of lib.rs"
         );
@@ -680,34 +680,34 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK union members + size bumps.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 67) /* Re-aim (g26) */, /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_iommu_r1_corr.rs", 85), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_lo_rev1.rs", 60 /* Re-aim (u38) */),
-            ("r_pci_rev1.rs", 76),
-            ("r_pci_rev1_corr.rs", 73), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_rev1.rs", 61 /* Re-aim (u38) */),
-            ("r_plat_wire2.rs", 64 /* Re-aim (g25) */),
-            ("r_plat_wire2_rev.rs", 63 /* Re-aim (g25) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_r1_corr.rs", 57 /* Re-aim (u38) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_rev1.rs", 69),
-            ("r_u22.rs", 68), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_u23.rs", 62), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_urt_r1_corr.rs", 53 /* Re-aim (u38) */),
-            ("r_urt_rev1.rs", 81),
-            ("r_g17.rs", 67) /* Re-aim (g26) */, /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_iommu_r1_corr.rs", 85), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_lo_rev1.rs", 60 /* Re-aim (u38) */), /* Re-aim (u37) */
-            ("r_pci_rev1.rs", 76), /* Re-aim (u37) */
-            ("r_pci_rev1_corr.rs", 73), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_rev1.rs", 61 /* Re-aim (u38) */), /* Re-aim (u37) */
-            ("r_plat_wire2.rs", 61 /* Re-aim (u38) */), /* Re-aim (u37) */
-            ("r_plat_wire2_rev.rs", 61 /* Re-aim (u38) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_r1_corr.rs", 57 /* Re-aim (u38) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_rev1.rs", 69), /* Re-aim (u37) */
-            ("r_u22.rs", 68), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_u23.rs", 62), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_urt_r1_corr.rs", 53 /* Re-aim (u38) */), /* Re-aim (u37) */
-            ("r_urt_rev1.rs", 81), /* Re-aim (u37) */
+            ("r_g17.rs", 68 /* Re-aim (u39) */) /* Re-aim (g26) */, /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_iommu_r1_corr.rs", 86 /* Re-aim (u39) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_lo_rev1.rs", 61 /* Re-aim (u39) */ /* Re-aim (u38) */),
+            ("r_pci_rev1.rs", 77 /* Re-aim (u39) */),
+            ("r_pci_rev1_corr.rs", 74 /* Re-aim (u39) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_rev1.rs", 62 /* Re-aim (u39) */ /* Re-aim (u38) */),
+            ("r_plat_wire2.rs", 65 /* Re-aim (u39) */ /* Re-aim (g25) */),
+            ("r_plat_wire2_rev.rs", 64 /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_r1_corr.rs", 58 /* Re-aim (u39) */ /* Re-aim (u38) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_rev1.rs", 70 /* Re-aim (u39) */),
+            ("r_u22.rs", 69 /* Re-aim (u39) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_u23.rs", 63 /* Re-aim (u39) */), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_urt_r1_corr.rs", 54 /* Re-aim (u39) */ /* Re-aim (u38) */),
+            ("r_urt_rev1.rs", 82 /* Re-aim (u39) */),
+            ("r_g17.rs", 68 /* Re-aim (u39) */) /* Re-aim (g26) */, /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_iommu_r1_corr.rs", 86 /* Re-aim (u39) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_lo_rev1.rs", 61 /* Re-aim (u39) */ /* Re-aim (u38) */), /* Re-aim (u37) */
+            ("r_pci_rev1.rs", 77 /* Re-aim (u39) */), /* Re-aim (u37) */
+            ("r_pci_rev1_corr.rs", 74 /* Re-aim (u39) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_rev1.rs", 62 /* Re-aim (u39) */ /* Re-aim (u38) */), /* Re-aim (u37) */
+            ("r_plat_wire2.rs", 62 /* Re-aim (u39) */ /* Re-aim (u38) */), /* Re-aim (u37) */
+            ("r_plat_wire2_rev.rs", 62 /* Re-aim (u39) */ /* Re-aim (u38) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_r1_corr.rs", 58 /* Re-aim (u39) */ /* Re-aim (u38) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_rev1.rs", 70 /* Re-aim (u39) */), /* Re-aim (u37) */
+            ("r_u22.rs", 69 /* Re-aim (u39) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_u23.rs", 63 /* Re-aim (u39) */), /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_urt_r1_corr.rs", 54 /* Re-aim (u39) */ /* Re-aim (u38) */), /* Re-aim (u37) */
+            ("r_urt_rev1.rs", 82 /* Re-aim (u39) */), /* Re-aim (u37) */
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -726,7 +726,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_fp_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!((llm.contains("const LAST_OK: [&str; 60]") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ || llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */ /* Re-aim (u37) */));
+        assert!((llm.contains("const LAST_OK: [&str; 60]") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ || llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */ /* Re-aim (u37) */ || llm.contains("const LAST_OK: [&str; 64]") /* Re-aim (u39) */));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -799,7 +799,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [85usize, 78, 76, 73, 72, 69, 79, 81, 68] /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [86usize, 79, 77, 74, 73, 70, 80, 82, 69] /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the fp-rev-1 +1"
@@ -820,7 +820,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
+                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || src.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") /* Re-aim (u39) */) || src.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} size-table literal not re-derived"
             );
         }

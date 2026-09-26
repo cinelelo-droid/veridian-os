@@ -507,10 +507,10 @@ mod tests {
     fn shell_stage_span_relocated_to_freed_band() {
         let src = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            src.matches("stage_span:SlotSpan{base:1340,limit:1427,}") // Re-aim (u33)
+            src.matches("stage_span:SlotSpan{base:1340,limit:1431,}") // Re-aim (u33) // Re-aim (u39)
                 .count(),
             1,
-            "shell stage span must be [1340,1427) exactly once"
+            "shell stage span must be [1340,1431) exactly once"
         );
         assert!(
             !src.contains("stage_span:SlotSpan{base:3700,limit:3760,}"),
