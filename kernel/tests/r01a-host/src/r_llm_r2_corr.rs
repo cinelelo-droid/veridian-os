@@ -722,7 +722,7 @@ mod tests {
         // r_urt_audit1 rides the census-cell class — no mod decl
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ && ua.contains("Re-aim (llm-r2-corr)"),
+        assert!(ua.contains("(ASTOOL, 3126)") /* Re-aim (a-shell-r3-corr) */ && ua.contains("Re-aim (llm-r2-corr)"),
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -780,7 +780,7 @@ mod tests {
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g20): +332 on assist_toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_090); // Re-aim (g22-r3-corr): +41 census arms
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_126); // Re-aim (a-shell-r3-corr): shared head-resolution + consume seat
     }
 }
 // Re-aim (init-r1-corr)

@@ -197,7 +197,10 @@ mod tests {
             // class + case-arm re-entry +88 — merged truth 2,714.
             // Re-aim (g22-r3-corr): eval Mutating + run-side
             // trim-parity/sourced-tail arms +41 — merged truth 2,939.
-            (ASTOOL, 3090),
+            // Re-aim (a-shell-r3-corr): the shared
+            // `stage_verb_rest` head-resolution + consume flag +
+            // `pub` shape predicates +36 — merged truth 3,126.
+            (ASTOOL, 3126),
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
@@ -208,7 +211,10 @@ mod tests {
             // Re-aim (u28): the history lane +402 → truth 9,772.
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
-            (SHELL, 14213),
+            // Re-aim (a-shell-r3-corr): `u32_pos` checked_add +
+            // the two shared-predicate delegates +11 — merged
+            // truth 14,224.
+            (SHELL, 14224),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),

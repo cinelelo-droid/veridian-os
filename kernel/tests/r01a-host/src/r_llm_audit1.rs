@@ -1450,7 +1450,7 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_090); // Re-aim (g22-r3-corr): +41 census arms: script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_126); // Re-aim (a-shell-r3-corr): shared head-resolution + consume seat
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_122); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —

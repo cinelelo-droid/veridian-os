@@ -595,7 +595,7 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 3122usize)", "(ASTOOL, 3090)" /* Re-aim (g22-r3-corr) */] /* Re-aim (g22): script arm + gate census */ {
+        for needle in ["(TOOLCALL, 3122usize)", "(ASTOOL, 3126)" /* Re-aim (a-shell-r3-corr) */] /* Re-aim (g22): script arm + gate census */ {
             assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
         }
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -607,7 +607,7 @@ mod tests {
         // Re-aim (g20): +332/+46 at the repair lane's head.
         // Re-aim (g22): script arm + census at merged truth.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        for needle in ["shared/src/assist_toolcall.rs\"), 3_090",
+        for needle in ["shared/src/assist_toolcall.rs\"), 3_126", /* Re-aim (a-shell-r3-corr) */
                        "userland_rt/src/toolcall.rs\"), 3_122"] {
             assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
         }
@@ -659,12 +659,12 @@ mod tests {
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_090); // Re-aim (g22-r3-corr): +41 census arms: script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_126); // Re-aim (a-shell-r3-corr): shared head-resolution + consume seat
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_122); // Re-aim (g22): script arm
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
-        assert_eq!(count("shell/src/main.rs"), 14_213); // Re-aim (g22): SCRIPT_CAP tee + exec_script
+        assert_eq!(count("shell/src/main.rs"), 14_224); // Re-aim (a-shell-r3-corr): u32_pos checked_add + delegates
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }

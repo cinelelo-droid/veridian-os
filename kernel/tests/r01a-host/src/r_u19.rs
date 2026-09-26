@@ -331,7 +331,7 @@ mod tests {
             ],
         );
         let probe = flat(fn_body(&shell, "fn u19_assign_shape"));
-        for tok in ["position(|&b|b==b'=')", "u19_name_shape(&head[..eq])"] {
+        for tok in ["position(|&b|b==b'=')", "tc::run_assign_shape(head)" /* Re-aim (a-shell-r3-corr): the shape test is the shared predicate */] {
             assert!(probe.contains(tok), "u19_assign_shape missing `{tok}`");
         }
     }

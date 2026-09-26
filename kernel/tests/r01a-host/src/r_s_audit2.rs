@@ -748,7 +748,8 @@ mod tests {
                 || last_row.contains("| G23 |") || last_row.contains("| g22-r2-corr-rev-1 |") /* Re-aim (g22-r2-corr-rev-1) */ || last_row.contains("| G24 |") // Re-aim (g24)
                 // Re-aim (audit-mm-1): the mm audit's row lands at END.
                 || last_row.contains("| audit-mm-1 |") || last_row.contains("| a-mm-corr |") || last_row.contains("| audit-class-1 |") || last_row.contains("| rev-class-1 |") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */
-                || last_row.contains("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */,
+                || last_row.contains("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */
+                || last_row.contains("| a-shell-r3-corr |") /* Re-aim (a-shell-r3-corr) */,
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

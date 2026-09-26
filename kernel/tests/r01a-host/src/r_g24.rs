@@ -594,7 +594,7 @@ mod tests {
         assert!(
             last.starts_with("| G24 |")
                 || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
-                || last.starts_with("| a-class-rev-corr |") || last.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */, // Re-aim (merge class-rev-1): corr row at END
+                || last.starts_with("| a-class-rev-corr |") || last.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") /* Re-aim (a-shell-r3-corr) */, // Re-aim (merge class-rev-1): corr row at END
             "the last U-ledger row is not | G24 |: {last}"
         );
         rows.push(last);

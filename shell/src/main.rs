@@ -7379,12 +7379,11 @@ static mut SHELL_VAR_VLENS: [u8; SHELL_VARS_MAX] = [0; SHELL_VARS_MAX];
 /// `[A-Za-z_][A-Za-z0-9_]*` — chars only; the 24-byte bound is a
 /// separate refusal class so `set LONG…=v` names the bound, not
 /// `malformed name`.
+// a-shell-r3-corr: the name shape is the shared crate's own
+// `tc::run_name_shape` — one predicate for dispatch AND the census,
+// never two copies that can drift (R-SHELL-R3-REV-1-1).
 fn u19_name_shape(name: &[u8]) -> bool {
-    !name.is_empty()
-        && (name[0].is_ascii_alphabetic() || name[0] == b'_')
-        && name[1..]
-            .iter()
-            .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+    tc::run_name_shape(name)
 }
 
 /// First slot already holding `name`, else `None`.
@@ -8654,11 +8653,16 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
 /// `NAME=VAL` command-shape probe for `dispatch`'s leading-assign
 /// loop: an `=` past a name-shaped head. Value bound/shape checks
 /// stay `u19_assign`'s (the refusal classes live there).
+// a-shell-r3-corr: the shape test is the shared crate's
+// `tc::run_assign_shape` — the same predicate `script_stage_class`'s
+// xargs arm skips on (`stage_verb_rest`), so the census and dispatch
+// can never disagree on which leading words are assigns. The (n, v)
+// split below is only for the assign side effect itself.
 fn u19_assign_shape(head: &[u8]) -> Option<(&[u8], &[u8])> {
-    let eq = head.iter().position(|&b| b == b'=')?;
-    if eq == 0 || !u19_name_shape(&head[..eq]) {
+    if !tc::run_assign_shape(head) {
         return None;
     }
+    let eq = head.iter().position(|&b| b == b'=')?;
     Some((&head[..eq], &head[eq + 1..]))
 }
 
@@ -11579,7 +11583,14 @@ fn u32_pos(k: usize) -> &'static [u8] {
         return b"";
     }
     let (argc, base) = unsafe { (POS_ARGC[d], POS_BASE[d]) };
-    let idx = base + k - 1;
+    // a-shell-r3-corr: `k` arrives saturating-capped at usize::MAX on
+    // a long `${N}` digit run — `base + k - 1` must never wrap into
+    // an in-bounds but out-of-frame (shifted-away) slot
+    // (R-SHELL-R3-REV-1-2). Checked add, out-of-frame on overflow.
+    let idx = match base.checked_add(k - 1) {
+        Some(i) => i,
+        None => return b"",
+    };
     if idx >= argc {
         return b"";
     }

@@ -434,7 +434,8 @@ mod tests {
             "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
             "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
             "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
-            "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
+            // Re-aim (a-shell-r3-corr): the consume flag joined the signature.
+            "fnscript_stage_class(head:&[u8],tail:&[u8],consume:bool)->ScriptClass{",
             "pubfnscript_head_class(head:&[u8])->ScriptClass{",
             "TOOL_RUN_VERBS.iter().any(|v|v.as_bytes()==head)",
             "head==b\"run\"||head==b\"kill\"",
@@ -447,7 +448,8 @@ mod tests {
             "pubfnrun_line_ok(line:&str)->bool{run_line_gate(line.as_bytes(),0)}",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
-            "breakscript_stage_class(head,&rest[head_end..]);",
+            // Re-aim (a-shell-r3-corr): the call carries the pipe seat.
+            "breakscript_stage_class(head,&rest[head_end..],si>0);",
             "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
             "pubconstSCRIPT_BYTES_MAX:usize=TOOL_RUN_LINE_MAX-TOOL_SCRIPT_PREFIX.len();",
             "pubconstTOOL_RUN_LINE_MAX:usize=TOOL_TAG_INNER_MAX-TOOL_CONFIRM_PREFIX.len();",
@@ -526,7 +528,7 @@ mod tests {
         assert!(
             last.starts_with("| g22-r2-corr-rev-1 |")
                 // Re-aim (audit-mm-1)
-                || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */, /* Re-aim (g22-r3-corr) */
+                || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") /* Re-aim (a-shell-r3-corr) */, /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
         let own = *rows.iter().find(|r| r.starts_with("| g22-r2-corr-rev-1 |")).expect("own row lost");

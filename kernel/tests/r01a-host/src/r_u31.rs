@@ -699,7 +699,7 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 3090)" /* Re-aim (g22-r3-corr) */,
+            "(ASTOOL, 3126)" /* Re-aim (a-shell-r3-corr) */,
             "| U31",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
@@ -711,7 +711,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 3090)" /* Re-aim (g22-r3-corr) */, "(SHELL, 14213)"] {
+        for needle in ["(ASTOOL, 3126)" /* Re-aim (a-shell-r3-corr) */, "(SHELL, 14224)" /* Re-aim (a-shell-r3-corr) */] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

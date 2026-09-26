@@ -1782,7 +1782,9 @@ pub fn run_verb_ok(verb: &str) -> bool {
 }
 
 /// `[A-Za-z_][A-Za-z0-9_]*` — the shell's `u19_name_shape` verbatim.
-fn run_name_shape(name: &[u8]) -> bool {
+/// a-shell-r3-corr: pub — `u19_name_shape`/`u19_assign_shape` delegate
+/// here, so classification and dispatch share the one shape.
+pub fn run_name_shape(name: &[u8]) -> bool {
     !name.is_empty()
         && (name[0].is_ascii_alphabetic() || name[0] == b'_')
         && name[1..]
@@ -1791,11 +1793,35 @@ fn run_name_shape(name: &[u8]) -> bool {
 }
 
 /// `NAME=VAL` command-shape probe — the shell's `u19_assign_shape`
-/// verbatim: an `=` past a name-shaped head.
-fn run_assign_shape(head: &[u8]) -> bool {
+/// verbatim: an `=` past a name-shaped head. a-shell-r3-corr: pub —
+/// the shell's `u19_assign_shape` delegates here, so the assign-skip
+/// the dispatch leg runs and the one the census runs are the same
+/// predicate, never two copies that can drift.
+pub fn run_assign_shape(head: &[u8]) -> bool {
     match head.iter().position(|&b| b == b'=') {
         Some(eq) => eq != 0 && run_name_shape(&head[..eq]),
         None => false,
+    }
+}
+
+/// A stage's first non-assign word and the rest of the stage after
+/// it — `(verb, rest)` — the leading-`NAME=VAL` skip `dispatch`'s
+/// own loop runs (a-shell-r3-corr: ONE head-resolution helper shared
+/// by classification and dispatch — `script_stage_class`'s `xargs`
+/// arm re-heads on this, so an inner `NAME=VAL` prefix can never
+/// hide the real verb from the census again; R-SHELL-R3-REV-1-1).
+pub fn stage_verb_rest(stage: &[u8]) -> (&[u8], &[u8]) {
+    let mut rest = stage;
+    loop {
+        let head_end =
+            rest.iter().position(|&b| b == b' ').unwrap_or(rest.len());
+        if !run_assign_shape(&rest[..head_end]) {
+            return (&rest[..head_end], &rest[head_end..]);
+        }
+        match rest[head_end..].iter().position(|&b| b != b' ') {
+            Some(p) => rest = &rest[head_end + p..],
+            None => return (b"", b""),
+        }
     }
 }
 
@@ -1803,18 +1829,7 @@ fn run_assign_shape(head: &[u8]) -> bool {
 /// leading `NAME=VAL` words skip, the first non-assign word is the
 /// verb, `b""` when the stage is assign-only.
 fn run_stage_verb<'a>(stage: &'a [u8]) -> &'a [u8] {
-    let mut rest = stage;
-    loop {
-        let head_end =
-            rest.iter().position(|&b| b == b' ').unwrap_or(rest.len());
-        if !run_assign_shape(&rest[..head_end]) {
-            return &rest[..head_end];
-        }
-        match rest[head_end..].iter().position(|&b| b != b' ') {
-            Some(p) => rest = &rest[head_end + p..],
-            None => return b"",
-        }
-    }
+    stage_verb_rest(stage).0
 }
 
 /// Membership in the union alphabet — mutate verbs ∪ the
@@ -2533,7 +2548,7 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
         i += 1;
     }
     for seg in nbuf[..nlen].split(|&b| b == 0x02) {
-        for stage in seg.split(|&b| b == 0x01) {
+        for (si, stage) in seg.split(|&b| b == 0x01).enumerate() {
             let mut s = 0usize;
             let mut e = stage.len();
             while s < e && stage[s] == b' ' {
@@ -2616,7 +2631,7 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                         None => break ScriptClass::ReadOnly,
                     }
                 }
-                break script_stage_class(head, &rest[head_end..]);
+                break script_stage_class(head, &rest[head_end..], si > 0);
             };
             if class != ScriptClass::ReadOnly {
                 return class;
@@ -2670,7 +2685,12 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
 /// stay REPL-side), so the arm rides the ReadOnly default with
 /// `env`/`mem` (the dispatch-side `unknown command` verdict lands
 /// inline — it is not a shell builtin).
-fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
+/// `consume` marks the stage's pipe seat — true when a producer
+/// stage precedes it in the same `|` chain. a-shell-r3-corr: a
+/// consume-seated `xargs` composes its argv partly from staged
+/// bytes the consent display never saw — fail closed (Mutating)
+/// regardless of the inner verb (R-SHELL-R3-REV-1-1b).
+fn script_stage_class(head: &[u8], tail: &[u8], consume: bool) -> ScriptClass {
     if head.contains(&b'$') {
         return ScriptClass::Mutating;
     }
@@ -2688,21 +2708,37 @@ fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
     // word of tail, so recursion is bounded by the tail's own
     // length. `xargs` with no inner verb stays ReadOnly (the
     // usage refusal dispatches inline).
+    // a-shell-r3-corr: the inner head resolves through
+    // `stage_verb_rest` — the ONE leading-assign skip dispatch
+    // shares (a leading `NAME=VAL` can no longer hide the real
+    // verb, R-SHELL-R3-REV-1-1a) — and a consume-seated `xargs`
+    // (`cat tmp:f | xargs …`) reads staged bytes the consent
+    // display never saw into the composed argv — `history`,
+    // `trap`, `X=1` arms and `echo`'s `>`-scan all mint under
+    // them — so it fails closed Mutating (R-SHELL-R3-REV-1-1b).
     if head == b"xargs" {
+        if consume {
+            return ScriptClass::Mutating;
+        }
         let arg = tail
             .iter()
             .position(|&b| b != b' ')
             .map(|p| &tail[p..])
             .unwrap_or(b"");
-        let inner_end = arg
-            .iter()
-            .position(|&b| b == b' ')
-            .unwrap_or(arg.len());
-        let inner_head = &arg[..inner_end];
+        let (inner_head, inner_rest) = stage_verb_rest(arg);
         if inner_head.is_empty() {
             return ScriptClass::ReadOnly;
         }
-        return script_stage_class(inner_head, &arg[inner_end..]);
+        // A `$`-bearing skipped assign expands derived bytes INTO the
+        // word stream dispatch re-splits — boundaries shift after the
+        // census ran, so the union fails closed (the head-`$` rule's
+        // own posture).
+        if arg[..arg.len() - inner_head.len() - inner_rest.len()]
+            .contains(&b'$')
+        {
+            return ScriptClass::Mutating;
+        }
+        return script_stage_class(inner_head, inner_rest, consume);
     }
     if head == b"history" {
         // Trim EXACTLY like dispatch's `arg.unwrap_or("").trim()`
