@@ -460,7 +460,7 @@ mod tests {
             || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */,
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |"),
             "the last U-ledger row is not | a-shared-corr |: {last}"
         );
         // Re-aim (audit-vfs-1): the content census targets this
@@ -594,7 +594,7 @@ mod tests {
             || last.trim() == "pub mod r_shared_corr;"
                 || last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
                 || last.trim() == "pub mod r_shell_r3_rev1;" ||  last.trim() == "pub mod r_shell_r3c_rev1;" /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */
-                || last.trim() == "pub mod r_shell_r3cc_rev1;" /* Re-aim (shell-r3cc-rev-1) */,
+                || last.trim() == "pub mod r_shell_r3cc_rev1;" /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.trim() == "pub mod r_shell_ro_gate_rev1;",
             "the last lib.rs mod is not r_shared_corr or a successor"
         );
     }

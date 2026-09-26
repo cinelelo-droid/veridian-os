@@ -852,7 +852,7 @@ mod tests {
 ];
 for m in &mods[mine + 1..] {
             assert!((SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */) || "pub mod r_shell_r3_rev1;" == *m || "pub mod r_shell_r3c_rev1;" == *m /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */
-                || "pub mod r_shell_r3cc_rev1;" == *m /* Re-aim (shell-r3cc-rev-1) */,
+                || "pub mod r_shell_r3cc_rev1;" == *m /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ "pub mod r_shell_ro_gate_rev1;" == *m,
                 "unexpected mod after r_u23: {m}"
             );
         }

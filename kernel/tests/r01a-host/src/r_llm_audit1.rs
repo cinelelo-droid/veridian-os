@@ -1858,7 +1858,7 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| G24 |")  /* Re-aim (g24) */
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */) || next_row.starts_with("| shell-r3-rev-1 |") || next_row.starts_with("| shell-r3c-rev-1 |") || next_row.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */
-                || next_row.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */,
+                || next_row.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ next_row.starts_with("| shell-ro-gate-rev-1 |"),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -2035,7 +2035,7 @@ mod tests {
 ];
         assert!((LAST_OK.contains(mods.last().expect("no mods"))
                 || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */) || mods.last().map(|m| m.trim()) == Some("pub mod r_shell_r3_rev1;") ||  mods.last().map(|m| m.trim()) == Some("pub mod r_shell_r3c_rev1;") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|m| m.trim()) == Some("pub mod r_shell_ro_gate_rev1;"), // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

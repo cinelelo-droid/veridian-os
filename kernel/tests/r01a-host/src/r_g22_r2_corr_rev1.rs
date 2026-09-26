@@ -514,7 +514,7 @@ mod tests {
                 || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") || recv == Some("pub mod r_class_audit1;") || recv == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
                     // Re-aim (g22-r3-corr): own mod admitted at END.
                     || recv == Some("pub mod r_g22_r3_corr;") || recv == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */) || recv == Some("pub mod r_shell_r3_rev1;") ||  recv == Some("pub mod r_shell_r3c_rev1;") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */
-                || recv == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */,
+                || recv == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ recv == Some("pub mod r_shell_ro_gate_rev1;"),
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -540,7 +540,7 @@ mod tests {
                 // Re-aim (audit-mm-1)
                 || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */, /* Re-aim (g22-r3-corr) */
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |"), /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
         let own = *rows.iter().find(|r| r.starts_with("| g22-r2-corr-rev-1 |")).expect("own row lost");

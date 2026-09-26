@@ -816,7 +816,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| shell-r3-rev-1 |") || t.starts_with("| shell-r3c-rev-1 |") || t.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */) /* Re-aim (shell-r3-rev-1) */
-                || t.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */,
+                || t.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ t.starts_with("| shell-ro-gate-rev-1 |"),
                     "ledger row after a-iommu-corr not whitelisted: {t}"
                 );
             }

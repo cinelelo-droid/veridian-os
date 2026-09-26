@@ -579,9 +579,8 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_shell_r3cc_rev1;"),
+        assert!(mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;")
+,
             "own mod is not lib.rs's last"
         );
         assert!(
@@ -600,22 +599,28 @@ mod tests {
         // Re-aim (a-shell-r3cc-corr): the corrective appended its own
         // row — own row resolved by prefix, the last row is the
         // corrective's; field-check whichever successor tails own.
-        let own_row = if last.starts_with("| shell-r3cc-rev-1 |") {
+        let own_row = if last.starts_with("| shell-r3cc-rev-1 |")
+            {
             last
         } else {
             assert!(
-                last.starts_with("| a-shell-r3cc-corr |"),
-                "the last U-ledger row is neither | shell-r3cc-rev-1 | nor | a-shell-r3cc-corr |: {last}"
+                last.starts_with("| a-shell-r3cc-corr |")
+                    || last.starts_with("| shell-ro-gate-rev-1 |"), // Re-aim (shell-ro-gate-rev-1)
+                "the last U-ledger row is neither | shell-r3cc-rev-1 | nor | a-shell-r3cc-corr | nor a successor's: {last}"
             );
-            for m in [
-                "corr/shell-r3cc",
-                "corr shell-r3cc",
-                "docs/a-shell-r3cc-corr.md",
-                "a-shell-r3cc-corr.cmd.txt",
-                "closures-confirmed",
-                "R-SHELL-R3CC-REV-1-1",
-            ] {
-                assert!(last.contains(m), "| a-shell-r3cc-corr | row missing {m}");
+            // Re-aim (shell-ro-gate-rev-1): the RO-gate review row is
+            // admitted by the assert above but carries its own fields.
+            if last.starts_with("| a-shell-r3cc-corr |") {
+                for m in [
+                    "corr/shell-r3cc",
+                    "corr shell-r3cc",
+                    "docs/a-shell-r3cc-corr.md",
+                    "a-shell-r3cc-corr.cmd.txt",
+                    "closures-confirmed",
+                    "R-SHELL-R3CC-REV-1-1",
+                ] {
+                    assert!(last.contains(m), "| a-shell-r3cc-corr | row missing {m}");
+                }
             }
             *rows
                 .iter()

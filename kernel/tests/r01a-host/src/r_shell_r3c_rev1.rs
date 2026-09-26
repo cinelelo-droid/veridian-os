@@ -349,7 +349,7 @@ mod tests {
             .collect();
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3c_rev1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;"),
             "own mod is not lib.rs's last"
         
         );
@@ -369,13 +369,14 @@ mod tests {
         // Re-aim (a-shell-r3c-corr): the corrective appended its own
         // row — own row resolved by prefix, the last row is the
         // corrective's; field-check whichever successor tails own.
-        let own_row = if last.starts_with("| shell-r3c-rev-1 |") {
+        let own_row = if last.starts_with("| shell-r3c-rev-1 |")
+            {
             last
         } else {
             assert!(
                 last.starts_with("| a-shell-r3c-corr |")
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */,
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |"),
                 "the last U-ledger row is neither | shell-r3c-rev-1 | nor | a-shell-r3c-corr |: {last}"
             );
             // Re-aim (shell-r3cc-rev-1): the r3cc review lane's row is

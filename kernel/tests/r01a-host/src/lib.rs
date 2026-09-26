@@ -10036,3 +10036,8 @@ pub mod r_shell_r3c_rev1;
 
 // shell-r3cc-rev-1 — adversarial REVIEW of corrective a-shell-r3c-corr.
 pub mod r_shell_r3cc_rev1;
+
+// shell-ro-gate-rev-1 — adversarial REVIEW of corrective a-shell-r3cc-corr
+// (the dispatch-side SCRIPT_RO gate). Verdict findings-filed
+// 0c/0M/1m/1n: gate SOUND; residual = for-loop var installs persist.
+pub mod r_shell_ro_gate_rev1;

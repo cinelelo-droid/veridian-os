@@ -667,7 +667,7 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_mm_audit1;") || lib[last_pos..].starts_with("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */ || lib[last_pos..].starts_with("pub mod r_g22_r3_corr;") /* Re-aim (g22-r3-corr) */
                 || lib[last_pos..].starts_with("pub mod r_shell_r3_rev1;")
                 || lib[last_pos..].starts_with("pub mod r_shell_r3c_rev1;") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */
-                || lib[last_pos..].starts_with("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */,
+                || lib[last_pos..].starts_with("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ lib[last_pos..].starts_with("pub mod r_shell_ro_gate_rev1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

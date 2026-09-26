@@ -752,7 +752,7 @@ mod tests {
                 || last_row.contains("| a-shell-r3-corr |") || last_row.contains("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (a-shell-r3-corr) */
                 || last_row.contains("| shell-r3c-rev-1 |") || last_row.contains("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */
                 || last_row.contains("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last_row.contains("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */,
+                || last_row.contains("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last_row.contains("shell-ro-gate-rev-1"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

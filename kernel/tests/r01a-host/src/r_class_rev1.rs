@@ -406,7 +406,7 @@ mod tests {
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!((last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */) || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */, "rev-class-1 row not last");
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |"), "rev-class-1 row not last");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -424,7 +424,7 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
         assert!(last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_shell_r3_rev1;" ||  last_mod == "pub mod r_shell_r3c_rev1;" /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */
-                || last_mod == "pub mod r_shell_r3cc_rev1;" /* Re-aim (shell-r3cc-rev-1) */);
+                || last_mod == "pub mod r_shell_r3cc_rev1;" /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ last_mod == "pub mod r_shell_ro_gate_rev1;");
     }
 
     /// (xi) Re-aim (a-class-rev-corr): the corrective's own

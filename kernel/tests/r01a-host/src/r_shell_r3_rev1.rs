@@ -495,7 +495,7 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3_rev1;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3c_rev1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;"),
             "own mod is not lib.rs's last"
         );
         assert!(
@@ -513,14 +513,15 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (a-shell-r3-corr): the corrective appended its own row
         // — own row resolved by prefix, the last row is the corrective's.
-        let own = if last.starts_with("| shell-r3-rev-1 |") {
+        let own = if last.starts_with("| shell-r3-rev-1 |")
+            {
             last
         } else {
             assert!(
                 last.starts_with("| a-shell-r3-corr |")
                     || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */,
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |"),
                 "the last U-ledger row is neither | shell-r3-rev-1 | nor a successor's: {last}"
             );
             // Re-aim (shell-r3c-rev-1): field-check whichever successor
