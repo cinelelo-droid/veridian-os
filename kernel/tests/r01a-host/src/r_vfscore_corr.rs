@@ -646,7 +646,9 @@ mod tests {
         assert!(
             last.starts_with("| a-vfscore-corr |")
                 || last.starts_with("| audit-vfscore-1 |")
-                || last.starts_with("| rev-wave5 |"),
+                || last.starts_with("| rev-wave5 |")
+                // Re-aim (pdpt-corr): the corrective lands at END.
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
             "the last U-ledger row is not | a-vfscore-corr | or a successor: {last}"
         );
         // Own-row cells — only enforced when the row is this lane's.
@@ -680,7 +682,9 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfscore_corr;"
                 || last.trim() == "pub mod r_vfscore_audit1;"
-                || last.trim() == "pub mod r_wave5_rev;",
+                || last.trim() == "pub mod r_wave5_rev;"
+                // Re-aim (pdpt-corr): the corrective lands at END.
+                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */,
             "the last lib.rs mod is not r_vfscore_corr or a successor (found: {last})"
         );
         assert_eq!(
@@ -732,7 +736,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_528, 571, 135),
+            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135),
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }

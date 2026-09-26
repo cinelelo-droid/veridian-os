@@ -277,8 +277,10 @@ mod tests {
 
                     
                     || last.trim() == "pub mod r_u30;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || last.trim() ==                     // Re-aim (u33): the arithmetic lane lands at END.,
+                    || last.trim() ==                     // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
+                // Re-aim (pdpt-corr): the corrective lands at END.
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */
                     || last.trim() == "pub mod r_evid1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -745,7 +747,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["86", "79", "77", "74", "73", "70", "80", "82", "69"] /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
+        for n in ["87", "80", "78", "75", "74", "71", "81", "83", "70"] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -782,7 +784,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_528, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
         // The touched-file cell at this tree's real count.

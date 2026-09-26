@@ -1,0 +1,67 @@
+# a-pdpt-corr — corrective lane closing two documented carries.
+# Subject: CARRY 1 — PDPT-PS leaf guard gap in vmm.rs
+# `map_huge_page`: the PDPT walk tested only `!pte_present` before
+# `table_at(pte_addr(pdpt.entries[pdpt_idx]))`; a present 1 GiB PS
+# leaf would route PD writes into arbitrary phys memory. Armed
+# verbatim with map_page_no_flush's F-MM-1-3 arm and the same arm
+# (panic twin) added at setup_direct_map's PDPT walk. Full census:
+# 10 PDPT->PD descend sites in vmm.rs all armed; NPT/EPT
+# `ensure_table` second-level walkers carry their own `_PS != 0`
+# arms (F-VMM-1-1); Intel SLPT + AMD-Vi encoders have zero in-tree
+# callers and are iommu-program-gated. Latent defense-in-depth —
+# nothing in-tree mints a user-half 1 GiB leaf today.
+# Subject: CARRY 2 — vfs3-rev-1 N-2 disposition (architect ruled
+# KEEP): vfs_server LS keeps the deliberate fail-closed per-row
+# abort; the refusal comment now names the posture (the whole
+# listing must not ACK past an unservable row) and r_pdpt_corr
+# pins the no-`continue` census + ordering.
+# lane: a/pdpt-corr off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-26
+RUNNER: devin (session devin-e51dd401d42e4318986cae716b86ce52)
+BASE: hoplite/parion-f1e092d0
+BRANCH: a/pdpt-corr
+COMMITS: a-pdpt-corr: x1
+SCOPE: kernel/src/mm/vmm.rs (PDPT-PS arm in map_huge_page +
+       setup_direct_map panic twin + F-MM-1-3-parity comment;
+       vmm.rs 2,037 lines, kernel/src recount 246/148,544/571/135);
+       vfs_server/src/main.rs (abort-posture comment only — no
+       behavior change);
+       kernel/tests/r01a-host/src/lib.rs (`pub mod r_pdpt_corr;`
+       at END);
+       kernel/tests/r01a-host/src/r_pdpt_corr.rs NEW (pins: the
+       PS-leaf arm + Err text at every census site, a new walker
+       missing the arm trips; map_huge_page rollback-order
+       comment; vfs_server fail-closed posture comment + LS
+       no-`continue` census; ledger row; own-mod LAST; sidecar
+       presence; re-aim census);
+       ~110 prior pin files re-aimed at equal-or-greater
+       (`/* Re-aim (pdpt-corr) */` markers — last-mod/last-row/
+       SUCCESSORS/FAMILIES/size-table admissions);
+       docs/a-pdpt-corr.md NEW (carry dispositions verbatim,
+       10-site walker census table, reach bounds);
+       TRACK-U-NATIVE-USERLAND.md `| a-pdpt-corr |` row at
+       `## U-ledger` END;
+       this sidecar.
+VERDICT: corrective landed — map_huge_page closed to F-MM-1-3
+       parity; all 10 PDPT descend sites armed; N-2 disposition
+       documented + pinned. Gates green; single commit.
+
+# === gate tails (verbatim) ===
+# G1 — host suite (neutral cwd, E0152 workaround)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5153 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out
+
+# G2 — ABI freeze
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+# G3 — cargo check clean
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+  (warnings: pre-existing unexpected-cfg + workspace-profile notes only)
+
+# TCG legs not run — host-side review surface (audit-evid-1 /
+# fp-rev-1 precedent).

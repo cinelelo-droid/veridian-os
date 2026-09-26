@@ -440,6 +440,15 @@ impl PageTableManager {
                     pdpt.entries[pdpt_idx] = pd_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
                 }
 
+                // F-MM-1-3 parity (a-pdpt-corr): a present PDPT PS leaf is
+                // a 1 GiB leaf, not a table — refuse before the walk
+                // routes PD writes into the leaf's phys base. Boot has no
+                // Result path, so the failure is the sibling .expect
+                // arms' panic posture.
+                if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
+                    panic!("[VMM] present 1 GiB PDPT leaf (unsupported)");
+                }
+
                 let pd_phys = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
                 let pd = &mut *BuddyAllocator::phys_to_ptr::<PageTable>(pd_phys.as_u64());
 
@@ -669,6 +678,13 @@ impl PageTableManager {
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
                 let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
                 pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            // F-MM-1-3 parity (a-pdpt-corr): a present PDPT PS leaf is a
+            // 1 GiB leaf, not a table — refuse before the walk routes PD
+            // writes into the leaf's phys base; the arm is verbatim
+            // `map_page_no_flush`'s.
+            if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
+                return Err("present 1 GiB PDPT leaf (unsupported)");
             }
             let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
 

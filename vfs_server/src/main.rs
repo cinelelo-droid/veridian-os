@@ -806,6 +806,10 @@ fn serve_op(
                 // name bound refuses at request level ahead of the
                 // pack — the file exists, its row is unservable (the
                 // a-vfs2-corr bound), never a minted DONE mid-row.
+                // a-pdpt-corr/vfs3-rev-1 N-2: the per-row `return` is a
+                // deliberate fail-closed abort — the whole listing must
+                // not ACK past an unservable row; never degrade this to
+                // skip-and-continue.
                 if !d3_wire_name_ok(&nw) {
                     err_marker(op, "wire-ambiguous-name");
                     return d3_vfs_err(D3_VFS_ERR_IO);

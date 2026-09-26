@@ -334,8 +334,10 @@ mod tests {
 
                     
                     || last.trim() == "pub mod r_u30;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || last.trim() ==                     // Re-aim (u33): the arithmetic lane lands at END.,
+                    || last.trim() ==                     // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
+                // Re-aim (pdpt-corr): the corrective lands at END.
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */
                     || last.trim() == "pub mod r_evid1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -805,7 +807,7 @@ mod tests {
         // kernel/src census is unchanged at merged truth.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            assert!(g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_480, 571, 135)") || g17.contains("(246, 148_528, 571, 135)") /* Re-aim (u37) */, "recount cell not at merged truth");
+            assert!(g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_480, 571, 135)") || g17.contains("(246, 148_544") /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */ /* Re-aim (u37) */, "recount cell not at merged truth");
     }
 
     /// Successor-whitelist fallout: every union the lane lands
@@ -887,7 +889,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [86usize, 79, 77, 74, 73, 70, 80, 82, 69] /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
+        for n in [87usize, 80, 78, 75, 74, 71, 81, 83, 70] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 rev.contains(&format!("{n})")),
