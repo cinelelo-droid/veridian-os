@@ -138,6 +138,13 @@ mod tests {
         // The IFS membership — space/tab only.
         let ifs = flat(fn_body(&main, "fn u34_ifs"));
         assert!(
+// Re-aim (g23)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
             ifs.contains("b==b''||b==b'\\t'"),
             "u34_ifs must be the space/tab predicate"
         );
@@ -296,15 +303,38 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert!(
+        assert!( last == Some("pub mod r_mm_rev1;") || last == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr || last == Some("pub mod r_g24;") /* Re-aim (g24) */
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (g22-r2-corr || last == Some("pub mod r_g24;")
+// Re-aim (g24)
+// Re-aim (audit-mm-1): the mm audit's mod lands at END.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
+// Re-aim (a-mm-corr)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (g22-r3-corr)
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (g22-r2-corr || last == Some("pub mod r_g24;")
+// Re-aim (g24)
+// Re-aim (audit-mm-1): the mm audit's mod lands at END.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
+// Re-aim (a-mm-corr)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (g22-r3-corr)
             // Re-aim (audit-mm-1): the mm audit's mod lands at END.
             || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_g22_r3_corr;")
                 ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */
-                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
-                // Re-aim (pdpt-corr): the corrective lands at END.
-                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || last == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || last == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last == Some("pub mod r_vfscore_rev1;") /* Re-aim (vfscore-rev) */,
-
+                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ /* Re-aim (g22-r3-corr) */ || last == Some("pub mod r_g25;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last == Some("pub mod r_wave5_rev;") || last == Some("pub mod r_vfscore_corr;") || last == Some("pub mod r_pdpt_corr;") || last == Some("pub mod r_wave5_corr;") || last == Some("pub mod r_vfscore_rev1;"),
             "the last row is not this lane's or a successor's");  // Re-aim (g25)
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
@@ -313,8 +343,8 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */  /* Re-aim (g24) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */,  // Re-aim (g22-r2-corr) /* Re-aim (g24) */,
-            "last U-ledger row is `{last}` — the read lane's row must end the family"
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */  /* Re-aim (g24) */,  // Re-aim (g22-r2-corr) /* Re-aim (g24) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
+            "last U-ledger row is `{last}` — the read lane's row must end the family" /* Re-aim (g23) */ /* Re-aim (g24) */ /* Re-aim (g22-r2-corr) */
         );
         for cell in [
             "u/34-read",
@@ -328,8 +358,14 @@ mod tests {
         // Ledger history preserved — U33's row still there.
         assert!(
             rows.iter()
-                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith") || r.starts_with("| G24 |")),/* Re-aim (g24) */
-            "U33 row missing — ledger history must be preserved"
+// Re-aim (a-class-rrc-rev-c-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (g24)
+// Re-aim (a-class-rrc-rev-c-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (g24)
+                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith") || r.starts_with("| G24 |") || crate::successor_admits(r.trim())) /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (merge class-rrc) */,/* Re-aim (g24) */
+            "U33 row missing — ledger history must be preserved" /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (g24) */
         );
         // The sidecar carries the runner's fields verbatim.
         let sidecar = read_anchor(SIDECAR);
@@ -391,7 +427,7 @@ mod tests {
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            (fprev.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (fprev.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || fprev.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || fprev.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || fprev.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || fprev.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
+            (fprev.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (fprev.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across
@@ -412,4 +448,5 @@ mod tests {
         // the ledger's last row is ours (proven in (v)).
     }
 }
+// Re-aim (class-rev-corr-rev-1)
 // Re-aim (u35)

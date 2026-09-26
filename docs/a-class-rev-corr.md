@@ -31,8 +31,9 @@ marker. No dispatch body text changed — no ABI §13 row.
   identity Phase 2 keyed on.
 - **R-CLASS-REV-1-2 (nit) — closed.** A capability-content mutation
   epoch (`cap::space::CAP_MUTATION_EPOCH`) is sealed by
-  `CNode::insert`/`CNode::remove` — the only paths that install or
-  retire a capability in a CNode — under the `CAP_SPACE` hold with
+  `CNode::insert`/`CNode::remove` — superseded at `a-class-rrc-corr`:
+  slot retirement through `free_slots`/`CNode::drop` now seals both
+  epochs too — under the `CAP_SPACE` hold with
   Release ordering, and read by the sweep with Acquire ordering:
   - Phase 2 reads the epoch inside its `CAP_SPACE` hold, so the
     computed `distinct` table corresponds to exactly that epoch.
@@ -41,13 +42,17 @@ marker. No dispatch body text changed — no ABI §13 row.
     the epoch moved during the compute→stamp window — each attempt
     restarts from a fresh Phase-1 capture and a fresh `CAP_SPACE`
     snapshot, so a racing mutation is picked up whole.
-  - When every attempt straddles a mutation the final one still
-    stamps: its `distinct` table is a consistent in-hold snapshot,
-    strictly fresher than the pre-sweep state, and each racing
-    mutation is sealed by the epoch for its own door's recompute —
-    convergence follows the last writer. Lock order unchanged
-    (`THREADS → CAP_SPACE → THREADS`); the atomic adds no lock and no
-    new nesting.
+  - Superseded at `a-class-rrc-corr`: the sweep now gates on
+    `IOPORT_MUTATION_EPOCH` — an IoPort-reachability epoch sealed only
+    when an IoPort cap is installed, moved, removed, or retired — so
+    unrelated cap churn can no longer starve the retry window. When
+    every attempt still straddles an IoPort mutation the sweep fails
+    closed: the captured threads' `allowed_io_ranges` are cleared
+    rather than stamping a stale snapshot — exhaustion can never
+    leave a revoked range live, and the racing mutation's own door
+    re-runs the sweep so legitimate grants return. Lock order
+    unchanged (`THREADS → CAP_SPACE → THREADS`); the atomics add no
+    lock and no new nesting.
 
 ## Recount
 

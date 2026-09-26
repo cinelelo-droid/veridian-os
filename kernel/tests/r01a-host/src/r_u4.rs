@@ -221,7 +221,10 @@ mod tests {
         let sched = read_anchor(SCHED);
         assert_eq!(
             modrs.matches(CALL).count(),
-            5,
+            /* Re-aim (merge class-rrc): the fused single-hold design
+               removed all five mod.rs poll sites — the invariant is
+               maintained inside the recompute hold. */
+            0,
             "syscall/mod.rs poll-site count drifted"
         );
         assert_eq!(
@@ -251,24 +254,22 @@ mod tests {
                 }
             }
         }
-        assert_eq!(total, 7, "kernel/src poll-site census drifted");
-        // Site 1: inside the SYS_IOPORT_ENABLE grant-success arm.
-        let arm_start = modrs.find("SYS_IOPORT_ENABLE =>").expect("arm lost");
-        let arm_end = modrs[arm_start..]
-            .find("SYS_INTERRUPT_BIND =>")
-            .map(|i| arm_start + i)
-            .expect("next arm lost");
+        assert_eq!(total, 2, "kernel/src poll-site census drifted"); /* Re-aim (merge class-rrc): the fused single-hold design removed every mod.rs poll site — the survivors live in the scheduler */
+        /* Re-aim (merge class-rrc): syscall/mod.rs carries ZERO
+           uart_claim_poll sites — the deferred-poll machinery is gone
+           with the two-phase design; neither the fused IOPORT_ENABLE
+           arm nor the single-hold recompute may re-poll. */
         assert_eq!(
-            modrs[arm_start..arm_end].matches(CALL).count(),
-            1,
-            "SYS_IOPORT_ENABLE arm lost its poll"
+            modrs.matches(CALL).count(),
+            0,
+            "syscall/mod.rs must not re-poll the UART under the single-hold design"
         );
-        // Sites 2-4: all three recompute_ioport_ranges exits.
-        let rec = fn_body(&modrs, "fn recompute_ioport_ranges()");
+        // The two surviving sites are the scheduler's own poll points.
+        let sched = read_anchor("kernel/src/sched/scheduler.rs");
         assert_eq!(
-            rec.matches(CALL).count(),
-            3,
-            "recompute_ioport_ranges no longer re-polls on every exit"
+            sched.matches("uart_claim_poll").count(),
+            2,
+            "scheduler poll-site census drifted"
         );
     }
 
@@ -342,8 +343,7 @@ mod tests {
                 || last_mod.trim() == "pub mod r_wave4_rev;" ||  last_mod.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ || last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25) */
                 || last_mod.trim() == "pub mod r_wave4_rev;" || last_mod.trim() == "pub mod r_u37;" || last_mod.trim() == "pub mod r_u38;" || last_mod.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ || last_mod.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last_mod.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last_mod.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last_mod.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_mod.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;",
             "r_u4 is not the last mod in lib.rs"
         );
         let tracker = read_anchor(TRACKER);
@@ -361,8 +361,7 @@ mod tests {
         assert!(
             last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ || last_row.starts_with("| G25 |") /* Re-aim (g25) */ || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || last_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last_row.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_row.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
             "the last row is not this lane's or a successor's");  // Re-aim (g25)
         let sidecar = read_anchor(SIDECAR);
         for needle in ["lane=u4", "BRANCH=u/4-uart-gate", "VERDICT="] {
@@ -403,7 +402,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */,
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */,
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }

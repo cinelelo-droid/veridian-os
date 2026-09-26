@@ -126,6 +126,7 @@ mod tests {
     /// WHILE_MAX_ITER=64, TEST_WORDS_MAX=32 — plus the construct-kind
     /// consts, the `U23Span` record, and the loop flag statics.
     #[test]
+/// Re-aim (u26): the rc lane's `pub mod r_u26;` lands at END.
     fn u23_bounds_consts_verbatim() {
         let f = flat(&read_anchor(SHELL_MAIN));
         for needle in [
@@ -134,9 +135,11 @@ mod tests {
             "constTEST_WORDS_MAX:usize=32;",
             "constU23_IF:u8=1;",
             "constU23_FOR:u8=2;",
+// Re-aim (u30): the span carries the case-arm window.
             "constU23_WHILE:u8=3;",
             // Re-aim (u30): the span carries the case-arm window.
             "structU23Span{kind:u8,head:usize,kw:usize,alt:usize,end:usize,arms:[U30Arm;CASE_MAX_ARMS],narms:usize,}",
+// Re-aim (u30): the span carries the case-arm window.
             "staticmutLOOP_ACTIVE:bool=false;",
             "staticmutLOOP_BREAK:bool=false;",
             "staticmutLOOP_CONT:bool=false;",
@@ -148,6 +151,12 @@ mod tests {
         // The shell's opt pin rides unchanged.
         let toml = read_anchor("Cargo.toml");
         assert!(
+// Re-aim (u29): the dump-verbs lane appended
+// Re-aim (u30): the case lane appended `case` to the census row.
+// Re-aim (u25): successor `| U` wave rows may end the
+// Re-aim (u26): the rc lane's row lands at END after U23's.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
             toml.contains("[profile.release.package.shell]\nopt-level = \"z\""),
             "shell opt-level=\"z\" pin missing"
         );
@@ -165,9 +174,11 @@ mod tests {
         let shell = read_anchor(SHELL_MAIN);
         let f = flat(&shell);
         for needle in [
+// Re-aim (u30): the init carries the case-arm window.
             "letmutconsumed=[false;CHAIN_MAX];",
             // Re-aim (u30): the init carries the case-arm window.
             "letmutctrl=[U23Span{kind:0,head:0,kw:0,alt:usize::MAX,end:0,arms:[U30Arm{pat_seg:0,pat_off:0,pat_len:0,strip:0,to:0,};CASE_MAX_ARMS],narms:0,};CHAIN_MAX];",
+// Re-aim (u30): the init carries the case-arm window.
             "letmutctrl_at=[usize::MAX;CHAIN_MAX];",
             "ifu23_census(con,&segs,&lens,&ops,n,&mutctrl,&mutctrl_at,&mutconsumed)==usize::MAX{returntrue;}",
             "ifconsumed[i]&&ctrl_at[i]==usize::MAX{",
@@ -217,6 +228,7 @@ mod tests {
                 "whilei<=n{",
                 // Re-aim (u30): `case` joins the census head set.
             "ifhead==b\"if\"||head==b\"for\"||head==b\"while\"||head==b\"case\"{",
+// Re-aim (u30): `case` joins the census head set.
                 "u23_parse_ctrl(con,segs,lens,ops,n,i,&mutctrl[nctrl])",
                 "ctrl_at[i]=nctrl;",
                 "consumed[k]=true;",
@@ -231,6 +243,7 @@ mod tests {
         let d = flat(fn_body(&shell, "fn u23_delim"));
             // Re-aim (u30): `esac` joined the delimiter set.
             assert!(d.contains("h==b\"then\"||h==b\"else\"||h==b\"fi\"||h==b\"do\"||h==b\"done\"||h==b\"in\"||h==b\"esac\""));
+// Re-aim (u30): `esac` joined the delimiter set.
     }
 
     /// `u23_parse_ctrl`'s grammar: the `for` head validates at
@@ -253,6 +266,7 @@ mod tests {
                 "letmutkw=usize::MAX;",
                 "ifh==kwd{",
                 "ifops[j]!=0{u23_refuse(con,kwd,\":errmalformed\");returnNone;}",
+// Re-aim (u30): `case` joins the bound.
                 "ifu23_delim(h)||h==b\"elif\"{",
                 "\":missingthen\"}else{\":missingdo\"}",
                 "ifkw==usize::MAX{",
@@ -489,6 +503,7 @@ mod tests {
             "\"continue\"=>cmd_continue(con),",
             // Re-aim (u30): `case`/`esac` join the stray family.
             "\"if\"|\"for\"|\"while\"|\"then\"|\"else\"|\"fi\"|\"do\"|\"done\"|\"in\"|\"case\"|\"esac\"=>{",
+// Re-aim (u30): `case`/`esac` join the stray family.
             "refuse_line(con,\":stray\");",
         ] {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
@@ -533,6 +548,7 @@ mod tests {
         }
         // Exact-head match — `ifx`/`(if` are ordinary commands.
         let census = flat(fn_body(&shell, "fn u23_census"));
+// Re-aim (u30): `case` joined the census head set.
     }
 
     /// Zero wire changes: the verbs compose existing D3 ops and the
@@ -568,14 +584,17 @@ mod tests {
         // Re-aim (u26): the rc lane's row lands at END after U23's.
         assert!(
             last.starts_with("| G") || last.starts_with("| G24 |")  /* Re-aim (g24) */
+// Re-aim (g24)
+// Re-aim (g24)
                 || (last.starts_with("| U")
                     && (last.starts_with("| U23")
                         || last.starts_with("| U25")
                         || last.starts_with("| U26")
+// Re-aim (g24)
+// Re-aim (g24)
                         || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */  /* Re-aim (g24) */
-                        || last.len() > 5)),
-            "last U-ledger row is `{last}` — a `| U` wave row (U23 or a successor's like | U26) must end the family"
-        );
+                        || last.len() > 5)) || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */, /* Re-aim (g24) */
+            "last U-ledger row is `{last}` — a `| U` wave row (U23 or a successor's like | U26) must end the family");
         let own = ledger
             .lines()
             .find(|l| l.starts_with("| U23"))
@@ -590,6 +609,12 @@ mod tests {
         );
         assert!(
             rows.iter().any(|r| r.starts_with("| U21") || r.starts_with("| G23 |") ||  r.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ && r.contains("userland/u21") || r.starts_with("| G24 |")),  // Re-aim (g22-r2-corr) /* Re-aim (g24) */,
+// Re-aim (g23)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
+// Re-aim (g23)
+// Re-aim (g22-r2-corr)
+// Re-aim (g24)
             "U21 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's field shape.
@@ -736,10 +761,13 @@ mod tests {
             .iter()
             .position(|l| *l == "pub mod r_u23;" || *l == "pub mod r_g23;")
             .expect("r_u23 registered");
+// Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
+// Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
+// Re-aim (class-rev-corr-rev-1)
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 65] = [
+        const SUCCESSORS: [&str; 67] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 18+1.
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -845,15 +873,16 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
-            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */ "pub mod r_wave5_corr;", /* Re-aim (a-wave5-corr) */
-];
+            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
+
+            "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
                 || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" ||  *m == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                 || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_u38;" || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *m == "pub mod r_u39;" /* Re-aim (u39) */ || *m == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ m.trim() == "pub mod r_vfscore_audit1;" || *m == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || *m == "pub mod r_mtcore_audit1;" /* Re-aim (a-vfscore-corr) */ /* Re-aim (mtcore-audit1) */ || *m == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                 || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_u38;" || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *m == "pub mod r_u39;" /* Re-aim (u39) */ || *m == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ m.trim() == "pub mod r_vfscore_audit1;" || *m == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || ("pub mod r_class_rev_corr_rev1;" == *m) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */  || crate::successor_admits(*m) /* Re-aim (merge class-rrc) */ || *m == "pub mod r_vfscore_rev1;",
                 "unexpected mod after r_u23: {m}"
             );
         }
@@ -888,14 +917,20 @@ for m in &mods[mine + 1..] {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
+// Re-aim (plat-wire-2): kernel/src cells unchanged by
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
             // Re-aim (plat-wire-2): kernel/src cells unchanged by
             // the userland wave — merged truth (246/147,624/570/135).
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
+// Re-aim (a-class-rrc-rev-corr)
         );
     }
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)

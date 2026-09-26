@@ -573,8 +573,7 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_wave5_rev;" || last_mod.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last_mod.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_mod.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;",
             "r_wave5_rev is not the last mod in lib.rs — got {last_mod:.60}"
         );
         let tracker = read_anchor(TRACKER);
@@ -589,8 +588,7 @@ mod tests {
         assert!(
             last_row.starts_with("| rev-wave5 |") || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last_row.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_row.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
             "rev-wave5 is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

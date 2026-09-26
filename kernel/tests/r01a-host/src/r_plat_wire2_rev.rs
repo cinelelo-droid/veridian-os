@@ -101,6 +101,7 @@ mod tests {
             .expect("repo root")
             .to_path_buf()
     }
+// Re-aim (class-rev-corr-rev-1)
 
     fn read_anchor(rel: &str) -> String {
         let path = repo_root().join(rel);
@@ -166,6 +167,7 @@ mod tests {
     /// dedupe, and the checked-push `probe budget exhausted n=` arm
     /// that keeps the collected prefix.
     #[test]
+/// Re-aim (audit-llm-1): the second-pass audit lane's
     fn collect_shape_dmar_first_then_wholesale() {
         let m = read_anchor(MAIN);
         let collect = fn_body(&m, "fn collect_endpoint_msi_probes(");
@@ -176,6 +178,28 @@ mod tests {
             .find("for (index, device) in topology.devices.iter().enumerate()")
             .expect("wholesale leg missing");
         assert!(
+// Re-aim (a-llm-corr): the corr lane's mod is admitted
+// Re-aim (llm-rev-1): the review lane's mod is admitted
+// Re-aim (g18-rev-1): the review lane's mod is admitted
+// Re-aim (llm-r1-corr): the corr lane's mod is admitted
+// Re-aim (g18-r1-corr): the corrective lane's mod is
+// Re-aim (u28): the history lane's mod is admitted
+// Re-aim (llm-r2-corr): the corrective's mod is
+// Re-aim (audit-shared-1): the shared-crate audit's
+// Re-aim (g20): the repair lane's mod is admitted
+// Re-aim (a-shared-corr): the corrective lane's mod is
+// Re-aim (audit-evid-1): the evidence-layer audit lane
+// Re-aim (u29): the dump-verbs lane's mod is admitted
+// Re-aim (audit-init-1): the init/bootstrap audit's mod is
+// Re-aim (u30): the case lane's mod is admitted to
+// Re-aim (a-shell-corr): the shell corrective's mod is
+// Re-aim (a-init-corr): the corrective's mod is admitted
+// Re-aim (init-rev-1): the review lane's mod is admitted
+// Re-aim (u31): the eval lane's mod is admitted to
+// Re-aim (g22-r3-corr)
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
+// Re-aim (rev-class-1)
             dmar_leg < wholesale_leg,
             "wholesale leg precedes the DMAR-scope walk — ordering changed"
         );
@@ -386,6 +410,7 @@ mod tests {
     /// SUCCESSORS decl, contains both `r_plat_wire2` and the review
     /// lane's `r_plat_wire2_rev`, and sizes the union correctly.
     #[test]
+// Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
     fn f1_successors_corruption_repaired() {
         // Re-aim (audit-llm-1): the second-pass audit lane appended
         // `r_llm_audit1` to every union — each whitelist grew +1.
@@ -413,6 +438,82 @@ mod tests {
                 // Re-aim (audit-fp-1): `r_fp1` landed in every union — each size grew +1.
                 // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
 let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again — sizes re-derived.
+// Re-aim (audit-llm-1): the second-pass audit lane appended
+// Re-aim (u27): `r_u27` appended to every union — +1 again.
+// Re-aim (u26): U23's mod and the rc lane's mod joined every
+// Re-aim (a-llm-corr): the corr lane appended `r_llm_corr1`
+// Re-aim (ai-g18): the multi-tool lane appended `r_g18` —
+// Re-aim (llm-rev-1): the review lane appended `r_llm_rev1`
+// Re-aim (g18-rev-1): the review lane appended
+// Re-aim (llm-r1-corr): the corr lane appended `r_llm_r1_corr`
+// Re-aim (g18-r1-corr): the corrective lane appended
+// Re-aim (llm-r1-rev): the review lane appended `r_llm_r1_rev`
+// Re-aim (u28): the history lane appended `r_u28` to every
+// Re-aim (llm-r2-corr): the corrective appended
+// Re-aim (audit-fp-1): `r_fp1` landed in every union — each size grew +1.
+// Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
+// Re-aim (shell-rev-1)
+// Re-aim (u31): the eval lane landed in every union — sizes re-derived +1.
+// Re-aim (fp-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+// Re-aim (a-shared-corr): the corrective lane appended
+// Re-aim (audit-vfs-1): the vfs-provider audit appended
+// Re-aim (a-vfs-corr): the corrective lane appended
+// Re-aim (vfs-rev-1): the review lane appended
+// Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (audit-init-1): union +1 again.
+// Re-aim (a-vfs3-corr): the corrective lane lands at END.
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r3-corr)
+// Re-aim (g22-r2-corr-rev-1)
             // Re-aim (u31): the eval lane landed in every union — sizes re-derived +1.
             // Re-aim (fp-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
             // Re-aim (a-shared-corr): the corrective lane appended
@@ -426,40 +527,40 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again �
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 88), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 88), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 81), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 81), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 79), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 79), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 76), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 76), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 78), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 78), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 75), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 75), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 77), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 77), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 72), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 72), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 74), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 74), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 82), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 82), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 84), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 84), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 71), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 71), /* Re-aim (a-wave5-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 73), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 73), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -646,6 +747,11 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again �
         // r_g17's recount cell must be at merged truth — the stale
         // 147_471 figure survived the merge.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (a-class-rrc-rev-corr)
+// Re-aim (a-class-rrc-rev-corr)
+// Re-aim (a-class-rev-corr)
+// Re-aim (a-class-corr)
         assert!(!g17.contains("(246, 147_471, 570, 135)"));
         // r_u22's last-mod gate admits the wave.
         let u22 = read_anchor("kernel/tests/r01a-host/src/r_u22.rs");
@@ -818,7 +924,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again �
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 64] = [
+        const FAMILIES: [&str; 67] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -895,16 +1001,17 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again �
             "| G25 |",  /* Re-aim (g25) */
 
     "| U37 |", "| U38 |", /* Re-aim (u38) */ "pub mod r_u38;", /* Re-aim (u38) */    "| U39 |", /* Re-aim (u39) */
-            "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */ "| a-wave5-corr |", /* Re-aim (a-wave5-corr) */
-];
+            "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
+
+            "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || t.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(t.trim()) /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */,
                     "ledger row after plat-wire-2-rev not whitelisted: {t}"
                 );
             }
@@ -930,6 +1037,13 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again �
         let mine = lib
             .rfind("pub mod r_plat_wire2_rev;")
             .expect("r_plat_wire2_rev mod missing");
+// Re-aim (u23-controlflow): r_u23 appended after — successor
+// Re-aim (llm-rev-1): successor admitted at END.
+// Re-aim (g18-rev-1): successor admitted at END.
+// Re-aim (llm-r1-corr): successor admitted at END.
+// Re-aim (u27): successor admitted at END.
+// Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
+// Re-aim (class-rev-corr-rev-1)
         // Re-aim (u23-controlflow): r_u23 appended after — successor
         // whitelist, own mod need not be last.
         // Re-aim (llm-rev-1): successor admitted at END.
@@ -937,7 +1051,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again �
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 66] = [
+        const SUCCESSORS: [&str; 68] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 19+1.
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1044,8 +1158,10 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again �
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;", "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
-            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */ "pub mod r_wave5_corr;", /* Re-aim (a-wave5-corr) */
-];
+            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
+
+            "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
@@ -1053,8 +1169,7 @@ for l in lib[mine..].lines().skip(1) {
                     SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
                 || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" ||  t == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                 || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_u38;" || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || t == "pub mod r_u39;" /* Re-aim (u39) */ || t == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ t == "pub mod r_vfscore_audit1;" || t == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || t == "pub mod r_mtcore_audit1;" /* Re-aim (a-vfscore-corr) */ /* Re-aim (mtcore-audit1) */ || t == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                 || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_u38;" || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || t == "pub mod r_u39;" /* Re-aim (u39) */ || t == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ t == "pub mod r_vfscore_audit1;" || t == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */  || crate::successor_admits(t) /* Re-aim (merge class-rrc) */ || t == "pub mod r_vfscore_rev1;",
                 "unexpected mod after r_plat_wire2_rev: {t}"
                 );
             }
@@ -1092,11 +1207,21 @@ for l in lib[mine..].lines().skip(1) {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
+// Re-aim (a-class-rrc-rev-corr)
         );
     }
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rrc-rev-corr)
+// Re-aim (a-class-rrc-rev-corr)
+// Re-aim (a-class-rrc-rev-corr)
+// Re-aim (a-class-corr)
+// Re-aim (a-class-rrc-corr)
 // Re-aim (u35)

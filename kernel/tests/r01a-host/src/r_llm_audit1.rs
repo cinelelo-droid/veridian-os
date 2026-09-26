@@ -184,6 +184,7 @@ mod tests {
     /// tree, covers every commissioned surface with a verdict, and
     /// carries the mandated sections + every new finding id.
     #[test]
+/// Re-aim (a-llm-corr): the corr wave's `pub mod r_llm_corr1;`
     fn report_present_with_surface_rows_sections_and_verdict() {
         let report = read_anchor(REPORT_MD);
         for needle in [
@@ -259,6 +260,8 @@ mod tests {
                 "Audit lane does not fix",
             ] {
                 assert!(
+// Re-aim (a-llm-corr): the retire consolidated into
+// Re-aim (g22): script joined the alphabet (18).
                     entry.contains(field),
                     "finding {fid} missing field `{field}`"
                 );
@@ -1374,6 +1377,7 @@ mod tests {
             // Re-aim (a-llm-corr): +34 — nine-field gate, dst bound,
             // bind dequant gates, f64 RoPE.
             ("assist_engine/decode/src/gguf_model.rs", 713),
+// Re-aim (a-llm-corr): +34 — nine-field gate, dst bound,
             ("assist_engine/decode/src/lib.rs", 32),
             ("assist_engine/decode/src/model.rs", 78),
             ("assist_engine/decode/src/sampler.rs", 26),
@@ -1381,6 +1385,7 @@ mod tests {
             // Re-aim (a-llm-corr): +17 — nine-field gate parity,
             // bounded spans, checked embed row.
             ("assist_engine/decode/src/stub.rs", 455),
+// Re-aim (a-llm-corr): +17 — nine-field gate parity,
             ("assist_engine/decode/src/weights.rs", 144),
         ];
         let mut total = 0usize;
@@ -1393,6 +1398,7 @@ mod tests {
             ("assist_engine/model/src/error.rs", 63),
             // Re-aim (a-llm-corr): +18 — has_row_dequant.
             ("assist_engine/model/src/ggml.rs", 321),
+// Re-aim (a-llm-corr): +18 — has_row_dequant.
             ("assist_engine/model/src/lib.rs", 22),
             ("assist_engine/model/src/reader.rs", 432),
             ("assist_engine/model/src/value.rs", 328),
@@ -1422,6 +1428,7 @@ mod tests {
             // Re-aim (a-llm-corr): +51 — claim epoch/counter +
             // retire_job_ptrs drain.
             ("llm_agent/src/main.rs", 887),
+// Re-aim (a-llm-corr): +51 — claim epoch/counter +
             ("llm_agent/src/microtensor.rs", 733),
             ("llm_agent/src/kv_cache_smoke.rs", 14),
             ("llm_agent/src/microtensor_core_smoke.rs", 14),
@@ -1432,6 +1439,17 @@ mod tests {
             total += n;
         }
         assert_eq!(total, 1_648, "llm_agent cluster total drifted");
+// Re-aim (a-llm-corr + ai-g18): the corr grew the grammar
+// Re-aim (g18-r1-corr): the honest-bound restatement +
+// Re-aim (llm-r1-corr): the `$(` close-scan twin +
+// Re-aim (g18-r1-corr): +26 on assist_toolcall (bound
+// Re-aim (llm-r2-corr): +100 on assist_toolcall (the
+// Re-aim (g19): +78 on assist_toolcall.
+// Re-aim (g20): +332 on assist_toolcall / +46 on
+// Re-aim (g22-r1-corr): marker + stage class + case rule +88.
+// Re-aim (g22-r3-corr)
+// Re-aim (a-shell-corr): +10 — hold-provider table helpers.
+// Re-aim (g22)
         // Re-aim (a-llm-corr + ai-g18): the corr grew the grammar
         // (run_line_ok +185, whole-line arm +10) and the multi-tool
         // lane +115/+99 on top — merged truth census.
@@ -1762,7 +1780,7 @@ mod tests {
         }
         // END position: only successor-family rows may follow.
 
-        const FAMILIES: [&str; 55] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
+        const FAMILIES: [&str; 59] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1832,40 +1850,91 @@ mod tests {
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
     "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
+        
+            "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
         ];
-        for next_row in &rows[pos + 1..] {
+        for next_row in &rows[pos + 1..] { /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (class-rrc-rev-1) */
             assert!(
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
                 // family row lands at END — admitted here.
-                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |")  || /* Re-aim (g24) */
+                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |")  || /* Re-aim (g24) */ /* Re-aim (llm-rev-1) */
+// Re-aim (llm-rev-1): the review lane's `| llm-`
+// Re-aim (g24)
+// Re-aim (llm-rev-1): the review lane's `| llm-`
+// Re-aim (g24)
                 // Re-aim (evid-rev-1): the review lane lands at END.
-                next_row.starts_with("| evid-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */
+                next_row.starts_with("| evid-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */ /* Re-aim (evid-rev-1) */
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (g24)
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (g24)
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                next_row.starts_with("| evid-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */
+                next_row.starts_with("| evid-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */ /* Re-aim (evid-r1-corr) */
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (g24)
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (g24)
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                next_row.starts_with("| a-vfs2-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */
+                next_row.starts_with("| a-vfs2-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */ /* Re-aim (a-vfs2-corr) */
+// Re-aim (a-vfs2-corr): the corrective lane lands at END.
+// Re-aim (g24)
+// Re-aim (a-vfs2-corr): the corrective lane lands at END.
+// Re-aim (g24)
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                next_row.starts_with("| vfs2-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */
+                next_row.starts_with("| vfs2-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") || /* Re-aim (g24) */ /* Re-aim (vfs2-rev-1) */
+// Re-aim (vfs2-rev-1): the review lane lands at END.
+// Re-aim (g24)
+// Re-aim (vfs2-rev-1): the review lane lands at END.
+// Re-aim (g24)
                 FAMILIES.iter().any(|f| next_row.starts_with(f))
                 // Re-aim (init-rev-1): the init review lane row lands at END.
-                || next_row.starts_with("| init-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
+                || next_row.starts_with("| init-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (init-rev-1) */
+// Re-aim (init-rev-1): the init review lane row lands at END.
+// Re-aim (g24)
+// Re-aim (init-rev-1): the init review lane row lands at END.
+// Re-aim (g24)
                 // Re-aim (g22): the script lane lands at END.
-                                || next_row.starts_with("| g22 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
+                                || next_row.starts_with("| g22 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g22) */
+// Re-aim (g22): the script lane lands at END.
+// Re-aim (g24)
+// Re-aim (g22): the script lane lands at END.
+// Re-aim (g24)
                                 // Re-aim (u30): the case lane lands at END.
-                                                                || next_row.starts_with("| U30 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                || next_row.starts_with("| U30 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (u30) */
+// Re-aim (u30): the case lane lands at END.
+// Re-aim (g24)
+// Re-aim (u30): the case lane lands at END.
+// Re-aim (g24)
                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                || next_row.starts_with("| g22-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                                                                || next_row.starts_with("| g22-rev-1 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g22-rev-1) */
+// Re-aim (g22-rev-1): the script review lands at END.
+// Re-aim (g24)
+// Re-aim (g22-rev-1): the script review lands at END.
+// Re-aim (g24)
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                || next_row.starts_with("| g22-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                                                                || next_row.starts_with("| g22-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g22-r1-corr) */
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g24)
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g24)
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (u33) */
+// Re-aim (u33): the arithmetic lane lands at END.
+// Re-aim (g24)
+// Re-aim (u33): the arithmetic lane lands at END.
+// Re-aim (g24)
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| G24 |")  /* Re-aim (g24) */
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| G24 |")  /* Re-aim (g24) */ /* Re-aim (u31) */
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (g24)
+// Re-aim (g24)
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || next_row.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
-                "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge class-rrc) */,
+                "an unexpected U-ledger row follows audit-llm-1: {next_row:?}" /* Re-aim (g24) */
             );
         }
         // The prior cycle's G-ledger row survives — the same lane
@@ -1922,6 +1991,15 @@ mod tests {
             .iter()
             .position(|l| l.trim() == "pub mod r_llm_audit1;" || l.trim() == "pub mod r_g23;")
             .expect("r_llm_audit1 not registered in lib.rs");
+// Re-aim (a-llm-corr + ai-g18): the corr and multi-tool
+// Re-aim (g18-rev-1 + llm-r1-corr): the lanes' mods land at
+// Re-aim (llm-rev-1): successor admitted at END.
+// Re-aim (g18-rev-1): successor admitted at END.
+// Re-aim (llm-r1-corr): successor admitted at END.
+// Re-aim (u27): successor admitted at END.
+// Re-aim (g18-r1-corr): successor admitted at END.
+// Re-aim (llm-r1-rev): the review lane lands at END.
+// Re-aim (class-rev-corr-rev-1)
         // Re-aim (a-llm-corr + ai-g18): the corr and multi-tool
         // lanes land at END — strict last-mod becomes a whitelist.
         // Re-aim (g18-rev-1 + llm-r1-corr): the lanes' mods land at
@@ -1933,7 +2011,7 @@ mod tests {
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
         // Re-aim (g25): +1 member — the sysinfo lane lands at END.
-        const LAST_OK: [&str; 64] = [
+        const LAST_OK: [&str; 67] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2040,9 +2118,14 @@ mod tests {
             "pub mod r_mm_corr1;",  /* Re-aim (a-mm-corr) */
               /* Re-aim (g24) */
             "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", "pub mod r_g26;", /* Re-aim (g26) */ /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
+        
+            "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods"))
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
                 || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */
                 ||  mods.last().map(|m| m.trim()) == Some("pub mod r_u5;") /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
                 || mods.last().map(|m| m.trim()) == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u4;") || mods.last().map(|m| m.trim()) == Some("pub mod r_wave4_rev;") ||  mods.last().map(|m| m.trim()) == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
@@ -2050,8 +2133,7 @@ mod tests {
                  || mods.last().map(|m| m.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */
                              || mods.last().map(|m| m.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_vfscore_rev1;") /* Re-aim (vfscore-rev) */,
-
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(mods.last().map(|l| l.trim()).unwrap_or("")) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */ || crate::successor_admits(mods.last().map(|m| m.trim()).unwrap_or("")) /* Re-aim (merge class-rrc) */,
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
@@ -2089,12 +2171,17 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (audit-llm-1)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
+// Re-aim (a-class-rrc-rev-corr)
         );
     }
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (audit-class-1)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)

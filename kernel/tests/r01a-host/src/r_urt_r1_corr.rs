@@ -152,6 +152,11 @@ mod tests {
             .find("fn stream_fetch(")
             .expect("stream_fetch missing");
         assert!(
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (class-rrc-rev-1)
             ass[..gate].contains("#[cfg(feature = \"weights-stream\")]"),
             "stream_fetch lost its feature gate"
         );
@@ -190,6 +195,7 @@ mod tests {
         // are pull_bounded + PullDrain-classified drains.
         let ass = walk("assistant");
         assert_eq!(
+// Re-aim (u33)
             ass.matches("vfs_read_bulk(").count(),
             1,
             "assistant grew a second raw vfs_read_bulk site"
@@ -249,6 +255,8 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
+// Re-aim (u33)
+// Re-aim (u33)
         assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1431")); // Re-aim (u39) // Re-aim (u33): demand 78
         assert!(u5.contains("1340..1431")); // Re-aim (u33) // Re-aim (u39)
         // The stale prose the review filed — "bound at the 3700
@@ -297,6 +305,9 @@ mod tests {
         // 1065-present claim.
         let lsrc = read_anchor(INIT_LOADER);
         let chain = lsrc.find("944..999 (demand 50 at U.4)").expect("chain start missing");
+// Re-aim (g22-r2-corr)
+// Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
+// Re-aim (u33)
         let tail = &lsrc[chain..chain + 3300]; // Re-aim (u39): the u39 chain leg sits 194 past the u37 window — extended // Re-aim (g22-r2-corr): the g23+g22-r2 chain leg pushed the doc past the old window
                 // Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
 for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431", "1340..1427" /* Re-aim (u39): window edge now 1431 */] { // Re-aim (u33): chain doc extended
@@ -321,6 +332,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
             "spawn_pool kept the stale 1065-occupation claim"
         );
         assert!(pool.contains("stays vacant"));
+// Re-aim (u33)
         assert!(pool.contains("1340..1431") /* Re-aim (u39) */); // Re-aim (u33)
         // The fence cells: LLM worker floors cap below 3700; the
         // pool's declared territory starts at 3760.
@@ -411,7 +423,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 56] = [
+        const FAMILIES: [&str; 59] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -482,16 +494,17 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
     "| U35 |",
     "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
-            "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */ "| a-wave5-corr |", /* Re-aim (a-wave5-corr) */
-];
+            "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
+
+            "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || t.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(t.trim()) /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */,
                     "ledger row after urt-r1-corr not whitelisted: {t}"
                 );
             }
@@ -509,13 +522,17 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
+// Re-aim (ai-g17): `pub mod r_g17;` admitted to the whitelist.
+// Re-aim (u25): unioned merge fallout collapsed —
+// Re-aim (u26): the rc lane lands at END.
+// Re-aim (class-rev-corr-rev-1)
         // Successor-whitelist (architect merge): review/audit lanes
         // land their mods after — whitelisted successors only.
         // Re-aim (ai-g17): `pub mod r_g17;` admitted to the whitelist.
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 82] = [
+        const SUCCESSORS: [&str; 84] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 35+1.
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
@@ -640,15 +657,17 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
-            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */ "pub mod r_wave5_corr;", /* Re-aim (a-wave5-corr) */
-];
+            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
+
+            "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */
+            "pub mod r_class_rrc_rev1;", /* Re-aim (merge class-rrc) */ /* Re-aim (class-rrc-rev-1) */
+        ];
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  "pub mod r_u5;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == m.trim() /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == m.trim() /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" ||  m.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                ||  "pub mod r_u5;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == m.trim() /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == m.trim() /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" || m.trim() == "pub mod r_u37;" || m.trim() == "pub mod r_u38;" || m.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || m.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || m.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ m.trim() == "pub mod r_vfscore_audit1;" || m.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || m.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-vfscore-corr) */ /* Re-aim (mtcore-audit1) */ || m.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                ||  "pub mod r_u5;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == m.trim() /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == m.trim() /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" || m.trim() == "pub mod r_u37;" || m.trim() == "pub mod r_u38;" || m.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || m.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || m.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ m.trim() == "pub mod r_vfscore_audit1;" || m.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || ("pub mod r_class_rev_corr_rev1;" == m.trim()) || ("pub mod r_class_rrc_rev1;" == m.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */  || crate::successor_admits(m.trim()) /* Re-aim (merge class-rrc) */ || m.trim() == "pub mod r_vfscore_rev1;",
                 "unexpected mod after r_urt_r1_corr: {m}");
 
         }
@@ -682,12 +701,21 @@ let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (a-plat-corr+pci-r1-corr merged)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
+// Re-aim (a-class-rrc-rev-corr)
         );
     }
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)

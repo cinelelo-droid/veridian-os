@@ -481,6 +481,7 @@ BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([const { None
 
 [fns kernel/src/syscall/mod.rs]
 extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64
+fn recompute_ioport_ranges() (pub(crate))
 fn validate_dma_window(vmm: &PageTableManager, vaddr: u64, len: u64,) -> Result<PhysAddr, &'static str> (pub(crate))
 fn deferred_proofs_self_test() cfg(feature = "bringup-self-tests")
 fn cspace_dispatch_self_test() (pub(crate)) cfg(feature = "bringup-self-tests")
@@ -576,7 +577,7 @@ body SYS_FRAME_UNMAP sha256:45f36477bf920243
 body SYS_FRAME_PROTECT sha256:9292b7eefa46e7f6
 body SYS_CSPACE_ROOT_RADIX sha256:d322a4818d418c48
 body SYS_TCB_CREATE sha256:9f16557083d53792
-body SYS_PROCESS_EXIT sha256:4217e7300a3f004e
+body SYS_PROCESS_EXIT sha256:f06bc9991a229d91
 body SYS_TCB_DELETE sha256:e4742638b48afb85
 body SYS_TCB_BIND_CURRENT sha256:366e76de8c0bc684
 body SYS_TCB_BIND_THREAD sha256:51f6f1ffa96d05ea
@@ -590,7 +591,7 @@ body SYS_THREAD_ARG0 sha256:c0f3f0a718b4acc4
 body SYS_PRINT sha256:aeddd389a7f6bb98
 body SYS_YIELD sha256:661d418b31787391
 body SYS_CNODE_MINT sha256:e31974b630440383
-body SYS_CNODE_MOVE sha256:ada3b3516386d21e
+body SYS_CNODE_MOVE sha256:5243670b6a42c3da
 body SYS_CNODE_REVOKE sha256:a3ae8d311d11ef5d
 body SYS_SIGNAL sha256:cf89133b943095c9
 body SYS_WAIT sha256:07e73ae9c4b1e325
@@ -599,7 +600,7 @@ body SYS_TCB_FAULT_GET_SNAPSHOT sha256:7077b5b99a031282
 body SYS_TCB_FAULT_REPLY sha256:aacf7fbbefabd23f
 body SYS_VSPACE_CREATE sha256:121461396c7c0359
 body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
-body SYS_IOPORT_ENABLE sha256:a54a8a77038e963a
+body SYS_IOPORT_ENABLE sha256:78a1d064156d772a
 body SYS_INTERRUPT_BIND sha256:0571f101e205efd6
 body SYS_CALL sha256:444265f1ac440edd
 body SYS_REPLY_RECV sha256:9bd2d72f82f780f6
@@ -1414,8 +1415,9 @@ evid-r1-corr (F-EVID-REV-1-1/1-2 + notes) | corr/evid-rev-1 | the guard itself: 
 a-fp-corr (F-FP-1-3) | corr/fp-1 | kernel/src/syscall/mod.rs — the SYS_CNODE_MINT dispatch arm body: the rights-bits decode CapRights::from_bits(frame.r10 as u32) → u32::try_from(frame.r10) then CapRights::from_bits(bits), with a typed u64::MAX refusal + serial log on ≥2³² (dispatch body sha256 + match-sites drift only; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment) | record-class: decoder-convention hardening under the F-FP-1 corrective — the door's wire contract is unchanged (same args, same success/refusal shape); a ≥2³² rights word now refuses instead of truncating before the rights mask — an inert-or-stricter change on a door that never accepted those bits
 a-mm-corr (F-MM-1-6/1-7/1-8) | corr/mm-1 | kernel/src/syscall/mod.rs — three dispatch arm bodies (dispatch body sha256 drift only): SYS_VSPACE_MAP_ANON refuses map_flags & !FRAME_MAP_KNOWN_BITS with the siblings' u64::MAX + serial log (F-MM-1-6 unknown-bits rejection); SYS_FRAME_UNMAP and SYS_FRAME_PROTECT derive selected from crate::cap::space::MAX_MAPPINGS instead of the literal 4 (F-MM-1-7 — the constant carries the same bound); SYS_FRAME_PROTECT's unmap→map pair is replaced by vmm.reprotect_page_expect under ONE page-table edit hold, with ExpectReprotect outcomes replacing ExpectUnmap's and the re-map arm removed (F-MM-1-8); docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment | §8 record-class on a refuse-now/atomic-now surface: MAP_ANON's wire contract gains a refusal on bits it never honoured (same shape as the sibling frame doors — inert-or-stricter); PROTECT's success/refusal wire shape is unchanged — the change closes the TOCTOU window between hold-drop and hold-retake where a racing installer could claim the freed VA, and no longer reports "page not re-mapped" on a shootdown failure (the page is re-flagged, the invalidation stays pending); the UNMAP bound is literal-equal — no implemented row's wire shape changed
 a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1 | kernel/src/syscall/mod.rs — three dispatch arm bodies (dispatch body sha256 drift only): SYS_SEND and SYS_CALL bound extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 instead of the literal 7 (F-CLASS-1-5 — the constant carries the same bound); SYS_IOPORT_ENABLE iterates 0..crate::sched::tcb::MAX_IO_RANGES instead of the literal 4 (F-CLASS-1-4 — same bound) | record-class: named-constant substitution under the audit-class-1 corrective — every door's wire contract is unchanged (same args, same bounds, same refusal shape)
-u4 (n-U-2 claimed-UART print gate) | u/4-uart-gate | kernel/src/syscall/mod.rs — the SYS_IOPORT_ENABLE dispatch arm body: one added call crate::serial::uart_claim_poll() on the grant-success arm — re-polls the claim invariant (UART_CLAIMED true iff a live thread's tcb.allowed_io_ranges covers COM1 0x3F8..=0x3FF) and emits the once-per-transition wire markers (dispatch body sha256 drift only; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment) | §8 record-class — the door's wire contract is unchanged (same args, same success/refusal shape, same range-table effect); the hook publishes the claim edge to the kernel-serial gate, inert on doors that never grant COM1
-a-wave4-corr (m-WAVE4-3 read-only probe + n-WAVE4-2 bound wording) | a/wave4-corr | kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_TCB_BIND_CURRENT and SYS_TCB_BIND_THREAD return tcb_obj.configured_priority() (None while the TCB carries the retype default — priority_configured flips only in set_priority) and apply set_thread_priority only in the Some arm, so a never-configured probe scratch binds read-only on the live holder (wave-4 review m-WAVE4-3; live-vs-dead discrimination is unchanged — the bind still fails iff the tid has no live thread); docs/ring0/decisions/A-U5-1-ASSIST-EPOCH-TAG.md — the n-WAVE4-2 wording records the 2^24-mint epoch horizon verbatim (content sha256 drift only) | §8 record-class — both doors' wire contracts are unchanged (same args, same success/refusal shape, same bind semantics); the probe semantic narrows from apply-retype-default to read-only by construction — an inert-or-stricter change on doors whose wire shape never moved
+a-class-rrc-corr (R-CLASS-REV-CORR-1-1..5) | corr/class-rrc | kernel/src/syscall/mod.rs — three dispatch arm bodies (dispatch body sha256 drift only): SYS_CNODE_MOVE runs the IoPort sweep when an IoPort cap leaves a root slot (R-CLASS-REV-CORR-1-2); SYS_PROCESS_EXIT's destroy door consumes report.removed_ioport to drive the same sweep (R-CLASS-REV-CORR-1-2); SYS_IOPORT_ENABLE's cross-root arm now refuses a range the TARGET's root does not itself grant (R-CLASS-REV-CORR-1-3); recompute_ioport_ranges gains pub(crate) visibility for the two component-teardown doors (R-CLASS-REV-CORR-1-2) | record-class: semantic hardening under the class-rrc review corrective — every door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error); the sweep's own failure tail now clears captured threads' ranges rather than stamping a stale snapshot
+a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-1..5) | corr/class-rrc-rev | kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_CNODE_MOVE takes the moved_ioport verdict from move_cap_between_slots' own in-hold return instead of a pre-move lookup_cap probe (R-CLASS-RRC-REV-1-3); SYS_IOPORT_ENABLE's cross-root arm computes the target-root coverage and writes the grant under ONE combined CAP_SPACE → THREADS[target] hold, revalidating the target's root identity in-hold (R-CLASS-RRC-REV-1-4) — plus the recompute_ioport_ranges helper body: the retry/exhaustion design is replaced by a single continuous CAP_SPACE hold spanning per-thread capture, compute and stamp (R-CLASS-RRC-REV-1-1/-1-2; the IOPORT_MUTATION_EPOCH machinery in kernel/src/cap/space.rs and its kernel/src/cap/cnode.rs call sites are gone — non-watched files) | record-class: semantic hardening under the class-rrc-rev-1 review corrective — every door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error); the in-hold moved_ioport flag and the fused coverage/write close the two TOCTOU windows without changing refusal semantics
+a-class-rrc-rev-c-corr (R-CLASS-RRC-REV-C-1/-2/-4/-5) | corr/class-rrc-rev-c | kernel/src/syscall/mod.rs — one dispatch arm body (dispatch body sha256 drift only): SYS_IOPORT_ENABLE's two-arm root split is replaced by ONE fused path — CAP_SPACE outer, THREADS[target] inner — that revalidates generation AND root identity and gates the grant on target-root coverage for the same-root case too (R-CLASS-RRC-REV-C-1); the grant_io_range/recompute_ioport_ranges helper bodies carry the capacity-refusal and deterministic-truncation documentation, and the write-only CAP_MUTATION_EPOCH machinery is gone from kernel/src/cap/space.rs + kernel/src/cap/cnode.rs (R-CLASS-RRC-REV-C-4 — non-watched files) | record-class: semantic hardening under the rev-class-rrc-rev-c findings — the door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error; the capacity refusal already returned u64::MAX, now guaranteed by the single path); no lock added, removed, or reordered
 
 [decisions docs/ring0/decisions]
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018

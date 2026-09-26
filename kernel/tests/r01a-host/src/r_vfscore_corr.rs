@@ -648,8 +648,7 @@ mod tests {
                 || last.starts_with("| audit-vfscore-1 |")
                 || last.starts_with("| rev-wave5 |")
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not | a-vfscore-corr | or a successor: {last}"
         );
         // Own-row cells — only enforced when the row is this lane's.
@@ -685,8 +684,7 @@ mod tests {
                 || last.trim() == "pub mod r_vfscore_audit1;"
                 || last.trim() == "pub mod r_wave5_rev;"
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;",
             "the last lib.rs mod is not r_vfscore_corr or a successor (found: {last})"
         );
         assert_eq!(
@@ -738,7 +736,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135),
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138),
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }

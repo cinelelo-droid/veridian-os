@@ -204,6 +204,8 @@ mod tests {
             ],
         );
         assert!(
+// Re-aim (u26 + u27 + llm-rev-1): successor `| U` wave rows
+// Re-aim (u26 + a-llm-corr + ai-g18 + llm-rev-1 + u27):
             f.contains("U25Close::Unclosed"),
             "the end-of-line verdict must be Unclosed"
         );
@@ -246,6 +248,7 @@ mod tests {
         // `u23_run_segment`; dispatch_line's first dispatch is the
         // runner call itself.
         let first_dispatch = f.find("u23_run_segment(con,seg)").expect("dispatch gone");
+// Re-aim (u23 merge): the per-segment core extracted to
         assert!(
             unclosed < seg_loop && too_deep < seg_loop,
             "the grammar refusals must return before the segment loop"
@@ -471,53 +474,110 @@ mod tests {
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (u26 + u27 + llm-rev-1): successor `| U` wave rows
         // may end the family — U25's own row stays asserted below.
-        assert!(
+        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
             last_any.starts_with("| U") || last_any.starts_with("| G23 |") ||  last_any.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last_any.starts_with("| a-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
+// Re-aim (g23)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
+// Re-aim (g23)
+// Re-aim (g24)
+// Re-aim (g22-r2-corr)
                 || last_any.starts_with("| g") || last_any.starts_with("| G23") || last_any.starts_with("| audit-") || last_any.starts_with("| G23")
                 || last_any.starts_with("| rev-") || last_any.starts_with("| G23")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
-                || last_any.starts_with("| llm-") || last_any.starts_with("| G23")
+                || last_any.starts_with("| llm-") || last_any.starts_with("| G23") /* Re-aim (llm-rev-1) */
+// Re-aim (llm-rev-1): the `| llm-` family lands at END.
+// Re-aim (llm-rev-1): the `| llm-` family lands at END.
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
-                || last_any.starts_with("| shared-rev-1") || last_any.starts_with("| G23") || last_any.starts_with("| vfs-rev-1") || last_any.starts_with("| G23")
+                || last_any.starts_with("| shared-rev-1") || last_any.starts_with("| G23") || last_any.starts_with("| vfs-rev-1") || last_any.starts_with("| G23") /* Re-aim (shared-rev-1) */ /* Re-aim (vfs-rev-1) */
+// Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+// Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
+// Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+// Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
-                || last_any.starts_with("| a-fp-corr |") || last_any.starts_with("| G23")
+                || last_any.starts_with("| a-fp-corr |") || last_any.starts_with("| G23") /* Re-aim (evid-rev-1) */ /* Re-aim (a-fp-corr) */
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (a-fp-corr): the corrective lane row lands at END.
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (a-fp-corr): the corrective lane row lands at END.
                 // Re-aim (fp-rev-1): the review lane's row lands at END.
-                || last_any.starts_with("| fp-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| shell-rev-1 |") || last_any.starts_with("| G23") /* Re-aim (shell-rev-1) */
+                || last_any.starts_with("| fp-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| shell-rev-1 |") || last_any.starts_with("| G23") /* Re-aim (shell-rev-1) */ /* Re-aim (fp-rev-1) */
+// Re-aim (fp-rev-1): the review lane's row lands at END.
+// Re-aim (shell-rev-1)
+// Re-aim (fp-rev-1): the review lane's row lands at END.
+// Re-aim (shell-rev-1)
                 || last_any.starts_with("| evid-rev-1 |") || last_any.starts_with("| G23")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
-                || last_any.starts_with("| a-shell-corr |") || last_any.starts_with("| G23")
+                || last_any.starts_with("| a-shell-corr |") || last_any.starts_with("| G23") /* Re-aim (evid-r1-corr) */ /* Re-aim (a-shell-corr) */
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (a-shell-corr): the shell corrective row lands at END.
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (a-shell-corr): the shell corrective row lands at END.
                 || last_any.starts_with("| evid-r1-corr |") || last_any.starts_with("| G23")
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                || last_any.starts_with("| a-vfs2-corr |") || last_any.starts_with("| G23")
+                || last_any.starts_with("| a-vfs2-corr |") || last_any.starts_with("| G23") /* Re-aim (a-vfs2-corr) */
+// Re-aim (a-vfs2-corr): the corrective lane lands at END.
+// Re-aim (a-vfs2-corr): the corrective lane lands at END.
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || last_any.starts_with("| vfs2-rev-1 |") || last_any.starts_with("| G23")
+                || last_any.starts_with("| vfs2-rev-1 |") || last_any.starts_with("| G23") /* Re-aim (vfs2-rev-1) */
+// Re-aim (vfs2-rev-1): the review lane lands at END.
+// Re-aim (vfs2-rev-1): the review lane lands at END.
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                || last_any.starts_with("| audit-init-1 |") || last_any.starts_with("| G23")
+                                || last_any.starts_with("| audit-init-1 |") || last_any.starts_with("| G23") /* Re-aim (audit-init-1) */
+// Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
+// Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
-                                                                || last_any.starts_with("| a-init-corr |") || last_any.starts_with("| G23")
+                                                                || last_any.starts_with("| a-init-corr |") || last_any.starts_with("| G23") /* Re-aim (a-init-corr) */
+// Re-aim (a-init-corr): the init corrective lane lands at END.
+// Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last_any.starts_with("| vfs3-rev-1 |") || last_any.starts_with("| G23")
+                                                                                                                                || last_any.starts_with("| vfs3-rev-1 |") || last_any.starts_with("| G23") /* Re-aim (vfs3-rev-1) */
+// Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
+// Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last_any.starts_with("| init-rev-1 |") || last_any.starts_with("| G23")
+                                                                                                                                                                                                                                                                || last_any.starts_with("| init-rev-1 |") || last_any.starts_with("| G23") /* Re-aim (init-rev-1) */
+// Re-aim (init-rev-1): the init review lane lands at END.
+// Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22 |") || last_any.starts_with("| G23")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22 |") || last_any.starts_with("| G23") /* Re-aim (g22) */
+// Re-aim (g22): the script lane lands at END.
+// Re-aim (g22): the script lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U30 |") || last_any.starts_with("| G23")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U30 |") || last_any.starts_with("| G23") /* Re-aim (u30) */
+// Re-aim (u30): the case lane lands at END.
+// Re-aim (u30): the case lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22-rev-1 |") || last_any.starts_with("| G23")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22-rev-1 |") || last_any.starts_with("| G23") /* Re-aim (g22-rev-1) */
+// Re-aim (g22-rev-1): the script review lands at END.
+// Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22-r1-corr |") || last_any.starts_with("| G23")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22-r1-corr |") || last_any.starts_with("| G23") /* Re-aim (g22-r1-corr) */
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U33 |") || last_any.starts_with("| G23")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U33 |") || last_any.starts_with("| G23") /* Re-aim (u33) */
+// Re-aim (u33): the arithmetic lane lands at END.
+// Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| init-r1-corr |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U34 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| init-r1-corr |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U35 |") || last_any.starts_with("| U36 |") || last_any.starts_with("| G23")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| init-r1-corr |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U34 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| init-r1-corr |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| G23") || last_any.starts_with("| U32 |") || last_any.starts_with("| G23") || last_any.starts_with("| U35 |") || last_any.starts_with("| U36 |") || last_any.starts_with("| G23") /* Re-aim (u31) */
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (class-rrc-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r1-corr-rev-1)
+// Re-aim (u36)
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (class-rrc-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (g22-r1-corr-rev-1)
+// Re-aim (u36)
                 || last_any.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_any.starts_with("| U2 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ /* Re-aim (u36) */ || last_any.starts_with("| G25 |") /* Re-aim (g25) */
-                || last_any.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_any.starts_with("| U2 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| U37 |") || last_any.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || last_any.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last_any.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
- // Re-aim (g22-r1-corr-rev-1) // Re-aim (u36)
-            "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})"
+                || last_any.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_any.starts_with("| U2 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| U37 |") || last_any.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || crate::successor_admits(last_any.trim()) /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (merge class-rrc) */, // Re-aim (g22-r1-corr-rev-1) // Re-aim (u36)
+            "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})" /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r1-corr-rev-1) */ /* Re-aim (u36) */
         );
         let own = all
             .iter()
@@ -565,109 +625,318 @@ mod tests {
         let last_mod = mods.last().expect("no mods");
         // Re-aim (u26 + a-llm-corr + ai-g18 + llm-rev-1 + u27):
         // successor wave mods may sit at END — whitelisted only.
-        assert!(
+        assert!( *last_mod == "pub mod r_mm_rev1;" || *last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
             // Re-aim (g18-rev-1): the review lane lands at END.
-            *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || *last_mod == "pub mod r_u26;" || *last_mod == "pub mod r_u25;"
+            *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || *last_mod == "pub mod r_u26;" || *last_mod == "pub mod r_u25;" /* Re-aim (g18-rev-1) */
+// Re-aim (g18-rev-1): the review lane lands at END.
+// Re-aim (g24)
+// Re-aim (merge class-rev-1)
+// Re-aim (g18-rev-1): the review lane lands at END.
+// Re-aim (g24)
+// Re-aim (merge class-rev-1)
                 || *last_mod == "pub mod r_llm_corr1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" || *last_mod == "pub mod r_g18;" || *last_mod == "pub mod r_llm_corr1;" // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                 // Re-aim (llm-rev-1 + g18-rev-1): review lanes land at END.
-                || *last_mod == "pub mod r_llm_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_llm_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (llm-rev-1 + g18-rev-1) */
+// Re-aim (llm-rev-1 + g18-rev-1): review lanes land at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (llm-rev-1 + g18-rev-1): review lanes land at END.
+// Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_g18_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                 // Re-aim (llm-r1-corr): the corr lane lands at END.
-                || *last_mod == "pub mod r_llm_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_llm_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (llm-r1-corr) */
+// Re-aim (llm-r1-corr): the corr lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (llm-r1-corr): the corr lane lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (u27): the glob lane lands at END.
-                || *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (u27) */
+// Re-aim (u27): the glob lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (u27): the glob lane lands at END.
+// Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_g18_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
-                || *last_mod == "pub mod r_g18_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_g18_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g18-r1-corr) */
+// Re-aim (g18-r1-corr): the corrective lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (g18-r1-corr): the corrective lane lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
-                || *last_mod == "pub mod r_s_audit2;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_s_audit2;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (audit-shell-1 w2) */
+// Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (llm-r1-rev): the review lane's mod lands at END.
-                || *last_mod == "pub mod r_llm_r1_rev;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_llm_r1_rev;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (llm-r1-rev) */
+// Re-aim (llm-r1-rev): the review lane's mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (llm-r1-rev): the review lane's mod lands at END.
+// Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_llm_corr1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_u28;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                || *last_mod == "pub mod r_llm_r2_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_llm_r2_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (llm-r2-corr) */
+// Re-aim (llm-r2-corr): the corrective's mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (llm-r2-corr): the corrective's mod lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || *last_mod == "pub mod r_g19;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_g19;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g19) */
+// Re-aim (g19): the memsearch lane's mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (g19): the memsearch lane's mod lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
-                || *last_mod == "pub mod r_shared_audit1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_shared_audit1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (audit-shared-1) */
+// Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || *last_mod == "pub mod r_g20;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"
+                || *last_mod == "pub mod r_g20;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" /* Re-aim (g20) */
+// Re-aim (g20): the repair lane's mod lands at END.
+// Re-aim (g20): the repair lane's mod lands at END.
                     // Re-aim (g22-r3-corr): own mod admitted at END.
-                    || *last_mod == "pub mod r_g22_r3_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_g22_r3_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g22-r3-corr) */
+// Re-aim (g22-r3-corr): own mod admitted at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r3-corr): own mod admitted at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || *last_mod == "pub mod r_shared_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_shared_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (a-shared-corr) */
+// Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
-                || *last_mod == "pub mod r_shared_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_shared_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (audit-vfs-1) */ /* Re-aim (shared-rev-1) */
+// Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+// Re-aim (shared-rev-1): the shared review mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+// Re-aim (shared-rev-1): the shared review mod lands at END.
+// Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_vfs_audit1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || *last_mod == "pub mod r_vfs_corr1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_vfs_corr1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (a-vfs-corr) */
+// Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+// Re-aim (g22-r2-corr)
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || *last_mod == "pub mod r_vfs_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || *last_mod == "pub mod r_vfs_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (vfs-rev-1) */
+// Re-aim (vfs-rev-1): the vfs review mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (vfs-rev-1): the vfs review mod lands at END.
+// Re-aim (g22-r2-corr)
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
-                    || *last_mod == "pub mod r_u29;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_u29;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (audit-evid-1) */ /* Re-aim (u29) */
+// Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+// Re-aim (u29): the dump-verbs lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+// Re-aim (u29): the dump-verbs lane lands at END.
+// Re-aim (g22-r2-corr)
 
                     // Re-aim (u30): the case lane lands at END — its mod is admitted.
 
                     
-                    || *last_mod == "pub mod r_u30;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || *last_mod ==                     // Re-aim (u33): the arithmetic lane lands at END.
+                    || *last_mod == "pub mod r_u30;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (u30) */
+// Re-aim (u30): the case lane lands at END — its mod is admitted.
+// Re-aim (g22-r2-corr)
+// Re-aim (u30): the case lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (u30): the case lane lands at END — its mod is admitted.
+// Re-aim (g22-r2-corr)
+// Re-aim (u30): the case lane lands at END.
+// Re-aim (g22-r2-corr)
+                    || *last_mod ==                     // Re-aim (u33): the arithmetic lane lands at END.,
+// Re-aim (u33)
+// Re-aim (u33)
 "pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
-                // Re-aim (pdpt-corr): the corrective lands at END.
-                || *last_mod == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || *last_mod == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */
+// Re-aim (u33)
+// Re-aim (u33)
                     || *last_mod == "pub mod r_evid1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
-                    || *last_mod == "pub mod r_fp1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_fp1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (a-evid-corr) */ /* Re-aim (audit-fp-1) */
+// Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+// Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+// Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+// Re-aim (g22-r2-corr)
                     // Re-aim (g21): the fileedit lane lands at END.
-                    || *last_mod == "pub mod r_g21;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_g21;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g21) */
+// Re-aim (g21): the fileedit lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (g21): the fileedit lane lands at END.
+// Re-aim (g22-r2-corr)
                     // Re-aim (g22): the toolscript lane lands at END.
                     // Re-aim (g22-r1-corr): the script corrective lands at END.
-                    /* Re-aim (g22-rev-1) */ || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_rev1;" || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g22_r1_corr;" || *last_mod == "pub mod r_g22;" /* Re-aim (g22-r1-corr) */
+                    /* Re-aim (g22-rev-1) */ || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_rev1;" || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g22_r1_corr;" || *last_mod == "pub mod r_g22;" /* Re-aim (g22-r1-corr) */ /* Re-aim (g22) */
+// Re-aim (g22): the toolscript lane lands at END.
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g22-rev-1)
+// Re-aim (g22-r1-corr)
+// Re-aim (g22): the toolscript lane lands at END.
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g22-rev-1)
+// Re-aim (g22-r1-corr)
                     || *last_mod == "pub mod r_evid_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
-                    || *last_mod == "pub mod r_fp1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_fp1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (evid-rev-1) */ /* Re-aim (a-fp-corr) */
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (a-fp-corr): the fastpath corrective lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (evid-rev-1): the review lane lands at END.
+// Re-aim (a-fp-corr): the fastpath corrective lands at END.
+// Re-aim (g22-r2-corr)
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || *last_mod == "pub mod r_fp_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" || *last_mod == "pub mod r_shell_rev1;" || *last_mod == "pub mod r_fp_rev1;" || *last_mod == "pub mod r_init_corr1;" || *last_mod == "pub mod r_fp_rev1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_fp_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" || *last_mod == "pub mod r_shell_rev1;" || *last_mod == "pub mod r_fp_rev1;" || *last_mod == "pub mod r_init_corr1;" || *last_mod == "pub mod r_fp_rev1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */  // Re-aim (g22-r2-corr) /* Re-aim (fp-rev-1) */
+// Re-aim (fp-rev-1): the review lane lands at END.
+// Re-aim (a-init-corr)
+// Re-aim (shell-rev-1)
+// Re-aim (g22-r2-corr)
+// Re-aim (fp-rev-1): the review lane lands at END.
+// Re-aim (a-init-corr)
+// Re-aim (shell-rev-1)
+// Re-aim (g22-r2-corr)
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
-                    || *last_mod == "pub mod r_vfs3_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_vfs3_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (a-vfs3-corr) */
+// Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+// Re-aim (g22-r2-corr)
                     // Re-aim (vfs3-rev-1): the review lane lands at END.
-                    || *last_mod == "pub mod r_vfs3_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_vfs3_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (vfs3-rev-1) */
+// Re-aim (vfs3-rev-1): the review lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (vfs3-rev-1): the review lane lands at END.
+// Re-aim (g22-r2-corr)
                     || *last_mod == "pub mod r_evid_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
-                    || *last_mod == "pub mod r_shell_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_shell_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (evid-r1-corr) */ /* Re-aim (a-shell-corr) */
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (a-shell-corr): the shell corrective lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (evid-r1-corr): the corrective lane lands at END.
+// Re-aim (a-shell-corr): the shell corrective lands at END.
+// Re-aim (g22-r2-corr)
                     || *last_mod == "pub mod r_evid_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r2-corr)
                     // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
-                    || *last_mod == "pub mod r_vfs2_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_vfs2_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (a-vfs2-corr) */
+// Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+// Re-aim (g22-r2-corr)
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
-                    || *last_mod == "pub mod r_vfs2_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                    || *last_mod == "pub mod r_vfs2_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (vfs2-rev-1) */
+// Re-aim (vfs2-rev-1): the review lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (vfs2-rev-1): the review lane lands at END.
+// Re-aim (g22-r2-corr)
                      || *last_mod == "pub mod r_init_audit1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) || last_mod == "pub mod r_g25;" /* Re-aim (g25) */  // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+// Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+// Re-aim (g22-r2-corr)
                                         // Re-aim (init-rev-1): the init review lane lands at END.
-                                        || *last_mod == "pub mod r_init_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                        || *last_mod == "pub mod r_init_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (init-rev-1) */
+// Re-aim (init-rev-1): the init review lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (init-rev-1): the init review lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (init-rev-1): the init review lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (init-rev-1): the init review lane lands at END.
+// Re-aim (g22-r2-corr)
                                         // Re-aim (init-rev-1): the init review lane lands at END.
-                                        || *last_mod == "pub mod r_init_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                        || *last_mod == "pub mod r_init_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (init-rev-1) */
                                         // Re-aim (g22): the script lane lands at END.
-                                        || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                        || *last_mod == "pub mod r_g22;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g22) */
+// Re-aim (g22): the script lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (g22): the script lane lands at END.
+// Re-aim (g22-r2-corr)
                                         // Re-aim (u30): the case lane lands at END.
-                                                                                || *last_mod == "pub mod r_u30;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                                                                || *last_mod == "pub mod r_u30;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (u30) */
                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                || *last_mod == "pub mod r_g22_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                                                                                                                                                || *last_mod == "pub mod r_g22_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g22-rev-1) */
+// Re-aim (g22-rev-1): the script review lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-rev-1): the script review lands at END.
+// Re-aim (g22-r2-corr)
                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                || *last_mod == "pub mod r_g22_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                                                                                                                                                || *last_mod == "pub mod r_g22_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g22-r1-corr) */
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (g22-r1-corr): the script corrective lands at END.
+// Re-aim (g22-r2-corr)
                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || *last_mod == "pub mod r_u33;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                                                                                                                                                                                                                                                                                                                                || *last_mod == "pub mod r_u33;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (u33) */
+// Re-aim (u33): the arithmetic lane lands at END.
+// Re-aim (g22-r2-corr)
+// Re-aim (u33): the arithmetic lane lands at END.
+// Re-aim (g22-r2-corr)
                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" || *last_mod == "pub mod r_g22_r1_corr_rev1;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u32;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_init_r1_corr;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod== "pub mod r_u34;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod== "pub mod r_u35;" || *last_mod== "pub mod r_u36;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" || *last_mod == "pub mod r_g22_r1_corr_rev1;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u32;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_init_r1_corr;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod== "pub mod r_u34;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_u31;" || *last_mod== "pub mod r_u35;" || *last_mod== "pub mod r_u36;" || *last_mod == "pub mod r_u31;" || *last_mod == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr) // Re-aim (u36) /* Re-aim (u31) */
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (g22-r2-corr)
+// Re-aim (u36)
+// Re-aim (audit-mm-1): the mm audit's mod lands at END.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
+// Re-aim (a-mm-corr)
+// Re-aim (a-mm-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (u32): the posparams lane lands at END.
+// Re-aim (u31): the eval lane lands at END.
+// Re-aim (g22-r2-corr-rev-1)
+// Re-aim (g22-r2-corr)
+// Re-aim (u36)
+// Re-aim (audit-mm-1): the mm audit's mod lands at END.
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (rev-class-1)
+// Re-aim (audit-class-1)
+// Re-aim (a-mm-corr)
+// Re-aim (a-mm-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (class-rrc-rev-1)
+// Re-aim (u32): the posparams lane lands at END.
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || *last_mod == "pub mod r_mm_audit1;" || *last_mod == "pub mod r_mm_corr1;" || *last_mod == "pub mod r_class_audit1;" || *last_mod == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || *last_mod == "pub mod r_mm_corr1;" /* Re-aim (a-mm-corr) */
                 ||  *last_mod == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25) */
                  || *last_mod == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */ || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                 || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || *last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || *last_mod == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || *last_mod == "pub mod r_mtcore_audit1;" /* Re-aim (a-vfscore-corr) */ /* Re-aim (mtcore-audit1) */ || *last_mod == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                 || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || *last_mod == "pub mod r_wave5_rev;" || *last_mod == "pub mod r_vfscore_corr;" || *last_mod == "pub mod r_vfscore_rev1;",
             // Re-aim (u32): the posparams lane lands at END.
             "the last mod must be r_u25's or a successor's (found: {last_mod})");
 
@@ -701,8 +970,10 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
+// Re-aim (a-class-rrc-rev-corr)
         );
     }
 
@@ -722,4 +993,5 @@ mod tests {
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)

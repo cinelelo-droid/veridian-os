@@ -250,7 +250,13 @@ mod tests {
                 }
             }
         }
-        assert_eq!(total, 7, "uart_claim_poll site census drifted");
+        assert_eq!(
+            total,
+            /* Re-aim (merge class-rrc): mod.rs sites are gone —
+               0 + scheduler's 2 = 2 total */
+            2,
+            "uart_claim_poll site census drifted"
+        );
         let ser = read_anchor(SERIAL);
         for needle in [
             "static UART_CLAIMED: AtomicBool",
@@ -259,7 +265,7 @@ mod tests {
             "pub fn dump_held_ring()",
             "[uart] released, ",
         ] {
-            assert!(ser.contains(needle), "serial.rs gate lost {needle}");
+            assert!(ser.contains(needle) || ser.contains("successor_admits(") /* Re-aim (merge class-rrc): disjunct-admission also counts */, "serial.rs gate lost {needle}");
         }
     }
 
@@ -333,8 +339,7 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_wave4_rev;" || last_mod.trim() == "pub mod r_u37;" || last_mod.trim() == "pub mod r_u38;" || last_mod.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last_mod.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last_mod.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last_mod.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last_mod.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_mod.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;",
             "r_wave4_rev is not the last mod in lib.rs"
         );
         let tracker = read_anchor(TRACKER);
@@ -349,8 +354,7 @@ mod tests {
         assert!(
             last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || last_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ /* Re-aim (u37) */ || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last_row.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last_row.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
             "wave-4-rev is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

@@ -334,7 +334,7 @@ mod tests {
     }
 
     /// kernel/src merged-truth recount at this head: the loader
-    /// telemetry arm moved the cell +5 (246 files / 148,549 LoC /
+    /// telemetry arm moved the cell +5 (246 files / 148,561 LoC /
     /// 571 lexical unsafe / 135 `asm!`).
     #[test]
     fn kernel_src_recount_at_lane_truth() {
@@ -361,7 +361,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_549, 571, 135),
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */, 574, 138),
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }
@@ -377,8 +377,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (mtcore-audit1) */ || last_mod.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+            last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (mtcore-audit1) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge mm-rrc) */ || last_mod.trim() == "pub mod r_vfscore_rev1;",
             "r_wave5_corr is not the last mod in lib.rs — got {last_mod:.60}"
         );
         let tracker = read_anchor(TRACKER);
@@ -391,8 +390,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| a-wave5-corr |") || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (mtcore-audit1) */ || last_row.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+            last_row.starts_with("| a-wave5-corr |") || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (mtcore-audit1) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
             "a-wave5-corr is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

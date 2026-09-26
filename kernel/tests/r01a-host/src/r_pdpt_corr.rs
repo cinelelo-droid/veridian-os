@@ -415,19 +415,15 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let mut last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-pdpt-corr |") || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+            last.starts_with("| a-pdpt-corr |") || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not | a-pdpt-corr | (found: {last:.80})"
         );
-        // Re-aim (a-wave5-corr): a successor row may sit at END — re-find ours.
-        if last.starts_with("| a-wave5-corr |") || last.starts_with("| audit-mtcore-1 |") /* Re-aim (mtcore-audit1) */ {
-            last = rows
-                .iter()
-                .rev()
-                .copied()
-                .find(|r| r.starts_with("| a-pdpt-corr |"))
-                .expect("| a-pdpt-corr | row absent");
-        }
+        let last = if !last.starts_with("| a-pdpt-corr |") {
+            /* Re-aim (merge class-rrc): a successor row at END — find this lane's row back */
+            rows.iter().rev().find(|r| r.starts_with("| a-pdpt-corr |")).copied().expect("a-pdpt-corr row gone")
+        } else {
+            last
+        };
         for cell in [
             "a/pdpt-corr",
             "a-pdpt-corr:",
@@ -451,8 +447,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_pdpt_corr;" || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */ || last.trim() == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+            last.trim() == "pub mod r_pdpt_corr;" || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;",
             "the last lib.rs mod is not r_pdpt_corr or a successor (found: {last})"
         );
         assert_eq!(
@@ -514,7 +509,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */, 571, 135),
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */, 574, 138),
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }

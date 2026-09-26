@@ -494,7 +494,9 @@ fn test_ipc_deposit_commit_atomicity() {
     {
         let mut entry = scheduler::THREADS[slot].lock();
         let tcb = &mut entry.as_mut().unwrap().tcb;
-        tcb.cspace_root = Some(own_root);
+        // a-class-rrc-corr (R-CLASS-REV-CORR-1-5): funnel through
+        // set_cspace so a root change clears stale IoPort ranges.
+        tcb.set_cspace(own_root);
         tcb.state = ThreadState::BlockedOnReceive;
     }
 

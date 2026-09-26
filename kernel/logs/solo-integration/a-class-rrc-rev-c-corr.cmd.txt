@@ -1,0 +1,53 @@
+# a-class-rrc-rev-c-corr — the CORRECTIVE closing the
+# rev-class-rrc-rev-c findings (ACCEPT — 0c/0M/2m/3n on the
+# a-class-rrc-rev-corr corrective).
+# Scope: kernel/src (SYS_IOPORT_ENABLE single fused path —
+# CAP_SPACE→THREADS[target] for both arms, in-hold gen+root+coverage
+# revalidation; CAP_MUTATION_EPOCH machinery removed tree-wide;
+# MAX_IO_RANGES capacity = explicit u64::MAX refusal; deterministic
+# truncation documented; sweep bound documented) +
+# kernel/tests/r01a-host/src (finding pins flipped to closure pins,
+# re-aims) + docs/a-class-rrc-rev-c-corr.md + ABI-FREEZE §13 row +
+# regenerated manifest + TRACK-U-NATIVE-USERLAND.md + this sidecar.
+# Lock order untouched — no further review round needed.
+# lane: corr/class-rrc-rev-c off origin/rev/class-rrc-rev-c (0b1f15f4)
+
+TIMESTAMP: 2026-09-26
+RUNNER: devin (session devin-9a8efb10eb904b3b8f7b9d3c3b0c2a53)
+BASE: origin/rev/class-rrc-rev-c (0b1f15f44b95b86356e3c9d950e80fa51e4229a5)
+BRANCH: corr/class-rrc-rev-c
+COMMITS: corr class-rrc-rev-c: ×1 + ×2 (R0_14 cluster-table cells) + ×3 (this line)
+SCOPE: kernel/src/syscall/mod.rs (fused single-path enable; helper docs);
+       kernel/src/cap/space.rs (epoch removed; truncation doc);
+       kernel/src/cap/cnode.rs (bump sites removed);
+       kernel/tests/r01a-host/src/r_class_rrc_rev_c_rev1.rs (finding pins
+       flipped to closure pins in place) + re-aimed pin files;
+       docs/a-class-rrc-rev-c-corr.md NEW; docs/ring0/ABI-FREEZE-1.0.md
+       §13 row; conformance/abi-freeze-1.0.manifest.txt regenerated;
+       TRACK-U-NATIVE-USERLAND.md `| a-class-rrc-rev-c-corr |` at
+       `## U-ledger` END.
+VERDICT: closures fixed — R-CLASS-RRC-REV-C-1 fused single path;
+       -C-4 epoch machinery removed tree-wide (0 occurrences);
+       -C-5 explicit capacity refusal + deterministic documented
+       truncation; -C-2 bound documented, door-side coalescing already
+       in place (accepted residual); -C-3 documentation only. Lock
+       order untouched — no further review round needed.
+
+# === gate tails (verbatim) ===
+# G1 — host suite (neutral cwd, E0152 workaround)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5000 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out
+
+# G2 — ABI freeze
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+# G3 — cargo check clean
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+# G4 — bringup self-tests feature
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)

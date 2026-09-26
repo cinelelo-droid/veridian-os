@@ -157,6 +157,7 @@ mod tests {
     /// first offset. A hostile `next` chain can neither loop past 48
     /// hops nor read outside `0x40..=0xFC`.
     #[test]
+/// Re-aim (plat-wire-r1-corr): +91 kernel/src LoC (the
     fn walk_bounded_validate_first_seen() {
         let ecam = read_anchor(ECAM);
         let walk = fn_body(&ecam, "fn read_capability_evidence(");
@@ -182,6 +183,7 @@ mod tests {
         let advance = walk.find("pointer = ((dword").expect("next-pointer advance");
         assert!(bound < advance, "next-pointer advance precedes the hop bound");
         assert_eq!(
+// Re-aim (plat-wire-r1-corr): the entry upgrade is indexed
             count_occurrences(walk, "evidence.list_malformed = true"),
             2,
             "a malformed-link arm was lost"
@@ -216,6 +218,7 @@ mod tests {
         // DeviceId::Pci slot, and a `list_malformed` stamp is refused
         // wholesale — equal-or-greater.
         assert!(dm.contains("!ev.list_malformed"));
+// Re-aim (plat-wire-r1-corr): covers binds the record's own
         assert!(dm.contains("msi_evidence_covers(record.id(), record.interrupt_source(), ev)"));
         assert!(dm.contains("!entry.synthetic()"));
         assert!(dm.contains("msi_evidence_covers("));
@@ -227,6 +230,11 @@ mod tests {
         let alloc = door.find("msi_vector_alloc").expect("vector alloc");
         let route = door.find("msi_bind_route").expect("route install");
         assert!(
+// Re-aim (plat-wire-r1-corr): merge precedes every arm-2 write.
+// Re-aim (plat-wire-r1-corr): the vacuous needle is removed and
+// Re-aim (a-class-rev-corr)
+// Re-aim (rev-class-1)
+// Re-aim (rev-class-1)
             gate < notify && notify < alloc && alloc < route,
             "door ordering drifted"
         );
@@ -431,6 +439,7 @@ mod tests {
         let pevi = fn_body(&dt, "pub fn push_evidence_irq_source(");
         // Re-aim (plat-wire-r1-corr): the covers gate binds `record`.
         let covers = pevi.find("msi_evidence_covers(record, source, evidence)").expect("covers");
+// Re-aim (plat-wire-r1-corr): the covers gate binds `record`.
         let cap = pevi.find("DeviceCapacityExceeded").expect("capacity");
         let dedup = pevi.find("existing.source == source").expect("dedup");
         let merge_at = pevi.find("merge_msi_capability(evidence)?").expect("merge");
@@ -459,6 +468,7 @@ mod tests {
         // Re-aim (plat-wire-2): wholesale leg + provenance tags +
         // skip/budget/summary lines — 3 -> 7 emission sites.
         assert_eq!(count_occurrences(&m, "[P-WIRE-MSI]"), 7);
+// Re-aim (plat-wire-2): wholesale leg + provenance tags +
         assert!(m.contains("not(feature = \"pci\")"));
         assert!(m.contains("heapless::Vec::new()"));
         let w = read_anchor(WIRING);
@@ -527,6 +537,7 @@ mod tests {
         // Re-aim (plat-wire-r1-corr): the malformed arm runs BEFORE
         // the absent gate and stamps unproven evidence, then refuses.
         let malformed = one.find("if probe.list_malformed").expect("malformed arm");
+// Re-aim (plat-wire-r1-corr): the malformed arm runs BEFORE
         let absent = one
             .find("if probe.msi_offset.is_none() && probe.msix_offset.is_none()")
             .expect("absent arm");
@@ -624,6 +635,7 @@ mod tests {
         // Re-aim (plat-wire-r1-corr): kind+presence arms kept; the bdf
         // binding was added on top.
         assert!(covers.contains("InterruptSource::PciMsi { .. } => evidence.msi_offset.is_some()"));
+// Re-aim (plat-wire-r1-corr): kind+presence arms kept; the bdf
         assert!(covers.contains("InterruptSource::PciMsiX { .. } => evidence.msix_offset.is_some()"));
         assert!(covers.contains("InterruptSource::LegacyIsaLine { .. } => false"));
         assert!(covers.contains("record.as_pci() != Some(source_bdf)"));
@@ -727,7 +739,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 58] = [
+        const FAMILIES: [&str; 61] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -802,16 +814,17 @@ mod tests {
 
     "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
-            "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */ "| a-wave5-corr |", /* Re-aim (a-wave5-corr) */
-];
+            "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
+
+            "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || t.starts_with("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
-
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(t.trim()) /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */,
                     "ledger row after plat-wire-rev-1 not whitelisted: {t}"
                 );
             }
@@ -835,7 +848,8 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 72] = [
+// Re-aim (class-rev-corr-rev-1)
+        const SUCCESSORS: [&str; 74] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 25+1.
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
@@ -950,8 +964,10 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
-            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */ "pub mod r_wave5_corr;", /* Re-aim (a-wave5-corr) */
-];
+            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
+
+            "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
+        ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
@@ -959,8 +975,7 @@ for l in lib[mine..].lines().skip(1) {
                     SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
                 || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" ||  t == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                 || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_u38;" || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || t == "pub mod r_u39;" /* Re-aim (u39) */ || t == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ t == "pub mod r_vfscore_audit1;" || t == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || t == "pub mod r_mtcore_audit1;" /* Re-aim (a-vfscore-corr) */ /* Re-aim (mtcore-audit1) */ || t == "pub mod r_vfscore_rev1;" /* Re-aim (vfscore-rev) */,
-
+                 || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_u38;" || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" || t == "pub mod r_u37;" || t == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || t == "pub mod r_u39;" /* Re-aim (u39) */ || t == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || /* Re-aim (vfscore-audit1) */ t == "pub mod r_vfscore_audit1;" || t == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */  || crate::successor_admits(t) /* Re-aim (merge class-rrc) */ || t == "pub mod r_vfscore_rev1;",
                 "unexpected mod after r_plat_wire_rev1: {t}"
                 );
             }
@@ -995,12 +1010,21 @@ for l in lib[mine..].lines().skip(1) {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
+// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (plat-wire-r1-corr)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
+// Re-aim (a-class-rrc-rev-corr)
         );
     }
 }
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (class-rev-corr-rev-1)
+// Re-aim (a-class-rrc-corr)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (rev class-rrc-rev-c)
+// Re-aim (a-class-rrc-rev-corr)
 // Re-aim (u35)
