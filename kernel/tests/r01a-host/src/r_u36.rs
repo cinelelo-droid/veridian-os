@@ -247,9 +247,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last_mod,
-            Some("pub mod r_u36;"),
+        assert!(
+            last_mod == Some("pub mod r_u36;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -260,7 +259,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U36 |") || last.starts_with("| G24 |"),/* Re-aim (g24) */
+            last.starts_with("| U36 |") || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */,/* Re-aim (g24) */
             "the last U-ledger row is not | U36 |: {last}"
         );
         for cell in [
@@ -344,7 +343,7 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u36;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 66 /* Re-aim (g25) */),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 67 /* Re-aim (g26) */),
             ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 85),
             ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 78),
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 76),
@@ -397,7 +396,7 @@ mod tests {
         }
         // LAST_OK grew 53 -> 54 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 60]") || llm.contains("const LAST_OK: [&str; 62]") /* Re-aim (a-wave4-corr) */);
+        assert!(llm.contains("const LAST_OK: [&str; 60]") || llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */ /* Re-aim (a-wave4-corr) */);
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         for n in [85usize, 78, 76, 73, 72, 69, 79, 81, 68] {

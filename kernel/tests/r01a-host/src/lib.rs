@@ -10081,4 +10081,8 @@ pub mod r_u37;
 // multi-script (<=8), pipe-seat input per U21. Literal patterns
 // ride the grep engine's class verbatim; `-i` typed refusal.
 pub mod r_u38;
+// `search` — the G.26 tmpfs-content recall arm: `search|<scope>|<needle>`
+// literal-substring per line over `tmp:` files (the grep/memsearch
+// window-scan engine verbatim), door-side ReadOnly/NoConfirm.
+pub mod r_g26;
 // Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).

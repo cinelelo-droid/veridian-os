@@ -119,14 +119,13 @@ mod tests {
     fn census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        assert_eq!(tc::TOOL_VERBS.len(), 21, "TOOL_VERBS drifted");
+        assert_eq!(tc::TOOL_VERBS.len(), 22 /* Re-aim (g26) */, "TOOL_VERBS drifted");
         assert!(
             tc::TOOL_VERBS.contains(&"sysinfo"),
             "sysinfo left the verb census"
         );
         assert_eq!(
-            tc::TOOL_REPAIR_SNAP.len(),
-            23,
+            tc::TOOL_REPAIR_SNAP.len(), 24 /* Re-aim (g26) */,
             "TOOL_REPAIR_SNAP drifted off the 21+2 alphabet"
         );
         for v in tc::TOOL_VERBS {
@@ -590,7 +589,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| G25 |") /* Re-aim (g25): the sysinfo row lands at END */ || last.starts_with("| U37 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ /* Re-aim (u37) */,
+            last.starts_with("| G25 |") /* Re-aim (g25): the sysinfo row lands at END */ || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */,
             "the last U-ledger row is not | G25 | or a successor's: {last}"
         );
         rows.push(last);
@@ -685,7 +684,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */ || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") /* Re-aim (u38) */ /* Re-aim (u37) */,
+            last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */ || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") /* Re-aim (u38) */ /* Re-aim (u37) */ || last == Some("pub mod r_g26;") /* Re-aim (g26) */,
             "r_g25 or a successor is not the last pub mod of lib.rs"
         );
         let prior = lib

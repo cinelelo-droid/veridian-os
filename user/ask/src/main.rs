@@ -415,6 +415,60 @@ const SCRIPT_SYSINFO_DIST2: &[u8] = b"[[tool:sysinof]]";
 const SCRIPT_SUBST_SYSINFO: &[u8] =
     b"[[tool:run touch tmp:askpad $(sysinfo)]]";
 
+// ── G.26's `search` arm — the tmpfs-content recall verb, a DOOR
+// verb like `grep`/`memsearch` (never a gate arm): on ask it
+// EXECUTES against ask's own tmpfs — the planted `assist_mem_notes`
+// file (t7's write: `beep likes pie`) is the hit fixture, the
+// `assist_mem_x` lines ride along in the walk.
+/// t73 — `search|tmp:assist_mem_notes|pie`: the single-file leg —
+/// the one hit row `tmp:assist_mem_notes:1:beep likes pie`
+/// (file:line:text, each row ≤ `SEARCH_LINE_MAX` wide).
+const SCRIPT_SEARCH_FILE: &[u8] = b"[[tool:search|tmp:assist_mem_notes|pie]]";
+/// t74 — `search|tmp:|pie`: the bounded dirent walk — every tmpfs
+/// file's window scanned (≤ `SEARCH_MAX_FILES` = the provider's
+/// own slot cap); the notes hit lands inside it.
+const SCRIPT_SEARCH_WALK: &[u8] = b"[[tool:search|tmp:|pie]]";
+/// t75 — `search|tmp:assist_mem_notes|likes pie`: the needle
+/// carries a space verbatim — the pipe grammar's whole point (a
+/// one-token arg could never hold it).
+const SCRIPT_SEARCH_SPACE: &[u8] = b"[[tool:search|tmp:assist_mem_notes|likes pie]]";
+/// t76 — `search|tmp:assist_mem_notes|xyzzy`: the honest empty
+/// read — `no match` rows nothing, never a refusal.
+const SCRIPT_SEARCH_MISS: &[u8] = b"[[tool:search|tmp:assist_mem_notes|xyzzy]]";
+/// t77 — `search|blk:x|pie`: the scope census's R-U-4 boundary —
+/// a scope outside `tmp:` refuses `refused ns` typed (the `edit`
+/// refusal verbatim; a non-tmpfs scope is never probed).
+const SCRIPT_SEARCH_NS: &[u8] = b"[[tool:search|blk:x|pie]]";
+/// t78 — `search|tmp:assist_mem_notes|p*e`: the `*?[` glob bytes
+/// are U.27's expansion surface, never substring bytes — the
+/// memsearch gate verbatim refuses `refused bad-pattern` typed
+/// (regex/glob is unsupported by the shared engine — the lane's
+/// documented bound).
+const SCRIPT_SEARCH_GLOB: &[u8] = b"[[tool:search|tmp:assist_mem_notes|p*e]]";
+/// t79 — `seach` is distance-1 from `search` (one `r` dropped):
+/// the snap mints the same call — `repaired: seach→search` then
+/// the same ungated exec (repair mints zero authority, the G.20
+/// posture verbatim).
+const SCRIPT_SEARCH_SNAP: &[u8] = b"[[tool:seach|tmp:|pie]]";
+/// t80 — `serach` is an adjacent TRANSPOSITION — distance-2 under
+/// the ladder's ins/del/sub bound, so NO repair mints: the span
+/// stays prose (`emitted=0`, no `tool` row) — the honest bound on
+/// the snap alphabet's own reach.
+const SCRIPT_SEARCH_DIST2: &[u8] = b"[[tool:serach|tmp:|pie]]";
+/// t81 — the multi-call seq leg: `search|tmp:|pie` + `mem` in one
+/// emission — the G.18 run threads both results into ONE `t\n`
+/// turn (`TOOL_MULTI seq=2` marks the stepper).
+const SCRIPT_SEARCH_SEQ: &[u8] = b"[[tool:search|tmp:|pie]] [[tool:mem]]";
+/// t82 — `run touch tmp:askpad ; search tmp: pie`: a `search`
+/// segment at depth-0 refuses `refused run: verb not allowed` —
+/// the dispatchability exclusion (a tool-tag verb, never a
+/// builtin); the refusal types BEFORE any gate consult.
+const SCRIPT_SEARCH_CHAIN: &[u8] = b"[[tool:run touch tmp:askpad ; search tmp: pie]]";
+/// t83 — `run touch tmp:askpad $(search tmp: pie)`: a `search`
+/// inner head inside `$(…)` refuses the same — the substitution
+/// census's own exclusion (`run: verb not allowed` typed before
+/// `propose` is ever consulted).
+const SCRIPT_SEARCH_SUBST: &[u8] = b"[[tool:run touch tmp:askpad $(search tmp: pie)]]";
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -731,178 +785,178 @@ pub extern "C" fn rust_entry() -> ! {
     let n2 = ask_turn(ep, sid32, ASK_T2, "t2", &mut emit, &mut res, &mut callb, &mut turn);
 
     // ── G.11 legs ─────────────────────────────────────────────────
-    // t3 machinery: the scripted emitter drives `ls tmp:` end-to-end
+    // t8 machinery: the scripted emitter drives `ls tmp:` end-to-end
     // (emit tag → client executes → result spliced → answer pulls).
     let n3 = tool_leg(ep, sid32, SCRIPT_LS_TMP, false, "t3", &mut emit, &mut res, &mut callb, &mut turn);
-    // t4 refusal-into-transcript: a real failing call splices
+    // t9 refusal-into-transcript: a real failing call splices
     // `refused code=5`, never fabricated success.
     let n4 = tool_leg(ep, sid32, SCRIPT_CAT_MISS, false, "t4", &mut emit, &mut res, &mut callb, &mut turn);
-    // t5 the named bound: the repeat emitter consumes TOOL_BUDGET
+    // t10 the named bound: the repeat emitter consumes TOOL_BUDGET
     // and the next parsed call is refused by it — typed, logged.
     let n5 = tool_leg(ep, sid32, SCRIPT_LS_TMP, true, "t5", &mut emit, &mut res, &mut callb, &mut turn);
-    // t6 the live-model leg — a real emission grounding is the
+    // t11 the live-model leg — a real emission grounding is the
     // milestone; TOOL_LIVE records the honest verdict.
     let n6 = ask_turn(ep, sid32, ASK_T6, "t6", &mut emit, &mut res, &mut callb, &mut turn);
 
     // ── G.12 legs — the memory write arm on ask's own tmpfs door ──
-    // t7: `write|assist_mem_notes|…` — CREATE+WRITE through ask's
+    // t12: `write|assist_mem_notes|…` — CREATE+WRITE through ask's
     // tmpfs door; `ok <n>` splices verbatim into the t-record.
     let n7 = tool_leg(ep, sid32, SCRIPT_MEM_WRITE,false,"t7", &mut emit, &mut res, &mut callb, &mut turn);
-    // t8: `ls tmp:` surfaces the new dirent — recall needs no new
+    // t13: `ls tmp:` surfaces the new dirent — recall needs no new
     // verb; the existing read arms cover the namespace.
     let n8 = tool_leg(ep, sid32, SCRIPT_LS_TMP,false,"t8", &mut emit, &mut res, &mut callb, &mut turn);
-    // t9: `cat tmp:assist_mem_notes` reads the bytes back verbatim —
+    // t14: `cat tmp:assist_mem_notes` reads the bytes back verbatim —
     // the same-session recall leg (a later turn of this sid).
     let n9 = tool_leg(ep, sid32, SCRIPT_MEM_CAT,false,"t9", &mut emit, &mut res, &mut callb, &mut turn);
 
     // ── G.15 legs — the read-only wave on ask's own doors, every
     // verb end-to-end (tag → exec → TOOL_RESULT → splice → pull) ──
-    // t10 `df` — both providers' capacity/usage rows.
+    // t15 `df` — both providers' capacity/usage rows.
     let n10 = tool_leg(ep, sid32, SCRIPT_DF,false,"t10", &mut emit, &mut res, &mut callb, &mut turn);
-    // t11 `find mem` — the substring enumeration names the mem file.
+    // t16 `find mem` — the substring enumeration names the mem file.
     let n11 = tool_leg(ep, sid32, SCRIPT_FIND_MEM,false,"t11", &mut emit, &mut res, &mut callb, &mut turn);
-    // t12 `mem` — the `assist_mem_*` census (the memory namespace
+    // t17 `mem` — the `assist_mem_*` census (the memory namespace
     // only — the genuinely different path the verb adds).
     let n12 = tool_leg(ep, sid32, SCRIPT_MEM_CENSUS,false,"t12", &mut emit, &mut res, &mut callb, &mut turn);
-    // t13 `stat` — the mem file's (len, type) metadata row.
+    // t18 `stat` — the mem file's (len, type) metadata row.
     let n13 = tool_leg(ep, sid32, SCRIPT_STAT_MEM,false,"t13", &mut emit, &mut res, &mut callb, &mut turn);
-    // t14 `file` — the ≤64B sample classifies it `ASCII text`.
+    // t19 `file` — the ≤64B sample classifies it `ASCII text`.
     let n14 = tool_leg(ep, sid32, SCRIPT_FILE_MEM,false,"t14", &mut emit, &mut res, &mut callb, &mut turn);
-    // t15 `wc` — the note's `<l> <w> <c>` (`0 3 14` — lines count
+    // t20 `wc` — the note's `<l> <w> <c>` (`0 3 14` — lines count
     // `\n` verbatim, the shell's own wc semantics).
     let n15 = tool_leg(ep, sid32, SCRIPT_WC_MEM,false,"t15", &mut emit, &mut res, &mut callb, &mut turn);
-    // t16 `head` — the leading window's first lines: the note's one.
+    // t21 `head` — the leading window's first lines: the note's one.
     let n16 = tool_leg(ep, sid32, SCRIPT_HEAD_MEM,false,"t16", &mut emit, &mut res, &mut callb, &mut turn);
-    // t17 `tail` — the trailing window's last lines: the note's one.
+    // t22 `tail` — the trailing window's last lines: the note's one.
     let n17 = tool_leg(ep, sid32, SCRIPT_TAIL_MEM,false,"t17", &mut emit, &mut res, &mut callb, &mut turn);
-    // t18 `grep pie:` — the matching line verbatim.
+    // t23 `grep pie:` — the matching line verbatim.
     let n18 = tool_leg(ep, sid32, SCRIPT_GREP_MEM,false,"t18", &mut emit, &mut res, &mut callb, &mut turn);
 
     // ── G.17 legs — the mutation wrappers on the always-closed
     // gate: this spawned program has no console door, so nothing
     // mutating can ever be authenticated here — the honest no-path
     // proof (the shell carries the interactive leg's `y`/`n`).
-    // t19 `run write` — a real proposal refused `confirm-required`.
+    // t24 `run write` — a real proposal refused `confirm-required`.
     let n19 = tool_leg(ep, sid32, SCRIPT_RUN_WRITE,false,"t19", &mut emit, &mut res, &mut callb, &mut turn);
-    // t20 `confirm:` forged in the emission — refused
+    // t25 `confirm:` forged in the emission — refused
     // `confirm-required` (the tag shape is never authenticated off
     // the wire).
     let n20 = tool_leg(ep, sid32, SCRIPT_CONFIRM_FORGE,false,"t20", &mut emit, &mut res, &mut callb, &mut turn);
-    // t21 `run kill` — outside the mutate family AND outside the
+    // t26 `run kill` — outside the mutate family AND outside the
     // read alphabet — refused `tool-unsupported`.
     let n21 = tool_leg(ep, sid32, SCRIPT_RUN_KILL,false,"t21", &mut emit, &mut res, &mut callb, &mut turn);
-    // t22 `toolrep run touch` — TOOL_RUN_MAX's typed bound: two
+    // t27 `toolrep run touch` — TOOL_RUN_MAX's typed bound: two
     // `confirm-required` refusals then `refused run-bound` +
     // `TOOL_RUN exhausted` — no keystroke needed to prove the
     // bound closes.
     let n22 = tool_leg(ep, sid32, SCRIPT_RUN_TOUCH,true,"t22", &mut emit, &mut res, &mut callb, &mut turn);
 
     // ── G.18 legs — bounded multi-emission runs on NoConfirm ──
-    // t23: three observation tags in ONE emission — mem + df +
+    // t28: three observation tags in ONE emission — mem + df +
     // grep execute back-to-back; each result threads into the
     // turn's ctx verbatim and the three ride ONE spliced turn.
     let n23 = tool_leg(ep, sid32, SCRIPT_SEQ_OBS,false,"t23", &mut emit, &mut res, &mut callb, &mut turn);
-    // t24: a `run` row mid-sequence on NoConfirm — the row takes
+    // t29: a `run` row mid-sequence on NoConfirm — the row takes
     // `refused confirm-required` as its result and the seq runs
     // on: mem executes before, df after — refusing is a row
     // result, never a silent drop and never an unauthorized run.
     let n24 = tool_leg(ep, sid32, SCRIPT_SEQ_MIXED,false,"t24", &mut emit, &mut res, &mut callb, &mut turn);
 
     // ── G.19 legs — `memsearch` on-demand recall over the same
-    // tmpfs `assist_mem_*` namespace t7 wrote: an observer arm,
+    // tmpfs `assist_mem_*` namespace t12 wrote: an observer arm,
     // never gated (ask has no console door and none is needed).
-    // t25 content hit — `pie` matches the note's one line:
+    // t30 content hit — `pie` matches the note's one line:
     // `assist_mem_notes:beep likes pie` splices verbatim.
     let n25 = tool_leg(ep, sid32, SCRIPT_MEMSEARCH_HIT,false,"t25", &mut emit, &mut res, &mut callb, &mut turn);
-    // t26 name hit — `notes` matches the dirent itself:
+    // t31 name hit — `notes` matches the dirent itself:
     // `assist_mem_notes` alone is the row.
     let n26 = tool_leg(ep, sid32, SCRIPT_MEMSEARCH_NAME,false,"t26", &mut emit, &mut res, &mut callb, &mut turn);
-    // t27 empty pattern — `refused bad-pattern` typed.
+    // t32 empty pattern — `refused bad-pattern` typed.
     let n27 = tool_leg(ep, sid32, SCRIPT_MEMSEARCH_EMPTY,false,"t27", &mut emit, &mut res, &mut callb, &mut turn);
-    // t28 glob byte — `p*e` refuses `bad-pattern` (the glob
+    // t33 glob byte — `p*e` refuses `bad-pattern` (the glob
     // alphabet is U.27's, never substring bytes).
     let n28 = tool_leg(ep, sid32, SCRIPT_MEMSEARCH_GLOB,false,"t28", &mut emit, &mut res, &mut callb, &mut turn);
-    // t29 no match — `no memory match`, the explicit empty row.
+    // t34 no match — `no memory match`, the explicit empty row.
     let n29 = tool_leg(ep, sid32, SCRIPT_MEMSEARCH_NONE,false,"t29", &mut emit, &mut res, &mut callb, &mut turn);
-    // t30 plant — `assist_mem_x` fills with 14 `a` lines so the
+    // t35 plant — `assist_mem_x` fills with 14 `a` lines so the
     // next leg's hits outgrow MEMSEARCH_RESULT_MAX.
     let n30 = tool_leg(ep, sid32, SCRIPT_MEM_FILL,false,"t30", &mut emit, &mut res, &mut callb, &mut turn);
-    // t31 can't-know tail — the name+line hits outgrow the result
+    // t36 can't-know tail — the name+line hits outgrow the result
     // bound; whole rows land then `+? more` names the rest.
     let n31 = tool_leg(ep, sid32, SCRIPT_MEMSEARCH_MORE,false,"t31", &mut emit, &mut res, &mut callb, &mut turn);
-    // t32 seq admission — `memsearch` + `mem` in ONE emission walk
+    // t37 seq admission — `memsearch` + `mem` in ONE emission walk
     // the G.18 seq like any read verb, both rows on one turn.
     let n32 = tool_leg(ep, sid32, SCRIPT_SEQ_MEMSEARCH,false,"t32", &mut emit, &mut res, &mut callb, &mut turn);
-    // t33 never a mutate head — `run memsearch|pie` refuses
+    // t38 never a mutate head — `run memsearch|pie` refuses
     // `tool-unsupported` (the mutate family is the only run head).
     let n33 = tool_leg(ep, sid32, SCRIPT_RUN_MEMSEARCH,false,"t33", &mut emit, &mut res, &mut callb, &mut turn);
-    // t34 chain admission — `run touch … ; memsearch x` reaches
+    // t39 chain admission — `run touch … ; memsearch x` reaches
     // the gate (the union census admitted the read-only segment)
     // → `refused confirm-required`, never `run: verb not allowed`.
     let n34 = tool_leg(ep, sid32, SCRIPT_CHAIN_MEMSEARCH,false,"t34", &mut emit, &mut res, &mut callb, &mut turn);
-    // t35 subst admission — `run touch … $(memsearch x)` reaches
+    // t40 subst admission — `run touch … $(memsearch x)` reaches
     // the gate (the `$(` inner census admitted the read verb)
     // → `refused confirm-required`, never `run: verb not allowed`.
     let n35 = tool_leg(ep, sid32, SCRIPT_SUBST_MEMSEARCH,false,"t35", &mut emit, &mut res, &mut callb, &mut turn);
 
     // ── G.20 repair legs — one bounded ladder upstream of the
     // same parse/census/gate; `repaired:` names every rewrite.
-    // t36 — case-fold: `LS` repairs to `ls`; the row executes.
+    // t41 — case-fold: `LS` repairs to `ls`; the row executes.
     let n36 = tool_leg(ep, sid32, SCRIPT_REPAIR_FOLD,false,"t36", &mut emit, &mut res, &mut callb, &mut turn);
-    // t37 — distance-1 snap: `memseach`→`memsearch` runs verbatim.
+    // t42 — distance-1 snap: `memseach`→`memsearch` runs verbatim.
     let n37 = tool_leg(ep, sid32, SCRIPT_REPAIR_SNAP,false,"t37", &mut emit, &mut res, &mut callb, &mut turn);
-    // t38 — the gate-order probe: `rum` snaps to `run`, then the
+    // t43 — the gate-order probe: `rum` snaps to `run`, then the
     // SAME confirm gate a first-try run takes owns the candidate
     // → `refused confirm-required`; repair mints zero authority.
     let n38 = tool_leg(ep, sid32, SCRIPT_REPAIR_RUN,false,"t38", &mut emit, &mut res, &mut callb, &mut turn);
-    // t39 — distance-2 refusal: `zx` reaches no member → the
+    // t44 — distance-2 refusal: `zx` reaches no member → the
     // bad-span posture stands (prose; this leg emits nothing).
     let n39 = tool_leg(ep, sid32, SCRIPT_REPAIR_DIST2,false,"t39", &mut emit, &mut res, &mut callb, &mut turn);
-    // t40 — the tie veto: `xs` is one edit from BOTH `ls` and `ps`
+    // t45 — the tie veto: `xs` is one edit from BOTH `ls` and `ps`
     // → NO repair, never an arbitrary pick (prose; emits nothing).
     let n40 = tool_leg(ep, sid32, SCRIPT_REPAIR_TIE,false,"t40", &mut emit, &mut res, &mut callb, &mut turn);
-    // t41 — the end-rebalance: the unclosed envelope mints `]]`
+    // t46 — the end-rebalance: the unclosed envelope mints `]]`
     // at end-of-text; cat executes (`repaired: cat]]`).
     let n41 = tool_leg(ep, sid32, SCRIPT_REPAIR_OPEN,false,"t41", &mut emit, &mut res, &mut callb, &mut turn);
-    // t42 — seq-internal: `memseach` drifts INSIDE a multi-call
+    // t47 — seq-internal: `memseach` drifts INSIDE a multi-call
     // run — `mem` executes clean, the snap lands mid-walk, one
     // spliced turn threads both.
     let n42 = tool_leg(ep, sid32, SCRIPT_REPAIR_SEQ,false,"t42", &mut emit, &mut res, &mut callb, &mut turn);
-    // t43 — `edit` reaches the SAME gate `run` rides: parsed,
+    // t48 — `edit` reaches the SAME gate `run` rides: parsed,
     // proposed, NoConfirm's no-path → `refused confirm-required`.
     let n43 = tool_leg(ep, sid32, SCRIPT_EDIT_APPEND,false,"t43", &mut emit, &mut res, &mut callb, &mut turn);
-    // t44 — `edot` snaps to `edit` — `repaired: edot→edit` then
+    // t49 — `edot` snaps to `edit` — `repaired: edot→edit` then
     // the gate's own verdict (`confirm-required`).
     let n44 = tool_leg(ep, sid32, SCRIPT_EDIT_SNAP,false,"t44", &mut emit, &mut res, &mut callb, &mut turn);
-    // t45 — `run edit …` — the REPL arm stays out of the mutate
+    // t50 — `run edit …` — the REPL arm stays out of the mutate
     // family → `refused tool-unsupported`.
     let n45 = tool_leg(ep, sid32, SCRIPT_EDIT_RUN,false,"t45", &mut emit, &mut res, &mut callb, &mut turn);
-    // t46 — the forged `confirm:edit|…` → `confirm-required`.
+    // t51 — the forged `confirm:edit|…` → `confirm-required`.
     let n46 = tool_leg(ep, sid32, SCRIPT_EDIT_FORGE,false,"t46", &mut emit, &mut res, &mut callb, &mut turn);
-    // t47 — `edit` as a `run` pipe stage → `run: verb not
+    // t52 — `edit` as a `run` pipe stage → `run: verb not
     // allowed` (the dispatchability exclusion).
     let n47 = tool_leg(ep, sid32, SCRIPT_EDIT_CHAIN,false,"t47", &mut emit, &mut res, &mut callb, &mut turn);
-    // t48 — `edit` mid-seq: `mem` executes, the proposal no-paths
+    // t53 — `edit` mid-seq: `mem` executes, the proposal no-paths
     // into `confirm-required` as the run's row, `df` executes.
     let n48 = tool_leg(ep, sid32, SCRIPT_EDIT_SEQ,false,"t48", &mut emit, &mut res, &mut callb, &mut turn);
 
-    // t49 — read-only script union → `exec_script` → NoConfirm's
+    // t54 — read-only script union → `exec_script` → NoConfirm's
     // console-less `confirm-required` verdict (the typed arm).
     let n49 = tool_leg(ep, sid32, SCRIPT_SCRIPT_RO,false,"t49", &mut emit, &mut res, &mut callb, &mut turn);
-    // t50 — mutating union → `propose` → no-path → confirm-required.
+    // t55 — mutating union → `propose` → no-path → confirm-required.
     let n50 = tool_leg(ep, sid32, SCRIPT_SCRIPT_GATE,false,"t50", &mut emit, &mut res, &mut callb, &mut turn);
-    // t51 — `[[tool:` inside a statement → `script: nested-tool`.
+    // t56 — `[[tool:` inside a statement → `script: nested-tool`.
     let n51 = tool_leg(ep, sid32, SCRIPT_SCRIPT_NESTED,false,"t51", &mut emit, &mut res, &mut callb, &mut turn);
-    // t52 — `edit` head → `script: interactive` (the U20 ban).
+    // t57 — `edit` head → `script: interactive` (the U20 ban).
     let n52 = tool_leg(ep, sid32, SCRIPT_SCRIPT_INTERACTIVE,false,"t52", &mut emit, &mut res, &mut callb, &mut turn);
-    // t53 — nine decoded rows → `script: lines` (typed refusal).
+    // t58 — nine decoded rows → `script: lines` (typed refusal).
     let n53 = tool_leg(ep, sid32, SCRIPT_SCRIPT_LINES,false,"t53", &mut emit, &mut res, &mut callb, &mut turn);
-    // t54 — `scropt`→`script` snap → repaired note + confirm-required.
+    // t59 — `scropt`→`script` snap → repaired note + confirm-required.
     let n54 = tool_leg(ep, sid32, SCRIPT_SCRIPT_SNAP,false,"t54", &mut emit, &mut res, &mut callb, &mut turn);
-    // t55 — gated script mid-seq: `mem` runs, the `rm` union
+    // t60 — gated script mid-seq: `mem` runs, the `rm` union
     // no-paths, `df` runs — a typed row, never a stop.
     let n55 = tool_leg(ep, sid32, SCRIPT_SCRIPT_SEQ,false,"t55", &mut emit, &mut res, &mut callb, &mut turn);
-    // t56 — forged `confirm:script|` → `refused confirm-required`
+    // t61 — forged `confirm:script|` → `refused confirm-required`
     // (the forged-consent leg — never a proposal minted).
     let n56 = tool_leg(ep, sid32, SCRIPT_SCRIPT_FORGE,false,"t56", &mut emit, &mut res, &mut callb, &mut turn);
 
@@ -910,18 +964,18 @@ pub extern "C" fn rust_entry() -> ! {
     // a console-less client owns no ring the read arm can stage,
     // so the gate's `exec_history` no-paths `confirm-required` like
     // `exec_script` (the verb exists; the path can't run here).
-    // t57 — `history` bare → exec_history(None) → confirm-required.
+    // t62 — `history` bare → exec_history(None) → confirm-required.
     let n57 = tool_leg(ep, sid32, SCRIPT_HISTORY,false,"t57", &mut emit, &mut res, &mut callb, &mut turn);
-    // t58 — `history|2` → exec_history(Some(2)) → confirm-required.
+    // t63 — `history|2` → exec_history(Some(2)) → confirm-required.
     let n58 = tool_leg(ep, sid32, SCRIPT_HISTORY_TAIL,false,"t58", &mut emit, &mut res, &mut callb, &mut turn);
-    // t59 — `history|-c` → `refused history: bad arg` typed at the
+    // t64 — `history|-c` → `refused history: bad arg` typed at the
     // arg census BEFORE any gate consult — the `-c` byte mints
     // zero authority (never a proposal).
     let n59 = tool_leg(ep, sid32, SCRIPT_HISTORY_CLEAR,false,"t59", &mut emit, &mut res, &mut callb, &mut turn);
-    // t60 — `histry` snaps dist-1 → repaired + the same
+    // t65 — `histry` snaps dist-1 → repaired + the same
     // confirm-required verdict (repair mints zero authority).
     let n60 = tool_leg(ep, sid32, SCRIPT_HISTORY_SNAP,false,"t60", &mut emit, &mut res, &mut callb, &mut turn);
-    // t61 — `histroy` is a transposition → distance-2 → NO repair:
+    // t66 — `histroy` is a transposition → distance-2 → NO repair:
     // the span stays prose (emits nothing — the snap alphabet's
     // own honest bound).
     let n61 = tool_leg(ep, sid32, SCRIPT_HISTORY_DIST2,false,"t61", &mut emit, &mut res, &mut callb, &mut turn);
@@ -930,20 +984,20 @@ pub extern "C" fn rust_entry() -> ! {
     // a console-less client owns no table the read arm can stage,
     // so the gate's `exec_vars` no-paths `confirm-required` like
     // `exec_history` (the verb exists; the path can't run here).
-    // t62 — `vars` bare → exec_vars(None) → confirm-required.
+    // t67 — `vars` bare → exec_vars(None) → confirm-required.
     let n62 = tool_leg(ep, sid32, SCRIPT_VARS,false,"t62", &mut emit, &mut res, &mut callb, &mut turn);
-    // t63 — `vars|3` → exec_vars(Some(Count(3))) → confirm-required.
+    // t68 — `vars|3` → exec_vars(Some(Count(3))) → confirm-required.
     let n63 = tool_leg(ep, sid32, SCRIPT_VARS_TAIL,false,"t63", &mut emit, &mut res, &mut callb, &mut turn);
-    // t64 — `vars|X` → exec_vars(Some(Name(X))) → confirm-required.
+    // t69 — `vars|X` → exec_vars(Some(Name(X))) → confirm-required.
     let n64 = tool_leg(ep, sid32, SCRIPT_VARS_NAME,false,"t64", &mut emit, &mut res, &mut callb, &mut turn);
-    // t65 — `vars|-z` → `refused vars: bad arg` typed at the arg
+    // t70 — `vars|-z` → `refused vars: bad arg` typed at the arg
     // census BEFORE any gate consult — the `-`-flag shape mints
     // zero authority (never a proposal).
     let n65 = tool_leg(ep, sid32, SCRIPT_VARS_BAD,false,"t65", &mut emit, &mut res, &mut callb, &mut turn);
-    // t66 — `var` snaps dist-1 → repaired + the same
+    // t71 — `var` snaps dist-1 → repaired + the same
     // confirm-required verdict (repair mints zero authority).
     let n66 = tool_leg(ep, sid32, SCRIPT_VARS_SNAP,false,"t66", &mut emit, &mut res, &mut callb, &mut turn);
-    // t67 — `vras` is a transposition → distance-2 → NO repair:
+    // t72 — `vras` is a transposition → distance-2 → NO repair:
     // the span stays prose (emits nothing — the snap alphabet's
     // own honest bound).
     let n67 = tool_leg(ep, sid32, SCRIPT_VARS_DIST2,false,"t67", &mut emit, &mut res, &mut callb, &mut turn);
@@ -952,26 +1006,82 @@ pub extern "C" fn rust_entry() -> ! {
     // door-side end to end, so a console-less client EXECUTES it
     // verbatim (unlike `vars`/`history` which no-path
     // `confirm-required` here — sysinfo owns no client state).
-    // t68 — `sysinfo` bare → the fixed-layout block: `sysinfo v1`,
+    // t73 — `sysinfo` bare → the fixed-layout block: `sysinfo v1`,
     // the telemetry rows, `assist sid=` (the live sid), `procs`,
     // `tmpfs`/`blk`, `svc reg=`, the `na` bound row, and the
     // `sysinfo_rows=8` trailer — printed raw inside the result.
     let n68 = tool_leg(ep, sid32, SCRIPT_SYSINFO,false,"t68", &mut emit, &mut res, &mut callb, &mut turn);
-    // t69 — `sysinfo|x` → `refused sysinfo: bad arg` typed at the
+
+    // t74 — `sysinfo|x` → `refused sysinfo: bad arg` typed at the
     // arg census BEFORE any gate consult (the verb takes no args).
     let n69 = tool_leg(ep, sid32, SCRIPT_SYSINFO_BAD,false,"t69", &mut emit, &mut res, &mut callb, &mut turn);
-    // t70 — `sysinf` snaps dist-1 → repaired + the same ungated
+
+    // t75 — `sysinf` snaps dist-1 → repaired + the same ungated
     // exec (repair mints zero authority).
     let n70 = tool_leg(ep, sid32, SCRIPT_SYSINFO_SNAP,false,"t70", &mut emit, &mut res, &mut callb, &mut turn);
-    // t71 — `sysinof` is a transposition → distance-2 → NO repair:
+
+    // t76 — `sysinof` is a transposition → distance-2 → NO repair:
     // the span stays prose (emits nothing — the snap alphabet's
     // own honest bound).
     let n71 = tool_leg(ep, sid32, SCRIPT_SYSINFO_DIST2,false,"t71", &mut emit, &mut res, &mut callb, &mut turn);
-    // t72 — `run touch tmp:askpad $(sysinfo)` → the `$(` inner
+
+    // t77 — `run touch tmp:askpad $(sysinfo)` → the `$(` inner
     // census at depth-1 refuses the tool-tag verb → `refused run:
     // verb not allowed` typed before any `propose` (the depth
     // gate covers `sysinfo` by construction — pinned).
     let n72 = tool_leg(ep, sid32, SCRIPT_SUBST_SYSINFO,false,"t72", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // ── G.26 `search` legs — the tmpfs-content recall is a DOOR
+    // verb (ReadOnly + NoConfirm posture): on ask it EXECUTES the
+    // real scan over ask's own tmpfs — `assist_mem_notes` (t12's
+    // `beep likes pie`) is the hit fixture, `assist_mem_x` rides
+    // the walk's census. Ungated — NO `TOOL_CONFIRM` marker ever.
+    // t73 — `search|tmp:assist_mem_notes|pie` → the one hit row
+    // `tmp:assist_mem_notes:1:beep likes pie`.
+    let n73 = tool_leg(ep, sid32, SCRIPT_SEARCH_FILE,false,"t73", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t74 — `search|tmp:|pie` → the bounded dirent walk stages the
+    // notes hit inside the whole-tmpfs scan.
+    let n74 = tool_leg(ep, sid32, SCRIPT_SEARCH_WALK,false,"t74", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t75 — `search|tmp:assist_mem_notes|likes pie` → the needle's
+    // space rides the pipe shape verbatim.
+    let n75 = tool_leg(ep, sid32, SCRIPT_SEARCH_SPACE,false,"t75", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t76 — the miss leg: `no match` is the explicit empty row —
+    // a miss rows nothing, never a refusal.
+    let n76 = tool_leg(ep, sid32, SCRIPT_SEARCH_MISS,false,"t76", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t77 — `search|blk:x|pie` → `refused ns` typed at the scope
+    // census — a scope outside `tmp:` is never probed.
+    let n77 = tool_leg(ep, sid32, SCRIPT_SEARCH_NS,false,"t77", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t78 — `p*e` carries a glob byte → `refused bad-pattern` typed
+    // at the pattern census (the memsearch gate verbatim).
+    let n78 = tool_leg(ep, sid32, SCRIPT_SEARCH_GLOB,false,"t78", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t79 — `seach` snaps dist-1 → `repaired: seach→search` then
+    // the same ungated exec (repair mints zero authority).
+    let n79 = tool_leg(ep, sid32, SCRIPT_SEARCH_SNAP,false,"t79", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t80 — `serach` is a transposition → distance-2 → NO repair:
+    // the span stays prose (emits nothing — the honest bound).
+    let n80 = tool_leg(ep, sid32, SCRIPT_SEARCH_DIST2,false,"t80", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t81 — the seq leg: `search|tmp:|pie` + `mem` in ONE emission —
+    // the G.18 run threads both results into one spliced turn.
+    let n81 = tool_leg(ep, sid32, SCRIPT_SEARCH_SEQ,false,"t81", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t82 — `run touch tmp:askpad ; search tmp: pie` → a `search`
+    // segment at depth-0 types `refused run: verb not allowed`
+    // BEFORE any gate consult (the dispatchability exclusion).
+    let n82 = tool_leg(ep, sid32, SCRIPT_SEARCH_CHAIN,false,"t82", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t83 — `run touch tmp:askpad $(search tmp: pie)` → a `search`
+    // inner head inside `$(…)` types the same refusal — the
+    // substitution census's own exclusion.
+    let n83 = tool_leg(ep, sid32, SCRIPT_SEARCH_SUBST,false,"t83", &mut emit, &mut res, &mut callb, &mut turn);
+
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -1000,7 +1110,8 @@ pub extern "C" fn rust_entry() -> ! {
         n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44,
         n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57,
         n58, n59, n60, n61, n62, n63, n64, n65, n66, n67, n68, n69,
-        n70, n71, n72,
+        n70, n71, n72, n73, n74, n75, n76, n77, n78, n79, n80, n81,
+        n82, n83,
     ]
     .contains(&u64::MAX)
     {
@@ -1014,7 +1125,8 @@ pub extern "C" fn rust_entry() -> ! {
                 + n36 + n37 + n38 + n39 + n40 + n41 + n42 + n43 + n44 + n45 + n46
                 + n47 + n48 + n49 + n50 + n51 + n52 + n53 + n54 + n55 + n56 + n57
                 + n58 + n59 + n60 + n61 + n62 + n63 + n64 + n65 + n66 + n67
-                + n68 + n69 + n70 + n71 + n72,
+                + n68 + n69 + n70 + n71 + n72 + n73 + n74 + n75 + n76 + n77
+                + n78 + n79 + n80 + n81 + n82 + n83,
         );
         print("\n");
     }

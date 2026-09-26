@@ -235,9 +235,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last_mod,
-            Some("pub mod r_u38;"),
+        assert!(
+            last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -248,17 +247,19 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U38 |"),
+            last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */,
             "the last U-ledger row is not | U38 |: {last}"
         );
-        for cell in [
-            "u/38-sed",
-            "u38:",
-            "docs/u38-sed.md",
-            "r_u38.rs",
-            "u38_sed.cmd.txt",
-        ] {
-            assert!(last.contains(cell), "| U38 | row missing `{cell}`");
+        if last.starts_with("| U38 |") {
+            for cell in [
+                "u/38-sed",
+                "u38:",
+                "docs/u38-sed.md",
+                "r_u38.rs",
+                "u38_sed.cmd.txt",
+            ] {
+                assert!(last.contains(cell), "| U38 | row missing `{cell}`");
+            }
         }
         // Ledger history preserved — the prior U row stands.
         assert!(
@@ -329,7 +330,7 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u38;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 66),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 67 /* Re-aim (g26) */),
             ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 85),
             ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 78),
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 76),
@@ -343,7 +344,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u23.rs", 62),
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 79),
             ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 81),
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 62),
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 63 /* Re-aim (g26) */),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -382,7 +383,7 @@ mod tests {
         }
         // LAST_OK grew 60 -> 61 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 62]"));
+        assert!(llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */);
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
