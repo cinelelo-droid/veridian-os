@@ -1,0 +1,519 @@
+//! r_shell_r3_rev1 — shell-r3-rev-1 lane pins (rev/shell-r3): post-review
+//! truth for the adversarial REVIEW of g22-r3-corr + U36 + G24
+//! (docs/shell-r3-rev-1.md). Verdict: findings-filed 0c/1M/1m/0n.
+//!
+//! R-SHELL-R3-REV-1-1 (major): `xargs` argv composition bypasses the
+//! union census — the `script_stage_class` xargs arm
+//! (assist_toolcall.rs:2691) judges the FIRST tail word with no
+//! `run_assign_shape` skip (dispatch's own assign loop,
+//! main.rs:10920+, re-heads the composed line), and a consume-position
+//! `xargs` stage mints pipe-staged bytes as argv the consent layer
+//! never saw (`cmd_xargs` :13518 → `dispatch` :13561). ReadOnly rows
+//! mint `rm`/writes via `echo >`/`history -c`/`xargs X=1 <verb>`, and
+//! `xargs trap` + staged `action sig` arms an EXIT trap under a
+//! ReadOnly verdict — unshown deferred code.
+//!
+//! R-SHELL-R3-REV-1-2 (minor): `u32_pos` index arithmetic —
+//! `let idx = base + k - 1;` (main.rs:11582) — wraps when
+//! `u32_pos_index` saturates `k` to `usize::MAX` (a ~20-digit `${N}`
+//! run): post-`shift` (`base ≥ 2`) the wrap lands `idx = base - 2`,
+//! in-bounds but out-of-frame — the shifted-away arg reads back.
+//!
+//! Pins assert CURRENT truth — the two defect shapes are pinned so the
+//! corrective that closes them re-aims these arms, never vacuously.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const RUNTIME: &str = "userland_rt/src/toolcall.rs";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT: &str = "docs/shell-r3-rev-1.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/shell-r3-rev-1.cmd.txt";
+    const R_G22: &str = "kernel/tests/r01a-host/src/r_g22_r3_corr.rs";
+    const R_U36: &str = "kernel/tests/r01a-host/src/r_u36.rs";
+    const R_G24: &str = "kernel/tests/r01a-host/src/r_g24.rs";
+    const R_REV1: &str = "kernel/tests/r01a-host/src/r_class_rev1.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn fn_body(src: &str, sig: &str) -> String {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} gone"));
+        let rest = &src[start..];
+        let end = rest.find("\n}\n").expect("fn body unterminated");
+        rest[..end].to_string()
+    }
+
+    /// Span between two source markers (impl methods close at
+    /// indent-4, so fn_body's `\n}\n` would run past them — bound the
+    /// span by the next named member instead of a slicer literal).
+    fn span_between(src: &str, a: &str, b: &str) -> String {
+        let start = src.find(a).unwrap_or_else(|| panic!("{a} gone"));
+        let end = src[start + a.len()..]
+            .find(b)
+            .map(|i| start + a.len() + i)
+            .expect("span bound missing");
+        src[start..end].to_string()
+    }
+
+    fn u_ledger() -> String {
+        let tracker = read_anchor(TRACKER);
+        let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
+        tracker[ledger_start..].to_string()
+    }
+
+    /// (i) Report shape: verdict `findings-filed`, tally 0c/1M/1m/0n,
+    /// both finding IDs, per-finding mechanism + closure records.
+    #[test]
+    fn report_present_with_verdict_and_findings() {
+        assert!(anchor_path(REPORT).exists(), "docs/shell-r3-rev-1.md missing");
+        let r = read_anchor(REPORT);
+        for n in [
+            "shell-r3-rev-1",
+            "findings-filed",
+            "0c/1M/1m/0n",
+            "R-SHELL-R3-REV-1-1",
+            "R-SHELL-R3-REV-1-2",
+            "xargs",
+            "u32_pos",
+            "run_assign_shape",
+            "closure",
+            "g22-r3-corr",
+            "821f83ce",
+            "4dc3cb8c",
+        ] {
+            assert!(r.contains(n), "report missing {n}");
+        }
+    }
+
+    /// (ii) The complete `dispatch_line`/`dispatch` re-entry census:
+    /// 8 `dispatch_line(` sites (1 def + 7 calls: u19_expand `$(`,
+    /// ShellConfirmGate::exec_line self.con, u26_dispatch_row, cmd_eval,
+    /// u36_trap_deliver, REPL×2) and 4 `dispatch(` sites (1 def + 3
+    /// calls: u23_run_segment×2, cmd_xargs); 4 `u36_trap_deliver(`
+    /// sites (1 def + 3 delivery points: dispatch-row ERR, REPL ERR,
+    /// REPL EXIT). ANY new re-entry or delivery site trips this pin —
+    /// the C2 enumeration bound.
+    #[test]
+    fn reentry_census_complete() {
+        let s = read_anchor(SHELL);
+        assert_eq!(
+            s.matches("dispatch_line(").count(),
+            8,
+            "dispatch_line site census drifted — enumerate the new re-entry"
+        );
+        assert_eq!(
+            s.matches("dispatch(").count(),
+            4,
+            "dispatch site census drifted — enumerate the new re-entry"
+        );
+        assert_eq!(
+            s.matches("u36_trap_deliver(").count(),
+            4,
+            "trap delivery site census drifted"
+        );
+        // `dispatch_line`/`dispatch` never re-enter inside the gate's
+        // own file — the census logic itself has no runtime leg.
+        let t = read_anchor(TOOLCALL);
+        assert_eq!(t.matches("dispatch_line(").count(), 0);
+        assert_eq!(t.matches("dispatch(").count(), 0);
+    }
+
+    /// (iii) R-SHELL-R3-REV-1-1 mechanism, defect shapes, and the
+    /// controls that must keep holding. The defect-shape asserts are
+    /// marked (rev-1-1): the corrective that closes the hole re-aims
+    /// them to Mutating — they are NOT permissions.
+    #[test]
+    fn f1_xargs_census_hole() {
+        use crate::assist_toolcall as tc;
+        let tc_src = read_anchor(TOOLCALL);
+        let sh = read_anchor(SHELL);
+
+        // Mechanism: the xargs arm judges the FIRST tail word verbatim
+        // and recurses with no assign-skip — dispatch's leading-assign
+        // loop (and the stage loop's run_assign_shape walk) have no
+        // twin here.
+        for n in [
+            "if head == b\"xargs\"",
+            "let inner_head = &arg[..inner_end];",
+            "return script_stage_class(inner_head, &arg[inner_end..]);",
+        ] {
+            assert!(tc_src.contains(n), "xargs arm needle {n} drifted");
+        }
+        let arm = &tc_src[tc_src.find("if head == b\"xargs\"").unwrap()
+            ..tc_src
+                .find("return script_stage_class(inner_head, &arg[inner_end..]);")
+                .unwrap()];
+        assert!(
+            !arm.contains("run_assign_shape"),
+            "xargs arm gained an assign-skip — re-check R-SHELL-R3-REV-1-1"
+        );
+
+        // Mechanism: cmd_xargs composes `arg` + u21_pipe_lines-staged
+        // bytes and re-enters `dispatch` — and xargs is consume-seated.
+        let f = fn_body(&sh, "fn cmd_xargs(");
+        for n in [
+            "u21_pipe_lines(pb,",
+            "dispatch(con, &joined[..jlen])",
+            "joined[jlen] = b' ';",
+        ] {
+            assert!(f.contains(n), "cmd_xargs needle {n} drifted");
+        }
+        for n in [
+            "U21_CONSUME: [&[u8]; 15]",
+            "b\"read\", b\"tee\", b\"xargs\",",
+            "U21_PRODUCE_ONLY: [&[u8]; 27]",
+            "b\"printf\", b\"trap\",",
+        ] {
+            assert!(sh.contains(n), "pipe-seat needle {n} drifted");
+        }
+
+        // Defect shapes — today's census verdicts (the hole; the
+        // corrective re-aims each of these to Mutating):
+        for s in [
+            "xargs X=1 rm tmp:v",          // assign-inner-head re-heading
+            "xargs X=1 eval rm tmp:v",     // …composes with the eval mint
+            "cat tmp:f | xargs echo",      // staged bytes → echo `>` scan
+            "cat tmp:f | xargs history",   // staged bytes → `-c`/`>` arms
+            "cat tmp:f | xargs trap",      // staged bytes → opaque arm
+            "cat tmp:f | xargs X=1",       // staged bytes → verb mint
+        ] {
+            assert!(
+                tc::script_gate(s) == tc::ScriptGate::ReadOnly,
+                "F1 defect shape {s} reclassed — re-aim this pin"
+            );
+        }
+
+        // Controls — these MUST hold before and after any corrective:
+        for s in [
+            "xargs rm tmp:v",            // inner-head verb recursion
+            "xargs eval rm tmp:v",       // g22-r3-corr's own pinned shape
+            "xargs xargs eval rm tmp:v", // nested recursion
+            "eval rm tmp:v",
+            "trap rm tmp:x EXIT",
+        ] {
+            assert!(
+                tc::script_gate(s) == tc::ScriptGate::Mutating,
+                "census control {s} drifted"
+            );
+        }
+
+        // Run-side immunity: xargs is in NO run alphabet — run verbs
+        // refuse it by non-membership.
+        for s in [
+            "xargs ls",
+            "cat tmp:f | xargs echo",
+            "xargs X=1 rm tmp:v",
+            "xargs trap",
+        ] {
+            assert!(
+                !tc::run_line_ok(s),
+                "run-side admitted {s} — alphabet drift"
+            );
+        }
+    }
+
+    /// (iv) R-SHELL-R3-REV-1-2 mechanism: the saturating digit producer
+    /// feeds an unguarded `base + k - 1` — `${<~20 digits>}` in a
+    /// post-`shift` frame wraps to a shifted-away slot.
+    #[test]
+    fn f2_u32_pos_wrap() {
+        let sh = read_anchor(SHELL);
+        let f = fn_body(&sh, "fn u32_pos(");
+        assert!(
+            f.contains("let idx = base + k - 1;"),
+            "u32_pos index arithmetic drifted — re-check R-SHELL-R3-REV-1-2"
+        );
+        assert!(
+            f.contains("if idx >= argc"),
+            "u32_pos bounds check drifted"
+        );
+        let g = fn_body(&sh, "fn u32_pos_index(");
+        assert!(
+            g.contains("saturating_mul(10).saturating_add"),
+            "u32_pos_index saturating parse drifted"
+        );
+        // The unbounded-k callers: `${N}` expansion + `shift` — getopts
+        // bounds i ≤ count and does not reach this.
+        let e = fn_body(&sh, "fn u19_expand(");
+        assert!(e.contains("u32_pos_index("), "u19_expand positional arm drifted");
+    }
+
+    /// (v) Trap-arm consent closures that HOLd at review HEAD:
+    /// `trap <action> <sig>` census-classes Mutating; the consent
+    /// display is the verbatim `script|<lines>`/`assist-run:` line;
+    /// trap delivery never runs inside exec_script/exec_line; the
+    /// dispatch-row ERR arm is `!SCRIPT_CAP`-suppressed.
+    #[test]
+    fn trap_consent_closures() {
+        use crate::assist_toolcall as tc;
+        let tc_src = read_anchor(TOOLCALL);
+        let sh = read_anchor(SHELL);
+        let rt = read_anchor(RUNTIME);
+
+        // set/reset tails class Mutating — `trap`/`trap -p` read-side.
+        for n in [
+            "if head == b\"trap\"",
+            "let t = core::str::from_utf8(tail).unwrap_or(\"\").trim();",
+            "if !t.is_empty() && t != \"-p\" {\n            return ScriptClass::Mutating;",
+        ] {
+            assert!(tc_src.contains(n), "trap arm needle {n} drifted");
+        }
+        assert_eq!(tc::script_gate("trap"), tc::ScriptGate::ReadOnly);
+        assert_eq!(tc::script_gate("trap -p"), tc::ScriptGate::ReadOnly);
+        assert_eq!(tc::script_gate("trap rm tmp:x EXIT"), tc::ScriptGate::Mutating);
+
+        // The consent display is the verbatim call — the operator
+        // consents to the actual script text, not a summary.
+        assert!(
+            rt.contains("script|<lines>") || rt.contains("consents to the actual script"),
+            "toolcall consent-display comment drifted"
+        );
+        assert!(
+            sh.contains("assist-run: "),
+            "propose display prefix drifted"
+        );
+
+        // No trap delivery inside the script/line exec legs; the only
+        // row-level delivery is the !SCRIPT_CAP-suppressed ERR arm.
+        // (exec_line → exec_vars spans exec_script in between — the
+        // whole legs region carries no `u36_trap_deliver` call.)
+        assert!(
+            !span_between(&sh, "fn exec_line(", "fn exec_vars(")
+                .contains("u36_trap_deliver"),
+            "an exec leg gained trap delivery — consent-display breach"
+        );
+        assert!(
+            sh.contains("if ran && unsafe { CMD_FAILED } && !unsafe { SCRIPT_CAP }"),
+            "dispatch-row ERR suppression needle drifted"
+        );
+
+        // Trap-table machinery verbatim (U36 census — re-derived).
+        for n in [
+            "TRAP_MAX: usize = 3",
+            "U36_TRAP_NAMES",
+            "b\"EXIT\"",
+            "b\"ERR\"",
+            "b\"INT\"",
+            "TRAP_BUSY",
+        ] {
+            assert!(sh.contains(n), "trap machinery needle {n} drifted");
+        }
+        // trap/getopts are in no run alphabet.
+        assert!(!tc::run_line_ok("trap -p"));
+        assert!(!tc::run_line_ok("getopts abc -a"));
+    }
+
+    /// (vi) getopts bounds/arithmetic — the verified-clean mechanism
+    /// needles (a corrective or drift trips them).
+    #[test]
+    fn getopts_bounds_clean() {
+        let sh = read_anchor(SHELL);
+        let f = fn_body(&sh, "fn cmd_getopts(con");
+        for n in [
+            "u32_pos_index(",
+            "b\"bad optind\"",
+            "if i > count",
+            "argv[i - 1]",
+            "u32_pos(i)",
+            "u19_name_shape(",
+            "OPTIND",
+            "OPTARG",
+        ] {
+            assert!(f.contains(n), "getopts needle {n} drifted");
+        }
+        // i+1 ≤ count guard on the consumed-arg leg.
+        assert!(
+            sh.contains("if i + 1 <= count"),
+            "getopts i+1 bound drifted"
+        );
+        assert!(sh.contains("GETOPTS_ARGV_MAX"), "argv bound gone");
+        // OPTARG unset legs stay — POSIX arms verified verbatim.
+        assert_eq!(
+            sh.matches("u19_unset(b\"OPTARG\")").count(),
+            4,
+            "OPTARG unset-leg census drifted"
+        );
+    }
+
+    /// (vii) vars staging — dense-prefix iteration (no stale slot),
+    /// whole-row staging, honest `+N more` arithmetic.
+    #[test]
+    fn vars_staging_clean() {
+        let sh = read_anchor(SHELL);
+        let f = fn_body(&sh, "fn exec_vars(");
+        for n in [
+            "let live = (0..SHELL_VARS_MAX).filter(|&i| nlens[i] > 0).count();",
+            "if nlens[i] == 0 {\n                continue;",
+            "live.min(n as usize)",
+            "more = (want - taken + 1) as u64;",
+            "w = starts[rows];",
+            "rows -= 1;",
+            "starts[rows] = w;",
+            "[SHELL] vars_rows=",
+        ] {
+            assert!(f.contains(n), "vars needle {n} drifted");
+        }
+        // unset compaction keeps the prefix dense — the stale-slot
+        // invariant the iteration relies on.
+        let u = fn_body(&sh, "fn u19_unset(");
+        assert!(
+            u.contains("names[j] = names[j + 1];")
+                && u.contains("nlens[SHELL_VARS_MAX - 1] = 0"),
+            "u19_unset compaction drifted"
+        );
+    }
+
+    /// (viii) C10 — the three reviewed modules pin mechanisms, not
+    /// file existence: behavioral calls into the grammar plus
+    /// verbatim machinery needles each.
+    #[test]
+    fn pin_non_vacuity_c10() {
+        let g22 = read_anchor(R_G22);
+        for n in [
+            "tc::script_gate(",
+            "tc::run_line_ok(",
+            "script_head_class(b\"eval\")",
+            "xargs eval rm tmp:v",
+        ] {
+            assert!(g22.contains(n), "r_g22_r3_corr pin {n} lost — vacuity drift");
+        }
+        let u36 = read_anchor(R_U36);
+        for n in [
+            "u36_trap_deliver",
+            "TRAP_BUSY",
+            "GETOPTS_ARGV_MAX",
+            "cmd_getopts",
+        ] {
+            assert!(u36.contains(n), "r_u36 pin {n} lost — vacuity drift");
+        }
+        let g24 = read_anchor(R_G24);
+        for n in ["tc::vars_arg(", "TOOL_VERBS", "exec_vars"] {
+            assert!(g24.contains(n), "r_g24 pin {n} lost — vacuity drift");
+        }
+    }
+
+    /// (ix) Re-aims: every "last mod"/"last row" pin this lane trips
+    /// admits the successor with `// Re-aim (shell-r3-rev-1)` — and the
+    /// re-aims are equal-or-greater (the old constraint stays, the
+    /// successor disjoins).
+    #[test]
+    fn reaims_admit_successor() {
+        // The prior own-artifacts pin file must admit this lane's
+        // mod/row (its assert widened, never weakened).
+        let rev1 = read_anchor(R_REV1);
+        assert!(
+            rev1.contains("r_shell_r3_rev1"),
+            "r_class_rev1 last-mod pin not re-aimed to r_shell_r3_rev1"
+        );
+        assert!(
+            rev1.contains("shell-r3-rev-1"),
+            "r_class_rev1 last-row pin not re-aimed to shell-r3-rev-1"
+        );
+        assert!(
+            rev1.contains("Re-aim (shell-r3-rev-1)"),
+            "re-aim marker missing on r_class_rev1"
+        );
+        // Marker census across the tree — every tripped pin carries one.
+        let mut hits = 0usize;
+        let root = repo_root().join("kernel/tests/r01a-host/src");
+        for e in std::fs::read_dir(&root).expect("r01a-host/src unreadable") {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "rs") {
+                hits += std::fs::read_to_string(&p)
+                    .expect("rs unreadable")
+                    .matches("Re-aim (shell-r3-rev-1)")
+                    .count();
+            }
+        }
+        assert!(
+            hits >= 2,
+            "re-aim marker census {hits} — expected the last-mod + last-row sites"
+        );
+    }
+
+    /// (x) Own artifacts: `pub mod r_shell_r3_rev1;` declared exactly
+    /// once at lib.rs END; `| shell-r3-rev-1 |` is the last U-ledger
+    /// row with the lane cells; report + sidecar exist.
+    #[test]
+    fn own_artifacts() {
+        let lib = read_anchor(LIB_RS);
+        assert_eq!(
+            lib.matches("pub mod r_shell_r3_rev1;").count(),
+            1,
+            "r_shell_r3_rev1 must be declared exactly once"
+        );
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        assert_eq!(
+            mods.last().map(|l| l.trim()),
+            Some("pub mod r_shell_r3_rev1;"),
+            "own mod is not lib.rs's last"
+        );
+        assert!(
+            lib.rfind("pub mod r_class_rev1;").expect("r_class_rev1 mod missing")
+                < lib.rfind("pub mod r_shell_r3_rev1;").expect("own mod missing"),
+            "r_shell_r3_rev1 must land AFTER r_class_rev1"
+        );
+
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| shell-r3-rev-1 |"),
+            "the last U-ledger row is not | shell-r3-rev-1 |: {last}"
+        );
+        for m in [
+            "rev/shell-r3",
+            "rev shell-r3",
+            "docs/shell-r3-rev-1.md",
+            "r_shell_r3_rev1",
+            "shell-r3-rev-1.cmd.txt",
+            "findings-filed",
+            "R-SHELL-R3-REV-1-1",
+            "R-SHELL-R3-REV-1-2",
+        ] {
+            assert!(last.contains(m), "| shell-r3-rev-1 | row missing {m}");
+        }
+        for r in ["| g22-r3-corr |", "| U36 |", "| G24 |", "| a-class-rev-corr |"] {
+            assert!(rows.iter().any(|x| x.starts_with(r)), "{r} ledger row lost");
+        }
+
+        assert!(anchor_path(SIDECAR).exists(), "sidecar missing");
+        let sc = read_anchor(SIDECAR);
+        for m in ["TIMESTAMP:", "BASE:", "BRANCH: rev/shell-r3", "GATES:", "VERDICT:"] {
+            assert!(sc.contains(m), "sidecar missing `{m}`");
+        }
+    }
+
+    /// (xi) Review-lane zero-drift: the reviewed production surfaces are
+    /// byte-shape unchanged (line counts over the three reviewed files).
+    /// A review lane touches no production bytes — these cells are the
+    /// reviewers' and the lanes' own, frozen at merge ef139f7c.
+    #[test]
+    fn production_zero_drift() {
+        for (f, lines) in [
+            (SHELL, 14_213usize),
+            (TOOLCALL, 3_090usize),
+            (RUNTIME, 3_122usize),
+        ] {
+            let src = read_anchor(f);
+            assert_eq!(
+                src.matches('\n').count(),
+                lines,
+                "{f} LoC drifted — a review lane touches no production bytes"
+            );
+        }
+    }
+}

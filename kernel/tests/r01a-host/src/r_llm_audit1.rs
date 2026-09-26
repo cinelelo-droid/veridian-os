@@ -1831,8 +1831,7 @@ mod tests {
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
 ];
         for next_row in &rows[pos + 1..] {
-            assert!(
-                // Re-aim (llm-rev-1): the review lane's `| llm-`
+            assert!((// Re-aim (llm-rev-1): the review lane's `| llm-`
                 // family row lands at END — admitted here.
                 next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |")  || /* Re-aim (g24) */
                 // Re-aim (evid-rev-1): the review lane lands at END.
@@ -1858,7 +1857,7 @@ mod tests {
                                                                                                                                                                                                                                                                 || next_row.starts_with("| U33 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| G24 |")  /* Re-aim (g24) */
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */) || next_row.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */,
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -2033,9 +2032,8 @@ mod tests {
             "pub mod r_mm_corr1;",  /* Re-aim (a-mm-corr) */
             "pub mod r_g24;",  /* Re-aim (g24) */
 ];
-        assert!(
-            LAST_OK.contains(mods.last().expect("no mods"))
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
+        assert!((LAST_OK.contains(mods.last().expect("no mods"))
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */) || mods.last().map(|m| m.trim()) == Some("pub mod r_shell_r3_rev1;") /* Re-aim (shell-r3-rev-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

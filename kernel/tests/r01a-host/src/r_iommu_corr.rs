@@ -815,8 +815,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| shell-r3-rev-1 |")) /* Re-aim (shell-r3-rev-1) */,
                     "ledger row after a-iommu-corr not whitelisted: {t}"
                 );
             }

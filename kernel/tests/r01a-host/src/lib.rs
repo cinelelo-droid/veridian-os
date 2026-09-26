@@ -10027,3 +10027,6 @@ pub mod r_g24;
 // rev-class-1: adversarial-review pins for the a-class-corr corrective —
 // closure shapes verified + the two same-incarnation residuals filed.
 pub mod r_class_rev1;
+// shell-r3-rev-1: adversarial-review pins over the three merged
+// shell/assistant lanes — g22-r3-corr / U36 / G24.
+pub mod r_shell_r3_rev1;
