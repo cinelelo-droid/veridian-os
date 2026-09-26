@@ -569,7 +569,6 @@ mod tests {
                 || last_any.starts_with("| plat-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */
                 || last_any.starts_with("| audit-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */
                 || last_any.starts_with("| a-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */
-                // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                 || last_any.starts_with("| llm-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
@@ -610,7 +609,7 @@ mod tests {
 
  || last_any.starts_with("| U31 |") || last_any.starts_with("| G23") || last_any.starts_with("| g22-r1-corr-rev-1 |") || last_any.starts_with("| U32 |") || last_any.starts_with("| init-r1-corr |") || last_any.starts_with("| U34 |") || last_any.starts_with("| U35 |") || last_any.starts_with("| U36 |") || last_any.starts_with("| rev-class-1 |") || last_any.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || last_any.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_any.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
-            , // Re-aim (g22-r1-corr-rev-1) // Re-aim (u36) || last_any.starts_with("| G24 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */,
+            || last_any.starts_with("| G24 |") || last_any.starts_with("| wave-4-rev |") || last_any.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ || last_any.starts_with("| G25 |") /* Re-aim (g25) */ || last_any.starts_with("| G25 |") /* Re-aim (g25) */ || last.starts_with("| G25 |") /* Re-aim (g25) */, /* Re-aim (g22-r1-corr-rev-1) // Re-aim (u36) */
             "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` or `| a-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -652,7 +651,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 66] = [
+        const SUCCESSORS: [&str; 67] /* Re-aim (g25): +1 member */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 23+1.
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -766,14 +765,15 @@ mod tests {
             "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
-            "pub mod r_g24;",  /* Re-aim (g24) */
+            "pub mod r_g24;", "pub mod r_g25;",  /* Re-aim (g25) */  /* Re-aim (g24) */
 ];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
-                ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" ||  *m == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" ||  *m == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *m == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */
                 ,
-                "unexpected mod after r_u22: {m}");
+                "unexpected mod after r_u22: {m}"
+            );
 
         }
         let last_mod = mods.last().expect("no mods");
@@ -794,7 +794,6 @@ for m in &mods[mine + 1..] {
                 || *last_mod == "pub mod r_llm_corr1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_g18;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (llm-rev-1 + g18-rev-1): review lanes land at END.
-                || *last_mod == "pub mod r_llm_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_g18_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (llm-r1-corr): the corr lane lands at END.
                 || *last_mod == "pub mod r_llm_r1_corr;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
@@ -894,10 +893,10 @@ for m in &mods[mine + 1..] {
                 || *last_mod == "pub mod r_g24;"  /* Re-aim (g24) */
                 || *last_mod == "pub mod r_g22_r3_corr;"
                 ||  *last_mod == "pub mod r_u5;" /* Re-aim (u5) */
-                || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                ,            // Re-aim (u32): the posparams lane lands at END.
-            "the last mod must be r_u22's or a successor's (found: {last_mod})"
-        );
+                || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */
+                ,
+                "unexpected mod after r_u22: {last_mod}"
+            );
     }
 }
 // Re-aim (init-r1-corr)

@@ -294,11 +294,23 @@ pub const TOOL_ROW_MAX: u32 = 16;
 /// own `exec_vars` arm — whole-table/`|N`-bounded/`|NAME`-filtered
 /// reads), never a mutation (`set`/`export`/`unset`/`NAME=VAL`
 /// writes stay REPL-side; every arg outside the three shapes
-/// refuses `vars: bad arg` typed).
-pub const TOOL_VERBS: [&str; 20] = [
+/// refuses `vars: bad arg` typed). G.25's `sysinfo` is the
+/// twenty-first: the read-only system-information pull — a
+/// fixed-layout census block whose rows ride legs the caller
+/// already owns (the RO telemetry page `create_new_vspace` maps
+/// into EVERY domain's vspace — volatile reads, no syscall; the
+/// pm LIST census — a spawned caller's open op (M-U2-3 fences
+/// only RUN/KILL/BUDGET); the vfs/tmpfs LS drains; the registry
+/// lookup census; the loop's own sid + the ASSIST session cap
+/// const), so the verb needs NO client-side state — ungated on
+/// every client, never a mutation (the verb takes NO args — every
+/// `|`-rest refuses `sysinfo: bad arg` typed; the metrics no
+/// existing leg exposes — free PMM frames, the live ASSIST
+/// session census — print `na` rows, never invented).
+pub const TOOL_VERBS: [&str; 21] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
     "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-    "script", "history", "vars"
+    "script", "history", "vars", "sysinfo"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -606,6 +618,56 @@ pub fn vars_arg(arg: &str) -> Option<VarsSel<'_>> {
     }
 }
 
+// ── The `sysinfo` census arm (G.25) ───────────────────────────────
+//
+// `sysinfo` stages a fixed-layout system-information block the
+// model can consume mid-turn: every row rides an EXISTING leg the
+// caller already owns — the RO telemetry page `create_new_vspace`
+// installs in every domain's vspace (ticks/context-switches/
+// syscalls/page-faults/online-CPUs — volatile reads, no syscall,
+// no door), the pm LIST census (the spawned callers' open op —
+// M-U2-3 fences only RUN/KILL/BUDGET), the vfs/tmpfs LS drains
+// (the coarse memory watermark — file/byte counts over the arena
+// caps), the registry lookup census (which well-known service
+// names resolve), and the loop's own sid plus the ASSIST session
+// cap const. The verb takes NO args — a `|`-rest parses (the
+// sibling arms' shape) so the arg census can refuse it typed
+// (`sysinfo: bad arg`); the space form stays prose like every
+// bare-arg verb's. Metrics the work order names but no existing
+// leg exposes — free PMM frames (R-U-6: the untyped watermark has
+// no init-readable surface), the live ASSIST session census (no
+// stats op on the frozen wire) — land on the `na` row: the honest
+// bound named, never invented. A door that can't bind prints its
+// row `=na` rather than dropping it — fixed layout means fixed.
+
+/// `sysinfo`'s inner prefix — `sysinfo|<rest>`: the pipe shape
+/// parses like its siblings so every `Some` rest can refuse the
+/// same typed verdict at the census below the parse (n-G3-2).
+pub const TOOL_SYSINFO_PREFIX: &str = "sysinfo|";
+/// The arm's named refusal — `sysinfo` takes no args, so every
+/// `|`-rest at all (`sysinfo|x`, `sysinfo|`) refuses identically.
+pub const TOOL_REFUSED_SYSINFO_ARG: &[u8] = b"refused sysinfo: bad arg";
+/// The fixed data-row census — the block's row count is a layout
+/// constant printed verbatim as the `sysinfo_rows=` trailer (the
+/// `sysinfo v1` header and the trailer itself carry no data —
+/// they sit outside the count).
+pub const TOOL_SYSINFO_ROWS: u64 = 8;
+/// One row's byte bound — the longest renderable row (the
+/// telemetry counter triple at full u64 width) fits inside; the
+/// whole block sits far under `TOOL_RESULT_MAX`.
+pub const TOOL_SYSINFO_LINE_MAX: usize = 80;
+/// The RO telemetry page's user VA — the kernel's
+/// `TELEMETRY_USER_VA` (`crate::loader`) verbatim; the
+/// PRESENT|USER|NO_EXECUTE mapping lands in every domain's vspace
+/// at `create_new_vspace`, so a spawned caller reads the literal
+/// VA like init's own telemetry legs do.
+pub const TOOL_SYSINFO_TELEM_VA: u64 = 0x7FFF_FF00_0000;
+/// The well-known service names the `svc` row probes through the
+/// registry — the fixed probe list (the row reports how many of
+/// the six resolve live).
+pub const TOOL_SYSINFO_SVC: [&str; 6] =
+    ["pm", "tmpfs", "vfs", "blk", "console", "assistant"];
+
 // ── The multi-call sequence (G.18) ────────────────────────────────
 
 /// Calls a single emission may carry — the bounded RUN of
@@ -819,6 +881,17 @@ pub enum ToolCall<'a> {
     /// (the var table is client-side state the shared layer can't
     /// name).
     Vars { arg: Option<&'a str> },
+    /// `[[tool:sysinfo]]` — the G.25 census arm: the fixed-layout
+    /// system-information block staged from legs the caller already
+    /// owns (the RO telemetry page, the pm LIST census, the
+    /// vfs/tmpfs LS drains, the registry lookup census, the loop's
+    /// own sid) — NO client-side state, so the shared exec path
+    /// runs it on every client ungated. `arg` is the `|`-rest
+    /// verbatim: `None` is the only live form (the verb takes no
+    /// args); every `Some` refuses `sysinfo: bad arg` typed at the
+    /// census below the parse. A READ verb — never behind
+    /// `ShellConfirmGate`.
+    SysInfo { arg: Option<&'a str> },
 }
 
 /// The `edit` op's parsed spec — every field borrows the emission
@@ -1021,6 +1094,17 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
     if let Some(rest) = inner.strip_prefix(TOOL_VARS_PREFIX) {
         return ToolParse::Call(ToolCall::Vars { arg: Some(rest) });
     }
+    // The G.25 arm parses before the single-token rule like
+    // `vars|`: `sysinfo` takes NO args, so the `|` shape carries
+    // the rest verbatim only to refuse it — every `Some` is a
+    // `sysinfo: bad arg` typed at the census BELOW the parse
+    // (n-G3-2: the grammar owns the shape, the census the value —
+    // an empty rest parses and refuses typed rather than vanishing
+    // as prose). The space form stays malformed like every
+    // bare-arg verb's.
+    if let Some(rest) = inner.strip_prefix(TOOL_SYSINFO_PREFIX) {
+        return ToolParse::Call(ToolCall::SysInfo { arg: Some(rest) });
+    }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
     };
@@ -1133,6 +1217,14 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
             None => ToolParse::Call(ToolCall::Vars { arg: None }),
             _ => ToolParse::Prose,
         },
+        // The G.25 arm's bare form — `sysinfo` takes no args: the
+        // `|`-rest arm above parses so the arg census can refuse
+        // it typed, and the space form is malformed like every
+        // bare-arg verb's (a `sysinfo x` is prose, never a call).
+        "sysinfo" => match arg {
+            None => ToolParse::Call(ToolCall::SysInfo { arg: None }),
+            _ => ToolParse::Prose,
+        },
         _ => ToolParse::Prose,
     }
 }
@@ -1233,8 +1325,8 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 // authority (the wire grammar is untouched; `parse_inner` stays
 // the verdict on both the raw inner and the candidate).
 
-/// The verb-snap alphabet a drifted head may land on — the twenty
-/// verbs verbatim PLUS the `run`/`confirm` arm heads:
+/// The verb-snap alphabet a drifted head may land on — the
+/// twenty-one verbs verbatim PLUS the `run`/`confirm` arm heads:
 /// a `rum→run` repair mints a REAL `run` call the confirm gate
 /// still owns (`refused confirm-required` / `denied` / `applied`
 /// all ride the existing gate path), a `confirm` repair mints
@@ -1242,10 +1334,10 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 /// armed mutation — and a drifted `edot`/`edir` mints the `edit`
 /// PROPOSAL the same gate owns (repair mints zero authority — a
 /// snapped edit still meets `proposed=`/keystroke).
-pub const TOOL_REPAIR_SNAP: [&str; 22] = [
+pub const TOOL_REPAIR_SNAP: [&str; 23] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
     "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-    "edit", "script", "history", "vars", "run", "confirm",
+    "edit", "script", "history", "vars", "sysinfo", "run", "confirm",
 ];
 
 /// One step of the repair-aware sequence walk — `SeqStep`'s three
@@ -1688,6 +1780,17 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
                 push(a.as_bytes());
             }
         }
+        // The G.25 arm's canonical echo is the verb verbatim plus
+        // the `|`-rest when present — the spliced `t\n` turn
+        // carries `sysinfo` or `sysinfo|<arg>` exactly as emitted
+        // (a bad-arg row records the arg the client saw, verbatim).
+        ToolCall::SysInfo { arg } => {
+            push(b"sysinfo");
+            if let Some(a) = arg {
+                push(b"|");
+                push(a.as_bytes());
+            }
+        }
     }
     n
 }
@@ -1939,6 +2042,7 @@ fn run_subst_verb_ok(verb: &[u8]) -> bool {
         && verb != b"edit"
         && verb != b"script"
         && verb != b"vars"
+        && verb != b"sysinfo" // G.25: the census block stages as a `t\n` result, never a REPL word
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -2202,7 +2306,8 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
                     || verb == b"mem"
                     || verb == b"edit"
                     || verb == b"script"
-                    || verb == b"vars")
+                    || verb == b"vars"
+                    || verb == b"sysinfo")
             {
                 return false;
             }

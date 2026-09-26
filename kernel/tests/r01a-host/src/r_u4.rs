@@ -339,8 +339,7 @@ mod tests {
             .expect("no pub mod lines");
         assert!(
             last_mod.trim() == "pub mod r_u4;"
-                || last_mod.trim() == "pub mod r_wave4_rev;" ||  last_mod.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */,
-            "r_u4 is not the last mod in lib.rs"
+                || last_mod.trim() == "pub mod r_wave4_rev;" ||  last_mod.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ || last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25) */,
         );
         let tracker = read_anchor(TRACKER);
         // The `## U-ledger` table runs to EOF — its last `|`-row is the
@@ -355,9 +354,8 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */,
-            "U4 is not the U-ledger END row — got {last_row:.60}"
-        );
+            last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ || last_row.starts_with("| G25 |") /* Re-aim (g25) */
+            , "the last row is not this lane's or a successor's");  // Re-aim (g25)
         let sidecar = read_anchor(SIDECAR);
         for needle in ["lane=u4", "BRANCH=u/4-uart-gate", "VERDICT="] {
             assert!(sidecar.contains(needle), "sidecar missing {needle}");

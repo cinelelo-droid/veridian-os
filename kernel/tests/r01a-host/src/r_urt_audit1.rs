@@ -177,7 +177,7 @@ mod tests {
             // census→propose→reparse→apply arm.
             // Re-aim (u5): +29 — the drain_lapsed typed note + the
             // BAD_SID mid-drain classify + the stale-bound ABORT.
-            (TOOLCALL, 3158usize), // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate
+            (TOOLCALL, 3403usize), // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate // Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
@@ -199,7 +199,9 @@ mod tests {
             // class + case-arm re-entry +88 — merged truth 2,714.
             // Re-aim (g22-r3-corr): eval Mutating + run-side
             // trim-parity/sourced-tail arms +41 — merged truth 2,939.
-            (ASTOOL, 3090),
+            // Re-aim (g25): the sysinfo verb's census + G.25 consts +
+            // parse/canonical/repair arms + subst exclusions — 3,195.
+            (ASTOOL, 3195),
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
@@ -223,7 +225,7 @@ mod tests {
             // NoConfirm sequence legs (+22 over the g17 554).
             // Re-aim (u5): +10 — the typed session-lapsed note.
             // Re-aim (a-wave4-corr): +1 — the bounded-wrap bound named.
-            (ASK, 962),
+            (ASK, 1024), // Re-aim (g25): SCRIPT_SYSINFO_* + t68–t72 legs (+62)
             // Re-aim (a-init-corr): ASK +11 — the bounded sid32 conversion block.
             // Re-aim (g20): the t36–t42 repair legs (+55).
             (BULKREAD, 504),
@@ -693,7 +695,7 @@ mod tests {
 
  || t.starts_with("| init-r1-corr |") || t.starts_with("| G23 |") || t.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || t.starts_with("| G") || t.starts_with("| U34 |") || t.starts_with("| U35 |") || t.starts_with("| U36 |") || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
-            , // Re-aim (g22-r2-corr) // Re-aim (u36) || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */,
+            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */, /* Re-aim (g22-r2-corr) // Re-aim (u36) */
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

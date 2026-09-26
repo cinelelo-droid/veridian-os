@@ -380,6 +380,41 @@ const SCRIPT_VARS_SNAP: &[u8] = b"[[tool:var]]";
 /// leg was the same loose read the G.23 order made of `histroy`).
 const SCRIPT_VARS_DIST2: &[u8] = b"[[tool:vras]]";
 
+// ── G.25's `sysinfo` arm — the census block on NoConfirm ────────
+// `sysinfo` is door-side end to end (the RO telemetry page, the pm
+// LIST census, the tmpfs/blk LS drains, the registry probes, the
+// loop's own sid), so a console-less client EXECUTES it verbatim
+// — unlike `vars`/`history` (client-state reads that no-path
+// `confirm-required` here).
+/// t68 — `sysinfo` bare: the fixed-layout block stages — `sysinfo
+/// v1`, `ticks=`/`cpus=`, `ctx=`/`sys=`/`pf=`, `assist sid=`
+/// (the live sid — ask minted one), `procs live=`/`exit=`/`kill=`,
+/// `tmpfs slots=`/`bytes=`, `blk files=`/`bytes=`, `svc reg=`,
+/// the `na` bound row, and the `sysinfo_rows=8` census trailer.
+const SCRIPT_SYSINFO: &[u8] = b"[[tool:sysinfo]]";
+/// t69 — `sysinfo|x`: the `|` shape parses so the arg census can
+/// refuse it — `sysinfo` takes no args, so every rest refuses
+/// `sysinfo: bad arg` typed BEFORE any gate consult (the census
+/// owns the value; the grammar only owns the shape).
+const SCRIPT_SYSINFO_BAD: &[u8] = b"[[tool:sysinfo|x]]";
+/// t70 — `sysinf` is distance-1 from `sysinfo` (one `o` dropped):
+/// the snap mints the same call — `repaired: sysinf→sysinfo` then
+/// the same ungated exec (repair mints zero authority).
+const SCRIPT_SYSINFO_SNAP: &[u8] = b"[[tool:sysinf]]";
+/// t71 — `sysinof` is an adjacent TRANSPOSITION — distance-2 under
+/// the ladder's ins/del/sub bound, so NO repair mints: the span
+/// stays prose (`emitted=0`, no `tool` row) — the snap alphabet's
+/// own honest bound.
+const SCRIPT_SYSINFO_DIST2: &[u8] = b"[[tool:sysinof]]";
+/// t72 — `run touch tmp:askpad $(sysinfo)`: `sysinfo` is a
+/// tool-tag verb, never a dispatchable builtin — the `$(` inner
+/// census at depth-1 refuses it (`run_subst_verb_ok`'s exclusion
+/// class) → `refused run: verb not allowed` typed BEFORE any
+/// `propose` (the line's own bound, not a gate consult — it
+/// lands the same on NoConfirm).
+const SCRIPT_SUBST_SYSINFO: &[u8] =
+    b"[[tool:run touch tmp:askpad $(sysinfo)]]";
+
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -912,6 +947,31 @@ pub extern "C" fn rust_entry() -> ! {
     // the span stays prose (emits nothing — the snap alphabet's
     // own honest bound).
     let n67 = tool_leg(ep, sid32, SCRIPT_VARS_DIST2,false,"t67", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // ── G.25 `sysinfo` legs — the census block on NoConfirm:
+    // door-side end to end, so a console-less client EXECUTES it
+    // verbatim (unlike `vars`/`history` which no-path
+    // `confirm-required` here — sysinfo owns no client state).
+    // t68 — `sysinfo` bare → the fixed-layout block: `sysinfo v1`,
+    // the telemetry rows, `assist sid=` (the live sid), `procs`,
+    // `tmpfs`/`blk`, `svc reg=`, the `na` bound row, and the
+    // `sysinfo_rows=8` trailer — printed raw inside the result.
+    let n68 = tool_leg(ep, sid32, SCRIPT_SYSINFO,false,"t68", &mut emit, &mut res, &mut callb, &mut turn);
+    // t69 — `sysinfo|x` → `refused sysinfo: bad arg` typed at the
+    // arg census BEFORE any gate consult (the verb takes no args).
+    let n69 = tool_leg(ep, sid32, SCRIPT_SYSINFO_BAD,false,"t69", &mut emit, &mut res, &mut callb, &mut turn);
+    // t70 — `sysinf` snaps dist-1 → repaired + the same ungated
+    // exec (repair mints zero authority).
+    let n70 = tool_leg(ep, sid32, SCRIPT_SYSINFO_SNAP,false,"t70", &mut emit, &mut res, &mut callb, &mut turn);
+    // t71 — `sysinof` is a transposition → distance-2 → NO repair:
+    // the span stays prose (emits nothing — the snap alphabet's
+    // own honest bound).
+    let n71 = tool_leg(ep, sid32, SCRIPT_SYSINFO_DIST2,false,"t71", &mut emit, &mut res, &mut callb, &mut turn);
+    // t72 — `run touch tmp:askpad $(sysinfo)` → the `$(` inner
+    // census at depth-1 refuses the tool-tag verb → `refused run:
+    // verb not allowed` typed before any `propose` (the depth
+    // gate covers `sysinfo` by construction — pinned).
+    let n72 = tool_leg(ep, sid32, SCRIPT_SUBST_SYSINFO,false,"t72", &mut emit, &mut res, &mut callb, &mut turn);
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -939,7 +999,8 @@ pub extern "C" fn rust_entry() -> ! {
         n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30,
         n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44,
         n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57,
-        n58, n59, n60, n61, n62, n63, n64, n65, n66, n67,
+        n58, n59, n60, n61, n62, n63, n64, n65, n66, n67, n68, n69,
+        n70, n71, n72,
     ]
     .contains(&u64::MAX)
     {
@@ -952,7 +1013,8 @@ pub extern "C" fn rust_entry() -> ! {
                 + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35
                 + n36 + n37 + n38 + n39 + n40 + n41 + n42 + n43 + n44 + n45 + n46
                 + n47 + n48 + n49 + n50 + n51 + n52 + n53 + n54 + n55 + n56 + n57
-                + n58 + n59 + n60 + n61 + n62 + n63 + n64 + n65 + n66 + n67,
+                + n58 + n59 + n60 + n61 + n62 + n63 + n64 + n65 + n66 + n67
+                + n68 + n69 + n70 + n71 + n72,
         );
         print("\n");
     }

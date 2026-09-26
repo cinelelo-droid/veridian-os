@@ -372,7 +372,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 82] = [
+        const SUCCESSORS: [&str; 83] /* Re-aim (g25): +1 member */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 41+1.
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
@@ -499,15 +499,14 @@ mod tests {
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
-            "pub mod r_g24;",  /* Re-aim (g24) */
+            "pub mod r_g24;", "pub mod r_g25;",  /* Re-aim (g25) */  /* Re-aim (g24) */
 ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
                 SUCCESSORS.iter().any(|w| lib[m..line_end].trim() == *w) || lib[m..line_end].trim() == "pub mod r_class_audit1;" || lib[m..line_end].trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  lib[m..line_end].trim() == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
-                || lib[m..line_end].trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || lib[m..line_end].trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || lib[m..line_end].trim() == "pub mod r_u4;" || lib[m..line_end].trim() == "pub mod r_wave4_rev;" ||  lib[m..line_end].trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                ,
+                || lib[m..line_end].trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || lib[m..line_end].trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || lib[m..line_end].trim() == "pub mod r_u4;" || lib[m..line_end].trim() == "pub mod r_wave4_rev;" ||  lib[m..line_end].trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */,
                 "unexpected mod after r_iommu_r1_corr: {}",
                 &lib[m..line_end]
             );

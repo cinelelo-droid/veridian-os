@@ -619,7 +619,7 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 51] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 52] /* Re-aim (g25): +1 member */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -688,7 +688,7 @@ mod tests {
     "| U34 |",
     "| U35 |",
             // Re-aim (g24): the vars lane lands at END.
-            "| G24 |",
+            "| G24 |", "| G25 |",  /* Re-aim (g25) */
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

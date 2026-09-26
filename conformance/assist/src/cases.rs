@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 55] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 60] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1378,6 +1378,34 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         // The space form stays prose — `vars 2` is the bare
         // verb's malformed class, never a call.
         (b"[[tool:vars 2]]", 15, tc::ToolParse::Prose),
+        // The G.25 arm — `sysinfo` takes NO args: the bare tag is
+        // the only exec shape; every `|`-rest parses so the arg
+        // census can refuse `sysinfo: bad arg` typed BELOW the
+        // parse (the grammar owns the shape, the census owns the
+        // verdict — `sysinfo|x` parses, then refuses at exec).
+        (
+            b"[[tool:sysinfo]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::SysInfo { arg: None }),
+        ),
+        (
+            b"[[tool:sysinfo|x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::SysInfo { arg: Some("x") }),
+        ),
+        (
+            b"[[tool:sysinfo|]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::SysInfo { arg: Some("") }),
+        ),
+        (
+            b"pre [[tool:sysinfo]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::SysInfo { arg: None }),
+        ),
+        // The space form stays prose — `sysinfo x` is the bare
+        // verb's malformed class, never a call.
+        (b"[[tool:sysinfo x]]", 18, tc::ToolParse::Prose),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1526,6 +1554,21 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if &buf[..n] != b"vars|-z" {
         return Err("canonical vars echo dropped the bad arg");
     }
+    // The G.25 arm's canonical echo is the verb verbatim plus
+    // the `|`-rest when present — the spliced `t\n` turn records
+    // `sysinfo` / `sysinfo|<arg>` exactly as emitted (the refused
+    // arg's echo still records the emitted shape verbatim).
+    let n = tc::canonical_call(&tc::ToolCall::SysInfo { arg: None }, &mut buf);
+    if &buf[..n] != b"sysinfo" {
+        return Err("canonical sysinfo echo minted a trailing pipe");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::SysInfo { arg: Some("x") },
+        &mut buf,
+    );
+    if &buf[..n] != b"sysinfo|x" {
+        return Err("canonical sysinfo echo is not the arg verbatim");
+    }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
     // verbatim: `next` carries the walk in order, prose between
@@ -1587,7 +1630,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let mut scratch = [0u8; 96];
     // Case-fold, trim, snap, and the end-rebalance each admit —
     // every landed call carries its `repaired` note.
-    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 10] = [
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 11] = [
         (
             b"[[tool:LS tmp:]]",
             tc::ToolCall::Ls(tc::NsSel::Tmpfs),
@@ -1657,6 +1700,14 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolCall::Vars { arg: None },
             Some((b"var", "vars", false)),
         ),
+        // `sysinf` is distance-1 from `sysinfo` — the snap mints
+        // the same census call the verb's own tag carries (a READ
+        // verb — no gate consult rides the snap).
+        (
+            b"[[tool:sysinf]]",
+            tc::ToolCall::SysInfo { arg: None },
+            Some((b"sysinf", "sysinfo", false)),
+        ),
     ];
     for (text, want_call, want_rep) in repairs {
         let tc::SeqRepair::Call {
@@ -1697,6 +1748,11 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         b"[[tool:vras]]",
         b"[[tool:vasr]]",
         b"[[tool:avrs]]",
+        // G.25 — `sysinof`/`sysnifo` are adjacent TRANSPOSITIONS
+        // of `sysinfo` — the same distance-2 bound (the ladder's
+        // honest reach owns the truth — no repair, no call).
+        b"[[tool:sysinof]]",
+        b"[[tool:sysnifo]]",
     ] {
         if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
             return Err("a non-repairable span left Bad");
@@ -1844,11 +1900,12 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Re-aim (g22): the toolscript lane's verb joined (18).
     // Re-aim (g23): the history lane's verb joined (19).
     // Re-aim (g24): the vars lane's verb joined (20).
+    // Re-aim (g25): the sysinfo lane's verb joined (21).
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
             "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-            "script", "history", "vars"
+            "script", "history", "vars", "sysinfo"
         ]
     {
         return Err("the verb alphabet is not the permitted set");
@@ -1924,6 +1981,38 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     }
     if !tc::TOOL_VERBS.contains(&"vars") || tc::TOOL_RUN_VERBS.contains(&"vars") {
         return Err("vars left the read-only class");
+    }
+    // The G.25 census arm's named bounds: `sysinfo` takes NO args
+    // — the bare tag is the only exec shape, every `|`-rest
+    // parses so the census can refuse `sysinfo: bad arg` typed
+    // (the grammar owns the shape, the census owns the verdict).
+    // The block is the named layout: `TOOL_SYSINFO_ROWS` data rows
+    // under `TOOL_SYSINFO_LINE_MAX` each plus the `sysinfo_rows=`
+    // census trailer — the whole block sits inside the staged
+    // `TOOL_RESULT_MAX` budget by construction (8 × 80 + slack
+    // is far under the single-result bound), and the telemetry
+    // VA is the ABI-frozen RO map's own address (never a syscall
+    // — the read is the mapped page verbatim).
+    if tc::TOOL_SYSINFO_PREFIX != "sysinfo|"
+        || tc::TOOL_REFUSED_SYSINFO_ARG != b"refused sysinfo: bad arg"
+        || tc::TOOL_SYSINFO_ROWS != 8
+        || tc::TOOL_SYSINFO_LINE_MAX != 80
+        || tc::TOOL_SYSINFO_TELEM_VA != 0x7FFF_FF00_0000
+        || tc::TOOL_SYSINFO_SVC
+            != ["pm", "tmpfs", "vfs", "blk", "console", "assistant"]
+    {
+        return Err("a sysinfo arm constant drifted");
+    }
+    if tc::TOOL_SYSINFO_ROWS as usize * tc::TOOL_SYSINFO_LINE_MAX
+        + tc::TOOL_SYSINFO_LINE_MAX
+        > tc::TOOL_RESULT_MAX as usize
+    {
+        return Err("the sysinfo block exceeds the result stage");
+    }
+    if !tc::TOOL_VERBS.contains(&"sysinfo")
+        || tc::TOOL_RUN_VERBS.contains(&"sysinfo")
+    {
+        return Err("sysinfo left the read-only class");
     }
     // The G.19 recall arm's named bounds: the pattern window fits
     // the tag inner bound by construction (the pipe prefix + a
