@@ -474,7 +474,7 @@ mod tests {
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (u26 + u27 + llm-rev-1): successor `| U` wave rows
         // may end the family — U25's own row stays asserted below.
-        assert!(
+        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
             last_any.starts_with("| U") || last_any.starts_with("| G23 |") ||  last_any.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last_any.starts_with("| a-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g23)
 // Re-aim (g24)
@@ -625,7 +625,7 @@ mod tests {
         let last_mod = mods.last().expect("no mods");
         // Re-aim (u26 + a-llm-corr + ai-g18 + llm-rev-1 + u27):
         // successor wave mods may sit at END — whitelisted only.
-        assert!(
+        assert!( *last_mod == "pub mod r_mm_rev1;" || *last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
             // Re-aim (g18-rev-1): the review lane lands at END.
             *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || *last_mod == "pub mod r_u26;" || *last_mod == "pub mod r_u25;" /* Re-aim (g18-rev-1) */
 // Re-aim (g18-rev-1): the review lane lands at END.
@@ -971,7 +971,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
 // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
 // Re-aim (a-class-rrc-rev-corr)
         );

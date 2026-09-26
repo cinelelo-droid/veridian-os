@@ -508,7 +508,7 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = *rows.last().expect("no ledger rows");
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| shell-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g23)
 // Re-aim (g24)
@@ -619,7 +619,7 @@ mod tests {
         // Re-aim (a-vfs3-corr): the corrective lane's mod lands at
         // END — the own-mod pin becomes a disjunction at equal
         // strength.
-        assert!(
+        assert!( mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_mm_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().expect("lib.rs has no pub mods").trim()
                 == "pub mod r_shell_rev1;"
                 || mods.last().expect("lib.rs has no pub mods").trim()
@@ -1111,7 +1111,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — this lane must not touch kernel/src"
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (a-class-rrc-rev-corr)

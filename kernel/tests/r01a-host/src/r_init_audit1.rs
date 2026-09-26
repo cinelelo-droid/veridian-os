@@ -478,7 +478,7 @@ mod tests {
             .collect();
         // Re-aim (shell-rev-1): the shell review lane lands at END —
         // the own-mod pin becomes a disjunction at equal strength.
-        assert!(
+        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_audit1;")
                 || mods.last().map(|l| l.trim())
@@ -645,7 +645,7 @@ mod tests {
             }
         }
         assert_eq!(files, 246, "kernel/src file count drifted");
-        assert_eq!(loc, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, "kernel/src LoC drifted"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!(loc, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, "kernel/src LoC drifted"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 }
 // Re-aim (init-r1-corr)

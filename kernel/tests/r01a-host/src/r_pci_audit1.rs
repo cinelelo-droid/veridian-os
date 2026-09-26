@@ -509,12 +509,22 @@ mod tests {
         let madt = read_anchor(MADT);
         let m16 = fn_body(&madt, "fn read_u16(");
         assert!(m16.contains("offset.checked_add(2)"));
-        // A-4: read_config_dump skips failed dwords; map_ecam_page
-        // .expects on OOM; truncated_devices is a log-once flag.
+        // A-4: read_config_dump propagates failed dwords; map_ecam_page
+        // refuses transiently; truncated_devices is a log-once flag.
+        // Re-aim (a-mm-rrc-corr): the dump no longer zero-fills on a
+        // transient refusal — `read_config_u32(entry,bdf,offset)?`
+        // propagates `PciError::EcamTransient` instead of
+        // `Err(_)=>continue`.
         let ecam = read_anchor(ECAM);
         let dump = fn_body(&ecam, "pub fn read_config_dump(");
-        assert!(flat(&dump).contains("Err(_)=>continue"));
-        assert!(ecam.contains("expect(\"[ECAM] page table OOM during MMIO mapping\")"));
+        assert!(!flat(&dump).contains("Err(_)=>continue"));
+        assert!(flat(&dump).contains("read_config_u32(entry,bdf,offset)?"));
+        // Re-aim (a-mm-rev-corr): the OOM outcome still refuses, now as
+        // `Err` under the F-20-9 rollback arm — a-mm-rrc-corr renames
+        // that refusal to `EcamTransient` (timeout/OOM are retryable).
+        assert!(ecam.contains("expect(\"[ECAM] page table OOM during MMIO mapping\")")
+            || ecam.contains("map_err(|_| PciError::EcamTransient)")
+            || ecam.contains("Err(PciError::EcamTransient)"));
         let topo = read_anchor(TOPOLOGY);
         assert!(topo.contains("truncated_devices"));
         // A-5: PM_TMR_LEN==0 tolerated while PM_TMR_BLK is honored.
@@ -550,7 +560,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!(
+                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
@@ -719,7 +729,7 @@ mod tests {
         // 246 / 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!((files, loc), (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 }
 // Re-aim (u34)

@@ -418,12 +418,7 @@ mod tests {
         let last = mods.last().map(|l| l.trim());
         // Re-aim (g22-rev-1): the script review now lands at END.
         // Re-aim (g22-r1-corr): the script corrective lands at END.
-        assert!(last == Some("pub mod r_u30;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_rev1;") || last == Some("pub mod r_u30;") || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_u30;")  // Re-aim (g22-r2-corr)
-// Re-aim (g22-rev-1): the script review now lands at END.
-// Re-aim (g22-r1-corr): the script corrective lands at END.
-// Re-aim (g24)
-// Re-aim (merge class-rev-1)
-// Re-aim (g22-r2-corr)
+        assert!( last == Some("pub mod r_mm_rev1;") || last == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (audit-mm-1) */ /* Re-aim (mm-rev-1) */ ||last == Some("pub mod r_u30;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_rev1;") || last == Some("pub mod r_u30;") || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_u30;")  // Re-aim (g22-r2-corr)
         // Re-aim (u33): the arithmetic lane lands at END.
         || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
 // Re-aim (u33): the arithmetic lane lands at END.

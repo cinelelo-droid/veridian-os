@@ -141,14 +141,7 @@ mod tests {
         // END after this one — the gate admits own-or-successor.
         // Re-aim (llm-r1-rev): the review lane's `| llm-r1-rev |`
         // row lands at END after this one — own-or-successor.
-        assert!(
-// Re-aim (successor lanes): a later lane's row lands at
-// Re-aim (llm-r1-rev): the review lane's `| llm-r1-rev |`
-// Re-aim (successor lanes): a later lane's mod lands at
-// Re-aim (u27): the glob lane's mod may sit at END.
-// Re-aim (u27): the glob lane's mod may sit at END.
-// Re-aim (g18-r1-corr): the corrective's mod lands at END.
-// Re-aim (llm-r1-rev): the review lane's mod lands at END.
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| llm-r1-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g23)
 // Re-aim (g24)
@@ -297,7 +290,7 @@ mod tests {
         // Re-aim (u27): the glob lane's mod may sit at END.
         // Re-aim (g18-r1-corr): the corrective's mod lands at END.
         // Re-aim (llm-r1-rev): the review lane's mod lands at END.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)

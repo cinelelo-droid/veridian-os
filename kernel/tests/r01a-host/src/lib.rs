@@ -6808,6 +6808,9 @@ pub mod pci {
     pub enum PciError {
         MissingMcfg,
         EcamOverflow,
+        // Re-aim (a-mm-rrc-corr): mirror parity — the transient
+        // refusal variant (page-table OOM / shootdown timeout).
+        EcamTransient,
         TopologyFull,
     }
     pub use crate::pci_device as device;
@@ -10485,6 +10488,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_mem_rev1",
         "r_mm_audit1",
         "r_mm_corr1",
+        "r_mm_rev1", /* Re-aim (merge mm-rrc) */
+        "r_mm_rrc_rev1", /* Re-aim (merge mm-rrc) */
         "r_pci_audit1",
         "r_pci_corr",
         "r_pci_rev1",
@@ -10800,6 +10805,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| mem-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
+        "| a-mm-rev-corr |", /* Re-aim (merge mm-rrc) */
+        "| a-mm-rrc-corr |", /* Re-aim (merge mm-rrc) */
+        "| mm-rev-1 |", /* Re-aim (merge mm-rrc) */
+        "| mm-rrc-rev-1 |", /* Re-aim (merge mm-rrc) */
         "| plat-rev-1 |",
         "| plat-wire-1 |",
         "| plat-wire-2 |",
@@ -10842,3 +10851,14 @@ pub fn successor_admits(label: &str) -> bool {
 }
 /* Re-aim (merge class-rrc): wave5-corr module admitted at END */
 pub mod r_wave5_corr;
+
+// mm-rev-1: adversarial-review pins for the a-mm-corr corrective — all
+// ten F-MM-1-* closures verified at mechanism level; pins freeze the
+// verified shapes plus the two filed residuals (ecam's un-invalidated
+// direct-map edit, the shootdown-timeout .expect).
+pub mod r_mm_rev1;
+// mm-rrc-rev-1: adversarial-review pins for the a-mm-rev-corr corrective —
+// both filed closures verified; the four filed residuals (A/D-defeated
+// leaf gate, ambient serialization, EcamOverflow conflation, chunk-
+// granular rollback) pinned at mechanism level.
+pub mod r_mm_rrc_rev1;

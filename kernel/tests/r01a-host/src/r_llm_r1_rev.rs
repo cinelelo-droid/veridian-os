@@ -99,12 +99,7 @@ mod tests {
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (llm-r2-corr): the corrective's `| llm-` row may
         // land at END — the `| llm-` prefix already whitelists it.
-        assert!(
-// Re-aim (llm-r2-corr): the corrective's `| llm-` row may
-// Re-aim (u28): the history lane's mod lands at END.
-// Re-aim (u28): the history lane's mod lands at END.
-// Re-aim (llm-r2-corr): the corrective's mod lands at END.
-// Re-aim (llm-r2-corr): the `>` arm is now REQUIRED — the
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| llm-r1-rev |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g23)
 // Re-aim (g24)
@@ -250,7 +245,7 @@ mod tests {
         // Re-aim (u28): the history lane's mod lands at END.
         // Re-aim (u28): the history lane's mod lands at END.
         // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_r1_rev;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)

@@ -399,7 +399,7 @@ mod tests {
             .last()
             .expect("lib.rs has no pub mods");
         // Re-aim (evid-r1-corr): the corrective lane lands at END.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_fp1_corr;" || last.trim() == "/* Re-aim (g23) */ pub mod r_g23;"
 // Re-aim (g23)
 // Re-aim (a-shell-corr): the shell corrective lands at END.
@@ -672,7 +672,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("148_125") || src.contains("148_238") || src.contains("148_480") || src.contains("148_556" /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */) /* Re-aim (a-wave4-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ || src.contains("147,854") /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ || (src.contains("148_366 ")) || (src.contains("148_366 ")) || (src.contains("148_556 ")) || src.contains("148_561") /* Re-aim (merge class-rrc): cell re-derived at merged tip */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */,
+                src.contains("148_753") /* Re-aim (merge mm-rrc) */ || src.contains("148_125") || src.contains("148_238") || src.contains("148_480") || src.contains("148_556" /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */) /* Re-aim (a-wave4-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ || src.contains("147,854") /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ || (src.contains("148_366 ")) || (src.contains("148_366 ")) || (src.contains("148_556 ")) || src.contains("148_561") /* Re-aim (merge class-rrc): cell re-derived at merged tip */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */,
                 "{file} recount cell not re-derived"
             );
         }
@@ -719,7 +719,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — re-derive the merged truth"
 // Re-aim (a-class-rrc-rev-corr)
         );

@@ -1,0 +1,29 @@
+a-mm-rev-corr — CORRECTIVE lane for mm-rev-1's filed findings.
+TIMESTAMP: 2026-09-25 (UTC)
+BRANCH: corr/mm-rev-1 (cut from rev/mm-1 @ 514f20f2)
+SCOPE: kernel/src/mm/vmm.rs + kernel/src/pci/ecam.rs + kernel/src/virtio/boot_selftest.rs (production edits — R-MM-REV-1-1 + R-MM-REV-1-2 closures), docs/a-mm-rev-corr.md + docs/ring0/R0_14_TCB_STATEMENT.md recount rows, r_mm_rev1 pins flipped to closure pins, TRACK-U-NATIVE-USERLAND.md closure note + END row, this sidecar, equal-or-greater re-aims marked /* Re-aim (a-mm-rev-corr) */.
+FIXES:
+  R-MM-REV-1-1 (minor): map_ecam_page now installs the leaf, detects change via vmm.leaf_differs, and fires the acknowledged flush_kernel_mappings_batched shootdown post-lock; timeout rolls back (unmap_page_no_flush + invlpg) and returns Err(PciError::EcamOverflow). Full map_page_no_flush census re-derived and pinned: 8 call sites (vmm.rs:240 chunked arm, vmm.rs:642 F-20-9 arm, mm/mod.rs:175/180/334 boot windows, iommu/amd_vi.rs:565, iommu/intel_vtd.rs:1679, pci/ecam.rs:319).
+  R-MM-REV-1-2 (nit): map_mmio_region returns Result<(), &'static str>; shootdown TimedOut → per-page rollback + Err (F-20-9 parity); both virtio boot_selftest callers match on the error.
+VERDICT: closures-confirmed — 2/2 findings closed; recount re-derived (246 files / 148,352 LoC / 574 unsafe / 138 asm!, +114/+3/+3).
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.41s
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-…)
+
+running 4998 tests
+…
+test result: ok. 4979 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.69s
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 536 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.55s
+
+$ cargo check -p veridian-kernel --features virtio
+warning: `veridian-kernel` (bin "veridian-kernel") generated 744 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.79s

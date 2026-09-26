@@ -361,7 +361,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */, 571, 135),
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */, 574, 138),
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }
@@ -377,7 +377,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (mtcore-audit1) */,
+            last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (mtcore-audit1) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge mm-rrc) */,
             "r_wave5_corr is not the last mod in lib.rs — got {last_mod:.60}"
         );
         let tracker = read_anchor(TRACKER);

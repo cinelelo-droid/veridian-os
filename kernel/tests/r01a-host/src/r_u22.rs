@@ -631,7 +631,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
         // Re-aim (audit-llm-1): `| audit-` family rows may follow.
         // Re-aim (a-llm-corr): `| a-` family rows may follow.
-        assert!(
+        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last_any.starts_with("| U") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |")  /* Re-aim (g24) */
 // Re-aim (g24)
 // Re-aim (g24)

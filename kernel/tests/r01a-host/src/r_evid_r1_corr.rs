@@ -632,7 +632,7 @@ mod tests {
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
         // Re-aim (a-shell-corr): successors' mods may be last.
-        assert!(
+        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_evid_r1_corr;")
 // Re-aim (fp-rev-1): the fastpath review lane lands at END.

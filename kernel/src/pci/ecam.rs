@@ -235,7 +235,7 @@ fn read_config_u32(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u32, PciE
 
 #[cfg(not(test))]
 fn read_dword_phys(phys: u64) -> Result<u32, PciError> {
-    map_ecam_page(phys);
+    map_ecam_page(phys)?;
     let virt = phys
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(PciError::EcamOverflow)?;
@@ -244,7 +244,7 @@ fn read_dword_phys(phys: u64) -> Result<u32, PciError> {
 
 #[cfg(not(test))]
 fn write_dword_phys(phys: u64, value: u32) -> Result<(), PciError> {
-    map_ecam_page(phys);
+    map_ecam_page(phys)?;
     let virt = phys
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(PciError::EcamOverflow)?;
@@ -296,18 +296,57 @@ fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError
         .ok_or(PciError::EcamOverflow)
 }
 
+/// R-MM-REV-1-1 (a-mm-rev-corr): the ECAM direct-map leaf is consulted
+/// before every write — a leaf identical to the desired PTE carries no
+/// stale translation, so only a real change pays the acknowledged
+/// shared-kernel shootdown (the upper half is shared by every VSpace;
+/// the stale set is all online CPUs, not a CR3-matched subset). A
+/// timed-out shootdown rolls the leaf back and refuses — the F-20-9
+/// sibling contract, propagated to the config accessor as `PciError`.
+/// R-MM-RRC-1-2 (a-mm-rrc-corr): gate → install → shootdown →
+/// rollback run inside ONE `PAGE_TABLE_EDIT_LOCK` hold — the
+/// `map_page` shape — so no co-caller can interleave an install
+/// between the gate and this install, nor install under a timeout
+/// rollback. The remote IPI handler is lock-free (`mov cr3,cr3` + ack),
+/// so holding the edit lock through the shootdown cannot deadlock.
+/// R-MM-RRC-1-3 (a-mm-rrc-corr): install refusal (page-table OOM) and
+/// shootdown timeout surface as `PciError::EcamTransient` — a
+/// transient retryable failure, distinct from `EcamOverflow`, which
+/// callers must never fold into "device/cap absent".
 #[cfg(not(test))]
-fn map_ecam_page(phys: u64) {
+fn map_ecam_page(phys: u64) -> Result<(), PciError> {
     let page_phys = phys & !(PAGE_SIZE - 1);
-    let virt = page_phys + DIRECT_MAP_OFFSET;
+    let virt = VirtAddr::new(page_phys + DIRECT_MAP_OFFSET);
     let flags = PageFlags::PRESENT
         | PageFlags::WRITABLE
         | PageFlags::NO_CACHE
         | PageFlags::WRITE_THROUGH
         | PageFlags::NO_EXECUTE;
-    VMM.lock()
-        .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags)
-        .expect("[ECAM] page table OOM during MMIO mapping");
+    let mut vmm = VMM.lock();
+    let _page_table_edit = crate::mm::vmm::PAGE_TABLE_EDIT_LOCK.lock();
+    let changed = vmm.leaf_differs(virt, PhysAddr::new(page_phys), flags);
+    if changed {
+        vmm.map_page_no_flush(virt, PhysAddr::new(page_phys), flags)
+            .map_err(|_| PciError::EcamTransient)?;
+    }
+    let root = vmm.root_phys();
+    if changed {
+        if crate::mm::tlb::flush_kernel_mappings_batched(
+            root,
+            &[virt],
+            crate::mm::tlb_protocol::ShootdownOperation::Map,
+        )
+        .is_err()
+        {
+            let _ = vmm.unmap_page_no_flush(virt);
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
+            }
+            crate::serial_println!("[ECAM] map shootdown failed; leaf rolled back");
+            return Err(PciError::EcamTransient);
+        }
+    }
+    Ok(())
 }
 
 /// G3 helper: pick the MCFG entry whose bus range covers `bus`.
@@ -357,17 +396,18 @@ pub fn read_config_dword(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u32
 
 /// Read a contiguous little-endian config-space dump of up to 256 bytes for
 /// `bdf` through the ECAM window (used by VirtIO vendor-capability parsing).
-pub fn read_config_dump(entry: &McfgEntry, bdf: Bdf) -> [u8; 256] {
+/// R-MM-RRC-1-3 (a-mm-rrc-corr): returns `Result` — a transient ECAM
+/// refusal propagates instead of zero-filling the window (a zeroed or
+/// half-zeroed dump would read as "capability absent" — a fabricated
+/// answer, never allowed).
+pub fn read_config_dump(entry: &McfgEntry, bdf: Bdf) -> Result<[u8; 256], PciError> {
     let mut dump = [0u8; 256];
     for dword in 0..64u16 {
         let offset = dword * 4;
-        let value = match read_config_u32(entry, bdf, offset) {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
+        let value = read_config_u32(entry, bdf, offset)?;
         dump[(offset as usize)..(offset as usize + 4)].copy_from_slice(&value.to_le_bytes());
     }
-    dump
+    Ok(dump)
 }
 /// Write one aligned config-space dword (G3: enabling Memory + Bus Master on
 /// the virtio-blk endpoint so device DMA is permitted before translation).
@@ -448,32 +488,37 @@ pub fn door_cfg_write_command(bdf: Bdf, value: u32) -> Result<(), PciError> {
 /// checks — both walks share `capchain::status_declares_cap_list` and
 /// `capchain::standard_cap_link_valid` so the door can never steer the
 /// MSI-X write to an offset the function never declared (F-PCI-1-2).
-pub fn door_msix_cap_offset(bdf: Bdf) -> Option<u16> {
+/// R-MM-RRC-1-3 (a-mm-rrc-corr): returns `Result` — `Ok(None)` is
+/// genuinely "no cap list / chain lacks MSI-X / malformed chain"
+/// (unprobed, never a fabricated absence), while a `PciError` (the
+/// transient ECAM refusal included) propagates so the caller can
+/// refuse or retry rather than read a timeout as "no MSI-X".
+pub fn door_msix_cap_offset(bdf: Bdf) -> Result<Option<u16>, PciError> {
     const CAP_PTR: u16 = 0x34;
     const CAP_MSIX: u32 = 0x11;
-    door_entry_for_bdf(bdf).ok()?;
-    let status = (door_cfg_read(bdf, COMMAND_STATUS_OFFSET).ok()? >> 16) as u16;
+    door_entry_for_bdf(bdf)?;
+    let status = (door_cfg_read(bdf, COMMAND_STATUS_OFFSET)? >> 16) as u16;
     if !capchain::status_declares_cap_list(status) {
-        return None;
+        return Ok(None);
     }
-    let mut ptr = (door_cfg_read(bdf, CAP_PTR).ok()? & 0xFF) as u16;
+    let mut ptr = (door_cfg_read(bdf, CAP_PTR)? & 0xFF) as u16;
     let mut hops = 0u16;
     while ptr != 0 {
         if !capchain::standard_cap_link_valid(ptr) || hops >= 32 {
-            return None;
+            return Ok(None);
         }
-        let dword = door_cfg_read(bdf, ptr).ok()?;
+        let dword = door_cfg_read(bdf, ptr)?;
         if dword & 0xFF == CAP_MSIX {
-            return Some(ptr);
+            return Ok(Some(ptr));
         }
         let next = ((dword >> 8) & 0xFF) as u16;
         if next == ptr {
-            return None;
+            return Ok(None);
         }
         ptr = next;
         hops += 1;
     }
-    None
+    Ok(None)
 }
 
 /// 36.4 write leg's second target: the MSI-X message-control dword —

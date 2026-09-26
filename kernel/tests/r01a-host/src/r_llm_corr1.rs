@@ -232,11 +232,7 @@ mod tests {
         // at END after this row.
         // Re-aim (u28): the history lane's `| U` row may end the
         // ledger after a-llm-corr — whitelisted successors only.
-        assert!(
-// Re-aim (llm-rev-1): the review lane's `| llm-` row lands
-// Re-aim (u28): the history lane's `| U` row may end the
-// Re-aim (ai-g18 + llm-rev-1): the multi-tool and review
-// Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| a-llm-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| g") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g23)
 // Re-aim (g24)
@@ -336,7 +332,7 @@ mod tests {
         // lanes' mods may sit at END.
         // Re-aims (u27, g18-r1-corr, llm-r1-rev, u28): successor
         // mods land at END — the gate admits the union.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_g18;" || last.trim() == "pub mod r_llm_corr1;" // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
@@ -952,7 +948,7 @@ mod tests {
 // Re-aim (a-class-rev-corr)
 // Re-aim (a-class-corr)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            assert!(g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_480, 571, 135)") || g17.contains("(246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */") /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (u37) */, "recount cell not at merged truth");
+            assert!(g17.contains("148_753") /* Re-aim (merge mm-rrc) */ || g17.contains("(246, 148_238, 574, 138)") || g17.contains("(246, 148_480, 574, 138)") || g17.contains("(246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */") /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (u37) */, "recount cell not at merged truth");
     }
 
     /// Successor-whitelist fallout: every union the lane lands

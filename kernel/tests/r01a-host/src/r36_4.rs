@@ -428,8 +428,10 @@ mod tests {
     }
 
     /// `door_msix_cap_offset` — the door's own bounded cap walk:
-    /// finds the `0x11` cap, `None` on absent / looped / header-pointing
-    /// / 32-hop chains.
+    /// finds the `0x11` cap, `Ok(None)` on absent / looped /
+    /// header-pointing / 32-hop chains. Re-aim (a-mm-rrc-corr): the
+    /// walk returns `Result` — `Ok` asserts the walk ran; a transient
+    /// ECAM refusal is `Err`, never a fabricated `None`.
     #[test]
     fn r36_4_door_msix_cap_offset_walk() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -439,11 +441,11 @@ mod tests {
 
         // The pinned chain: 0x34 → PM@0xC8 → MSI-X@0xE0 → 0.
         seed_msix_chain(CLAIMED_BDF);
-        assert_eq!(ecam::door_msix_cap_offset(bdf), Some(MSIX_OFF));
+        assert_eq!(ecam::door_msix_cap_offset(bdf), Ok(Some(MSIX_OFF)));
 
         // Empty chain (CAP_PTR 0).
         ecam::ECAM_TEST_SHADOW.lock().clear();
-        assert_eq!(ecam::door_msix_cap_offset(bdf), None);
+        assert_eq!(ecam::door_msix_cap_offset(bdf), Ok(None));
 
         // A chain with no 0x11 — PM only. Re-aim (a-pci-corr): CapList
         // set so the None still comes from the chain, not the gate.
@@ -451,20 +453,20 @@ mod tests {
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0010_0000);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_00C8);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0xC8), 0x0000_0001);
-        assert_eq!(ecam::door_msix_cap_offset(bdf), None);
+        assert_eq!(ecam::door_msix_cap_offset(bdf), Ok(None));
 
         // A self-loop on a non-MSI-X cap — terminates as None.
         ecam::ECAM_TEST_SHADOW.lock().clear();
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0010_0000);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_00E0);
         seed_shadow(ecam_phys(CLAIMED_BDF, MSIX_OFF), 0x0000_E001);
-        assert_eq!(ecam::door_msix_cap_offset(bdf), None);
+        assert_eq!(ecam::door_msix_cap_offset(bdf), Ok(None));
 
         // A pointer into the header — bounded refusal.
         ecam::ECAM_TEST_SHADOW.lock().clear();
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0010_0000);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_0020);
-        assert_eq!(ecam::door_msix_cap_offset(bdf), None);
+        assert_eq!(ecam::door_msix_cap_offset(bdf), Ok(None));
 
         // F-PCI-1-2's gate itself: CapList clear → the 0x34 pointer
         // is never trusted even when seeded.
@@ -472,7 +474,7 @@ mod tests {
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0000_0000);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_00E0);
         seed_shadow(ecam_phys(CLAIMED_BDF, MSIX_OFF), 0x0000_0011);
-        assert_eq!(ecam::door_msix_cap_offset(bdf), None);
+        assert_eq!(ecam::door_msix_cap_offset(bdf), Ok(None));
     }
 
     // ── pt-model pins: the authored surfaces + the Msi model ─────

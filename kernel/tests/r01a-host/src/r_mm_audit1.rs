@@ -172,7 +172,7 @@ mod tests {
         // tlb +89, tlb_targets +14, usercopy +29.
         let cases: [(&str, usize, usize, usize); 10] = [
 // Re-aim (a-mm-corr): the F-MM-1-* fixes' census — vmm
-            (VMM, 2_037 /* Re-aim (pdpt-corr): +16 LoC — the two PDPT-PS arms */, 22, 8),
+            (VMM, 2_139 /* Re-aim (merge mm-rrc): merged vmm census */, 24, 10),
             (PMM, 1_230, 16, 0),
             (TLB, 968, 20, 4),
             (USERCOPY, 352, 3, 2),
@@ -203,14 +203,14 @@ mod tests {
         assert_eq!(
             (total_loc, total_unsafe, total_asm),
 // Re-aim (a-mm-corr)
-            (5_784 /* Re-aim (pdpt-corr) */, 65, 17), // Re-aim (a-mm-corr): +267 loc, +1 unsafe-word
+            (5_886 /* Re-aim (merge mm-rrc): mm/ cluster re-derived */, 67, 19), // Re-aim (a-mm-corr): +267 loc, +1 unsafe-word
             "mm/ cluster totals drifted"
         );
         // Consumer census — the authority paths read alongside.
         assert_eq!(
             read_anchor(SPACE).lines().count(),
 // Re-aim (a-class-corr)
-            10_847 /* Re-aim (merge class-rrc): +7 space.rs LoC (union sweep) */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
+            10_853 /* Re-aim (merge mm-rrc): space.rs re-derived */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
             "cap/space.rs census drifted"
 // Re-aim (a-class-rrc-rev-corr)
         );
@@ -563,7 +563,7 @@ mod tests {
             .expect("no pub mod lines");
         // Re-aim (a-mm-corr): the corrective's own mod is the new END;
         // r_mm_audit1's decl remains directly beneath it.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_mm_audit1;"
 // Re-aim (rev class-rrc-rev-c)
 // Re-aim (class-rrc-rev-1)
@@ -615,7 +615,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
 // Re-aim (a-mm-corr)
-            (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
 // Re-aim (a-class-rrc-rev-corr)
         );

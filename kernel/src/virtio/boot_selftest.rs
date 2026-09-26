@@ -72,7 +72,13 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
 
     let mut device_model =
         crate::virtio::transport::VirtioPciDevice::new(dev.bdf, dev.vendor_id, dev.device_id);
-    let config_dump = ecam::read_config_dump(entry_cfg, dev.bdf);
+    // R-MM-RRC-1-3 (a-mm-rrc-corr): a transient ECAM refusal is a
+    // refusal — logged and the transport stays unprovisioned — never a
+    // zero-filled dump parsed as "no caps".
+    let Ok(config_dump) = ecam::read_config_dump(entry_cfg, dev.bdf) else {
+        crate::serial_println!("[PHASE4] virtio transport FAIL reason=ecam-dump-refused");
+        return;
+    };
     if let Err(err) = device_model.parse_capabilities(&config_dump) {
         crate::serial_println!("[PHASE4] virtio transport FAIL reason=cap-parse {:?}", err);
         return;
@@ -109,7 +115,12 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
 
     // The direct map only covers RAM; wire the device BAR pages (the q35
     // 64-bit hole sits far above the RAM top) before any gated MMIO access.
-    crate::mm::vmm::map_mmio_region(bar_phys, 0x1_0000);
+    // A refused map (TLB shootdown timeout) is a refusal, not a panic —
+    // the transport stays unprovisioned.
+    if crate::mm::vmm::map_mmio_region(bar_phys, 0x1_0000).is_err() {
+        crate::serial_println!("[PHASE4] virtio-pci BAR window refused — transport not provisioned");
+        return;
+    }
 
     crate::serial_println!("[PHASE4] virtio-pci transport initialized");
 
@@ -385,7 +396,11 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
             dev.vendor_id,
             dev.device_id,
         );
-        let config_dump = ecam::read_config_dump(entry_cfg, dev.bdf);
+        // R-MM-RRC-1-3 (a-mm-rrc-corr): a transient ECAM refusal skips
+        // the entry (it stays unprovisioned) — never parsed as absent.
+        let Ok(config_dump) = ecam::read_config_dump(entry_cfg, dev.bdf) else {
+            continue;
+        };
         if device_model.parse_capabilities(&config_dump).is_err() {
             continue;
         }
@@ -410,8 +425,11 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
             continue;
         };
         // Wire the BAR pages before any entry-recorded MMIO is live —
-        // the vblk path's direct-map argument verbatim.
-        crate::mm::vmm::map_mmio_region(bar_phys, bar_len);
+        // the vblk path's direct-map argument verbatim. A refused map
+        // (TLB shootdown timeout) skips the entry rather than panicking.
+        if crate::mm::vmm::map_mmio_region(bar_phys, bar_len).is_err() {
+            continue;
+        }
 
         // The S6 recipe verbatim, minus the selftest's own attach legs:
         // manifest-declared device → provisioned session →

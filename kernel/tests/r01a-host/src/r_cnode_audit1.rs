@@ -262,7 +262,7 @@ mod tests {
         // kind check + claim-plan entry accessor — 10,764 -> 10,777.
         // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf binding
         // + the list_malformed refusal arms — 10,777 -> 10,788.
-        assert_eq!(space.lines().count(), 10847 /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch */ /* Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES */ "space.rs LoC drift"); // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
+        assert_eq!(space.lines().count(), 10853 /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch */ /* Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES */ "space.rs LoC drift"); // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536")); /* Re-aim (a-mm-corr) */ /* Re-aim (merged) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (plat-wire-r1-corr) */
@@ -762,7 +762,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!(
+                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
@@ -943,7 +943,7 @@ mod tests {
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (merged) */ /* Re-aim (iommu-r1-corr) */ /* Re-aim (a-lo-corr) */ /* Re-aim (a-pci-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (a-fp-corr) */
+        assert_eq!((files, loc), (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (merged) */ /* Re-aim (iommu-r1-corr) */ /* Re-aim (a-lo-corr) */ /* Re-aim (a-pci-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (a-fp-corr) */
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.
