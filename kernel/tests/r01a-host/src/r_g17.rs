@@ -488,7 +488,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| U33 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
 
- || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U34 |") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || last.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") /* Re-aim (a-shell-r3-corr) */, // Re-aim (u36) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
+ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U34 |") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */, // Re-aim (u36) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -560,7 +560,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 64] = [
+        const SUCCESSORS: [&str; 65] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 22+1.
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -670,9 +670,11 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
+
+            "pub mod r_shell_r3c_rev1;", // Re-aim (shell-r3c-rev-1)
 ];
 for m in &mods[mine + 1..] {
-            assert!((SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */) || "pub mod r_shell_r3_rev1;" == m.trim() /* Re-aim (shell-r3-rev-1) */,
+            assert!((SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */) || "pub mod r_shell_r3_rev1;" == m.trim() || "pub mod r_shell_r3c_rev1;" == m.trim() /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
                 "unexpected mod after r_g17: {m}"
             );
         }

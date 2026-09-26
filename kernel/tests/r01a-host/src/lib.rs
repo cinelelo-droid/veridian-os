@@ -10030,3 +10030,6 @@ pub mod r_class_rev1;
 // shell-r3-rev-1: adversarial-review pins over the three merged
 // shell/assistant lanes — g22-r3-corr / U36 / G24.
 pub mod r_shell_r3_rev1;
+
+// shell-r3c-rev-1 — adversarial REVIEW of corrective a-shell-r3-corr.
+pub mod r_shell_r3c_rev1;

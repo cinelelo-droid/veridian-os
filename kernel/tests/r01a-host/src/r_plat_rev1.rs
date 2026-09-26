@@ -701,7 +701,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || t.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */,
+                assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || t.starts_with("| shell-r3-rev-1 |") || t.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
                     "ledger row after plat-rev-1 not whitelisted: {t}"
                 );
             }
@@ -729,7 +729,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 70] = [
+        const SUCCESSORS: [&str; 71] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 28+1.
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -847,13 +847,15 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
+
+            "pub mod r_shell_r3c_rev1;", // Re-aim (shell-r3c-rev-1)
 ];
 let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_plat_rev1;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */)
             .expect("r_plat_rev1 registered");
         for m in &mods[mine + 1..] {
-            assert!((SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */) || "pub mod r_shell_r3_rev1;" == m.trim() /* Re-aim (shell-r3-rev-1) */,
+            assert!((SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */) || "pub mod r_shell_r3_rev1;" == m.trim() || "pub mod r_shell_r3c_rev1;" == m.trim() /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
                 "unexpected mod after r_plat_rev1: {m}"
             );
         }

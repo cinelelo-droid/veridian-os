@@ -490,9 +490,11 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_shell_r3_rev1;"),
+        // Re-aim (shell-r3c-rev-1): the r3c review lane's mod lands at
+        // END after this lane's — own-mod admits either.
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3c_rev1;"),
             "own mod is not lib.rs's last"
         );
         assert!(
@@ -514,23 +516,38 @@ mod tests {
             last
         } else {
             assert!(
-                last.starts_with("| a-shell-r3-corr |"),
-                "the last U-ledger row is neither | shell-r3-rev-1 | nor the corrective's: {last}"
+                last.starts_with("| a-shell-r3-corr |")
+                    || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */,
+                "the last U-ledger row is neither | shell-r3-rev-1 | nor a successor's: {last}"
             );
-            for m in [
-                "corr/shell-r3",
-                "corr shell-r3",
-                "docs/a-shell-r3-corr.md",
-                "a-shell-r3-corr.cmd.txt",
-                "closures-confirmed",
-            ] {
-                assert!(last.contains(m), "| a-shell-r3-corr | row missing {m}");
+            // Re-aim (shell-r3c-rev-1): field-check whichever successor
+            // row tails own.
+            if last.starts_with("| a-shell-r3-corr |") {
+                for m in [
+                    "corr/shell-r3",
+                    "corr shell-r3",
+                    "docs/a-shell-r3-corr.md",
+                    "a-shell-r3-corr.cmd.txt",
+                    "closures-confirmed",
+                ] {
+                    assert!(last.contains(m), "| a-shell-r3-corr | row missing {m}");
+                }
+            } else {
+                for m in [
+                    "rev/shell-r3c",
+                    "rev shell-r3c",
+                    "docs/shell-r3c-rev-1.md",
+                    "shell-r3c-rev-1.cmd.txt",
+                    "findings-filed",
+                ] {
+                    assert!(last.contains(m), "| shell-r3c-rev-1 | row missing {m}");
+                }
             }
             *rows
                 .iter()
                 .rev()
                 .find(|x| x.starts_with("| shell-r3-rev-1 |"))
-                .expect("the a-shell-r3-corr row no longer tails shell-r3-rev-1's")
+                .expect("a successor row no longer tails shell-r3-rev-1's")
         };
         for m in [
             "rev/shell-r3",

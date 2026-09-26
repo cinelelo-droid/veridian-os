@@ -383,7 +383,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") || recv == Some("pub mod r_class_audit1;") || recv == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
                 // Re-aim (g22-r3-corr): the r3 corrective lands at END.
-                || recv == Some("pub mod r_g22_r3_corr;")) || recv == Some("pub mod r_shell_r3_rev1;") /* Re-aim (shell-r3-rev-1) */,
+                || recv == Some("pub mod r_g22_r3_corr;")) || recv == Some("pub mod r_shell_r3_rev1;") ||  recv == Some("pub mod r_shell_r3c_rev1;") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
             "own mod is not lib.rs's last: {recv:?}"
         );
         let rev = lib
@@ -403,7 +403,7 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
 
- last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") /* Re-aim (a-shell-r3-corr) */, // Re-aim (g22-r3-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
+ last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */, // Re-aim (g22-r3-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
             "the last U-ledger row is not | g22-r2-corr |: {last}"
         );
         // Re-aim (g22-r2-corr-rev-1): the cell check applies only

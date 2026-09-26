@@ -595,8 +595,21 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (shell-r3-rev-1): r_iommu_r1_corr's SUCCESSORS grew
             // one more member (83) â€” admit both.
             let size83 = format!("const SUCCESSORS: [&str; {}]", n + 1);
+            // Re-aim (shell-r3c-rev-1): the r3c admission bumped twelve
+            // unions +1 and r_iommu_r1_corr +1 again (84) â€” admit them.
+            let size84 = format!("const SUCCESSORS: [&str; {}]", n + 2);
+            let plus1 = format!("const SUCCESSORS: [&str; {}]", n + 1);
             assert!(
-                src.contains(&size) || (path.contains("r_iommu_r1_corr") && src.contains(&size83)),
+                src.contains(&size)
+                    || (path.contains("r_iommu_r1_corr") && (src.contains(&size83) || src.contains(&size84)))
+                    || (["r_g17.rs", "r_lo_rev1.rs", "r_pci_rev1.rs",
+                        "r_pci_rev1_corr.rs", "r_plat_rev1.rs", "r_plat_wire2.rs",
+                        "r_plat_wire2_rev.rs", "r_plat_wire_r1_corr.rs",
+                        "r_plat_wire_rev1.rs", "r_u22.rs", "r_urt_r1_corr.rs",
+                        "r_urt_rev1.rs"]
+                        .iter()
+                        .any(|b| path.contains(b))
+                        && src.contains(&plus1)) /* Re-aim (shell-r3c-rev-1) */,
                 "{path}: SUCCESSORS size drifted off {n}"
             );
         }
@@ -887,7 +900,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || t.starts_with("| shell-r3-rev-1 |") /* Re-aim (shell-r3-rev-1) */,
+                assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || t.starts_with("| shell-r3-rev-1 |") || t.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
                     "ledger row after plat-wire-2-rev not whitelisted: {t}"
                 );
             }
@@ -920,7 +933,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 61] = [
+        const SUCCESSORS: [&str; 62] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted â€” union size 19+1.
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1027,11 +1040,13 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
+
+            "pub mod r_shell_r3c_rev1;", // Re-aim (shell-r3c-rev-1)
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
-                assert!((SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */) || t == "pub mod r_shell_r3_rev1;" /* Re-aim (shell-r3-rev-1) */,
+                assert!((SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */) || t == "pub mod r_shell_r3_rev1;" ||  t == "pub mod r_shell_r3c_rev1;" /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
                     "unexpected mod after r_plat_wire2_rev: {t}"
                 );
             }

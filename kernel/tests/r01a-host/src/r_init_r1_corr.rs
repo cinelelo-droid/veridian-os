@@ -200,7 +200,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */
                 // Re-aim (g22-r3-corr): the r3 corrective lands at END.
-                || last == Some("pub mod r_g22_r3_corr;") /* Re-aim (g22-r2-corr-rev-1) */) || last == Some("pub mod r_shell_r3_rev1;") /* Re-aim (shell-r3-rev-1) */, // Re-aim (g22-r2-corr),
+                || last == Some("pub mod r_g22_r3_corr;") /* Re-aim (g22-r2-corr-rev-1) */) || last == Some("pub mod r_shell_r3_rev1;") ||  last == Some("pub mod r_shell_r3c_rev1;") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */, // Re-aim (g22-r2-corr),
             "lib.rs tail drifted off the corrective lane: {last:?}"
         );
         assert_eq!(
@@ -303,7 +303,7 @@ mod tests {
                 "{f} SUCCESSORS missing the corrective member"
             );
             assert!(
-                s.contains(&format!("[&str; {n}]")) || (f.contains("r_iommu_r1_corr") && s.contains("[&str; 83]")) /* Re-aim (shell-r3-rev-1) */,
+                s.contains(&format!("[&str; {n}]")) || (f.contains("r_iommu_r1_corr") && s.contains("[&str; 83]")) /* Re-aim (shell-r3-rev-1) */ || (["r_g17.rs", "r_lo_rev1.rs", "r_pci_rev1.rs", "r_pci_rev1_corr.rs", "r_plat_rev1.rs", "r_plat_wire2.rs", "r_plat_wire2_rev.rs", "r_plat_wire_r1_corr.rs", "r_plat_wire_rev1.rs", "r_u22.rs", "r_urt_r1_corr.rs", "r_urt_rev1.rs"].iter().any(|b| f.contains(b)) && s.contains(&format!("[&str; {}]", n + 1))) /* Re-aim (shell-r3c-rev-1) */ || (f.contains("r_iommu_r1_corr") && s.contains("[&str; 84]")) /* Re-aim (shell-r3c-rev-1) */,
                 "{f} array size not re-derived to {n}"
             );
         }
