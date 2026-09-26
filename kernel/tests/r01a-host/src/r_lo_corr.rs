@@ -602,7 +602,7 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 54] /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 55] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -675,6 +675,8 @@ mod tests {
             "| G24 |",
             "| class-rev-corr-rev-1 |",
             "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
+            // Re-aim (class-rrc-rev-1): the review lane lands at END.
+            "| class-rrc-rev-1",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

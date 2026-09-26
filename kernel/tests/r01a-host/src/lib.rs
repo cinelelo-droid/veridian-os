@@ -10033,3 +10033,9 @@ pub mod r_class_rev1;
 // shrinks, cross-root enable arm, off-epoch free_slots, direct-write
 // bypasses, red merge commit).
 pub mod r_class_rev_corr_rev1;
+// class-rrc-rev-1: adversarial-review pins for the a-class-rrc-corr
+// corrective — all five closures verified, five findings filed
+// (unconditional free_slots starvation, mass-clear exhaustion tail,
+// MOVE probe/move TOCTOU, cross-root coverage TOCTOU, removed_ioport
+// tree-slot gap).
+pub mod r_class_rrc_rev1;

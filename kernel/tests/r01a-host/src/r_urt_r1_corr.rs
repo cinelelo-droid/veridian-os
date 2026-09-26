@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 53] /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
+        const FAMILIES: [&str; 54] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -482,6 +482,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
     "| U35 |",
             "| class-rev-corr-rev-1 |",
             "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
+            // Re-aim (class-rrc-rev-1): the review lane lands at END.
+            "| class-rrc-rev-1",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -641,7 +643,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() || "pub mod r_class_rev_corr_rev1;" == m.trim() /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
+                SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() || "pub mod r_class_rev_corr_rev1;" == m.trim() /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ || "pub mod r_class_rrc_rev1;" == m.trim() /* Re-aim (class-rrc-rev-1) */,
                 "unexpected mod after r_urt_r1_corr: {m}"
             );
         }

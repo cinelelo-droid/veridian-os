@@ -850,7 +850,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 59] /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
+        const FAMILIES: [&str; 60] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -927,6 +927,8 @@ mod tests {
             "| G24 |",
             "| class-rev-corr-rev-1 |",
             "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
+            // Re-aim (class-rrc-rev-1): the review lane lands at END.
+            "| class-rrc-rev-1",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -1073,7 +1075,7 @@ for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
                 assert!(
-                    SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
+                    SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ || t == "pub mod r_class_rrc_rev1;" /* Re-aim (class-rrc-rev-1) */,
                     "unexpected mod after r_plat_wire2: {t}"
                 );
             }

@@ -1761,7 +1761,7 @@ mod tests {
         }
         // END position: only successor-family rows may follow.
 
-        const FAMILIES: [&str; 53] /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
+        const FAMILIES: [&str; 54] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1831,6 +1831,8 @@ mod tests {
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
             "| class-rev-corr-rev-1 |",
             "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
+            // Re-aim (class-rrc-rev-1): the review lane lands at END.
+            "| class-rrc-rev-1",
         ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1928,7 +1930,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 61] /* Re-aim (class-rev-corr-rev-1) */ = [
+        const LAST_OK: [&str; 62] /* Re-aim (class-rrc-rev-1): +1 member */ /* Re-aim (class-rev-corr-rev-1) */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2035,6 +2037,8 @@ mod tests {
             "pub mod r_mm_corr1;",  /* Re-aim (a-mm-corr) */
             "pub mod r_g24;",  /* Re-aim (g24) */
             "pub mod r_class_rev_corr_rev1;",  /* Re-aim (class-rev-corr-rev-1) */
+            // Re-aim (class-rrc-rev-1): the review lane lands at END.
+            "pub mod r_class_rrc_rev1;",
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods"))

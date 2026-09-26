@@ -1,0 +1,41 @@
+# class-rrc-rev-1 — adversarial REVIEW of corrective `8ecd871c`
+# (`a-class-rrc-corr` on `corr/class-rrc`, closing
+# R-CLASS-REV-CORR-1-1..5 from docs/class-rev-corr-rev-1.md),
+# mechanism-level at review HEAD 8ecd871c.
+# lane: rev/class-rrc off corr/class-rrc (head 8ecd871c)
+
+TIMESTAMP: 2026-09-26
+RUNNER: devin (session devin-ba44efc3df5745249510f4ab26e894b6)
+BASE: corr/class-rrc @ 8ecd871c
+BRANCH: rev/class-rrc
+COMMITS: rev class-rrc: ×5
+SCOPE: docs/class-rrc-rev-1.md (verdict REVISE /
+       findings-filed — 0c/1M/1m/3n; all five closures
+       verified at mechanism level; five findings filed:
+       R-CLASS-RRC-REV-1-1 minor — free_slots unconditional
+       bump keeps the sweep starvable under unprivileged
+       cnode churn (aborting SYS_RETYPE →
+       clear_registry_object → CNode::drop);
+       R-CLASS-RRC-REV-1-2 major — exhaustion tail
+       mass-clears every captured thread's
+       allowed_io_ranges with no restamp (cross-domain
+       DoS; install-side doors + cnode churn never re-run
+       the sweep);
+       R-CLASS-RRC-REV-1-3 nit — moved_ioport probe /
+       move_cap_between_slots two-hold TOCTOU;
+       R-CLASS-RRC-REV-1-4 nit — cross-root coverage
+       check → with_tcb_mut write TOCTOU;
+       R-CLASS-RRC-REV-1-5 nit — removed_ioport misses
+       the destroyed tree's own top-level IoPort slots
+       (latent — all current destroy doors vacate the
+       root's threads first)).
+
+GATES (verbatim tails appended below):
+  1. cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel
+
+test result: ok. 4987 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 4.05s
+PASS: frozen surface identical to committed manifest
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.04s

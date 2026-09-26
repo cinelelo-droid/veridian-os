@@ -345,16 +345,16 @@ mod tests {
         // `pub mod r_u36;` with the +1 size re-derived.
         for (f, n) in [
             ("kernel/tests/r01a-host/src/r_g17.rs", 64),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 83) /* Re-aim (class-rev-corr-rev-1) */,
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 77) /* Re-aim (class-rev-corr-rev-1) */,
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 75) /* Re-aim (class-rev-corr-rev-1) */,
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 71) /* Re-aim (class-rev-corr-rev-1) */,
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 71) /* Re-aim (class-rev-corr-rev-1) */,
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 62),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 84) /* Re-aim (class-rrc-rev-1): size re-derived */ /* Re-aim (class-rev-corr-rev-1) */,
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 78) /* Re-aim (class-rrc-rev-1): size re-derived */ /* Re-aim (class-rev-corr-rev-1) */,
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 76) /* Re-aim (class-rrc-rev-1): size re-derived */ /* Re-aim (class-rev-corr-rev-1) */,
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 72) /* Re-aim (class-rrc-rev-1): size re-derived */ /* Re-aim (class-rev-corr-rev-1) */,
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 72) /* Re-aim (class-rrc-rev-1): size re-derived */ /* Re-aim (class-rev-corr-rev-1) */,
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 63), /* Re-aim (class-rrc-rev-1): size re-derived */
             ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 61),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 67) /* Re-aim (class-rev-corr-rev-1) */,
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 68) /* Re-aim (class-rev-corr-rev-1) */,
-            ("kernel/tests/r01a-host/src/r_u22.rs", 66),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 68) /* Re-aim (class-rrc-rev-1): size re-derived */ /* Re-aim (class-rev-corr-rev-1) */,
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 69) /* Re-aim (class-rrc-rev-1): size re-derived */ /* Re-aim (class-rev-corr-rev-1) */,
+            ("kernel/tests/r01a-host/src/r_u22.rs", 67), /* Re-aim (class-rrc-rev-1): size re-derived */
             ("kernel/tests/r01a-host/src/r_u23.rs", 60),
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 78) /* Re-aim (class-rev-corr-rev-1) */,
             ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 80) /* Re-aim (class-rev-corr-rev-1) */,
@@ -397,18 +397,18 @@ mod tests {
         }
         // LAST_OK grew 53 -> 54 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 61] /* Re-aim (class-rev-corr-rev-1) */"));
+        assert!(llm.contains("const LAST_OK: [&str; 62] /* Re-aim (class-rrc-rev-1): +1 member */"));
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] /* Re-aim (class-rev-corr-rev-1) */ {
+        for n in [84usize, 78, 76, 72, 72, 69, 78, 80, 68] /* Re-aim (class-rrc-rev-1): +1s */ /* Re-aim (class-rev-corr-rev-1) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 78, 80, 67] /* Re-aim (class-rev-corr-rev-1) */"));
+        assert!(c1.contains("[84usize, 78, 76, 72, 72, 69, 78, 80, 68] /* Re-aim (class-rrc-rev-1): +1s */ /* Re-aim (class-rev-corr-rev-1) */"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
