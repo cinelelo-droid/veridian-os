@@ -187,9 +187,9 @@ pub const D3_OP_CLOSE: u64 = 0x39;
 // session's owning tid through a self-retyped scratch TCB —
 // `SYS_TCB_BIND_THREAD` fails iff the kernel's tid→thread table has
 // no entry for it (the 28.7 reaper erased the thread; the scratch
-// object's default priority 128 makes its priority-apply on a live
-// thread a true no-op — the same-priority probe class the spawn
-// pool's band reap established). A PROVEN-dead session is released
+// TCB is never priority-configured — its probe bind applies nothing
+// to a live holder, read-only under a-wave4-corr/m-WAVE4-3). A
+// PROVEN-dead session is released
 // exactly as its owner's own `D3_OP_CLOSE` would: slot freed, owned
 // fds closed, armed pull lapsed, stage cleared — journaled
 // `d3 session reaped`. Admission then retries once; still full means

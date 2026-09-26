@@ -1560,20 +1560,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         })
                         .unwrap_or(0);
                         tcb_obj.bind_thread(current_idx, bound_gen);
-                        Ok((tcb_obj.priority(), bound_gen))
+                        // a-wave4-corr (m-WAVE4-3): `None` while the
+                        // TCB still carries the retype default — a
+                        // bare scratch/probe bind applies nothing to
+                        // the bound thread (read-only liveness probe).
+                        Ok((tcb_obj.configured_priority(), bound_gen))
                     }
                 });
 
             match result {
-                Some(Ok((priority, bound_gen))) => {
-                    match scheduler::set_thread_priority(current_idx, priority, Some(bound_gen)) {
-                        Ok(()) => 0,
-                        Err(err) => {
-                            crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
-                            u64::MAX
+                Some(Ok((priority, bound_gen))) => match priority {
+                    Some(priority) => {
+                        match scheduler::set_thread_priority(current_idx, priority, Some(bound_gen))
+                        {
+                            Ok(()) => 0,
+                            Err(err) => {
+                                crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
+                                u64::MAX
+                            }
                         }
                     }
-                }
+                    None => 0,
+                },
                 Some(Err(err)) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
                     u64::MAX
@@ -1670,22 +1678,35 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                         _ => {
                             tcb_obj.bind_thread(target_idx, bind_gen);
-                            Ok((tcb_obj.priority(), bind_gen))
+                            // a-wave4-corr (m-WAVE4-3): `None` while
+                            // the TCB still carries the retype default
+                            // — the registry/vfs/tmpfs/spawn-door
+                            // liveness probes bind a bare scratch TCB
+                            // and must never mutate the probed thread
+                            // (a retype-default 128 write was vacuous
+                            // in-tree only by fleet accident).
+                            Ok((tcb_obj.configured_priority(), bind_gen))
                         }
                     }
                 });
 
             match result {
-                Some(Ok((priority, bound_gen))) => match scheduler::set_thread_priority(
-                    target_idx,
-                    priority,
-                    Some(bound_gen),
-                ) {
-                    Ok(()) => 0,
-                    Err(err) => {
-                        crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
-                        u64::MAX
-                    }
+                Some(Ok((priority, bound_gen))) => match priority {
+                    Some(priority) => match scheduler::set_thread_priority(
+                        target_idx,
+                        priority,
+                        Some(bound_gen),
+                    ) {
+                        Ok(()) => 0,
+                        Err(err) => {
+                            crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                            u64::MAX
+                        }
+                    },
+                    // The scratch-probe path: bind recorded, nothing
+                    // applied — the liveness query is read-only on the
+                    // probed thread (a-wave4-corr/m-WAVE4-3).
+                    None => 0,
                 },
                 Some(Err(err)) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);

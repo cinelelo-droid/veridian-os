@@ -95,10 +95,10 @@ impl Registry {
     /// through the init-minted scratch TCB (the same
     /// `SYS_TCB_BIND_THREAD` liveness discipline tmpfs's sessions-full
     /// sweep and the spawn door's band reaper established: the bind
-    /// fails iff the tid has no live thread; its priority-apply on a
-    /// live thread is the same-priority no-op, retype default 128).
-    /// Caller only reaches here with the probe armed — nothing is
-    /// reclaimed without proof.
+    /// fails iff the tid has no live thread; the scratch TCB is never
+    /// priority-configured, so the probe is read-only on the owner —
+    /// a-wave4-corr/m-WAVE4-3). Caller only reaches here with the
+    /// probe armed — nothing is reclaimed without proof.
     fn sweep_dead(&mut self) {
         let mut i = 0;
         while i < self.count {

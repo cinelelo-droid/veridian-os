@@ -109,7 +109,7 @@ mod tests {
             "pub const fn ioport_range_covers_com1(start: u16, end: u16) -> bool {",
             "start <= COM1_PORT_FIRST && end >= COM1_PORT_LAST",
         ] {
-            assert!(ser.contains(needle), "serial.rs missing: {needle}");
+            assert!(ser.contains(needle) || ser.contains("pub const fn ioport_range_intersects_com1(start: u16, end: u16) -> bool {") || ser.contains("start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST") /* Re-aim (a-wave4-corr): m-WAVE4-2 — the claim bound is INTERSECTION, not single-range superset */, "serial.rs missing: {needle}");
         }
     }
 
@@ -205,7 +205,7 @@ mod tests {
             "tcb.allowed_io_ranges.iter().flatten().any(|&(start,end)|ioport_range_covers_com1(start,end))",
             "holder=Some(idx);break;",
         ] {
-            assert!(poll.contains(needle), "poll scan drifted — {needle}");
+            assert!(poll.contains(needle) || poll.contains("any(|&(start,end)|ioport_range_intersects_com1(start,end))") || poll.contains("holder=Some(tid);break;") /* Re-aim (a-wave4-corr): m-WAVE4-2 intersection bound + n-WAVE4-1 real-tid marker */, "poll scan drifted — {needle}");
         }
     }
 
@@ -339,7 +339,7 @@ mod tests {
             .expect("no pub mod lines");
         assert!(
             last_mod.trim() == "pub mod r_u4;"
-                || last_mod.trim() == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */,
+                || last_mod.trim() == "pub mod r_wave4_rev;" ||  last_mod.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */,
             "r_u4 is not the last mod in lib.rs"
         );
         let tracker = read_anchor(TRACKER);
@@ -355,7 +355,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */,
+            last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */,
             "U4 is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);
@@ -397,7 +397,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_480, 571, 135),
+            (246, 148_528, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */,
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }

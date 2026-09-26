@@ -1,0 +1,26 @@
+lane=a-wave4-corr
+TIMESTAMP=2026-09-26T07:15:00Z
+BRANCH=a/wave4-corr
+SCOPE=corrective for the wave-4 adversarial review (rev/wave-4, SOUND 0c/0M/3m/2n, docs/reviews/REVIEW-WAVE4-2026-09-26.md) on hoplite/parion-f1e092d0 — fixes all five findings + r_wave4_corr pins + ledger row + §13 record row + re-aims.
+DISPOSITIONS=
+  m-WAVE4-1 FIXED — userland_rt/src/toolcall.rs: the BAD_SID-as-lapse classify moved INSIDE the `!armed` gate (bound check → !armed → BAD_SID → DONE → err-word); within an armed pull window every word is payload-opaque verbatim — a staged 0x000000040000005c data word can no longer type drain_lapsed and truncate a live emission. The DONE-tail rule the comment cites now holds.
+  m-WAVE4-2 FIXED — kernel/src/serial.rs: ioport_range_covers_com1 (single-range superset) replaced by ioport_range_intersects_com1 (start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST). Bound choice recorded: INTERSECTION — a sub-span grant (data reg 0x3F8 alone) is driving-capable, and a union of adjacent grants still claims per-entry.
+  m-WAVE4-3 FIXED — kernel/src/cap/space.rs + kernel/src/syscall/mod.rs: TcbObject gains `priority_configured` (false at retype; set true only by set_priority) + `configured_priority() -> Option<u8>`. Both SYS_TCB_BIND_* arms forward the Option and apply set_thread_priority only on Some — a never-configured probe scratch binds READ-ONLY; live-vs-dead discrimination unchanged (bind still fails iff the tid has no live thread). Registry/tmpfs/vfs/spawn_door/spawn_pool probe docs name the read-only path.
+  n-WAVE4-1 FIXED — kernel/src/serial.rs: uart_claim_poll carries the real tcb.tid out of with_tcb_mut (.then_some(tcb.tid)); `[uart] claimed by <tid>` prints the tid, never the slot index.
+  n-WAVE4-2 FIXED — bound named verbatim at every stale-sid claim: shared/src/assist_contract.rs doc, docs/ring0/decisions/A-U5-1-ASSIST-EPOCH-TAG.md, assistant/src/main.rs, user/ask/src/main.rs, toolcall.rs comment — "never within 2^24 mints of a slot; past the wrap the sid MAY collide — the recorded bound".
+ABI-FREEZE=§13 record row `a-wave4-corr` names kernel/src/syscall/mod.rs body SYS_TCB_BIND_CURRENT + body SYS_TCB_BIND_THREAD (dispatch body sha256 drift only — wire rows verbatim) + docs/ring0/decisions/A-U5-1-ASSIST-EPOCH-TAG.md content sha; manifest regenerated via python3 tools/freeze_manifest.py -o conformance/abi-freeze-1.0.manifest.txt (never hand-edited).
+PINS=kernel/tests/r01a-host/src/r_wave4_corr.rs (7 tests): classify-order positional asserts + armed-window regression bound; intersection bound census (covers==0, intersects==2 across kernel/src); probe non-mutation (configured_priority Option + per-site call census 5/1/1/2 + docs name the read-only path); tid-not-idx marker; bounded-wrap wording verbatim + overclaim census; ledger/sidecar/mod-at-END; kernel recount (246, 148_528, 571, 135).
+GATES:
+$ cargo check --manifest-path kernel/Cargo.toml -p veridian-kernel --target x86_64-unknown-none
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.87s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+$ cargo check --manifest-path kernel/Cargo.toml -p userland_rt -p registry -p tmpfs -p vfs_server -p init -p assistant -p ask
+warning: `init` (bin "init") generated 14 warnings (run `cargo fix --bin "init" -p init` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5023 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 4.97s
+VERDICT=ALL FIVE FINDINGS CLOSED — gates green at head.

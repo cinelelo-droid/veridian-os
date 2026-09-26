@@ -523,7 +523,8 @@ fn ask_turn(
     }
     // U-5: a mid-drain lapse (BAD_SID or the stale-window bound) is
     // typed once — never confused with a clean DONE, and the same
-    // sid is never retried against the re-minted twin.
+    // sid is never retried against the twin inside the epoch horizon
+    // (2^24 mints per slot — the bounded-wrap bound).
     if t.drain_lapsed {
         print("[ASK] ");
         print(tag);

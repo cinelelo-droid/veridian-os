@@ -184,7 +184,7 @@ pub fn emergency_write_bytes(bytes: &[u8]) {
 // ─── n-U-2 (R0_14 U-4): claimed-UART print gate ─────────────────────────
 //
 // Claim-owned once bound is not TX-exclusive: when a non-kernel thread's
-// `allowed_io_ranges` covers COM1's register span the UART belongs to
+// `allowed_io_ranges` intersects COM1's register span the UART belongs to
 // that owner, and kernel debug prints must not interleave on its wire —
 // the interleave WAS the TCG evidence channel's hazard (a driver reading
 // the port would see kernel text mid-protocol). While claimed the locked
@@ -193,8 +193,11 @@ pub fn emergency_write_bytes(bytes: &[u8]) {
 // never gated by the gate it announces.
 //
 // Invariant: `UART_CLAIMED` is true iff at least one live thread holds a
-// COM1-covering range in `tcb.allowed_io_ranges`. Every site that can
-// install or drop such a range re-polls:
+// COM1-intersecting range in `tcb.allowed_io_ranges` — INTERSECTION is
+// the honest bound (a-wave4-corr/m-WAVE4-2): a sub-span grant like the
+// data register 0x3F8 alone is already driving-capable, and a union of
+// adjacent grants covering the span still claims per-entry. Every site
+// that can install or drop such a range re-polls:
 //   - `SYS_IOPORT_ENABLE` — the only verb binding a range to a thread
 //     (a minted-but-never-enabled IoPort cap grants nothing);
 //   - `recompute_ioport_ranges` — the post-revoke sweep, which also
@@ -209,7 +212,7 @@ pub fn emergency_write_bytes(bytes: &[u8]) {
 // on the wire at panic.
 
 /// The claim flag — set iff a live non-kernel thread's grant table
-/// covers COM1's span. Cleared the moment no live thread does.
+/// intersects COM1's span. Cleared the moment no live thread does.
 static UART_CLAIMED: AtomicBool = AtomicBool::new(false);
 
 /// Byte bound of the held-output ring.
@@ -268,10 +271,15 @@ impl HeldRing {
     }
 }
 
-/// Whether an IoPort grant range `[start, end]` covers the whole COM1
-/// register span — the grant that makes a thread the UART's owner.
-pub const fn ioport_range_covers_com1(start: u16, end: u16) -> bool {
-    start <= COM1_PORT_FIRST && end >= COM1_PORT_LAST
+/// Whether an IoPort grant range `[start, end]` INTERSECTS COM1's
+/// register span `[0x3F8, 0x3FF]` — the claim bound (a-wave4-corr /
+/// m-WAVE4-2). Intersection, not single-range superset: a sub-span
+/// grant (the data register 0x3F8 alone) is already driving-capable,
+/// and grants split adjacent across a thread's range slots still
+/// union-cover the span — both shapes left a live owner unclaimed
+/// under the old superset-only check.
+pub const fn ioport_range_intersects_com1(start: u16, end: u16) -> bool {
+    start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST
 }
 
 /// Re-evaluate the claim invariant after a grant-table mutation site:
@@ -285,14 +293,17 @@ pub const fn ioport_range_covers_com1(start: u16, end: u16) -> bool {
 pub fn uart_claim_poll() {
     let mut holder = None;
     for idx in 0..crate::sched::scheduler::MAX_THREADS {
-        if crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+        // n-WAVE4-1: carry the thread's real tid out of the probe —
+        // the slot index is not a tid once THREADS slots recycle.
+        let holding = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
             tcb.allowed_io_ranges
                 .iter()
                 .flatten()
-                .any(|&(start, end)| ioport_range_covers_com1(start, end))
-        }) == Some(true)
-        {
-            holder = Some(idx);
+                .any(|&(start, end)| ioport_range_intersects_com1(start, end))
+                .then_some(tcb.tid)
+        });
+        if let Some(tid) = holding.flatten() {
+            holder = Some(tid);
             break;
         }
     }

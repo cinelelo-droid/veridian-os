@@ -94,10 +94,10 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// Init-root slot of the door's tid-liveness probe — a scratch TCB
 /// the door retypes once at arm (M-U2-1): `SYS_TCB_BIND_THREAD` on it
 /// resolves a tid to live-or-dead (fails iff the tid→thread table
-/// has no entry), and its priority-apply on a live thread is the
-/// same-priority no-op the band-reap probe established — the retyped
-/// object carries the default priority 128 every ring-3 domain runs
-/// at. 944 sits inside the shell's U8-freed staging window
+/// has no entry), and the probe is read-only on the holder — the
+/// never-priority-configured scratch applies nothing
+/// (a-wave4-corr/m-WAVE4-3). 944 sits inside the shell's U8-freed
+/// staging window
 /// (944..999, vacant since the 3700..3760 relocation; the
 /// service-tail anchors at 940..943 are minted but the window is
 /// surveyed free).
