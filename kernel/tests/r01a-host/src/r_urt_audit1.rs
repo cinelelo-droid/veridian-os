@@ -201,7 +201,7 @@ mod tests {
             // trim-parity/sourced-tail arms +41 — merged truth 2,939.
             // Re-aim (g25): the sysinfo verb's census + G.25 consts +
             // parse/canonical/repair arms + subst exclusions — 3,195.
-            (ASTOOL, 3195),
+            (ASTOOL, 3197),
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
@@ -216,7 +216,7 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 14256), /* Re-aim (u37): +37 flag scan + cmp -s */
+            (SHELL, 14644), /* Re-aim (u37): +37 flag scan + cmp -s */
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
@@ -503,7 +503,6 @@ mod tests {
             "fn cmd_write(", "fn cmd_append(", "fn cmd_rm(",
             "fn cmd_cp(", "fn cmd_mv(", "fn cmd_mkdir(",
             "fn cmd_touch(", "fn cmd_rmdir(", "fn cmd_echo(",
-            "fn cmd_sed(",
         ] {
             let body = fn_body(&sh, verb);
             assert!(
@@ -697,7 +696,7 @@ mod tests {
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
             || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
                 || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
-            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */,
+            || t.starts_with("| G24 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| U37 |") || t.starts_with("| U38 |") /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */,
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

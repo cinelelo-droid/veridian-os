@@ -160,7 +160,7 @@ mod tests {
         );
         // The lane's honest band move: eval's +107 shell lines carry
         // shell.elf's staged demand 70 → 73 (68 PT_LOAD + 4 stack +
-        // DDENV), so the declared span extends 1340..1410 → 1340..1425
+        // DDENV), so the declared span extends 1340..1410 → 1340..1427
         // — the U.29 upward-extension precedent verbatim, still inside
         // the surveyed-free band (test-echo rodata ends 1339 below,
         // the llm idx-1 floor holds at 1500 above). The span cell is
@@ -168,13 +168,13 @@ mod tests {
         // ride with it.
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1425,}").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1427,}").count(),
             1,
-            "shell stage span must be [1340,1424) exactly once"
+            "shell stage span must be [1340,1427) exactly once"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1425"),
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427"),
             "u5_spawn's mirrored shell stage limit not at demand-85 truth"
         );
         assert!(
@@ -185,7 +185,7 @@ mod tests {
         // headroom, exactly the U.29 comment's surveyed span.
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1425"),
+            pool.contains("1340..1427"),
             "spawn_pool geometry comment not re-derived at U.31"
         );
     }
@@ -219,7 +219,7 @@ mod tests {
         // stage verb, and the row still names the twelve.
         assert!(
             shell.contains(
-                "(grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs; <=8 stages)"
+                "(grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed; <=8 stages)"
             ),
             "pipe help row lost the twelve consume verbs"
         );
@@ -311,7 +311,7 @@ mod tests {
             .expect("U21_CONSUME unterminated");
         let census = flat(&shell[start..start + end]);
         assert!(
-            census.contains("constU21_CONSUME:[&[u8];15]="),
+            census.contains("constU21_CONSUME:[&[u8];16]="),
             "U21_CONSUME census drifted off the twelve-seat bound"
         );
         assert!(
@@ -458,7 +458,7 @@ mod tests {
                     || last == Some("pub mod r_g22_r3_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  
                 ||  last == Some("pub mod r_u5;") /* Re-aim (g22-r2-corr-rev-1) */   /* Re-aim (u5) */
                 || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") ||  last == Some("pub mod r_wave4_corr;") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last == Some("pub mod r_g25;")
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") || last == Some("pub mod r_u37;") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
                 , // Re-aim (g22-r2-corr),
             "the last module is not r_u31 (found: {last:?})"
         );
@@ -520,7 +520,7 @@ mod tests {
                 || last.starts_with("| a-vfs3-corr |") || last.starts_with("| G23")
                 || last.starts_with("| a-init-corr |") || last.starts_with("| G23")
                 || last.starts_with("| vfs3-rev-1 |") || last.starts_with("| G23")
-                || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row ends the family */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") /* Re-aim (g25) */ || last.starts_with("| U37 |") /* Re-aim (u37) */,
+                || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row ends the family */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") /* Re-aim (g25) */ || last.starts_with("| U37 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ /* Re-aim (u37) */,
             "the last row is not this lane's or a successor's");  // Re-aim (g25)
         let own = *rows
             .iter()
@@ -633,7 +633,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["84", "77", "75", "72", "71", "68", "78", "80", "67"] /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["85", "78", "76", "73", "72", "69", "79", "81", "68"] /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -652,7 +652,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || src.contains("[84usize, 77, 75, 72, 71, 68, 78, 80, 67]") /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
+                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
@@ -692,11 +692,11 @@ mod tests {
         // The census decl + help row are untouched — the consume
         // census stays twelve (eval is not a stage verb).
         let u21 = read_anchor("kernel/tests/r01a-host/src/r_u21.rs");
-        for needle in ["[&[u8];15]", "od hexdump xxd strings"] {
+        for needle in ["[&[u8];16]", "od hexdump xxd strings"] {
             assert!(u21.contains(needle), "r_u21 re-aim missing `{needle}`");
         }
         let audit = read_anchor("kernel/tests/r01a-host/src/r_s_audit2.rs");
-        for needle in ["[&[u8];15]", "| U31 |"] {
+        for needle in ["[&[u8];16]", "| U31 |"] {
             assert!(audit.contains(needle), "r_s_audit2 re-aim missing `{needle}`");
         }
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
@@ -714,12 +714,12 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 3195)" /* Re-aim (g25): census cell moved */] {
+        for needle in ["(ASTOOL, 3197)" /* Re-aim (g25): census cell moved */] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Re-aim (u5): the typed ask print moved SHELL +6.
         assert!(
-            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14256)") /* Re-aim (u37) */,
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */,
             "r_urt_audit1 re-aim missing `(SHELL)`"
         );
         // The live counts match the cells (equal-or-greater —

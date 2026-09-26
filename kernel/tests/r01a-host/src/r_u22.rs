@@ -4,7 +4,7 @@
 //! minted window's destination slots → `VM Pager: failed to
 //! retype init image frame`, the persona parked in
 //! `loop { yield_now() }` mid-boot). U.20's shell relocation to
-//! `1340..1425` (Re-aim (u33): the U.20 window grown +10 at U.30,
+//! `1340..1427` (Re-aim (u33): the U.20 window grown +10 at U.30,
 //!   +3 at U.33 — the earlier +10 growth ran at
 //! demand 75) plus U.19's `opt-level="z"` demand cut freed the
 //! band; the merged tree now runs the leg to completion under TCG:
@@ -61,7 +61,7 @@
 //!     steady-state marker; DRIVER_DOMAINS' spawn loop precedes
 //!     `sender_loop`'s invocation in `main`;
 //!   * the band is free of sibling minters — the shell's U.20
-//!     `stage_span:SlotSpan{base:1340,limit:1425,}` once (Re-aim
+//!     `stage_span:SlotSpan{base:1340,limit:1427,}` once (Re-aim
 //!   (u33): demand 78; Re-aim
 //!     (u30): grown +10 at demand 75), no
 //!     `base:37__` occupier cell anywhere in the loader, the LLM
@@ -289,7 +289,7 @@ mod tests {
     }
 
     /// The band is free of sibling minters: the shell's U.20 span
-    /// once at 1340..1425 (Re-aim (u33): grown +3 at demand 78), no
+    /// once at 1340..1427 (Re-aim (u33): grown +3 at demand 78), no
     /// `base:37__` occupier cell in the
     /// loader's span table, the LLM worker floors' declared-literal
     /// worst case capping at 3699 < 3700, and the spawn pool's
@@ -299,9 +299,9 @@ mod tests {
         let loader = read_anchor(INIT_LOADER);
         let fl = flat(&loader);
         assert_eq!(
-            fl.matches("stage_span:SlotSpan{base:1340,limit:1425,}").count(),
+            fl.matches("stage_span:SlotSpan{base:1340,limit:1427,}").count(),
             1,
-            "shell stage span must be [1340,1424) exactly once"
+            "shell stage span must be [1340,1427) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:3700,limit:3760,}",
@@ -653,7 +653,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 67] = [
+        const SUCCESSORS: [&str; 68] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 23+1.
             "pub mod r_mm_audit1;",
             "pub mod r_g17;",
@@ -768,13 +768,12 @@ mod tests {
             "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
-            "pub mod r_g25;",  /* Re-aim (g25) */  /* Re-aim (g24) */
-];
+            "pub mod r_g25;", "pub mod r_u38;", /* Re-aim (u38) */];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" ||  *m == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *m == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */
-                ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_u38;" /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
                 || "pub mod r_u37;" == *m /* Re-aim (u37) */,
                 "unexpected mod after r_u22: {m}"
             );
@@ -897,7 +896,7 @@ for m in &mods[mine + 1..] {
                 || *last_mod == "pub mod r_g24;"  /* Re-aim (g24) */
                 || *last_mod == "pub mod r_g22_r3_corr;"
                 ||  *last_mod == "pub mod r_u5;" /* Re-aim (u5) */
-                || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" /* Re-aim (u37) */,
+                || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_u38;" /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */,
                 
                 "unexpected mod after r_u22: {last_mod}"
             );

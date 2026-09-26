@@ -498,8 +498,8 @@ mod tests {
     /// (58 PT_LOAD + 4 stack + 1 DDENV), over the 3700..3760 window —
     /// the span re-declared at the U11-freed band [1065,1128), then
     /// U.20's editor demand (65 slots) superseded it at 1340..1405,
-    /// grown to 1340..1425 at U.30's demand 75, then to
-    /// 1340..1425 at U.33's demand 78 — Re-aim (u33) —
+    /// grown to 1340..1427 at U.30's demand 75, then to
+    /// 1340..1427 at U.33's demand 78 — Re-aim (u33) —
     /// re-aimed to the merged band (the lane's mechanism — relocated
     /// to a surveyed-free band at the demand's own edge — is what
     /// this pin guards; the band itself moved once more).
@@ -507,10 +507,10 @@ mod tests {
     fn shell_stage_span_relocated_to_freed_band() {
         let src = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            src.matches("stage_span:SlotSpan{base:1340,limit:1425,}") // Re-aim (u33)
+            src.matches("stage_span:SlotSpan{base:1340,limit:1427,}") // Re-aim (u33)
                 .count(),
             1,
-            "shell stage span must be [1340,1424) exactly once"
+            "shell stage span must be [1340,1427) exactly once"
         );
         assert!(
             !src.contains("stage_span:SlotSpan{base:3700,limit:3760,}"),
@@ -565,3 +565,4 @@ mod tests {
 }
 // Re-aim (u34)
 // Re-aim (u35)
+// Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).

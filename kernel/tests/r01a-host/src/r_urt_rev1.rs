@@ -281,7 +281,7 @@ mod tests {
 
     // ── relocation cells ─────────────────────────────────────────
 
-    /// The shell's declared stage span is exactly `[1340,1424)`
+    /// The shell's declared stage span is exactly `[1340,1427)`
     /// once (U.30's case dispatch carried the demand 70→75,
     /// growing the window +10 — Re-aim (u30); U.20's 65-slot editor
     /// demand superseded the surveyed
@@ -299,9 +299,9 @@ mod tests {
         // mechanism (surveyed-free band at the demand's own edge) is
         // the invariant this pin guards.
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1425,}").count(), // Re-aim (u33): demand 78
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1427,}").count(), // Re-aim (u33): demand 78
             1,
-            "shell stage span must be [1340,1424) exactly once"
+            "shell stage span must be [1340,1427) exactly once"
         );
         assert!(!loader.contains("stage_span:SlotSpan{base:3700,limit:3760,}"));
         // Budget consumes the spec's declared base — the fence
@@ -343,14 +343,14 @@ mod tests {
         // re-aimed the literal to the merged band — resolved at
         // merge, not by a corrective. Pin the fixed cell.
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1425"), // Re-aim (u33): demand 78
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427"), // Re-aim (u33): demand 78
             "u5_spawn's shell-stage literal drifted off the merged band"
         );
         // Merged prose: the limit literal + window text track the
         // band — U20's rewrite carried 1405/1340 (the stale 3700
         // window prose is gone).
         assert!(
-            u5.contains("1340..1425"), // Re-aim (u31): the merged band grew to demand 80
+            u5.contains("1340..1427"), // Re-aim (u31): the merged band grew to demand 80
             "u5_spawn's window prose drifted off the merged band"
         );
     }
@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 52] = [
+        const FAMILIES: [&str; 53] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -524,7 +524,7 @@ mod tests {
     "| init-r1-corr |",
     "| U34 |",
     "| U35 |",
-    "| U37 |",  // Re-aim (u37)
+    "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -559,7 +559,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 80] = [
+        const SUCCESSORS: [&str; 81] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 37+1.
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
@@ -685,8 +685,7 @@ mod tests {
             "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
-            "pub mod r_g25;",  /* Re-aim (g25) */  /* Re-aim (g24) */
-];
+            "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", /* Re-aim (u38) */];
 let mods: Vec<&str> = lib
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
@@ -699,7 +698,7 @@ let mods: Vec<&str> = lib
             assert!(
                 SUCCESSORS.iter().any(|w| m.trim() == *w) || m.trim() == "pub mod r_class_audit1;" || m.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  m.trim() == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || m.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || m.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" ||  m.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
-                ||  m.trim() == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || m.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || m.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" || m.trim() == "pub mod r_u37;" /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */,
+                ||  m.trim() == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || m.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || m.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" || m.trim() == "pub mod r_u37;" || m.trim() == "pub mod r_u38;" /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */,
                 "unexpected mod after r_urt_rev1: {m}");
 
         }

@@ -146,7 +146,7 @@ mod tests {
             "a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments",
             "true/false/: - succeed/fail/succeed (chain probes)",
             "basename/dirname <path> - final/leading component (pure string)",
-            "sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)",
+            "dirname sed set", /* Re-aim (u38): HELP_TEXT carries sed mid-list */
         ] {
             assert!(shell.contains(tok), "help row missing: {tok}");
         }
@@ -309,12 +309,17 @@ mod tests {
         }
         let sed = flat(fn_body(&shell, "fn cmd_sed"));
         for tok in [
-            "usage:seds/OLD/NEW/[g]<tmp:path>",
-            "sed:expressionmustmatchs/OLD/NEW/[g]",
-            "sed:emptypattern",
-            "u14_write_gate(con,\"sed\"",
+            // Re-aim (u38): the u38 sed refusal alphabet —
+            // read-only stream editor, no write leg.
+            "usage:sed[-n][-ec]..<c>[tmp:f]",
+            "\":badscript\"",
+            "sed:in-placenotsupported;useedit",
+            "sed:unsupportedflag",
+            "u38_sed_cmds(",
+            "sed:toomanyoperands",
+            "sed:onlytmp:fileoperands",
+            "sed:nameexceedsthe32-bytewirebound",
             "u14_parent_check(con,\"sed\"",
-            "u18_err(con,\"sed\"",
         ] {
             assert!(sed.contains(tok), "cmd_sed missing `{tok}`");
         }
@@ -332,22 +337,15 @@ mod tests {
         assert_in_order(
             &sed,
             &[
-                "u14_write_gate(con,\"sed\"",
                 "u14_parent_check(con,\"sed\"",
-                "u17_epoch(con,\"sed\"",
-                "u17_stat_open(con,\"sed\",ep,path,SED_MAX_BYTES)",
-                "u17_scan_lines(ep,fd,flen,SED_MAX_LINES",
-                "u17_release(ep,Some(fd))",
-                "u17_epoch(con,\"sed\"",
-                "fs_create(",
-                "fs_write_all(",
-                "u17_release(wep",
-            ],
+                "u17_stage_lines(con,\"sed\"",
+                "pipe_in()",
+            ], // Re-aim (u38): sed is read-only — staged rows + pipe seat, no write leg
         );
         // The too-large leg names the bound — `con_write(b"sed")`
         // + `refuse_line(": too-large")` on the scan cap, and the
         // stat_open byte preflight feeds the same `sed:` refusal.
-        for tok in [":too-large", "LineScan::TooLarge{..}"] {
+        for tok in [":too-large", "\"sed:\""] {
             assert!(sed.contains(tok), "cmd_sed missing `{tok}`");
         }
         // And the write leg is the shared tmpfs path — the fs
@@ -366,8 +364,8 @@ mod tests {
     fn u18_zero_wire_changes() {
         let shell = read_anchor(SHELL_MAIN);
         let sed = flat(fn_body(&shell, "fn cmd_sed"));
-        for tok in ["fs_create(", "fs_write_all("] {
-            assert!(sed.contains(tok), "cmd_sed must compose `{tok}`");
+        for tok in ["u17_stage_lines(", "pipe_in()"] {
+            assert!(sed.contains(tok), "cmd_sed must compose `{tok}`"); // Re-aim (u38)
         }
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
@@ -427,7 +425,7 @@ mod tests {
         assert!(u18.contains("u/18-chaining"));
         let u17_pos = rows
             .iter()
-            .position(|r| r.starts_with("| U17") || r.starts_with("| G24 |")) /* Re-aim (g24) */
+            .position(|r| r.starts_with("| U17"))
             .expect("the U17 row is still in the ledger");
         assert!(
             rows[u17_pos + 1].starts_with("| U18") ||             rows[u17_pos + 1].starts_with("| G23"),

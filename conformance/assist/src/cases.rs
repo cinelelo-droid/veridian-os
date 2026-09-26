@@ -2067,7 +2067,7 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if tc::TOOL_RUN_VERBS
         != [
             "write", "append", "rm", "cp", "mv", "mkdir", "touch",
-            "rmdir", "sed", "tee",
+            "rmdir", "tee",
         ]
     {
         return Err("the mutate-family alphabet is not the sanctioned set");

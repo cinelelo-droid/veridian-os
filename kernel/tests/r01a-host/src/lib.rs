@@ -10076,3 +10076,9 @@ pub mod r_g25;
 // `tmp:`+`blk:`/bare→vfs namespace contract is kept verbatim — the
 // sibling read-verb convention (tmpfs-only is the write rule R-U-4).
 pub mod r_u37;
+// `sed` — the bounded stream-editor subset: `s/lit/rep/[g]`,
+// `-n /lit/p`, `Nd`/`$`/`N,M`/`/lit/,/lit/` latching ranges, `-e`
+// multi-script (<=8), pipe-seat input per U21. Literal patterns
+// ride the grep engine's class verbatim; `-i` typed refusal.
+pub mod r_u38;
+// Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).

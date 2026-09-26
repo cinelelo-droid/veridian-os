@@ -92,7 +92,7 @@ mod tests {
     fn mutate_family_and_grammar() {
         let f = flat(&read_anchor(TOOLCALL));
         for m in [
-            "TOOL_RUN_VERBS:[&str;10]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",\"tee\",]",
+            "TOOL_RUN_VERBS:[&str;9]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"tee\",]",
             "Run{line:&'astr},",
             "Confirm{line:&'astr},",
             "inner.strip_prefix(TOOL_RUN_PREFIX)",
@@ -411,7 +411,7 @@ mod tests {
             "line:\"touchtmp:x\"",
             "b\"[[tool:run]]\"",
             "b\"[[tool:confirm:]]\"",
-            "TOOL_RUN_VERBS!=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",\"tee\",]",
+            "TOOL_RUN_VERBS!=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"tee\",]",
             "(1..=tc::TOOL_BUDGET).contains(&tc::TOOL_RUN_MAX)",
             "tc::TOOL_RUN_LINE_MAX!=tc::TOOL_TAG_INNER_MAX-tc::TOOL_CONFIRM_PREFIX.len()",
             "b\"refusedtool-unsupported\"",
@@ -565,7 +565,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 65] = [
+        const SUCCESSORS: [&str; 66] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 22+1.
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -674,8 +674,7 @@ mod tests {
             "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
-            "pub mod r_g25;",  /* Re-aim (g25) */  /* Re-aim (g24) */
-];
+            "pub mod r_g25;",  /* Re-aim (g25) */  /* Re-aim (g24) */ "pub mod r_u38;", /* Re-aim (u38) */];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */

@@ -188,7 +188,7 @@ mod tests {
             "constPIPE_SEGS_MAX:usize=8;",
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
-            "constU21_CONSUME:[&[u8];15]",
+            "constU21_CONSUME:[&[u8];16]",
             "constU21_PRODUCE_ONLY:[&[u8];27]", // Re-aim (u33): expr joins the produce seat
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
@@ -227,12 +227,12 @@ mod tests {
         // doc comment (the comment text survives flat()).
         assert!(
             f.contains(
-                "constU21_CONSUME:[&[u8];15]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
+                "constU21_CONSUME:[&[u8];16]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
             ),
             "U21_CONSUME lost the row-filter eight or the twelve-seat census"
         );
         assert!(
-            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",];"),
+            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",];"),
             "U21_CONSUME lost the dump/scan four at its tail"
         );
         assert!(
@@ -530,7 +530,7 @@ mod tests {
         // verbs — the row-filter eight + the dump/scan four.
         assert!(
             shell.contains(
-                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs; <=8 stages)"
+                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed; <=8 stages)"
             ),
             "help row for `|` missing"
         );
@@ -681,3 +681,4 @@ mod tests {
 // Re-aim (init-r1-corr)
 // Re-aim (u34)
 // Re-aim (u35)
+// Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).

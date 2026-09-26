@@ -358,7 +358,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 52] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 53] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -407,7 +407,7 @@ mod tests {
             "| G23 |",
             "| G24 |",  /* Re-aim (g24) */
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "| U36 |", "| U37 |",  // Re-aim (u37)  // Re-aim (u36)
+            "| U36 |", "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
