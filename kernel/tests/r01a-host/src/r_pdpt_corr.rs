@@ -413,7 +413,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.pop().expect("no U-ledger rows");
+        let mut last = rows.pop().expect("no U-ledger rows");
         assert!(
             last.starts_with("| a-pdpt-corr |") || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not | a-pdpt-corr | (found: {last:.80})"
@@ -508,7 +508,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_556, 571, 135),
+            (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */, 571, 135),
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }

@@ -676,7 +676,7 @@ mod tests {
             .last()
             .expect("U-ledger has no rows");
         assert!(
-            last_row.contains("audit-shell-1")
+            last_row.contains("audit-shell-1") || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */
 // Re-aim (g24)
                 || last_row.contains("| g22-r2-corr |") || last_row.contains("| G24 |") /* Re-aim (g24) */ || last_row.contains("| G25 |") /* Re-aim (g25) */
                 // Re-aim (g22-r1-corr-rev-1): the review row may end.

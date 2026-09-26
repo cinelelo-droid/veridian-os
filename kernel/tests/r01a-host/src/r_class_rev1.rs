@@ -501,6 +501,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_556 /* Re-aim (merge class-rrc) */, 571, 135), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */, 571, 135), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 }

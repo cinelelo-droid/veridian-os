@@ -178,7 +178,7 @@ mod tests {
             // the bounded retry; registry the owner_tid sweep.
             (ELF, 422usize),
 // Re-aim (a-lo-corr): post-fix LoC — elf.rs carries the new
-            (LOADER, 262),
+            (LOADER, 267) /* Re-aim (merge class-rrc): wave5-corr +5 in loader/mod.rs */,
             (INV, 73),
             (INVFILL, 150),
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
@@ -902,7 +902,7 @@ mod tests {
         // Re-aim (a-pci-corr): the 246, 146_500 cell -> 246, 146_573 (+73 LoC).
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,556 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!((files, loc), (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 }
 // Re-aim (u34)

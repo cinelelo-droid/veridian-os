@@ -167,8 +167,8 @@ mod tests {
     // shared ddenv mint-precondition belt (space.rs); the frozen
     // published table still sums to 148,238, so EXPECT_LOC keeps the
     // doc figure for `cluster_table_sums` and LIVE_LOC pins the tree.
-    const EXPECT_LOC: usize = 148_556 /* Re-aim (merge class-rrc): published table re-derived at merged tip */; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
-    const LIVE_LOC: usize = 148_556 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,556 -> 148,556 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,556 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+    const EXPECT_LOC: usize = 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): published table re-derived at merged tip */; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+    const LIVE_LOC: usize = 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     const EXPECT_UNSAFE: usize = 571; // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block
 // Re-aim (a-mm-corr)
     const EXPECT_ASM: usize = 135;

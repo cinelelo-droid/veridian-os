@@ -437,7 +437,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_556 /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — this lane must not touch kernel/src"
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (a-class-rrc-rev-corr)
@@ -672,7 +672,7 @@ mod tests {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         assert!(
-            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */, // Re-aim (u5): +6 session-lapsed print
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */, // Re-aim (u5): +6 session-lapsed print
             "r_urt_audit1 re-aim missing `(SHELL, 14213)`"
         );
         // Marker census — every touched file carries the lane's

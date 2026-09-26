@@ -366,7 +366,7 @@ mod tests {
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(
-            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */,
+            last.starts_with("| a-class-rrc-corr |") || last.starts_with("| class-rrc-rev-1 |") /* Re-aim (class-rrc-rev-1) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */ || last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */,
             "a-class-rrc-corr row not last: {last}"
         );
         assert_eq!(
@@ -386,7 +386,7 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert!(last_mod == "pub mod r_class_rev_corr_rev1;" || last_mod == "pub mod r_class_rrc_rev1;" || last_mod == "pub mod r_class_rrc_rev_c_rev1;" /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */, "last mod drifted: {last_mod:?}");
+        assert!(crate::successor_admits(last_mod) /* Re-aim (merge class-rrc) */ || last_mod == "pub mod r_class_rev_corr_rev1;" || last_mod == "pub mod r_class_rrc_rev1;" || last_mod == "pub mod r_class_rrc_rev_c_rev1;" /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */, "last mod drifted: {last_mod:?}");
     }
 
     /// (xi) kernel/src recount — this lane edits kernel/src; the cells
@@ -414,7 +414,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_556 /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,556 */ /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */, 571, 135),
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,561 */ /* Re-aim (a-class-rrc-rev-corr): -100 kernel/src LoC 148,366 -> 148,266 */, 571, 135),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}") /* Re-aim (a-class-rrc-rev-corr) */;
     }
 }

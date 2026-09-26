@@ -414,12 +414,12 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 14213)") || urt.contains("(SHELL, 14219)") || urt.contains("(SHELL, 14644)") /* Re-aim (u37) */ || urt.contains("(SHELL, 15505)") /* Re-aim (u39) */, // Re-aim (u5): +6 session-lapsed print
+            urt.contains("(SHELL, 14213)") || urt.contains("(SHELL, 14219)") || urt.contains("(SHELL, 14644)") /* Re-aim (u37) */ || urt.contains("(SHELL, 15505)") /* Re-aim (u39) */ || urt.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */, // Re-aim (u5): +6 session-lapsed print
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("14_213") || g18r1.contains("14_219") || g18r1.contains("14_644") /* Re-aim (u37) */ || g18r1.contains("15_505") /* Re-aim (u39) */, // Re-aim (u5): SHELL 14_213 -> 14_219
+            g18r1.contains("14_213") || g18r1.contains("14_219") || g18r1.contains("14_644") /* Re-aim (u37) */ || g18r1.contains("15_505") /* Re-aim (u39) */ || g18r1.contains("15_516") /* Re-aim (a-wave5-corr) */, // Re-aim (u5): SHELL 14_213 -> 14_219
             "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
         );
         // The pw2r nine-file size census re-derived for u34 — the

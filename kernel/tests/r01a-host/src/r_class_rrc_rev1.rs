@@ -340,7 +340,7 @@ mod tests {
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         // Re-aim (a-class-rrc-rev-corr): this corrective's row is last.
         assert!(
-            last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */,
+            last.starts_with("| a-class-rrc-rev-corr |") || last.starts_with("| rev-class-rrc-rev-c |") || last.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "a-class-rrc-rev-corr row not last: {last}"
         );
         assert_eq!(
@@ -376,7 +376,7 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert!(last_mod == "pub mod r_class_rrc_rev1;" || last_mod == "pub mod r_class_rrc_rev_c_rev1;" /* Re-aim (rev class-rrc-rev-c) */); /* Re-aim (class-rrc-rev-1) */
+        assert!(crate::successor_admits(last_mod) /* Re-aim (merge class-rrc) */ || last_mod == "pub mod r_class_rrc_rev1;" || last_mod == "pub mod r_class_rrc_rev_c_rev1;" /* Re-aim (rev class-rrc-rev-c) */); /* Re-aim (class-rrc-rev-1) */
     }
 
     /// (x) kernel/src recount — this lane DOES edit kernel/src; the
@@ -405,7 +405,7 @@ mod tests {
             }
         }
         // Re-aim (a-class-rrc-rev-corr): re-derived at this lane's HEAD.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_556 /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,556 */, 571, 135),
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (a-class-rrc-rev-c-corr): -3 kernel/src LoC 148,266 -> 148,561 */, 571, 135),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

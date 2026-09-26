@@ -9300,33 +9300,44 @@ fn u17_stage_bytes(
 /// caller). Flags lead operands in this grammar; a dash-named file
 /// stays reachable through its `tmp:`/`blk:` prefix, which never
 /// leads with the dash.
+///
+/// a-wave5-corr / n-WAVE5-3: the `--` end-of-flags terminator joins
+/// — the `done` arm sed/comm/join/fold carry verbatim. Tokens
+/// before it are the flag region; `--` itself is consumed; a
+/// dash-led token past it is an operand spelling (a dash-named
+/// file's own name, never `verb: flag`).
 fn u17_two_names<'a>(
     con: u64,
     verb: &str,
     arg: Option<&'a str>,
 ) -> Option<(&'static str, &'a str, &'static str, &'a str)> {
+    let mut ops: [&'a str; 2] = ["", ""];
+    let mut nops = 0usize;
+    let mut done = false;
     if let Some(raw) = arg {
-        for tok in raw.split(' ') {
-            if tok.len() > 1 && tok.starts_with('-') {
+        for tok in raw.split(' ').filter(|t| !t.is_empty()) {
+            if !done && tok == "--" {
+                done = true;
+            } else if !done && tok.len() > 1 && tok.starts_with('-')
+            {
                 con_write(con, verb.as_bytes());
                 refuse_line(con, ": flag");
                 return None;
+            } else {
+                if nops < ops.len() {
+                    ops[nops] = tok;
+                }
+                nops += 1;
             }
         }
     }
-    let Some((a, b)) = split_two(arg) else {
-        con_write(con, b"usage: ");
-        con_write(con, verb.as_bytes());
-        refuse_line(con, " <a> <b>");
-        return None;
-    };
-    if a.is_empty() || b.is_empty() || a.contains(' ') || b.contains(' ')
-    {
+    if nops != 2 {
         con_write(con, b"usage: ");
         con_write(con, verb.as_bytes());
         refuse_line(con, " <a> <b>");
         return None;
     }
+    let (a, b) = (ops[0], ops[1]);
     let (svc_a, path_a) = resolve_ns(a);
     let (svc_b, path_b) = resolve_ns(b);
     if path_a.is_empty()

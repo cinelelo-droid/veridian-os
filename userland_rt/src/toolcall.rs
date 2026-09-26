@@ -159,9 +159,18 @@ fn emit_more_rows(
             *n = push_str(out, *n, &m[..l]);
             return;
         }
-        *rows -= 1;
-        *n = starts[*rows as usize];
-        *more += 1;
+        // a-wave5-corr / n-WAVE5-1: the counter floor
+        // `emit_more_unknowable` carries — no row left to drop
+        // means the marker lands bounded by `push_str` itself,
+        // never a `u32` underflow into `starts[u32::MAX]`.
+        if *rows > 0 {
+            *rows -= 1;
+            *n = starts[*rows as usize];
+            *more += 1;
+        } else {
+            *n = push_str(out, *n, &m[..l]);
+            return;
+        }
     }
 }
 
@@ -178,8 +187,16 @@ fn emit_more_bytes(out: &mut [u8], n: &mut usize, mut more: u64) {
             *n = push_str(out, *n, &m[..l]);
             return;
         }
-        *n -= 1;
-        more += 1;
+        // a-wave5-corr / n-WAVE5-1: the same floor — at `*n == 0`
+        // no tail byte is left to drop, so the marker lands
+        // bounded by `push_str` rather than underflowing `usize`.
+        if *n > 0 {
+            *n -= 1;
+            more += 1;
+        } else {
+            *n = push_str(out, *n, &m[..l]);
+            return;
+        }
     }
 }
 
@@ -2013,6 +2030,14 @@ fn search_file(
     bound: usize,
     window: &mut [u8],
 ) -> Result<(), WinFail> {
+    // a-wave5-corr / m-WAVE5-1: the name bound fires BEFORE the
+    // `pathb` copy — `read_window`'s own malformed check can't run
+    // first when the OOB slice is the path build itself. A
+    // `tmp:`-scoped name past the wire's 4-word name bound takes
+    // the same typed `refused code=1` `cat` reaches downstream.
+    if name.len() > d3::D3_VFS_NAME_WORDS * 8 || name.is_empty() {
+        return Err(WinFail::Code(1)); // malformed — read_window's own check
+    }
     let mut pathb = [0u8; 4 + 32];
     pathb[..4].copy_from_slice(b"tmp:");
     pathb[4..4 + name.len()].copy_from_slice(name.as_bytes());

@@ -110,7 +110,10 @@ mod tests {
         }
         // The scan precedes split_two — no door opens on a flag.
         let scan = names.find("tok.starts_with('-')").unwrap();
-        let split = names.find("split_two(arg)").unwrap();
+        let split = names
+            .find("split_two(arg)")
+            .or_else(|| names.find("(ops[0],ops[1])")) /* Re-aim (a-wave5-corr): comm-style operand bind */
+            .expect("operand bind lost");
         assert!(scan < split, "the flag scan must precede split_two");
         // Both verbs ride the one preflight.
         for verb in ["diff", "cmp"] {
