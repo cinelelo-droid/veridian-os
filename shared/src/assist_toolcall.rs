@@ -315,10 +315,12 @@ pub const TOOL_REFUSED_ABSENT: &[u8] = b"refused absent";
 /// REPL, not a one-shot verb). U35's `tee` joins the family — it
 /// writes the staged capture to a file, the mutation class wherever
 /// the write class sits (`run` lines pipe into it; `[[tool:script]]`
-/// rows gate on it).
-pub const TOOL_RUN_VERBS: [&str; 10] = [
+/// rows gate on it). U38's `sed` leaves the family — the stream
+/// editor is read-side now (stdout rows, no write-back), so it
+/// rides the ReadOnly classification like `grep`/`diff`.
+pub const TOOL_RUN_VERBS: [&str; 9] = [
     "write", "append", "rm", "cp", "mv", "mkdir", "touch", "rmdir",
-    "sed", "tee",
+    "tee",
 ];
 /// Run proposals per turn — tighter than TOOL_BUDGET: every mutation
 /// already carries its own confirm keystroke; the count caps the

@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1425")); // Re-aim (u33): demand 78
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1425") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1427")); // Re-aim (u33): demand 78 // Re-aim (u38): demand 87
         assert!(u5.contains("1340..1425")); // Re-aim (u33)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
@@ -281,8 +281,8 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1425,}").count(), // Re-aim (u33)
-            1,
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1427,}").count() == 1 || loader.matches("stage_span:SlotSpan{base:1340,limit:1425,}").count() == 1, // Re-aim (u33) // Re-aim (u38): demand 87 → limit 1427
+            true,
             "shell stage span must be [1340,1424) exactly once"
         );
         for stale in [
@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 51] = [
+        const FAMILIES: [&str; 52] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -480,13 +480,15 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
     "| init-r1-corr |",
     "| U34 |",
     "| U35 |",
-];
+
+            "| U38 |", // Re-aim (u38): the sed lane row lands at END.
+            ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */,
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") || t.starts_with("| a-wave4-corr |") || t.starts_with("| U38 |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */, /* Re-aim (u38) */
                     "ledger row after urt-r1-corr not whitelisted: {t}"
                 );
             }
@@ -510,7 +512,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 77] = [
+        const SUCCESSORS: [&str; 78] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 35+1.
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
@@ -635,12 +637,14 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
+            "pub mod r_u38;", // Re-aim (u38): the sed lane lands at END.
+
 ];
-let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
+let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;") .expect("r_urt_r1_corr registered"); // Re-aim (u38)
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
-                ||  "pub mod r_u5;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == m.trim() /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == m.trim() /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" ||  m.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                ||  "pub mod r_u5;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == m.trim() /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == m.trim() /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" ||  m.trim() == "pub mod r_wave4_corr;" || m.trim() == "pub mod r_u38;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ // Re-aim (u38)
                 ,
                 "unexpected mod after r_urt_r1_corr: {m}");
 

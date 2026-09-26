@@ -4573,192 +4573,577 @@ fn cmd_dirname(con: u64, arg: Option<&str>) {
     con_write(con, b"\r\n");
 }
 
-/// `sed s/OLD/NEW/[g] <tmp:path>` — ONE literal substitution
-/// expression on a tmpfs file. `OLD`/`NEW` are literal bytes — no
-/// regex, no escapes (the named bound); `g` swaps every occurrence
-/// per line, the bare form the first. Staging reuses `SORT_LINES`
-/// at `SED_MAX_LINES`/`SED_MAX_BYTES`; rows that would overflow the
-/// `DIFF_LINE_LEN` bound refuse BEFORE any write lands (the file
-/// stays untouched). Write-back is the tmpfs create+write path —
-/// `fs_create` truncates in place — and R-U-4's bare/`blk:` refusal
-/// rides `u14_write_gate`.
-#[inline(never)]
-fn cmd_sed(con: u64, arg: Option<&str>) {
-    let arg = arg.unwrap_or("").trim();
-    let Some((expr, name)) = arg.rsplit_once(' ') else {
-        refuse_line(con, "usage: sed s/OLD/NEW/[g] <tmp:path>");
-        return;
-    };
-    let name = name.trim();
-    if name.is_empty() || name.contains(' ') {
-        refuse_line(con, "usage: sed s/OLD/NEW/[g] <tmp:path>");
-        return;
+// ── U38: `sed` — the bounded stream editor ───────────────────────
+//
+// `sed` is the stream-editing sibling of `edit`/`diff`: a staged
+// script over staged rows whose output lands on stdout (into the
+// armed pipe when mid-pipeline) — NEVER back into the file. The
+// U18 write-back variant's job moved wholesale to `edit`, so `-i`
+// now types `sed: in-place not supported; use edit`. The supported
+// grammar, every unsupported form a typed refusal:
+//
+//   sed [-n] [-e <cmds>].. [<cmds>] [tmp:<file>]
+//   <cmds> = <cmd>[;<cmd>]..   <cmd> = [<addr>[,<addr>]](p|d|s/old/new/[gp])
+//   <addr> = <1-based N> | $ | /<literal>/
+//
+// A command's extent is delimiter-defined — `s/old/new/`, `/lit/`,
+// digits, `$` — so the FIRST TOP-LEVEL blank ends the script and
+// the ≤1 leftover token is the file operand (a quoted `'s/a b/c/'`
+// keeps its internal blanks verbatim through the de-quote pass;
+// the operand MUST read `tmp:` — bare/`blk:` names type `sed: only
+// tmp: file operands`). Patterns are literal byte substrings — the
+// `grep` engine's semantics verbatim; no regex exists to reuse, so
+// none is synthesized. `p`/`d`/`s` run per line in command order;
+// a two-address range latches ON at the `lo` match and OFF at the
+// first LATER `hi` match (POSIX: `hi` is never tested on the entry
+// line; a numeric `hi` ≤ the opener makes it a one-line range).
+// Auto-print emits each surviving row unless `-n` or a `d` hit;
+// `p` prints again in place, `s///p` prints only on a hit.
+// Bounds: ≤`SED_MAX_LINES` staged rows of ≤`SED_MAX_LINE` bytes,
+// ≤`SED_MAX_CMDS` commands, ≤`SED_PAT_MAX`-byte patterns and s///
+// fields, ≤`SED_MAX_OUT` emitted bytes (= `PIPE_MAX` — a mid-pipe
+// `sed` can never overflow the capture it feeds, and `PIPE_OFLOW`
+// stays the last-ditch arm). Over-bound is `sed: too-large` or
+// `sed: too many commands` — never a silent clamp.
+
+/// U38: a `sed` row's byte bound in and out — the `DIFF_LINE_LEN`
+/// extent the staging family already rents per row; a substitution
+/// that would grow past it is `sed: too-large`, never a clamp.
+const SED_MAX_LINE: usize = DIFF_LINE_LEN;
+/// U38: `sed`'s emitted-byte bound — one `PIPE_MAX` stage's worth,
+/// so the verb's whole output always fits the pipe capture.
+const SED_MAX_OUT: usize = PIPE_MAX;
+/// U38: the command bound — `-e` flags and `;` lists join into one
+/// script array; the ninth command is `sed: too many commands`.
+const SED_MAX_CMDS: usize = 8;
+/// U38: the address-pattern and `s///`-field bound — `GREP_PAT_MAX`'s
+/// substring budget verbatim (same literal byte-compare engine).
+const SED_PAT_MAX: usize = GREP_PAT_MAX;
+
+/// One `sed` address — a 1-based line number, `$` (the last staged
+/// row), or a literal-substring match.
+#[derive(Clone, Copy)]
+enum SedAddr {
+    Line(u32),
+    Last,
+    Sub { pat: [u8; SED_PAT_MAX], len: u8 },
+}
+
+/// One parsed `sed` command — `[lo[,hi]]op`, the `s///` fields, and
+/// the range latch (`on` opens at the `lo` match, closes at the
+/// first later `hi` match).
+#[derive(Clone, Copy)]
+struct SedCmd {
+    lo: Option<SedAddr>,
+    hi: Option<SedAddr>,
+    op: u8,
+    old: [u8; SED_PAT_MAX],
+    olen: u8,
+    new: [u8; SED_PAT_MAX],
+    nlen: u8,
+    g: bool,
+    print: bool,
+    on: bool,
+}
+
+/// The empty `sed` command — every field at its zero value.
+const SED_CMD_BLANK: SedCmd = SedCmd {
+    lo: None,
+    hi: None,
+    op: 0,
+    old: [0; SED_PAT_MAX],
+    olen: 0,
+    new: [0; SED_PAT_MAX],
+    nlen: 0,
+    g: false,
+    print: false,
+    on: false,
+};
+
+/// Parse one optional `sed` address at `t[*i]`. `Some(None)` — no
+/// address here, cursor unmoved; `Some(Some(..))` — parsed; `None`
+/// — malformed (line `0`, an empty or unclosed `/lit/`, a pattern
+/// past `SED_PAT_MAX`) and the caller types `bad script`.
+fn u38_sed_addr(t: &[u8], i: &mut usize) -> Option<Option<SedAddr>> {
+    if *i >= t.len() {
+        return Some(None);
     }
-    // `s`+delim+OLD+delim+NEW+delim+[`g`]; `rsplit_once` lets a
-    // quoted `'s/a b/c/'` keep its internal blank (the de-quote
-    // pass already stripped the marks).
-    let e = expr.as_bytes();
-    let mut trail = e.len();
-    let mut g = false;
-    if trail > 1 && e[trail - 1] == b'g' {
-        g = true;
-        trail -= 1;
+    match t[*i] {
+        b'$' => {
+            *i += 1;
+            Some(Some(SedAddr::Last))
+        }
+        b'/' => {
+            let d = *i + 1;
+            let mut j = d;
+            while j < t.len() && t[j] != b'/' {
+                j += 1;
+            }
+            if j >= t.len() || j == d || j - d > SED_PAT_MAX {
+                return None;
+            }
+            let mut pat = [0u8; SED_PAT_MAX];
+            pat[..j - d].copy_from_slice(&t[d..j]);
+            *i = j + 1;
+            Some(Some(SedAddr::Sub {
+                pat,
+                len: (j - d) as u8,
+            }))
+        }
+        c if c.is_ascii_digit() => {
+            let mut n: u32 = 0;
+            while *i < t.len() && t[*i].is_ascii_digit() {
+                n = n
+                    .saturating_mul(10)
+                    .saturating_add((t[*i] - b'0') as u32);
+                *i += 1;
+            }
+            if n == 0 {
+                return None;
+            }
+            Some(Some(SedAddr::Line(n)))
+        }
+        _ => Some(None),
     }
-    if trail < 4 || e[0] != b's' || e[trail - 1] != e[1] {
-        refuse_line(con, "sed: expression must match s/OLD/NEW/[g]");
-        return;
-    }
-    let d = e[1];
-    let mut mid = 0usize;
-    let mut i = 2;
-    while i < trail - 1 {
-        if e[i] == d {
-            mid = i;
+}
+
+/// Parse a `;`-joined `sed` command list off `t`'s head — the list
+/// runs to `t`'s end or its first TOP-LEVEL blank (blanks inside a
+/// `s/old/new/` field or `/lit/` address ride the command's own
+/// extent, so a de-quoted `'s/a b/c/'` survives verbatim). Returns
+/// `(consumed, cmd_count)`; `Err` carries the refusal tag verbatim
+/// (`bad script`, `too many commands`).
+fn u38_sed_cmds(
+    t: &[u8],
+    cmds: &mut [SedCmd; SED_MAX_CMDS],
+    mut n: usize,
+) -> Result<(usize, usize), &'static str> {
+    let mut i = 0usize;
+    loop {
+        if i >= t.len() || t[i] == b' ' {
             break;
         }
-        i += 1;
-    }
-    if mid == 0 {
-        refuse_line(con, "sed: expression must match s/OLD/NEW/[g]");
-        return;
-    }
-    let old = &e[2..mid];
-    let new = &e[mid + 1..trail - 1];
-    if old.is_empty() {
-        refuse_line(con, "sed: empty pattern");
-        return;
-    }
-    let Some((svc, path)) = u14_write_gate(con, "sed", name) else {
-        return;
-    };
-    if u14_parent_check(con, "sed", path) {
-        return;
-    }
-    // Read leg: stage every line (≤`SED_MAX_LINES`) into `orig`.
-    let Some(ep) = u17_epoch(con, "sed", svc, path) else {
-        return;
-    };
-    let Some((fd, flen)) = u17_stat_open(con, "sed", ep, path, SED_MAX_BYTES)
-    else {
-        u17_release(ep, None);
-        return;
-    };
-    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
-    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
-    let (orig, out) = stage.split_at_mut(SED_MAX_LINES);
-    let (olens, nlens) = lens.split_at_mut(SED_MAX_LINES);
-    let mut n = 0usize;
-    let mut total: u64 = 0;
-    let scan = u17_scan_lines(ep, fd, flen, SED_MAX_LINES, &mut |l: &[u8]| {
-        orig[n][..l.len()].copy_from_slice(l);
-        olens[n] = l.len() as u16;
-        total += l.len() as u64 + 1;
-        n += 1;
-    });
-    u17_release(ep, Some(fd));
-    match scan {
-        LineScan::Done { .. } => {}
-        LineScan::TooLarge { .. } => {
-            con_write(con, b"sed");
-            refuse_line(con, ": too-large");
-            return;
+        if n >= SED_MAX_CMDS {
+            return Err("too many commands");
         }
-        LineScan::Err { code } => {
-            print(" refused\n");
-            u18_err(con, "sed", code);
-            return;
-        }
-    }
-    // Substitute into `out` — a row that doesn't fit the 128B line
-    // bound refuses wholesale, before the write leg opens.
-    for i in 0..n {
-        let l = &orig[i][..olens[i] as usize];
-        let mut w = 0usize;
-        let mut r = 0usize;
-        let mut done = false;
-        while r <= l.len() {
-            if !done
-                && old.len() <= l.len() - r
-                && l[r..r + old.len()] == *old
-            {
-                if w + new.len() > DIFF_LINE_LEN {
-                    refuse_line(
-                        con,
-                        "sed: line exceeds the 128-byte bound",
-                    );
-                    return;
-                }
-                out[i][w..w + new.len()].copy_from_slice(new);
-                w += new.len();
-                r += old.len();
-                done = !g;
-            } else if r < l.len() {
-                if w + 1 > DIFF_LINE_LEN {
-                    refuse_line(
-                        con,
-                        "sed: line exceeds the 128-byte bound",
-                    );
-                    return;
-                }
-                out[i][w] = l[r];
-                w += 1;
-                r += 1;
-            } else {
-                r += 1;
+        let lo = u38_sed_addr(t, &mut i).ok_or("bad script")?;
+        let mut hi = None;
+        if lo.is_some() && i < t.len() && t[i] == b',' {
+            i += 1;
+            hi = u38_sed_addr(t, &mut i).ok_or("bad script")?;
+            if hi.is_none() {
+                return Err("bad script");
             }
         }
-        nlens[i] = w as u16;
+        if i >= t.len() {
+            return Err("bad script");
+        }
+        let mut c = SED_CMD_BLANK;
+        c.lo = lo;
+        c.hi = hi;
+        match t[i] {
+            b'p' | b'd' => {
+                c.op = t[i];
+                i += 1;
+            }
+            b's' => {
+                i += 1;
+                if i >= t.len() || t[i] == b' ' {
+                    return Err("bad script");
+                }
+                let d = t[i];
+                i += 1;
+                let mut j = i;
+                while j < t.len() && t[j] != d {
+                    j += 1;
+                }
+                // `old` must be a non-empty in-bound field — `s//b/`
+                // is POSIX's last-regex reuse, refused outright.
+                if j >= t.len() || j == i || j - i > SED_PAT_MAX {
+                    return Err("bad script");
+                }
+                let olen = j - i;
+                let mut k = j + 1;
+                while k < t.len() && t[k] != d {
+                    k += 1;
+                }
+                if k >= t.len() || k - j - 1 > SED_PAT_MAX {
+                    return Err("bad script");
+                }
+                c.old[..olen].copy_from_slice(&t[i..j]);
+                c.olen = olen as u8;
+                c.new[..k - j - 1].copy_from_slice(&t[j + 1..k]);
+                c.nlen = (k - j - 1) as u8;
+                i = k + 1;
+                while i < t.len() {
+                    match t[i] {
+                        b'g' => c.g = true,
+                        b'p' => c.print = true,
+                        _ => break,
+                    }
+                    i += 1;
+                }
+                if i < t.len() && t[i] != b';' && t[i] != b' ' {
+                    return Err("bad script");
+                }
+                c.op = b's';
+            }
+            _ => return Err("bad script"),
+        }
+        cmds[n] = c;
+        n += 1;
+        if i < t.len() && t[i] == b';' {
+            i += 1;
+            if i < t.len() && t[i] == b';' {
+                return Err("bad script");
+            }
+            continue;
+        }
+        if i < t.len() && t[i] != b' ' {
+            return Err("bad script");
+        }
+        break;
     }
-    // Write leg: a fresh epoch, `fs_create` truncates in place, one
-    // `\n` per row iff the original carried a trailing newline
-    // (`total == flen` — every staged byte was newline-terminated).
-    let Some(wep) = u17_epoch(con, "sed", svc, path) else {
-        return;
-    };
-    let wfd = match fs_create(wep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            print(" refused\n");
-            u18_err(con, "sed", d3_vfs_err_code(w));
-            u17_release(wep, None);
-            return;
+    Ok((i, n))
+}
+
+/// Whether `c` fires on line `ln` of `last` staged rows — the
+/// `/lit/` arm is `line`'s byte-substring hit, and the two-address
+/// latch rides `c.on` (opened by `lo`, closed by `hi`; `hi` is
+/// never tested on the line `lo` opened, and a `hi` number at or
+/// before the opener bounds the range to that one line).
+fn u38_sed_applies(c: &mut SedCmd, ln: u32, last: u32, line: &[u8]) -> bool {
+    let m1 = match c.lo {
+        None => true,
+        Some(SedAddr::Line(x)) => ln == x,
+        Some(SedAddr::Last) => ln == last,
+        Some(SedAddr::Sub { pat, len }) => {
+            let p = &pat[..len as usize];
+            line.windows(p.len()).any(|w| w == p)
         }
     };
-    let mut wrote: u64 = 0;
-    for i in 0..n {
-        let l = &out[i][..nlens[i] as usize];
-        if let Err(w) = fs_write_all(wep, wfd, l) {
-            print(" refused\n");
-            // F-SHELL-1-6: `fs_create` already minted/truncated the
-            // destination — a mid-write ERR deletes the partial, the
-            // same arm `fs_copy` carries.
-            let _ = fs_delete(wep, path);
-            u18_err(con, "sed", d3_vfs_err_code(w));
-            u17_release(wep, Some(wfd));
+    match c.hi {
+        None => m1,
+        Some(hi) => {
+            if c.on {
+                let m2 = match hi {
+                    SedAddr::Line(x) => ln >= x,
+                    SedAddr::Last => ln == last,
+                    SedAddr::Sub { pat, len } => {
+                        let p = &pat[..len as usize];
+                        line.windows(p.len()).any(|w| w == p)
+                    }
+                };
+                if m2 {
+                    c.on = false;
+                }
+                true
+            } else if m1 {
+                match hi {
+                    SedAddr::Line(x) if x <= ln => {}
+                    _ => c.on = true,
+                }
+                true
+            } else {
+                false
+            }
+        }
+    }
+}
+
+/// The `s/old/new/` arm — literal bytes, the first hit unless `g`.
+/// `Some(hit)` is whether a substitution landed (the `p` flag's
+/// gate); `None` is the `sed: too-large` refusal — a row that
+/// can't hold its substitution is never emitted clamped.
+fn u38_sed_subst(
+    con: u64,
+    c: &SedCmd,
+    cur: &mut [u8; SED_MAX_LINE],
+    clen: &mut usize,
+) -> Option<bool> {
+    let old = &c.old[..c.olen as usize];
+    let new = &c.new[..c.nlen as usize];
+    let l = &cur[..*clen];
+    let mut w = [0u8; SED_MAX_LINE];
+    let mut wl = 0usize;
+    let mut r = 0usize;
+    let mut hit = false;
+    let mut done = false;
+    while r <= l.len() {
+        if !done && old.len() <= l.len() - r && l[r..r + old.len()] == *old {
+            if wl + new.len() > SED_MAX_LINE {
+                con_write(con, b"sed");
+                refuse_line(con, ": too-large");
+                return None;
+            }
+            w[wl..wl + new.len()].copy_from_slice(new);
+            wl += new.len();
+            r += old.len();
+            hit = true;
+            done = !c.g;
+        } else if r < l.len() {
+            if wl + 1 > SED_MAX_LINE {
+                con_write(con, b"sed");
+                refuse_line(con, ": too-large");
+                return None;
+            }
+            w[wl] = l[r];
+            wl += 1;
+            r += 1;
+        } else {
+            r += 1;
+        }
+    }
+    cur[..wl].copy_from_slice(&w[..wl]);
+    *clen = wl;
+    Some(hit)
+}
+
+/// Emit one `sed` output row under the cumulative `SED_MAX_OUT`
+/// bound — the capture-safe `sed: too-large` refusal fires before
+/// a row that can't fit, never a silent clamp.
+fn u38_sed_out(con: u64, line: &[u8], used: &mut usize) -> bool {
+    if *used + line.len() + 1 > SED_MAX_OUT {
+        con_write(con, b"sed");
+        refuse_line(con, ": too-large");
+        return false;
+    }
+    *used += line.len() + 1;
+    con_write_utf8(con, line);
+    con_write(con, b"\r\n");
+    true
+}
+
+/// `sed [-n] [-e <cmds>].. [<cmds>] [tmp:<file>]` — the bounded
+/// stream editor (the U38 grammar documented above). Input is the
+/// `tmp:` operand's staged rows or the armed pipe's — an explicit
+/// operand always wins over the pipe seat (file-arg-beats-stdin,
+/// the `grep` rule), and the read path rides `resolve_ns` →
+/// `u14_parent_check` → `u17_stage_lines` (≤`SED_MAX_BYTES`,
+/// ≤`SED_MAX_LINES`). Output is stdout rows through the
+/// `SED_MAX_OUT` budget — never a write-back, so `blk:`/bare names
+/// need no mutation gate to refuse: they type `only tmp:` before a
+/// door opens.
+#[inline(never)]
+fn cmd_sed(con: u64, arg: Option<&str>) {
+    let mut rest: &[u8] = arg.unwrap_or("").trim().as_bytes();
+    let mut cmds = [SED_CMD_BLANK; SED_MAX_CMDS];
+    let mut ncmd = 0usize;
+    let mut nflag = false;
+    let mut scripted = false;
+    // Flag + `-e` legs: a `-e` body's extent is parser-delimited, so
+    // its internal blanks (`-e 's/a b/c/'`) survive and any leftover
+    // re-enters the flag scan (`-e s/a/b/ -n`, `-e p -e d`).
+    loop {
+        if rest == b"--" {
+            rest = b"";
+            break;
+        }
+        if let Some(r) = rest.strip_prefix(b"-- ") {
+            rest = r;
+            break;
+        }
+        if rest == b"-n" || rest.starts_with(b"-n ") {
+            nflag = true;
+            rest = if rest.len() > 2 {
+                rest[2..].trim_ascii_start()
+            } else {
+                &b""[..]
+            };
+            continue;
+        }
+        if rest == b"-e" {
+            con_write(con, b"sed");
+            refuse_line(con, ": bad script");
             return;
         }
-        wrote += l.len() as u64;
-        if i + 1 < n || total == flen {
-            if let Err(w) = fs_write_all(wep, wfd, b"\n") {
-                print(" refused\n");
-                let _ = fs_delete(wep, path);
-                u18_err(con, "sed", d3_vfs_err_code(w));
-                u17_release(wep, Some(wfd));
+        if let Some(r) = rest.strip_prefix(b"-e ") {
+            match u38_sed_cmds(r, &mut cmds, ncmd) {
+                Ok((used, n)) => {
+                    ncmd = n;
+                    scripted = true;
+                    rest = r[used..].trim_ascii_start();
+                }
+                Err(tag) => {
+                    con_write(con, b"sed: ");
+                    refuse_line(con, tag);
+                    return;
+                }
+            }
+            continue;
+        }
+        if rest.starts_with(b"-i") {
+            refuse_line(con, "sed: in-place not supported; use edit");
+            return;
+        }
+        if rest.first() == Some(&b'-') {
+            refuse_line(con, "sed: unsupported flag");
+            return;
+        }
+        break;
+    }
+    if !scripted {
+        match u38_sed_cmds(rest, &mut cmds, ncmd) {
+            Ok((used, n)) => {
+                ncmd = n;
+                rest = rest[used..].trim_ascii_start();
+            }
+            Err(tag) => {
+                con_write(con, b"sed: ");
+                refuse_line(con, tag);
                 return;
             }
-            wrote += 1;
         }
     }
-    u17_release(wep, Some(wfd));
-    let mut row = [0u8; 96];
-    let m = push_str(&mut row, 0, b"sed: wrote ");
-    let m = push_dec(&mut row, m, wrote);
-    let m = push_str(&mut row, m, b" bytes to ");
-    let m = push_str(&mut row, m, name.as_bytes());
-    con_write(con, &row[..m]);
-    con_write(con, b"\r\n");
-    print("[SHELL] sed wrote=");
-    print_dec(wrote);
+    if ncmd == 0 {
+        refuse_line(con, "usage: sed [-n] [-e c].. <c> [tmp:f]");
+        return;
+    }
+    // The ≤1-token file operand — a second token is `too many
+    // operands`, and only `tmp:` names read (the flat tmpfs rows are
+    // the edit surface; `blk:`/bare/vfs rows type their refusal).
+    let tail = match core::str::from_utf8(rest) {
+        Ok(s) => s,
+        Err(_) => "",
+    };
+    let name = if tail.is_empty() {
+        None
+    } else {
+        if tail.contains(' ') {
+            refuse_line(con, "sed: too many operands");
+            return;
+        }
+        if !tail.starts_with("tmp:") {
+            refuse_line(con, "sed: only tmp: file operands");
+            return;
+        }
+        Some(tail)
+    };
+    // Stage the input rows — the `tmp:` file leg rides the shared
+    // epoch/stat/scan arm; the pipe leg splits `PIPE_IN` on the same
+    // `\n` row grammar (a trailing partial row is a row).
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (orig, _) = stage.split_at_mut(SED_MAX_LINES);
+    let (olens, _) = lens.split_at_mut(SED_MAX_LINES);
+    let n = match name {
+        Some(nm) => {
+            let (svc, path) = resolve_ns(nm);
+            if path.len() > VFS_NAME_CAP || path.is_empty() {
+                refuse_line(
+                    con,
+                    "sed: name exceeds the 32-byte wire bound",
+                );
+                return;
+            }
+            if u14_parent_check(con, "sed", path) {
+                return;
+            }
+            print("[SHELL] sed name=");
+            print(nm);
+            match u17_stage_lines(
+                con, "sed", svc, path, SED_MAX_BYTES, orig, olens,
+            ) {
+                Some(n) => n,
+                None => return,
+            }
+        }
+        None => {
+            let Some(pb) = pipe_in() else {
+                refuse_line(
+                    con,
+                    "usage: sed [-n] [-e c].. <c> [tmp:f]",
+                );
+                return;
+            };
+            print("[SHELL] sed name=-");
+            let mut n = 0usize;
+            let mut s = 0usize;
+            let mut over = false;
+            for i in 0..pb.len() {
+                if pb[i] == b'\n' {
+                    let l = &pb[s..i];
+                    if l.len() > SED_MAX_LINE || n >= SED_MAX_LINES {
+                        over = true;
+                        break;
+                    }
+                    orig[n][..l.len()].copy_from_slice(l);
+                    olens[n] = l.len() as u16;
+                    n += 1;
+                    s = i + 1;
+                }
+            }
+            if !over && s < pb.len() {
+                let l = &pb[s..];
+                if l.len() > SED_MAX_LINE || n >= SED_MAX_LINES {
+                    over = true;
+                } else {
+                    orig[n][..l.len()].copy_from_slice(l);
+                    olens[n] = l.len() as u16;
+                    n += 1;
+                }
+            }
+            if over {
+                con_write(con, b"sed");
+                refuse_line(con, ": too-large");
+                return;
+            }
+            n
+        }
+    };
+    print(" cmds=");
+    print_dec(ncmd as u64);
+    print(" in=");
+    print_dec(n as u64);
+    print("\n");
+    // Eval — per staged row, commands run in order on a working
+    // copy; `d` drops the row (its later commands never see it), and
+    // auto-print emits the survivor unless `-n`. Rows count is 1-
+    // based for the numeric addresses (`$` reads `n`).
+    let mut used = 0usize;
+    for i in 0..n {
+        let ln = i as u32 + 1;
+        let mut cur = [0u8; SED_MAX_LINE];
+        let mut clen = olens[i] as usize;
+        cur[..clen].copy_from_slice(&orig[i][..clen]);
+        let mut dropped = false;
+        for ci in 0..ncmd {
+            let c = &mut cmds[ci];
+            if !u38_sed_applies(c, ln, n as u32, &cur[..clen]) {
+                continue;
+            }
+            match c.op {
+                b'p' => {
+                    if !u38_sed_out(con, &cur[..clen], &mut used) {
+                        return;
+                    }
+                }
+                b'd' => {
+                    dropped = true;
+                    break;
+                }
+                _ => {
+                    let Some(hit) =
+                        u38_sed_subst(con, c, &mut cur, &mut clen)
+                    else {
+                        return;
+                    };
+                    if hit
+                        && c.print
+                        && !u38_sed_out(con, &cur[..clen], &mut used)
+                    {
+                        return;
+                    }
+                }
+            }
+        }
+        if !dropped && !nflag && !u38_sed_out(con, &cur[..clen], &mut used)
+        {
+            return;
+        }
+    }
+    print("[SHELL] sed out=");
+    print_dec(used as u64);
     print("\n");
 }
 
@@ -4813,10 +5198,13 @@ const PIPE_SEGS_MAX: usize = 8;
 /// the staged rows exactly like `| head` does (POSIX stdin shape).
 /// U35's `tee`/`xargs` are consumers that also produce — tee's
 /// pass-through and xargs' inner-verb output stage onward exactly
-/// like `grep` mid-pipe.
-const U21_CONSUME: [&[u8]; 15] = [
+/// like `grep` mid-pipe. U38's `sed` joins — the stream editor
+/// reads the staged rows when its `tmp:` operand is absent and its
+/// stdout rows stage onward like `grep`'s.
+const U21_CONSUME: [&[u8]; 16] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
     b"od", b"hexdump", b"xxd", b"strings", b"read", b"tee", b"xargs",
+    b"sed",
 ];
 /// The produce-only census — verbs whose con output is text rows
 /// (consumers produce too — `grep` mid-pipe is both). `true`/
@@ -10827,10 +11215,10 @@ fn cmd_help(con: u64) {
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");
-    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs; <=8 stages)");
+    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed; <=8 stages)");
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
-    con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
+    con_line(con, "  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
     con_line(con, "  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)");

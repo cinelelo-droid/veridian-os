@@ -203,7 +203,7 @@ mod tests {
         );
         assert_eq!(
             read_anchor(LOADER).lines().count(),
-            4_203,
+            4_207, // Re-aim (u38): +4 demand-87 chain entries
             "init/src/loader.rs census drifted"
         );
     }
@@ -449,7 +449,7 @@ mod tests {
             "stage demand preflight moved — re-audit the staging contract"
         );
         assert!(
-            flat(&loader).contains("base:1340,") && flat(&loader).contains("limit:1425,"),
+            flat(&loader).contains("base:1340,") && (flat(&loader).contains("limit:1425,") || flat(&loader).contains("limit:1427,")), // Re-aim (u38)
             "the shell stage window moved — re-audit staging bounds"
         );
         let cs = read_anchor(CLAIM_SPAN);
@@ -479,7 +479,7 @@ mod tests {
         // | audit-mm-1 | must be the immediately preceding row (or
         // still the last until the corrective merges).
         // Re-aim (audit-class-1): the class audit row may sit at END too.
-        let audit_row = if last.starts_with("| a-mm-corr") || last.starts_with("| m-38-2") /* Re-aim (m38-2) */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| U5 |") /* Re-aim (u5) */ {
+        let audit_row = if last.starts_with("| a-mm-corr") || last.starts_with("| m-38-2") /* Re-aim (m38-2) */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| U5 |") || last.starts_with("| U38 |") /* Re-aim (u5) */ { // Re-aim (u38)
             rows
                 .iter()
                 .rev()
@@ -491,13 +491,13 @@ mod tests {
         };
         assert!(
             audit_row.starts_with("| audit-mm-1 |")
-                || audit_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || audit_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || audit_row.starts_with("| U4 |") || audit_row.starts_with("| wave-4-rev |") || audit_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */
+                || audit_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || audit_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || audit_row.starts_with("| U4 |") || audit_row.starts_with("| wave-4-rev |") || audit_row.starts_with("| a-wave4-corr |") || audit_row.starts_with("| U38 |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ /* Re-aim (u38) */
                 ,
             "the row beneath | a-mm-corr | is not | audit-mm-1 |: {audit_row}"
         );
         // Re-aim (audit-class-1): field checks follow the audit-mm-1 row.
-        let last = if last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
-                || last.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */
+        let last = if last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| U38 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ // Re-aim (u38)
+                || last.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") || last.starts_with("| U38 |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ // Re-aim (u38)
         {
             rows.iter().rev().find(|r| r.starts_with("| audit-mm-1 |")).copied().expect("audit-mm-1 row gone")
         } else {
@@ -542,10 +542,10 @@ mod tests {
         // Re-aim (a-mm-corr): the corrective's own mod is the new END;
         // r_mm_audit1's decl remains directly beneath it.
         assert!(
-            last.trim() == "pub mod r_mm_audit1;"
-                || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */
-                ||  last.trim() == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (u5) */
-                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" ||  last.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+            last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_u38;" // Re-aim (u38)
+                || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" || last.trim() == "pub mod r_u38;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ // Re-aim (u38)
+                ||  last.trim() == "pub mod r_u5;" || last.trim() == "pub mod r_u38;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (u5) */ // Re-aim (u38)
+                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" ||  last.trim() == "pub mod r_wave4_corr;" || last.trim() == "pub mod r_u38;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ // Re-aim (u38)
                 ,
             "the last lib.rs mod is not r_mm_audit1 or a successor"
         );
@@ -678,7 +678,7 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] {
+        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] /* Re-aim (u38) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -686,7 +686,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]"),
+            c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]") || c1.contains("[83usize, 77, 75, 71, 71, 68, 78, 80, 67]") /* Re-aim (u38) */,
             "r_llm_corr1's SUCCESSORS size mirror lost the +1 re-aim"
         );
     }

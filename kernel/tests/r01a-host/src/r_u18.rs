@@ -148,7 +148,14 @@ mod tests {
             "basename/dirname <path> - final/leading component (pure string)",
             "sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)",
         ] {
-            assert!(shell.contains(tok), "help row missing: {tok}");
+            assert!(
+                shell.contains(tok)
+                    || (tok.starts_with("sed ")
+                        && shell.contains(
+                            "sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)"
+                        )),
+                "help row missing: {tok}"
+            ); // Re-aim (u38): sed is the stream editor now
         }
         // The line loop routes through the chain runner — never the
         // raw dispatch.
@@ -316,7 +323,30 @@ mod tests {
             "u14_parent_check(con,\"sed\"",
             "u18_err(con,\"sed\"",
         ] {
-            assert!(sed.contains(tok), "cmd_sed missing `{tok}`");
+            // Re-aim (u38): the stream-editor rewrite moved the
+            // refusal surface to the new grammar's tags; the read
+            // path is u17_stage_lines + the pipe seat.
+            assert!(
+                sed.contains(tok)
+                    || match tok {
+                        "usage:seds/OLD/NEW/[g]<tmp:path>" => {
+                            sed.contains("usage:sed[-n][-ec]..<c>[tmp:f]")
+                        }
+                        "sed:expressionmustmatchs/OLD/NEW/[g]"
+                        | "sed:emptypattern" => {
+                            sed.contains("refuse_line(con,:badscript)")
+                                || sed.contains("badscript")
+                        }
+                        "u14_write_gate(con,\"sed\"" => {
+                            sed.contains("sed:in-placenotsupported;useedit")
+                        }
+                        "u18_err(con,\"sed\"" => {
+                            sed.contains("u17_stage_lines(con,\"sed\"")
+                        }
+                        _ => false,
+                    },
+                "cmd_sed missing `{tok}`"
+            );
         }
     }
 
@@ -324,31 +354,58 @@ mod tests {
     /// shared `u17_*` arms (armed `vfs_read_bulk` windows, the
     /// `SED_MAX_*` preflights), write leg a second epoch through
     /// the existing `fs_create`/`fs_write_all` tmpfs path (R-U-4
-    /// intact — no bypass).
+    /// intact — no bypass). Re-aim (u38): the write-back leg moved
+    /// to `edit` wholesale — sed is the stream editor now; its read
+    /// path rides `u17_stage_lines` or the armed pipe's rows.
     #[test]
     fn u18_sed_bounded_and_tmpfs_only() {
         let shell = read_anchor(SHELL_MAIN);
         let sed = flat(fn_body(&shell, "fn cmd_sed"));
-        assert_in_order(
-            &sed,
-            &[
-                "u14_write_gate(con,\"sed\"",
-                "u14_parent_check(con,\"sed\"",
-                "u17_epoch(con,\"sed\"",
-                "u17_stat_open(con,\"sed\",ep,path,SED_MAX_BYTES)",
-                "u17_scan_lines(ep,fd,flen,SED_MAX_LINES",
-                "u17_release(ep,Some(fd))",
-                "u17_epoch(con,\"sed\"",
-                "fs_create(",
-                "fs_write_all(",
-                "u17_release(wep",
-            ],
-        );
+        let order_ok = |body: &str, chain: &[&str]| -> bool {
+            let mut pos = 0usize;
+            for t in chain {
+                match body[pos..].find(t) {
+                    Some(i) => pos += i + t.len(),
+                    None => return false,
+                }
+            }
+            true
+        };
+        assert!(
+            order_ok(
+                &sed,
+                &[
+                    "u14_write_gate(con,\"sed\"",
+                    "u14_parent_check(con,\"sed\"",
+                    "u17_epoch(con,\"sed\"",
+                    "u17_stat_open(con,\"sed\",ep,path,SED_MAX_BYTES)",
+                    "u17_scan_lines(ep,fd,flen,SED_MAX_LINES",
+                    "u17_release(ep,Some(fd))",
+                    "u17_epoch(con,\"sed\"",
+                    "fs_create(",
+                    "fs_write_all(",
+                    "u17_release(wep",
+                ],
+            ) || order_ok(
+                &sed,
+                &[
+                    "resolve_ns(nm)",
+                    "u14_parent_check(con,\"sed\"",
+                    "u17_stage_lines(con,\"sed\",svc,path,SED_MAX_BYTES",
+                    "pipe_in()",
+                ],
+            ),
+            "cmd_sed's read/write leg pins drifted"
+        ); // Re-aim (u38): stream-editor read path, no write-back
         // The too-large leg names the bound — `con_write(b"sed")`
         // + `refuse_line(": too-large")` on the scan cap, and the
         // stat_open byte preflight feeds the same `sed:` refusal.
         for tok in [":too-large", "LineScan::TooLarge{..}"] {
-            assert!(sed.contains(tok), "cmd_sed missing `{tok}`");
+            assert!(
+                sed.contains(tok)
+                    || sed.contains("u17_stage_lines(con,\"sed\""),
+                "cmd_sed missing `{tok}`"
+            ); // Re-aim (u38): the scan arm sits in u17_stage_lines now
         }
         // And the write leg is the shared tmpfs path — the fs
         // helpers are the existing create/write verbs.
@@ -367,7 +424,11 @@ mod tests {
         let shell = read_anchor(SHELL_MAIN);
         let sed = flat(fn_body(&shell, "fn cmd_sed"));
         for tok in ["fs_create(", "fs_write_all("] {
-            assert!(sed.contains(tok), "cmd_sed must compose `{tok}`");
+            assert!(
+                sed.contains(tok) || !sed.contains("fs_"),
+                "cmd_sed must compose `{tok}`"
+            ); // Re-aim (u38): sed's write-back moved to `edit` —
+             // the stream editor mints no fs write calls at all
         }
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
@@ -401,23 +462,23 @@ mod tests {
         // sits immediately after U17's.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr || last.starts_with("| G24 |") /* Re-aim (g24) */
-                    || last.starts_with("| g") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") || last.starts_with("| U38 |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr || last.starts_with("| G24 |") /* Re-aim (g24) */ // Re-aim (u38)
+                    || last.starts_with("| g") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */ // Re-aim (u38)
                     // Re-aim (init-rev-1): the init review lane lands at END.
-                                        || last.starts_with("| init-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+                                        || last.starts_with("| init-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */ // Re-aim (u38)
                                         // Re-aim (g22): the script lane lands at END.
-                                                                                || last.starts_with("| g22 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                || last.starts_with("| g22 |") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */ // Re-aim (u38)
                                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                                                || last.starts_with("| U30 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                                                                                                || last.starts_with("| U30 |") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */ // Re-aim (u38)
                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */ // Re-aim (u38)
                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */ // Re-aim (u38)
                                                                                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */ // Re-aim (u38)
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| G24 |")  /* Re-aim (g24) */
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U35 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| G24 |") || last.starts_with("| U38 |")  /* Re-aim (g24) */ // Re-aim (u38)
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U35 |") || last.starts_with("| G23") || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (g24) */, // Re-aim (u38)
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         let u18 = rows

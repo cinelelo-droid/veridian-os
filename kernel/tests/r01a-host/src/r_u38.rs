@@ -1,0 +1,464 @@
+//! r_u38 — the bounded `sed` lane (u/38-sed): a stream editor
+//! subset for the shell — the scripting sibling of `edit`/`diff`,
+//! pipe-seat-able per U21's `|` capture conventions.
+//!
+//!   * `sed [-n] [-e <cmds>].. [<cmds>] [tmp:<file>]` — the POSIX
+//!     subset over literal-substring patterns (the `grep` engine's
+//!     class verbatim — no regex minted): commands
+//!     `[<addr>[,<addr>]](p|d|s/old/new/[gp])` where `<addr>` is a
+//!     1-based `N`, `$`, or `/<lit>/` range anchor; `p` prints a
+//!     selected row, `d` drops it (later commands never see it),
+//!     `s` rewrites first (`g` = every) occurrence and `s///p`
+//!     reprints on hit. Auto-print is the default; `-n` suppresses
+//!     it. Multiple `-e` scripts append in order (the `;`-joined
+//!     single script parses identically — SED_MAX_CMDS=8 total).
+//!   * Input: the `tmp:` file operand rides `u17_stage_lines` (the
+//!     shared epoch/stat/scan arm verbatim — `blk:`/bare/vfs names
+//!     type `sed: only tmp: file operands`); absent it, the armed
+//!     pipe seat's staged rows split on the same `\n` grammar.
+//!   * Bounds: SED_MAX_LINES=256 staged rows × SED_MAX_LINE
+//!     (=DIFF_LINE_LEN) bytes, SED_MAX_CMDS=8 commands,
+//!     SED_PAT_MAX=GREP_PAT_MAX patterns, SED_MAX_OUT=PIPE_MAX
+//!     emitted bytes — over-bound types `sed: too-large` /
+//!     `sed: too many commands`, never a silent clamp.
+//!   * Typed refusals: `usage: sed [-n] [-e c].. <c> [tmp:f]`,
+//!     `sed: bad script`, `sed: too many commands`,
+//!     `sed: too many operands`, `sed: only tmp: file operands`,
+//!     `sed: unsupported flag`, `sed: in-place not supported; use
+//!     edit`, `sed: name exceeds the 32-byte wire bound`,
+//!     `sed: too-large`, and the `u17_stage_lines` refusal tags.
+//!   * Classification: `sed` leaves TOOL_RUN_VERBS (the U18
+//!     in-place write-back leg is extinct — ReadOnly via the
+//!     script_head_class fallthrough), joins U21_CONSUME (16).
+//!
+//! Staging: shell.elf demand measured 82 PT_LOAD + 4 stack + 1
+//! DDENV = 87 > 85 → limit-only extension to
+//! SlotSpan{base:1340, limit:1427} (loader.rs + spawn_pool +
+//! SHELL_STAGE_LIMIT + every `1340..14xx`/`limit:14xx` pin).
+//!
+//! Zero wire ops, zero new `static mut` (the staging buffers are
+//! SORT_LINES/SORT_LENS re-sliced — the census stays 45).
+//!
+//! Equal-or-greater: every prior pin stands; every admission,
+//! disjunction, census cell, and size table carries its
+//! `Re-aim (u38)` marker.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    /// Line numbers are SOF assertions only — every shape below
+    /// pins needles, never offsets.
+    const SHELL_MAIN: &str = "shell/src/main.rs";
+    const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
+    const CONTRACT: &str = "shared/src/d3_contract.rs";
+    const LOADER: &str = "init/src/loader.rs";
+    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const U5_SPAWN: &str = "kernel/tests/r01a-host/src/u5_spawn.rs";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/u38_sed.cmd.txt";
+    const RUNNER: &str = "tools/run-u38-tcg.sh";
+    const REPORT: &str = "docs/u38-sed.md";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    /// Whitespace-stripped needle match.
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn count(haystack: &str, needle: &str) -> usize {
+        haystack.matches(needle).count()
+    }
+
+    fn u_ledger() -> String {
+        let tracker = read_anchor(TRACKER);
+        let start = tracker.find("## U-ledger").expect("U-ledger missing");
+        tracker[start..].to_string()
+    }
+
+    /// (i) `sed` machinery — the bound consts, the address/cmd
+    /// types, the four helpers, the dispatch arm, and the staged
+    /// input arms (file via u17, pipe via the armed capture).
+    #[test]
+    fn u38_sed_machinery() {
+        let f = flat(&read_anchor(SHELL_MAIN));
+        for needle in [
+            "constSED_MAX_LINES:usize=256;",
+            "constSED_MAX_LINE:usize=DIFF_LINE_LEN;",
+            "constSED_MAX_OUT:usize=PIPE_MAX;",
+            "constSED_MAX_CMDS:usize=8;",
+            "constSED_PAT_MAX:usize=GREP_PAT_MAX;",
+            "enumSedAddr{",
+            "structSedCmd{",
+            "constSED_CMD_BLANK:SedCmd=",
+            "fnu38_sed_addr(t:&[u8],i:&mutusize)",
+            "fnu38_sed_cmds(",
+            "fnu38_sed_applies(c:&mutSedCmd,ln:u32,last:u32,line:&[u8])->bool",
+            "fnu38_sed_subst(",
+            "fnu38_sed_out(con:u64,line:&[u8],used:&mutusize)->bool",
+            "fncmd_sed(con:u64,arg:Option<&str>)",
+            "\"sed\"=>cmd_sed(con,arg.and_then(|r|core::str::from_utf8(r).ok())),",
+            "stage.split_at_mut(SED_MAX_LINES)",
+            "u17_stage_lines(con,\"sed\",svc,path,SED_MAX_BYTES,orig,olens,)",
+            "letSome(pb)=pipe_in()else{",
+        ] {
+            assert!(f.contains(needle), "sed machinery missing `{needle}`");
+        }
+        // The eval loop: per-row command pass, `d` drops before
+        // auto-print, `-n` suppresses the auto leg.
+        for needle in [
+            "letmutdropped=false;",
+            "b'd'=>{dropped=true;break;}",
+            "if!dropped&&!nflag&&!u38_sed_out(con,&cur[..clen],&mutused)",
+        ] {
+            assert!(f.contains(needle), "sed eval leg missing `{needle}`");
+        }
+    }
+
+    /// (ii) Every refusal class is typed — usage, script parse,
+    /// flag, operand namespace, name bound, size — plus the
+    /// in-place `-i` steer at `edit`.
+    #[test]
+    fn u38_sed_refusals() {
+        let f = flat(&read_anchor(SHELL_MAIN));
+        for needle in [
+            "\"usage:sed[-n][-ec]..<c>[tmp:f]\"",
+            "\"sed:in-placenotsupported;useedit\"",
+            "\"sed:unsupportedflag\"",
+            "\"sed:toomanyoperands\"",
+            "\"sed:onlytmp:fileoperands\"",
+            "\"sed:nameexceedsthe32-bytewirebound\"",
+            "Err(\"toomanycommands\")",
+            "ok_or(\"badscript\")",
+            "con_write(con,b\"sed\");refuse_line(con,\":too-large\")",
+        ] {
+            assert!(f.contains(needle), "sed refusal missing `{needle}`");
+        }
+        // The bad-script tag counts — a malformed address, range,
+        // op, or s/// field all type the same class.
+        assert!(
+            count(&f, "\"badscript\"") >= 8,
+            "bad-script must type every malformed cmd leg"
+        );
+        // The wire-bound gate precedes the parent check.
+        let name_gate = f.find("sed:nameexceedsthe32-bytewirebound").unwrap();
+        let parent = f.find("u14_parent_check(con,\"sed\",path)").unwrap();
+        assert!(name_gate < parent, "name bound must gate parent check");
+    }
+
+    /// (iii) HELP row + the pipe census — `sed` consumes staged
+    /// rows and stages its stdout onward like `grep` mid-pipe.
+    #[test]
+    fn u38_help_and_census() {
+        let f = flat(&read_anchor(SHELL_MAIN));
+        for needle in [
+            "\"sed[-n][-ec]..<c>[tmp:f]-streamedit:[a[,a]]{p,d,s/x/y/[gp]}a=N|$|/lit/(pipe-able)\"",
+            "constU21_CONSUME:[&[u8];16]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",];",
+            "stringsreadteexargssed;<=",
+        ] {
+            assert!(f.contains(needle), "census missing `{needle}`");
+        }
+        // sed is NOT produce-only — it consumes the armed capture.
+        assert!(
+            !f.contains("U21_PRODUCE_ONLY:[&[u8];28]"),
+            "sed must not join the produce-only census"
+        );
+    }
+
+    /// (iv) Classification — `sed` leaves TOOL_RUN_VERBS (the U18
+    /// write-back leg is extinct); the tool layer classifies it
+    /// ReadOnly through the script_head_class fallthrough.
+    #[test]
+    fn u38_classification() {
+        let tc = flat(&read_anchor(TOOLCALL));
+        assert!(
+            tc.contains("TOOL_RUN_VERBS:[&str;9]"),
+            "TOOL_RUN_VERBS must shed the sed member (U38 read-side)"
+        );
+        // No Mutating arm may mint for the stream verb.
+        assert!(
+            !tc.contains("ifhead==b\"sed\"{returnScriptClass::Mutating;}"),
+            "sed must stay ReadOnly — the in-place leg is extinct"
+        );
+    }
+
+    /// (v) Zero wire + zero new statics — no `0x4B` minted, the
+    /// contract file untouched, and the `static mut` census holds
+    /// at 45 (SORT_LINES/SORT_LENS re-sliced, never re-minted).
+    #[test]
+    fn u38_zero_wire_and_statics() {
+        let dc = read_anchor(CONTRACT);
+        assert!(
+            dc.contains("D3_VFS_READ_BULK"),
+            "the vfs band must still carry READ_BULK"
+        );
+        assert!(
+            !dc.contains("0x4B"),
+            "no wire op may be minted by the sed lane"
+        );
+        let shell = read_anchor(SHELL_MAIN);
+        assert_eq!(
+            count(&shell, "static mut"),
+            45,
+            "static mut census drifted — sed reuses SORT_* buffers"
+        );
+    }
+
+    /// (vi) The staging band moved honestly — demand 87 → the
+    /// limit extends to 1427 with base 1340 pinned.
+    #[test]
+    fn u38_staging_band() {
+        let loader = flat(&read_anchor(LOADER));
+        assert_eq!(
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1427,}").count(),
+            1,
+            "shell stage span must be [1340,1427) exactly once"
+        );
+        let pool = read_anchor(SPAWN_POOL);
+        assert!(pool.contains("1340..1427"), "spawn_pool band doc missing 1427");
+        let u5 = read_anchor(U5_SPAWN);
+        assert!(
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427"),
+            "u5_spawn band pin missing 1427"
+        );
+    }
+
+    /// (vii) `pub mod r_u38;` is lib.rs's LAST module; the
+    /// `| U38 |` row ends the U-ledger carrying branch + report +
+    /// pins + gates + sidecar cells; sidecar + runner + report
+    /// carry the field shape.
+    #[test]
+    fn u38_lib_end_ledger_sidecar_runner() {
+        let lib = read_anchor(LIB);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        let last_mod = mods.last().map(|l| l.trim());
+        assert_eq!(
+            last_mod,
+            Some("pub mod r_u38;"),
+            "lib.rs must end on the lane's own module"
+        );
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| U38 |"),
+            "the last U-ledger row is not | U38 |: {last}"
+        );
+        for cell in [
+            "u/38-sed",
+            "u38:",
+            "docs/u38-sed.md",
+            "r_u38.rs",
+            "u38_sed.cmd.txt",
+        ] {
+            assert!(last.contains(cell), "| U38 | row missing `{cell}`");
+        }
+        // Ledger history preserved — the prior U row stands.
+        assert!(
+            rows.iter().any(|r| r.starts_with("| U36 |")),
+            "the U36 ledger row vanished — history must be preserved"
+        );
+        assert!(anchor_path(REPORT).exists(), "docs/u38-sed.md missing");
+        let md = read_anchor(REPORT);
+        for cell in [
+            "sed",
+            "sed: bad script",
+            "sed: in-place not supported; use edit",
+            "SED_MAX_LINES",
+            "1427",
+        ] {
+            assert!(md.contains(cell), "report missing `{cell}`");
+        }
+        let sc = read_anchor(SIDECAR);
+        for needle in [
+            "u38",
+            "backend=QEMU-TCG",
+            "qemu_version=",
+            "VERDICT=",
+            "u4_gate_bound=",
+        ] {
+            assert!(sc.contains(needle), "sidecar missing `{needle}`");
+        }
+        let runner = read_anchor(RUNNER);
+        for needle in [
+            "run-u38-tcg.sh",
+            "u38_sed.cmd.txt",
+            "send ",
+            "VERDICT",
+        ] {
+            assert!(runner.contains(needle), "runner missing `{needle}`");
+        }
+    }
+
+    /// (viii) The TCG driver exercises every lane leg verbatim —
+    /// s/// substitute + -n print + range + d delete legs and the
+    /// refusal legs (-i, bad script, too many commands, flag, ns).
+    #[test]
+    fn u38_runner_legs_verbatim() {
+        let runner = read_anchor(RUNNER);
+        for needle in [
+            "sed 's/",
+            "sed -n ",
+            "sed '2d'",
+            "sed -i ",
+            "sed: in-place not supported; use edit",
+            "sed: bad script",
+            "sed: too many commands",
+            "sed: only tmp: file operands",
+            "cmd=sed",
+            "VERDICT",
+        ] {
+            assert!(runner.contains(needle), "runner missing `{needle}`");
+        }
+    }
+
+    /// (ix) Every prior lane pin this lane flips carries its
+    /// `Re-aim (u38)` marker at equal-or-greater — the
+    /// SUCCESSORS/FAMILIES unions, the last-mod disjunctions, the
+    /// LAST_OK recount, the pw2r nine-tuple + string mirrors, and
+    /// the marker census across the suite.
+    #[test]
+    fn u38_re_aims_equal_or_greater() {
+        // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
+        // `pub mod r_u38;` with the +1 size re-derived.
+        for (f, n) in [
+            ("kernel/tests/r01a-host/src/r_g17.rs", 65),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 83),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 77),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 75),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 71),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 71),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 63),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 62),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 67),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 68),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 67),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 61),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 78),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 80),
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 61),
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"pub mod r_u38;\""),
+                "{f} SUCCESSORS missing the lane member"
+            );
+            assert!(
+                s.contains(&format!("[&str; {n}]")),
+                "{f} array size not re-derived to {n}"
+            );
+        }
+        // 16 FAMILIES unions admit `| U38 |`.
+        for f in [
+            "kernel/tests/r01a-host/src/r_iommu_corr.rs",
+            "kernel/tests/r01a-host/src/r_iommu_rev1.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_lo_corr.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_corr.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+            "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"| U38 |\","),
+                "{f} FAMILIES missing the lane row member"
+            );
+        }
+        // LAST_OK grew 60 -> 61 in r_llm_audit1.
+        let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
+        assert!(llm.contains("const LAST_OK: [&str; 61]"));
+        // The nine-file census re-derived — pw2's cases table and
+        // the usize literal mirror.
+        let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] {
+            assert!(
+                pw2.contains(&format!("{n})")),
+                "r_plat_wire2_rev size table lost the lane's +1"
+            );
+        }
+        // The string size-table mirrors.
+        for f in [
+            "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
+            "kernel/tests/r01a-host/src/r_llm_r2_corr.rs",
+            "kernel/tests/r01a-host/src/r_u29.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"78\", \"80\", \"67\""),
+                "{f} string size-table not re-derived"
+            );
+        }
+        // The marker census — the wave touched the union +
+        // disjunction + recount surface.
+        let mut marked = 0usize;
+        for e in std::fs::read_dir(repo_root().join("kernel/tests/r01a-host/src"))
+            .expect("src dir unreadable")
+        {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "rs") {
+                let src = std::fs::read_to_string(&p).expect("rs unreadable");
+                if src.contains("Re-aim (u38)") {
+                    marked += 1;
+                }
+            }
+        }
+        assert!(
+            marked >= 100,
+            "the u38 re-aim wave touched too few files: {marked}"
+        );
+    }
+
+    /// kernel/src recount — measured, not restated: the lane
+    /// moves zero kernel bytes.
+    #[test]
+    fn u38_kernel_recount() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    for line in bytes.split(|&b| b == b'\n') {
+                        let has = |needle: &[u8]| {
+                            line.windows(needle.len()).any(|w| w == needle)
+                        };
+                        if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
+                            unsafe_n += 1;
+                        }
+                        if has(b"asm!") {
+                            asm_n += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 148_528, 571, 135),
+            "kernel/src recount drifted — re-measure and re-aim"
+        );
+    }
+}

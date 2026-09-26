@@ -163,16 +163,17 @@ mod tests {
         assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 4 * PROGRAM_BAND_STRIDE);
         assert_eq!(SPAWN_POOL_LIMIT, 3888);
         // The region clears the surveyed neighbours: it sits above
-        // the shell's U.20-relocated staging window (1340..1425 —
+        // the shell's U.20-relocated staging window (1340..1427 —
         // grown +10 at U.30's demand 75, +3 at U.33's 78, +1 at the
         // merged U.32 82 — Re-aim (u32), +1 at U.35's 83 — Re-aim (u35),
-        // +1 at the corr merged 84, +1 at U.36's 85 — Re-aim (u36))
+        // +1 at the corr merged 84, +1 at U.36's 85 — Re-aim (u36),
+        // +2 at U.38's 87 — Re-aim (u38))
         // the band above the transient rodata windows; the
         // contiguous claim's fence above
         // the agent bands is the vmm stage base at 3888 now, per
         // `agent_frame_budget`) and ends inside
         // the radix bound it is fenced by.
-        const SHELL_STAGE_LIMIT: u64 = 1425; // Re-aim (u36): loader.rs shell.elf stage_span.limit at demand 85
+        const SHELL_STAGE_LIMIT: u64 = 1427; // Re-aim (u38): loader.rs shell.elf stage_span.limit at demand 87
         const INIT_ROOT_SLOTS_BOUND: u64 = 4096; // loader.rs INIT_ROOT_SLOTS
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
         assert!(SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT);

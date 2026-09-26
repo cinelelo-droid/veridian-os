@@ -10065,3 +10065,4 @@ pub mod r_wave4_rev;
 // prints the real tid; n-WAVE4-2 the stale-sid prose names the
 // 2^24-mint bounded wrap verbatim.
 pub mod r_wave4_corr;
+pub mod r_u38;

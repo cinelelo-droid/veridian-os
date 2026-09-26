@@ -372,7 +372,7 @@ mod tests {
                 later.starts_with("| U34 |") ||
                 later.starts_with("| U35 |") ||
                 later.starts_with("| G23 |") || later.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */
-                || later.starts_with("| g22-r2-corr |") || later.starts_with("| G24 |") /* Re-aim (g24) */ || later.starts_with("| U36 |"),  // Re-aim (u36)
+                || later.starts_with("| g22-r2-corr |") || later.starts_with("| G24 |") /* Re-aim (g24) */ || later.starts_with("| U36 |") || later.starts_with("| U38 |"),  // Re-aim (u36) // Re-aim (u38)
                 // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
                 "unexpected ledger row after audit-g1: {later}"
             );

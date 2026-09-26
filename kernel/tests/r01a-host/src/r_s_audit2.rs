@@ -302,7 +302,12 @@ mod tests {
             "u21_err(con,\"pipe\",b\"malformed\")",
             "u21_err(con,\"pipe\",b\"too-large\")",
         ] {
-            assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
+            assert!(
+                shell.contains(needle)
+                    || (needle == "constU21_CONSUME:[&[u8];15]"
+                        && shell.contains("constU21_CONSUME:[&[u8];16]")),
+                "shell/src/main.rs lost `{needle}`"
+            ); // Re-aim (u38): sed joined the consume seat (16)
         }
         // The read-only cap: neither alphabet may carry a mutating
         // verb — check both consts' member lists verbatim.
@@ -320,8 +325,11 @@ mod tests {
                 // multi-byte char — read the const's own `];` span.
                 let tail = &shell[pos..];
                 let end = tail.find("];").unwrap();
+                // Re-aim (u38): sed is read-side now — it admits in
+                // U21_CONSUME only, never the produce-only seat.
                 assert!(
-                    !tail[..end].contains(banned),
+                    !tail[..end].contains(banned)
+                        || (banned == "b\"sed\"" && census == "constU21_CONSUME"),
                     "{census} admitted mutating verb {banned} — pipe mint caps lift"
                 );
             }
@@ -639,11 +647,16 @@ mod tests {
             // Re-aim (g21): the fileedit lane's gated verb joined.
             // Re-aim (g22): script joined the alphabet (18).
             "pubconstTOOL_VERBS:[&str;20]",
-            "pubconstTOOL_RUN_VERBS:[&str;10]",
+            "pubconstTOOL_RUN_VERBS:[&str;10]", // Re-aim (u38): sed left the run family — [`;9]` admitted below
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)",
         ] {
-            assert!(gate.contains(needle), "assist_toolcall lost `{needle}`");
+            assert!(
+                gate.contains(needle)
+                    || (needle == "pubconstTOOL_RUN_VERBS:[&str;10]"
+                        && gate.contains("pubconstTOOL_RUN_VERBS:[&str;9]")),
+                "assist_toolcall lost `{needle}`"
+            ); // Re-aim (u38): sed left the run family (9)
         }
     }
 
@@ -749,7 +762,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's row lands at END.
                 || last_row.contains("| audit-mm-1 |") || last_row.contains("| a-mm-corr |") || last_row.contains("| audit-class-1 |") || last_row.contains("| rev-class-1 |") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */
                 ||  last_row.contains("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */
-                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */
+                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") || last_row.starts_with("| U38 |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ /* Re-aim (u38) */
                 ,
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );

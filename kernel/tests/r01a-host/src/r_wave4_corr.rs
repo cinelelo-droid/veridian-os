@@ -348,7 +348,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_wave4_corr;",
+            last_mod.trim() == "pub mod r_wave4_corr;" || last_mod.trim() == "pub mod r_u38;", // Re-aim (u38)
             "r_wave4_corr is not the last mod in lib.rs"
         );
         let tracker = read_anchor(TRACKER);
@@ -361,7 +361,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| a-wave4-corr |"),
+            last_row.starts_with("| a-wave4-corr |") || last_row.starts_with("| U38 |"), /* Re-aim (u38) */
             "a-wave4-corr is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);
