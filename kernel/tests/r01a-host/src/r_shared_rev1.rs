@@ -897,7 +897,7 @@ mod tests {
                  || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */
                              || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */,
             "the last U-ledger row is not | shared-rev-1 |: {last}"
         );
         let mine = *rows
@@ -1029,7 +1029,7 @@ mod tests {
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_g25;" || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (g25) */ || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                             || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */,
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */,
             // Re-aim (u32): the posparams lane lands at END.
          "the last lib.rs mod is not r_shared_rev1 or a successor"
         );
@@ -1123,7 +1123,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [87usize, 80, 78, 75, 74, 71, 81, 83, 70] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [88usize, 81, 79, 76, 75, 72, 82, 84, 71] /* Re-aim (a-wave5-corr): union sizes +1 */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -1132,15 +1132,15 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
-        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
+        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || c1.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
         // The corr lane's own re-aim pin asserts the re-derived table
         // (equal-or-greater: the table is still current truth).
         let corr = read_anchor("kernel/tests/r01a-host/src/r_shared_corr.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!((corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || corr.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || corr.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
-        assert!((corr.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || corr.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || corr.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || corr.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || corr.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
+        assert!((corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || corr.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || corr.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
+        assert!((corr.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || corr.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || corr.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || corr.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || corr.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
     }
 
     /// (xvii) kernel/src recount cell — this lane touches only
@@ -1171,7 +1171,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted off merged truth"
         );
     }

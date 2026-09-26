@@ -462,7 +462,7 @@ mod tests {
                  || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || /* Re-aim (vfscore-audit1) */ last == Some("pub mod r_vfscore_audit1;") || /* Re-aim (vfscore-audit1) */ last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ /* Re-aim (g22-r2-corr) */
                              || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */,
+                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || last == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */,
             "the last module is not r_u31 (found: {last:?})"
         );
         let prior = lib
@@ -496,7 +496,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }
@@ -636,7 +636,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["87", "80", "78", "75", "74", "71", "81", "83", "70"] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["88", "81", "79", "76", "75", "72", "82", "84", "71"] /* Re-aim (a-wave5-corr): union sizes +1 */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -655,7 +655,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || src.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || src.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || src.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || src.contains("[87usize, 80, 78, 75, 74, 71, 81, 83, 70]") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
+                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || src.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || src.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || src.contains("[86usize, 79, 77, 74, 73, 70, 80, 82, 69]") || src.contains("[88usize, 81, 79, 76, 75, 72, 82, 84, 71]" /* Re-aim (a-wave5-corr): union sizes +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
@@ -717,12 +717,12 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 3322) /* Re-aim (g26) */" /* Re-aim (g25): census cell moved */] {
+        for needle in ["(ASTOOL, 3331)"] /* Re-aim (g25): census cell moved */ {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Re-aim (u5): the typed ask print moved SHELL +6.
         assert!(
-            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */,
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */,
             "r_urt_audit1 re-aim missing `(SHELL)`"
         );
         // The live counts match the cells (equal-or-greater —

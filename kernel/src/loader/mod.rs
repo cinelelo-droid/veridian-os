@@ -142,10 +142,15 @@ pub fn spawn_user_process(
 
     let mut vspace = PageTableManager::new_for_process(pml4_frame);
 
-    // Map telemetry page read-only for user-space at TELEMETRY_USER_VA
+    // Map telemetry page read-only for user-space at TELEMETRY_USER_VA.
+    // a-wave5-corr / n-WAVE5-4: F-MM-1-4 parity — the read-only
+    // telemetry page must never be executable in ANY vspace; init's
+    // own loader map carried PRESENT|USER while create_new_vspace's
+    // arm (vmm.rs) already armed NO_EXECUTE.
     let telemetry_phys = unsafe { crate::syscall::TELEMETRY_PHYS_FRAME };
     let telemetry_user_va = TELEMETRY_USER_VA;
-    let pte_flags = PageFlags::PRESENT | PageFlags::USER;
+    let pte_flags =
+        PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
     vspace
         .map_page(
             VirtAddr(telemetry_user_va),

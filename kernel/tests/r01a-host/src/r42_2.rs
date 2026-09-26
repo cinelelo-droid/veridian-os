@@ -146,7 +146,7 @@ mod tests {
     // published table still sums to 148,238, so EXPECT_LOC keeps the
     // doc figure for `cluster_table_sums` and LIVE_LOC pins the tree.
     const EXPECT_LOC: usize = 148_238; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
-    const LIVE_LOC: usize = 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+    const LIVE_LOC: usize = 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     const EXPECT_UNSAFE: usize = 571; // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block
     const EXPECT_ASM: usize = 135;
 

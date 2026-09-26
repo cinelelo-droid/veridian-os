@@ -238,7 +238,7 @@ mod tests {
         assert!(
             last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || last_mod == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || last_mod == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */,
+                || last_mod == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || last_mod == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -251,7 +251,7 @@ mod tests {
         assert!(
             last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */,
             "the last U-ledger row is not | U38 |: {last}"
         );
         if last.starts_with("| U38 |") {
@@ -334,20 +334,20 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u38;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 69 /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 87 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 80 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 78 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 75 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 74 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 66 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 65 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 70 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 71 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_u22.rs", 70 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_u23.rs", 64 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 81 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 83 /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 70 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 88 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 81 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 79 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 76 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 75 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 67 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 66 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 71 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 72 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_u22.rs", 71 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_u23.rs", 65 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 82 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 84 /* Re-aim (a-wave5-corr) *//* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 64 /* Re-aim (u39) */ /* Re-aim (g26) */),
         ] {
             let s = read_anchor(f);
@@ -391,7 +391,7 @@ mod tests {
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [87usize, 80, 78, 75, 74, 71, 81, 83, 70] /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
+        for n in [88usize, 81, 79, 76, 75, 72, 82, 84, 71] /* Re-aim (a-wave5-corr): union sizes +1 */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
@@ -405,7 +405,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */,
+                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ || s.contains("\"88\", \"81\", \"79\", \"76\", \"75\", \"72\", \"82\", \"84\", \"71\"" /* Re-aim (a-wave5-corr): string mirrors +1 */) /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */,
                 "{f} string size-table not re-derived"
             );
         }
@@ -464,7 +464,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544 /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135),
+            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,528 -> 148,544 */, 571, 135),
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }

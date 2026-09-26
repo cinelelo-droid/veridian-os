@@ -413,11 +413,20 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.pop().expect("no U-ledger rows");
+        let mut last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-pdpt-corr |"),
+            last.starts_with("| a-pdpt-corr |") || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */,
             "the last U-ledger row is not | a-pdpt-corr | (found: {last:.80})"
         );
+        // Re-aim (a-wave5-corr): a successor row may sit at END — re-find ours.
+        if last.starts_with("| a-wave5-corr |") {
+            last = rows
+                .iter()
+                .rev()
+                .copied()
+                .find(|r| r.starts_with("| a-pdpt-corr |"))
+                .expect("| a-pdpt-corr | row absent");
+        }
         for cell in [
             "a/pdpt-corr",
             "a-pdpt-corr:",
@@ -440,7 +449,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_pdpt_corr;",
+            last.trim() == "pub mod r_pdpt_corr;" || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */,
             "the last lib.rs mod is not r_pdpt_corr or a successor (found: {last})"
         );
         assert_eq!(
@@ -502,7 +511,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_544, 571, 135),
+            (246, 148_549 /* Re-aim (a-wave5-corr): +5 kernel/src LoC 148,544 -> 148,549 */, 571, 135),
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }
