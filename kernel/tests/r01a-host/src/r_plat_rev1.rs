@@ -703,7 +703,7 @@ mod tests {
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */,
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u2): the U-2 lane row lands at END */,
                     "ledger row after plat-rev-1 not whitelisted: {t}"
                 );
             }
@@ -731,7 +731,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 70] = [
+        const SUCCESSORS: [&str; 71] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 28+1.
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -849,6 +849,9 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
+            // Re-aim (g26): the search lane's mod lands at END.
+            "pub mod r_g26;",
+
 ];
 let mine = mods
             .iter()
@@ -858,7 +861,7 @@ let mine = mods
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  "pub mod r_u5;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
-                || "pub mod r_m38_2;" == m.trim() /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == m.trim() /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || "pub mod r_m38_2;" == m.trim() /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == m.trim() /* Re-aim (u2): r_u2 is the last mod */ || m.trim() == "pub mod r_u4;" || m.trim() == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ || m.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u4): r_u4 is the last mod */
                 ,
                 "unexpected mod after r_plat_rev1: {m}"
             );

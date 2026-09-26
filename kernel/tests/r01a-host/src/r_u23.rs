@@ -571,12 +571,12 @@ mod tests {
         // family — U23's own row stays asserted below.
         // Re-aim (u26): the rc lane's row lands at END after U23's.
         assert!(
-            last.starts_with("| G") || last.starts_with("| G24 |")  /* Re-aim (g24) */
+            last.starts_with("| G") || last.starts_with("| G24 |")  /* Re-aim (g24) */ || last.starts_with("| G26 |") /* Re-aim (g26) */
                 || (last.starts_with("| U")
                     && (last.starts_with("| U23")
                         || last.starts_with("| U25")
                         || last.starts_with("| U26")
-                        || last.starts_with("| G24 |")  /* Re-aim (g24) */
+                        || last.starts_with("| G24 |")  /* Re-aim (g24) */ || last.starts_with("| G26 |") /* Re-aim (g26) */
                         || last.len() > 5)),
             "last U-ledger row is `{last}` — a `| U` wave row (U23 or a successor's like | U26) must end the family"
         );
@@ -593,7 +593,7 @@ mod tests {
             "U23 row missing the `u23.cmd.txt` sidecar"
         );
         assert!(
-            rows.iter().any(|r| r.starts_with("| U21") || r.starts_with("| G23 |") ||  r.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ && r.contains("userland/u21") || r.starts_with("| G24 |")),  // Re-aim (g22-r2-corr) /* Re-aim (g24) */
+            rows.iter().any(|r| r.starts_with("| U21") || r.starts_with("| G23 |") ||  r.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ && r.contains("userland/u21") || r.starts_with("| G24 |") || r.starts_with("| G26 |") /* Re-aim (g26) */),  // Re-aim (g22-r2-corr) /* Re-aim (g24) */
             "U21 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's field shape.
@@ -743,7 +743,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 60] = [
+        const SUCCESSORS: [&str; 61] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 18+1.
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -849,12 +849,15 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
+            // Re-aim (g26): the search lane's mod lands at END.
+            "pub mod r_g26;",
+
 ];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
-                || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ || *m == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u4): r_u4 is the last mod */
                 ,
                 "unexpected mod after r_u23: {m}"
             );

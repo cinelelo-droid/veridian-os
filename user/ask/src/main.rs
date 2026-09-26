@@ -380,6 +380,60 @@ const SCRIPT_VARS_SNAP: &[u8] = b"[[tool:var]]";
 /// leg was the same loose read the G.23 order made of `histroy`).
 const SCRIPT_VARS_DIST2: &[u8] = b"[[tool:vras]]";
 
+// ── G.26's `search` arm — the tmpfs-content recall verb, a DOOR
+// verb like `grep`/`memsearch` (never a gate arm): on ask it
+// EXECUTES against ask's own tmpfs — the planted `assist_mem_notes`
+// file (t7's write: `beep likes pie`) is the hit fixture, the
+// `assist_mem_x` lines ride along in the walk.
+/// t68 — `search|tmp:assist_mem_notes|pie`: the single-file leg —
+/// the one hit row `tmp:assist_mem_notes:1:beep likes pie`
+/// (file:line:text, each row ≤ `SEARCH_LINE_MAX` wide).
+const SCRIPT_SEARCH_FILE: &[u8] = b"[[tool:search|tmp:assist_mem_notes|pie]]";
+/// t69 — `search|tmp:|pie`: the bounded dirent walk — every tmpfs
+/// file's window scanned (≤ `SEARCH_MAX_FILES` = the provider's
+/// own slot cap); the notes hit lands inside it.
+const SCRIPT_SEARCH_WALK: &[u8] = b"[[tool:search|tmp:|pie]]";
+/// t70 — `search|tmp:assist_mem_notes|likes pie`: the needle
+/// carries a space verbatim — the pipe grammar's whole point (a
+/// one-token arg could never hold it).
+const SCRIPT_SEARCH_SPACE: &[u8] = b"[[tool:search|tmp:assist_mem_notes|likes pie]]";
+/// t71 — `search|tmp:assist_mem_notes|xyzzy`: the honest empty
+/// read — `no match` rows nothing, never a refusal.
+const SCRIPT_SEARCH_MISS: &[u8] = b"[[tool:search|tmp:assist_mem_notes|xyzzy]]";
+/// t72 — `search|blk:x|pie`: the scope census's R-U-4 boundary —
+/// a scope outside `tmp:` refuses `refused ns` typed (the `edit`
+/// refusal verbatim; a non-tmpfs scope is never probed).
+const SCRIPT_SEARCH_NS: &[u8] = b"[[tool:search|blk:x|pie]]";
+/// t73 — `search|tmp:assist_mem_notes|p*e`: the `*?[` glob bytes
+/// are U.27's expansion surface, never substring bytes — the
+/// memsearch gate verbatim refuses `refused bad-pattern` typed
+/// (regex/glob is unsupported by the shared engine — the lane's
+/// documented bound).
+const SCRIPT_SEARCH_GLOB: &[u8] = b"[[tool:search|tmp:assist_mem_notes|p*e]]";
+/// t74 — `seach` is distance-1 from `search` (one `r` dropped):
+/// the snap mints the same call — `repaired: seach→search` then
+/// the same ungated exec (repair mints zero authority, the G.20
+/// posture verbatim).
+const SCRIPT_SEARCH_SNAP: &[u8] = b"[[tool:seach|tmp:|pie]]";
+/// t75 — `serach` is an adjacent TRANSPOSITION — distance-2 under
+/// the ladder's ins/del/sub bound, so NO repair mints: the span
+/// stays prose (`emitted=0`, no `tool` row) — the honest bound on
+/// the snap alphabet's own reach.
+const SCRIPT_SEARCH_DIST2: &[u8] = b"[[tool:serach|tmp:|pie]]";
+/// t76 — the multi-call seq leg: `search|tmp:|pie` + `mem` in one
+/// emission — the G.18 run threads both results into ONE `t\n`
+/// turn (`TOOL_MULTI seq=2` marks the stepper).
+const SCRIPT_SEARCH_SEQ: &[u8] = b"[[tool:search|tmp:|pie]] [[tool:mem]]";
+/// t77 — `run touch tmp:askpad ; search tmp: pie`: a `search`
+/// segment at depth-0 refuses `refused run: verb not allowed` —
+/// the dispatchability exclusion (a tool-tag verb, never a
+/// builtin); the refusal types BEFORE any gate consult.
+const SCRIPT_SEARCH_CHAIN: &[u8] = b"[[tool:run touch tmp:askpad ; search tmp: pie]]";
+/// t78 — `run touch tmp:askpad $(search tmp: pie)`: a `search`
+/// inner head inside `$(…)` refuses the same — the substitution
+/// census's own exclusion (`run: verb not allowed` typed before
+/// `propose` is ever consulted).
+const SCRIPT_SEARCH_SUBST: &[u8] = b"[[tool:run touch tmp:askpad $(search tmp: pie)]]";
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -911,6 +965,47 @@ pub extern "C" fn rust_entry() -> ! {
     // the span stays prose (emits nothing — the snap alphabet's
     // own honest bound).
     let n67 = tool_leg(ep, sid32, SCRIPT_VARS_DIST2,false,"t67", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // ── G.26 `search` legs — the tmpfs-content recall is a DOOR
+    // verb (ReadOnly + NoConfirm posture): on ask it EXECUTES the
+    // real scan over ask's own tmpfs — `assist_mem_notes` (t7's
+    // `beep likes pie`) is the hit fixture, `assist_mem_x` rides
+    // the walk's census. Ungated — NO `TOOL_CONFIRM` marker ever.
+    // t68 — `search|tmp:assist_mem_notes|pie` → the one hit row
+    // `tmp:assist_mem_notes:1:beep likes pie`.
+    let n68 = tool_leg(ep, sid32, SCRIPT_SEARCH_FILE,false,"t68", &mut emit, &mut res, &mut callb, &mut turn);
+    // t69 — `search|tmp:|pie` → the bounded dirent walk stages the
+    // notes hit inside the whole-tmpfs scan.
+    let n69 = tool_leg(ep, sid32, SCRIPT_SEARCH_WALK,false,"t69", &mut emit, &mut res, &mut callb, &mut turn);
+    // t70 — `search|tmp:assist_mem_notes|likes pie` → the needle's
+    // space rides the pipe shape verbatim.
+    let n70 = tool_leg(ep, sid32, SCRIPT_SEARCH_SPACE,false,"t70", &mut emit, &mut res, &mut callb, &mut turn);
+    // t71 — the miss leg: `no match` is the explicit empty row —
+    // a miss rows nothing, never a refusal.
+    let n71 = tool_leg(ep, sid32, SCRIPT_SEARCH_MISS,false,"t71", &mut emit, &mut res, &mut callb, &mut turn);
+    // t72 — `search|blk:x|pie` → `refused ns` typed at the scope
+    // census — a scope outside `tmp:` is never probed.
+    let n72 = tool_leg(ep, sid32, SCRIPT_SEARCH_NS,false,"t72", &mut emit, &mut res, &mut callb, &mut turn);
+    // t73 — `p*e` carries a glob byte → `refused bad-pattern` typed
+    // at the pattern census (the memsearch gate verbatim).
+    let n73 = tool_leg(ep, sid32, SCRIPT_SEARCH_GLOB,false,"t73", &mut emit, &mut res, &mut callb, &mut turn);
+    // t74 — `seach` snaps dist-1 → `repaired: seach→search` then
+    // the same ungated exec (repair mints zero authority).
+    let n74 = tool_leg(ep, sid32, SCRIPT_SEARCH_SNAP,false,"t74", &mut emit, &mut res, &mut callb, &mut turn);
+    // t75 — `serach` is a transposition → distance-2 → NO repair:
+    // the span stays prose (emits nothing — the honest bound).
+    let n75 = tool_leg(ep, sid32, SCRIPT_SEARCH_DIST2,false,"t75", &mut emit, &mut res, &mut callb, &mut turn);
+    // t76 — the seq leg: `search|tmp:|pie` + `mem` in ONE emission —
+    // the G.18 run threads both results into one spliced turn.
+    let n76 = tool_leg(ep, sid32, SCRIPT_SEARCH_SEQ,false,"t76", &mut emit, &mut res, &mut callb, &mut turn);
+    // t77 — `run touch tmp:askpad ; search tmp: pie` → a `search`
+    // segment at depth-0 types `refused run: verb not allowed`
+    // BEFORE any gate consult (the dispatchability exclusion).
+    let n77 = tool_leg(ep, sid32, SCRIPT_SEARCH_CHAIN,false,"t77", &mut emit, &mut res, &mut callb, &mut turn);
+    // t78 — `run touch tmp:askpad $(search tmp: pie)` → a `search`
+    // inner head inside `$(…)` types the same refusal — the
+    // substitution census's own exclusion.
+    let n78 = tool_leg(ep, sid32, SCRIPT_SEARCH_SUBST,false,"t78", &mut emit, &mut res, &mut callb, &mut turn);
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -938,7 +1033,8 @@ pub extern "C" fn rust_entry() -> ! {
         n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30,
         n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44,
         n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57,
-        n58, n59, n60, n61, n62, n63, n64, n65, n66, n67,
+        n58, n59, n60, n61, n62, n63, n64, n65, n66, n67, n68, n69, n70,
+        n71, n72, n73, n74, n75, n76, n77, n78,
     ]
     .contains(&u64::MAX)
     {
@@ -951,7 +1047,9 @@ pub extern "C" fn rust_entry() -> ! {
                 + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35
                 + n36 + n37 + n38 + n39 + n40 + n41 + n42 + n43 + n44 + n45 + n46
                 + n47 + n48 + n49 + n50 + n51 + n52 + n53 + n54 + n55 + n56 + n57
-                + n58 + n59 + n60 + n61 + n62 + n63 + n64 + n65 + n66 + n67,
+                + n58 + n59 + n60 + n61 + n62 + n63 + n64 + n65 + n66 + n67
+                + n68 + n69 + n70 + n71 + n72 + n73 + n74 + n75 + n76 + n77
+                + n78,
         );
         print("\n");
     }

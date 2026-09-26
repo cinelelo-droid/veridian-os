@@ -133,7 +133,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| audit-shared-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| audit-shared-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| G26 |") /* Re-aim (g26) */  // Re-aim (g22-r2-corr)
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20 |") || last.starts_with("| G23")
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
@@ -201,7 +201,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's row lands at END.
                 || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u4): the U4 row lands at END */
                 ,
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
@@ -244,7 +244,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_shared_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+            last.trim() == "pub mod r_shared_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last.trim() == "pub mod r_g20;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
@@ -320,7 +320,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.trim() == "pub mod r_mm_corr1;" /* Re-aim (a-mm-corr) */
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */
-                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u4): r_u4 is the last mod */
                 ,
             // Re-aim (u32): the posparams lane lands at END.
             "the last lib.rs mod is not r_shared_audit1 or a successor"
@@ -555,7 +555,8 @@ mod tests {
                 "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
                 "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
                 "edit", "script", "history", // Re-aim (g23): the history recall verb joined (19)
-                "vars" // Re-aim (g24): the var-table read verb joined (20)
+                "vars", // Re-aim (g24): the var-table read verb joined (20)
+                "search" // Re-aim (g26): the tmpfs search verb joined (21)
             ]
         );
         assert_eq!(

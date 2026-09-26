@@ -119,14 +119,15 @@ mod tests {
     fn census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        assert_eq!(tc::TOOL_VERBS.len(), 20, "TOOL_VERBS drifted");
+        assert_eq!(tc::TOOL_VERBS.len(), 21 /* Re-aim (g26) */, "TOOL_VERBS drifted");
         assert!(
             tc::TOOL_VERBS.contains(&"vars"),
             "vars left the verb census"
         );
         assert_eq!(
             tc::TOOL_REPAIR_SNAP.len(),
-            22,
+            // Re-aim (g26): search joined the snap alphabet (23).
+            23,
             "TOOL_REPAIR_SNAP drifted off the 20+2 alphabet"
         );
         for v in tc::TOOL_VERBS {
@@ -592,18 +593,18 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| G24 |")
+            last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */
                 || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
                 || last.starts_with("| a-class-rev-corr |")
                 ||  last.starts_with("| U5 |") /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u4): the U4 row lands at END */
                 , // Re-aim (merge class-rev-1): corr row at END
             "the last U-ledger row is not | G24 |: {last}"
         );
         rows.push(last);
         let last = *rows
             .iter()
-            .find(|r| r.starts_with("| G24 |"))
+            .find(|r| r.starts_with("| G24 |") || r.starts_with("| G26 |") /* Re-aim (g26) */)
             .expect("no | G24 | ledger row");
         for m in [
             "g/24-vars",
@@ -619,7 +620,7 @@ mod tests {
         }
         // Ledger history preserved — G23's row still there.
         assert!(
-            rows.iter().any(|r| r.starts_with("| G23 |") || r.starts_with("| G24 |")), /* Re-aim (g24) */ /* Re-aim (g23) */
+            rows.iter().any(|r| r.starts_with("| G23 |") || r.starts_with("| G24 |") || r.starts_with("| G26 |") /* Re-aim (g26) */), /* Re-aim (g24) */ /* Re-aim (g23) */
             "the g23 ledger row vanished — history must be preserved"
         );
         // The report exists with the sanctioned sections.
@@ -693,10 +694,10 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_g24;")
+            last == Some("pub mod r_g24;") || last == Some("pub mod r_g26;") /* Re-aim (g26) */
                 || last == Some("pub mod r_class_rev1;")
                 ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */ || last == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (u4): r_u4 is the last mod */
                 , /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
             "neither r_g24 nor r_class_rev1 is the last pub mod of lib.rs"
         );
@@ -762,14 +763,14 @@ mod tests {
         // mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g24): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] {
+        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]"));
+        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 78, 80, 67]"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -778,7 +779,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"82\", \"76\", \"74\", \"70\", \"70\", \"67\", \"77\", \"79\", \"66\""), /* Re-aim (merge class-rev-1): audit-class-1 ∪ g24 unions grew each +1 — merged-truth sizes */
+                s.contains("\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"78\", \"80\", \"67\""), /* Re-aim (g26): g24 ∪ g26 unions grew each +1 — merged-truth sizes */ /* Re-aim (merge class-rev-1): audit-class-1 ∪ g24 unions grew each +1 — merged-truth sizes */
                 "{f} string size-table not re-derived"
             );
         }

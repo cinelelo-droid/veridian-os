@@ -173,6 +173,33 @@
 //!                     every observation verb (still never a mutate
 //!                     head — `run memsearch …` stays
 //!                     `refused tool-unsupported`).
+//!     `search`        `[[tool:search|<scope>|<needle>]]` — the G.26
+//!                     tmpfs-content recall arm (the gap between
+//!                     `cat`'s one-file window and `memsearch`'s
+//!                     `assist_mem_*`-only namespace): LITERAL ASCII
+//!                     substring per line — the `grep`/`memsearch`
+//!                     window-scan engine verbatim, never a second
+//!                     matcher — over `tmp:<name>` (one file's
+//!                     leading window) or bare `tmp:` (the bounded
+//!                     dirent walk ≤ `SEARCH_MAX_FILES` — the
+//!                     provider's own slot cap). Rows print
+//!                     `tmp:<name>:<line>:<leading ≤ SEARCH_LINE_MAX
+//!                     bytes>` — routable as written; the staged
+//!                     listing binds at `SEARCH_MAX_MATCHES` rows
+//!                     inside `SEARCH_RESULT_MAX` bytes, a
+//!                     suppressed match counts `+N more`, an
+//!                     unprobed tail (file bound / window cut /
+//!                     unlanded row) is `+? more` can't-know, `no
+//!                     match` is the explicit empty row. A needle
+//!                     carrying `*?[` glob bytes, empty, over-long
+//!                     or non-printable refuses `refused
+//!                     bad-pattern`; a scope outside `tmp:` refuses
+//!                     `refused ns` (the R-U-4 boundary). ReadOnly
+//!                     + NoConfirm — ungated like `grep`, and a
+//!                     tool-tag verb (no dispatchable builtin): it
+//!                     joins `lookup`/`mem`/`edit`/`script`/`vars`
+//!                     in both the `$(`-inner and depth-0 census
+//!                     exclusions.
 //!
 //!   Forbidden by construction — the closed verb alphabet never
 //!   parses: create / delete / spawn and every mutating verb
@@ -294,11 +321,17 @@ pub const TOOL_ROW_MAX: u32 = 16;
 /// own `exec_vars` arm — whole-table/`|N`-bounded/`|NAME`-filtered
 /// reads), never a mutation (`set`/`export`/`unset`/`NAME=VAL`
 /// writes stay REPL-side; every arg outside the three shapes
-/// refuses `vars: bad arg` typed).
-pub const TOOL_VERBS: [&str; 20] = [
+/// refuses `vars: bad arg` typed). G.26's `search` is the
+/// twenty-first: the tmpfs-content recall arm — literal substring
+/// per line over `tmp:` files (the `grep`/`memsearch` window-scan
+/// engine verbatim), a READ verb `exec` runs ungated like `grep`,
+/// and a tool-tag verb with no dispatchable builtin (the
+/// `lookup`/`mem`/`edit`/`script`/`vars` exclusion class in both
+/// the `$(`-inner and depth-0 censuses).
+pub const TOOL_VERBS: [&str; 21] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
     "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-    "script", "history", "vars"
+    "script", "history", "vars", "search"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -606,6 +639,56 @@ pub fn vars_arg(arg: &str) -> Option<VarsSel<'_>> {
     }
 }
 
+// ── The `search` recall arm (G.26) ──────────────────────────────
+//
+// `search|<scope>|<needle>` — read-only text search over tmpfs
+// FILES' CONTENT (the gap between `cat`'s one-file window and
+// `memsearch`'s `assist_mem_*`-only namespace): `tmp:<name>` scans
+// the one file's leading TOOL_WIN_MAX window; bare `tmp:` walks the
+// provider's own dirent census bounded at `SEARCH_MAX_FILES`. Rows
+// print `tmp:<name>:<line>:<leading ≤SEARCH_LINE_MAX bytes>` — the
+// grep row shape with the routable `tmp:` name; suppressed matches
+// count `+N more`, an unprobed tail is `+? more` can't-know, `no
+// match` is the explicit empty row. The match is literal substring
+// only — the `grep`/`memsearch` `windows(pat.len()).any(..)`
+// substrate verbatim (a `*?[` glob byte refuses `refused
+// bad-pattern` like memsearch, never a regex); the layer split
+// stays n-G3-2's: grammar owns the two-field shape, exec owns
+// every verdict on the values.
+/// `search`'s inner prefix — `search|<scope>|<needle>` rides the
+/// pipe shape `write|`/`memsearch|`/`vars|` carry so the needle
+/// holds spaces verbatim (a one-token arg could never say
+/// `likes pie`). The FIRST `|` splits scope from needle.
+pub const TOOL_SEARCH_PREFIX: &str = "search|";
+/// The needle bound — the `memsearch` pattern cap verbatim (`48`,
+/// derived not duplicated): `search|` + `tmp:` + a maximal 32B
+/// name + `|` + 48 stays inside `TOOL_TAG_INNER_MAX` by
+/// construction. The exec layer owns every verdict on the value
+/// (empty / over-long / glob byte / non-printable — n-G3-2).
+pub const SEARCH_PATTERN_MAX: usize = MEMSEARCH_PATTERN_MAX;
+/// The file bound on the `tmp:` walk — tmpfs's own dirent cap
+/// verbatim (the `slots=F/8` geometry `df` prints): the namespace
+/// can never deliver more, so the bound is the provider's own.
+pub const SEARCH_MAX_FILES: usize = 8;
+/// The match bound — staged `tmp:<name>:<line>:<text>` rows cap at
+/// the row bound the listing arms already carry (`TOOL_ROW_MAX`
+/// verbatim — the `starts` reclaim table's own width); a suppressed
+/// match counts `+N more`.
+pub const SEARCH_MAX_MATCHES: u32 = TOOL_ROW_MAX;
+/// The rendered line-prefix bound per hit — a matching line renders
+/// its leading ≤48 bytes (`MEMSEARCH_LINE_MAX` verbatim): the row
+/// names WHERE to `cat`/`grep`, never carries the file.
+pub const SEARCH_LINE_MAX: usize = MEMSEARCH_LINE_MAX;
+/// The result-text bound on the hit listing — four maximal rows
+/// (`tmp:` + ≤32B name + `:` + ≤4-digit line + `:` + ≤
+/// `SEARCH_LINE_MAX` + `\n` ≈ 87B each) plus the bound markers fit
+/// inside it, and it stays under `TOOL_RESULT_MAX` so the splice's
+/// own bound is the looser surface.
+pub const SEARCH_RESULT_MAX: usize = 384;
+/// The explicit empty-result row — `no match`, never silence (the
+/// `no-match`/`no memory match` idiom's member for this arm).
+pub const TOOL_SEARCH_NONE: &[u8] = b"no match\n";
+
 // ── The multi-call sequence (G.18) ────────────────────────────────
 
 /// Calls a single emission may carry — the bounded RUN of
@@ -819,6 +902,15 @@ pub enum ToolCall<'a> {
     /// (the var table is client-side state the shared layer can't
     /// name).
     Vars { arg: Option<&'a str> },
+    /// `[[tool:search|<scope>|<needle>]]` — the G.26 tmpfs-content
+    /// recall arm: literal substring per line over `tmp:<name>` or
+    /// the bounded `tmp:` dirent walk (the `grep`/`memsearch`
+    /// window engine verbatim — never a second matcher). `scope`
+    /// borrows the first `|` field verbatim, `pat` the rest
+    /// (spaces carried); a READ verb — `exec` runs it ungated
+    /// like `grep`, and every scope/pattern verdict lands there
+    /// typed (`refused ns` / `refused bad-pattern`).
+    Search { scope: &'a str, pat: &'a str },
 }
 
 /// The `edit` op's parsed spec — every field borrows the emission
@@ -1020,6 +1112,21 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
     // rather than vanishing as prose).
     if let Some(rest) = inner.strip_prefix(TOOL_VARS_PREFIX) {
         return ToolParse::Call(ToolCall::Vars { arg: Some(rest) });
+    }
+    // The G.26 arm parses before the single-token rule like
+    // `memsearch|`: `search|<scope>|<needle>`'s pipe shape lets the
+    // needle carry spaces verbatim — the FIRST `|` splits scope
+    // from needle; a missing separator or an empty scope is prose
+    // (the grammar's own shape), while every value verdict
+    // (`refused ns`, `refused bad-pattern`) lands at exec — the
+    // grammar owns only the shape (n-G3-2, same layering).
+    if let Some(rest) = inner.strip_prefix(TOOL_SEARCH_PREFIX) {
+        return match rest.split_once('|') {
+            Some((scope, pat)) if !scope.is_empty() => {
+                ToolParse::Call(ToolCall::Search { scope, pat })
+            }
+            _ => ToolParse::Prose,
+        };
     }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
@@ -1233,19 +1340,22 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 // authority (the wire grammar is untouched; `parse_inner` stays
 // the verdict on both the raw inner and the candidate).
 
-/// The verb-snap alphabet a drifted head may land on — the twenty
-/// verbs verbatim PLUS the `run`/`confirm` arm heads:
+/// The verb-snap alphabet a drifted head may land on — the
+/// twenty-one verbs verbatim PLUS the `run`/`confirm` arm heads:
 /// a `rum→run` repair mints a REAL `run` call the confirm gate
 /// still owns (`refused confirm-required` / `denied` / `applied`
 /// all ride the existing gate path), a `confirm` repair mints
 /// only the forge posture — refused `confirm-required`, never an
 /// armed mutation — and a drifted `edot`/`edir` mints the `edit`
 /// PROPOSAL the same gate owns (repair mints zero authority — a
-/// snapped edit still meets `proposed=`/keystroke).
-pub const TOOL_REPAIR_SNAP: [&str; 22] = [
+/// snapped edit still meets `proposed=`/keystroke). G.26's
+/// `search` joins the verb half (a `seach` snap mints the same
+/// ungated read — the transposed `serach` stays distance-2, the
+/// snap ladder's honest bound).
+pub const TOOL_REPAIR_SNAP: [&str; 23] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
     "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-    "edit", "script", "history", "vars", "run", "confirm",
+    "edit", "script", "history", "vars", "search", "run", "confirm",
 ];
 
 /// One step of the repair-aware sequence walk — `SeqStep`'s three
@@ -1688,6 +1798,15 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
                 push(a.as_bytes());
             }
         }
+        // The G.26 arm's canonical echo is `search|<scope>|<needle>`
+        // verbatim — the spliced `t\n` turn carries the two-field
+        // spec exactly as emitted (the needle's spaces ride along).
+        ToolCall::Search { scope, pat } => {
+            push(b"search|");
+            push(scope.as_bytes());
+            push(b"|");
+            push(pat.as_bytes());
+        }
     }
     n
 }
@@ -1930,7 +2049,9 @@ fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
 /// `vars` joins the exclusion class — like `lookup`/`mem`/`edit`/
 /// `script` it carries no dispatch arm (`unknown command` inside
 /// a capture — the var-table read is a tool-tag verb, never a
-/// shell builtin).
+/// shell builtin). G.26: `search` joins the same class — the
+/// tmpfs-content recall is a tool-tag verb with no dispatch arm
+/// either.
 fn run_subst_verb_ok(verb: &[u8]) -> bool {
     (verb == b"echo"
         || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb)))
@@ -1939,6 +2060,7 @@ fn run_subst_verb_ok(verb: &[u8]) -> bool {
         && verb != b"edit"
         && verb != b"script"
         && verb != b"vars"
+        && verb != b"search"
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -2202,7 +2324,8 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
                     || verb == b"mem"
                     || verb == b"edit"
                     || verb == b"script"
-                    || verb == b"vars")
+                    || verb == b"vars"
+                    || verb == b"search")
             {
                 return false;
             }

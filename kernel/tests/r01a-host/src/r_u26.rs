@@ -500,7 +500,7 @@ mod tests {
         // Re-aim (u28): the history lane's row may end the family
         // after U26 — whitelisted `| U` successors only.
         assert!(
-            last.starts_with("| U26") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| U26") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| G26 |") /* Re-aim (g26) */  // Re-aim (g22-r2-corr)
                 // Re-aim (u28): the `| U28` row may end the family.
                 || last.starts_with("| U28") || last.starts_with("| G23")
                 // Re-aim (init-rev-1): the init review lane lands at END.
@@ -583,7 +583,7 @@ mod tests {
         assert!(
             last_pos == mine
                 || lib[last_pos..].starts_with("pub mod r_class_audit1;") || lib[last_pos..].starts_with("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ // Re-aim (audit-class-1)
-                || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || lib[last_pos..].starts_with("pub mod r_g26;") /* Re-aim (g26) */ || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 || lib[last_pos..].starts_with("pub mod r_g18;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 || lib[last_pos..].starts_with("pub mod r_llm_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g18-rev-1): the review lane lands at END.
@@ -667,7 +667,7 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_mm_audit1;") || lib[last_pos..].starts_with("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */ || lib[last_pos..].starts_with("pub mod r_g22_r3_corr;")
                 ||  lib[last_pos..].starts_with("pub mod r_u5;") /* Re-aim (u5) */
                 || lib[last_pos..].starts_with("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || lib[last_pos..].starts_with("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || lib[last_pos..].starts_with("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
-                || lib[last_pos..].starts_with("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */
+                || lib[last_pos..].starts_with("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */ || lib[last_pos..].starts_with("pub mod r_g26;") /* Re-aim (g26) */
                 , /* Re-aim (g22-r3-corr) */
             "the last mod must be r_u26's or a successor's");
         // Re-derive the merged truth: this lane touches no kernel/src.

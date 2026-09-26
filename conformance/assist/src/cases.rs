@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 55] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 65] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1378,6 +1378,74 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         // The space form stays prose — `vars 2` is the bare
         // verb's malformed class, never a call.
         (b"[[tool:vars 2]]", 15, tc::ToolParse::Prose),
+        // The G.26 arm — `search|<scope>|<needle>` searches tmpfs
+        // FILE CONTENT: `tmp:<name>` one file, bare `tmp:` the
+        // bounded dirent walk. The grammar owns the SHAPE only —
+        // two `|`-fields with a non-empty scope; every scope/
+        // needle verdict (`refused ns`, `refused bad-pattern`) is
+        // the exec layer's own typed refusal BELOW the parse
+        // (n-G3-2) — a `blk:` scope still parses to the call.
+        (
+            b"[[tool:search|tmp:x|pie]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Search {
+                scope: "tmp:x",
+                pat: "pie",
+            }),
+        ),
+        (
+            b"[[tool:search|tmp:|pie]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Search {
+                scope: "tmp:",
+                pat: "pie",
+            }),
+        ),
+        // The needle carries spaces verbatim — the pipe shape's
+        // whole point (a one-token arg could never hold it).
+        (
+            b"[[tool:search|tmp:x|likes pie]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Search {
+                scope: "tmp:x",
+                pat: "likes pie",
+            }),
+        ),
+        // An empty needle parses (the memsearch empty-rest shape)
+        // — its `bad-pattern` verdict is exec's own.
+        (
+            b"[[tool:search|tmp:x|]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Search {
+                scope: "tmp:x",
+                pat: "",
+            }),
+        ),
+        // A non-`tmp:` scope parses — the grammar owns the shape;
+        // the scope census's `refused ns` lands at exec.
+        (
+            b"[[tool:search|blk:x|pie]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Search {
+                scope: "blk:x",
+                pat: "pie",
+            }),
+        ),
+        (
+            b"pre [[tool:search|tmp:x|pi]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::Search {
+                scope: "tmp:x",
+                pat: "pi",
+            }),
+        ),
+        // The malformed shapes stay prose — the bare verb, the
+        // space form, a one-field spec (no second `|`), and an
+        // empty scope are all the grammar's own refusals.
+        (b"[[tool:search]]", 15, tc::ToolParse::Prose),
+        (b"[[tool:search tmp: pie]]", 24, tc::ToolParse::Prose),
+        (b"[[tool:search|tmp:]]", 20, tc::ToolParse::Prose),
+        (b"[[tool:search||pie]]", 20, tc::ToolParse::Prose),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1385,9 +1453,6 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             return Err("permitted tag did not parse to its typed call");
         }
     }
-    // The malformed edit shapes the grammar refuses stay prose
-    // here — a two-field spec and a five-field spec are
-    // out-of-shape, never spec verdicts.
     if tc::parse_emission(b"[[tool:edit|tmp:x|append|a|b|c]]").1
         != tc::ToolParse::Prose
     {
@@ -1526,6 +1591,19 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if &buf[..n] != b"vars|-z" {
         return Err("canonical vars echo dropped the bad arg");
     }
+    // The G.26 arm's canonical echo is the two-field spec verbatim
+    // — the spliced `t\n` turn records `search|<scope>|<needle>`
+    // exactly as emitted (the needle's spaces ride along).
+    let n = tc::canonical_call(
+        &tc::ToolCall::Search {
+            scope: "tmp:x",
+            pat: "likes pie",
+        },
+        &mut buf,
+    );
+    if &buf[..n] != b"search|tmp:x|likes pie" {
+        return Err("canonical search echo is not the spec verbatim");
+    }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
     // verbatim: `next` carries the walk in order, prose between
@@ -1587,7 +1665,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let mut scratch = [0u8; 96];
     // Case-fold, trim, snap, and the end-rebalance each admit —
     // every landed call carries its `repaired` note.
-    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 10] = [
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 11] = [
         (
             b"[[tool:LS tmp:]]",
             tc::ToolCall::Ls(tc::NsSel::Tmpfs),
@@ -1657,6 +1735,17 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolCall::Vars { arg: None },
             Some((b"var", "vars", false)),
         ),
+        // `seach` is distance-1 from `search` — the snap mints the
+        // same tmpfs-content recall call the verb's own tag
+        // carries (a READ verb — no gate consult rides the snap).
+        (
+            b"[[tool:seach|tmp:|pie]]",
+            tc::ToolCall::Search {
+                scope: "tmp:",
+                pat: "pie",
+            },
+            Some((b"seach", "search", false)),
+        ),
     ];
     for (text, want_call, want_rep) in repairs {
         let tc::SeqRepair::Call {
@@ -1697,6 +1786,13 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         b"[[tool:vras]]",
         b"[[tool:vasr]]",
         b"[[tool:avrs]]",
+        // G.26 — `serach`/`seacrh`/`saerch` are adjacent
+        // TRANSPOSITIONS of `search` — distance-2 under the
+        // ladder's ins/del/sub bound, so NO repair mints a search
+        // call (the snap alphabet's own honest reach).
+        b"[[tool:serach]]",
+        b"[[tool:seacrh]]",
+        b"[[tool:saerch]]",
     ] {
         if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
             return Err("a non-repairable span left Bad");
@@ -1791,6 +1887,13 @@ fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static st
         // grammar, like `write|`).
         b"[[tool:memsearch]]",
         b"[[tool:memsearch pie]]",
+        // The G.26 arm's non-pipe shapes stay prose the same way —
+        // bare, space-formed, and the one-field spec never parse
+        // (the two-`|`-field shape is the grammar).
+        b"[[tool:search]]",
+        b"[[tool:search tmp: pie]]",
+        b"[[tool:search|tmp:]]",
+        b"[[tool:search||pie]]",
     ] {
         if tc::parse_emission(text).1 != tc::ToolParse::Prose {
             return Err("hostile or malformed tag parsed as a call");
@@ -1844,11 +1947,12 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Re-aim (g22): the toolscript lane's verb joined (18).
     // Re-aim (g23): the history lane's verb joined (19).
     // Re-aim (g24): the vars lane's verb joined (20).
+    // Re-aim (g26): the search lane's verb joined (21).
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
             "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-            "script", "history", "vars"
+            "script", "history", "vars", "search"
         ]
     {
         return Err("the verb alphabet is not the permitted set");
@@ -1957,6 +2061,44 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         || tc::TOOL_RUN_VERBS.contains(&"memsearch")
     {
         return Err("memsearch left the read-only class");
+    }
+    // The G.26 recall arm's named bounds: `search|` + `tmp:` + a
+    // maximal 32B name + `|` + a maximal needle always fit the tag
+    // window by construction; the file bound IS tmpfs's slot cap
+    // (8 — derived, not duplicated); the match bound is the listing
+    // arms' own `TOOL_ROW_MAX`; the result bound sits inside the
+    // splice's `TOOL_RESULT_MAX`; the needle and line bounds are
+    // the memsearch caps verbatim; and the refusal texts are the
+    // house idioms (`refused ns` — the edit arm's R-U-4 boundary
+    // — and `refused bad-pattern`). `search` is a TOOL_VERBS
+    // member and never joins TOOL_RUN_VERBS (a read verb heads no
+    // `run` line), and it is a tool-tag verb — the run census
+    // exclusions refuse it like `vars` (`run` line segments and
+    // `$(` inners alike).
+    if tc::TOOL_SEARCH_PREFIX.len() + 4 + 32 + 1 + tc::SEARCH_PATTERN_MAX
+        > tc::TOOL_TAG_INNER_MAX
+    {
+        return Err("a maximal search tag can exceed the tag window");
+    }
+    if tc::SEARCH_RESULT_MAX > tc::TOOL_RESULT_MAX
+        || tc::SEARCH_LINE_MAX > tc::TOOL_WRITE_TEXT_MAX
+    {
+        return Err("a search bound outgrew its parent bound");
+    }
+    if tc::TOOL_SEARCH_PREFIX != "search|"
+        || tc::SEARCH_PATTERN_MAX != tc::MEMSEARCH_PATTERN_MAX
+        || tc::SEARCH_MAX_FILES != 8
+        || tc::SEARCH_MAX_MATCHES != tc::TOOL_ROW_MAX
+        || tc::SEARCH_LINE_MAX != tc::MEMSEARCH_LINE_MAX
+        || tc::SEARCH_RESULT_MAX != 384
+        || tc::TOOL_SEARCH_NONE != b"no match\n"
+    {
+        return Err("a search arm constant drifted");
+    }
+    if !tc::TOOL_VERBS.contains(&"search")
+        || tc::TOOL_RUN_VERBS.contains(&"search")
+    {
+        return Err("search left the read-only class");
     }
     if !tc::tool_turn_within_prompt() {
         return Err("the t\\n turn can overflow the prompt stage");

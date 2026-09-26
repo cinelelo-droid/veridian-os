@@ -195,7 +195,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+            last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || last == Some("pub mod r_g26;") /* Re-aim (g26) */ ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 || last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u34;")  // Re-aim (g22-r2-corr) // Re-aim (u36)
                 || last == Some("pub mod r_u35;") || last == Some("pub mod r_u36;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
@@ -203,7 +203,7 @@ mod tests {
                 // Re-aim (g22-r3-corr): the r3 corrective lands at END.
                 || last == Some("pub mod r_g22_r3_corr;") /* Re-aim (g22-r2-corr-rev-1) */  
                 ||  last == Some("pub mod r_u5;") /* Re-aim (g22-r2-corr-rev-1) */   /* Re-aim (u5) */
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") || last == Some("pub mod r_wave4_rev;") /* Re-aim (wave4-rev) */ || last == Some("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (u4): r_u4 is the last mod */
                 , // Re-aim (g22-r2-corr),
             "lib.rs tail drifted off the corrective lane: {last:?}"
         );
@@ -226,7 +226,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = *rows.iter().find(|r| r.starts_with("| init-r1-corr") ).expect("| init-r1-corr | row missing");
         assert!(
-            last.starts_with("| init-r1-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
+            last.starts_with("| init-r1-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| G26 |") /* Re-aim (g26) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
             // Re-aim (audit-mm-1): the mm audit's row lands at END.
             || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */,
             "the last U-ledger row is not | init-r1-corr |: {last}"
@@ -286,20 +286,20 @@ mod tests {
         // 14 SUCCESSORS unions admit `pub mod r_init_r1_corr;`
         // with the +1 size.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 64), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 82), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 76),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 74),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 70), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 70),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 62),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 61), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 66), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 67),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 66), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_u23.rs", 60), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 77),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 79),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 65), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 83), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 77),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 75),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 71), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 71),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 63),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 62), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 67), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 68),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 67), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_u23.rs", 61), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 78),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 80),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -342,14 +342,14 @@ mod tests {
         // The nine-file census re-derived — pw2's cases table
         // and the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] /* Re-aim (g22-r3-corr) */ /* Re-aim (g26) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the corrective +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-1)
+        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 78, 80, 67]" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-1)
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -358,7 +358,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"82\", \"76\", \"74\", \"70\", \"70\", \"67\", \"77\", \"79\", \"66\"" /* Re-aim (g22-r2-corr-rev-1) */),
+                s.contains("\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"78\", \"80\", \"67\"" /* Re-aim (g26) */ /* Re-aim (g22-r2-corr-rev-1) */),
                 "{f} string size-table not re-derived"
             );
         }

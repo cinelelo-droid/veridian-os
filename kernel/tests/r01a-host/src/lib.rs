@@ -10054,3 +10054,4 @@ pub mod r_u4;
 // u4 claimed-UART print gate) — verdict SOUND 0c/0M/3m/2n; findings
 // pinned at current truth in docs/reviews/REVIEW-WAVE4-2026-09-26.md.
 pub mod r_wave4_rev;
+pub mod r_g26;

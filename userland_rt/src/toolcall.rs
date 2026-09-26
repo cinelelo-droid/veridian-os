@@ -1939,6 +1939,239 @@ fn exec_memsearch(pat: &str, out: &mut [u8]) -> ExecOut {
     ExecOut::Ok(n)
 }
 
+/// One `search` hit row — `tmp:<name>:<line>:<leading
+/// ≤SEARCH_LINE_MAX bytes of the hit line>`; the row lands whole
+/// inside `bound` or not at all (the `memsearch_hit` convention —
+/// never a mid-row clip). `false` = the stage is full (row bound
+/// `SEARCH_MAX_MATCHES` reached — the `starts` table's own width —
+/// or the byte bound binds): the caller counts the suppressed hit
+/// into `more` and keeps scanning the already-pulled window, so the
+/// `+N more` tail stays counted, never can't-know.
+fn search_hit(
+    name: &[u8],
+    lineno: u64,
+    line: &[u8],
+    out: &mut [u8],
+    n: &mut usize,
+    rows: &mut u32,
+    starts: &mut [usize; tc::TOOL_ROW_MAX as usize],
+    bound: usize,
+) -> bool {
+    let take = line.len().min(tc::SEARCH_LINE_MAX);
+    // `want` counts the row's full length before a byte moves —
+    // `tmp:` + name + `:` + the line#'s digits + `:` + text + `\n`.
+    let mut nd = [0u8; 20];
+    let dlen = push_dec(&mut nd, 0, lineno);
+    let want = 4 + name.len() + 1 + dlen + 1 + take + 1;
+    if *rows >= tc::SEARCH_MAX_MATCHES {
+        return false;
+    }
+    let Some(slot) = starts.get_mut(*rows as usize) else {
+        return false;
+    };
+    if *n + want > bound {
+        return false;
+    }
+    *slot = *n;
+    *rows += 1;
+    *n = push_str(out, *n, b"tmp:");
+    *n = push_str(out, *n, name);
+    *n = push_str(out, *n, b":");
+    *n = push_str(out, *n, &nd[..dlen]);
+    *n = push_str(out, *n, b":");
+    *n = push_str(out, *n, &line[..take]);
+    *n = push_str(out, *n, b"\n");
+    true
+}
+
+/// One file's leading-window scan — per-LINE literal substring
+/// (the `exec_grep` substrate verbatim: `windows(pat.len())`,
+/// 1-based line numbers); each hit stages through `search_hit`,
+/// a hit that can't land counts into `more` (the suppressed tail
+/// stays counted — the `+N more` semantics), and a file the window
+/// couldn't carry marks `unknowable` (the unexamined tail). The
+/// read's own verdict returns on failure — the `find`/`ls` idiom:
+/// landed rows keep their place ahead of the typed refusal.
+#[allow(clippy::too_many_arguments)]
+fn search_file(
+    name: &str,
+    pat: &[u8],
+    out: &mut [u8],
+    n: &mut usize,
+    rows: &mut u32,
+    more: &mut u32,
+    unknowable: &mut bool,
+    starts: &mut [usize; tc::TOOL_ROW_MAX as usize],
+    bound: usize,
+    window: &mut [u8],
+) -> Result<(), WinFail> {
+    let mut pathb = [0u8; 4 + 32];
+    pathb[..4].copy_from_slice(b"tmp:");
+    pathb[4..4 + name.len()].copy_from_slice(name.as_bytes());
+    let path = core::str::from_utf8(&pathb[..4 + name.len()]).unwrap_or("");
+    let w = read_window(path, false, window)?;
+    if w.more_file {
+        // The file outgrew the window — its tail's lines are
+        // unexamined → can't-know.
+        *unknowable = true;
+    }
+    let mut lineno = 0u64;
+    for line in window[..w.got].split(|&b| b == b'\n') {
+        lineno += 1;
+        if line.windows(pat.len()).any(|w| w == pat)
+            && !search_hit(
+                name.as_bytes(),
+                lineno,
+                line,
+                out,
+                n,
+                rows,
+                starts,
+                bound,
+            )
+        {
+            *more += 1;
+        }
+    }
+    Ok(())
+}
+
+/// `search|<scope>|<needle>` — the G.26 recall arm over tmpfs FILE
+/// CONTENT (the gap between `cat`'s one-file window and
+/// `memsearch`'s `assist_mem_*`-only namespace): literal substring
+/// per line — the `grep`/`memsearch` window-scan engine verbatim,
+/// never a second matcher. `tmp:<name>` scans the one file; a bare
+/// `tmp:` walks the provider's own dirent census bounded at
+/// `SEARCH_MAX_FILES` (tmpfs's own slot cap — the namespace can
+/// never deliver more, so the bound is the provider's). Rows print
+/// `tmp:<name>:<line>:<text>`; suppressed hits count `+N more`;
+/// a dirent the walk couldn't name or a window-cut file tail is
+/// `+? more` can't-know; `no match` is the explicit empty row.
+/// The scope census owns the R-U-4 boundary — a scope outside
+/// `tmp:` refuses `refused ns` (the `edit` refusal verbatim); the
+/// pattern gate refuses `refused bad-pattern` typed (the memsearch
+/// census verbatim); every door leg's own refusal splices verbatim
+/// (`refused absent` / `refused code=<n>` — landed rows keep their
+/// place ahead of it).
+fn exec_search(scope: &str, pat: &str, out: &mut [u8]) -> ExecOut {
+    let pat = pat.as_bytes();
+    let mut n = 0usize;
+    if pat.is_empty()
+        || pat.len() > tc::SEARCH_PATTERN_MAX
+        || pat.iter().any(|&b| {
+            !(0x20..=0x7e).contains(&b) || tc::MEMSEARCH_GLOB_BYTES.contains(&b)
+        })
+    {
+        n = push_str(out, n, tc::TOOL_REFUSED_BAD_PATTERN);
+        n = push_str(out, n, b"\n");
+        return ExecOut::RefusedReason("bad-pattern", n);
+    }
+    // The scan's own result bound — a hit row lands only when it
+    // fits inside `SEARCH_RESULT_MAX` (or the caller's tighter
+    // buffer), so the splice never reads a mid-row truncation.
+    let bound = out.len().min(tc::SEARCH_RESULT_MAX);
+    let mut rows = 0u32;
+    let mut more = 0u32;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+    let mut unknowable = false;
+    let mut window = [0u8; TOOL_WIN_MAX];
+    if scope == "tmp:" {
+        // The bounded walk — the provider's own dirent census; a
+        // dirent past the file bound stays unexamined → can't-know.
+        let Some(ep) = vfs_bind("tmpfs") else {
+            n += tc::push_refusal_absent(&mut out[n..]);
+            return ExecOut::RefusedAbsent(n);
+        };
+        let mut names = [[0u8; 32]; tc::SEARCH_MAX_FILES];
+        let mut nlens = [0usize; tc::SEARCH_MAX_FILES];
+        let mut collected = 0usize;
+        let mut seen = 0u64;
+        let res = ls_drain(ep, |name, _, _| {
+            seen += 1;
+            if let Some(slot) = names.get_mut(collected) {
+                slot[..name.len()].copy_from_slice(name);
+                nlens[collected] = name.len();
+                collected += 1;
+            }
+        });
+        vfs_release(ep, None);
+        match res {
+            // The drain's ambiguous terminator plus any dirent past
+            // the collection bound are both the can't-know tail.
+            Ok(ambiguous) => {
+                unknowable = seen > collected as u64 || ambiguous;
+            }
+            Err(code) => {
+                n = push_refuse(out, n, code);
+                return ExecOut::RefusedCode(code, n);
+            }
+        }
+        for (i, slot) in names.iter().enumerate().take(collected) {
+            let Ok(name) = core::str::from_utf8(&slot[..nlens[i]]) else {
+                // A dirent whose name can't decode can't be probed —
+                // its content is unexamined → can't-know.
+                unknowable = true;
+                continue;
+            };
+            if let Err(e) = search_file(
+                name,
+                pat,
+                out,
+                &mut n,
+                &mut rows,
+                &mut more,
+                &mut unknowable,
+                &mut starts,
+                bound,
+                &mut window,
+            ) {
+                return win_refuse(e, out, n);
+            }
+        }
+    } else if let Some(name) = scope.strip_prefix("tmp:") {
+        // The single-file leg — an empty name walked it above; a
+        // name's own verdicts (≤32B, the door's codes) are the read
+        // arms' own (n-G3-2 — the exec layer owns the value).
+        if let Err(e) = search_file(
+            name,
+            pat,
+            out,
+            &mut n,
+            &mut rows,
+            &mut more,
+            &mut unknowable,
+            &mut starts,
+            bound,
+            &mut window,
+        ) {
+            return win_refuse(e, out, n);
+        }
+    } else {
+        // A scope outside `tmp:` is never probed — the R-U-4
+        // boundary's own refusal (the `edit` `refused ns` verbatim).
+        n = push_str(out, n, tc::TOOL_REFUSED_NS);
+        n = push_str(out, n, b"\n");
+        return ExecOut::RefusedReason("ns", n);
+    }
+    // The suppression tails land whole inside the bound — counted
+    // `+N more` first, can't-know `+? more` after it.
+    emit_more_rows(&mut out[..bound], &mut n, &mut rows, &mut more, &starts);
+    if unknowable {
+        emit_more_unknowable(&mut out[..bound], &mut n, &mut rows, &starts);
+    }
+    if rows == 0 && more == 0 && !unknowable {
+        if tc::TOOL_SEARCH_NONE.len() <= bound {
+            n = push_str(out, n, tc::TOOL_SEARCH_NONE);
+        } else {
+            // The empty row itself can't land — can't-know is the
+            // only honest tail left (a pathological <9B caller
+            // buffer; the convention's own buffers are 896B).
+            emit_more_unknowable(&mut out[..bound], &mut n, &mut rows, &starts);
+        }
+    }
+    ExecOut::Ok(n)
+}
+
 /// `stat <ns:name>` — D3_VFS_STAT's armed two-word pull rendered
 /// `<name> <len> <type>` (the metadata row `ls` prints per dirent).
 /// A mid-window sentinel is a proven collision (`refused
@@ -2253,6 +2486,11 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::File(path) => exec_file(path, out),
         tc::ToolCall::Mem => exec_mem(out),
         tc::ToolCall::MemSearch { pat } => exec_memsearch(pat, out),
+        // G.26 — `search` is a door verb like `grep`/`memsearch`:
+        // `exec` runs it ungated on BOTH gate postures (the
+        // tmpfs-content recall mutates nothing — never a proposal,
+        // never the `confirm-required` arm).
+        tc::ToolCall::Search { scope, pat } => exec_search(scope, pat, out),
         // G.17/G.21/G.22/G.23 — the mutation family never reaches the
         // door arms: `tool_loop` intercepts `run`/`confirm:`/`edit`/
         // `script` at the confirm gate (`script`'s union census

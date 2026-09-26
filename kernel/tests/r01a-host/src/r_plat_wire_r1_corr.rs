@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 66] = [
+        const SUCCESSORS: [&str; 67] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 24+1.
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -449,6 +449,9 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
+            // Re-aim (g26): the search lane's mod lands at END.
+            "pub mod r_g26;",
+
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
@@ -456,7 +459,7 @@ for l in lib[mine..].lines().skip(1) {
                 assert!(
                     SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" || t == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
                 ||  t == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */
-                || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */
+                || t == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || t == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || t == "pub mod r_u4;" || t == "pub mod r_wave4_rev;" /* Re-aim (wave4-rev) */ || t == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u4): r_u4 is the last mod */
                 ,
                     "unexpected mod after r_plat_wire_r1_corr: {t}"
                 );
@@ -593,7 +596,7 @@ for l in lib[mine..].lines().skip(1) {
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
-                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */,
+                || t.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || t.starts_with("| U2 |") || t.starts_with("| wave-4-rev |") /* Re-aim (wave4-rev) */ || t.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u2): the U-2 lane row lands at END */,
                     "ledger row after plat-wire-r1-corr not whitelisted: {t}"
                 );
             }
