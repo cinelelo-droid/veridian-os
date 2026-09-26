@@ -10054,3 +10054,13 @@ pub mod r_u4;
 // u4 claimed-UART print gate) — verdict SOUND 0c/0M/3m/2n; findings
 // pinned at current truth in docs/reviews/REVIEW-WAVE4-2026-09-26.md.
 pub mod r_wave4_rev;
+
+// u37: the diff/cmp read-pair re-pin + flag-refusal lane — `diff` and
+// `cmp` shipped in u17; this lane lands the spec's two remaining
+// deltas: the `<verb>: flag` unsupported-flag refusal class (rides
+// `u17_two_names`, covers both verbs + every operand position) and
+// `cmp -s` (the minimal flag subset — verdict by `$?` alone, console
+// rows suppressed, `verdict=` COM1 journals still carried). The dual
+// `tmp:`+`blk:`/bare→vfs namespace contract is kept verbatim — the
+// sibling read-verb convention (tmpfs-only is the write rule R-U-4).
+pub mod r_u37;

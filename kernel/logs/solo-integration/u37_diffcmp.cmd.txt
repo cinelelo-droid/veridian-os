@@ -1,0 +1,103 @@
+timestamp_start=2026-09-26T09:53:20+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=480
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u37_diffcmp.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u37_diffcmp.com1.in, guest TX drained from kernel/logs/solo-integration/u37_diffcmp.com1.out
+script=POST-U4 EVIDENCE CONTRACT: the u4 claimed-UART gate diverts all kernel serial_print to the 8KiB held ring while console claims COM1 (permanently) — the wire's evidence channel is the console door alone (output rows + prompt) plus lock-free emergency prints; every [SHELL]/[VFS]/[TMPFS]/[CONSOLE] journal (cmd= dispatches, verdict= journals, irq4 armed/fired, prompt up, parked) is ring-resident. Sends gate on the door-visible  prompt count — one per completed dispatch — never wall-clock. Choreo: '[uart] claimed by <tid>' -> LF for the console evidence client -> 'veridian shell (u4)' banner -> first prompt; help (the diff/cmp census rows); fixtures all tmpfs-built + D1-carried lines.txt (cp lines.txt l1, 6 echo legs build l2 = cherry/apple/banana/apple/apple/date, 2 echo legs build csv.txt = aa:mmq:7 + bb:vvz:1, mkdir d1, touch z.txt); diff legs: 'diff lines.txt lines.txt' -> files identical + DIFFRC=0, 'diff tmp:l1.txt tmp:l1.txt' -> identical, 'diff lines.txt tmp:l2.txt' -> --- hunk + files differ + DIFFRC=1, 'diff tmp:csv.txt tmp:l2.txt' -> all-different drain, 'diff tmp:nope lines.txt' -> diff: err not-found, 'diff model.gguf lines.txt' -> diff: too-large, 'diff tmp:d1 lines.txt' -> dir-as-empty > drain, 'diff -u lines.txt tmp:l2.txt' -> diff: flag, 'diff lines.txt' -> usage: diff <a> <b>; cmp legs: 'cmp tmp:l1.txt lines.txt' -> cmp: identical, 'cmp tmp:l2.txt lines.txt' -> cmp: differ byte 33 line 6, 'cmp tmp:nope lines.txt' -> cmp: err not-found, 'cmp model.gguf lines.txt' -> cmp: too-large, 'cmp tmp:d1 lines.txt' -> cmp: EOF on d1 byte 1 line 1, 'cmp tmp:z.txt tmp:l1.txt' -> cmp: EOF on z.txt byte 1 line 1, 'cmp -s tmp:l1.txt lines.txt' -> silent (bare prompt) + DIFFRC=0, 'cmp -s tmp:l2.txt lines.txt' -> silent + DIFFRC=1, 'cmp -s tmp:z.txt tmp:l1.txt' -> silent + DIFFRC=1, 'cmp -l tmp:l1.txt lines.txt' -> cmp: flag, 'cmp -s -l tmp:l1.txt lines.txt' -> cmp: flag, 'cmp' -> usage: cmp <a> <b>; cleanup rm x4 + rmdir d1 -> deleted/removed rows; 'exit' -> prompt stops
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 09:53:20 up  2:38,  0 users,  load average: 0.51, 0.97, 0.99
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u37_diffcmp.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u37-root2/esp -drive file=/tmp/u37-root2/disks/u37_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u37-root2/ovmf/OVMF_VARS-u37.fd -display none
+note=TCG emulated-evidence for Track U.37 — the file-comparison verbs: `diff` (bounded greedy-resync line diff, DIFF_MAX_LINES=256 x DIFF_LINE_LEN=128 rows on SORT_LINES, DIFF_MAX_BYTES=33024) and `cmp` (byte compare on CMP_MAX_BYTES=8192 flat halves) shipped in u17; U37 adds the unsupported-flag refusal class — a `-x` token anywhere in the operand text is `verb: flag` inside u17_two_names (flags lead operands; dash-named files stay reachable through the tmp:/blk: prefix) — and cmp's minimal flag subset `-s`: silent verdict by `$?` alone (console rows suppressed, kernel-side verdict journals diverted to the uart held ring, typed refusals still print on the door); the exit-status contract is exercised on the wire via `echo DIFFRC=$?` read-backs (0 identical / 1 differ / 1 EOF); over-bound stays a typed refusal (model.gguf too-large), never silent truncation; namespaces keep the sibling read-verb contract (tmp:/blk:/bare-vfs — tmpfs-only is the write rule, R-U-4); all client-side — zero wire changes, no 0x4B minted; post-u4 the serial wire carries the console-door channel only — kernel journals are ring-side by design; not hardware, not a performance claim
+iter1_chainU=present_in_order
+iter1_chainS=present_in_order
+iter1_diverted_chains_post_u4=A,R,B,V,G,C,P,X,T (kernel-print journals ring-side under the claimed uart)
+iter1_order_pair_ok=[uart] claimed by @561 -> U3WIRE@562
+iter1_order_pair_ok=U3WIRE@562 -> veridian shell (u4)@567
+iter1_order_pair_ok=veridian shell (u4)@567 -> veridian> @568
+iter1_order_pair_ok=veridian> @568 -> diff <a> <b> - line diff@583
+iter1_order_pair_ok=cmp [-s] <a> <b> - byte compare@584 -> cp: copied lines.txt -> tmp:l1.txt@616
+iter1_order_pair_ok=cp: copied lines.txt -> tmp:l1.txt@616 -> appended 5 bytes to tmp:l2.txt@628
+iter1_order_pair_ok=touch: made@636 -> files identical@638
+iter1_order_pair_ok=files identical@638 -> DIFFRC=0@640
+iter1_order_pair_ok=DIFFRC=0@640 -> files differ@647
+iter1_order_pair_ok=files differ@647 -> DIFFRC=1@649
+iter1_order_pair_ok=DIFFRC=1@649 -> diff: err not-found@662
+iter1_order_pair_ok=diff: err not-found@662 -> diff: too-large@664
+iter1_order_pair_ok=diff: too-large@664 -> diff: flag@675
+iter1_order_pair_ok=diff: flag@675 -> usage: diff <a> <b>@677
+iter1_order_pair_ok=usage: diff <a> <b>@677 -> cmp: identical@679
+iter1_order_pair_ok=cmp: identical@679 -> cmp: differ byte 33 line 6@681
+iter1_order_pair_ok=cmp: differ byte 33 line 6@681 -> cmp: err not-found@683
+iter1_order_pair_ok=cmp: err not-found@683 -> cmp: too-large@685
+iter1_order_pair_ok=cmp: too-large@685 -> cmp: EOF on d1 byte 1 line 1@687
+iter1_order_pair_ok=cmp: EOF on d1 byte 1 line 1@687 -> cmp: EOF on z.txt byte 1 line 1@689
+iter1_order_pair_ok=cmp: EOF on z.txt byte 1 line 1@689 -> cmp: flag@700
+iter1_order_pair_ok=cmp: flag@700 -> usage: cmp <a> <b>@704
+iter1_order_pair_ok=usage: cmp <a> <b>@704 -> deleted @706
+iter1_order_pair_ok=deleted @706 -> rmdir: removed@714
+iter1_order_pairs=all_honored
+iter1_detail_found=[uart] claimed by 
+iter1_detail_found=U3WIRE
+iter1_detail_found=veridian shell (u4)
+iter1_detail_found=diff <a> <b> - line diff
+iter1_detail_found=cmp [-s] <a> <b> - byte compare
+iter1_detail_found=cp: copied lines.txt -> tmp:l1.txt
+iter1_detail_found=wrote 7 bytes to tmp:l2.txt
+iter1_detail_found=appended 6 bytes to tmp:l2.txt
+iter1_detail_found=appended 5 bytes to tmp:l2.txt
+iter1_detail_found=wrote 9 bytes to tmp:csv.txt
+iter1_detail_found=appended 9 bytes to tmp:csv.txt
+iter1_detail_found=mkdir: made
+iter1_detail_found=touch: made
+iter1_detail_found=files identical
+iter1_detail_found=files differ
+iter1_detail_found=DIFFRC=0
+iter1_detail_found=DIFFRC=1
+iter1_detail_found=diff: err not-found
+iter1_detail_found=diff: too-large
+iter1_detail_found=diff: flag
+iter1_detail_found=usage: diff <a> <b>
+iter1_detail_found=cmp: identical
+iter1_detail_found=cmp: differ byte 33 line 6
+iter1_detail_found=cmp: err not-found
+iter1_detail_found=cmp: too-large
+iter1_detail_found=cmp: EOF on d1 byte 1 line 1
+iter1_detail_found=cmp: EOF on z.txt byte 1 line 1
+iter1_detail_found=cmp: flag
+iter1_detail_found=usage: cmp <a> <b>
+iter1_detail_found=deleted 
+iter1_detail_found=rmdir: removed
+iter1_files_identical_count=2
+iter1_files_differ_count=3
+iter1_diff_err_notfound_count=1
+iter1_diff_toolarge_count=1
+iter1_diff_flag_count=1
+iter1_diff_usage_count=1
+iter1_cmp_identical_count=1
+iter1_cmp_differ_count=1
+iter1_cmp_err_notfound_count=1
+iter1_cmp_toolarge_count=1
+iter1_cmp_eof_count=2
+iter1_cmp_flag_count=2
+iter1_cmp_usage_count=1
+iter1_diffrc0_count=2
+iter1_diffrc1_count=3
+iter1_wrote_count=2
+iter1_appended_count=6
+iter1_deleted_count=4
+iter1_rmdir_removed_count=1
+iter1_prompt_count=44
+iter1_uart_claimed_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=f8be7d51eb4c90600db2080e54130cde61e4fc5b018554e5952a093fcdddce94
+timestamp_end=2026-09-26T10:01:21+00:00
+exit_status=0
+VERDICT=PASS — U37 file-comparison legs green on the door-visible channel (post-u4): diff identical/differ verdicts on both namespaces + the DIFFRC $? read-backs (0/1), the --- hunk and > drains, the err not-found/too-large/flag/usage typed refusals; cmp identical + differ byte 33 line 6 + err not-found/too-large + the d1 and z.txt EOF drains + the -s silent legs whose verdict rode $? alone (bare prompts + DIFFRC=0/1/1) + the -l and -s -l flag refusals + usage; the uart-claim boot chain + the door leg order all present_in_order
