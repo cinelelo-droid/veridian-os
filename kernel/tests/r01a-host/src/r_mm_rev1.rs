@@ -265,8 +265,10 @@ mod tests {
     /// now consults the leaf before writing — an identical re-install
     /// skips invalidation outright; a real change takes the
     /// acknowledged shared-kernel shootdown, and a timed-out shootdown
-    /// rolls the leaf back and returns `Err(PciError::EcamOverflow)`
-    /// which both config accessors propagate via `?`.
+    /// rolls the leaf back and returns `Err(PciError::EcamTransient)`
+    /// which both config accessors propagate via `?`. Re-aim
+    /// (a-mm-rrc-corr): the refusal variant is the typed-transient
+    /// `EcamTransient`, not `EcamOverflow`.
     // Re-aim (a-mm-rev-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_1_1_ecam_uninvalidated() {
@@ -289,9 +291,9 @@ mod tests {
             "R-MM-REV-1-1: timed-out shootdown no longer rolls the leaf back"
         );
         assert!(
-            body.contains("Err(PciError::EcamOverflow)"),
+            body.contains("Err(PciError::EcamTransient)"),
             "ecam map refusal not propagated as PciError"
-        );
+        ); /* Re-aim (a-mm-rrc-corr): refusal is the typed-transient variant */
         assert!(
             e.matches("map_ecam_page(phys)?").count() == 2,
             "a config accessor dropped the map refusal propagation"
@@ -300,9 +302,12 @@ mod tests {
 
     /// (x) R-MM-REV-1-2 — CLOSED by `a-mm-rev-corr`: `map_mmio_region`
     /// returns `Result<(), &'static str>`; a failed install or a
-    /// timed-out shootdown unmaps the chunk's installed leaves,
-    /// invlpgs them locally and returns `Err` — the F-20-9
-    /// roll-back-and-refuse shape.
+    /// timed-out shootdown unmaps the installed leaves, invlpgs them
+    /// locally and returns `Err` — the F-20-9 roll-back-and-refuse
+    /// shape. Re-aim (a-mm-rrc-corr): the rollback moved into
+    /// `rollback_mmio_installs`, which covers the whole installed
+    /// prefix `[first, chunk_start)` plus the current chunk's tail —
+    /// strictly wider than the per-chunk roll this pin asserted.
     // Re-aim (a-mm-rev-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_1_2_expect_parity() {
@@ -316,14 +321,22 @@ mod tests {
             "R-MM-REV-1-2 reopened: timeout panics again"
         );
         let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64)");
+        // Re-aim (a-mm-rrc-corr): per-page unmap moved into
+        // rollback_mmio_installs — the install and shootdown arms both
+        // call it, and the helper carries both unmap+invlpg loops.
         assert!(
-            mm.matches("unmap_page_no_flush(v)").count() == 2,
-            "a rollback arm (install / shootdown) lost its per-page unmap"
+            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])").count() == 2,
+            "a rollback arm (install / shootdown) lost its whole-install rollback"
+        );
+        let rb = fn_body(&v, "fn rollback_mmio_installs(first: u64, chunk_start: u64");
+        assert!(
+            rb.matches("unmap_page_no_flush(v)").count() == 2 && rb.contains("invlpg [{}]"),
+            "rollback_mmio_installs lost a per-page unmap + invlpg loop"
         );
         assert!(
-            mm.contains("Err(\"map_mmio_region: TLB shootdown failed; chunk rolled back\")"),
+            mm.contains("Err(\"map_mmio_region: TLB shootdown failed; rolled back\")"),
             "shootdown timeout no longer refuses"
-        );
+        ); /* Re-aim (a-mm-rrc-corr): Err text grew the whole-install clause */
         // The sibling contract it now matches still stands.
         assert!(v.contains("a timed-out shootdown must not panic"));
         // Both callers propagate the refusal instead of touching an
@@ -434,7 +447,7 @@ mod tests {
         // Re-aim (a-mm-rev-corr): the corrective's own ledger row sits
         // below ours — admit it without dropping this row's check.
         assert!(
-            last_row.starts_with("| mm-rev-1 |") || last_row.starts_with("| a-mm-rev-corr |") || last_row.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */,
+            last_row.starts_with("| mm-rev-1 |") || last_row.starts_with("| a-mm-rev-corr |") || last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */,
             "ledger row not at END"
         );
         let sc = read_anchor(SIDECAR);

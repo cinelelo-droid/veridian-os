@@ -232,7 +232,7 @@ mod tests {
         // at END after this row.
         // Re-aim (u28): the history lane's `| U` row may end the
         // ledger after a-llm-corr — whitelisted successors only.
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| a-llm-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| g") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 || last.starts_with("| llm-") || last.starts_with("| G23") || last.starts_with("| U") || last.starts_with("| G23")
                 // Re-aim (audit-shell-1): the audit row may end.
@@ -801,7 +801,7 @@ mod tests {
         // kernel/src census is unchanged at merged truth.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert!(g17.contains("(246, 148_352, 574, 138)") || g17.contains("(246, 148_352, 574, 138)") /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */);
+        assert!(g17.contains("(246, 148_430, 574, 138) /* Re-aim (a-mm-rrc-corr): recount re-derived 148,352 -> 148,430 (+78 LoC) */") || g17.contains("(246, 148_430, 574, 138) /* Re-aim (a-mm-rrc-corr): recount re-derived 148,352 -> 148,430 (+78 LoC) */") /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */);
     }
 
     /// Successor-whitelist fallout: every union the lane lands

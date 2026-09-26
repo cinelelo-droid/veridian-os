@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **246** | −2 |
-| `kernel/src` LoC | 140,384 | **148,352** | **+7,968** |
+| `kernel/src` LoC | 140,384 | **148,430** | **+8,046** |
 | lexical unsafe sites | 556 | **574** | +18 |
 | `asm!` invocations | 132 | **138** | +6 |
 
@@ -493,25 +493,41 @@ match on the Result) — 148,238 carried to 148,352 (cluster rows:
 Hop (xl) carries +3 `unsafe` +3 `asm!` — 571→574 / 135→138
 (two `invlpg` rollback blocks in vmm + one in ecam).
 
++(xli) +78 — `a-mm-rrc-corr` (the mm-rrc-rev-1 corrective):
+`mm/vmm` +30 (R-MM-RRC-1-1 ACCESSED/DIRTY-masked
+`leaf_differs`; R-MM-RRC-1-4 full-rollback `map_mmio_region` +
+the `rollback_mmio_installs` helper — the old inline rollback
+legs moved, so `unsafe`/`asm!` nets zero), `pci/ecam` +11
+(R-MM-RRC-1-2 edit-lock held end-to-end; R-MM-RRC-1-3
+`read_config_dump`/`door_msix_cap_offset` return `Result`),
+`pci/mod` +8 (`PciError::EcamTransient`), `pci/capchain` +10
+(the `?`-propagated door walks + doc), `cap/space` +6 (the
+`msix_cap_offset` arm propagates `ClaimError`),
+`virtio/boot_selftest` +10 (callers match the `Result`),
+`main` +3 — 148,352 carried to 148,430 (cluster rows: `mm/`
+5,840→5,870, `pci/` 1,261→1,290, `cap/` 12,636→12,642,
+`virtio/` 15,269→15,279, top-level 5,609→5,612). Hop (xli)
+carries +0 `unsafe` +0 `asm!`.
+
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,615 | **282** | **88** | splits in §3.1 |
-| `mm/` | 10 | 5,840 | 64 | 19 | `vmm` 24/10, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
+| `mm/` | 10 | 5,870 | 64 | 19 | `vmm` 24/10, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
 | `syscall/` | 5 | 9,061 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 8,443 | 47 | 2 | `intel_vtd` 24, `amd_vi` 21, `mod` 2 |
 | `sched/` | 8 | 7,381 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 907 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,962 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,636 | 12 | 0 | `space` 12 |
-| `virtio/` | 35 | 15,269 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
-| `pci/` | 5 | 1,261 | 3 | 1 | `ecam.rs` 3/1 — the §4.1/§4.3 volatile pair + the R-MM-REV-1-1 `invlpg` rollback |
+| `cap/` | 8 | 12,642 | 12 | 0 | `space` 12 |
+| `virtio/` | 35 | 15,279 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
+| `pci/` | 5 | 1,290 | 3 | 1 | `ecam.rs` 3/1 — the §4.1/§4.3 volatile pair + the R-MM-REV-1-1 `invlpg` rollback |
 | `ipc/` | 4 | 1,687 | 0 | 0 | — |
 | `platform/` | 55 | 42,652 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
-| top-level (`kernel/src/*.rs`) | 7 | 5,609 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **148,352** | **574** | **138** | sums re-derived in-pin |
+| top-level (`kernel/src/*.rs`) | 7 | 5,612 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **246** | **148,430** | **574** | **138** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

@@ -554,12 +554,12 @@ mod tests {
         // 146,500 / 570 / 135.
         // Re-aim (iommu-r1-corr): +66 LoC → 146,500.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!(loc, /* Re-aim (a-mm-corr) */ 148_352 /* Re-aim (a-mm-rev-corr): recount re-derived */, "kernel/src LoC drifted: {loc}"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */
+        assert_eq!(loc, /* Re-aim (a-mm-corr) */ 148_430 /* Re-aim (a-mm-rrc-corr): recount re-derived 148,352 -> 148,430 (+78 LoC) */ /* Re-aim (a-mm-rev-corr): recount re-derived */, "kernel/src LoC drifted: {loc}"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */
         // 146,422 / 570 / 135.
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!(loc, 148_352 /* Re-aim (a-mm-rev-corr): recount re-derived */, "kernel/src LoC drifted: {loc}"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
+        assert_eq!(loc, 148_430 /* Re-aim (a-mm-rrc-corr): recount re-derived 148,352 -> 148,430 (+78 LoC) */ /* Re-aim (a-mm-rev-corr): recount re-derived */, "kernel/src LoC drifted: {loc}"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
         assert_eq!(uns, /* Re-aim (a-mm-corr) */ /* Re-aim (a-mm-rev-corr): +3 unsafe */ 574, "lexical unsafe drifted: {uns}");
@@ -640,7 +640,7 @@ mod tests {
             "boot-rev-1 row duplicated"
         );
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`

@@ -891,7 +891,7 @@ for m in &mods[mine + 1..] {
             // Re-aim (plat-wire-2): kernel/src cells unchanged by
             // the userland wave — merged truth (246/147,624/570/135).
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_352, 574, 138) /* Re-aim (a-mm-rev-corr): kernel/src recount re-derived 148,238 -> 148,352 (+114 LoC, +3 unsafe, +3 asm) */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+            (246, 148_430, 574, 138) /* Re-aim (a-mm-rrc-corr): recount re-derived 148,352 -> 148,430 (+78 LoC) */ /* Re-aim (a-mm-rev-corr): kernel/src recount re-derived 148,238 -> 148,430 (+114 LoC, +3 unsafe, +3 asm) */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted off merged truth"
         );
     }

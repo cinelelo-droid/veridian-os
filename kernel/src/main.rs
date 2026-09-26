@@ -1096,8 +1096,11 @@ fn collect_endpoint_chain_probes(
         return probes;
     };
     let mut topology = pci::topology::PciTopology::new();
-    if pci::ecam::enumerate_into(mcfg, &mut topology).is_err() {
-        crate::serial_println!("[P33-CHAIN] topology enumeration failed; chain probes empty");
+    // R-MM-RRC-1-3 (a-mm-rrc-corr): the error variant is named in the
+    // journal — a transient ECAM refusal is distinguishable from an
+    // absent topology, and the probes stay Unprobed, never absent.
+    if let Err(e) = pci::ecam::enumerate_into(mcfg, &mut topology) {
+        crate::serial_println!("[P33-CHAIN] topology enumeration failed ({e:?}); chain probes empty");
         return probes;
     }
     for drhd in dmar.drhds.iter() {
@@ -1166,8 +1169,8 @@ fn collect_endpoint_msi_probes(
         return probes;
     };
     let mut topology = pci::topology::PciTopology::new();
-    if pci::ecam::enumerate_into(mcfg, &mut topology).is_err() {
-        crate::serial_println!("[P-WIRE-MSI] topology enumeration failed; msi probes empty");
+    if let Err(e) = pci::ecam::enumerate_into(mcfg, &mut topology) {
+        crate::serial_println!("[P-WIRE-MSI] topology enumeration failed ({e:?}); msi probes empty");
         return probes;
     }
     for drhd in dmar.drhds.iter() {

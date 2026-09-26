@@ -509,7 +509,7 @@ mod tests {
             }
         }
         assert_eq!(files, 246, "kernel/src file count drifted");
-        assert_eq!(loc, 148_352 /* Re-aim (a-mm-rev-corr): recount re-derived */, "kernel/src LoC drifted"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+        assert_eq!(loc, 148_430 /* Re-aim (a-mm-rrc-corr): recount re-derived 148,352 -> 148,430 (+78 LoC) */ /* Re-aim (a-mm-rev-corr): recount re-derived */, "kernel/src LoC drifted"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 }
 // Re-aim (init-r1-corr)

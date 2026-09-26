@@ -108,7 +108,9 @@ pub fn probe_endpoint(
     endpoint: Bdf,
 ) -> Option<Sec65Evidence> {
     let entry = entry_for_bdf(mcfg, endpoint)?;
-    let dump = ecam::read_config_dump(&entry, endpoint);
+    // R-MM-RRC-1-3 (a-mm-rrc-corr): a transient read refusal resolves
+    // to None — unprobed, never a fabricated absent.
+    let dump = ecam::read_config_dump(&entry, endpoint).ok()?;
     if u16::from_le_bytes([dump[VENDOR_DEVICE_OFFSET], dump[VENDOR_DEVICE_OFFSET + 1]])
         == INVALID_VENDOR_ID
     {
@@ -477,7 +479,15 @@ fn walk_upstream(
                 conventional_bus,
             );
         };
-        let dump = ecam::read_config_dump(&parent_entry, parent_bdf);
+        // R-MM-RRC-1-3 (a-mm-rrc-corr): a transient read refusal
+        // breaks the chain as Unprobed — never a fabricated devtype.
+        let Ok(dump) = ecam::read_config_dump(&parent_entry, parent_bdf) else {
+            return (
+                ChainVerdict::ChainBreak { at: as_pci_bdf(parent_bdf) },
+                None,
+                conventional_bus,
+            );
+        };
         let devtype = match endpoint_devtype(&dump) {
             // A type-1 function (it claims a secondary bus) without a
             // readable PCIe capability is a conventional PCI bridge —

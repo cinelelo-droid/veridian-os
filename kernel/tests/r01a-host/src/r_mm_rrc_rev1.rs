@@ -18,21 +18,36 @@
 //!
 //! Review lanes touch nothing in kernel/src — the pins freeze the
 //! verified closure shapes AND the filed residual mechanisms.
+//!
+//! `a-mm-rrc-corr` flip: all four filed residuals are now closed — the
+//! four finding pins stand inverted as closure pins (marked
+//! `// Re-aim (a-mm-rrc-corr)`): leaf_differs masks the
+//! hardware-maintained bits, map_ecam_page holds PAGE_TABLE_EDIT_LOCK
+//! gate→install→shootdown→rollback end-to-end (the map_page shape;
+//! the IPI handler is lock-free so no ack deadlock), PciError splits
+//! transient refusal (EcamTransient) from address overflow
+//! (EcamOverflow) with no caller folding a transient into absent, and
+//! map_mmio_region rolls back every installed chunk on Err.
 
 #[cfg(test)]
 mod tests {
     use crate::source_pins::{read_anchor, repo_root};
 
     const REPORT_MD: &str = "docs/mm-rrc-rev-1.md";
+    const CORR_MD: &str = "docs/a-mm-rrc-corr.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/mm-rrc-rev-1.cmd.txt";
+    const CORR_SIDECAR: &str = "kernel/logs/solo-integration/a-mm-rrc-corr.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const VMM: &str = "kernel/src/mm/vmm.rs";
     const TLB: &str = "kernel/src/mm/tlb.rs";
     const ECAM: &str = "kernel/src/pci/ecam.rs";
     const PCI_MOD: &str = "kernel/src/pci/mod.rs";
     const SPACE: &str = "kernel/src/cap/space.rs";
+    const CAPCHAIN: &str = "kernel/src/pci/capchain.rs";
+    const BOOT_SELFTEST: &str = "kernel/src/virtio/boot_selftest.rs";
     const SYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const MAIN: &str = "kernel/src/main.rs";
     const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
 
     fn count_in(dirs: &[&str], needle: &str) -> usize {
@@ -67,6 +82,8 @@ mod tests {
 
     /// (i) Report shape: the review doc exists, verdicts findings-filed
     /// at 0c/0M/1m/3n, and every finding ID is named with its severity.
+    /// Re-aim (a-mm-rrc-corr): the corrective report + sidecar also
+    /// exist and name all four IDs as closed.
     #[test]
     fn report_shape_and_verdict() {
         let r = read_anchor(REPORT_MD);
@@ -84,30 +101,38 @@ mod tests {
         for needle in ["leaf_differs", "CAP_SPACE", "EcamOverflow", "batch[..n]"] {
             assert!(r.contains(needle), "report missing mechanism {needle}");
         }
+        // Re-aim (a-mm-rrc-corr): the corrective's own report.
+        let c = read_anchor(CORR_MD);
+        assert!(c.contains("a-mm-rrc-corr"), "corrective report missing its lane id");
+        for id in ["R-MM-RRC-1-1", "R-MM-RRC-1-2", "R-MM-RRC-1-3", "R-MM-RRC-1-4"] {
+            assert!(c.contains(id), "corrective report missing {id}");
+        }
     }
 
-    /// (ii) R-MM-RRC-1-1 — filed mechanism: `leaf_differs` compares the
-    /// raw leaf bits against `phys|flags` with NO ACCESSED/DIRTY masking,
-    /// while the ecam install never sets them — so a used leaf always
-    /// differs and every access re-installs + pays the broadcast.
-    /// Pins the defect until a corrective masks the hardware bits.
+    /// (ii) R-MM-RRC-1-1 — CLOSED by `a-mm-rrc-corr`: `leaf_differs`
+    /// masks the hardware-maintained bits (ACCESSED, DIRTY) on both
+    /// sides of the compare, so a used leaf that differs only in A/D
+    /// correctly reports "identical" and the shootdown-skip steady
+    /// state is reachable.
+    // Re-aim (a-mm-rrc-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_1_ad_bits_defeat_gate() {
         let v = read_anchor(VMM);
         let ld = fn_body(&v, "pub fn leaf_differs(");
         assert!(
-            ld.contains("let desired = (phys.as_u64() & PTE_ADDR_MASK) | flags.bits()"),
-            "leaf_differs desired-PTE construction changed — re-review"
+            ld.contains("ACCESSED") && ld.contains("DIRTY"),
+            "leaf_differs lost its A/D mask — the filed vacuity regressed"
         );
         assert!(
-            ld.contains("leaf != desired"),
-            "leaf_differs compare moved — re-review"
+            ld.contains("leaf & !hw_bits != desired")
+                || ld.contains("(leaf & !hw_bits) != desired"),
+            "leaf_differs compare lost the hardware-bit mask"
         );
         assert!(
-            !ld.contains("ACCESSED") && !ld.contains("DIRTY"),
-            "leaf_differs masks A/D now — the filed gate vacuity is closed, re-aim this pin"
+            ld.contains("& !hw_bits"),
+            "desired-PTE construction no longer masks hardware bits"
         );
-        // The constants exist but nothing in the ecam request sets them.
+        // The constants exist and the ecam request still never sets them.
         assert!(v.contains("pub const ACCESSED: Self = Self(1 << 5);"));
         assert!(v.contains("pub const DIRTY: Self = Self(1 << 6);"));
         let e = read_anchor(ECAM);
@@ -119,34 +144,41 @@ mod tests {
                 && !me.contains("DIRTY"),
             "map_ecam_page flags drifted — re-review the gate"
         );
-        // And the shootdown is wired to the gate's `changed` arm — the
-        // branch that now fires every access.
+        // And the shootdown is still wired to the gate's `changed` arm.
         assert!(me.contains("if changed"));
         assert!(me.contains("flush_kernel_mappings_batched("));
     }
 
-    /// (iii) R-MM-RRC-1-2 — filed mechanism: `map_ecam_page` takes
-    /// `VMM.lock` TWICE (gate+install under the first hold, rollback
-    /// under a second), with the acknowledged shootdown fired in the
-    /// gap between them — atomicity is ambient, not intrinsic.
+    /// (iii) R-MM-RRC-1-2 — CLOSED by `a-mm-rrc-corr`: `map_ecam_page`
+    /// takes `VMM.lock` + `PAGE_TABLE_EDIT_LOCK` ONCE and runs
+    /// gate→install→acknowledged-broadcast→rollback inside the single
+    /// hold — the `map_page` shape, intrinsic not ambient.
+    // Re-aim (a-mm-rrc-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_2_serialization_is_ambient() {
         let e = read_anchor(ECAM);
         let me = fn_body(&e, "fn map_ecam_page(phys: u64) -> Result<(), PciError> {");
         assert_eq!(
             me.matches("VMM.lock()").count(),
-            2,
-            "map_ecam_page no longer drops the guard across the shootdown — re-review"
+            1,
+            "map_ecam_page re-takes the VMM guard for the rollback — re-review"
         );
-        let shoot_at = me.find("flush_kernel_mappings_batched(").unwrap();
-        let first_lock_end = me.find("vmm.root_phys()").unwrap();
-        let relock = me.rfind("let mut vmm = VMM.lock();").unwrap();
         assert!(
-            first_lock_end < shoot_at && shoot_at < relock,
-            "shootdown no longer sits between the two VMM holds"
+            me.contains("PAGE_TABLE_EDIT_LOCK.lock()"),
+            "map_ecam_page does not hold the page-table edit lock"
         );
-        // The ambient cover the gate leans on: every post-boot caller
-        // enters through the door under CAP_SPACE.
+        // Ordering: edit lock acquired, then gate, install, shootdown,
+        // rollback all under the same hold.
+        let edit_at = me.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
+        let gate_at = me.find("leaf_differs(").unwrap();
+        let shoot_at = me.find("flush_kernel_mappings_batched(").unwrap();
+        let unmap_at = me.find("unmap_page_no_flush(virt)").unwrap();
+        assert!(
+            edit_at < gate_at && gate_at < shoot_at && shoot_at < unmap_at,
+            "ecam ordering moved — edit lock no longer spans gate→shootdown→rollback"
+        );
+        // The ambient cover remains real (the door still serializes
+        // under CAP_SPACE) — documented belt over the intrinsic lock.
         let s = read_anchor(SYSCALL);
         assert!(
             flat(&s).contains(
@@ -154,59 +186,87 @@ mod tests {
             ),
             "SYS_DEVICE_CFG no longer serializes device_cfg under CAP_SPACE"
         );
-        // The sibling it diverges from: map_page holds the edit lock
+        // The sibling it now matches: map_page holds the edit lock
         // across install+shootdown+rollback.
         let v = read_anchor(VMM);
         let mp = fn_body(&v, "pub fn map_page(");
         assert!(mp.contains("PAGE_TABLE_EDIT_LOCK"));
-        let edit_at = mp.find("PAGE_TABLE_EDIT_LOCK").unwrap();
-        let flush_at = mp.find("flush_vspace_invalidations_batched(").unwrap();
-        let unmap_at = mp.find("unmap_page_no_flush(virt)").unwrap();
+        let mp_edit = mp.find("PAGE_TABLE_EDIT_LOCK").unwrap();
+        let mp_flush = mp.find("flush_vspace_invalidations_batched(").unwrap();
+        let mp_unmap = mp.find("unmap_page_no_flush(virt)").unwrap();
         assert!(
-            edit_at < flush_at && flush_at < unmap_at,
+            mp_edit < mp_flush && mp_flush < mp_unmap,
             "map_page F-20-9 arm ordering moved — re-review"
         );
     }
 
-    /// (iv) R-MM-RRC-1-3 — filed mechanism: the refusal and the
-    /// address-overflow share one variant, and two consumers flatten
-    /// `Err` into absence shapes (dump zero-fill, MSI-X `.ok()?`).
+    /// (iv) R-MM-RRC-1-3 — CLOSED by `a-mm-rrc-corr`: `PciError` splits
+    /// the transient refusal (`EcamTransient` — OOM/shootdown timeout,
+    /// retryable) from the address fault (`EcamOverflow`), and no
+    /// caller folds a transient into "cap/device absent".
+    // Re-aim (a-mm-rrc-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_3_error_shape_conflation() {
         let p = read_anchor(PCI_MOD);
         assert!(
-            p.contains("MissingMcfg") && p.contains("EcamOverflow") && p.contains("TopologyFull"),
-            "PciError variants drifted — re-review"
-        );
-        assert!(
-            !p.contains("EcamMapFailed") && !p.contains("MapRefused") && !p.contains("Unreachable"),
-            "a refusal-vs-absence split landed — the filed conflation is closed, re-aim this pin"
+            p.contains("MissingMcfg")
+                && p.contains("EcamOverflow")
+                && p.contains("EcamTransient")
+                && p.contains("TopologyFull"),
+            "PciError variants drifted — the transient/overflow split is gone"
         );
         let e = read_anchor(ECAM);
-        // The literal Err() sites: config_phys's offset gate and
-        // map_ecam_page's shootdown-timeout arm — both the SAME variant.
+        // Refusal sites now surface the transient variant (install
+        // map_err + timeout return); the genuine address-overflow sites
+        // keep EcamOverflow.
         assert_eq!(
-            e.matches("Err(PciError::EcamOverflow)").count(),
-            2,
-            "EcamOverflow refusal sites drifted"
+            e.matches("PciError::EcamTransient").count(),
+            3,
+            "ecam refusal sites no longer surface EcamTransient (doc + install + timeout)"
         );
         assert!(
-            e.contains("map_err(|_| PciError::EcamOverflow)?"),
-            "install refusal no longer maps to EcamOverflow"
+            e.contains("map_err(|_| PciError::EcamTransient)?"),
+            "install refusal no longer maps to EcamTransient"
         );
-        // Zero-fill flatten: a failed map leaves the dword zeroed.
+        assert!(e.contains("return Err(PciError::EcamTransient);"),
+            "shootdown-timeout refusal lost EcamTransient");
+        // No zero-fill flatten: the dump propagates.
         let dump = fn_body(&e, "pub fn read_config_dump(");
         assert!(
-            dump.contains("Err(_) => continue"),
-            "read_config_dump no longer zero-fills on Err — re-review"
+            !dump.contains("Err(_) => continue"),
+            "read_config_dump still zero-fills on Err — the conflation regressed"
         );
-        // Absence flatten: the MSI-X door walk maps Err to None.
+        assert!(dump.contains("Result<[u8; 256], PciError>"));
+        // No absence flatten: the MSI-X door walk propagates Err.
         let msix = fn_body(&e, "pub fn door_msix_cap_offset(");
         assert!(
-            msix.matches(".ok()?").count() >= 3,
-            "door_msix_cap_offset no longer flattens Err to None"
+            msix.contains("Result<Option<u16>, PciError>"),
+            "door_msix_cap_offset lost its Result"
         );
-        // enumerate propagates — one map failure = empty topology.
+        assert!(
+            !msix.contains(".ok()?"),
+            "door_msix_cap_offset still flattens Err to None"
+        );
+        // Callers: the door surfaces a transient as a door failure, not
+        // "cap absent"; the dump consumers degrade as Unprobed/skipped
+        // (unprovisioned), never as parsed-absent; the enumerators
+        // name the error variant in the journal.
+        let sp = read_anchor(SPACE);
+        let door = fn_body(&sp, "pub(crate) fn device_cfg(");
+        assert!(
+            door.contains("Ok(v) => v,") && door.contains("Err(_) => return Err(ClaimError::Unknown)"),
+            "the msix door gate folds a transient into absent again"
+        );
+        let cc = read_anchor(CAPCHAIN);
+        assert_eq!(cc.matches("read_config_dump(&").count(), 2);
+        assert!(cc.contains("read_config_dump(&entry, endpoint).ok()?"));
+        assert!(cc.contains("let Ok(dump) = ecam::read_config_dump(&parent_entry, parent_bdf) else"));
+        let bt = read_anchor(BOOT_SELFTEST);
+        assert_eq!(flat(&bt).matches("let Ok(config_dump) = ecam::read_config_dump(").count(), 2);
+        let m = read_anchor(MAIN);
+        assert_eq!(m.matches("enumerate_into(mcfg, &mut topology) {").count(), 2,
+            "enumerate callers lost the error-naming match");
+        // enumerate propagates — one segment failure aborts the walk.
         let en = fn_body(&e, "pub fn enumerate_into(");
         assert!(
             en.contains("enumerate_segment(entry, &mut *topology)?"),
@@ -214,30 +274,37 @@ mod tests {
         );
     }
 
-    /// (v) R-MM-RRC-1-4 — filed mechanism: both rollback arms iterate
-    /// only `batch[..n]` (the current chunk); nothing re-walks the
-    /// committed chunks of earlier iterations.
+    /// (v) R-MM-RRC-1-4 — CLOSED by `a-mm-rrc-corr`: both rollback arms
+    /// call `rollback_mmio_installs(first, chunk_start, &batch[..n])` —
+    /// the completed prefix [first, chunk_start) plus the current
+    /// chunk's tail — so no partial install survives an Err (C6).
+    // Re-aim (a-mm-rrc-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_4_chunk_granular_rollback() {
         let v = read_anchor(VMM);
         let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64)");
         assert_eq!(
-            mm.matches("for &v in &batch[..n]").count(),
+            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])").count(),
             2,
-            "a rollback arm lost its per-chunk unmap loop — re-review"
+            "a rollback arm lost its whole-install rollback — re-review"
+        );
+        let rb = fn_body(&v, "fn rollback_mmio_installs(first: u64, chunk_start: u64");
+        assert!(
+            rb.contains("while p < chunk_start"),
+            "the rollback helper lost its prefix-chunk walk"
         );
         assert!(
-            !mm.contains("installed[..") && !mm.contains("prior_chunks") && !mm.contains("all_chunks"),
-            "an all-chunks rollback landed — the filed residual is closed, re-aim this pin"
+            rb.contains("unmap_page_no_flush") && rb.contains("invlpg"),
+            "the rollback helper no longer unmaps + invlpgs"
         );
-        // The refusal still names the chunk, not the call.
-        assert!(mm.contains("chunk rolled back"));
     }
 
     /// (vi) Closures VERIFIED — the mechanism pins that must keep
     /// holding: gate→install→acknowledged-broadcast→rollback for ecam;
-    /// Result + per-chunk rollback + handled callers for mmio; the
+    /// Result + whole-install rollback + handled callers for mmio; the
     /// tree-wide census stays exactly 8.
+    // Re-aim (a-mm-rrc-corr): the ecam arm now holds the edit lock —
+    /// the VMM-guard drop comment is gone, the lock line is pinned.
     #[test]
     fn closures_hold_at_head() {
         let e = read_anchor(ECAM);
@@ -262,7 +329,9 @@ mod tests {
         assert_eq!(count_in(&["kernel/src"], ".map_page_no_flush("), 8);
 
         // Shootdown machinery the ecam arm stands on: coordinator-
-        // serialized, bounded spin, lock-free remote handler.
+        // serialized, bounded spin, lock-free remote handler — the
+        // edit lock survives the shootdown because the handler takes
+        // no locks.
         let t = read_anchor(TLB);
         let fs = fn_body(&t, "pub fn flush_kernel_mappings_batched(");
         assert!(fs.contains("TLB_COORDINATOR.lock()"));
@@ -272,25 +341,28 @@ mod tests {
         assert!(!h.contains(".lock()"), "shootdown handler took a lock — deadlock surface");
 
         // Both mmio callers refuse-safely.
-        let bt = read_anchor("kernel/src/virtio/boot_selftest.rs");
+        let bt = read_anchor(BOOT_SELFTEST);
         assert_eq!(flat(&bt).matches("map_mmio_region(bar_phys,").count(), 2);
         assert!(flat(&bt).matches(".is_err()").count() >= 2);
     }
 
     /// (vii) ABI: the frozen surface carries no row for this review —
-    /// neither touched function is a dispatch body.
+    /// neither touched function is a dispatch body. Re-aim
+    /// (a-mm-rrc-corr): the corrective touched no dispatch body either
+    /// (device_cfg internals, not the §3.7 door body) — no §13 row.
     #[test]
     fn abi_unchanged() {
         let m = read_anchor(MANIFEST);
         assert!(!m.contains("mm-rrc"), "manifest gained a review-lane row");
+        assert!(!m.contains("a-mm-rrc"), "manifest gained a corrective-lane row");
         assert!(!m.contains("map_ecam_page") && !m.contains("map_mmio_region"),
             "a frozen dispatch body now names a touched helper");
     }
 
     /// (viii) Own-lane bookkeeping: report + sidecar present, `pub mod
-    /// r_mm_rrc_rev1;` declared exactly once and last in lib.rs, the
-    /// `| mm-rrc-rev-1 |` row at the ledger END, and the prior lanes'
-    /// last-mod/last-row pins visibly re-aimed to admit this lane.
+    /// r_mm_rrc_rev1;` declared exactly once and last in lib.rs, and the
+    /// prior lanes' last-mod/last-row pins visibly re-aimed to admit
+    /// this lane.
     #[test]
     fn own_artifacts_and_reaim_positions() {
         let lib = read_anchor(LIB_RS);
@@ -308,9 +380,16 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .last()
             .unwrap();
-        assert!(last_row.starts_with("| mm-rrc-rev-1 |"), "ledger row not at END");
+        // Re-aim (a-mm-rrc-corr): the corrective's own ledger row sits
+        // below ours — admit it without dropping this row's check.
+        assert!(
+            last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */,
+            "ledger row not at END"
+        );
         let sc = read_anchor(SIDECAR);
         assert!(sc.contains("test result:"), "sidecar missing gate tail");
+        let csc = read_anchor(CORR_SIDECAR);
+        assert!(csc.contains("test result:"), "corrective sidecar missing gate tail");
         // Prior-lane pins must have been re-aimed to admit us.
         let mr = read_anchor("kernel/tests/r01a-host/src/r_mm_rev1.rs");
         assert!(mr.contains("pub mod r_mm_rrc_rev1;"),

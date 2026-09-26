@@ -72,7 +72,13 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
 
     let mut device_model =
         crate::virtio::transport::VirtioPciDevice::new(dev.bdf, dev.vendor_id, dev.device_id);
-    let config_dump = ecam::read_config_dump(entry_cfg, dev.bdf);
+    // R-MM-RRC-1-3 (a-mm-rrc-corr): a transient ECAM refusal is a
+    // refusal — logged and the transport stays unprovisioned — never a
+    // zero-filled dump parsed as "no caps".
+    let Ok(config_dump) = ecam::read_config_dump(entry_cfg, dev.bdf) else {
+        crate::serial_println!("[PHASE4] virtio transport FAIL reason=ecam-dump-refused");
+        return;
+    };
     if let Err(err) = device_model.parse_capabilities(&config_dump) {
         crate::serial_println!("[PHASE4] virtio transport FAIL reason=cap-parse {:?}", err);
         return;
@@ -390,7 +396,11 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
             dev.vendor_id,
             dev.device_id,
         );
-        let config_dump = ecam::read_config_dump(entry_cfg, dev.bdf);
+        // R-MM-RRC-1-3 (a-mm-rrc-corr): a transient ECAM refusal skips
+        // the entry (it stays unprovisioned) — never parsed as absent.
+        let Ok(config_dump) = ecam::read_config_dump(entry_cfg, dev.bdf) else {
+            continue;
+        };
         if device_model.parse_capabilities(&config_dump).is_err() {
             continue;
         }

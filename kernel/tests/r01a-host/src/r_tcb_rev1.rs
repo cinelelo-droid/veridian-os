@@ -518,7 +518,7 @@ mod tests {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.

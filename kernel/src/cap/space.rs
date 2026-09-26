@@ -3446,7 +3446,13 @@ impl CapabilitySpace {
             // dword — the function's walked cap chain must carry a
             // 0x11 cap AT this offset, and the value may only set
             // Enable + Function Mask.
-            let msix_off = crate::pci::ecam::door_msix_cap_offset(bdf);
+            // R-MM-RRC-1-3 (a-mm-rrc-corr): a walk that cannot run
+            // (transient ECAM refusal, unresolved door table) is a
+            // door failure — `Unknown` — not "the cap is absent".
+            let msix_off = match crate::pci::ecam::door_msix_cap_offset(bdf) {
+                Ok(v) => v,
+                Err(_) => return Err(ClaimError::Unknown),
+            };
             if msix_off != Some(offset16) {
                 return Err(ClaimError::Invalid(
                     "device cfg writes reach PCI_COMMAND or the MSI-X message-control dword only",

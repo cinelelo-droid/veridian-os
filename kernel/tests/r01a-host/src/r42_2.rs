@@ -141,7 +141,7 @@ mod tests {
     // syscall/mod +55: MAP_ANON known-bits + single-hold PROTECT +
     // MAX_MAPPINGS arrays; usercopy +28: inspection_all_levels_user +
     // contract doc; mm/mod +2).
-    const EXPECT_LOC: usize = 148_352 /* Re-aim (a-mm-rev-corr): recount re-derived */; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+    const EXPECT_LOC: usize = 148_430 /* Re-aim (a-mm-rrc-corr): recount re-derived 148,352 -> 148,430 (+78 LoC) */ /* Re-aim (a-mm-rev-corr): recount re-derived */; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     const EXPECT_UNSAFE: usize = 574; /* Re-aim (a-mm-rev-corr): +3 unsafe */ // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block
     const EXPECT_ASM: usize = 138; // Re-aim (a-mm-rev-corr): +3 asm!
 

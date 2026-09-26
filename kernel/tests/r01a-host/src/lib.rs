@@ -6807,6 +6807,9 @@ pub mod pci {
     pub enum PciError {
         MissingMcfg,
         EcamOverflow,
+        // Re-aim (a-mm-rrc-corr): mirror parity — the transient
+        // refusal variant (page-table OOM / shootdown timeout).
+        EcamTransient,
         TopologyFull,
     }
     pub use crate::pci_device as device;

@@ -184,6 +184,10 @@ pub static VMM: Mutex<PageTableManager> = Mutex::new(PageTableManager::empty());
 /// refuse with `Err`, a failed install or a timed-out shootdown rolls
 /// the chunk's installed leaves back and returns `Err` for the caller
 /// to propagate.
+/// R-MM-RRC-1-4 (a-mm-rrc-corr): the rollback covers EVERY page
+/// installed so far — the completed prefix chunks plus the
+/// abandoned chunk's tail — so an Err leaves no partial install
+/// (class C6).
 pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
     // Reject empty or overflowed regions.  MMIO BARs are device-influenced,
     // so an overflow is a D10 violation, not a panic condition.
@@ -215,6 +219,10 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
     const MMIO_SHOOTDOWN_CHUNK: usize = 32;
     let mut page = first;
     while page < last {
+        // Installed pages are contiguous from `first`: the completed
+        // prefix is [first, chunk_start) and this chunk's installs are
+        // batch[..n] — together the full installed set on any Err.
+        let chunk_start = page;
         let mut batch = [VirtAddr::ZERO; MMIO_SHOOTDOWN_CHUNK];
         let mut n = 0usize;
         let mut install_err: Option<&'static str> = None;
@@ -255,18 +263,12 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
         };
         // A chunk abandoned before its shootdown must be uninstalled —
         // the installed leaves would sit live on this CPU with no
-        // invalidation anywhere.
+        // invalidation anywhere. Every chunk installed so far rolls
+        // back, not just this one (R-MM-RRC-1-4).
         if let Some(e) = install_err {
-            let mut vmm = VMM.lock();
-            for &v in &batch[..n] {
-                let _ = vmm.unmap_page_no_flush(v);
-                unsafe {
-                    core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
-                }
-            }
-            drop(vmm);
+            rollback_mmio_installs(first, chunk_start, &batch[..n]);
             crate::serial_println!(
-                "[VMM] map_mmio_region: install refused ({e}); chunk rolled back"
+                "[VMM] map_mmio_region: install refused ({e}); all installed pages rolled back"
             );
             return Err(e);
         }
@@ -277,21 +279,43 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
         ) {
             // R-MM-REV-1-2: the F-20-9 arm verbatim — roll the chunk's
             // installed leaves back, invlpg locally, and refuse.
-            let mut vmm = VMM.lock();
-            for &v in &batch[..n] {
-                let _ = vmm.unmap_page_no_flush(v);
-                unsafe {
-                    core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
-                }
-            }
-            drop(vmm);
+            // R-MM-RRC-1-4: the rollback covers the completed prefix
+            // chunks too — no partial install survives an Err.
+            rollback_mmio_installs(first, chunk_start, &batch[..n]);
             crate::serial_println!(
-                "[VMM] map_mmio_region: shootdown failed ({error:?}); chunk rolled back"
+                "[VMM] map_mmio_region: shootdown failed ({error:?}); all installed pages rolled back"
             );
-            return Err("map_mmio_region: TLB shootdown failed; chunk rolled back");
+            return Err("map_mmio_region: TLB shootdown failed; rolled back");
         }
     }
     Ok(())
+}
+
+/// R-MM-RRC-1-4 (a-mm-rrc-corr): unmap every page `map_mmio_region`
+/// installed before a failure — the contiguous completed prefix
+/// [first, chunk_start) plus the current chunk's installed tail —
+/// with a local `invlpg` on each, under one VMM hold.
+fn rollback_mmio_installs(first: u64, chunk_start: u64, tail: &[VirtAddr]) {
+    let mut vmm = VMM.lock();
+    let mut p = first;
+    while p < chunk_start {
+        if let Some(v) = PhysAddr::new(p).checked_to_virt() {
+            let _ = vmm.unmap_page_no_flush(v);
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
+            }
+        }
+        match p.checked_add(PAGE_SIZE as u64) {
+            Some(next) => p = next,
+            None => break,
+        }
+    }
+    for &v in tail {
+        let _ = vmm.unmap_page_no_flush(v);
+        unsafe {
+            core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
+        }
+    }
 }
 
 /// Serializes edits to page-table memory shared by independently constructed
@@ -1162,10 +1186,16 @@ impl PageTableManager {
     /// direct-map MMIO install paths consult before paying an
     /// acknowledged shootdown. An identical re-install writes the same
     /// bits and has no stale translation to flush.
+    /// R-MM-RRC-1-1 (a-mm-rrc-corr): the compare masks the
+    /// hardware-maintained bits (ACCESSED, DIRTY) — the CPU sets A on
+    /// every leaf use and D on every write through it, so a used leaf
+    /// never bit-equals a fresh `desired` and the raw compare would
+    /// re-install + shootdown on every access.
     pub fn leaf_differs(&self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) -> bool {
-        let desired = (phys.as_u64() & PTE_ADDR_MASK) | flags.bits();
+        let hw_bits = PageFlags::ACCESSED.bits() | PageFlags::DIRTY.bits();
+        let desired = ((phys.as_u64() & PTE_ADDR_MASK) | flags.bits()) & !hw_bits;
         match self.inspect_page(virt).leaf {
-            Some(leaf) => leaf != desired,
+            Some(leaf) => leaf & !hw_bits != desired,
             None => true,
         }
     }
