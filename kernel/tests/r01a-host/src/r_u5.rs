@@ -241,7 +241,7 @@ mod tests {
             .expect("ledger rows missing");
         assert!(
             last_row.starts_with("| U5 |")
-                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| G25 |") /* Re-aim (g25): the G25 row lands at END */ /* Re-aim (u4): the U4 row lands at END */ || last_row.starts_with("| G25 |") /* Re-aim (g25): the G25 row lands at END */
                 ,
             "U-ledger END row is not `| U5 |` — got {last_row:?}"
         );
@@ -255,7 +255,7 @@ mod tests {
             .filter(|l| l.trim().starts_with("pub mod "))
             .last()
             .expect("no mods in lib.rs");
-        assert!(last_mod.trim() == "pub mod r_u5;" || last_mod.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod.trim() == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */, "r_u5 is not lib.rs's last mod");
+        assert!(last_mod.trim() == "pub mod r_u5;" || last_mod.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod.trim() == "pub mod r_u4;" || | last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ /* Re-aim (u4): r_u4 is the last mod */ || last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */, "r_u5 is not lib.rs's last mod");
     }
 
     /// Re-aim census — every file the END placements tripped carries

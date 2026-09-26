@@ -177,7 +177,9 @@ mod tests {
             // census→propose→reparse→apply arm.
             // Re-aim (u5): +29 — the drain_lapsed typed note + the
             // BAD_SID mid-drain classify + the stale-bound ABORT.
-            (TOOLCALL, 3151usize),
+            // Re-aim (g25): the sysinfo lane's telemetry_fields +
+            // exec_sysinfo + the exec(sid) signature (+245).
+            (TOOLCALL, 3396usize),
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
@@ -199,7 +201,9 @@ mod tests {
             // class + case-arm re-entry +88 — merged truth 2,714.
             // Re-aim (g22-r3-corr): eval Mutating + run-side
             // trim-parity/sourced-tail arms +41 — merged truth 2,939.
-            (ASTOOL, 3090),
+            // Re-aim (g25): the sysinfo verb's census + G.25 consts +
+            // parse/canonical/repair arms + subst exclusions — 3,195.
+            (ASTOOL, 3195),
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
@@ -221,7 +225,9 @@ mod tests {
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
             // Re-aim (u5): +10 — the typed session-lapsed note.
-            (ASK, 961),
+            // Re-aim (g25): SCRIPT_SYSINFO_* consts + t68–t72 legs
+            // (+62).
+            (ASK, 1023),
             // Re-aim (a-init-corr): ASK +11 — the bounded sid32 conversion block.
             // Re-aim (g20): the t36–t42 repair legs (+55).
             (BULKREAD, 504),

@@ -506,7 +506,7 @@ mod tests {
             recv == Some("pub mod r_g22_r3_corr;")
                 || recv == Some("pub mod r_mm_corr1;") || recv == Some("pub mod r_class_audit1;") || recv == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */
                 ||  recv == Some("pub mod r_u5;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (u5) */
-                || recv == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || recv == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || recv == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
+                || recv == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || recv == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || recv == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */ || recv == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */
                 ,
             "own mod is not lib.rs's last: {recv:?}"
         );
@@ -531,7 +531,7 @@ mod tests {
         // Re-aim (a-mm-corr): a later corrective's row claims END.
         assert!(
             last.starts_with("| g22-r3-corr |") || last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
-                ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */ || last.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */ || last.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") /* Re-aim (g25): the G25 row lands at END */
                 ,            "the last U-ledger row is not | g22-r3-corr |: {last}");
 
         for m in [

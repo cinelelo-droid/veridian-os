@@ -145,6 +145,15 @@ mod tests {
                         && f.contains(
                             &m.replace("&str;19", "&str;20")
                                 .replace("\"history\"]", "\"history\",\"vars\"]")
+                        ))
+                    // Re-aim (g25): sysinfo joined the alphabet (21).
+                    || (m.contains("&str;19")
+                        && f.contains(
+                            &m.replace("&str;19", "&str;21")
+                                .replace(
+                                    "\"history\"]",
+                                    "\"history\",\"vars\",\"sysinfo\"]",
+                                )
                         )),
                 "assist_toolcall changed at {m}");
         }

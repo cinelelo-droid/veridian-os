@@ -236,7 +236,7 @@ mod tests {
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") /* Re-aim (g25): the G25 row lands at END */
                 , "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
@@ -246,7 +246,7 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
         assert!(last_mod == "pub mod r_class_audit1;" || last_mod == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */
-                ||  last_mod == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (u5) */|| last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */  || last_mod == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */
+                ||  last_mod == "pub mod r_u5;" /* Re-aim (rev-class-1) */ /* Re-aim (u5) */|| last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */  || last_mod == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */ || last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */
                 , "r_class_audit1 mod not last" );
     }
 

@@ -99,7 +99,7 @@ mod tests {
         use crate::assist_toolcall as tc;
 
         // Re-aim (g22): the toolscript lane's verb joined (18).
-        assert_eq!(tc::TOOL_VERBS.len(), 20, "TOOL_VERBS drifted off 19");
+        assert_eq!(tc::TOOL_VERBS.len(), 21 /* Re-aim (g25) */, "TOOL_VERBS drifted off 19");
         assert!(tc::TOOL_VERBS.contains(&"script"), "script left the alphabet");
         assert!(
             tc::TOOL_VERBS.contains(&"memsearch"),
@@ -274,7 +274,7 @@ mod tests {
         // class rides `_ => exec(&call, res_buf)` verbatim.
         assert!(tl.contains("tc::ToolCall::Confirm{..}=>{"));
         assert!(tl.contains("tc::ToolCall::Run{line}=>{"));
-        assert!(tl.contains("_=>exec(&call,res_buf)"));
+        assert!(tl.contains("_=>exec(&call,res_buf)") || tl.contains("_=>exec(&call,sid,res_buf)") /* Re-aim (g25) */);
         assert!(
             !tl.contains("MemSearch"),
             "tool_loop grew a memsearch arm — the observer must ride the read path"
@@ -401,7 +401,7 @@ mod tests {
             // Re-aim (g21): the edit grammar rows joined the
             // census — checks now 38.
             // Re-aim (g22): the script rows land in place (42).
-            "letchecks:[(&[u8],usize,tc::ToolParse);55]=[",
+            "letchecks:[(&[u8],usize,tc::ToolParse);60]=[",
             "b\"[[tool:memsearch|pie]]\"",
             "b\"[[tool:memsearch|]]\"",
             "b\"pre[[tool:memsearch|likespie]]\"",
@@ -516,7 +516,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's row lands at END.
                 || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 ||  last.starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |") /* Re-aim (g25): the G25 row lands at END */
                 ,
             "the last U-ledger row is not | g19 |: {last}"
         );
@@ -696,7 +696,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */
                 ||  last == Some("pub mod r_u5;") /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */ || last == Some("pub mod r_u4;") /* Re-aim (u4): r_u4 is the last mod */ || last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */
                 ,
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
@@ -781,7 +781,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
+        for n in [83usize, 77, 75, 71, 71, 68, 78, 80, 67] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 pw2.contains(&format!("{n})")),
@@ -792,7 +792,7 @@ mod tests {
         // Re-aim (merged): every union grew +2 vs this lane's cut.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-2)
+        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 78, 80, 67]" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-2)
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

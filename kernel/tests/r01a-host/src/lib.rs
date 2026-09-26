@@ -10048,3 +10048,4 @@ pub mod r_u2;
 // per transition, panic-dump read path); the unclaimed arm stays the
 // byte-identical TCG evidence channel.
 pub mod r_u4;
+pub mod r_g25;

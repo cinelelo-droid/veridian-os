@@ -122,8 +122,10 @@ mod tests {
         );
         assert_eq!(
             t.matches("spawn_pull_word").count(),
-            3,
-            "spawn-alphabet sites drifted (import + 2 legs)"
+            // Re-aim (g25): +1 — exec_sysinfo's pm LIST census
+            // rides a spawn_pull_word leg.
+            4,
+            "spawn-alphabet sites drifted (import + 3 legs)"
         );
         let l = read_anchor(URT_LIB);
         for needle in [

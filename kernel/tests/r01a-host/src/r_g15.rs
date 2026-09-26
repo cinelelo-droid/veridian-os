@@ -68,7 +68,7 @@ mod tests {
         assert!(
             f.contains(// Re-aim (g22): script joined the alphabet (18).
                 "TOOL_VERBS:[&str;19]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]") || f.contains(// Re-aim (g22): script joined the alphabet (18).
-                "TOOL_VERBS:[&str;20]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]"),
+                "TOOL_VERBS:[&str;21]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\"]") /* Re-aim (g25) */,
             "TOOL_VERBS is not the 19-verb set verbatim (Re-aim g21)"
         );
         for m in [
@@ -300,7 +300,9 @@ mod tests {
             f.contains(
                 // Re-aim (g22): script joined the c_tool_bounds census (18).
                 "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]"
-            ) || f.contains("TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]"),
+            ) || f.contains("TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]")
+                // Re-aim (g25): sysinfo joined the census (21).
+                || f.contains("TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\"]"),
             "c_tool_bounds did not re-derive the 19-verb alphabet (Re-aim g21)"
         );
         for m in [

@@ -62,6 +62,7 @@ use veridian_shared::assist_toolcall as tc;
 use veridian_shared::d3_contract as d3;
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
 use veridian_shared::spawn_contract as sc;
+use veridian_shared::syscall_abi::TelemetryData;
 
 use crate::{
     call_words, d3_pull_bounded, d3_pull_word, lookup_service, print_dec,
@@ -2232,10 +2233,240 @@ fn exec_grep(pat: &str, path: &str, out: &mut [u8]) -> ExecOut {
     }
 }
 
+// ── G.25 `sysinfo` — the fixed-layout census block ───────────────
+
+/// The five `TelemetryData` counter fields off the RO telemetry
+/// page — `create_new_vspace` maps the frame PRESENT|USER|NO_EXE-
+/// CUTE into EVERY vspace at `TOOL_SYSINFO_TELEM_VA`, so the read
+/// is a volatile load on the caller's own map, never a syscall or
+/// a door (init's own telemetry legs read the same literal VA).
+/// Returns `[cpu_ticks, online_cpus, context_switches,
+/// syscall_count, page_faults]`.
+#[allow(unsafe_code)]
+fn telemetry_fields() -> [u64; 5] {
+    let t = tc::TOOL_SYSINFO_TELEM_VA as *const TelemetryData;
+    unsafe {
+        [
+            core::ptr::read_volatile(
+                core::ptr::addr_of!((*t).cpu_ticks) as *const u64
+            ),
+            core::ptr::read_volatile(
+                core::ptr::addr_of!((*t).online_cpus) as *const u64
+            ),
+            core::ptr::read_volatile(
+                core::ptr::addr_of!((*t).context_switches) as *const u64
+            ),
+            core::ptr::read_volatile(
+                core::ptr::addr_of!((*t).syscall_count) as *const u64
+            ),
+            core::ptr::read_volatile(
+                core::ptr::addr_of!((*t).page_faults) as *const u64
+            ),
+        ]
+    }
+}
+
+/// `sysinfo` — the read-only system-information pull: a fixed-
+/// layout block whose every row rides a leg the caller already
+/// owns (the RO telemetry page's volatile counters; the pm LIST
+/// census's state counts — the spawned callers' open op, M-U2-3
+/// fences only RUN/KILL/BUDGET; the vfs/tmpfs LS drains' file and
+/// byte counts — the coarse memory watermark over the arena caps;
+/// the registry probe list; the loop's own `sid` against
+/// `ASSIST_MAX_SESSIONS`). `sid == 0` is the sid layout's own
+/// unmintable no-session sentinel — the assist row prints
+/// `sid=na` for it rather than a session claim the caller can't
+/// make. A door that can't bind prints its row `=na` — the row
+/// count is the layout constant, never a truncation — and the
+/// metrics no existing leg exposes (free PMM frames — R-U-6 —
+/// and the live ASSIST session census — no stats op on the frozen
+/// wire) land on the `na` row named, never invented.
+fn exec_sysinfo(sid: u32, out: &mut [u8]) -> ExecOut {
+    let mut n = 0usize;
+    let mut rows = 0u64;
+    n = push_str(out, n, b"sysinfo v1\n");
+    // Rows 1-2 — the telemetry page: volatile reads only.
+    let [ticks, cpus, ctxs, sysc, pfs] = telemetry_fields();
+    n = push_str(out, n, b"ticks=");
+    n = push_dec(out, n, ticks);
+    n = push_str(out, n, b" cpus=");
+    n = push_dec(out, n, cpus);
+    n = push_str(out, n, b"\n");
+    rows += 1;
+    n = push_str(out, n, b"ctx=");
+    n = push_dec(out, n, ctxs);
+    n = push_str(out, n, b" sys=");
+    n = push_dec(out, n, sysc);
+    n = push_str(out, n, b" pf=");
+    n = push_dec(out, n, pfs);
+    n = push_str(out, n, b"\n");
+    rows += 1;
+    // Row 3 — the assist row: the caller's own sid (0 is the
+    // unmintable no-session sentinel → `na`, never a claim)
+    // against the session cap const.
+    n = push_str(out, n, b"assist sid=");
+    if sid == 0 {
+        n = push_str(out, n, b"na");
+    } else {
+        n = push_dec(out, n, sid as u64);
+    }
+    n = push_str(out, n, b" cap=");
+    n = push_dec(out, n, ac::ASSIST_MAX_SESSIONS as u64);
+    n = push_str(out, n, b"\n");
+    rows += 1;
+    // Row 4 — the pm LIST census: state counts only (the row text
+    // stays `ps`'s own job). Bind/class/drain failure → `na`,
+    // never a dropped row.
+    match pm_bind() {
+        None => {
+            n = push_str(out, n, b"procs=na\n");
+        }
+        Some(ep) => {
+            let reply =
+                call_words(ep, &[sc::SPAWN_OP_LIST, 0, 0, 0, 0, 0, 0, 0]);
+            let (class, count) = sc::spawn_reply_split(reply);
+            if class != sc::SPAWN_OP_ACK {
+                pm_release(ep);
+                n = push_str(out, n, b"procs=na\n");
+            } else {
+                let total = (count as u64) * sc::SPAWN_ROW_WORDS as u64;
+                let mut row = [0u64; 6];
+                let (mut live, mut exit, mut kill) = (0u64, 0u64, 0u64);
+                let drain = pull_bounded(
+                    || {
+                        call_words(
+                            ep,
+                            &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0],
+                        )
+                    },
+                    total as usize,
+                    spawn_pull_word,
+                    |i, w| {
+                        let j = i % sc::SPAWN_ROW_WORDS;
+                        row[j] = w;
+                        if j == sc::SPAWN_ROW_WORDS - 1 {
+                            if row[1] == sc::SPAWN_STATE_LIVE {
+                                live += 1;
+                            } else if row[1] == sc::SPAWN_STATE_EXITED {
+                                exit += 1;
+                            } else if row[1] == sc::SPAWN_STATE_KILLED {
+                                kill += 1;
+                            }
+                        }
+                    },
+                );
+                pm_release(ep);
+                match drain {
+                    // Only a clean Done census is a count — a
+                    // sentinel inside the armed window (Ambiguous
+                    // mid-row / Overrun) or a Lapsed pull makes
+                    // the composite unknowable → `na`, never a
+                    // lower bound printed as truth.
+                    PullDrain::Done { .. } => {
+                        n = push_str(out, n, b"procs live=");
+                        n = push_dec(out, n, live);
+                        n = push_str(out, n, b" exit=");
+                        n = push_dec(out, n, exit);
+                        n = push_str(out, n, b" kill=");
+                        n = push_dec(out, n, kill);
+                        n = push_str(out, n, b"\n");
+                    }
+                    _ => {
+                        n = push_str(out, n, b"procs=na\n");
+                    }
+                }
+            }
+        }
+    }
+    rows += 1;
+    // Rows 5-6 — the LS drains: tmpfs used slots/bytes over the
+    // arena caps (the coarse memory watermark — census first,
+    // never the PMM's own counter, which has no readable surface),
+    // and the blk/vfs file census. `Ok(true)` is the can't-know
+    // row-boundary close — the counts are a floor, marked `+?`.
+    for (svc, name) in [("tmpfs", "tmpfs"), ("vfs", "blk")] {
+        match vfs_bind(svc) {
+            None => {
+                n = push_str(out, n, name.as_bytes());
+                n = push_str(out, n, b"=na\n");
+            }
+            Some(ep) => {
+                let (mut files, mut bytes) = (0u64, 0u64);
+                let drain = ls_drain(ep, |_, len, _| {
+                    files += 1;
+                    bytes = bytes.saturating_add(len);
+                });
+                vfs_release(ep, None);
+                match drain {
+                    Err(_) => {
+                        n = push_str(out, n, name.as_bytes());
+                        n = push_str(out, n, b"=na\n");
+                    }
+                    Ok(unk) => {
+                        if svc == "tmpfs" {
+                            n = push_str(out, n, b"tmpfs slots=");
+                            n = push_dec(out, n, files);
+                            n = push_str(out, n, b"/8 bytes=");
+                            n = push_dec(out, n, bytes);
+                            n = push_str(out, n, b"/65536");
+                        } else {
+                            n = push_str(out, n, b"blk files=");
+                            n = push_dec(out, n, files);
+                            n = push_str(out, n, b" bytes=");
+                            n = push_dec(out, n, bytes);
+                        }
+                        if unk {
+                            n = push_str(out, n, b" +?");
+                        }
+                        n = push_str(out, n, b"\n");
+                    }
+                }
+            }
+        }
+        rows += 1;
+    }
+    // Row 7 — the registry probe list: which well-known names
+    // resolve live right now (lookup + release, the `lookup` arm's
+    // own leg). All-miss means the registry door itself is
+    // unanswerable — `na`, never a false `0/6` claim.
+    let mut up = 0u64;
+    for name in tc::TOOL_SYSINFO_SVC {
+        let slot = lookup_service(REG, name, LOOKUP_RETRIES);
+        if slot != u64::MAX {
+            up += 1;
+            let _ = cnode_revoke(slot);
+        }
+    }
+    if up == 0 {
+        n = push_str(out, n, b"svc reg=na\n");
+    } else {
+        n = push_str(out, n, b"svc reg=");
+        n = push_dec(out, n, up);
+        n = push_str(out, n, b"/");
+        n = push_dec(out, n, tc::TOOL_SYSINFO_SVC.len() as u64);
+        n = push_str(out, n, b"\n");
+    }
+    rows += 1;
+    // Row 8 — the honest bound: the metrics the work order names
+    // but no existing leg exposes (free PMM frames — R-U-6 — the
+    // live ASSIST session census — the frozen wire carries no
+    // stats op), named rather than invented.
+    n = push_str(out, n, b"na pmm-fr assist-live\n");
+    rows += 1;
+    // The census trailer — the row count IS the layout constant.
+    n = push_str(out, n, b"sysinfo_rows=");
+    n = push_dec(out, n, rows);
+    n = push_str(out, n, b"\n");
+    ExecOut::Ok(n)
+}
+
 /// Dispatch one parsed call through the caller's own doors — the
 /// closed alphabet is the fence, and the write arm's fence is its
 /// own name grammar + byte/file bounds (never a wider authority).
-pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
+/// `sid` is the loop's own ASSIST sid for the census verbs that
+/// name it (G.25's `sysinfo` — the only arm whose rows carry the
+/// caller's own session).
+pub fn exec(call: &tc::ToolCall, sid: u32, out: &mut [u8]) -> ExecOut {
     match call {
         tc::ToolCall::Ls(sel) => exec_ls(*sel, out),
         tc::ToolCall::Cat(path) => exec_cat(path, out),
@@ -2253,6 +2484,20 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::File(path) => exec_file(path, out),
         tc::ToolCall::Mem => exec_mem(out),
         tc::ToolCall::MemSearch { pat } => exec_memsearch(pat, out),
+        // G.25 — the `sysinfo` block is all door-side state (the
+        // RO telemetry page, the pm LIST census, the LS drains,
+        // the registry probes, the caller's own `sid`) — the exec
+        // path owns it verbatim like the observation arms, on
+        // EVERY client ungated: `sysinfo|<rest>` refuses
+        // `sysinfo: bad arg` typed (the verb takes no args — every
+        // `Some`), `sysinfo` bare stages the block.
+        tc::ToolCall::SysInfo { arg } => match arg {
+            None => exec_sysinfo(sid, out),
+            Some(_) => {
+                let n = push_str(out, 0, tc::TOOL_REFUSED_SYSINFO_ARG);
+                ExecOut::RefusedReason("sysinfo: bad arg", n)
+            }
+        },
         // G.17/G.21/G.22/G.23 — the mutation family never reaches the
         // door arms: `tool_loop` intercepts `run`/`confirm:`/`edit`/
         // `script` at the confirm gate (`script`'s union census
@@ -3034,7 +3279,7 @@ pub fn tool_loop(
                         }
                     },
                 },
-                _ => exec(&call, res_buf),
+                _ => exec(&call, sid, res_buf),
             };
             let rlen = ex.len();
             match ex.refused() {

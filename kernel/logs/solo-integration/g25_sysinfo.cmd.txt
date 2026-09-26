@@ -1,0 +1,270 @@
+timestamp_start=2026-09-26T07:46:30+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/g25-tcg-run/logs/track-g25-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/g25-tcg-run/logs/track-g25-tcg.com1.in, guest TX drained from /home/ubuntu/g25-tcg-run/logs/track-g25-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (seventy-two legs — t1..t67 the G.11..G.24 set unchanged; the G.25 sysinfo legs on NoConfirm — door-side, they EXECUTE: t68 [[tool:sysinfo]] -> the real sysinfo v1 block + sysinfo_rows= census, t69 [[tool:sysinfo|x]] -> refused sysinfo: bad arg typed (no gate, no exec), t70 [[tool:sysinf]] repaired: sysinf->sysinfo -> same block, t71 [[tool:sysinof]] honest dist-2 bound -> NO repair no call, t72 [[tool:run touch tmp:askpad $(sysinfo)]] -> refused run: verb not allowed typed at the run census BEFORE any gate; SAVE transcript), toolseq [[tool:sysinfo]] -> UNGATED (read verb, no TOOL_CONFIRM) -> the staged block + sysinfo_rows=, toolseq [[tool:sysinfo|x]] -> refused sysinfo: bad arg, toolseq [[tool:sysinf]] -> repaired -> same ungated exec, toolseq [[tool:sysinof]] -> honest dist-2 no-repair no call, toolseq [[tool:run touch tmp:x $(sysinfo)]] -> refused run: verb not allowed, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 07:46:30 up  2:15,  0 users,  load average: 2.64, 1.49, 1.22
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/g25-tcg-run/logs/track-g25-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/home/ubuntu/g25-tcg-run/esp -drive file=/home/ubuntu/g25-tcg-run/disks/g25_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/g25-tcg-run/ovmf/OVMF_VARS-g25.fd -display none
+note=TCG emulated-evidence for Track G.25 — [[tool:sysinfo]]: a read-only system-information pull the model calls mid-turn — a fixed-layout sysinfo v1 block (telemetry-page volatile counters, pm LIST state census, LS drain file/byte counts, registry probe list, caller's own sid vs ASSIST_MAX_SESSIONS, the na pmm-fr assist-live honest-bound row) under TOOL_SYSINFO_ROWS=8 x TOOL_SYSINFO_LINE_MAX=80 — door-side dispatch inside exec(), NEVER a ConfirmGate member, identical on NoConfirm and ShellConfirmGate; sysinfo|<rest> refuses sysinfo: bad arg typed (the verb takes no args — every Some), the $(-inner + depth-0 + run-head censuses keep sysinfo in the tool-tag exclusion class (never a dispatchable builtin), sysinf/sysino/sysifo/ysinfo snap dist-1, sysinof/sysnifo are honest dist-2 transpositions — never repaired. Zero new wire ops, zero new mints; kernel/src untouched — not hardware, not a performance claim
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV_marker_missing=[VFS] blk provider endpoint ok
+iter1_chainV_marker_missing=[D3] vfs server: mount ok
+iter1_chainV_marker_missing=[D3] vfs registered
+iter1_chainV_marker_missing=[VFS] serving
+iter1_chainV=broken
+iter1_chainG_marker_missing=[ASSIST] WGT_OPEN name=model.gguf
+iter1_chainG_marker_missing=[ASSIST] WGT_STAGED bytes=
+iter1_chainG_marker_missing=[ASSIST] T14 bounds hist_bytes=
+iter1_chainG_marker_missing=[ASSIST] T14a save-on-v1-epoch refused ok
+iter1_chainG_marker_missing=[ASSIST] T14b hello-flags-discipline ok
+iter1_chainG_marker_missing=[ASSIST] T14c op-band-extended ok
+iter1_chainG_marker_missing=[ASSIST] T15 hello-v2 sid=
+iter1_chainG_marker_missing=SPLICE turns=1
+iter1_chainG_marker_missing=SPLICE turns=2
+iter1_chainG_marker_missing=HIST_EVICT reason=ctx
+iter1_chainG_marker_missing=[ASSIST] T16 ctx-evict legs done
+iter1_chainG_marker_missing=XSCR_SAVE sid=
+iter1_chainG_marker_missing=[ASSIST] T17 save bytes=
+iter1_chainG_marker_missing=XSCR_AUTO_SAVE sid=
+iter1_chainG_marker_missing=XSCR_RESUME turns=
+iter1_chainG_marker_missing=[ASSIST] T18 resume ok
+iter1_chainG_marker_missing=XSCR_RESUME_REFUSED cause=malformed
+iter1_chainG_marker_missing=[ASSIST] T19 malformed-transcript refused ok
+iter1_chainG_marker_missing=XSCR_SAVE sid=1537
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_769
+iter1_chainG_marker_missing=XSCR_SAVE sid=1793
+iter1_chainG_marker_missing=[ASSIST] T20c foreign-create ok
+iter1_chainG_marker_missing=XSCR_SAVE_REFUSED cause=lineage-gap
+iter1_chainG_marker_missing=XSCR_SAVE sid=2049
+iter1_chainG_marker_missing=[ASSIST] T20d lineage-gap refused+healed ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_1281
+iter1_chainG_marker_missing=XSCR_SAVE sid=2305
+iter1_chainG_marker_missing=[ASSIST] T20e foreign-untouched ok
+iter1_chainG_marker_missing=[ASSIST] T20 namespace-bound ok
+iter1_chainG_marker_missing=XSCR_RESUME_REFUSED cause=forgery
+iter1_chainG_marker_missing=[ASSIST] T21 forged-transcript refused ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_1537
+iter1_chainG_marker_missing=XSCR_SAVE sid=2561
+iter1_chainG_marker_missing=[ASSIST] ASSIST_EVIDENCE_PASS
+iter1_chainG_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG_marker_missing=[ASSIST] serving door=97
+iter1_chainG=broken
+iter1_chainC_marker_missing=[CONSOLE] provider ready
+iter1_chainC_marker_missing=[CONSOLE] console registered
+iter1_chainC_marker_missing=[CONSOLE] hello ack ver=1
+iter1_chainC_marker_missing=[CONSOLE] write ack bytes=8
+iter1_chainC_marker_missing=[CONSOLE] flush ack
+iter1_chainC_marker_missing=[CONSOLE] read byte=0x000000000000000a
+iter1_chainC_marker_missing=[CONSOLE] close ack
+iter1_chainC_marker_missing=[CONSOLE] serving door=97
+iter1_chainC=broken
+iter1_chainP_marker_missing=[CONSOLE] uart ioport enabled
+iter1_chainP_marker_missing=[CONSOLE] uart init 8n1 115200 fifo ier=dr
+iter1_chainP_marker_missing=[CONSOLE] irq4 bound notif=102
+iter1_chainP_marker_missing=[CONSOLE] irq4 armed
+iter1_chainP=broken
+iter1_chainX_marker_missing=[CONSOLE] irq4 fired
+iter1_chainX_marker_missing=[CONSOLE] rx byte=0x000000000000000a
+iter1_chainX=broken
+iter1_chainT_marker_missing=[TMPFS] alive
+iter1_chainT_marker_missing=[TMPFS] TMPFS_DDENV_CORROBORATED devices=0
+iter1_chainT_marker_missing=[TMPFS] arena bytes=
+iter1_chainT_marker_missing=[TMPFS] tmpfs registered
+iter1_chainT_marker_missing=[TMPFS] serving door=97
+iter1_chainT=broken
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] cmd=run
+iter1_chainS_marker_missing=[SHELL] cmd=toolseq
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG25_marker_missing=1x [SHELL] cmd=run
+iter1_chainG25_marker_missing=1x [ASK] alive
+iter1_chainG25_marker_missing=1x [ASK] domain-arm corroborated
+iter1_chainG25_marker_missing=1x XSCR_RESUME none
+iter1_chainG25_marker_missing=1x [ASK] sid=
+iter1_chainG25_marker_missing=1x [ASK] t35 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t48 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t56 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t61 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t67 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t68 TOOL_EMIT scripted tag=
+iter1_chainG25_marker_missing=1x [ASK] TOOL_CALL call="sysinfo"
+iter1_chainG25_marker_missing=1x [ASK] t68 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t69 TOOL_EMIT scripted tag=
+iter1_chainG25_marker_missing=1x [ASK] TOOL_CALL call="sysinfo|x"
+iter1_chainG25_marker_missing=1x [ASK] TOOL_REFUSED sysinfo: bad arg
+iter1_chainG25_marker_missing=1x [ASK] t69 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t70 TOOL_EMIT scripted tag=
+iter1_chainG25_marker_missing=1x [ASK] TOOL_REPAIR sysinf->sysinfo
+iter1_chainG25_marker_missing=2x [ASK] TOOL_CALL call="sysinfo"
+iter1_chainG25_marker_missing=1x [ASK] t70 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t71 TOOL_EMIT scripted tag=
+iter1_chainG25_marker_missing=1x [ASK] t71 emitted=
+iter1_chainG25_marker_missing=1x [ASK] t72 TOOL_EMIT scripted tag=
+iter1_chainG25_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad $(sysinfo)"
+iter1_chainG25_marker_missing=1x [ASK] TOOL_REFUSED run-verb
+iter1_chainG25_marker_missing=1x [ASK] t72 emitted=
+iter1_chainG25_marker_missing=1x [ASK] save bytes=
+iter1_chainG25_marker_missing=1x [ASK] closed
+iter1_chainG25_marker_missing=1x [ASK] emitted=
+iter1_chainG25_marker_missing=1x [ASK] exit
+iter1_chainG25_marker_missing=2x XSCR_RESUME none
+iter1_chainG25_marker_missing=1x [SHELL] ask sid=
+iter1_chainG25_marker_missing=1x [SHELL] cmd=toolseq
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_CALL call="sysinfo"
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_EXEC bytes=
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_SPLICED sid=
+iter1_chainG25_marker_missing=1x [SHELL] tool done calls=
+iter1_chainG25_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG25_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_CALL call="sysinfo|x"
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_REFUSED sysinfo: bad arg
+iter1_chainG25_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG25_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG25_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG25_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_REPAIR sysinf->sysinfo
+iter1_chainG25_marker_missing=2x [SHELL] TOOL_CALL call="sysinfo"
+iter1_chainG25_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG25_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG25_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG25_marker_missing=4x [SHELL] cmd=toolseq
+iter1_chainG25_marker_missing=4x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG25_marker_missing=4x [SHELL] tool done calls=
+iter1_chainG25_marker_missing=5x [SHELL] cmd=toolseq
+iter1_chainG25_marker_missing=5x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_CALL call="run touch tmp:x $(sysinfo)"
+iter1_chainG25_marker_missing=1x [SHELL] TOOL_REFUSED run-verb
+iter1_chainG25_marker_missing=5x [SHELL] TOOL_SPLICED sid=
+iter1_chainG25_marker_missing=5x [SHELL] tool done calls=
+iter1_chainG25_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG25_marker_missing=1x [SHELL] parked
+iter1_chainG25=broken
+iter1_order_pair_unresolved=1x [CONSOLE] irq4 armed -> 1x [CONSOLE] irq4 fired (a@missing b@missing)
+iter1_order_pair_unresolved=1x [CONSOLE] close ack -> 1x [SHELL] console hello ack ver=1 (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] prompt up -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=1x [D3] blk provider registered -> 1x [VFS] blk provider endpoint ok (a@492 b@missing)
+iter1_order_pair_unresolved=1x [D3] vfs registered -> 1x [ASSIST] WGT_OPEN name=model.gguf (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SPAWN] door thread armed -> 1x [SPAWN] registered as pm (a@missing b@missing)
+iter1_order_pair_unresolved=1x [TMPFS] serving door=97 -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=run -> 1x [ASK] alive (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] t67 emitted= -> 1x [ASK] t68 TOOL_EMIT scripted tag= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] TOOL_REPAIR sysinf->sysinfo -> 2x [ASK] TOOL_CALL call="sysinfo" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] exit -> 1x [SHELL] cmd=toolseq (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="sysinfo" -> 1x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_EXEC bytes= -> 1x [SHELL] TOOL_SPLICED sid= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="sysinfo|x" -> 1x [SHELL] TOOL_REFUSED sysinfo: bad arg (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="run touch tmp:x $(sysinfo)" -> 1x [SHELL] TOOL_REFUSED run-verb (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_REPAIR sysinf->sysinfo -> 2x [SHELL] TOOL_CALL call="sysinfo" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g25_crosscheck=missed:t36-fold-disclosure t37-snap-disclosure t38-snap-disclosure t49-script-call t49-confirm-required t51-nested-tool t52-interactive t53-lines-bound t54-snap-disclosure t56-confirm-required t57-history-call t57-confirm-required t59-bad-arg t60-snap-disclosure t62-vars-call t62-confirm-required t65-vars-flag-call t65-bad-arg t66-snap-disclosure t68-sysinfo-call t68-no-exec t68-no-header t68-no-ticks t68-no-sid t68-no-census t69-sysinfo-arg-call t69-bad-arg t70-snap-disclosure t70-sysinfo-call t70-no-census t72-run-call t72-run-refusal shell-sysinfo-exec shell-sysinfo-header shell-sysinfo-ticks shell-sysinfo-sid shell-sysinfo-census shell-arg-refused shell-snap-disclosure shell-snap-exec shell-snap-census shell-subst-refused
+iter1_detail_missing=[ASK] sid=
+iter1_detail_missing=[ASK] t1 emitted=
+iter1_detail_missing=[ASK] t56 emitted=
+iter1_detail_missing=[ASK] t61 emitted=
+iter1_detail_missing=[ASK] t67 emitted=
+iter1_detail_missing=[ASK] t68 emitted=
+iter1_detail_missing=[ASK] t69 emitted=
+iter1_detail_missing=[ASK] t70 emitted=
+iter1_detail_missing=[ASK] t71 emitted=
+iter1_detail_missing=[ASK] t72 emitted=
+iter1_detail_missing=[ASK] TOOL_CALL call="sysinfo
+iter1_detail_missing=[ASK] TOOL_REFUSED sysinfo: bad arg
+iter1_detail_missing=[ASK] TOOL_REFUSED run-verb
+iter1_detail_missing=[ASK] TOOL_REPAIR sysinf->sysinfo
+iter1_detail_missing=[ASK] save bytes=
+iter1_detail_missing=[ASK] emitted=
+iter1_detail_missing=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_missing=[SHELL] TOOL_CALL call="sysinfo
+iter1_detail_missing=[SHELL] TOOL_EXEC bytes=
+iter1_detail_missing=[SHELL] TOOL_REPAIR sysinf->sysinfo
+iter1_detail_missing=[SHELL] TOOL_REFUSED sysinfo: bad arg
+iter1_detail_missing=[SHELL] TOOL_REFUSED run-verb
+iter1_detail_missing=[SHELL] TOOL_SPLICED sid=
+iter1_detail_missing=[SHELL] tool done calls=
+iter1_detail_missing=XSCR_RESUME none
+iter1_detail_missing=XSCR_SAVE sid=
+iter1_detail_missing=[TMPFS] serving door=97
+iter1_ask_tool_call_count=0
+iter1_ask_tool_exec_count=0
+iter1_ask_tool_refused_code_count=0
+iter1_ask_tool_spliced_count=0
+iter1_shell_tool_call_count=0
+iter1_shell_tool_exec_count=0
+iter1_shell_tool_spliced_count=0
+iter1_shell_tool_done_count=0
+iter1_g25_confirm_shown=0
+iter1_g25_confirm_approve=0
+iter1_g25_confirm_deny=0
+iter1_g25_confirm_nopath=0
+iter1_g25_refused_required=0
+iter1_g25_refused_denied=0
+iter1_g25_refused_bound=0
+iter1_g25_refused_unsupported=0
+iter1_g25_ask_history_calls=0
+iter1_g25_history_rows=0
+iter1_g25_ask_vars_calls=0
+iter1_g25_refused_vars_bad_arg=0
+iter1_g25_ask_sysinfo_calls=0
+iter1_g25_shell_sysinfo_calls=0
+iter1_g25_sysinfo_bare_calls=0
+iter1_g25_sysinfo_arg_calls=0
+iter1_g25_sysinfo_rows=0
+iter1_g25_sysinfo_v1=0
+iter1_g25_sysinfo_ticks=0
+iter1_g25_sysinfo_assist=0
+iter1_g25_sysinfo_na_bound=0
+iter1_g25_refused_bad_arg=0
+iter1_g25_refused_run_verb=0
+iter1_g25_repair_snap=0
+iter1_g25_repair_mark=0
+iter1_g25_repair_marks=0
+iter1_g25_repair_fold=0
+iter1_g25_repair_snapall=0
+iter1_g25_ask_script_calls=0
+iter1_g25_refused_script_lines=0
+iter1_g25_ask_t61_count=0
+iter1_g25_ask_t67_count=0
+iter1_g25_ask_t72_count=0
+iter1_ask_exit_count=0
+iter1_ask_save_count=0
+iter1_xscr_resume_none_count=0
+iter1_shell_cmd_count=0
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=7ad687fdf4cd601bad8490bebf7c7907d17960cfdd3d37e42c9b3ba5c74ec63e
+timestamp_end=2026-09-26T08:56:31+00:00
+exit_status=1

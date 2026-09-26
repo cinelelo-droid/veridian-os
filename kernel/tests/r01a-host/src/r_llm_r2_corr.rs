@@ -202,7 +202,7 @@ mod tests {
                 // Re-aim (u32): the posparams lane lands at END.
                 || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| init-r1-corr |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U34 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| init-r1-corr |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U35 |") || last.trim().starts_with("| U36 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| rev-class-1 |") || last.trim().starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 ||  last.trim().starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
-                || last.trim().starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.trim().starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.trim().starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */
+                || last.trim().starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.trim().starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.trim().starts_with("| U4 |") /* Re-aim (u4): the U4 row lands at END */ || last.trim().starts_with("| G25 |") /* Re-aim (g25): the G25 row lands at END */
                 , // Re-aim (u36)
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
@@ -330,7 +330,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (g22-r3-corr) */ /* Re-aim (u5) */
-                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */
+                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */
                 ,
             // Re-aim (u32): the posparams lane lands at END.
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
@@ -730,7 +730,7 @@ mod tests {
         // r_urt_audit1 rides the census-cell class — no mod decl
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ && ua.contains("Re-aim (llm-r2-corr)"),
+        assert!((ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ || ua.contains("(ASTOOL, 3195)") /* Re-aim (g25) */) && ua.contains("Re-aim (llm-r2-corr)"),
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -744,7 +744,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["82", "76", "74", "70", "70", "67", "77", "79", "66"] /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
+        for n in ["83", "77", "75", "71", "71", "68", "78", "80", "67"] /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -788,7 +788,7 @@ mod tests {
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g20): +332 on assist_toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_090); // Re-aim (g22-r3-corr): +41 census arms
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_195); // Re-aim (g22-r3-corr): +41 census arms // Re-aim (g25): +105
     }
 }
 // Re-aim (init-r1-corr)
