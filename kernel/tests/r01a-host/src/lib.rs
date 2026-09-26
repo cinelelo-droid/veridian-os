@@ -10035,3 +10035,8 @@ pub mod r_u5;
 // the first 1.x amendment lane; shared `mint_precondition` single
 // source + pins on the divergence table and the deferred DMA cell.
 pub mod r_m38_2;
+// u2: the registry withdrawal/lease sweep (R-U-7 deferred hygiene) —
+// the bounded lazy leg (`sweep_cursor`/`sweep_bounded`, SWEEP_BUDGET=4
+// probes per mutating op) plus the retained capacity leg; owner death
+// is withdrawal on the frozen wire; stale rows never resolve live.
+pub mod r_u2;

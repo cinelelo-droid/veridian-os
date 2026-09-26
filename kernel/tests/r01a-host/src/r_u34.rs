@@ -301,7 +301,7 @@ mod tests {
             // Re-aim (audit-mm-1): the mm audit's mod lands at END.
             || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_g22_r3_corr;")
                 ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */
-                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */, /* Re-aim (g22-r3-corr) */
+                || last == Some("pub mod r_m38_2;") /* Re-aim (m38-2): r_m38_2 is the last mod */ || last == Some("pub mod r_u2;") /* Re-aim (u2): r_u2 is the last mod */, /* Re-aim (g22-r3-corr) */
             "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);

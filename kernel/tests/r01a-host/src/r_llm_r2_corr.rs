@@ -202,7 +202,7 @@ mod tests {
                 // Re-aim (u32): the posparams lane lands at END.
                 || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| init-r1-corr |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U34 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| init-r1-corr |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U32 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| U35 |") || last.trim().starts_with("| U36 |") || last.trim().starts_with("| G23") || last.trim().starts_with("| rev-class-1 |") || last.trim().starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 ||  last.trim().starts_with("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u5) */
-                || last.trim().starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */, // Re-aim (u36)
+                || last.trim().starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.trim().starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */, // Re-aim (u36)
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -329,7 +329,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (g22-r3-corr) */ /* Re-aim (u5) */
-                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */,
+                || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */,
             // Re-aim (u32): the posparams lane lands at END.
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );

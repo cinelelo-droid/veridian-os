@@ -394,7 +394,8 @@ mod tests {
         // Re-aim (u33): r_u33's fn_body carries the same terminator — 41.
         // Re-aim (u31): r_u31's fn_body carries the same terminator — 42.
         // Re-aim (u32): r_u32's fn_body carries the same terminator — 43.
-        assert_eq!(files, 44, "fn_body terminator-pattern surface drifted");
+        // Re-aim (u2): r_u2's fn_body doc names the pattern — 45.
+        assert_eq!(files, 45, "fn_body terminator-pattern surface drifted");
         // Re-aim (a-evid-corr): every find-slicer was repaired
         // indent-aware by the corrective — a regression reintroduces
         // the `.find(...)` over-slice and re-raises this count.
