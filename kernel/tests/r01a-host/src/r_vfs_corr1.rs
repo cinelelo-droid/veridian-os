@@ -553,7 +553,7 @@ mod tests {
                  || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */
                              || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
         // Re-aim (vfs-rev-1): a successor row may hold END; the
@@ -677,7 +677,7 @@ mod tests {
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_g25;" || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (g25) */ || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                             || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */,
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || last.trim() == "pub mod r_wave5_corr;" /* Re-aim (a-wave5-corr) */ || last.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
             // Re-aim (u32): the posparams lane lands at END.
          "the last lib.rs mod is not r_vfs_corr1"
         );

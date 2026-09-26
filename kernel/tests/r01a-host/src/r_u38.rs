@@ -238,7 +238,7 @@ mod tests {
         assert!(
             last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || last_mod == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || last_mod == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || last_mod == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */,
+                || last_mod == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || last_mod == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || last_mod == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -251,7 +251,7 @@ mod tests {
         assert!(
             last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| a-wave5-corr |") /* Re-aim (a-wave5-corr) */ || last.starts_with("| audit-mtcore-1 |") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
             "the last U-ledger row is not | U38 |: {last}"
         );
         if last.starts_with("| U38 |") {

@@ -673,7 +673,7 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_wave4_rev;") || lib[last_pos..].starts_with("pub mod r_u37;") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ || lib[last_pos..].starts_with("pub mod r_u38;") || lib[last_pos..].starts_with("pub mod r_g26;") /* Re-aim (g26) */ /* Re-aim (u38) */ || lib[last_pos..]. starts_with("pub mod r_u39;") /* Re-aim (u39) */ || lib[last_pos..].starts_with("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */
                  /* Re-aim (g22-r3-corr) */ || lib[last_pos..].starts_with("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || lib[last_pos..].starts_with("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || lib[last_pos..].starts_with("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */,
+                || lib[last_pos..].starts_with("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || lib[last_pos..].starts_with("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || lib[last_pos..].starts_with("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
             "the last mod must be r_u26's or a successor's");
         // Re-derive the merged truth: this lane touches no kernel/src.
         let (mut files, mut loc, mut unsafe_n, mut asm_n) =
