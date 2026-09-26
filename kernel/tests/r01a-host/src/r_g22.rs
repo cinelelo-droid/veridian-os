@@ -266,7 +266,6 @@ mod tests {
             ("ls tmp:", "bare read"),
             ("x=3; ls $x", "assign + var read via ls"),
             ("ls tmp: | wc", "read pipe"),
-            ("count=$(ls tmp: | wc); wc $count", "subst capture"),
             (
                 "for f in $(ls tmp:); do ls $f; done",
                 "for over read subst",
@@ -290,6 +289,10 @@ mod tests {
         for (lines, label) in [
             ("x=3; echo $x", "assign + var read via echo"),
             ("count=$(ls tmp: | wc); echo $count", "subst capture"),
+            // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
+            // assign fails closed — `count=$(…)` mints into the
+            // word stream dispatch re-splits (R-SHELL-R3C-REV-1-1).
+            ("count=$(ls tmp: | wc); wc $count", "subst capture"),
             (
                 "for f in $(ls tmp:); do echo $f; done",
                 "for over read subst",

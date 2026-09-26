@@ -74,6 +74,13 @@ mod tests {
             ("case a in a) history -c;; esac", "case-arm ring clear"),
             ("then history -c", "then-rest ring clear"),
             ("x=$((1+$(rm tmp:v)))", "subst inside arith"),
+            // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
+            // assign fails closed — expansion mints words into
+            // the stream dispatch re-splits (R-SHELL-R3C-REV-1-1).
+            ("x=$(cat tmp:f)", "subst capture into var"),
+            ("x=$((1+2))", "u33 arith capture into var"),
+            ("x=$((a;rm))", "arith inner is not a command line"),
+            ("x=$(echo edit)", "interactive mint inside assign"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -103,12 +110,9 @@ mod tests {
             ("set X=1", "set"),
             ("export X=1", "export"),
             ("unset X", "unset"),
-            ("x=$(cat tmp:f)", "subst capture into var"),
             ("x=tmp:; ls $x", "var arg on non-scanning verb"),
             ("let x=1", "u33 let — u19_assign var-table class"),
             ("expr 1 + 2", "u33 expr — produce-only read"),
-            ("x=$((1+2))", "u33 arith capture into var"),
-            ("x=$((a;rm))", "arith inner is not a command line"),
             ("case x", "case metadata only"),
             ("elif x", "elif — stray/malformed at dispatch"),
             ("until ls; do ls; done", "until — unknown at dispatch"),
@@ -123,8 +127,6 @@ mod tests {
             ("history -- -c", "double-dash"),
             ("history -C", "capital flag"),
             ("history", "bare history prints the ring"),
-            // The mint never reaches a verb from assign position.
-            ("x=$(echo edit)", "interactive mint inside assign"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -447,7 +449,7 @@ mod tests {
         assert!(
             last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr) // Re-aim (g22-r2-corr-rev-1) // Re-aim (u36)
             // Re-aim (audit-mm-1)
-            || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */, /* Re-aim (g22-r3-corr) */
+            || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */, /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
         let own = *rows

@@ -95,6 +95,10 @@ mod tests {
             ("$(echo rm) tmp:v", "subst-minted head"),
             ("x=eval; $x rm tmp:v", "var-minted eval — marker covers"),
             ("case a in a) rm tmp:v;; esac", "case-arm verb"),
+            // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
+            // assign fails closed (R-SHELL-R3C-REV-1-1).
+            ("x=$((1+2))", "arith capture into var — assign word"),
+            ("x=$(cat tmp:f)", "assign-only stage"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -133,9 +137,7 @@ mod tests {
             ("echo a$", "trailing literal $"),
             ("echo $", "bare literal $"),
             ("history $$", "pid-literal on history"),
-            ("x=$((1+2))", "arith capture into var — assign word"),
             ("set X=1", "var-table sanction"),
-            ("x=$(cat tmp:f)", "assign-only stage"),
             ("x=tmp:; ls $x", "var arg on non-scanning verb"),
             ("let x=1", "u33 let — var-table class"),
             ("expr 1 + 2", "u33 expr — produce-only"),
@@ -528,7 +530,7 @@ mod tests {
         assert!(
             last.starts_with("| g22-r2-corr-rev-1 |")
                 // Re-aim (audit-mm-1)
-                || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */, /* Re-aim (g22-r3-corr) */
+                || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */, /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
         let own = *rows.iter().find(|r| r.starts_with("| g22-r2-corr-rev-1 |")).expect("own row lost");

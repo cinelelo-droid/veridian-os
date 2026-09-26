@@ -589,7 +589,7 @@ for l in lib[mine..].lines().skip(1) {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || t.starts_with("| shell-r3-rev-1 |") || t.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
+                assert!((FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */) || t.starts_with("| shell-r3-rev-1 |") || t.starts_with("| shell-r3c-rev-1 |") || t.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */,
                     "ledger row after plat-wire-r1-corr not whitelisted: {t}"
                 );
             }

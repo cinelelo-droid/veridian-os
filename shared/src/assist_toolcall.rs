@@ -2578,6 +2578,15 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                     .position(|&b| b == b' ')
                     .unwrap_or(rest.len());
                 if run_assign_shape(&rest[..head_end]) {
+                    // a-shell-r3c-corr: a skipped `NAME=VAL` carrying
+                    // `$` expands derived bytes INTO the word stream
+                    // dispatch re-splits — `x=$(echo a rm tmp:v)`
+                    // mints the `rm` verb post-census — so the word
+                    // fails closed BEFORE either exit consults the
+                    // rest (R-SHELL-R3C-REV-1-1a).
+                    if rest[..head_end].contains(&b'$') {
+                        break ScriptClass::Mutating;
+                    }
                     match rest[head_end..]
                         .iter()
                         .position(|&b| b != b' ')
@@ -2615,8 +2624,20 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                 // keywords, pattern words, `;;` boundaries — all
                 // class ReadOnly.
                 if head == b"case" || head == b"in" || head.contains(&b')') {
+                    // a-shell-r3c-corr: `)`-arm metadata the skip
+                    // walks past rides the same post-expansion
+                    // re-split — a `$` in the head or the skipped
+                    // pattern span mints `)` boundaries and arm
+                    // bodies the census never saw
+                    // (R-SHELL-R3C-REV-1-1's ordering class).
+                    if head.contains(&b'$') {
+                        break ScriptClass::Mutating;
+                    }
                     match rest.iter().position(|&b| b == b')') {
                         Some(p) => {
+                            if rest[..p].contains(&b'$') {
+                                break ScriptClass::Mutating;
+                            }
                             match rest[p + 1..]
                                 .iter()
                                 .position(|&b| b != b' ')
@@ -2628,7 +2649,12 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                                 None => break ScriptClass::ReadOnly,
                             }
                         }
-                        None => break ScriptClass::ReadOnly,
+                        None => {
+                            if rest.contains(&b'$') {
+                                break ScriptClass::Mutating;
+                            }
+                            break ScriptClass::ReadOnly;
+                        }
                     }
                 }
                 break script_stage_class(head, &rest[head_end..], si > 0);
@@ -2726,17 +2752,21 @@ fn script_stage_class(head: &[u8], tail: &[u8], consume: bool) -> ScriptClass {
             .map(|p| &tail[p..])
             .unwrap_or(b"");
         let (inner_head, inner_rest) = stage_verb_rest(arg);
-        if inner_head.is_empty() {
-            return ScriptClass::ReadOnly;
-        }
         // A `$`-bearing skipped assign expands derived bytes INTO the
         // word stream dispatch re-splits — boundaries shift after the
         // census ran, so the union fails closed (the head-`$` rule's
-        // own posture).
+        // own posture). a-shell-r3c-corr: hoisted above the
+        // empty-head return — an assign-only arg carrying `$` mints
+        // the same derived bytes (`xargs X=$v`, R-SHELL-R3C-REV-1-1b);
+        // `stage_verb_rest`'s `(b"", b"")` makes the skipped span
+        // the whole arg.
         if arg[..arg.len() - inner_head.len() - inner_rest.len()]
             .contains(&b'$')
         {
             return ScriptClass::Mutating;
+        }
+        if inner_head.is_empty() {
+            return ScriptClass::ReadOnly;
         }
         return script_stage_class(inner_head, inner_rest, consume);
     }

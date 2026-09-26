@@ -517,7 +517,7 @@ mod tests {
         } else {
             assert!(
                 last.starts_with("| a-shell-r3-corr |")
-                    || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */,
+                    || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */,
                 "the last U-ledger row is neither | shell-r3-rev-1 | nor a successor's: {last}"
             );
             // Re-aim (shell-r3c-rev-1): field-check whichever successor
@@ -531,6 +531,17 @@ mod tests {
                     "closures-confirmed",
                 ] {
                     assert!(last.contains(m), "| a-shell-r3-corr | row missing {m}");
+                }
+            // Re-aim (a-shell-r3c-corr): the r3c corrective's own row.
+            } else if last.starts_with("| a-shell-r3c-corr |") {
+                for m in [
+                    "corr/shell-r3c",
+                    "corr shell-r3c",
+                    "docs/a-shell-r3c-corr.md",
+                    "shell-r3c-corr.cmd.txt",
+                    "closures-confirmed",
+                ] {
+                    assert!(last.contains(m), "| a-shell-r3c-corr | row missing {m}");
                 }
             } else {
                 for m in [
@@ -589,7 +600,7 @@ mod tests {
     fn production_zero_drift() {
         for (f, lines) in [
             (SHELL, 14_224usize),
-            (TOOLCALL, 3_126usize),
+            (TOOLCALL, 3_156usize), /* Re-aim (a-shell-r3c-corr): skipped-$ hoists */
             (RUNTIME, 3_122usize),
         ] {
             let src = read_anchor(f);

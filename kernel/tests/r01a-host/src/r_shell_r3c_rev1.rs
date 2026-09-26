@@ -78,9 +78,11 @@ mod tests {
         }
     }
 
-    /// (ii) R-SHELL-R3C-REV-1-1 — the defect shapes pin at ReadOnly
-    /// TODAY: a corrective that closes the skipped-assign `$` hole
-    /// re-aims every one of these to Mutating (equal-or-greater).
+    /// (ii) R-SHELL-R3C-REV-1-1 — CLOSED by a-shell-r3c-corr: every
+    /// defect shape pins at Mutating now (the `$` check was hoisted
+    /// above all three skip legs), and the mechanism needles assert
+    /// the NEW ordering — fail-closed before any early return.
+    // Re-aim (a-shell-r3c-corr): finding pin flipped to closure pin.
     #[test]
     fn f1_skipped_assign_dollar_rehead() {
         use crate::assist_toolcall as tc;
@@ -89,9 +91,10 @@ mod tests {
         let sh = read_anchor(SHELL);
         let rt = read_anchor(RUNTIME);
 
-        // ── Defect shapes — ReadOnly today, every one mints a
-        // Mutating verb post-expansion (the finding). Pinned so a
-        // corrective MUST re-aim them, never vacuously.
+        // ── Defect shapes — Mutating after the corrective: every
+        // one mints a Mutating verb post-expansion and the hoisted
+        // `$` check now fails closed on the skipped word itself.
+        // Re-aim (a-shell-r3c-corr): ReadOnly → Mutating.
         for s in [
             "x=$(echo a rm tmp:v)",     // subst RHS re-heads to `rm`
             "x=$v",                      // var RHS re-heads
@@ -107,11 +110,18 @@ mod tests {
             "ls && x=$(echo a rm tmp:v)",
             "while ls; do x=$(echo a rm tmp:v); done",
             "case x in a) x=$(echo a rm tmp:v);; esac",
+            // the sweep's third leg — `)`-arm metadata carrying `$`:
+            "case x in a$v) rm tmp:v;; esac",
+            "case x in a$(echo )) ls;; esac",
+            // and a benign-capture `$(` assign: the hoist can't see
+            // inside the subst, so it fails closed on the marker.
+            "x=$(echo a)",
+            "x=$((1+2))",
         ] {
             assert_eq!(
                 tc::script_gate(s),
-                tc::ScriptGate::ReadOnly,
-                "R-SHELL-R3C-REV-1-1 defect shape {s} no longer ReadOnly — re-aim on fix"
+                tc::ScriptGate::Mutating,
+                "R-SHELL-R3C-REV-1-1 defect shape {s} reopened — the hoisted $ check drifted"
             );
         }
 
@@ -134,7 +144,6 @@ mod tests {
         for s in [
             "xargs X=1",
             "xargs X=1 echo ok",
-            "x=$(echo a)",
             "x=1",
         ] {
             assert_eq!(
@@ -144,12 +153,17 @@ mod tests {
             );
         }
 
-        // ── Mechanism needles, census side: the stage-loop skip with
-        // no `$` inspection, and the xargs arm's early return ordered
-        // BEFORE the `$` check (the finding's two sites).
+        // ── Mechanism needles, census side: the stage-loop skip now
+        // consults `$` on the skipped word BEFORE either exit, the
+        // `)`-arm metadata skips do the same, and the xargs arm's
+        // `$` check precedes the empty-head return (closure order).
         assert!(
             tcf.contains("ifrun_assign_shape(&rest[..head_end]){"),
             "stage-loop assign skip drifted"
+        );
+        assert!(
+            tc_src.contains("if rest[..head_end].contains(&b'$')"),
+            "skipped-assign `$` check missing at the stage-loop skip"
         );
         assert!(
             tc_src.contains("None => break ScriptClass::ReadOnly"),
@@ -163,8 +177,8 @@ mod tests {
             .find(".contains(&b'$')")
             .expect("xargs skipped-prefix `$` check gone");
         assert!(
-            empty < dollar,
-            "xargs arm ordering changed — the `$` check now precedes the empty return"
+            dollar < empty,
+            "xargs arm ordering regressed — the `$` check must precede the empty return"
         );
 
         // ── Mechanism needles, dispatch side: expansion splices
@@ -346,10 +360,31 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!(
-            last.starts_with("| shell-r3c-rev-1 |"),
-            "the last U-ledger row is not | shell-r3c-rev-1 |: {last}"
-        );
+        // Re-aim (a-shell-r3c-corr): the corrective appended its own
+        // row — own row resolved by prefix, the last row is the
+        // corrective's; field-check whichever successor tails own.
+        let own_row = if last.starts_with("| shell-r3c-rev-1 |") {
+            last
+        } else {
+            assert!(
+                last.starts_with("| a-shell-r3c-corr |"),
+                "the last U-ledger row is neither | shell-r3c-rev-1 | nor | a-shell-r3c-corr |: {last}"
+            );
+            for m in [
+                "corr/shell-r3c",
+                "corr shell-r3c",
+                "docs/a-shell-r3c-corr.md",
+                "shell-r3c-corr.cmd.txt",
+                "closures-confirmed",
+            ] {
+                assert!(last.contains(m), "| a-shell-r3c-corr | row missing {m}");
+            }
+            *rows
+                .iter()
+                .rev()
+                .find(|x| x.starts_with("| shell-r3c-rev-1 |"))
+                .expect("a successor row no longer tails shell-r3c-rev-1's")
+        };
         for m in [
             "rev/shell-r3c",
             "rev shell-r3c",
@@ -359,7 +394,7 @@ mod tests {
             "findings-filed",
             "R-SHELL-R3C-REV-1-1",
         ] {
-            assert!(last.contains(m), "| shell-r3c-rev-1 | row missing {m}");
+            assert!(own_row.contains(m), "| shell-r3c-rev-1 | row missing {m}");
         }
         for r in ["| shell-r3-rev-1 |", "| a-shell-r3-corr |", "| g22-r3-corr |"] {
             assert!(rows.iter().any(|x| x.starts_with(r)), "{r} ledger row lost");
@@ -390,7 +425,7 @@ mod tests {
     fn production_zero_drift() {
         for (f, lines) in [
             (SHELL, 14_224usize),
-            (TOOLCALL, 3_126usize),
+            (TOOLCALL, 3_156usize), /* Re-aim (a-shell-r3c-corr): skipped-$ hoists */
             (RUNTIME, 3_122usize),
         ] {
             let src = read_anchor(f);
