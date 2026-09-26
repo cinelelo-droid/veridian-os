@@ -1372,12 +1372,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // CSpace teardown. A TCB-bearing CSpace refuses (the process
             // must release its TCB caps first — A3 documented contract).
-            if let Err(err) = crate::cap::space::destroy_cspace(&own_cspace) {
-                // R-19-3 §3.10: the pending-exit record was speculative —
-                // a failed destroy must release it, not leak the slot.
-                scheduler::release_pending_exit(self_idx);
-                crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
-                return u64::MAX;
+            // a-class-rrc-corr (R-CLASS-REV-CORR-1-2): the destroy report's
+            // `removed_ioport` flag now drives the sweep it documents.
+            match crate::cap::space::destroy_cspace(&own_cspace) {
+                Ok(report) => {
+                    if report.removed_ioport {
+                        recompute_ioport_ranges();
+                    }
+                }
+                Err(err) => {
+                    // R-19-3 §3.10: the pending-exit record was speculative —
+                    // a failed destroy must release it, not leak the slot.
+                    scheduler::release_pending_exit(self_idx);
+                    crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
+                    return u64::MAX;
+                }
             }
 
             // Mark dying + block permanently. block_current performs the
@@ -2300,13 +2309,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // a-class-rrc-corr (R-CLASS-REV-CORR-1-2): a MOVE out of a
+            // root's top-level slots shrinks IoPort reachability without
+            // a REVOKE — recompute when the moved cap was IoPort-typed.
+            let moved_ioport = crate::cap::space::lookup_cap(&root, frame.rdi)
+                .is_some_and(|cap| cap.cap_type == CapType::IoPort);
+
             match crate::cap::space::move_cap_between_slots(
                 &root,
                 frame.rdi,
                 frame.rsi,
                 dest_slot,
             ) {
-                Ok(()) => 0,
+                Ok(()) => {
+                    if moved_ioport {
+                        recompute_ioport_ranges();
+                    }
+                    0
+                }
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_CNODE_MOVE: {}", err);
                     u64::MAX
@@ -3088,6 +3108,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let start = (ioport_cap.object_ref & 0xFFFF) as u16;
             let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
+
+            // a-class-rrc-corr (R-CLASS-REV-CORR-1-3): a cross-root enable
+            // mints only from the TARGET's own root grants — the caller's
+            // IoPort cap proves authority over the request, but the range
+            // written onto a foreign-rooted thread must be one the
+            // target's root already grants.
+            if caller_root != target_root {
+                let covered = {
+                    let space = crate::cap::space::CAP_SPACE.lock();
+                    space
+                        .ioport_ranges_for_root(target_root.id)
+                        .iter()
+                        .flatten()
+                        .any(|&(s, e)| s <= start && end <= e)
+                };
+                if !covered {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IOPORT_ENABLE: range not in target's root grants"
+                    );
+                    return u64::MAX;
+                }
+            }
 
             // a-sys-corr (F-SYS-1-5): vacancy is `None`, not the (0,0)
             // sentinel — port 0 is a real ISA port, so a (0,0) grant is
@@ -6793,18 +6835,22 @@ fn idx_of(handle: u64) -> u64 {
 /// T8b: after an IoPort capability is revoked, recompute the allowed I/O
 /// port ranges for every thread whose CSpace root was affected. The
 /// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
-/// Maximum sweeps when capability mutations race a recompute
-/// (R-CLASS-REV-1-2). Each attempt restarts from a fresh Phase-1
-/// capture and a fresh `CAP_SPACE` snapshot, so a racing mutation is
-/// picked up whole. When every attempt straddles a mutation the final
-/// one still stamps: its `distinct` table is a consistent in-hold
-/// snapshot (strictly fresher than the pre-sweep state), and each
-/// racing mutation bumps the epoch for its own door's recompute, so
-/// convergence follows the last writer.
+/// Maximum sweeps when IoPort-reachability mutations race a recompute
+/// (R-CLASS-REV-1-2 / a-class-rrc-corr R-CLASS-REV-CORR-1-1). The
+/// convergence gate is the IoPort-scoped mutation epoch: only mutations
+/// that can change an `allowed_io_ranges` answer bump it, so unrelated
+/// cap churn (frames, endpoints, TCB mints/moves) cannot starve the
+/// stamp. Each attempt restarts from a fresh Phase-1 capture and a fresh
+/// `CAP_SPACE` snapshot, so a racing mutation is picked up whole. When
+/// every attempt still straddles a mutation the sweep fails closed:
+/// stamping the stale snapshot could resurrect a just-revoked range, so
+/// the final attempt instead clears the captured threads' ranges — the
+/// racing mutation's own door re-runs this sweep and re-installs the
+/// legitimate grants. Exhaustion can never leave a revoked range live.
 const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;
 
-fn recompute_ioport_ranges() {
-    for _attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS {
+pub(crate) fn recompute_ioport_ranges() {
+    for attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS {  // a-class-rrc-corr: attempt index gates the fail-closed tail
         // Phase 1: under THREADS locks only, collect the cspace root of
         // every occupied thread slot. REV-01: retain the full cap so the
         // Phase-2 lookup revalidates generation + edge — a dead or
@@ -6847,7 +6893,10 @@ fn recompute_ioport_ranges() {
         let mut distinct_count = 0;
         {
             let space = crate::cap::space::CAP_SPACE.lock();
-            epoch = crate::cap::space::cap_mutation_epoch();
+            // a-class-rrc-corr: gate on the IoPort-scoped epoch — only
+            // mutations that can change IoPort reachability retire an
+            // in-flight snapshot, so unrelated churn cannot starve us.
+            epoch = crate::cap::space::ioport_mutation_epoch();
             for i in 0..thread_count {
                 let Some(root_cap) = thread_roots[i].2.as_ref() else {
                     continue;
@@ -6900,17 +6949,35 @@ fn recompute_ioport_ranges() {
             let _ = scheduler::with_tcb_mut(idx, |tcb| {
                 if tcb.generation == generation
                     && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root
-                    && crate::cap::space::cap_mutation_epoch() == epoch
+                    && crate::cap::space::ioport_mutation_epoch() == epoch
                 {
                     tcb.allowed_io_ranges = ranges;
                 }
             });
         }
-        if crate::cap::space::cap_mutation_epoch() == epoch {
+        if crate::cap::space::ioport_mutation_epoch() == epoch {
             return;
         }
         // A mutation raced the compute/stamp window — recompute from a
-        // fresh capture.
+        // fresh capture. On the last attempt the sweep fails closed
+        // (R-CLASS-REV-CORR-1-1): stamping the stale snapshot could
+        // re-install a just-revoked range, so clear the captured
+        // threads' ranges instead; the racing mutation's own door
+        // re-runs this sweep and restores the legitimate grants.
+        if attempt + 1 == IOPORT_RECOMPUTE_ATTEMPTS {
+            for i in 0..thread_count {
+                let (idx, generation) = (thread_roots[i].0, thread_roots[i].1);
+                let root = thread_roots[i].2.as_ref().map(|cap| cap.object_handle());
+                let _ = scheduler::with_tcb_mut(idx, |tcb| {
+                    if tcb.generation == generation
+                        && tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root
+                    {
+                        tcb.allowed_io_ranges =
+                            [None; crate::sched::tcb::MAX_IO_RANGES];
+                    }
+                });
+            }
+        }
     }
 }
 
@@ -7474,7 +7541,14 @@ pub(crate) fn cspace_dispatch_self_test() {
     assert!(crate::cap::space::lookup_cap(&root, moved_cptr).is_some());
 
     scheduler::with_tcb_mut(current_idx, |tcb| {
-        tcb.cspace_root = previous_root;
+        // a-class-rrc-corr (R-CLASS-REV-CORR-1-5): route the restore
+        // through set_cspace so a changed root clears stale ranges.
+        if let Some(root) = previous_root {
+            tcb.set_cspace(root);
+        } else {
+            tcb.cspace_root = None;
+            tcb.allowed_io_ranges = [None; crate::sched::tcb::MAX_IO_RANGES];
+        }
         tcb.syscall_frame = previous_frame;
     })
     .expect("restore BSP idle TCB");

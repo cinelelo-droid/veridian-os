@@ -358,7 +358,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 52] /* Re-aim (class-rev-corr-rev-1) */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 53] /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -428,7 +428,8 @@ mod tests {
     "| U35 |",
             // Re-aim (g24): the vars lane lands at END.
             "| G24 |",
-            "| class-rev-corr-rev-1 |",  /* Re-aim (class-rev-corr-rev-1) */
+            "| class-rev-corr-rev-1 |",
+            "| a-class-rrc-corr |", /* Re-aim (a-class-rrc-corr) */  /* Re-aim (class-rev-corr-rev-1) */
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -473,7 +474,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

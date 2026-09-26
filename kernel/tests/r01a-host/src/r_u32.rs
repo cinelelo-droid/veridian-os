@@ -393,7 +393,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (246, 148_238), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+            (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
             "kernel/src recount drifted — this lane must not touch kernel/src"
         );
     }
@@ -428,7 +428,7 @@ mod tests {
         let last = *rows.last().expect("no U rows");
         assert!(
 
- last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| G23") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| U36 |"), // Re-aim (g22-r2-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
+ last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| G23") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| U36 |"), // Re-aim (g22-r2-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
         let last = *rows

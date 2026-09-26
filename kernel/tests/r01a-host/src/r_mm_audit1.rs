@@ -198,7 +198,7 @@ mod tests {
         // Consumer census — the authority paths read alongside.
         assert_eq!(
             read_anchor(SPACE).lines().count(),
-            10_821, /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc
+            10_844, /* Re-aim (a-class-rrc-corr): +23 — IOPORT_MUTATION_EPOCH static + accessors */ /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc
             "cap/space.rs census drifted"
         );
         assert_eq!(
@@ -479,7 +479,7 @@ mod tests {
         // | audit-mm-1 | must be the immediately preceding row (or
         // still the last until the corrective merges).
         // Re-aim (audit-class-1): the class audit row may sit at END too.
-        let audit_row = if last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ {
+        let audit_row = if last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ {
             rows
                 .iter()
                 .rev()
@@ -494,7 +494,7 @@ mod tests {
             "the row beneath | a-mm-corr | is not | audit-mm-1 |: {audit_row}"
         );
         // Re-aim (audit-class-1): field checks follow the audit-mm-1 row.
-        let last = if last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ {
+        let last = if last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ {
             rows.iter().rev().find(|r| r.starts_with("| audit-mm-1 |")).copied().expect("audit-mm-1 row gone")
         } else {
             last
@@ -578,7 +578,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_238, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ 
+            (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ 
             "kernel/src recount drifted off merged truth"
         );
     }

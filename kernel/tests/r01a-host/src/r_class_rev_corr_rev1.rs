@@ -1,32 +1,29 @@
 //! Lane `rev/class-rev-corr` (r_class_rev_corr_rev1): the adversarial
 //! REVIEW of the merged `a-class-rev-corr` corrective (`66ce378d` on
 //! `corr/class-rev-1`, merged into `hoplite/parion-f1e092d0` by
-//! `4914feb9` + `ef139f7c`) against `docs/rev-class-1.md`'s two
-//! residuals. Verdict `findings-filed` — **0c/0M/2m/4n**: both closures
-//! land at the mechanism level (swap-clear + epoch-sealed
-//! Phase-2/Phase-3 gate), but the bounded retry does not converge under
-//! unrelated cap churn (R-CLASS-REV-CORR-1-1), non-revoke reachability
-//! shrinks never trigger the sweep (R-CLASS-REV-CORR-1-2), the
-//! cross-root enable arm mints ranges the sweep wipes (…-3),
-//! `free_slots` retires slots off-epoch (…-4), two test-gated direct
-//! `cspace_root` writes bypass the funnel (…-5), and merge commit
-//! `4914feb9` leaves the tree red (…-6). Review lanes touch nothing in
-//! kernel/src — the pins freeze the verified mechanism shapes AND the
-//! residual shapes as they stand at review HEAD.
+//! `4914feb9` + `ef139f7c`), now closed by the `a-class-rrc-corr`
+//! corrective on `corr/class-rrc`. Verdict at review HEAD:
+//! `findings-filed` — **0c/0M/2m/4n**; all five fixable findings
+//! (R-CLASS-REV-CORR-1-1..5) are closed by this lane, and 1-6 (merge
+//! commit `4914feb9` red tree) is a recorded bisectability note only.
+//! Re-aim (a-class-rrc-corr): the finding pins are flipped to closure
+//! pins — each asserts the fixed mechanism where the residual stood.
 
 #[cfg(test)]
 mod tests {
     use crate::source_pins::{read_anchor, repo_root};
 
     const REPORT_MD: &str = "docs/class-rev-corr-rev-1.md";
+    const CORR_RRC_MD: &str = "docs/a-class-rrc-corr.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str = "kernel/logs/solo-integration/class-rev-corr-rev-1.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/a-class-rrc-corr.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const SYSCALL: &str = "kernel/src/syscall/mod.rs";
     const SPACE: &str = "kernel/src/cap/space.rs";
     const CNODE: &str = "kernel/src/cap/cnode.rs";
     const TCB: &str = "kernel/src/sched/tcb.rs";
     const SCHED_MOD: &str = "kernel/src/sched/mod.rs";
+    const CONSUMER: &str = "kernel/src/component/consumer.rs";
     const HELPERS: &str = "kernel/src/syscall/helpers.rs";
     const CORR_MD: &str = "docs/a-class-rev-corr.md";
 
@@ -56,7 +53,8 @@ mod tests {
         rest[..end].to_string()
     }
 
-    /// (i) Report shape: verdict, tally, and all six finding IDs.
+    /// (i) Report shapes: the review report stands at its HEAD verdict
+    /// and the corrective report names the closures.
     #[test]
     fn report_shape() {
         let d = read_anchor(REPORT_MD);
@@ -72,13 +70,30 @@ mod tests {
             "R-CLASS-REV-CORR-1-5",
             "R-CLASS-REV-CORR-1-6",
         ] {
-            assert!(d.contains(n), "report missing `{n}`");
+            assert!(d.contains(n), "review report missing `{n}`");
+        }
+        // Re-aim (a-class-rrc-corr): the corrective report documents all
+        // five closures plus the recorded-not-fixed bisectability note.
+        let c = read_anchor(CORR_RRC_MD);
+        for n in [
+            "a-class-rrc-corr",
+            "corr/class-rrc",
+            "R-CLASS-REV-CORR-1-1",
+            "R-CLASS-REV-CORR-1-2",
+            "R-CLASS-REV-CORR-1-3",
+            "R-CLASS-REV-CORR-1-4",
+            "R-CLASS-REV-CORR-1-5",
+            "R-CLASS-REV-CORR-1-6",
+        ] {
+            assert!(c.contains(n), "corrective report missing `{n}`");
         }
     }
 
     /// (ii) Closures stand — the corrective's mechanism is present as
-    /// claimed: the handle-gated swap-clear, the epoch static, the
-    /// Phase-3 triple gate, and the in-hold Phase-2 epoch read.
+    /// claimed: the handle-gated swap-clear, both epoch statics, the
+    /// Phase-3 triple gate on the IoPort epoch, and the in-hold Phase-2
+    /// epoch read.
+    /// Re-aim (a-class-rrc-corr): the gate epoch is now `ioport_mutation_epoch`.
     #[test]
     fn closures_stand() {
         let tcb = read_anchor(TCB);
@@ -88,7 +103,14 @@ mod tests {
             "set_cspace lacks the handle-gated clear"
         );
         let space = read_anchor(SPACE);
-        for n in ["CAP_MUTATION_EPOCH", "cap_mutation_epoch()", "bump_cap_mutation_epoch()"] {
+        for n in [
+            "CAP_MUTATION_EPOCH",
+            "cap_mutation_epoch()",
+            "bump_cap_mutation_epoch()",
+            "IOPORT_MUTATION_EPOCH",
+            "ioport_mutation_epoch()",
+            "bump_ioport_mutation_epoch()",
+        ] {
             assert!(space.contains(n), "space.rs missing `{n}`");
         }
         let sc = read_anchor(SYSCALL);
@@ -96,145 +118,196 @@ mod tests {
         for n in [
             "tcb.generation == generation",
             "tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root",
-            "cap_mutation_epoch() == epoch",
+            "ioport_mutation_epoch() == epoch",
         ] {
             assert!(body.contains(n), "Phase-3 gate missing `{n}`");
         }
         // Lock order: Phase 2's epoch read is inside the CAP_SPACE hold.
         assert!(
             body.contains("let space = crate::cap::space::CAP_SPACE.lock();")
-                && body.contains("epoch = crate::cap::space::cap_mutation_epoch();"),
+                && body.contains("epoch = crate::cap::space::ioport_mutation_epoch();"),
             "Phase-2 epoch read not inside the CAP_SPACE hold"
         );
     }
 
-    /// (iii) R-CLASS-REV-CORR-1-1 — the retry is bounded and the last
-    /// attempt is still gated: no unconditional final stamp exists, and
-    /// the only door trigger is the revoke arm's `removed_ioport` leg.
+    /// (iii) R-CLASS-REV-CORR-1-1 CLOSED — Re-aim (a-class-rrc-corr):
+    /// the sweep gates on the IoPort-scoped epoch (unrelated churn no
+    /// longer starves it) and the last attempt fails closed by clearing
+    /// captured threads' ranges rather than stamping a stale snapshot.
     #[test]
-    fn attempt_bound_and_trigger_census() {
+    fn sweep_convergent_fail_closed() {
         let sc = read_anchor(SYSCALL);
         assert!(sc.contains("const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;"), "attempt bound moved");
-        assert!(sc.contains("for _attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"), "retry loop shape moved");
+        assert!(
+            sc.contains("for attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"),
+            "retry loop shape moved"
+        );
         let body = fn_body(&sc, "fn recompute_ioport_ranges(");
-        // Exactly two epoch reads inside the sweep: the per-thread stamp
+        // Two IoPort-epoch gates inside the sweep: the per-thread stamp
         // gate and the loop-end early-return. No unconditional stamp.
-        assert_eq!(body.matches("cap_mutation_epoch() == epoch").count(), 2,
-            "epoch gate count drifted — an unconditional stamp appeared or a gate vanished");
-        // Callers of the sweep, tree-wide: the revoke arm + the two
-        // bringup self-tests. No mint/copy/move door invokes it.
+        assert_eq!(
+            body.matches("ioport_mutation_epoch() == epoch").count(),
+            2,
+            "epoch gate count drifted — an unconditional stamp appeared or a gate vanished"
+        );
+        // Fail-closed tail on exhaustion: clears the captured threads'
+        // ranges instead of stamping a stale snapshot.
+        assert!(
+            body.contains("if attempt + 1 == IOPORT_RECOMPUTE_ATTEMPTS")
+                && body.contains("tcb.allowed_io_ranges =\n                            [None; crate::sched::tcb::MAX_IO_RANGES];"),
+            "fail-closed exhaustion tail missing"
+        );
+        // Callers of the sweep, tree-wide: the revoke arm, the MOVE
+        // arm, the destroy door, both component teardown paths, and the
+        // two bringup self-tests.
         let n = count_in(&["kernel/src"], "recompute_ioport_ranges();");
-        assert_eq!(n, 3, "recompute_ioport_ranges caller census drifted: {n}");
-        // The MOVE arm sits between SYS_CNODE_MOVE and SYS_CNODE_REVOKE
-        // and must not grow a sweep call unnoticed — pin the arm's span.
+        assert_eq!(n, 7, "recompute_ioport_ranges caller census drifted: {n}");
+        // The MOVE arm (between SYS_CNODE_MOVE and SYS_CNODE_REVOKE)
+        // triggers the sweep on an IoPort leaving a root slot.
         let mv = sc.find("SYS_CNODE_MOVE").expect("MOVE arm gone");
         let rv = sc.find("SYS_CNODE_REVOKE").expect("REVOKE arm gone");
         assert!(mv < rv, "door order drifted");
         assert!(
-            !sc[mv..rv].contains("recompute_ioport_ranges"),
-            "MOVE arm grew a sweep call — re-file R-CLASS-REV-CORR-1-2 as closed"
+            sc[mv..rv].contains("moved_ioport") && sc[mv..rv].contains("recompute_ioport_ranges"),
+            "MOVE arm lost its IoPort sweep trigger"
         );
     }
 
-    /// (iv) R-CLASS-REV-CORR-1-2 — `removed_ioport` on the destroy report
-    /// is write-only: set once, never consumed; the destroy callers all
-    /// discard the report.
+    /// (iv) R-CLASS-REV-CORR-1-2 CLOSED — Re-aim (a-class-rrc-corr):
+    /// `removed_ioport` is consumed at every destroy call site and
+    /// drives the sweep.
     #[test]
-    fn removed_ioport_write_only() {
+    fn removed_ioport_consumed() {
         let space = read_anchor(SPACE);
         assert!(space.contains("report.removed_ioport = true;"), "destroy sweep flag write gone");
+        // Three consumption sites: the SYS_PROCESS_EXIT destroy door
+        // and both component teardown paths.
         assert_eq!(
-            space.matches("report.removed_ioport").count(),
-            1,
-            "DestroyCspaceReport.removed_ioport gained a read — re-aim the finding"
+            count_in(&["kernel/src"], "report.removed_ioport {"),
+            3,
+            "removed_ioport consumer census drifted"
         );
-        for n in [
-            "let _ = crate::cap::space::destroy_cspace_handle(",
-            "if let Err(err) = crate::cap::space::destroy_cspace(",
-        ] {
-            let n_all = count_in(&["kernel/src"], n);
-            assert!(n_all >= 1, "destroy-report discard pattern `{n}` gone");
-        }
+        let consumer = read_anchor(CONSUMER);
+        assert_eq!(
+            consumer.matches("if let Ok(report) = crate::cap::space::destroy_cspace_handle(").count(),
+            2,
+            "component teardown lost a destroy-report consumer"
+        );
     }
 
-    /// (v) R-CLASS-REV-CORR-1-3 — the cross-root enable arm: the
-    /// isolation check's REVOKE-right alternative and the door's direct
-    /// `allowed_io_ranges` write.
+    /// (v) R-CLASS-REV-CORR-1-3 CLOSED — Re-aim (a-class-rrc-corr): a
+    /// cross-root enable is refused unless the range is covered by the
+    /// TARGET's own root grants.
     #[test]
-    fn cross_root_enable_arm() {
+    fn cross_root_enable_gated() {
         let h = read_anchor(HELPERS);
         let body = fn_body(&h, "fn ensure_tcb_target_isolation(");
         assert!(
             body.contains("CapRights::REVOKE") && body.contains("caller_root") && body.contains("target_root"),
-            "cross-root REVOKE arm gone — re-file R-CLASS-REV-CORR-1-3 as closed"
+            "cross-root REVOKE arm gone"
         );
         let sc = read_anchor(SYSCALL);
-        // The door writes the target's ranges directly; it must not
-        // silently grow a sweep call that would change the finding.
         let en = sc.find("SYS_IOPORT_ENABLE").expect("enable arm gone");
         let arm = &sc[en..en + 12000.min(sc.len() - en)];
         assert!(arm.contains("allowed_io_ranges"), "enable arm lost its ranges write");
         assert!(
-            !arm.contains("recompute_ioport_ranges"),
-            "enable arm grew a sweep call — re-aim the finding"
+            arm.contains("caller_root != target_root")
+                && arm.contains("ioport_ranges_for_root(target_root.id)")
+                && arm.contains("range not in target's root grants"),
+            "cross-root arm lost its target-root gate"
         );
     }
 
-    /// (vi) R-CLASS-REV-CORR-1-4 — `free_slots` retires slots with no
-    /// epoch bump; the only bump call sites remain insert + remove.
+    /// (vi) R-CLASS-REV-CORR-1-4 CLOSED — Re-aim (a-class-rrc-corr):
+    /// `free_slots` seals both epochs on slot retirement; insert/remove
+    /// bump the IoPort epoch only for IoPort-bearing writes.
     #[test]
-    fn free_slots_off_epoch() {
+    fn free_slots_seals_epoch() {
         let cn = read_anchor(CNODE);
         let body = fn_body(&cn, "fn free_slots(");
-        assert!(
-            !body.contains("cap_mutation_epoch") && !body.contains("bump_cap"),
-            "free_slots grew an epoch bump — re-file R-CLASS-REV-CORR-1-4 as closed"
-        );
+        for n in ["bump_cap_mutation_epoch();", "bump_ioport_mutation_epoch();"] {
+            assert!(body.contains(n), "free_slots missing `{n}`");
+        }
         assert_eq!(
             cn.matches("bump_cap_mutation_epoch();").count(),
-            2,
-            "bump census in cnode.rs drifted — a new seal site or a removed one"
+            3,
+            "cap-epoch bump census in cnode.rs drifted"
+        );
+        assert_eq!(
+            cn.matches("bump_ioport_mutation_epoch();").count(),
+            3,
+            "ioport-epoch bump census in cnode.rs drifted"
+        );
+        // Kind-gated: insert/remove only seal the IoPort epoch when the
+        // written or evicted cap is an IoPort.
+        let ins = fn_body(&cn, "pub fn insert(");
+        assert!(
+            ins.contains("installs_ioport = cap.cap_type == CapType::IoPort"),
+            "insert lost its IoPort kind gate"
+        );
+        let rem = fn_body(&cn, "pub fn remove(");
+        assert!(
+            rem.contains("old_cap.cap_type == CapType::IoPort"),
+            "remove lost its IoPort kind gate"
         );
         assert_eq!(
             count_in(&["kernel/src"], "bump_cap_mutation_epoch();"),
-            2,
-            "bump call census drifted — a path beyond insert/remove seals now"
+            3,
+            "bump call census drifted"
         );
     }
 
-    /// (vii) R-CLASS-REV-CORR-1-5 — exactly three `cspace_root` field
-    /// writes exist: the funnel inside `set_cspace` and the two
-    /// bringup-self-tests-gated bypasses.
+    /// (vii) R-CLASS-REV-CORR-1-5 CLOSED — Re-aim (a-class-rrc-corr):
+    /// exactly two `cspace_root` field writes remain — the funnel inside
+    /// `set_cspace` and the self-test restore's None-clear (which also
+    /// clears the ranges); both bypass sites now call `set_cspace`.
     #[test]
     fn cspace_root_write_census() {
         assert_eq!(
             count_in(&["kernel/src"], ".cspace_root = "),
-            3,
-            "cspace_root write census drifted — a new bypass or a re-funneled site"
+            2,
+            "cspace_root write census drifted — a new bypass appeared"
         );
+        let tcb = read_anchor(TCB);
+        let body = fn_body(&tcb, "pub fn set_cspace(");
+        assert!(body.contains("self.cspace_root = Some(cap);"), "set_cspace funnel write gone");
         let sm = read_anchor(SCHED_MOD);
-        assert!(sm.contains("tcb.cspace_root = Some(own_root);"), "sched/mod.rs self-test write gone");
+        assert!(sm.contains("tcb.set_cspace(own_root);"), "sched/mod.rs still bypasses the funnel");
         let sc = read_anchor(SYSCALL);
-        assert!(sc.contains("tcb.cspace_root = previous_root;"), "mod.rs self-test restore gone");
+        assert!(
+            sc.contains("tcb.cspace_root = None;\n            tcb.allowed_io_ranges = [None; crate::sched::tcb::MAX_IO_RANGES];"),
+            "self-test restore lost its ranges clear"
+        );
+        // Every root install in kernel/src flows through set_cspace.
+        assert!(
+            count_in(&["kernel/src"], "tcb.cspace_root = Some(") == 0
+                && count_in(&["kernel/src"], "self.cspace_root = Some(") == 1,
+            "a direct cspace_root install exists outside the funnel"
+        );
     }
 
-    /// (viii) Corrective doc overclaims pinned at the verbatim text —
-    /// both sentences stand in `docs/a-class-rev-corr.md` at review HEAD.
+    /// (viii) Corrective doc wording — Re-aim (a-class-rrc-corr): the
+    /// superseded claims are corrected in place; the doc now records
+    /// the IoPort epoch and the fail-closed tail.
     #[test]
-    fn corrective_overclaim_needles() {
-        // The doc wraps mid-phrase — match on a whitespace-stripped flat.
+    fn corrective_doc_updated() {
         let d = read_anchor(CORR_MD)
             .chars()
             .filter(|c| !c.is_whitespace())
             .collect::<String>();
         for n in [
-            "thefinalonestillstamps",
-            "convergencefollowsthelastwriter",
-            "theonlypathsthatinstallorretireacapability",
-            "mintedonlyfromthecurrentroot",
+            "supersededat`a-class-rrc-corr`",
+            "IOPORT_MUTATION_EPOCH",
+            "thesweepfailsclosed",
+            "exhaustioncanneverleavearevokedrangelive",
         ] {
-            assert!(d.contains(n), "corrective doc claim `{n}` reworded — re-derive the findings");
+            assert!(d.contains(n), "corrective doc missing corrected claim `{n}`");
         }
+        // The overclaimed sentences no longer stand unqualified.
+        assert!(
+            !d.contains("thefinalonestillstamps"),
+            "overclaimed exhaustion wording still stands"
+        );
     }
 
     /// (ix) Re-aim census — this lane's markers meet the floor and the
@@ -242,7 +315,7 @@ mod tests {
     #[test]
     fn re_aim_census() {
         let src_dir = repo_root().join("kernel/tests/r01a-host/src");
-        let (mut mine, mut prior) = (0usize, 0usize);
+        let (mut mine, mut rrc, mut prior) = (0usize, 0usize, 0usize);
         let mut stack = vec![src_dir];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).unwrap() {
@@ -250,11 +323,13 @@ mod tests {
                 if p.extension().is_some_and(|x| x == "rs") {
                     let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
                     mine += t.matches("Re-aim (class-rev-corr-rev-1)").count();
+                    rrc += t.matches("Re-aim (a-class-rrc-corr)").count();
                     prior += t.matches("Re-aim (a-class-rev-corr)").count();
                 }
             }
         }
         assert!(mine >= 130, "class-rev-corr-rev-1 re-aim census under-counted: {mine}");
+        assert!(rrc >= 1, "a-class-rrc-corr re-aim census under-counted: {rrc}");
         assert!(prior >= 150, "a-class-rev-corr markers regressed: {prior}");
         // The reviewed file's own END admits stand.
         let ca = read_anchor("kernel/tests/r01a-host/src/r_class_rev1.rs");
@@ -262,21 +337,22 @@ mod tests {
     }
 
     /// (x) Ledger row last, sidecar present, own mod last in lib.rs.
+    /// Re-aim (a-class-rrc-corr): the corrective's row is the new END row.
     #[test]
     fn ledger_sidecar_lib_tail() {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
         assert!(
-            last.starts_with("| class-rev-corr-rev-1 |"),
-            "class-rev-corr-rev-1 row not last: {last}"
+            last.starts_with("| a-class-rrc-corr |"),
+            "a-class-rrc-corr row not last: {last}"
         );
         assert_eq!(
-            led.lines().filter(|l| l.starts_with("| class-rev-corr-rev-1 |")).count(),
+            led.lines().filter(|l| l.starts_with("| a-class-rrc-corr |")).count(),
             1
         );
         // Prior END rows preserved.
-        for r in ["| rev-class-1 |", "| a-class-rev-corr |"] {
+        for r in ["| rev-class-1 |", "| a-class-rev-corr |", "| class-rev-corr-rev-1 |"] {
             assert!(
                 led.lines().any(|l| l.starts_with(r)),
                 "prior ledger row `{r}` vanished"
@@ -291,8 +367,10 @@ mod tests {
         assert_eq!(last_mod, "pub mod r_class_rev_corr_rev1;");
     }
 
-    /// (xi) kernel/src recount — this lane adds no kernel/src bytes; the
-    /// cells stay at the corrective's re-derived truth.
+    /// (xi) kernel/src recount — this lane edits kernel/src; the cells
+    /// are re-derived at the corrective's HEAD.
+    /// Re-aim (a-class-rrc-corr): cells bumped for the corrective's
+    /// own kernel/src delta (+128 LoC net).
     #[test]
     fn recount_cells_unchanged() {
         let mut stack = vec![repo_root().join("kernel/src")];
@@ -314,7 +392,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_238, 571, 135),
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_366, 571, 135),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

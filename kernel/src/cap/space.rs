@@ -433,6 +433,29 @@ pub(crate) fn cap_mutation_epoch() -> u64 {
     CAP_MUTATION_EPOCH.load(Ordering::Acquire)
 }
 
+/// IoPort-reachability mutation epoch (a-class-rrc-corr /
+/// R-CLASS-REV-CORR-1-1): bumped only by mutations that can change a
+/// thread's allowed I/O port ranges — `CNode::insert`/`CNode::remove`
+/// on an `IoPort`-typed slot, and `free_slots` retiring a CNode's slots
+/// whole (a retired root's grants die with it). Mutations that cannot
+/// move IoPort reachability do not bump it, so churn on frames,
+/// endpoints or TCB caps cannot starve the sweep's convergence check;
+/// a racer needs an IoPort cap of its own, and exhaustion still fails
+/// closed rather than leaving a revoked range live.
+static IOPORT_MUTATION_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+/// Current IoPort-reachability mutation epoch.
+pub(crate) fn ioport_mutation_epoch() -> u64 {
+    IOPORT_MUTATION_EPOCH.load(Ordering::Acquire)
+}
+
+/// Seal an IoPort-reachability mutation. `Release` pairs with the
+/// sweep's `Acquire` read inside its `CAP_SPACE` hold, ordering the
+/// bump after the slot install/retire it seals.
+pub(crate) fn bump_ioport_mutation_epoch() {
+    IOPORT_MUTATION_EPOCH.fetch_add(1, Ordering::Release);
+}
+
 /// Seal a capability-content mutation (`CNode::insert`/`remove`).
 pub(crate) fn bump_cap_mutation_epoch() {
     CAP_MUTATION_EPOCH.fetch_add(1, Ordering::Release);

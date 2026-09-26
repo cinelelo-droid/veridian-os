@@ -509,7 +509,13 @@ mod spawn {
         }
         let _ = crate::mm::vmm::destroy_vspace(vspace, vspace_generation);
         if let Some(root) = cspace_root {
-            let _ = crate::cap::space::destroy_cspace_handle(root);
+            // a-class-rrc-corr (R-CLASS-REV-CORR-1-2): consume the
+            // destroy report — a retired IoPort grant drives the sweep.
+            if let Ok(report) = crate::cap::space::destroy_cspace_handle(root) {
+                if report.removed_ioport {
+                    crate::syscall::recompute_ioport_ranges();
+                }
+            }
         }
     }
 
@@ -676,7 +682,13 @@ mod spawn {
 #[cfg(all(target_os = "none", feature = "component-manifest"))]
 fn teardown_booted_component(booted: &BootedComponent) {
     let _ = crate::sched::scheduler::delete_thread(booted.thread_idx, None);
-    let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
+    // a-class-rrc-corr (R-CLASS-REV-CORR-1-2): consume the destroy
+    // report — a retired IoPort grant drives the sweep.
+    if let Ok(report) = crate::cap::space::destroy_cspace_handle(booted.cspace_root) {
+        if report.removed_ioport {
+            crate::syscall::recompute_ioport_ranges();
+        }
+    }
     // a-comp-corr (F-COMP-1-1): a registered vspace refuses a
     // generation-0 destroy ("vspace incarnation required") — a
     // phys-only call would silently leak the VSpace and its record.

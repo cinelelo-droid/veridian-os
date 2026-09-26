@@ -594,7 +594,7 @@ mod tests {
         assert!(
             last.starts_with("| G24 |")
                 || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
-                || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") /* Re-aim (class-rev-corr-rev-1) */, // Re-aim (merge class-rev-1): corr row at END
+                || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */, // Re-aim (merge class-rev-1): corr row at END
             "the last U-ledger row is not | G24 |: {last}"
         );
         rows.push(last);
@@ -832,7 +832,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_238, 571, 135), /* Re-aim (merge class-rev-1) */
+            (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135), /* Re-aim (merge class-rev-1) */
             "kernel/src recount drifted off merged truth"
         );
     }

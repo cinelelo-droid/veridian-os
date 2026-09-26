@@ -174,10 +174,13 @@ mod tests {
             body.contains("let space = crate::cap::space::CAP_SPACE.lock();"),
             "Phase-2 CAP_SPACE hold moved"
         );
+        // Re-aim (a-class-rrc-corr): the fail-closed exhaustion tail
+        // adds a third thread_count loop — it clears captured threads'
+        // ranges instead of stamping the stale snapshot.
         assert_eq!(
             body.matches("for i in 0..thread_count").count(),
-            2,
-            "Phase-2/Phase-3 loop pair changed — re-audit R-CLASS-REV-1-2"
+            3,
+            "Phase-2/Phase-3/fail-closed loop triple changed — re-audit R-CLASS-REV-1-2"
         );
         // The stamp loop runs AFTER the hold's closing brace — the
         // lock order is unchanged; the epoch makes the gap detectable.
@@ -194,12 +197,12 @@ mod tests {
         // restart; the seal sites are the CNode insert/remove chokes.
         let seg = &body[hold..p3];
         assert!(
-            seg.find("epoch = crate::cap::space::cap_mutation_epoch();")
+            seg.find("epoch = crate::cap::space::ioport_mutation_epoch();") /* Re-aim (a-class-rrc-corr): IoPort-scoped epoch */
                 .is_some_and(|e| e < seg.find("for i in 0..thread_count").unwrap_or(usize::MAX)),
             "Phase 2 no longer snapshots the epoch inside CAP_SPACE"
         );
-        assert!(body.contains("cap_mutation_epoch() == epoch"), "Phase-3 stamp lost the epoch gate");
-        assert!(body.contains("for _attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"), "bounded restart gone");
+        assert!(body.contains("ioport_mutation_epoch() == epoch"), "Phase-3 stamp lost the epoch gate"); // Re-aim (a-class-rrc-corr): IoPort-scoped epoch
+        assert!(body.contains("for attempt in 0..IOPORT_RECOMPUTE_ATTEMPTS"), "bounded restart gone"); // Re-aim (a-class-rrc-corr): the index gates the fail-closed tail
         assert!(s.contains("const IOPORT_RECOMPUTE_ATTEMPTS: usize = 4;"));
         let sp = read_anchor(SPACE);
         assert!(sp.contains("static CAP_MUTATION_EPOCH: AtomicU64"));
@@ -208,7 +211,7 @@ mod tests {
         let cn = read_anchor(CNODE);
         assert_eq!(
             cn.matches("crate::cap::space::bump_cap_mutation_epoch();").count(),
-            2,
+            3, // Re-aim (a-class-rrc-corr): free_slots seals too
             "epoch sealed at both CNode chokes (insert + remove)"
         );
     }
@@ -355,7 +358,8 @@ mod tests {
         for n in [
             "body SYS_SEND sha256:08095297d5fd100e",
             "body SYS_CALL sha256:444265f1ac440edd",
-            "body SYS_IOPORT_ENABLE sha256:51beb4a865448ff8",
+            "body SYS_IOPORT_ENABLE sha256:87c2c7b0e3ad5b62", // Re-aim (a-class-rrc-corr): cross-root target-grant gate drifted the arm body
+            "a-class-rrc-corr (R-CLASS-REV-CORR-1-1..5) | corr/class-rrc", // Re-aim (a-class-rrc-corr): ABI §13 amendment row
             "a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1",
         ] {
             assert!(m.contains(n), "manifest missing `{n}`");
@@ -404,7 +408,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */, "rev-class-1 row not last");
+        assert!(last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */, "rev-class-1 row not last");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -488,6 +492,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_238, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ 
     }
 }

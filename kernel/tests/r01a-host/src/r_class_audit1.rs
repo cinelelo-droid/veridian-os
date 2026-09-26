@@ -22,7 +22,7 @@ mod tests {
     const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
     const SHELL: &str = "shell/src/main.rs";
 
-    const SCOPE: [&str; 10] = [
+    const SCOPE: [&str; 10] /* Re-aim (a-class-rrc-corr): +1 family member */ /* Re-aim (class-rev-corr-rev-1) */ = [
         "kernel/src", "shared", "shell", "userland_rt", "init", "vfs_server",
         "tmpfs", "llm_agent", "registry", "vision_agent",
     ];
@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(count_in(&SCOPE, "d3_wire_len_ok("), 5, "C4 len census drifted");
         assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 8, "C4 name census drifted");
         assert_eq!(count_in(&["kernel/src"], "state = ThreadState::Ready"), 15, "C13 census drifted");
-        assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 33, "C12 census drifted");
+        assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 34, /* Re-aim (a-class-rrc-corr): +1 fail-closed sweep tail */ "C12 census drifted");
         // Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
         // selected=[None; 4] pair) 8 -> 6; u36 trap delivery re-enters
         // dispatch_line (TRAP_BUSY flat) 6 -> 7.
@@ -234,7 +234,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */, "audit-class-1 row not last");
+        assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") || last.starts_with("| class-rev-corr-rev-1 |") || last.starts_with("| a-class-rrc-corr |") /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */, "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
         for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
@@ -268,7 +268,7 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_238, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_366 /* Re-aim (a-class-rrc-corr): +128 kernel/src LoC 148,238 -> 148,366 */, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 
     /// (xii) findings-filed tally.
