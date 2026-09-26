@@ -288,8 +288,10 @@ mod tests {
 
                     
                     || last.trim() == "pub mod r_u30;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
-                    || last.trim() ==                     // Re-aim (u33): the arithmetic lane lands at END.,
+                    || last.trim() ==                     // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;"  // Re-aim (u33): r_u33 lands last
+                // Re-aim (pdpt-corr): the corrective lands at END.
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */
                     || last.trim() == "pub mod r_evid1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.

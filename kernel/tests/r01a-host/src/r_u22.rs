@@ -653,7 +653,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 69] = [
+        const SUCCESSORS: [&str; 70] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 23+1.
             "pub mod r_mm_audit1;",
             "pub mod r_g17;",
@@ -769,7 +769,8 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;", "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
-        ];
+            "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
+];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */
@@ -897,7 +898,9 @@ for m in &mods[mine + 1..] {
                 || *last_mod == "pub mod r_g24;"  /* Re-aim (g24) */
                 || *last_mod == "pub mod r_g22_r3_corr;"
                 ||  *last_mod == "pub mod r_u5;" /* Re-aim (u5) */
-                 || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */  || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || *last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || *last_mod == "pub mod r_vfscore_corr;" /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */,
+                 || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */  || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_g26;" /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || *last_mod == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || *last_mod == "pub mod r_vfscore_corr;" /* Re-aim (wave5-rev) */ /* Re-aim (a-vfscore-corr) */
+                // Re-aim (pdpt-corr): the corrective lands at END.
+                || *last_mod == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */,
                 
                 "unexpected mod after r_u22: {last_mod}"
             );

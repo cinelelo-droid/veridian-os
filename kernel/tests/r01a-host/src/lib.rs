@@ -10101,3 +10101,9 @@ pub mod r_wave5_rev;
 // `r_vfscore_corr` — the a-vfscore-corr corrective wave: all 20
 // audit-vfscore-1 findings closed (0c/4M/13m/3n -> findings-closed).
 pub mod r_vfscore_corr;
+
+
+// `r_pdpt_corr` — the a-pdpt-corr corrective wave: the PDPT-PS leaf
+// arm mirrored into map_huge_page + the full host walker census, and
+// the vfs3-rev-1 N-2 fail-closed disposition documented + pinned.
+pub mod r_pdpt_corr;
