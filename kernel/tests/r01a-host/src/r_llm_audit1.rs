@@ -2049,7 +2049,7 @@ mod tests {
                  || mods.last().map(|m| m.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */
                              || mods.last().map(|m| m.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */,
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || mods.last().map(|m| m.trim()) == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

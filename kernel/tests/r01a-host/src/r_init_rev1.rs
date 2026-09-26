@@ -549,7 +549,7 @@ mod tests {
                              // Re-aim (u32): the posparams lane lands at END.
                              || mods.last().map(|l| l.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_wave5_corr;") /* Re-aim (a-wave5-corr) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_mtcore_audit1;") /* Re-aim (a-wave5-corr) */ /* Re-aim (mtcore-audit1) */,
             "the last lib.rs mod is not r_init_rev1 or a successor (found: {:?})",
             mods.last()
         );
