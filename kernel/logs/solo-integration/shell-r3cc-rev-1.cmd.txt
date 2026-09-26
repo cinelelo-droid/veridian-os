@@ -76,7 +76,7 @@ VERIFIED INTACT at review HEAD:
   `$(`-marker `$` trips every skipped-span check;
   `u25_subst_close` ≡ `run_subst_close`; glob can't mint verbs/0x01
 
-GATES (verbatim tails):
+GATES: (verbatim tails)
 
 $ cd /tmp && RUST_MIN_STACK=16777216 cargo test
   --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml

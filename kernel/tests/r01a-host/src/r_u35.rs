@@ -238,8 +238,11 @@ mod tests {
         );
         let shell = read_anchor(SHELL_MAIN);
         assert_eq!(
+            // Re-aim (a-shell-r3cc-corr): +1 — SCRIPT_RO, the
+            // dispatch-gate flag (mutable state, no minted
+            // authority — restores on every exit path).
             count(&shell, "static mut"),
-            45,
+            46,
             "a mutable static was added — tee/xargs must ride the existing capture state"
         );
     }
@@ -305,7 +308,8 @@ mod tests {
             // Re-aim (g22-r3-corr): the r3 corrective's row lands at END.
             || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */
                 || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
-                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */,
+                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */,
             "the last U-ledger row is not | U35 |: {last}"
         );
         // Re-aim (g23): the history lane's row lands at END — the

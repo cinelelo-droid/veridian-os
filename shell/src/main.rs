@@ -4935,6 +4935,33 @@ const SCRIPT_OUT_MAX: usize = 768;
 
 /// Capture arm — set while a `[[tool:script|…]]`'s rows dispatch.
 static mut SCRIPT_CAP: bool = false;
+/// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the dispatch-side
+/// ReadOnly enforcement — armed for the whole `exec_script` extent
+/// when the union census consented ReadOnly. Every re-entry
+/// (`eval`/`source`/`xargs`-composed lines/`$(` inner text/`case`
+/// arm lists/trap deliveries/sourced rows) funnels through
+/// `dispatch`, where the flag fails closed on a Mutating head, an
+/// unlisted head, a `history -c`/redirect tail, a trap install, or
+/// an effectful `NAME=VAL` install — the census's verdict stops
+/// being load-bearing for completeness.
+static mut SCRIPT_RO: bool = false;
+/// `SCRIPT_RO`'s restore — a Drop guard so the flag returns to the
+/// caller's value on EVERY exit path (early return, typed refusal,
+/// nested call): the arm never outlives its `exec_script` extent.
+struct ScriptRoGuard(bool);
+impl ScriptRoGuard {
+    /// Save the incoming posture and arm the flag.
+    fn arm() -> Self {
+        let g = ScriptRoGuard(unsafe { SCRIPT_RO });
+        unsafe { SCRIPT_RO = true; }
+        g
+    }
+}
+impl Drop for ScriptRoGuard {
+    fn drop(&mut self) {
+        unsafe { SCRIPT_RO = self.0; }
+    }
+}
 /// The teed output — every row's con_write bytes verbatim.
 static mut SCRIPT_OUT: [u8; SCRIPT_OUT_MAX] = [0; SCRIPT_OUT_MAX];
 /// Live bytes in `SCRIPT_OUT` (≤`SCRIPT_OUT_MAX`; overflow only flags).
@@ -9919,6 +9946,21 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
         toolcall::ExecOut::Ok(w)
     }
 
+    /// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the ReadOnly-consent
+    /// exec — `exec_script`'s row loop verbatim under an armed
+    /// `SCRIPT_RO` (armed before row 1's dispatch, restored by the
+    /// guard's Drop on every exit path — early return, typed
+    /// refusal, or a nested exec under the flag keeps the
+    /// caller's posture).
+    fn exec_script_ro(
+        &mut self,
+        lines: &[u8],
+        out: &mut [u8],
+    ) -> toolcall::ExecOut {
+        let _ro = ScriptRoGuard::arm();
+        self.exec_script(lines, out)
+    }
+
     /// `[[tool:history[|N]]]`'s read (G.23) — the shell's OWN U28
     /// ring staged as the `<e> line` rows the U28 history builtin
     /// prints: a
@@ -10921,6 +10963,20 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
     // `X=ok cmd` persists (the named carry — expansion already ran,
     // so `X=1 echo $X` still expands `$X` to the prior value, the
     // same left-to-right order sh uses). Each loop eats ≥`N=`+blank.
+    // a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): under SCRIPT_RO an
+    // effectful `NAME=VAL` refuses BEFORE the loop's first
+    // `u19_assign` — fail closed, no partial install. The
+    // minted-assign class (`x=$(…)`-expanded, `xargs X=$v`-reheaded,
+    // `case`/`in`-arm interiors) lands here — where the expanded
+    // bytes exist — not at the pre-expansion census.
+    if unsafe { SCRIPT_CAP && SCRIPT_RO } {
+        let head_end =
+            line.iter().position(|&b| b == b' ').unwrap_or(line.len());
+        if u19_assign_shape(&line[..head_end]).is_some() {
+            u26_refuse(con, "script", ": read-only");
+            return true;
+        }
+    }
     loop {
         let head_end = line
             .iter()
@@ -10982,6 +11038,29 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         print(name);
         print("\n");
         u26_refuse(con, "script", ": interactive");
+        return true;
+    }
+    // a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the dispatch-side
+    // enforcement under a ReadOnly consent — the expanded head +
+    // tail re-run the ONE shared stage census plus the read-only
+    // alphabet and the minted-`>` twin (`tc::script_ro_stage_ok`).
+    // A Mutating head, an unlisted head, `history -c`/a redirect
+    // tail, a trap-install tail or an `xargs`-seated inner verb
+    // refuse typed (`script: read-only`) with no effect — the
+    // census the consent display ran stops being load-bearing for
+    // completeness: `case`/`in` arm verbs, eval/source/xargs
+    // re-entries and `$(` inner text all land in this same gate.
+    if unsafe { SCRIPT_CAP && SCRIPT_RO }
+        && !tc::script_ro_stage_ok(
+            name.as_bytes(),
+            arg.unwrap_or_default(),
+            unsafe { PIPE_IN_ACTIVE },
+        )
+    {
+        print("[SHELL] script ro head=");
+        print(name);
+        print("\n");
+        u26_refuse(con, "script", ": read-only");
         return true;
     }
     print("[SHELL] cmd=");

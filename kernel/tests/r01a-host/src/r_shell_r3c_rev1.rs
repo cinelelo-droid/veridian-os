@@ -204,9 +204,14 @@ mod tests {
             "cmd_xargs re-entry drifted"
         );
         // The ungated leg: ReadOnly → exec_script, no proposal.
+        // Re-aim (a-shell-r3cc-corr): the RO leg now rides
+        // `exec_script_ro` (SCRIPT_RO-armed) — the pin requires the
+        // stronger armed entry; the confirmed Mutating leg keeps
+        // `exec_script` verbatim.
+        let rtl = rt.replace(|c| c == ' ' || c == '\t' || c == '\n', "");
         assert!(
             rt.contains("tc::ScriptGate::ReadOnly => {")
-                && rt.contains("gate.exec_script(lines.as_bytes(), res_buf)"),
+                && rtl.contains("gate.exec_script_ro(lines.as_bytes(),res_buf"),
             "ungated ReadOnly exec path drifted"
         );
 
@@ -369,7 +374,8 @@ mod tests {
         } else {
             assert!(
                 last.starts_with("| a-shell-r3c-corr |")
-                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */,
+                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */,
                 "the last U-ledger row is neither | shell-r3c-rev-1 | nor | a-shell-r3c-corr |: {last}"
             );
             // Re-aim (shell-r3cc-rev-1): the r3cc review lane's row is
@@ -383,6 +389,20 @@ mod tests {
                     "closures-confirmed",
                 ] {
                     assert!(last.contains(m), "| a-shell-r3c-corr | row missing {m}");
+                }
+            }
+            // Re-aim (a-shell-r3cc-corr): the r3cc corrective's row
+            // carries its own cell set.
+            if last.starts_with("| a-shell-r3cc-corr |") {
+                for m in [
+                    "corr/shell-r3cc",
+                    "corr shell-r3cc",
+                    "docs/a-shell-r3cc-corr.md",
+                    "a-shell-r3cc-corr.cmd.txt",
+                    "closures-confirmed",
+                    "R-SHELL-R3CC-REV-1-1",
+                ] {
+                    assert!(last.contains(m), "| a-shell-r3cc-corr | row missing {m}");
                 }
             }
             *rows
@@ -430,9 +450,9 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 14_224usize),
-            (TOOLCALL, 3_156usize), /* Re-aim (a-shell-r3c-corr): skipped-$ hoists */
-            (RUNTIME, 3_122usize),
+            (SHELL, 14_303usize), /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + exec_script_ro */
+            (TOOLCALL, 3_296usize), /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
+            (RUNTIME, 3_135usize), /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {
             let src = read_anchor(f);
             assert_eq!(

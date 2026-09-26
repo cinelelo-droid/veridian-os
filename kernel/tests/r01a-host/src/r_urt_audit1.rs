@@ -175,7 +175,10 @@ mod tests {
             // Re-aim (g21): +128 — the `Edit` exec arm, the
             // `exec_edit` gate trait member, and the tool_loop's
             // census→propose→reparse→apply arm.
-            (TOOLCALL, 3122usize),
+            // Re-aim (a-shell-r3cc-corr): +13 —
+            // `exec_script_ro` trait member + NoConfirm leg + the
+            // ReadOnly leg's armed call site.
+            (TOOLCALL, 3135usize),
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
@@ -200,7 +203,11 @@ mod tests {
             // Re-aim (a-shell-r3-corr): the shared
             // `stage_verb_rest` head-resolution + consume flag +
             // `pub` shape predicates +36 — merged truth 3,126.
-            (ASTOOL, 3156), /* Re-aim (a-shell-r3c-corr): skipped-$ hoists */
+            // Re-aim (a-shell-r3c-corr): skipped-$ hoists
+            // Re-aim (a-shell-r3cc-corr): +140 — `case` WORD/`in`
+            // consume, SCRIPT_RO_VERBS + script_ro_stage_ok, the
+            // install-surface Mutating adds + doc rewrites.
+            (ASTOOL, 3296),
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
@@ -214,7 +221,10 @@ mod tests {
             // Re-aim (a-shell-r3-corr): `u32_pos` checked_add +
             // the two shared-predicate delegates +11 — merged
             // truth 14,224.
-            (SHELL, 14224),
+            // Re-aim (a-shell-r3cc-corr): +79 — SCRIPT_RO flag +
+            // ScriptRoGuard + exec_script_ro + the two dispatch
+            // refuse sites.
+            (SHELL, 14303),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),

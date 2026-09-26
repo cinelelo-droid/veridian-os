@@ -804,7 +804,7 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 3156)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */,
+            "(ASTOOL, 3296)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */ /* Re-aim (a-shell-r3cc-corr): +140 */,
             "| U29",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
@@ -814,7 +814,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 3156)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */, "(SHELL, 14224)" /* Re-aim (a-shell-r3-corr) */, "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
+        for needle in ["(ASTOOL, 3296)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */ /* Re-aim (a-shell-r3cc-corr): +140 */, "(SHELL, 14303)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3cc-corr) */, "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

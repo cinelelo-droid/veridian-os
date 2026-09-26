@@ -28,6 +28,14 @@
 //! Pins assert CURRENT truth — the defect shapes are pinned at their
 //! ReadOnly verdicts so the corrective that closes them re-aims
 //! these arms, never vacuously.
+//!
+//! Re-aim (a-shell-r3cc-corr): the redesign corrective closed the
+//! finding — the `)`-hunt consumes WORD/`in` first (the census's
+//! `u30_parse_case` mirror) AND the dispatch-side `SCRIPT_RO` gate
+//! refuses Mutating/unlisted heads, minted assigns and minted
+//! `>`-redirects over the whole `exec_script` extent. The defect
+//! shapes pin at Mutating (census) or the shared `script_ro_stage_ok`
+//! refusal (dispatch) now.
 
 #[cfg(test)]
 mod tests {
@@ -88,10 +96,12 @@ mod tests {
         }
     }
 
-    /// (ii) R-SHELL-R3CC-REV-1-1 — the `)`-in-WORD desync: defect
-    /// shapes pin at TODAY's ReadOnly verdicts (the corrective's
-    /// re-aim flips them), controls hold, mechanism needles pin the
-    /// naive hunt and the ungated exec leg.
+    /// (ii) R-SHELL-R3CC-REV-1-1 — CLOSED by a-shell-r3cc-corr: the
+    /// `)`-arm now consumes WORD + `in` before the `)`-hunt
+    /// (`u30_parse_case`'s own order), so every defect shape classes
+    /// Mutating at census; and the dispatch-side `SCRIPT_RO` gate
+    /// refuses them even if the census had stayed blind.
+    // Re-aim (a-shell-r3cc-corr): finding pin flipped to closure pin.
     #[test]
     fn f1_paren_inside_case_word_desync() {
         use crate::assist_toolcall as tc;
@@ -99,12 +109,10 @@ mod tests {
         let sh = read_anchor(SHELL);
         let rt = read_anchor(RUNTIME);
 
-        // ── Defect shapes — ReadOnly today: each carries a `)` INSIDE
-        // the `case` WORD, so the census re-heads mid-word and the
-        // ` in PAT) CMD` tail is never visited while dispatch runs
-        // the arm list (u30_parse_case → u30_arm_head → u27_match →
-        // u23_run_list → dispatch). Re-aim flips every row to
-        // Mutating when the corrective lands.
+        // ── Defect shapes — Mutating after the corrective: WORD/`in`
+        // consume lands the census on the arm list's `)`-hunt, which
+        // re-heads to ` rm …`/`history -c`/… verbatim.
+        // Re-aim (a-shell-r3cc-corr): ReadOnly → Mutating.
         for s in [
             "case a)b in a*) rm tmp:v;; esac",
             "case a)b in *) rm tmp:v;; esac",
@@ -126,11 +134,16 @@ mod tests {
             "case a)b in a*) eval 'rm tmp:v';; esac",
             // rides a connector too
             "ls && case a)b in *) rm tmp:v;; esac",
+            // Re-aim (a-shell-r3cc-corr): the non-matching-arm shape
+            // moved here too — the census can't evaluate `u27_match`
+            // so the arm list's mutating verb over-gates (the
+            // `case x in a) rm` control's own posture).
+            "case a)b in a) rm tmp:v;; esac",
         ] {
             assert_eq!(
                 tc::script_gate(s),
-                tc::ScriptGate::ReadOnly,
-                "R-SHELL-R3CC-REV-1-1 defect shape {s} already closed — re-aim this arm"
+                tc::ScriptGate::Mutating,
+                "R-SHELL-R3CC-REV-1-1 defect shape {s} reopened — the WORD/`in` consume drifted"
             );
         }
 
@@ -153,12 +166,12 @@ mod tests {
         }
 
         // ── Consistent ReadOnly — nothing dispatches a Mutating verb
-        // (no match / malformed / items / read-only verb).
+        // (empty list / malformed / items / read-only verb).
         for s in [
-            "case a)b in a) rm tmp:v;; esac",        // pat `a` ≠ `a)b`
             "case a)b in *) ;; esac",                // empty list
             "case a)b in missing *) rm tmp:v;; esac",// missing-in refuse
             "case a)b in *) ls;; esac",              // ls runs — ReadOnly
+            "case a)b",                              // bare case — malformed
             "for f in a)b *) rm tmp:v; do ls; done", // items, not commands
         ] {
             assert_eq!(
@@ -168,11 +181,18 @@ mod tests {
             );
         }
 
-        // ── Mechanism needles, census side: the `)`-leg fires for
-        // `case`/`in`/`)`-carrying heads and hunts `)` in `rest`
-        // — which still contains the head and never word-bounds.
+        // ── Mechanism needles, census side: the `case` leg now
+        // consumes WORD (space-delimited — `)` inside is data) then
+        // requires the `in` token before continuing into the arm
+        // text; the `in`/`)`-arm leg keeps the hunt for the arm
+        // position.
+        // Re-aim (a-shell-r3cc-corr): WORD/`in`-consume needles
+        // replace the naive single-hunt needle.
         for n in [
-            "head == b\"case\" || head == b\"in\" || head.contains(&b')')",
+            "if head == b\"case\"",
+            "rest[wend + ilead..iend] != b\"in\"",
+            "rest = &rest[iend + q..]",
+            "if head == b\"in\" || head.contains(&b')')",
             "rest.iter().position(|&b| b == b')')",
         ] {
             assert!(tc_src.contains(n), "`)`-arm needle {n} drifted");
@@ -209,14 +229,20 @@ mod tests {
             "u30_reserved grew a `)`-word refusal — dispatch model changed"
         );
 
-        // ── The ungated leg: ReadOnly → exec_script, no proposal;
-        // dispatch re-gates Interactive under SCRIPT_CAP but has NO
-        // Mutating re-gate — the structural hole class this finding
-        // recommends closing with a SCRIPT_RO flag.
+        // ── The exec legs post-closure: ReadOnly → `exec_script_ro`
+        // (SCRIPT_RO-armed), the confirmed Mutating leg keeps
+        // `exec_script` verbatim — closure (b)'s own split.
+        // Re-aim (a-shell-r3cc-corr): the ungated-leg needle becomes
+        // the RO leg's `exec_script_ro` call.
+        let rtl = flat(&rt);
         assert!(
             rt.contains("tc::ScriptGate::ReadOnly => {")
-                && rt.contains("gate.exec_script(lines.as_bytes(), res_buf)"),
-            "ungated ReadOnly exec path drifted"
+                && rtl.contains("gate.exec_script_ro(lines.as_bytes(),res_buf"),
+            "the ReadOnly exec leg must ride exec_script_ro (SCRIPT_RO)"
+        );
+        assert!(
+            rtl.contains("gate.exec_script(lines.as_bytes(),res_buf"),
+            "the confirmed Mutating leg dropped exec_script"
         );
         let d = fn_body(&sh, "fn dispatch(con: u64, line: &[u8]) -> bool {");
         assert!(
@@ -234,6 +260,195 @@ mod tests {
                 "run-side admitted {s} — alphabet drift"
             );
         }
+    }
+
+    /// (ii-b) a-shell-r3cc-corr's PRIMARY — the dispatch-side
+    /// SCRIPT_RO gate: the flag arms on `exec_script_ro` (the
+    /// ReadOnly-consent leg), every re-entry funnels through
+    /// `dispatch`'s two refusals, and the shared
+    /// `script_ro_stage_ok` answers on the EXPANDED head+tail.
+    /// Non-vacuous: remove any leg and a needle/behavior fails.
+    // Re-aim (a-shell-r3cc-corr): the structural closure's pins.
+    #[test]
+    fn f2_dispatch_side_script_ro_gate() {
+        use crate::assist_toolcall as tc;
+        let tc_src = read_anchor(TOOLCALL);
+        let sh = read_anchor(SHELL);
+        let rt = read_anchor(RUNTIME);
+
+        // ── The flag + restore guard: SCRIPT_RO is a static, the
+        // guard's Drop restores the caller's posture so every exit
+        // path (early return, typed refusal, nested call) unarms.
+        for n in [
+            "static mut SCRIPT_RO: bool",
+            "struct ScriptRoGuard(bool)",
+            "fn arm() -> Self",
+            "impl Drop for ScriptRoGuard",
+            "SCRIPT_RO = self.0",
+        ] {
+            assert!(sh.contains(n), "SCRIPT_RO/guard needle {n} drifted");
+        }
+        // `exec_script_ro` arms BEFORE any row and delegates the
+        // whole extent to exec_script — the flag covers every
+        // re-entry (eval/source/xargs/`$(`/case lists/trap arms).
+        let ro = fn_body(&sh, "fn exec_script_ro(");
+        assert!(
+            ro.contains("ScriptRoGuard::arm()")
+                && ro.contains("self.exec_script(lines, out)"),
+            "exec_script_ro must arm SCRIPT_RO then run exec_script's loop"
+        );
+        // The trait gains the RO leg (exec_script's own signature
+        // untouched — r_g22's pinned text holds); NoConfirm refuses
+        // it like every other arm.
+        assert!(
+            rt.contains("fn exec_script_ro(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;"),
+            "ConfirmGate::exec_script_ro declaration drifted"
+        );
+        let nc = fn_body(&rt, "fn exec_script_ro(&mut self, _lines: &[u8], out: &mut [u8]) -> ExecOut {");
+        assert!(
+            nc.contains("TOOL_REFUSED_CONFIRM_REQUIRED"),
+            "NoConfirm::exec_script_ro lost its refuse"
+        );
+
+        // ── dispatch's two refusals — the assign gate (BEFORE the
+        // assign loop's first install — no partial effect) and the
+        // head+tail gate (the ONE shared census + the RO alphabet +
+        // the minted-`>` twin, seated on PIPE_IN_ACTIVE).
+        let d = fn_body(&sh, "fn dispatch(con: u64, line: &[u8]) -> bool {");
+        for n in [
+            "SCRIPT_CAP && SCRIPT_RO",
+            "tc::script_ro_stage_ok(",
+            "unsafe { PIPE_IN_ACTIVE }",
+        ] {
+            assert!(d.contains(n), "dispatch RO-gate needle {n} drifted");
+        }
+        assert_eq!(
+            d.matches("u26_refuse(con, \"script\", \": read-only\")").count(),
+            2,
+            "dispatch must carry both `script: read-only` refusals"
+        );
+        // The assign gate's typed refusal precedes the loop's
+        // first `u19_assign` install — no partial effect.
+        let ri = d
+            .find("u26_refuse(con, \"script\", \": read-only\")")
+            .expect("assign refuse gone");
+        let ai = d
+            .find("u19_assign(con, \"assign\"")
+            .expect("install call gone");
+        assert!(ri < ai, "the RO assign refuse must precede the install");
+
+        // ── The ONE shared table: `script_ro_stage_ok` consults the
+        // same `script_stage_class` the census rides, plus the
+        // read-only alphabet and the minted-`>` twin.
+        for n in [
+            "pub const SCRIPT_RO_VERBS",
+            "pub fn script_ro_stage_ok(",
+            "tail.contains(&b'>')",
+            "script_stage_class(head, tail, consume) == ScriptClass::ReadOnly",
+        ] {
+            assert!(tc_src.contains(n), "shared RO table needle {n} drifted");
+        }
+
+        // ── Non-vacuous differential — the three historical admits
+        // refuse AT DISPATCH on their minted/expanded text, even
+        // where the census would still answer ReadOnly:
+        //
+        //   * xargs re-head (R-SHELL-R3-REV-1-1): the composed
+        //     inner line's verb is `xargs`'s tail — `X=$v` re-head
+        //     / `rm` inner both fail the shared stage census.
+        for (h, t) in [
+            (b"xargs".as_slice(), b" X=$v".as_slice()),
+            (b"xargs".as_slice(), b" rm tmp:v".as_slice()),
+            (b"xargs".as_slice(), b" X=1 rm tmp:v".as_slice()),
+        ] {
+            assert!(
+                !tc::script_ro_stage_ok(h, t, false),
+                "xargs re-head admit at dispatch: {t:?}"
+            );
+        }
+        //   * skipped-assign `$` (R-SHELL-R3C-REV-1-1): the install
+        //     refuses before the loop; the verb-side of the minted
+        //     text (`rm`/`echo $`-forms) fails the head+tail gate.
+        for (h, t) in [
+            (b"rm".as_slice(), b" tmp:v".as_slice()),
+            (b"echo".as_slice(), b" $v".as_slice()),
+            (b"echo".as_slice(), b" hi > tmp:v".as_slice()),
+        ] {
+            assert!(
+                !tc::script_ro_stage_ok(h, t, false),
+                "minted-text admit at dispatch: {h:?} {t:?}"
+            );
+        }
+        //   * `)`-word (R-SHELL-R3CC-REV-1-1): the arm list's verb
+        //     is a Mutating head at dispatch — `rm`/`history -c`/
+        //     `trap` installs/`eval`/`source`/assign verbs refuse.
+        for (h, t) in [
+            (b"rm".as_slice(), b" tmp:v".as_slice()),
+            (b"write".as_slice(), b" tmp:v".as_slice()),
+            (b"history".as_slice(), b" -c".as_slice()),
+            (b"trap".as_slice(), b" ls EXIT".as_slice()),
+            (b"eval".as_slice(), b"".as_slice()),
+            (b"source".as_slice(), b" tmp:v".as_slice()),
+            (b"kill".as_slice(), b" x".as_slice()),
+            (b"sed".as_slice(), b" s/x/y/ tmp:f".as_slice()),
+            (b"tee".as_slice(), b" tmp:f".as_slice()),
+            // the newly-named install surface
+            (b"unset".as_slice(), b" v".as_slice()),
+            (b"let".as_slice(), b" x=1".as_slice()),
+            (b"read".as_slice(), b" v".as_slice()),
+            (b"getopts".as_slice(), b" ab v".as_slice()),
+            (b"shift".as_slice(), b"".as_slice()),
+            (b"set".as_slice(), b" X=1".as_slice()),
+            (b"export".as_slice(), b" X=1".as_slice()),
+            // unlisted heads fail closed — a verb with no
+            // classification entry never defaults to allowed.
+            (b"command".as_slice(), b" ls".as_slice()),
+            (b"builtin".as_slice(), b" rm tmp:v".as_slice()),
+            (b"newverb".as_slice(), b"".as_slice()),
+            (b"quit".as_slice(), b"".as_slice()),
+            (b"exit".as_slice(), b"".as_slice()),
+        ] {
+            assert!(
+                !tc::script_ro_stage_ok(h, t, false),
+                "RO gate admitted {h:?} {t:?} — fail-open"
+            );
+        }
+        // Consume-seated xargs refuses under RO too (the r3-corr
+        // seat rule rides dispatch's own PIPE_IN_ACTIVE).
+        assert!(
+            !tc::script_ro_stage_ok(b"xargs", b" ls", true),
+            "consume-seat xargs admitted under RO"
+        );
+
+        // ── And the honest read-only surface still dispatches —
+        // the gate over-gates, never under-gates.
+        for (h, t) in [
+            (b"ls".as_slice(), b" tmp:".as_slice()),
+            (b"echo".as_slice(), b" hi".as_slice()),
+            (b"cat".as_slice(), b" tmp:f".as_slice()),
+            (b"history".as_slice(), b"".as_slice()),
+            (b"trap".as_slice(), b" -p".as_slice()),
+            (b"trap".as_slice(), b"".as_slice()),
+            (b"set".as_slice(), b"".as_slice()),
+            (b"export".as_slice(), b"".as_slice()),
+            (b"xargs".as_slice(), b" ls tmp:".as_slice()),
+            (b"xargs".as_slice(), b"".as_slice()),
+            (b"diff".as_slice(), b" tmp:a tmp:b".as_slice()),
+            (b"cmp".as_slice(), b" tmp:a tmp:b".as_slice()),
+        ] {
+            assert!(
+                tc::script_ro_stage_ok(h, t, false),
+                "RO gate refused read-only {h:?} {t:?}"
+            );
+        }
+        // The RO alphabet: 46 verbs — sed/diff/cmp (the base's
+        // u37/u38 arrivals) classified: sed/tee Mutating-side,
+        // diff/cmp read-only-side.
+        assert_eq!(
+            tc::SCRIPT_RO_VERBS.len(),
+            46,
+            "SCRIPT_RO_VERBS census drifted"
+        );
     }
 
     /// (iii) r3c closures hold: all three `$` hoists intact at
@@ -300,6 +515,8 @@ mod tests {
     /// (iv) Re-aims: every "last mod"/"last row" pin this lane trips
     /// admits the successor with `// Re-aim (shell-r3cc-rev-1)` — the
     /// old constraint stays, the successor disjoins.
+    /// Re-aim (a-shell-r3cc-corr): the corrective's own markers are
+    /// now censused too (every pin the gate/row/census trips).
     #[test]
     fn reaims_admit_successor() {
         // The prior own-artifacts pin file must admit this lane's
@@ -317,21 +534,31 @@ mod tests {
             prev.contains("Re-aim (shell-r3cc-rev-1)"),
             "re-aim marker missing on r_shell_r3c_rev1"
         );
+        // Re-aim (a-shell-r3cc-corr): the corrective's own row lands
+        // on the same disjunctions — the review file admits it too.
+        assert!(
+            prev.contains("a-shell-r3cc-corr"),
+            "r_shell_r3c_rev1 not re-aimed to the corrective's row"
+        );
         // Marker census across the tree — every tripped pin carries one.
         let mut hits = 0usize;
+        let mut corr_hits = 0usize;
         let root = repo_root().join("kernel/tests/r01a-host/src");
         for e in std::fs::read_dir(&root).expect("r01a-host/src unreadable") {
             let p = e.unwrap().path();
             if p.extension().is_some_and(|x| x == "rs") {
-                hits += std::fs::read_to_string(&p)
-                    .expect("rs unreadable")
-                    .matches("Re-aim (shell-r3cc-rev-1)")
-                    .count();
+                let t = std::fs::read_to_string(&p).expect("rs unreadable");
+                hits += t.matches("Re-aim (shell-r3cc-rev-1)").count();
+                corr_hits += t.matches("Re-aim (a-shell-r3cc-corr)").count();
             }
         }
         assert!(
             hits >= 2,
             "re-aim marker census {hits} — expected the last-mod + last-row sites"
+        );
+        assert!(
+            corr_hits >= 2,
+            "corrective re-aim marker census {corr_hits} — the corrective's re-aims are unmarked"
         );
     }
 
@@ -370,10 +597,32 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!(
-            last.starts_with("| shell-r3cc-rev-1 |"),
-            "the last U-ledger row is not | shell-r3cc-rev-1 |: {last}"
-        );
+        // Re-aim (a-shell-r3cc-corr): the corrective appended its own
+        // row — own row resolved by prefix, the last row is the
+        // corrective's; field-check whichever successor tails own.
+        let own_row = if last.starts_with("| shell-r3cc-rev-1 |") {
+            last
+        } else {
+            assert!(
+                last.starts_with("| a-shell-r3cc-corr |"),
+                "the last U-ledger row is neither | shell-r3cc-rev-1 | nor | a-shell-r3cc-corr |: {last}"
+            );
+            for m in [
+                "corr/shell-r3cc",
+                "corr shell-r3cc",
+                "docs/a-shell-r3cc-corr.md",
+                "a-shell-r3cc-corr.cmd.txt",
+                "closures-confirmed",
+                "R-SHELL-R3CC-REV-1-1",
+            ] {
+                assert!(last.contains(m), "| a-shell-r3cc-corr | row missing {m}");
+            }
+            *rows
+                .iter()
+                .rev()
+                .find(|x| x.starts_with("| shell-r3cc-rev-1 |"))
+                .expect("a successor row no longer tails shell-r3cc-rev-1's")
+        };
         for m in [
             "rev/shell-r3cc",
             "rev shell-r3cc",
@@ -383,7 +632,7 @@ mod tests {
             "findings-filed",
             "R-SHELL-R3CC-REV-1-1",
         ] {
-            assert!(last.contains(m), "| shell-r3cc-rev-1 | row missing {m}");
+            assert!(own_row.contains(m), "| shell-r3cc-rev-1 | row missing {m}");
         }
         for r in [
             "| shell-r3c-rev-1 |",
@@ -406,7 +655,33 @@ mod tests {
         ] {
             assert!(sc.contains(m), "sidecar missing `{m}`");
         }
-        // The corrective's + prior review's artifacts stay.
+        // Re-aim (a-shell-r3cc-corr): the corrective's own artifacts.
+        const CORR_REPORT: &str = "docs/a-shell-r3cc-corr.md";
+        assert!(anchor_path(CORR_REPORT).exists(), "a-shell-r3cc-corr report missing");
+        let cr = read_anchor(CORR_REPORT);
+        for n in [
+            "a-shell-r3cc-corr",
+            "closures-confirmed",
+            "R-SHELL-R3CC-REV-1-1",
+            "SCRIPT_RO",
+            "exec_script_ro",
+            "script_ro_stage_ok",
+            "SCRIPT_RO_VERBS",
+        ] {
+            assert!(cr.contains(n), "a-shell-r3cc-corr report missing {n}");
+        }
+        let corr_sc =
+            read_anchor("kernel/logs/solo-integration/a-shell-r3cc-corr.cmd.txt");
+        for m in [
+            "TIMESTAMP:",
+            "BASE:",
+            "BRANCH: corr/shell-r3cc",
+            "GATES:",
+            "VERDICT:",
+        ] {
+            assert!(corr_sc.contains(m), "corr sidecar missing `{m}`");
+        }
+        // The prior corrective's + prior reviews' artifacts stay.
         for f in [
             "docs/a-shell-r3c-corr.md",
             "docs/shell-r3c-rev-1.md",
@@ -421,21 +696,25 @@ mod tests {
         }
     }
 
-    /// (vi) Production drift bounded: the review lane touched no
-    /// production bytes — the cells are the corrective's own counts;
-    /// any drift trips the pin.
+    /// (vi) Production drift bounded: the corrective's own edited
+    /// sizes — the dispatch gate + RO table + `)`-consume + the
+    /// trait's `exec_script_ro` leg are the only production deltas;
+    /// any further drift trips the pin.
+    // Re-aim (a-shell-r3cc-corr): cells re-derived at the corrective's
+    // own sizes (the review lane's zero-drift posture ends — a
+    // corrective writes production code by construction).
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 14_224usize),
-            (TOOLCALL, 3_156usize),
-            (RUNTIME, 3_122usize),
+            (SHELL, 14_303usize),  /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + guard + exec_script_ro */
+            (TOOLCALL, 3_296usize), /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
+            (RUNTIME, 3_135usize), /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {
             let src = read_anchor(f);
             assert_eq!(
                 src.matches('\n').count(),
                 lines,
-                "{f} LoC drifted past the a-shell-r3c-corr delta"
+                "{f} LoC drifted past the a-shell-r3cc-corr delta"
             );
         }
     }

@@ -2615,15 +2615,83 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                         None => break ScriptClass::ReadOnly,
                     }
                 }
-                // `case`/`in` carry pattern metadata whose arms'
-                // `)`-joined lists dispatch as commands — the
-                // list's first word re-enters the head class like
-                // `do`'s rest. A `)` inside the head token (`a)
-                // rm`) ends the pattern word the same way. No `)`
-                // in the rest is bare-word metadata — `case`/`in`
-                // keywords, pattern words, `;;` boundaries — all
-                // class ReadOnly.
-                if head == b"case" || head == b"in" || head.contains(&b')') {
+                // `case`'s own grammar consumes WORD and `in`
+                // BEFORE any arm `)`-hunt — `u30_parse_case`'s
+                // order verbatim: WORD is ONE space-delimited
+                // token, so a `)` inside it (`a)b`) is WORD
+                // bytes, never an arm boundary. Hunting `)` across
+                // WORD split inside it and never visited the real
+                // arm text (R-SHELL-R3CC-REV-1-1: `case a)b in *)
+                // rm …` classed ReadOnly while dispatch ran the
+                // arm list). `in` in the NEXT stage arrives as a
+                // `head == b"in"` leg below — the `;`-split
+                // carrier.
+                if head == b"case" {
+                    // WORD — the next space-delimited token.
+                    let Some(wlead) = rest[head_end..]
+                        .iter()
+                        .position(|&b| b != b' ')
+                    else {
+                        // Bare `case` — dispatch's own
+                        // malformed-construct refusal.
+                        break ScriptClass::ReadOnly;
+                    };
+                    let wend = rest[head_end + wlead..]
+                        .iter()
+                        .position(|&b| b == b' ')
+                        .map(|p| head_end + wlead + p)
+                        .unwrap_or(rest.len());
+                    // A `$` in WORD expands match text the consent
+                    // display never saw — the head-`$` rule's own
+                    // posture (a-shell-r3c-corr's ordering class).
+                    if rest[head_end + wlead..wend].contains(&b'$') {
+                        break ScriptClass::Mutating;
+                    }
+                    // `in` — the next space-delimited token after
+                    // WORD. Absent, the construct is malformed and
+                    // dispatch's own `case` parse refuses it.
+                    let Some(ilead) =
+                        rest[wend..].iter().position(|&b| b != b' ')
+                    else {
+                        break ScriptClass::ReadOnly;
+                    };
+                    let iend = rest[wend + ilead..]
+                        .iter()
+                        .position(|&b| b == b' ')
+                        .map(|p| wend + ilead + p)
+                        .unwrap_or(rest.len());
+                    if &rest[wend + ilead..iend] != b"in" {
+                        if rest.contains(&b'$') {
+                            break ScriptClass::Mutating;
+                        }
+                        break ScriptClass::ReadOnly;
+                    }
+                    // Re-head on the arm text — the same
+                    // space-skip the other skip legs run, so the
+                    // next iteration's head is the pattern word
+                    // (or the list's first verb), never "".
+                    match rest[iend..]
+                        .iter()
+                        .position(|&b| b != b' ')
+                    {
+                        Some(q) => {
+                            rest = &rest[iend + q..];
+                            continue;
+                        }
+                        // `case WORD in` exhausted — the arms ride
+                        // the next stage(s); nothing mutating here.
+                        None => break ScriptClass::ReadOnly,
+                    }
+                }
+                // `in`/`)`-headed stages carry pattern metadata
+                // whose arms' `)`-joined lists dispatch as
+                // commands — the list's first word re-enters the
+                // head class like `do`'s rest. A `)` inside the
+                // head token (`a) rm`) ends the pattern word the
+                // same way. No `)` in the rest is bare-word
+                // metadata — `in` keywords, pattern words, `;;`
+                // boundaries — all class ReadOnly.
+                if head == b"in" || head.contains(&b')') {
                     // a-shell-r3c-corr: `)`-arm metadata the skip
                     // walks past rides the same post-expansion
                     // re-split — a `$` in the head or the skipped
@@ -2699,18 +2767,22 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
 /// * `trap`'s set/reset arms write the trap table — and a set
 ///   action is OPAQUE CODE beyond the consent display (the
 ///   `source` precedent verbatim), so any `trap` tail that isn't
-///   the bare list (`trap`, `trap -p`) gates Mutating. `getopts`
-///   stays ReadOnly — OPTIND/OPTARG/name writes ride
-///   `u19_assign`, the var-table sanction verbatim (U36).
+///   the bare list (`trap`, `trap -p`) gates Mutating.
 ///
-/// The var-table sanction itself stays ReadOnly — `set`/`export`/
-/// `unset`/`NAME=VAL` heads never reach here (assign-skip) and
-/// `x=$(cat f)` keeps the marker inside the assign word. G.24:
-/// `vars` heads read the same table — a session-state READ like
-/// `env`'s list (no `-c` analog exists; the table's only writers
-/// stay REPL-side), so the arm rides the ReadOnly default with
-/// `env`/`mem` (the dispatch-side `unknown command` verdict lands
-/// inline — it is not a shell builtin).
+/// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the install surface
+/// is Mutating outright — `unset`/`let`/`read`/`getopts`/`shift`
+/// ride `script_head_class`'s Mutating set (var-table writes and
+/// the frame rotation are effects the consent display must name),
+/// and `set`/`export` split on the tail: bare lists the table
+/// (read-side), any operand installs through `u19_assign`. Bare
+/// `NAME=VAL` stages still census ReadOnly — the var-table
+/// sanction's own posture — and refuse at dispatch under
+/// SCRIPT_RO (the assign gate, where the expanded bytes exist).
+/// G.24: `vars` heads read the same table — a session-state READ
+/// like `env`'s list (no `-c` analog exists; the table's only
+/// writers stay REPL-side), so the arm rides the ReadOnly
+/// default with `env`/`mem` (the dispatch-side `unknown command`
+/// verdict lands inline — it is not a shell builtin).
 /// `consume` marks the stage's pipe seat — true when a producer
 /// stage precedes it in the same `|` chain. a-shell-r3-corr: a
 /// consume-seated `xargs` composes its argv partly from staged
@@ -2789,6 +2861,17 @@ fn script_stage_class(head: &[u8], tail: &[u8], consume: bool) -> ScriptClass {
             return ScriptClass::Mutating;
         }
     }
+    if head == b"set" || head == b"export" {
+        // a-shell-r3cc-corr: bare `set`/`export` LIST the var
+        // table (read-side); any operand is an install —
+        // `cmd_set`'s `split_once('=')` → `u19_assign` — so the
+        // tail's emptiness IS the class (the `history`/`-p`
+        // trim convention).
+        if !core::str::from_utf8(tail).unwrap_or("").trim().is_empty()
+        {
+            return ScriptClass::Mutating;
+        }
+    }
     ScriptClass::ReadOnly
 }
 
@@ -2831,8 +2914,10 @@ fn tail_dollar_sourced(tail: &[u8]) -> bool {
 /// class (R-G22-R2-REV-1-1); the `edit`/`ed`/`ask`/`tool`/
 /// `toolrep`/`toolseq` heads are interactive (the U20 REPL ban
 /// verbatim — refuse at parse, never gate or run); `quit`/`exit`
-/// stay ReadOnly — the exec's keep=false verdict owns them
-/// (`refused dispatch` mid-script, never a parked REPL).
+/// stay ReadOnly here — the census class — but dispatch refuses
+/// them under SCRIPT_RO (`SCRIPT_RO_VERBS` has no seat for a
+/// terminate verb; a mid-script exit can no longer ride a
+/// read-only consent).
 /// Everything else — assigns, observation verbs, unknown heads —
 /// is the read-only class whose dispatch-side verdict lands
 /// inline.
@@ -2843,6 +2928,17 @@ pub fn script_head_class(head: &[u8]) -> ScriptClass {
         || head == b"source"
         || head == b"."
         || head == b"eval"
+        // a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the install
+        // surface the consent display can't cover — `unset`
+        // removes a table row, `let`/`read`/`getopts` write the
+        // var table through `u19_assign`, `shift` rotates the
+        // innermost `source` frame. Each is an effect the
+        // read-only union must name.
+        || head == b"unset"
+        || head == b"let"
+        || head == b"read"
+        || head == b"getopts"
+        || head == b"shift"
     {
         return ScriptClass::Mutating;
     }
@@ -2856,6 +2952,50 @@ pub fn script_head_class(head: &[u8]) -> ScriptClass {
         return ScriptClass::Interactive;
     }
     ScriptClass::ReadOnly
+}
+
+/// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the read-only
+/// dispatch alphabet — the heads a `SCRIPT_RO`-consented script
+/// may still run. An UNLISTED head refuses by default (a verb
+/// that lands in `dispatch`'s table without a classification
+/// here can never silently inherit the read-only posture).
+/// `history`/`trap`/`xargs`/`set`/`export` carry tail-dependent
+/// classes — membership is head-level; the tail's verdict is
+/// `script_stage_class`'s, the same census the consent display
+/// consults. Mutating heads (`TOOL_RUN_VERBS`, `run`/`kill`/
+/// `source`/`.`/`eval`, `unset`/`let`/`read`/`getopts`/`shift`),
+/// the interactive family (`edit`/`ed`/`ask`/`tool`/`toolrep`/
+/// `toolseq`), the control keywords (`if`/`then`/`else`/`fi`/
+/// `for`/`while`/`do`/`done`/`in`/`case`/`esac` — dispatch only
+/// ever sees them stray), and `quit`/`exit` (`refused dispatch`'s
+/// own keep=false) are absent by construction.
+pub const SCRIPT_RO_VERBS: [&str; 46] = [
+    "help", "?", "echo", "hello",
+    "ls", "cat", "stat", "tail", "head", "wc", "sort", "uniq", "du",
+    "find", "df", "diff", "cmp", "cut", "tr", "file", "grep",
+    "true", ":", "false", "basename", "dirname",
+    "expr", "env", "set", "export",
+    "test", "[", "break", "continue",
+    "od", "hexdump", "xxd", "strings", "printf",
+    "status", "ps", "domains", "mounts",
+    "history", "trap", "xargs",
+];
+
+/// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the dispatch-side
+/// verdict under a ReadOnly consent — a stage runs iff (1) its
+/// head is in `SCRIPT_RO_VERBS` (unlisted heads fail closed),
+/// (2) NO `>` byte survives in the tail — a post-expansion `>`
+/// still reaches `echo`/`history`'s own redirect arms, so the
+/// census's raw-`>` rule rides a dispatch twin — and (3) the
+/// shared stage census `script_stage_class` answers ReadOnly on
+/// the EXPANDED head+tail (minted heads, minted `-c`/`>`/`$`
+/// tails and `xargs`-composed verbs all re-classify here).
+/// `consume` is dispatch's own pipe-seat flag
+/// (`PIPE_IN_ACTIVE` ≡ the census's `si > 0`).
+pub fn script_ro_stage_ok(head: &[u8], tail: &[u8], consume: bool) -> bool {
+    SCRIPT_RO_VERBS.iter().any(|v| v.as_bytes() == head)
+        && !tail.contains(&b'>')
+        && script_stage_class(head, tail, consume) == ScriptClass::ReadOnly
 }
 
 /// One `$(` arm's verdict inside the row scan — the span closed

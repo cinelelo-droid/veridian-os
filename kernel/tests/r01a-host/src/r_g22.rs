@@ -549,7 +549,10 @@ mod tests {
                 "tc::ScriptGate::NestedTool=>{",
                 "tc::ScriptGate::Interactive=>{",
                 "tc::ScriptGate::ReadOnly=>{",
-                "gate.exec_script(lines.as_bytes()",
+                // Re-aim (a-shell-r3cc-corr): the RO leg rides the
+                // SCRIPT_RO-armed entry; the confirmed Mutating leg
+                // keeps `exec_script` verbatim.
+                "gate.exec_script_ro(lines.as_bytes()",
                 "tc::ScriptGate::Mutating=>{",
                 "out.runs>=tc::TOOL_RUN_MAX",
                 "out.runs+=1;",

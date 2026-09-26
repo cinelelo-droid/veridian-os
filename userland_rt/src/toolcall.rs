@@ -2304,6 +2304,12 @@ pub trait ConfirmGate {
     fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> ExecOut;
     fn exec_edit(&mut self, spec: &tc::EditSpec<'_>, out: &mut [u8]) -> ExecOut;
     fn exec_script(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;
+    /// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the ReadOnly-consent
+    /// exec — `exec_script`'s own row loop under the dispatch-side
+    /// SCRIPT_RO enforcement, so every re-entry refuses a Mutating
+    /// head typed (`script: read-only`) instead of relying on the
+    /// pre-expansion census's completeness.
+    fn exec_script_ro(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;
     fn exec_history(&mut self, n: Option<u64>, out: &mut [u8]) -> ExecOut;
     fn exec_vars(&mut self, sel: Option<tc::VarsSel<'_>>, out: &mut [u8]) -> ExecOut;
 }
@@ -2329,6 +2335,11 @@ impl ConfirmGate for NoConfirm {
     }
 
     fn exec_script(&mut self, _lines: &[u8], out: &mut [u8]) -> ExecOut {
+        let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
+        ExecOut::RefusedReason("confirm-required", n)
+    }
+
+    fn exec_script_ro(&mut self, _lines: &[u8], out: &mut [u8]) -> ExecOut {
         let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
         ExecOut::RefusedReason("confirm-required", n)
     }
@@ -2829,9 +2840,11 @@ pub fn tool_loop(
                         }
                         // The ungated path — a read-only union
                         // rides no proposal at all (`ls`/`cat`'s
-                        // posture verbatim).
+                        // posture verbatim), but dispatches under
+                        // SCRIPT_RO — a-shell-r3cc-corr's
+                        // dispatch-side enforcement leg.
                         tc::ScriptGate::ReadOnly => {
-                            gate.exec_script(lines.as_bytes(), res_buf)
+                            gate.exec_script_ro(lines.as_bytes(), res_buf)
                         }
                         tc::ScriptGate::Mutating => {
                             if out.runs >= tc::TOOL_RUN_MAX {

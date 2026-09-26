@@ -597,7 +597,7 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 3122usize)", "(ASTOOL, 3156)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */] /* Re-aim (g22): script arm + gate census */ {
+        for needle in ["(TOOLCALL, 3135usize)", "(ASTOOL, 3296)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */ /* Re-aim (a-shell-r3cc-corr): +13/+140 */] /* Re-aim (g22): script arm + gate census */ {
             assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
         }
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -609,8 +609,8 @@ mod tests {
         // Re-aim (g20): +332/+46 at the repair lane's head.
         // Re-aim (g22): script arm + census at merged truth.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        for needle in ["shared/src/assist_toolcall.rs\"), 3_156", /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */
-                       "userland_rt/src/toolcall.rs\"), 3_122"] {
+        for needle in ["shared/src/assist_toolcall.rs\"), 3_296", /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */ /* Re-aim (a-shell-r3cc-corr): +140 RO table + dispatch-gate surface */
+                       "userland_rt/src/toolcall.rs\"), 3_135"] {
             assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
         }
     }
@@ -661,12 +661,12 @@ mod tests {
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_156); // Re-aim (a-shell-r3-corr): shared head-resolution + consume seat // Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_296); // Re-aim (a-shell-r3-corr): shared head-resolution + consume seat // Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists // Re-aim (a-shell-r3cc-corr): +140
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_122); // Re-aim (g22): script arm
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_135); // Re-aim (g22): script arm // Re-aim (a-shell-r3cc-corr): +13 exec_script_ro leg
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
-        assert_eq!(count("shell/src/main.rs"), 14_224); // Re-aim (a-shell-r3-corr): u32_pos checked_add + delegates
+        assert_eq!(count("shell/src/main.rs"), 14_303); // Re-aim (a-shell-r3-corr): u32_pos checked_add + delegates // Re-aim (a-shell-r3cc-corr): +79 SCRIPT_RO gate
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }

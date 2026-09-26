@@ -107,11 +107,7 @@ mod tests {
     fn sanctions_still_hold() {
         use crate::assist_toolcall as tc;
         for (lines, label) in [
-            ("set X=1", "set"),
-            ("export X=1", "export"),
-            ("unset X", "unset"),
             ("x=tmp:; ls $x", "var arg on non-scanning verb"),
-            ("let x=1", "u33 let — u19_assign var-table class"),
             ("expr 1 + 2", "u33 expr — produce-only read"),
             ("case x", "case metadata only"),
             ("elif x", "elif — stray/malformed at dispatch"),
@@ -180,6 +176,13 @@ mod tests {
             // args re-enter dispatch_line uncensused; it sits in
             // the Mutating head table like `source` (R-G22-R2-REV-1-1).
             ("eval rm tmp:v", "eval head — a mint verb, Mutating like source"),
+            // Re-aim (a-shell-r3cc-corr): the var-table sanction's
+            // effectful forms class Mutating (install surface);
+            // dispatch refuses them under SCRIPT_RO.
+            ("set X=1", "set"),
+            ("export X=1", "export"),
+            ("unset X", "unset"),
+            ("let x=1", "u33 let — u19_assign var-table class"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -362,7 +365,11 @@ mod tests {
             "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
             "ifhead==b\"history\"{",
             "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
-            "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
+            "head==b\"case\"{",
+            // Re-aim (a-shell-r3cc-corr): the `)`-arm split — a
+            // `case` head consumes WORD/`in` first; `in`/`)`-heads
+            // keep the verbatim hunt.
+            "head==b\"in\"||head.contains(&b')'){",
             // Re-aim (a-shell-r3-corr): the call carries the pipe seat.
             "breakscript_stage_class(head,&rest[head_end..],si>0);",
             "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
@@ -451,7 +458,8 @@ mod tests {
             last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr) // Re-aim (g22-r2-corr-rev-1) // Re-aim (u36)
             // Re-aim (audit-mm-1)
             || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
-                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */, /* Re-aim (g22-r3-corr) */
+                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */, /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
         let own = *rows

@@ -153,6 +153,12 @@ mod tests {
             // (R-G22-R2-REV-1-1). "eval is not a verb" was false:
             // cmd_eval exists and RUNS the join.
             ("eval rm tmp:v", "eval head — a mint verb, Mutating like source"),
+            // Re-aim (a-shell-r3cc-corr): the var-table sanction's
+            // install forms class Mutating; dispatch refuses them
+            // under SCRIPT_RO.
+            ("set X=1", "set writes var table"),
+            ("export X=1", "export writes var table"),
+            ("unset X", "unset writes var table"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -162,10 +168,6 @@ mod tests {
         }
         // Sanctions — within the read-only class by design.
         for (lines, label) in [
-            // The var-table sanction (axis-1 verdict, pinned).
-            ("set X=1", "set writes var table"),
-            ("export X=1", "export writes var table"),
-            ("unset X", "unset writes var table"),
             // A subst capture consumed by a verb with no `>` arg
             // scan stays read — expansion is visible to the user.
             // Unknown-command heads stay ReadOnly — dispatch's
@@ -282,7 +284,11 @@ mod tests {
             // `$`-bearing heads, `case`/`in`/`)` re-entry, the
             // echo/history tail scan, and `history -c`.
             "head.contains(&b'$')",
-            "head==b\"case\"||head==b\"in\"||head.contains(&b')')",
+            "head==b\"case\"{",
+            // Re-aim (a-shell-r3cc-corr): the `)`-arm split — a
+            // `case` head consumes WORD/`in` first; `in`/`)`-heads
+            // keep the verbatim hunt.
+            "head==b\"in\"||head.contains(&b')'){",
             "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail)",
             // Re-aim (g22-r3-corr): the -c arm's flat shape is the
             // Unicode-trim form on BOTH siblings now — the old
@@ -439,7 +445,9 @@ mod tests {
                 "tc::ScriptGate::Lines",
                 "tc::ScriptGate::NestedTool",
                 "tc::ScriptGate::Interactive",
-                "tc::ScriptGate::ReadOnly=>{gate.exec_script(",
+                // Re-aim (a-shell-r3cc-corr): the RO leg rides the
+                // SCRIPT_RO-armed `exec_script_ro`.
+                "tc::ScriptGate::ReadOnly=>{gate.exec_script_ro(",
                 "tc::ScriptGate::Mutating=>{",
                 "tc::TOOL_RUN_MAX",
                 "gate.propose(",
@@ -738,7 +746,8 @@ mod tests {
                                                                 || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| g22-r2-corr-rev-1 |") // Re-aim (g22-r2-corr-rev-1) // Re-aim (u36)
                                                                 // Re-aim (audit-mm-1)
                                                                 || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
-                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */, /* Re-aim (g22-r3-corr) */
+                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */, /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-rev-1 | or a successor's: {last}"
         );
         // Re-aim (g22-r1-corr): the row-needle check applies only

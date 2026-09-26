@@ -451,6 +451,10 @@ mod tests {
             // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
             // assign fails closed (R-SHELL-R3C-REV-1-1).
             ("x=$(cat tmp:f); wc $x", "capture via wc"),
+            // Re-aim (a-shell-r3cc-corr): the sanction's effectful
+            // install forms class Mutating; dispatch refuses them
+            // under SCRIPT_RO.
+            ("set X=1", "var-table sanction"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -459,7 +463,6 @@ mod tests {
             );
         }
         for (lines, label) in [
-            ("set X=1", "var-table sanction"),
             ("ls $$", "pid read via ls — non-scanning verb"),
             ("wc $?", "status read via wc"),
             ("ls tmp:", "bare read"),
@@ -530,7 +533,8 @@ mod tests {
         // Re-aim (a-mm-corr): a later corrective's row claims END.
         assert!(
             last.starts_with("| g22-r3-corr |") || last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
-                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */,
+                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */,
             "the last U-ledger row is not | g22-r3-corr |: {last}"
         );
         for m in [

@@ -1450,9 +1450,9 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_156); // Re-aim (a-shell-r3-corr): shared head-resolution + consume seat // Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_296); // Re-aim (a-shell-r3-corr): shared head-resolution + consume seat // Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists // Re-aim (a-shell-r3cc-corr): +140
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_122); // Re-aim (g22): script arm
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_135); // Re-aim (g22): script arm // Re-aim (a-shell-r3cc-corr): +13 exec_script_ro leg
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));

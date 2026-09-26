@@ -616,7 +616,7 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 14224)" /* Re-aim (a-shell-r3-corr) */, "Re-aim (u32)"] {
+        for needle in ["(SHELL, 14303)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3cc-corr) */, "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Marker census — every touched file carries the lane's

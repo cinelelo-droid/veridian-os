@@ -100,6 +100,14 @@ mod tests {
             // dispatch re-splits (R-SHELL-R3C-REV-1-1).
             ("x=$(cat tmp:f)", "subst capture into var"),
             ("x=$(cat tmp:f); wc $x", "capture via wc stays read"),
+            // Re-aim (a-shell-r3cc-corr): the var-table sanction
+            // surface now classes Mutating — the install side of
+            // `set`/`export`/`unset` is an effect the read-only
+            // union must name; dispatch additionally refuses them
+            // under SCRIPT_RO.
+            ("set X=1", "set writes var table"),
+            ("export X=1", "export writes var table"),
+            ("unset X", "unset writes var table"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -111,17 +119,16 @@ mod tests {
 
     // ── The sanctions hold — nothing over-gated ──────────────────
 
-    /// Equal-or-greater, never over: the var-table sanction,
-    /// read-only unions, the dead verbs, and capture-through-
-    /// non-`>`-scanning verbs all stay ReadOnly.
+    /// Equal-or-greater, never over: read-only unions, the dead
+    /// verbs, and capture-through-non-`>`-scanning verbs all stay
+    /// ReadOnly. Re-aim (a-shell-r3cc-corr): the var-table sanction's
+    /// EFFECTFUL forms moved to the Mutating table (they are
+    /// installs, and dispatch now refuses them under SCRIPT_RO) —
+    /// bare `set`/`export` listings stay ReadOnly here.
     #[test]
     fn sanctions_hold_readonly() {
         use crate::assist_toolcall as tc;
         for (lines, label) in [
-            // The var-table sanction (axis-1 verdict).
-            ("set X=1", "set writes var table"),
-            ("export X=1", "export writes var table"),
-            ("unset X", "unset writes var table"),
             // Var-expanded args on verbs with no `>` arg scan.
             ("x=tmp:; ls $x", "var read via ls"),
             ("x=3; ls $x | head -1", "var arg inside a pipe"),
@@ -238,7 +245,11 @@ mod tests {
             "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
             // The `case`/`in`/`)` re-entry — the arm's own verb
             // re-classes after the `)` pattern boundary.
-            "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
+            "head==b\"case\"{",
+            // Re-aim (a-shell-r3cc-corr): the `)`-arm split — a
+            // `case` head consumes WORD/`in` first; `in`/`)`-heads
+            // keep the verbatim hunt.
+            "head==b\"in\"||head.contains(&b')'){",
             // Re-aim (a-shell-r3-corr): the call carries the pipe seat.
             "breakscript_stage_class(head,&rest[head_end..],si>0);",
             // Pre-existing census arms held.
@@ -319,7 +330,8 @@ mod tests {
                         || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| G23") || last.starts_with("| g22-r2-corr-rev-1 |") // Re-aim (g22-r2-corr-rev-1) // Re-aim (u36)
                         // Re-aim (audit-mm-1)
                         || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
-                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */, /* Re-aim (g22-r3-corr) */
+                || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */, /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r1-corr |: {last}"
         );
         // Re-aim (u33): our row is no longer last — rfind it.
