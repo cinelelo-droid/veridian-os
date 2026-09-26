@@ -75,6 +75,7 @@ use veridian_shared::slot_layout::{
 use veridian_shared::assist_contract::{
     assist_reply, ASSIST_MAX_NEW_TOKENS,
     ASSIST_MAX_OUT_BYTES, ASSIST_MAX_PROMPT_BYTES, ASSIST_MAX_SESSIONS,
+    ASSIST_SID_SLOT_MASK,
 };
 
 // Track U.2: the shared runtime shapes live in `userland_rt` — the
@@ -556,7 +557,10 @@ struct Session {
 }
 
 static mut SESSIONS: [Option<Session>; MAX_LIVE] = [None, None, None, None];
-static mut NEXT_SID: u32 = 0;
+/// U-5: the per-slot mint epoch — bumped at every HELLO install and
+/// folded into the sid's high bits, so a stale sid can never resolve
+/// the slot's re-minted twin. Wraps at `ASSIST_SID_EPOCH_MASK`.
+static mut SLOT_EPOCH: [u32; MAX_LIVE] = [0; MAX_LIVE];
 static mut CLOCK: u64 = 0;
 
 /// The domain's own evidence session has no kernel tid — mailbox
@@ -690,10 +694,19 @@ fn alloc_slot() -> usize {
     oldest
 }
 
+/// Resolve a sid to its live slot. The sid IS the binding evidence:
+/// its low byte names the slot (keyed +1 so 0 stays unmintable) and
+/// the full-word compare proves the mint epoch still lives — a stale
+/// sid lands on the same slot but never resolves the twin (U-5).
 fn find_sid(sid: u32) -> Option<usize> {
-    sessions()
-        .iter()
-        .position(|s| matches!(s, Some(s) if s.sid == sid))
+    let key = (sid & ASSIST_SID_SLOT_MASK) as usize;
+    if key == 0 || key > MAX_LIVE {
+        return None;
+    }
+    match sessions()[key - 1].as_ref() {
+        Some(s) if s.sid == sid => Some(key - 1),
+        _ => None,
+    }
 }
 
 fn find_owner(tid: u64) -> Option<usize> {
@@ -1623,10 +1636,15 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
             let Some(engine) = new_engine(si) else {
                 return err_reply(op, ASSIST_ERR_FAULT);
             };
+            // U-5 epoch tag: the minted sid is `epoch<<8 | slot+1` —
+            // the slot's epoch bumps on every install, so a sid a
+            // client held across an eviction/close can never resolve
+            // the re-minted session.
             let sid = unsafe {
-                let n = &mut *(&raw mut NEXT_SID);
-                *n += 1;
-                *n
+                let epochs = &mut *(&raw mut SLOT_EPOCH);
+                let sid = (epochs[si] << ASSIST_SID_EPOCH_SHIFT) | (si as u32 + 1);
+                epochs[si] = (epochs[si] + 1) & ASSIST_SID_EPOCH_MASK;
+                sid
             };
             sessions()[si] = Some(Session {
                 sid,
@@ -2937,7 +2955,10 @@ fn evidence_session() {
             // T20d — gapped lineage: a foreign DELETE of the ring's
             // oldest makes the next reclaim miss — typed refuse on
             // THIS save; the dead entry drops, the retry heals.
-            ok &= fs_delete(ep, &xscr_name(5));
+            // `sid4` is the T18 mint's epoch-tagged sid — its file is
+            // the ring's oldest standing entry (U-5: sids are
+            // slot|epoch, never literal smalls).
+            ok &= fs_delete(ep, &xscr_name(sid4));
             let (sid9, c) = mint_turn_save(b"gap in the lineage", "T20d mint9");
             ok &= c == ASSIST_OP_ERR as u64;
             let r = mbx_call(&[ac::ASSIST_OP_SAVE, sid9 as u64, 0, 0, 0, 0, 0, 0]);

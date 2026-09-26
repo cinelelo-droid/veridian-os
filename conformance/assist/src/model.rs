@@ -76,7 +76,9 @@ pub enum Mutation {
 
 pub struct AssistModel {
     sessions: [Option<ModelSession>; MAX_LIVE],
-    next_sid: u32,
+    /// U-5: the per-slot mint epoch folded into the sid's high bits —
+    /// the paper contract's twin of the domain's `SLOT_EPOCH`.
+    slot_epoch: [u32; MAX_LIVE],
     clock: u64,
     mutation: Mutation,
     /// The persisted transcripts — the tmpfs namespace's paper
@@ -123,7 +125,7 @@ impl AssistModel {
     pub fn with_mutation(mutation: Mutation) -> Self {
         Self {
             sessions: [None, None, None, None],
-            next_sid: 0,
+            slot_epoch: [0; MAX_LIVE],
             clock: 0,
             mutation,
             saved: BTreeMap::new(),
@@ -135,10 +137,18 @@ impl AssistModel {
         self.clock
     }
 
+    /// The sid IS the binding evidence — low byte names the slot
+    /// (keyed +1 so 0 stays unmintable), the full-word compare proves
+    /// the mint epoch still lives (U-5 slot|epoch layout).
     fn find_sid(&self, sid: u32) -> Option<usize> {
-        self.sessions
-            .iter()
-            .position(|s| matches!(s, Some(s) if s.sid == sid))
+        let key = (sid & ASSIST_SID_SLOT_MASK) as usize;
+        if key == 0 || key > MAX_LIVE {
+            return None;
+        }
+        match self.sessions[key - 1].as_ref() {
+            Some(s) if s.sid == sid => Some(key - 1),
+            _ => None,
+        }
     }
 
     fn find_owner(&self, tid: u64) -> Option<usize> {
@@ -269,8 +279,10 @@ impl AssistModel {
             };
             let si = self.alloc_slot();
             let tick = self.tick();
-            self.next_sid += 1;
-            let sid = self.next_sid;
+            let sid = (self.slot_epoch[si] << ASSIST_SID_EPOCH_SHIFT)
+                | (si as u32 + 1);
+            self.slot_epoch[si] =
+                (self.slot_epoch[si] + 1) & ASSIST_SID_EPOCH_MASK;
             self.sessions[si] = Some(ModelSession {
                 sid,
                 owner: tid,

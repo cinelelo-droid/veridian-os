@@ -10112,6 +10112,12 @@ fn cmd_ask(con: u64, text: Option<&str>) {
         print("[SHELL] ask prompt-lapsed\n");
         refuse_line(con, "ask: prompt leg lapsed the reply deadline");
     }
+    // U-5: a mid-drain lapse is typed once — never a clean DONE.
+    if t.drain_lapsed {
+        print("[SHELL] ask session-lapsed sid=");
+        print_dec(sid as u64);
+        print("\n");
+    }
     if t.refused != 0 {
         con_write(con, b"ask: PROMPT refused (ERR ");
         print_dec_sid(con, t.refused);

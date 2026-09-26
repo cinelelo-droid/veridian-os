@@ -194,6 +194,12 @@ pub struct TurnOut {
     pub captured: usize,
     pub staged: u64,
     pub lapsed: bool,
+    /// U-5: the NEXT drain died on the session's own lapse — a
+    /// mid-drain `BAD_SID` (the epoch tag means a stale sid can never
+    /// resolve the slot's re-minted twin, so the reply is provably
+    /// ours, not armable data) or the stale-window bound. Typed once
+    /// by the caller; the same sid is never retried.
+    pub drain_lapsed: bool,
     pub refused: u32,
 }
 
@@ -225,6 +231,7 @@ pub fn assist_turn(
         captured: 0,
         staged: 0,
         lapsed: false,
+        drain_lapsed: false,
         refused: 0,
     };
     let mut armed = false;
@@ -327,6 +334,18 @@ pub fn assist_turn(
                 // way.
                 break;
             }
+            // U-5: the sid carries its mint epoch — a stale sid can
+            // never resolve the slot's re-minted twin, so a mid-drain
+            // BAD_SID is THIS session's lapse, never armable data
+            // (the DONE-tail rule's residual ambiguity is traded for
+            // the epoch-exact truth). Typed once via `drain_lapsed`;
+            // the same sid is never retried.
+            if w & 0xffff_ffff == ac::ASSIST_OP_ERR
+                && ac::assist_reply_split(w).1 == ac::ASSIST_ERR_BAD_SID
+            {
+                out.drain_lapsed = true;
+                break;
+            }
             if !armed {
                 if w == ac::ASSIST_OP_DONE {
                     break;
@@ -334,6 +353,16 @@ pub fn assist_turn(
                 if is_err_word(w) {
                     stale += 1;
                     if stale > ASK_STALE_MAX {
+                        // n-U-4: the bound break is no longer silent —
+                        // typed via `drain_lapsed` — and the pull arm
+                        // does not stay hot on the epoch: one ABORT
+                        // lapses it (a dead sid's ABORT is BAD_SID,
+                        // never the twin's).
+                        out.drain_lapsed = true;
+                        let _ = call_words(
+                            ep,
+                            &[ac::ASSIST_OP_ABORT, sid as u64, 0, 0, 0, 0, 0, 0],
+                        );
                         break;
                     }
                     yield_now();

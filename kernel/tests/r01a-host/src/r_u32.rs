@@ -373,7 +373,8 @@ mod tests {
             // Re-aim (audit-mm-1): the mm audit's mod lands at END.
             || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") || last == Some("pub mod r_class_audit1;") || last == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
                     // Re-aim (g22-r3-corr): own mod admitted at END.
-                    || last == Some("pub mod r_g22_r3_corr;"),
+                    || last == Some("pub mod r_g22_r3_corr;")
+                ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */,
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
         assert_eq!(
@@ -428,7 +429,8 @@ mod tests {
         let last = *rows.last().expect("no U rows");
         assert!(
 
- last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| G23") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| U36 |"), // Re-aim (g22-r2-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
+ last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| G23") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| U36 |")
+                ||  last.starts_with("| U5 |") /* Re-aim (u5) */, // Re-aim (g22-r2-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
         let last = *rows
@@ -616,9 +618,13 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 14213)", "Re-aim (u32)"] {
+        for needle in ["Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
+        assert!(
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)"), // Re-aim (u5): +6 session-lapsed print
+            "r_urt_audit1 re-aim missing `(SHELL, 14213)`"
+        );
         // Marker census — every touched file carries the lane's
         // `Re-aim (u32)` marker at equal-or-greater.
         let mut marked = 0usize;

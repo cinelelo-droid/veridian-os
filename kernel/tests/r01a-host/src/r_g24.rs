@@ -594,7 +594,8 @@ mod tests {
         assert!(
             last.starts_with("| G24 |")
                 || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
-                || last.starts_with("| a-class-rev-corr |"), // Re-aim (merge class-rev-1): corr row at END
+                || last.starts_with("| a-class-rev-corr |")
+                ||  last.starts_with("| U5 |") /* Re-aim (u5) */, // Re-aim (merge class-rev-1): corr row at END
             "the last U-ledger row is not | G24 |: {last}"
         );
         rows.push(last);
@@ -691,7 +692,8 @@ mod tests {
         let last = mods.last().map(|l| l.trim());
         assert!(
             last == Some("pub mod r_g24;")
-                || last == Some("pub mod r_class_rev1;"), /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
+                || last == Some("pub mod r_class_rev1;")
+                ||  last == Some("pub mod r_u5;") /* Re-aim (u5) */, /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
             "neither r_g24 nor r_class_rev1 is the last pub mod of lib.rs"
         );
         let prior = lib

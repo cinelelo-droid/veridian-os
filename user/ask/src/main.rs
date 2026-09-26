@@ -521,6 +521,16 @@ fn ask_turn(
         print(tag);
         print(" prompt-lapsed\n");
     }
+    // U-5: a mid-drain lapse (BAD_SID or the stale-window bound) is
+    // typed once — never confused with a clean DONE, and the same
+    // sid is never retried against the re-minted twin.
+    if t.drain_lapsed {
+        print("[ASK] ");
+        print(tag);
+        print(" session-lapsed sid=");
+        print_dec(sid as u64);
+        print("\n");
+    }
     print("\n[ASK] ");
     print(tag);
     print(" emitted=");

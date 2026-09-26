@@ -1437,7 +1437,8 @@ mod tests {
         // lane +115/+99 on top — merged truth census.
         // Re-aim (g18-r1-corr): the honest-bound restatement +
         // ctx-bound row-prefix arm — merged truth 1,285 / 2,477.
-        assert_eq!(count("assistant/src/main.rs"), 3_505);
+        // Re-aim (u5): +21 — SLOT_EPOCH table + direct-index find_sid.
+        assert_eq!(count("assistant/src/main.rs"), 3_526);
         // Re-aim (llm-r1-corr): the `$(` close-scan twin +
         // inner-alphabet census + depth-tagged gate (+141), and
         // the toolcall gate-consult comment names it (+3).
@@ -1452,7 +1453,8 @@ mod tests {
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
         assert_eq!(count("shared/src/assist_toolcall.rs"), 3_090); // Re-aim (g22-r3-corr): +41 census arms: script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_122); // Re-aim (g22): script arm
+        // Re-aim (u5): +29 — drain_lapsed note + BAD_SID mid-drain classify.
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_151); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
@@ -2035,7 +2037,8 @@ mod tests {
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods"))
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */
+                ||  mods.last().map(|m| m.trim()) == Some("pub mod r_u5;") /* Re-aim (rev-class-1) */ /* Re-aim (u5) */, // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
