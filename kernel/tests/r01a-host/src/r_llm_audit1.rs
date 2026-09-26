@@ -1761,7 +1761,7 @@ mod tests {
         }
         // END position: only successor-family rows may follow.
 
-        const FAMILIES: [&str; 51] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
+        const FAMILIES: [&str; 52] /* Re-aim (class-rev-corr-rev-1) */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1829,7 +1829,8 @@ mod tests {
 
     "| rev-class-1 |",  // Re-aim (rev-class-1): review lane row admitted at END
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
-];
+            "| class-rev-corr-rev-1 |",  /* Re-aim (class-rev-corr-rev-1) */
+        ];
         for next_row in &rows[pos + 1..] {
             assert!(
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
@@ -1926,7 +1927,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 60] = [
+        const LAST_OK: [&str; 61] /* Re-aim (class-rev-corr-rev-1) */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2032,10 +2033,11 @@ mod tests {
             "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
             "pub mod r_mm_corr1;",  /* Re-aim (a-mm-corr) */
             "pub mod r_g24;",  /* Re-aim (g24) */
-];
+            "pub mod r_class_rev_corr_rev1;",  /* Re-aim (class-rev-corr-rev-1) */
+        ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods"))
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev_corr_rev1;") /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

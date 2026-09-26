@@ -10027,3 +10027,9 @@ pub mod r_g24;
 // rev-class-1: adversarial-review pins for the a-class-corr corrective —
 // closure shapes verified + the two same-incarnation residuals filed.
 pub mod r_class_rev1;
+// class-rev-corr-rev-1: adversarial-review pins for the merged
+// a-class-rev-corr corrective — epoch/swap-clear mechanism verified,
+// six findings filed (non-convergent retry, un-swept reachability
+// shrinks, cross-root enable arm, off-epoch free_slots, direct-write
+// bypasses, red merge commit).
+pub mod r_class_rev_corr_rev1;
