@@ -10032,3 +10032,8 @@ pub mod r_class_rev1;
 // verified shapes plus the two filed residuals (ecam's un-invalidated
 // direct-map edit, the shootdown-timeout .expect).
 pub mod r_mm_rev1;
+// mm-rrc-rev-1: adversarial-review pins for the a-mm-rev-corr corrective —
+// both filed closures verified; the four filed residuals (A/D-defeated
+// leaf gate, ambient serialization, EcamOverflow conflation, chunk-
+// granular rollback) pinned at mechanism level.
+pub mod r_mm_rrc_rev1;

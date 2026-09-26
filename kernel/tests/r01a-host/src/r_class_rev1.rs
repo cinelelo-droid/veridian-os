@@ -404,7 +404,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (mm-rev-1) */ ||last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */, "rev-class-1 row not last");
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (mm-rev-1) */ ||last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */, "rev-class-1 row not last");
         assert_eq!(
             led.lines()
                 .filter(|l| l.starts_with("| rev-class-1 |"))
@@ -422,7 +422,7 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
         assert!(
-            last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_mm_rev1;" /* Re-aim (mm-rev-1): review lane mod lands at END */,
+            last_mod == "pub mod r_class_rev1;" || last_mod == "pub mod r_mm_rev1;" || last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1): review lane mod lands at END */,
             "r_class_rev1 is not the last module"
         );
     }

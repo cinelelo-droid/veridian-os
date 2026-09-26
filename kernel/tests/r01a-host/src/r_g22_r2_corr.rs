@@ -378,7 +378,7 @@ mod tests {
         // Re-aim (g22-r2-corr-rev-1): the review lane's mod may land
         // at END — the own-mod pin becomes a disjunction at equal
         // strength.
-        assert!( recv == Some("pub mod r_mm_rev1;") /* Re-aim (mm-rev-1) */ ||
+        assert!( recv == Some("pub mod r_mm_rev1;") || recv == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             recv == Some("pub mod r_g22_r2_corr;") || recv == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */
                 || recv == Some("pub mod r_g22_r2_corr_rev1;")
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
@@ -402,7 +402,7 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
 
  last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */, // Re-aim (g22-r3-corr) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
             "the last U-ledger row is not | g22-r2-corr |: {last}"

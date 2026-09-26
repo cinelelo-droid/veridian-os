@@ -144,7 +144,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         let last = rows.last().expect("U-ledger has no rows");
-        assert!( last.trim().starts_with("| mm-rev-1 |") || last.trim().starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.trim().starts_with("| mm-rev-1 |") || last.trim().starts_with("| a-mm-rev-corr |") || last.trim().starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim().starts_with("| llm-r2-corr |") || last.trim().starts_with("| G23 |") ||  last.trim().starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.trim().starts_with("| audit-") || last.trim().starts_with("| G23")
@@ -247,7 +247,7 @@ mod tests {
             .collect();
         let last = mods.last().expect("lib.rs has no mod decls");
         // Re-aim (audit-shell-1): the audit mod lands at END.
-        assert!( last.trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_r2_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_s_audit2;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (g19): the memsearch lane's mod lands at END.
@@ -738,7 +738,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["83", "77", "75", "71", "71", "68", "77", "79", "67"] /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
+        for n in ["84", "78", "76", "72", "72", "69", "77", "79", "68"] /* Re-aim (mm-rrc-rev-1): sizes re-derived */ /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

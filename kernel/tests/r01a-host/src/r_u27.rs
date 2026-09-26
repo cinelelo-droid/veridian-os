@@ -546,7 +546,7 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |")  && !l.starts_with("|-"))
             .collect();
         let last_any = all.last().expect("ledger is empty");
-        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last_any.starts_with("| U27") || last_any.starts_with("| G23 |") ||  last_any.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last_any.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (g18-r1-corr): the corrective's row may land at END.
                 || last_any.starts_with("| g18-") || last_any.starts_with("| G23")
@@ -659,7 +659,7 @@ mod tests {
             .collect();
         let last_mod = mods.last().expect("no mods");
         // Re-aim (g18-r1-corr): the corrective's mod may sit at END.
-        assert!( *last_mod == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( *last_mod == "pub mod r_mm_rev1;" || *last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || *last_mod == "pub mod r_g18_r1_corr;" || *last_mod == "pub mod r_u27;"
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
                 || *last_mod == "pub mod r_s_audit2;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)

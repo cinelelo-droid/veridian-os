@@ -393,7 +393,7 @@ mod tests {
             .last()
             .expect("lib.rs has no pub mods");
         // Re-aim (evid-r1-corr): the corrective lane lands at END.
-        assert!( last.trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_fp1_corr;" || last.trim() == "/* Re-aim (g23) */ pub mod r_g23;"
 // Re-aim (a-shell-corr): the shell corrective lands at END.
                 || last.trim() == "pub mod r_shell_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)

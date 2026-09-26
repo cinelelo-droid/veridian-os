@@ -692,7 +692,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
                     "ledger row after pci-rev-1 not whitelisted: {t}"
                 );
@@ -721,7 +721,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 75] /* Re-aim (mm-rev-1) */ = [
+        const SUCCESSORS: [&str; 76] /* Re-aim (mm-rev-1) */ /* Re-aim (mm-rrc-rev-1): +1 member */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 32+1.
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
@@ -844,7 +844,8 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
-    "pub mod r_mm_rev1;", /* Re-aim (mm-rev-1) */];
+    "pub mod r_mm_rev1;",
+    "pub mod r_mm_rrc_rev1;",  /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */];
 let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_pci_rev1;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */)

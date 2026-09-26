@@ -591,7 +591,7 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| G24 |")
                 || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
                 || last.starts_with("| a-class-rev-corr |"), // Re-aim (merge class-rev-1): corr row at END
@@ -689,7 +689,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert!( last == Some("pub mod r_mm_rev1;") /* Re-aim (mm-rev-1) */ ||
+        assert!( last == Some("pub mod r_mm_rev1;") || last == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last == Some("pub mod r_g24;")
                 || last == Some("pub mod r_class_rev1;"), /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
             "neither r_g24 nor r_class_rev1 is the last pub mod of lib.rs"
@@ -756,14 +756,14 @@ mod tests {
         // mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g24): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */ {
+        for n in [84usize, 78, 76, 72, 72, 69, 77, 79, 68] /* Re-aim (mm-rrc-rev-1): sizes re-derived */ /* Re-aim (mm-rev-1): sizes re-derived */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */"));
+        assert!(c1.contains("[84usize, 78, 76, 72, 72, 69, 77, 79, 68] /* Re-aim (mm-rrc-rev-1): sizes re-derived */ /* Re-aim (mm-rev-1): sizes re-derived */"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -772,7 +772,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"77\", \"79\", \"67\"" /* Re-aim (mm-rev-1): sizes re-derived */), /* Re-aim (merge class-rev-1): audit-class-1 ∪ g24 unions grew each +1 — merged-truth sizes */
+                s.contains("\"84\", \"78\", \"76\", \"72\", \"72\", \"69\", \"77\", \"79\", \"68\"" /* Re-aim (mm-rev-1): sizes re-derived */), /* Re-aim (merge class-rev-1): audit-class-1 ∪ g24 unions grew each +1 — merged-truth sizes */
                 "{f} string size-table not re-derived"
             );
         }

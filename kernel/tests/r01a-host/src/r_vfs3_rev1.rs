@@ -557,7 +557,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert!( last_mod.trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last_mod.trim() == "pub mod r_mm_rev1;" || last_mod.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last_mod.trim() == "pub mod r_vfs3_rev1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last_mod.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (init-rev-1): the init review lane lands at END.
             || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" // Re-aim (g22-r1-corr-rev-1) // Re-aim (g23),  // Re-aim (g22-r2-corr)

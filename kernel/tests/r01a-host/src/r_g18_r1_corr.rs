@@ -309,7 +309,7 @@ mod tests {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
+                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
                     // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
@@ -407,7 +407,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         // Re-aim (llm-r1-rev): the review lane's mod lands at END.
-        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().map(|l| l.trim()) == Some("pub mod r_g18_r1_corr;") || mods.last().map(|l| l.trim()) == Some("/* Re-aim (g23) */ pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;")  /* Re-aim (g24) */
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_rev;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (u28): the history lane's mod lands at END.
@@ -561,7 +561,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
+        for n in [84usize, 78, 76, 72, 72, 69, 77, 79, 68] /* Re-aim (mm-rrc-rev-1): sizes re-derived */ /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 pw2.contains(&format!("{n})")),
@@ -572,7 +572,7 @@ mod tests {
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-2)
+        assert!(c1.contains("[84usize, 78, 76, 72, 72, 69, 77, 79, 68] /* Re-aim (mm-rrc-rev-1): sizes re-derived */ /* Re-aim (mm-rev-1): sizes re-derived */" /* Re-aim (g22-r3-corr) */));  // Re-aim (g22-r2-corr-rev-2)
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

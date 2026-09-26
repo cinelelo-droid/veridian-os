@@ -372,7 +372,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 83] /* Re-aim (mm-rev-1) */ = [
+        const SUCCESSORS: [&str; 84] /* Re-aim (mm-rev-1) */ /* Re-aim (mm-rrc-rev-1): +1 member */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 41+1.
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
@@ -500,7 +500,8 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
-    "pub mod r_mm_rev1;", /* Re-aim (mm-rev-1) */];
+    "pub mod r_mm_rev1;",
+    "pub mod r_mm_rrc_rev1;",  /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -553,7 +554,7 @@ mod tests {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     line.starts_with("| llm-") || line.starts_with("| G") || line.starts_with("| G24 |") || /* Re-aim (g24) */
                     line.starts_with("| audit-") || line.starts_with("| G") ||

@@ -572,7 +572,7 @@ mod tests {
         let mine = lib.rfind("pub mod r_u28;").expect("r_u28 mod missing");
         let tail = &lib[mine + "pub mod r_u28;".len()..];
         for m in tail.lines().filter(|l| l.trim_start().starts_with("pub mod ")) {
-            assert!( m.trim() == "pub mod r_mm_rev1;" /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+            assert!( m.trim() == "pub mod r_mm_rev1;" || m.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
                 m.trim() == "pub mod r_llm_r2_corr;" || m.trim() == "pub mod r_g23;"
                     // Re-aim (audit-shell-1): the audit mod lands at END.
                     || m.trim() == "pub mod r_s_audit2;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)

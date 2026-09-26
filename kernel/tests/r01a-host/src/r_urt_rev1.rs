@@ -528,7 +528,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
                     "ledger row after urt-rev-1 not whitelisted: {t}"
                 );
@@ -693,7 +693,7 @@ let mods: Vec<&str> = lib
             .position(|l| l.trim() == "pub mod r_urt_rev1;" || l.trim() == "pub mod r_g23;")
             .expect("r_urt_rev1 registered");
         for m in &mods[mine + 1..] {
-            assert!( m.trim() == "pub mod r_mm_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (mm-rev-1) */ ||
+            assert!( m.trim() == "pub mod r_mm_rev1;" || m.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (mm-rev-1) */ ||
                 SUCCESSORS.iter().any(|w| m.trim() == *w) || m.trim() == "pub mod r_class_audit1;" || m.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_urt_rev1: {m}"
             );

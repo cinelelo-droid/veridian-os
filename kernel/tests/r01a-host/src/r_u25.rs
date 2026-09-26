@@ -471,7 +471,7 @@ mod tests {
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (u26 + u27 + llm-rev-1): successor `| U` wave rows
         // may end the family — U25's own row stays asserted below.
-        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
             last_any.starts_with("| U") || last_any.starts_with("| G23 |") ||  last_any.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last_any.starts_with("| a-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 || last_any.starts_with("| g") || last_any.starts_with("| G23") || last_any.starts_with("| audit-") || last_any.starts_with("| G23")
                 || last_any.starts_with("| rev-") || last_any.starts_with("| G23")
@@ -562,7 +562,7 @@ mod tests {
         let last_mod = mods.last().expect("no mods");
         // Re-aim (u26 + a-llm-corr + ai-g18 + llm-rev-1 + u27):
         // successor wave mods may sit at END — whitelisted only.
-        assert!( *last_mod == "pub mod r_mm_rev1;" /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( *last_mod == "pub mod r_mm_rev1;" || *last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
             // Re-aim (g18-rev-1): the review lane lands at END.
             *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || *last_mod == "pub mod r_u26;" || *last_mod == "pub mod r_u25;"
                 || *last_mod == "pub mod r_llm_corr1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" || *last_mod == "pub mod r_g18;" || *last_mod == "pub mod r_llm_corr1;" // Re-aim (g22-r2-corr)

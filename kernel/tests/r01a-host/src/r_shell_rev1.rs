@@ -494,7 +494,7 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = *rows.last().expect("no ledger rows");
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| shell-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
             || last.starts_with("| a-vfs3-corr |") || last.starts_with("| G23")
@@ -564,7 +564,7 @@ mod tests {
         // Re-aim (a-vfs3-corr): the corrective lane's mod lands at
         // END — the own-mod pin becomes a disjunction at equal
         // strength.
-        assert!( mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_mm_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().expect("lib.rs has no pub mods").trim()
                 == "pub mod r_shell_rev1;"
                 || mods.last().expect("lib.rs has no pub mods").trim()
@@ -614,18 +614,18 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK unions admit the mod at +1 size.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 65), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_iommu_r1_corr.rs", 83), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_lo_rev1.rs", 77), /* Re-aim (mm-rev-1): union grew +1 */
-            ("r_pci_rev1.rs", 75), /* Re-aim (mm-rev-1): union grew +1 */
-            ("r_pci_rev1_corr.rs", 71), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_rev1.rs", 71), /* Re-aim (mm-rev-1): union grew +1 */
+            ("r_g17.rs", 66), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_iommu_r1_corr.rs", 84), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_lo_rev1.rs", 78), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */
+            ("r_pci_rev1.rs", 76), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */
+            ("r_pci_rev1_corr.rs", 72), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_rev1.rs", 72), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */
             ("r_plat_wire2.rs", 62),
-            ("r_plat_wire2_rev.rs", 62), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_r1_corr.rs", 67), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_rev1.rs", 68), /* Re-aim (mm-rev-1): union grew +1 */
+            ("r_plat_wire2_rev.rs", 63), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_r1_corr.rs", 68), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_rev1.rs", 69), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */
             ("r_u22.rs", 66), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_u23.rs", 61), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_u23.rs", 62), /* Re-aim (mm-rrc-rev-1): union grew +1 */ /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             ("r_urt_r1_corr.rs", 77),
             ("r_urt_rev1.rs", 79),
         ] {
@@ -646,7 +646,8 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_shell_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 61] /* Re-aim (mm-rev-1) */" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */));
+        assert!((llm.contains("const LAST_OK: [&str; 61] /* Re-aim (mm-rev-1) */" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */)
+                    || llm.contains("const LAST_OK: [&str; 62]") /* Re-aim (mm-rrc-rev-1): LAST_OK grew +1 */));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -743,7 +744,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [84usize, 78, 76, 72, 72, 69, 77, 79, 68] /* Re-aim (mm-rrc-rev-1): sizes re-derived */ /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the shell-rev-1 +1"
@@ -766,7 +767,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
+                src.contains("[84usize, 78, 76, 72, 72, 69, 77, 79, 68] /* Re-aim (mm-rrc-rev-1): sizes re-derived */ /* Re-aim (mm-rev-1): sizes re-derived */" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} size-table literal not re-derived"
             );
         }
@@ -774,7 +775,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"77\", \"79\", \"67\"]" /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r2-corr-rev-1) */),
+                src.contains("[\"84\", \"78\", \"76\", \"72\", \"72\", \"69\", \"77\", \"79\", \"68\"]" /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r2-corr-rev-1) */),
                 "{file} string size-table not re-derived"
             );
         }

@@ -580,7 +580,7 @@ mod tests {
         // Re-aim (llm-r1-corr): the corr lane's mod may sit at END.
         // Re-aim (u28): the history lane's mod may sit at END after.
         let last_pos = lib.rfind("pub mod ").expect("no pub mod");
-        assert!( lib[last_pos..].starts_with("pub mod r_mm_rev1;") /* Re-aim (mm-rev-1) */ ||
+        assert!( lib[last_pos..].starts_with("pub mod r_mm_rev1;") || lib[last_pos..].starts_with("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last_pos == mine
                 || lib[last_pos..].starts_with("pub mod r_class_audit1;") || lib[last_pos..].starts_with("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ // Re-aim (audit-class-1)
                 || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
