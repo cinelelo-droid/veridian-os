@@ -776,7 +776,7 @@ mod tests {
                 // Re-aim (audit-mm-1): the mm audit's row lands at END.
                 || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| shell-r3-rev-1 |") || last.starts_with("| shell-r3c-rev-1 |") /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (shell-r3-rev-1) */ || last.starts_with("| a-shell-r3-corr |") || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */ /* Re-aim (a-shell-r3-corr) */
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |"),
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |") || /* Re-aim (a-shell-ro-gate-corr) */ last.starts_with("| a-shell-ro-gate-corr |"),
             "the last U-ledger row is not | g20 |: {last}"
         );
         // Re-aim (a-shared-corr): the content census targets this

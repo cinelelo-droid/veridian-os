@@ -814,7 +814,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 3296)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */ /* Re-aim (a-shell-r3cc-corr): +140 */, "(SHELL, 14303)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3cc-corr) */, "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
+        for needle in ["(ASTOOL, 3296)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3c-corr): +30 skipped-$ hoists */ /* Re-aim (a-shell-r3cc-corr): +140 */, "(SHELL, 14356)" /* Re-aim (a-shell-r3-corr) */ /* Re-aim (a-shell-r3cc-corr) */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */, "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

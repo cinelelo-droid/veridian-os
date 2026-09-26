@@ -374,13 +374,13 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 14303)"), // Re-aim (a-shell-r3-corr) // Re-aim (a-shell-r3cc-corr)
-            "r_urt_audit1 SHELL size cell not re-aimed to 13472"
+            urt.contains("(SHELL, 14356)"), // Re-aim (a-shell-r3-corr) // Re-aim (a-shell-r3cc-corr) // Re-aim (a-shell-ro-gate-corr): +51 for-var restore
+            "r_urt_audit1 SHELL size cell not re-aimed to 14356"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("14_303"), // Re-aim (a-shell-r3-corr) // Re-aim (a-shell-r3cc-corr)
-            "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
+            g18r1.contains("14_356"), // Re-aim (a-shell-r3-corr) // Re-aim (a-shell-r3cc-corr) // Re-aim (a-shell-ro-gate-corr): +51 for-var restore
+            "r_g18_r1_corr SHELL size cell not re-aimed to 14_356"
         );
         // The pw2r nine-file size census re-derived for u34 — the
         // nine literal totals must read [69, 62, 60, 57, 56, 53,

@@ -521,7 +521,7 @@ mod tests {
                 last.starts_with("| a-shell-r3-corr |")
                     || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |"),
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |") || /* Re-aim (a-shell-ro-gate-corr) */ last.starts_with("| a-shell-ro-gate-corr |"),
                 "the last U-ledger row is neither | shell-r3-rev-1 | nor a successor's: {last}"
             );
             // Re-aim (shell-r3c-rev-1): field-check whichever successor
@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 14_303usize), /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */
+            (SHELL, 14_356usize), /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
             (TOOLCALL, 3_296usize), /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume */
             (RUNTIME, 3_135usize), /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {

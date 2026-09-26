@@ -6944,6 +6944,17 @@ fn u23_exec(
         if !u23_for_parse(con, rest, &mut nm, &mut ws, &mut nw) {
             return true;
         }
+        // a-shell-ro-gate-corr (R-SHELL-RO-GATE-REV-1-1): the
+        // `u19_store` below bypasses `dispatch`'s assign gate,
+        // so under `SCRIPT_RO` the loop variable's prior state is
+        // snapshotted and restored/`u19_unset` on EVERY exit —
+        // normal end, `break`, `run_list` bail, table-full
+        // refuse. Off the flag, `for` keeps POSIX persistence.
+        let ro_save = if unsafe { SCRIPT_RO } {
+            Some(u19_var_snapshot(nm))
+        } else {
+            None
+        };
         print("[SHELL] ctrl=for words=");
         print_dec(nw as u64);
         print("\n");
@@ -6954,6 +6965,9 @@ fn u23_exec(
             if !u19_store(nm, &rest[o as usize..(o + l) as usize]) {
                 u23_refuse(con, b"for", ": variable table full (16 vars)");
                 unsafe { LOOP_ACTIVE = false; }
+                if let Some(save) = ro_save {
+                    u19_var_restore(nm, save);
+                }
                 return true;
             }
             print("[SHELL] for var=");
@@ -6961,6 +6975,9 @@ fn u23_exec(
             print("\n");
             if !u23_run_list(con, segs, lens, ops, c.kw, c.end, 2) {
                 unsafe { LOOP_ACTIVE = false; }
+                if let Some(save) = ro_save {
+                    u19_var_restore(nm, save);
+                }
                 return false;
             }
             if unsafe { LOOP_BREAK } {
@@ -6973,6 +6990,9 @@ fn u23_exec(
             wi += 1;
         }
         unsafe { LOOP_ACTIVE = false; }
+        if let Some(save) = ro_save {
+            u19_var_restore(nm, save);
+        }
         true
     } else if c.kind == U30_CASE {
         // WORD expands ONCE and never globs — POSIX's case-word
@@ -7516,6 +7536,39 @@ fn u19_unset(name: &[u8]) {
     print("[SHELL] var unset ");
     print(core::str::from_utf8(name).unwrap_or("?"));
     print("\n");
+}
+
+/// a-shell-ro-gate-corr (R-SHELL-RO-GATE-REV-1-1): under
+/// `SCRIPT_RO` the `for` executor snapshots the loop variable's
+/// prior slot — `Some((bytes, len))` when the name was bound,
+/// `None` when it was absent — and `u19_var_restore` puts that
+/// state back on every exit path so a ReadOnly script leaves
+/// `SHELL_VAR` exactly as it found it. Interactive `for` keeps
+/// POSIX's persistent binding (the snapshot only arms under the
+/// flag).
+#[inline(never)]
+fn u19_var_snapshot(name: &[u8]) -> Option<([u8; SHELL_VAR_VAL_MAX], usize)> {
+    let i = u19_slot(name)?;
+    let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
+    let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+    let vlen = vlens[i] as usize;
+    let mut buf = [0u8; SHELL_VAR_VAL_MAX];
+    buf[..vlen].copy_from_slice(&vals[i][..vlen]);
+    Some((buf, vlen))
+}
+
+/// Restore a `u19_var_snapshot` — rewrite the saved bytes when
+/// the slot existed (the post-loop `u19_store` reuses `name`'s
+/// live slot, so it cannot run out of table), `u19_unset` when
+/// the loop minted the name.
+#[inline(never)]
+fn u19_var_restore(name: &[u8], save: Option<([u8; SHELL_VAR_VAL_MAX], usize)>) {
+    match save {
+        Some((buf, len)) => {
+            let _ = u19_store(name, &buf[..len]);
+        }
+        None => u19_unset(name),
+    }
 }
 
 /// `NAME=VAL` rows in insertion order — the `env` / bare `set` /

@@ -224,7 +224,7 @@ mod tests {
             // Re-aim (a-shell-r3cc-corr): +79 — SCRIPT_RO flag +
             // ScriptRoGuard + exec_script_ro + the two dispatch
             // refuse sites.
-            (SHELL, 14303),
+            (SHELL, 14356), // Re-aim (a-shell-ro-gate-corr): +51 — for-var snapshot/restore under SCRIPT_RO
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),

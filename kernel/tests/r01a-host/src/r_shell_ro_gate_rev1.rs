@@ -17,22 +17,23 @@
 //! trap/history tails).
 //!
 //! R-SHELL-RO-GATE-REV-1-1 (minor): `for f in a b; do :; done` under
-//! a ReadOnly consent installs `f=b` in SHELL_VAR persistently — the
-//! FOR executor calls `u19_store` (shell:6954) directly with no
-//! restore/unset on loop exit, bypassing the dispatch assign-gate
-//! (construct executors don't dispatch; `for` isn't — and needn't
-//! be — in SCRIPT_RO_VERBS). The corrective's "loop-internal
-//! binding" claim mischaracterizes a POSIX-persistent write.
+//! a ReadOnly consent installed `f=b` in SHELL_VAR persistently — the
+//! FOR executor called `u19_store` directly with no restore/unset on
+//! loop exit, bypassing the dispatch assign-gate. **CLOSED by
+//! a-shell-ro-gate-corr**: `u19_var_snapshot` captures the prior slot
+//! (or absence) before the loop and `u19_var_restore` restores/
+//! `u19_unset`s on every exit — end, `break`, run-list bail,
+//! table-full refuse — all under `SCRIPT_RO` only.
 //!
 //! R-SHELL-RO-GATE-REV-1-2 (nit): the RO posture refuses read-only
 //! `echo $x`/`echo $(…)` tails (tail_dollar_sourced classes them
 //! Mutating at both census and dispatch) and mid-run refuses
 //! unlisted read-only heads (quit/exit/vars) — deliberate
-//! fail-closed, recorded for consent-granularity completeness.
+//! fail-closed, ACCEPTED residual (a-shell-ro-gate-corr ledger row).
 //!
-//! Pins assert CURRENT truth — the for-var probes are pinned at
-//! their ReadOnly/`-ok` verdicts so a corrective re-aims these
-//! arms, never vacuously.
+//! Pins assert CURRENT truth — the for-var probes now pin the
+//! closure mechanism (Re-aim (a-shell-ro-gate-corr)): snapshot
+//! before the first store, restore on all three post-store exits.
 
 #[cfg(test)]
 mod tests {
@@ -343,12 +344,14 @@ mod tests {
         }
     }
 
-    /// (v) R-SHELL-RO-GATE-REV-1-1 — the `for` var residual: the
-    /// construct's `u19_store` bypasses the dispatch assign-gate and
-    /// persists post-run. Probes pin the admission + mechanism so a
-    /// corrective re-aims them.
+    /// (v) R-SHELL-RO-GATE-REV-1-1 — CLOSED by a-shell-ro-gate-corr:
+    /// under SCRIPT_RO the `for` var's prior slot state is snapshotted
+    /// pre-loop and restored/`u19_unset` on every exit (end, break,
+    /// run-list bail, table-full refuse). Non-vacuous: each needle
+    /// fails if the snapshot, a restore site, or the exit ordering
+    /// is removed. Re-aim (a-shell-ro-gate-corr).
     #[test]
-    fn f4_for_var_persistent_install_residual() {
+    fn f4_for_var_restored_on_every_exit() {
         use crate::assist_toolcall as tc;
         let sh = read_anchor(SHELL);
         let tc_src = read_anchor(TOOLCALL);
@@ -375,8 +378,10 @@ mod tests {
         );
         assert!(!tc::script_ro_stage_ok(b"for", b"f in a b", false));
 
-        // Mechanism: the FOR executor calls u19_store(nm, …) with no
-        // u19_unset/restore before `LOOP_ACTIVE = false` + `true`.
+        // Mechanism: the FOR executor snapshots the prior slot under
+        // SCRIPT_RO (u19_var_snapshot before LOOP_ACTIVE=true) and
+        // restores via u19_var_restore on EVERY post-store exit —
+        // table-full refuse, run-list bail, loop end (break/normal).
         // Slice the arm as [u19_store site … `case` arm) — the whole
         // post-store loop tail (break/cont, LOOP_ACTIVE clear, `true`).
         let spos = sh
@@ -384,19 +389,57 @@ mod tests {
             .expect("for u19_store needle drifted");
         let cpos = sh.find("c.kind == U30_CASE").expect("case arm gone");
         assert!(spos < cpos, "for arm must precede the case arm");
-        let pre = &sh[spos.saturating_sub(1200)..spos];
-        for n in ["LOOP_ACTIVE = true", "u23_for_parse", "FOR_MAX_WORDS"] {
+        let pre = &sh[spos.saturating_sub(1600)..spos];
+        for n in [
+            "LOOP_ACTIVE = true",
+            "u23_for_parse",
+            "FOR_MAX_WORDS",
+            // Re-aim (a-shell-ro-gate-corr): the snapshot arms only
+            // under the flag, between parse and LOOP_ACTIVE=true.
+            "if unsafe { SCRIPT_RO }",
+            "Some(u19_var_snapshot(nm))",
+        ] {
             assert!(pre.contains(n), "for-arm pre-store needle {n} drifted");
         }
+        let p_parse = pre.find("u23_for_parse").unwrap();
+        let p_snap = pre.find("Some(u19_var_snapshot(nm))").unwrap();
+        let p_flag = pre.find("LOOP_ACTIVE = true").unwrap();
+        assert!(
+            p_parse < p_snap && p_snap < p_flag,
+            "for-arm order drifted: parse → snapshot → LOOP_ACTIVE"
+        );
         let post_for = &sh[spos + "u19_store(nm,".len()..cpos];
         assert!(
             post_for.contains("LOOP_ACTIVE = false"),
             "for-arm loop-exit clear drifted"
         );
-        assert!(
-            !post_for.contains("u19_unset") && !post_for.contains("u19_store"),
-            "a restore/unset appeared in the for-loop tail — the residual closed?"
+        // The restore rides all three post-store exits — the
+        // table-full refuse, the run-list bail (`return false`), and
+        // the loop end (normal + `break` both fall to it).
+        assert_eq!(
+            post_for.matches("u19_var_restore(nm, save)").count(),
+            3,
+            "a for-exit lost its u19_var_restore — R-SHELL-RO-GATE-REV-1-1 reopens"
         );
+        let bail = post_for.find("return false;").expect("for bail arm gone");
+        assert!(
+            post_for[..bail].contains("u19_var_restore(nm, save)"),
+            "the run-list bail exits without restoring"
+        );
+        // Snapshot/restore pair — capture existing slot or absence,
+        // write back or unset.
+        let snap = fn_body(&sh, "fn u19_var_snapshot(name: &[u8])");
+        for n in ["u19_slot(name)?", "copy_from_slice", "Some((buf, vlen))"] {
+            assert!(snap.contains(n), "u19_var_snapshot needle {n} drifted");
+        }
+        let rst = fn_body(&sh, "fn u19_var_restore(name: &[u8]");
+        for n in [
+            "Some((buf, len))",
+            "u19_store(name, &buf[..len])",
+            "None => u19_unset(name)",
+        ] {
+            assert!(rst.contains(n), "u19_var_restore needle {n} drifted");
+        }
         // u19_store is the sole persistent var writer and the for
         // arm is its only non-dispatch caller.
         assert!(sh.contains("fn u19_store(name: &[u8], val: &[u8]) -> bool {"));
@@ -474,6 +517,20 @@ mod tests {
             hits >= 2,
             "re-aim marker census {hits} — expected the last-mod + last-row sites"
         );
+        // Re-aim (a-shell-ro-gate-corr): the corrective's flips carry
+        // their own marker across the tree.
+        let mut chits = 0usize;
+        for e in std::fs::read_dir(&root).expect("r01a-host/src unreadable") {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "rs") {
+                let t = std::fs::read_to_string(&p).expect("rs unreadable");
+                chits += t.matches("Re-aim (a-shell-ro-gate-corr)").count();
+            }
+        }
+        assert!(
+            chits >= 8,
+            "a-shell-ro-gate-corr re-aim marker census {chits} — expected the LoC + closure sites"
+        );
     }
 
     /// (vii) Own artifacts: `pub mod r_shell_ro_gate_rev1;` declared
@@ -510,10 +567,33 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!(
-            last.starts_with("| shell-ro-gate-rev-1 |"),
-            "the last U-ledger row is not | shell-ro-gate-rev-1 |: {last}"
-        );
+        // Re-aim (a-shell-ro-gate-corr): the corrective's row tails
+        // this lane's; field-check whichever successor tails own.
+        let own_row = if last.starts_with("| shell-ro-gate-rev-1 |") {
+            last
+        } else {
+            assert!(
+                last.starts_with("| a-shell-ro-gate-corr |"),
+                "the last U-ledger row is neither | shell-ro-gate-rev-1 | nor | a-shell-ro-gate-corr |: {last}"
+            );
+            if last.starts_with("| a-shell-ro-gate-corr |") {
+                for m in [
+                    "corr/shell-ro-gate",
+                    "corr shell-ro-gate",
+                    "docs/a-shell-ro-gate-corr.md",
+                    "a-shell-ro-gate-corr.cmd.txt",
+                    "closures-confirmed",
+                    "R-SHELL-RO-GATE-REV-1-1",
+                ] {
+                    assert!(last.contains(m), "| a-shell-ro-gate-corr | row missing {m}");
+                }
+            }
+            *rows
+                .iter()
+                .rev()
+                .find(|x| x.starts_with("| shell-ro-gate-rev-1 |"))
+                .expect("a successor row no longer tails shell-ro-gate-rev-1's")
+        };
         for m in [
             "rev/shell-ro-gate",
             "rev shell-ro-gate",
@@ -524,7 +604,7 @@ mod tests {
             "0c/0M/1m/1n",
             "R-SHELL-RO-GATE-REV-1-1",
         ] {
-            assert!(last.contains(m), "| shell-ro-gate-rev-1 | row missing {m}");
+            assert!(own_row.contains(m), "| shell-ro-gate-rev-1 | row missing {m}");
         }
         for r in [
             "| a-shell-r3cc-corr |",
@@ -549,8 +629,11 @@ mod tests {
         ] {
             assert!(sc.contains(m), "sidecar missing `{m}`");
         }
-        // The corrective's + priors' artifacts stay.
+        // The corrective's + priors' artifacts stay; this lane's
+        // corrective lands its own pair.
         for f in [
+            "docs/a-shell-ro-gate-corr.md",
+            "kernel/logs/solo-integration/a-shell-ro-gate-corr.cmd.txt",
             "docs/a-shell-r3cc-corr.md",
             "docs/shell-r3cc-rev-1.md",
             "docs/a-shell-r3c-corr.md",
@@ -579,13 +662,13 @@ mod tests {
         }
     }
 
-    /// (viii) Production drift is ZERO for this lane — a review
-    /// writes no production bytes; the cells stay at the
-    /// corrective's own sizes.
+    /// (viii) Production drift cells — re-aimed to the
+    /// a-shell-ro-gate-corr truth (+51: u19_var_snapshot/
+    /// u19_var_restore + the armed for-exit restores).
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 14_303usize),
+            (SHELL, 14_356usize), /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
             (TOOLCALL, 3_296usize),
             (RUNTIME, 3_135usize),
         ] {
@@ -593,7 +676,7 @@ mod tests {
             assert_eq!(
                 src.matches('\n').count(),
                 lines,
-                "{f} LoC drifted — review lanes write zero production bytes"
+                "{f} LoC drifted — review+closure cells re-derived"
             );
         }
     }

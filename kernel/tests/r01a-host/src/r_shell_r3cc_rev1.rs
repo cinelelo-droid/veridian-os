@@ -605,7 +605,7 @@ mod tests {
         } else {
             assert!(
                 last.starts_with("| a-shell-r3cc-corr |")
-                    || last.starts_with("| shell-ro-gate-rev-1 |"), // Re-aim (shell-ro-gate-rev-1)
+                    || last.starts_with("| shell-ro-gate-rev-1 |") || /* Re-aim (a-shell-ro-gate-corr) */ last.starts_with("| a-shell-ro-gate-corr |"), // Re-aim (shell-ro-gate-rev-1)
                 "the last U-ledger row is neither | shell-r3cc-rev-1 | nor | a-shell-r3cc-corr | nor a successor's: {last}"
             );
             // Re-aim (shell-ro-gate-rev-1): the RO-gate review row is
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 14_303usize),  /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + guard + exec_script_ro */
+            (SHELL, 14_356usize),  /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + guard + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
             (TOOLCALL, 3_296usize), /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
             (RUNTIME, 3_135usize), /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {

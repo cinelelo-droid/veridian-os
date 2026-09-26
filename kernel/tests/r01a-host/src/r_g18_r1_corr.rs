@@ -666,7 +666,7 @@ mod tests {
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_135); // Re-aim (g22): script arm // Re-aim (a-shell-r3cc-corr): +13 exec_script_ro leg
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
-        assert_eq!(count("shell/src/main.rs"), 14_303); // Re-aim (a-shell-r3-corr): u32_pos checked_add + delegates // Re-aim (a-shell-r3cc-corr): +79 SCRIPT_RO gate
+        assert_eq!(count("shell/src/main.rs"), 14_356); // Re-aim (a-shell-r3-corr): u32_pos checked_add + delegates // Re-aim (a-shell-r3cc-corr): +79 SCRIPT_RO gate // Re-aim (a-shell-ro-gate-corr): +51 for-var snapshot/restore
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }
