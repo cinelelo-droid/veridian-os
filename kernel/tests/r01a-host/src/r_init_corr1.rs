@@ -429,7 +429,7 @@ mod tests {
             .collect();
         // Re-aim (merge): successors land after — own-mod disjunction
         // at equal strength.
-        assert!(
+        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_corr1;")
                 || mods.last().map(|l| l.trim())

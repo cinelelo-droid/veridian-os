@@ -621,7 +621,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("| "))
             .collect();
         let last = rows.last().expect("no ledger rows");
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| audit-fp-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (g21): the fileedit lane's row lands at END.
                 || last.starts_with("| g21 |") || last.starts_with("| G23")
@@ -708,7 +708,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("lib.rs has no pub mods");
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_fp1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (g21): the fileedit lane lands at END.
                 // Re-aim (fp-rev-1): the review lane lands at END.
@@ -837,7 +837,7 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -856,7 +856,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
+                src.contains("[83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} size-table literal not re-derived"
             );
         }

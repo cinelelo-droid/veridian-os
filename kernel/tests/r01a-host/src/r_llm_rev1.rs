@@ -254,7 +254,7 @@ mod tests {
         // END after this one — the gate admits own-or-successor.
         // Re-aim (llm-r1-corr): the corrective's `| llm-` row lands
         // at END — the family is admitted wholesale.
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| llm-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 || last.starts_with("| llm-") || last.starts_with("| G23")
                 || last.starts_with("| audit-") || last.starts_with("| G23")
@@ -325,7 +325,7 @@ mod tests {
         // Re-aim (successor lanes): a later lane's mod lands at
         // END — own-or-nothing until then.
         // Re-aim (g18-rev-1): the review lane's mod lands at END.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_g18_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (llm-r1-corr): the corrective's mod lands at

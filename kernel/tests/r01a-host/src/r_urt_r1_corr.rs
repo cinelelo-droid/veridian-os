@@ -484,7 +484,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!(
+                assert!( t.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") || t.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
                     "ledger row after urt-r1-corr not whitelisted: {t}"
                 );
@@ -637,7 +637,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1425"
 ];
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
-            assert!(
+            assert!( "pub mod r_mm_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (mm-rev-1) */ ||
                 SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() || "pub mod r_class_rev1;" == m.trim() /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_urt_r1_corr: {m}"
             );

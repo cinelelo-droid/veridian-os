@@ -435,7 +435,7 @@ mod tests {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!(
+                assert!( line.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.

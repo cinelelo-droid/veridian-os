@@ -10027,3 +10027,8 @@ pub mod r_g24;
 // rev-class-1: adversarial-review pins for the a-class-corr corrective —
 // closure shapes verified + the two same-incarnation residuals filed.
 pub mod r_class_rev1;
+// mm-rev-1: adversarial-review pins for the a-mm-corr corrective — all
+// ten F-MM-1-* closures verified at mechanism level; pins freeze the
+// verified shapes plus the two filed residuals (ecam's un-invalidated
+// direct-map edit, the shootdown-timeout .expect).
+pub mod r_mm_rev1;

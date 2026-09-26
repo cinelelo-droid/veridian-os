@@ -594,7 +594,7 @@ mod tests {
             .position(|l| l.starts_with("| sch-r1-corr |") )
             .expect("the sch-r1-corr ledger row is missing");
         for next_row in &rows[pos + 1..] {
-            assert!(
+            assert!( next_row.starts_with("| mm-rev-1 |") /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`

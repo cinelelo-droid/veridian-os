@@ -395,12 +395,12 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             // Re-aim (audit-class-1): the class audit's row lands at END.
             last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
             "the last U-ledger row is not | a-mm-corr |: {last}"
         );
-        let last = if last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ {
+        let last = if last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || last.starts_with("| mm-rev-1 |") /* Re-aim (mm-rev-1) */ {
             rows.iter().rev().find(|r| r.starts_with("| a-mm-corr |")).copied().expect("a-mm-corr row gone")
         } else {
             last
@@ -442,7 +442,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         // Re-aim (audit-class-1): the class audit's mod lands at END.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;" || last.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */,
             "the last lib.rs mod is not r_mm_corr1 or a successor"
         );
@@ -569,7 +569,7 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1 again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] {
+        for n in [83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -577,7 +577,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]"),
+            c1.contains("[83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */"),
             "r_llm_corr1's SUCCESSORS size mirror lost the +1 re-aim"
         );
     }

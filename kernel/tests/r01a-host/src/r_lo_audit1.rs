@@ -707,7 +707,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!(
+                assert!( t.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.

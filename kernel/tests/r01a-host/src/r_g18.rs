@@ -357,7 +357,7 @@ mod tests {
         // lands after — the strict last-row pin admits the `| g18-`
         // family (equal-or-greater); own-row needles pin below.
         // Re-aim (u27): a `| U` wave row may end the family.
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| g18-multitool") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| llm-") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
                 || last.starts_with("| g18-") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
                 || last.starts_with("| U") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
@@ -490,7 +490,7 @@ mod tests {
         let last = mods.last().map(|l| l.trim());
         // Re-aim (llm-rev-1): the review lane's mod may sit at END.
         // Re-aim (u27): the glob lane's mod may sit at END.
-        assert!(
+        assert!( last == Some("pub mod r_mm_rev1;") /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
             last == Some("pub mod r_g18;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_llm_rev1;") || last == Some("pub mod r_g18;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */  /* Re-aim (g24) */
                 || last == Some("pub mod r_g18_rev1;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (llm-r1-corr): the corr lane lands at END.

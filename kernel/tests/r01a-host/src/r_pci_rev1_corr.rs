@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 70] = [
+        const SUCCESSORS: [&str; 71] /* Re-aim (mm-rev-1) */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 29+1.
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
@@ -310,7 +310,7 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g24;",  /* Re-aim (g24) */
-];
+    "pub mod r_mm_rev1;", /* Re-aim (mm-rev-1) */];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -357,7 +357,7 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!(
+                assert!( line.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     line.starts_with("| llm-") || line.starts_with("| G") || line.starts_with("| G24 |") || /* Re-aim (g24) */
                     line.starts_with("| audit-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| G")

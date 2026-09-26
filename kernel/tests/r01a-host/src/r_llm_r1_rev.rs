@@ -98,7 +98,7 @@ mod tests {
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (llm-r2-corr): the corrective's `| llm-` row may
         // land at END — the `| llm-` prefix already whitelists it.
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| llm-r1-rev |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (u28): the history lane's `| U` row may end.
                 || last.starts_with("| U") || last.starts_with("| G23")
@@ -201,7 +201,7 @@ mod tests {
         // Re-aim (u28): the history lane's mod lands at END.
         // Re-aim (u28): the history lane's mod lands at END.
         // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_r1_rev;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_u28;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_llm_r2_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
@@ -734,7 +734,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["82", "76", "74", "70", "70", "67", "77", "79", "66"] /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
+        for n in ["83", "77", "75", "71", "71", "68", "77", "79", "67"] /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

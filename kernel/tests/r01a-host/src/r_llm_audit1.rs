@@ -1831,7 +1831,7 @@ mod tests {
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
 ];
         for next_row in &rows[pos + 1..] {
-            assert!(
+            assert!( next_row.starts_with("| mm-rev-1 |") /* Re-aim (g24) */ /* Re-aim (mm-rev-1) */ ||
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
                 // family row lands at END — admitted here.
                 next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |")  || /* Re-aim (g24) */
@@ -1926,7 +1926,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 60] = [
+        const LAST_OK: [&str; 61] /* Re-aim (mm-rev-1) */ = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2032,7 +2032,7 @@ mod tests {
             "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
             "pub mod r_mm_corr1;",  /* Re-aim (a-mm-corr) */
             "pub mod r_g24;",  /* Re-aim (g24) */
-];
+    "pub mod r_mm_rev1;", /* Re-aim (mm-rev-1) */];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods"))
                 || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */, // Re-aim (audit-class-1): class audit mod admitted at END

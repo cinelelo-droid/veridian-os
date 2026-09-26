@@ -467,7 +467,7 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| vfs2-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
             || last.starts_with("| audit-init-1 |") || last.starts_with("| G23")
@@ -547,7 +547,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert!(
+        assert!( last.trim() == "pub mod r_mm_rev1;" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_vfs2_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             || last.trim() == "pub mod r_init_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
@@ -596,18 +596,18 @@ mod tests {
         // fifteen files the a-vfs2-corr wave enumerated, now +1.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 64), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_iommu_r1_corr.rs", 82), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_lo_rev1.rs", 76),
-            ("r_pci_rev1.rs", 74),
-            ("r_pci_rev1_corr.rs", 70), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_rev1.rs", 70),
+            ("r_g17.rs", 65), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_iommu_r1_corr.rs", 83), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_lo_rev1.rs", 77), /* Re-aim (mm-rev-1): union grew +1 */
+            ("r_pci_rev1.rs", 75), /* Re-aim (mm-rev-1): union grew +1 */
+            ("r_pci_rev1_corr.rs", 71), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_rev1.rs", 71), /* Re-aim (mm-rev-1): union grew +1 */
             ("r_plat_wire2.rs", 62),
-            ("r_plat_wire2_rev.rs", 61), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_r1_corr.rs", 66), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_plat_wire_rev1.rs", 67),
+            ("r_plat_wire2_rev.rs", 62), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_r1_corr.rs", 67), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_plat_wire_rev1.rs", 68), /* Re-aim (mm-rev-1): union grew +1 */
             ("r_u22.rs", 66), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
-            ("r_u23.rs", 60), /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
+            ("r_u23.rs", 61), /* Re-aim (mm-rev-1): union grew +1 */ /* Re-aim (g22-r3-corr) */  // Re-aim (g22-r2-corr-rev-1)
             ("r_urt_r1_corr.rs", 77),
             ("r_urt_rev1.rs", 79),
         ] {
@@ -628,7 +628,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_vfs2_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 60]" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */));
+        assert!(llm.contains("const LAST_OK: [&str; 61] /* Re-aim (mm-rev-1) */" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -657,7 +657,7 @@ mod tests {
         // (c) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in [83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the vfs2-rev-1 +1"
@@ -680,7 +680,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
+                src.contains("[83usize, 77, 75, 71, 71, 68, 77, 79, 67] /* Re-aim (mm-rev-1): sizes re-derived */" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} size-table literal not re-derived"
             );
         }
@@ -688,7 +688,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("\"82\", \"76\", \"74\", \"70\", \"70\", \"67\", \"77\", \"79\", \"66\"" /* Re-aim (g22-r2-corr-rev-1) */),
+                src.contains("\"83\", \"77\", \"75\", \"71\", \"71\", \"68\", \"77\", \"79\", \"67\"" /* Re-aim (mm-rev-1): sizes re-derived */ /* Re-aim (g22-r2-corr-rev-1) */),
                 "{file} string size-table literal not re-derived"
             );
         }

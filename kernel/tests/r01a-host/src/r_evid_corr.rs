@@ -352,7 +352,7 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| a-evid-corr |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane's row lands at END.
                 // Re-aim (g21): the lane row lands at END.
@@ -454,7 +454,7 @@ mod tests {
             .lines()
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
-        assert!(
+        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                 // Re-aim (g21): the fileedit lane lands at END.

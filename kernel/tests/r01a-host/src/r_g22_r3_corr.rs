@@ -502,7 +502,7 @@ mod tests {
             .collect();
         let recv = mods.last().map(|l| l.trim());
         // Re-aim (a-mm-corr): a later corrective's mod claims END.
-        assert!(
+        assert!( recv == Some("pub mod r_mm_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (mm-rev-1) */ ||
             recv == Some("pub mod r_g22_r3_corr;")
                 || recv == Some("pub mod r_mm_corr1;") || recv == Some("pub mod r_class_audit1;") || recv == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */,
             "own mod is not lib.rs's last: {recv:?}"
@@ -526,7 +526,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (a-mm-corr): a later corrective's row claims END.
-        assert!(
+        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| g22-r3-corr |") || last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |") /* Re-aim (audit-class-1) */ || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */,
             "the last U-ledger row is not | g22-r3-corr |: {last}"
         );

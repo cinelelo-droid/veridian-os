@@ -470,7 +470,7 @@ mod tests {
             .collect();
         // Re-aim (shell-rev-1): the shell review lane lands at END —
         // the own-mod pin becomes a disjunction at equal strength.
-        assert!(
+        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_audit1;")
                 || mods.last().map(|l| l.trim())

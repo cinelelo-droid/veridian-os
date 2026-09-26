@@ -1,0 +1,24 @@
+mm-rev-1 — adversarial REVIEW lane of the merged a-mm-corr corrective.
+TIMESTAMP: 2026-09-25 (UTC)
+BRANCH: rev/mm-1
+SCOPE: docs/mm-rev-1.md + kernel/tests/r01a-host/src/r_mm_rev1.rs + lib.rs END mod + TRACK-U-NATIVE-USERLAND.md END row + this sidecar + equal-or-greater re-aims marked /* Re-aim (mm-rev-1) */. Zero kernel/src bytes touched (REVIEW lane).
+METHOD: mechanism-level re-derivation of F-MM-1-1..10 at merged HEAD ef139f7c; 14-class new-defect scan per docs/audit-class-1.md.
+PINS: 12 tests in r_mm_rev1 (report shape, zero-affinity census, publish ordering, chunked-shootdown census, PDPT refuse, telemetry NX, shared U/S helper, KNOWN_BITS x3, MAX_MAPPINGS, gen-0 gate, single-hold reprotect, BOTH finding needles, ABI manifest row, own-mod-LAST + ledger-END + sidecar, prior-lane re-aim admissions).
+VERDICT: findings-filed — 0c/0M/1m/1n (R-MM-REV-1-1 minor: map_ecam_page zero-invalidation F-MM-1-2-class survivor; R-MM-REV-1-2 nit: map_mmio_region .expect vs F-20-9 rollback contract).
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.41s
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-…)
+
+running 4997 tests
+…
+test result: ok. 4978 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.76s
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.53s
