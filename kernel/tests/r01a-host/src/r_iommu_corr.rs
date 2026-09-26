@@ -742,7 +742,7 @@ mod tests {
         // the AI-pillar gNN lanes' lowercase family (its rows are
         // `| gNN-*`, a case-distinct family from `| G`).
 
-        const FAMILIES: [&str; 53] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 54] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -811,7 +811,8 @@ mod tests {
 
     "| rev-class-1 |",  // Re-aim (rev-class-1): review lane row admitted at END
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
-];
+    "| U39 |", /* Re-aim (u39) */
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {

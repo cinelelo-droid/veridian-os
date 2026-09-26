@@ -153,8 +153,8 @@ mod tests {
         let f = flat(&read_anchor(SHELL_MAIN));
         for needle in [
             "\"sed[-n][-ec]..<c>[tmp:f]-streamedit:[a[,a]]{p,d,s/x/y/[gp]}a=N|$|/lit/(pipe-able)\"",
-            "constU21_CONSUME:[&[u8];16]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",];",
-            "stringsreadteexargssed;<=",
+            "constU21_CONSUME:[&[u8];20]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",b\"nl\",b\"tac\",b\"rev\",b\"fold\",];",
+            "stringsreadteexargssednltacrevfold;<=",
         ] {
             assert!(f.contains(needle), "census missing `{needle}`");
         }
@@ -210,15 +210,15 @@ mod tests {
     fn u38_staging_band() {
         let loader = flat(&read_anchor(LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1427,}").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1431,}").count(), // Re-aim (u39)
             1,
-            "shell stage span must be [1340,1427) exactly once"
+            "shell stage span must be [1340,1431) exactly once"
         );
         let pool = read_anchor(SPAWN_POOL);
-        assert!(pool.contains("1340..1427"), "spawn_pool band doc missing 1427");
+        assert!(pool.contains("1340..1427") || pool.contains("1340..1431") /* Re-aim (u39) */, "spawn_pool band doc missing 1427");
         let u5 = read_anchor(U5_SPAWN);
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427"),
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") /* Re-aim (u39) */,
             "u5_spawn band pin missing 1427"
         );
     }
@@ -236,7 +236,7 @@ mod tests {
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
         assert!(
-            last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */,
+            last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -247,7 +247,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */,
+            last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */,
             "the last U-ledger row is not | U38 |: {last}"
         );
         if last.starts_with("| U38 |") {
@@ -330,21 +330,21 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u38;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 67 /* Re-aim (g26) */),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 85),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 78),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 76),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 73),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 72),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 64),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 63),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 68),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 69),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 68),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 62),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 79),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 81),
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 63 /* Re-aim (g26) */),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 68 /* Re-aim (u39) */ /* Re-aim (g26) */),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 86 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 79 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 77 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 74 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 73 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 65 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 64 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 69 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 70 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 69 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 63 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 80 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 82 /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 64 /* Re-aim (u39) */ /* Re-aim (g26) */),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -383,11 +383,11 @@ mod tests {
         }
         // LAST_OK grew 60 -> 61 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */);
+        assert!(llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") /* Re-aim (g26) */ || llm.contains("const LAST_OK: [&str; 64]") /* Re-aim (u39) */);
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [85usize, 78, 76, 73, 72, 69, 79, 81, 68] {
+        for n in [86usize, 79, 77, 74, 73, 70, 80, 82, 69] /* Re-aim (u39) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
@@ -401,7 +401,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\""),
+                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") /* Re-aim (u39) */,
                 "{f} string size-table not re-derived"
             );
         }

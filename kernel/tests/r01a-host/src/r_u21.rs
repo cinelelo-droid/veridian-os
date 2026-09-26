@@ -188,8 +188,8 @@ mod tests {
             "constPIPE_SEGS_MAX:usize=8;",
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
-            "constU21_CONSUME:[&[u8];16]",
-            "constU21_PRODUCE_ONLY:[&[u8];27]", // Re-aim (u33): expr joins the produce seat
+            "constU21_CONSUME:[&[u8];20]",
+            "constU21_PRODUCE_ONLY:[&[u8];29]", // Re-aim (u33): expr joins the produce seat
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
             "staticmutPIPE_OUT_LEN:usize=0;",
@@ -227,17 +227,17 @@ mod tests {
         // doc comment (the comment text survives flat()).
         assert!(
             f.contains(
-                "constU21_CONSUME:[&[u8];16]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
+                "constU21_CONSUME:[&[u8];20]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
             ),
             "U21_CONSUME lost the row-filter eight or the twelve-seat census"
         );
         assert!(
-            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",];"),
+            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",b\"nl\",b\"tac\",b\"rev\",b\"fold\",];"),
             "U21_CONSUME lost the dump/scan four at its tail"
         );
         assert!(
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];27]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",];" // Re-aim (u33): expr is produce-side
+                "constU21_PRODUCE_ONLY:[&[u8];29]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",b\"comm\",b\"join\",];" // Re-aim (u33): expr is produce-side
             ),
             "U21_PRODUCE_ONLY must be the twenty-four produce verbs verbatim"
         );
@@ -530,7 +530,7 @@ mod tests {
         // verbs — the row-filter eight + the dump/scan four.
         assert!(
             shell.contains(
-                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed; <=8 stages)"
+                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold; <=8 stages)"
             ),
             "help row for `|` missing"
         );

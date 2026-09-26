@@ -333,7 +333,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 53] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 54] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -403,7 +403,8 @@ mod tests {
     "| U35 |",
             // Re-aim (g24): the vars lane lands at END.
             "| G25 |",  /* Re-aim (g25) */
-];
+    "| U39 |", /* Re-aim (u39) */
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {

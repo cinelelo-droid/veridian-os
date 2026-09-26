@@ -10086,3 +10086,8 @@ pub mod r_u38;
 // window-scan engine verbatim), door-side ReadOnly/NoConfirm.
 pub mod r_g26;
 // Re-aim (u38): the sed lane's wave re-aimed this pin (stage-span/consume/ledger cells re-derived to merged truth).
+// U39 — the text-reshape verb set: `nl`/`tac`/`rev`/`fold` row-
+// shapers (U21 pipe consumers) + `comm`/`join` sorted-file
+// compares (produce-only), all over the U17 staged arms; the
+// U37-class `<verb>: flag` refusals + `--` terminator verbatim.
+pub mod r_u39;

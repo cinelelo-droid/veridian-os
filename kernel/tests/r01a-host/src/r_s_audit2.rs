@@ -296,8 +296,8 @@ mod tests {
             "fnu27_lit(b:u8)->u8{",
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
-            "constU21_CONSUME:[&[u8];16]",
-            "constU21_PRODUCE_ONLY:[&[u8];27]", // Re-aim (u33): expr joins the produce seat
+            "constU21_CONSUME:[&[u8];20]",
+            "constU21_PRODUCE_ONLY:[&[u8];29]", // Re-aim (u33): expr joins the produce seat
             "u21_err(con,\"pipe\",b\"unsupported\")",
             "u21_err(con,\"pipe\",b\"malformed\")",
             "u21_err(con,\"pipe\",b\"too-large\")",
@@ -749,7 +749,7 @@ mod tests {
                 || last_row.contains("| audit-mm-1 |") || last_row.contains("| a-mm-corr |") || last_row.contains("| audit-class-1 |") || last_row.contains("| rev-class-1 |") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-mm-corr |") /* Re-aim (a-mm-corr) */ || last_row.contains("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */
                 ||  last_row.contains("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */
                 || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last_row.starts_with("| G25 |")
-                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */,
+                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */,
                 "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);
