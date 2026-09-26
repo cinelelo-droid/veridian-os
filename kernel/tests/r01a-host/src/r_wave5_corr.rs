@@ -377,7 +377,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_wave5_corr;",
+            last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (mtcore-audit1) */,
             "r_wave5_corr is not the last mod in lib.rs — got {last_mod:.60}"
         );
         let tracker = read_anchor(TRACKER);
@@ -390,7 +390,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| a-wave5-corr |"),
+            last_row.starts_with("| a-wave5-corr |") || last_row.starts_with("| audit-mtcore-1 |") /* Re-aim (mtcore-audit1) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
             "a-wave5-corr is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

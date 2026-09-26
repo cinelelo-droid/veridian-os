@@ -10399,6 +10399,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class_rrc_rev1", /* Re-aim (class-rrc-rev-1) */
         "r_class_rrc_rev_c_rev1",
         "r_wave5_corr", /* Re-aim (merge class-rrc): wave5-corr mod admitted at END */
+        "r_mtcore_audit1", /* Re-aim (merge class-rrc): mtcore audit mod label unioned */
         "r_cnode_audit1",
         "r_cnode_corr",
         "r_cnode_rev1",
@@ -10686,6 +10687,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| a-class-rrc-corr |",
         "| a-class-rrc-rev-c-corr |",
         "| a-wave5-corr |", /* Re-aim (merge class-rrc): wave5-corr row admitted at END */
+        "| audit-mtcore-1 |", /* Re-aim (merge class-rrc): mtcore audit row unioned */
         "| a-class-rrc-rev-corr |",
         "| a-cnode-corr |",
         "| a-comp-corr |",
