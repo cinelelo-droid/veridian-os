@@ -16,7 +16,7 @@ TIMESTAMP: 2026-09-26
 RUNNER: devin (session devin-9a8efb10eb904b3b8f7b9d3c3b0c2a53)
 BASE: origin/rev/class-rrc-rev-c (0b1f15f44b95b86356e3c9d950e80fa51e4229a5)
 BRANCH: corr/class-rrc-rev-c
-COMMITS: corr class-rrc-rev-c: ×1
+COMMITS: corr class-rrc-rev-c: ×1 + ×2 (R0_14 cluster-table cells) + ×3 (this line)
 SCOPE: kernel/src/syscall/mod.rs (fused single-path enable; helper docs);
        kernel/src/cap/space.rs (epoch removed; truncation doc);
        kernel/src/cap/cnode.rs (bump sites removed);
