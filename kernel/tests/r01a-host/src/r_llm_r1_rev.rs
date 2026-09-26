@@ -98,7 +98,7 @@ mod tests {
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (llm-r2-corr): the corrective's `| llm-` row may
         // land at END — the `| llm-` prefix already whitelists it.
-        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| llm-r1-rev |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
                 // Re-aim (u28): the history lane's `| U` row may end.
                 || last.starts_with("| U") || last.starts_with("| G23")
@@ -746,7 +746,7 @@ mod tests {
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert!(g17.contains("(246, 148_238, 571, 135)") || g17.contains("(246, 148_238, 571, 135)") /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */);
+        assert!(g17.contains("(246, 148_352, 574, 138)") || g17.contains("(246, 148_352, 574, 138)") /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */);
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");

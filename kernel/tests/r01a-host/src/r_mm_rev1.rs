@@ -7,6 +7,11 @@
 //! `.expect` vs the F-20-9 roll-back shape) are filed. Review lanes
 //! touch nothing in kernel/src — the pins freeze the verified shapes
 //! AND the filed residual mechanisms.
+//!
+//! `a-mm-rev-corr` flip: both filed findings are now closed — the two
+//! finding pins stand inverted as closure pins (marked
+//! `// Re-aim (a-mm-rev-corr)`), and a census test pins every
+//! `map_page_no_flush` call site with its invalidation contract.
 
 #[cfg(test)]
 mod tests {
@@ -54,6 +59,10 @@ mod tests {
         let rest = &src[start..];
         let end = rest.find("\n}\n").expect("fn body unterminated");
         rest[..end].to_string()
+    }
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
     }
 
     /// (i) Report shape: verdict, tally, both finding IDs, the closures
@@ -148,7 +157,9 @@ mod tests {
     #[test]
     fn closure_1_2_kernel_shootdown() {
         let v = read_anchor(VMM);
-        let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64) {");
+        // Re-aim (a-mm-rev-corr): the signature grew `-> Result<..>` —
+        // the needle keeps the params and drops the ` {`.
+        let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64)");
         assert!(mm.contains("MMIO_SHOOTDOWN_CHUNK: usize = 32"));
         assert!(mm.contains("vmm.map_page_no_flush(virt, p, flags)"));
         assert!(mm.contains("crate::mm::tlb::flush_kernel_mappings_batched("));
@@ -250,36 +261,138 @@ mod tests {
         assert!(s.contains("frame_obj.mark_mapping_pending(mapping.vspace_root, mapping.user_vaddr)"));
     }
 
-    /// (ix) R-MM-REV-1-1 — FILED residual: `map_ecam_page` still edits
-    /// the shared direct map via `map_page_no_flush` with zero
-    /// invalidation (no invlpg, no shootdown) on every config access.
-    /// This pin stands until the closure lands.
+    /// (ix) R-MM-REV-1-1 — CLOSED by `a-mm-rev-corr`: `map_ecam_page`
+    /// now consults the leaf before writing — an identical re-install
+    /// skips invalidation outright; a real change takes the
+    /// acknowledged shared-kernel shootdown, and a timed-out shootdown
+    /// rolls the leaf back and returns `Err(PciError::EcamOverflow)`
+    /// which both config accessors propagate via `?`.
+    // Re-aim (a-mm-rev-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_1_1_ecam_uninvalidated() {
         let e = read_anchor(ECAM);
-        let body = fn_body(&e, "fn map_ecam_page(phys: u64) {");
+        let body = fn_body(&e, "fn map_ecam_page(phys: u64) -> Result<(), PciError> {");
         assert!(
             body.contains("map_page_no_flush("),
             "ecam door no longer installs via map_page_no_flush — re-review"
         );
         assert!(
-            !body.contains("invlpg") && !body.contains("flush_"),
-            "R-MM-REV-1-1 closed: ecam now invalidates — flip this pin"
+            body.contains("leaf_differs("),
+            "ecam lost the leaf-change gate — every access pays a shootdown"
+        );
+        assert!(
+            body.contains("flush_kernel_mappings_batched("),
+            "R-MM-REV-1-1: ecam leaf change lacks the acknowledged shootdown"
+        );
+        assert!(
+            body.contains("unmap_page_no_flush(") && body.contains("invlpg [{}]"),
+            "R-MM-REV-1-1: timed-out shootdown no longer rolls the leaf back"
+        );
+        assert!(
+            body.contains("Err(PciError::EcamOverflow)"),
+            "ecam map refusal not propagated as PciError"
+        );
+        assert!(
+            e.matches("map_ecam_page(phys)?").count() == 2,
+            "a config accessor dropped the map refusal propagation"
         );
     }
 
-    /// (x) R-MM-REV-1-2 — FILED residual: the map_mmio_region shootdown
-    /// timeout is a panic (`.expect`), diverging from the F-20-9
-    /// roll-back-and-refuse shape map_page/map_huge_page carry.
+    /// (x) R-MM-REV-1-2 — CLOSED by `a-mm-rev-corr`: `map_mmio_region`
+    /// returns `Result<(), &'static str>`; a failed install or a
+    /// timed-out shootdown unmaps the chunk's installed leaves,
+    /// invlpgs them locally and returns `Err` — the F-20-9
+    /// roll-back-and-refuse shape.
+    // Re-aim (a-mm-rev-corr): finding pin inverted to a closure pin.
     #[test]
     fn finding_1_2_expect_parity() {
         let v = read_anchor(VMM);
         assert!(
-            v.contains(".expect(\"[VMM] map_mmio_region: TLB shootdown failed\")"),
-            "R-MM-REV-1-2 closed: timeout now refuses instead of panicking — flip this pin"
+            v.contains("pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str>"),
+            "map_mmio_region signature regressed — refusal contract gone"
         );
-        // The sibling contract it diverges from still stands.
+        assert!(
+            !v.contains(".expect(\"[VMM] map_mmio_region: TLB shootdown failed\")"),
+            "R-MM-REV-1-2 reopened: timeout panics again"
+        );
+        let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64)");
+        assert!(
+            mm.matches("unmap_page_no_flush(v)").count() == 2,
+            "a rollback arm (install / shootdown) lost its per-page unmap"
+        );
+        assert!(
+            mm.contains("Err(\"map_mmio_region: TLB shootdown failed; chunk rolled back\")"),
+            "shootdown timeout no longer refuses"
+        );
+        // The sibling contract it now matches still stands.
         assert!(v.contains("a timed-out shootdown must not panic"));
+        // Both callers propagate the refusal instead of touching an
+        // unwired BAR window.
+        let bt = read_anchor("kernel/src/virtio/boot_selftest.rs");
+        assert_eq!(
+            flat(&bt).matches("map_mmio_region(bar_phys,").count(),
+            2,
+            "a map_mmio_region caller went missing — re-review propagation"
+        );
+        assert!(
+            flat(&bt).matches("map_mmio_region(bar_phys,0x1_0000).is_err()").count() == 1
+                && flat(&bt).matches("map_mmio_region(bar_phys,bar_len).is_err()").count() == 1,
+            "a map_mmio_region caller ignores the refusal"
+        );
+    }
+
+    /// (xiii) `map_page_no_flush` tree-wide census — pinned by
+    /// `a-mm-rev-corr`: exactly eight call sites exist, each with its
+    /// invalidation contract on the page. A NEW caller, a dropped
+    /// contract, or a silently moved site fails here.
+    // Re-aim (a-mm-rev-corr): census added per the corrective's brief.
+    #[test]
+    fn census_map_page_no_flush_sites() {
+        // Every `.map_page_no_flush(` call — receiver-qualified, so the
+        // definition and doc mentions never match.
+        assert_eq!(
+            count_in(&["kernel/src"], ".map_page_no_flush("),
+            8,
+            "map_page_no_flush call-site census drifted — re-census required"
+        );
+        // Site 1 — vmm.rs map_page: F-20-9 arm, edit lock + acknowledged
+        // vspace shootdown + rollback.
+        let v = read_anchor(VMM);
+        let mp = fn_body(&v, "pub fn map_page(");
+        assert!(mp.contains("self.map_page_no_flush(virt, phys, flags)"));
+        assert!(mp.contains("PAGE_TABLE_EDIT_LOCK"));
+        assert!(mp.contains("flush_vspace_invalidations_batched("));
+        // Site 2 — vmm.rs map_mmio_region: chunked acknowledged
+        // kernel-half shootdown + rollback (closed above).
+        assert!(v.contains("MMIO_SHOOTDOWN_CHUNK: usize = 32"));
+        // Sites 3-5 — mm/mod.rs: LAPIC, IOAPIC, HPET installs inside
+        // `init`/`map_hpet_mmio_pages` — single-CPU boot windows where
+        // no stale translation can exist (first install, one CPU).
+        let m = read_anchor("kernel/src/mm/mod.rs");
+        assert_eq!(
+            m.matches("vmm.map_page_no_flush(").count(),
+            3,
+            "a mm/mod.rs boot install moved — re-census"
+        );
+        let init = fn_body(&m, "pub fn init(");
+        assert!(init.contains("lapic_virt") && init.contains("ioapic_virt"));
+        // Sites 6-7 — IOMMU windows: per-page local invlpg, justified
+        // F-IOMMU-1-15 ("only the mapping core dereferences the window").
+        for f in ["kernel/src/iommu/amd_vi.rs", "kernel/src/iommu/intel_vtd.rs"] {
+            let t = read_anchor(f);
+            assert!(
+                t.contains("map_page_no_flush(") && t.contains("invlpg [{}]"),
+                "{f} lost its per-page local invlpg — re-census"
+            );
+            assert!(t.contains("F-IOMMU-1-15"), "{f} lost its census justification");
+        }
+        // Site 8 — ecam.rs: leaf-change gate + acknowledged shootdown +
+        // rollback (closed above).
+        let e = read_anchor(ECAM);
+        assert!(e.contains("vmm.map_page_no_flush(virt, PhysAddr::new(page_phys), flags)"));
+        // The gate that makes per-access idempotent installs cheap.
+        let ld = fn_body(&v, "pub fn leaf_differs(");
+        assert!(ld.contains("self.inspect_page(virt).leaf"));
     }
 
     /// (xi) ABI §13: the a-mm-corr manifest row names the three drifted
@@ -314,7 +427,12 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .last()
             .unwrap();
-        assert!(last_row.starts_with("| mm-rev-1 |"), "ledger row not at END");
+        // Re-aim (a-mm-rev-corr): the corrective's own ledger row sits
+        // below ours — admit it without dropping this row's check.
+        assert!(
+            last_row.starts_with("| mm-rev-1 |") || last_row.starts_with("| a-mm-rev-corr |"),
+            "ledger row not at END"
+        );
         let sc = read_anchor(SIDECAR);
         assert!(sc.contains("test result:"), "sidecar missing gate tail");
         // Prior-lane last-mod pins must have been re-aimed to admit us.

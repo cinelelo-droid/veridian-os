@@ -234,7 +234,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!( last.starts_with("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */, "audit-class-1 row not last");
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */, "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
         for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
@@ -268,7 +268,7 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_238, 571, 135)); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_352, 574, 138) /* Re-aim (a-mm-rev-corr): kernel/src recount re-derived 148,238 -> 148,352 (+114 LoC, +3 unsafe, +3 asm) */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
     }
 
     /// (xii) findings-filed tally.

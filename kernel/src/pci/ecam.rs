@@ -235,7 +235,7 @@ fn read_config_u32(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u32, PciE
 
 #[cfg(not(test))]
 fn read_dword_phys(phys: u64) -> Result<u32, PciError> {
-    map_ecam_page(phys);
+    map_ecam_page(phys)?;
     let virt = phys
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(PciError::EcamOverflow)?;
@@ -244,7 +244,7 @@ fn read_dword_phys(phys: u64) -> Result<u32, PciError> {
 
 #[cfg(not(test))]
 fn write_dword_phys(phys: u64, value: u32) -> Result<(), PciError> {
-    map_ecam_page(phys);
+    map_ecam_page(phys)?;
     let virt = phys
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(PciError::EcamOverflow)?;
@@ -296,18 +296,52 @@ fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError
         .ok_or(PciError::EcamOverflow)
 }
 
+/// R-MM-REV-1-1 (a-mm-rev-corr): the ECAM direct-map leaf is consulted
+/// before every write — a leaf identical to the desired PTE carries no
+/// stale translation, so only a real change pays the acknowledged
+/// shared-kernel shootdown (the upper half is shared by every VSpace;
+/// the stale set is all online CPUs, not a CR3-matched subset). A
+/// timed-out shootdown rolls the leaf back and refuses — the F-20-9
+/// sibling contract, propagated to the config accessor as `PciError`.
 #[cfg(not(test))]
-fn map_ecam_page(phys: u64) {
+fn map_ecam_page(phys: u64) -> Result<(), PciError> {
     let page_phys = phys & !(PAGE_SIZE - 1);
-    let virt = page_phys + DIRECT_MAP_OFFSET;
+    let virt = VirtAddr::new(page_phys + DIRECT_MAP_OFFSET);
     let flags = PageFlags::PRESENT
         | PageFlags::WRITABLE
         | PageFlags::NO_CACHE
         | PageFlags::WRITE_THROUGH
         | PageFlags::NO_EXECUTE;
-    VMM.lock()
-        .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags)
-        .expect("[ECAM] page table OOM during MMIO mapping");
+    let (root, changed) = {
+        let mut vmm = VMM.lock();
+        let changed = vmm.leaf_differs(virt, PhysAddr::new(page_phys), flags);
+        if changed {
+            vmm.map_page_no_flush(virt, PhysAddr::new(page_phys), flags)
+                .map_err(|_| PciError::EcamOverflow)?;
+        }
+        (vmm.root_phys(), changed)
+    };
+    if changed {
+        // The VMM guard is dropped before the shootdown so a remote
+        // walker never blocks on the install.
+        if crate::mm::tlb::flush_kernel_mappings_batched(
+            root,
+            &[virt],
+            crate::mm::tlb_protocol::ShootdownOperation::Map,
+        )
+        .is_err()
+        {
+            let mut vmm = VMM.lock();
+            let _ = vmm.unmap_page_no_flush(virt);
+            drop(vmm);
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
+            }
+            crate::serial_println!("[ECAM] map shootdown failed; leaf rolled back");
+            return Err(PciError::EcamOverflow);
+        }
+    }
+    Ok(())
 }
 
 /// G3 helper: pick the MCFG entry whose bus range covers `bus`.

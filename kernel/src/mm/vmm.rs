@@ -179,22 +179,27 @@ pub static VMM: Mutex<PageTableManager> = Mutex::new(PageTableManager::empty());
 /// pages (UC/WT, non-executable). The direct map is only populated for RAM at
 /// bootstrap, so device BARs above the RAM top (e.g. the q35 64-bit PCI hole)
 /// must be wired up on demand before any gated MMIO accessor touches them.
-pub fn map_mmio_region(phys: u64, len: u64) {
+/// R-MM-REV-1-2 (a-mm-rev-corr): same contract as `map_page`'s F-20-9
+/// arm — every failure is a refusal, never a panic: malformed regions
+/// refuse with `Err`, a failed install or a timed-out shootdown rolls
+/// the chunk's installed leaves back and returns `Err` for the caller
+/// to propagate.
+pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
     // Reject empty or overflowed regions.  MMIO BARs are device-influenced,
     // so an overflow is a D10 violation, not a panic condition.
     if len == 0 {
-        return;
+        return Ok(());
     }
     let end = match phys.checked_add(len) {
         Some(e) => e,
-        None => return,
+        None => return Err("mmio region overflow"),
     };
     let first = phys & !(PAGE_SIZE as u64 - 1);
     // Compute the exclusive end rounded up to a page boundary, guarding
     // `end + PAGE_SIZE - 1` against u64 overflow.
     let last = match end.checked_add(PAGE_SIZE as u64 - 1) {
         Some(s) => (s / PAGE_SIZE as u64) * PAGE_SIZE as u64,
-        None => return,
+        None => return Err("mmio region end overflow"),
     };
 
     // F-MM-1-2: install in bounded chunks, then run ONE acknowledged
@@ -212,6 +217,7 @@ pub fn map_mmio_region(phys: u64, len: u64) {
     while page < last {
         let mut batch = [VirtAddr::ZERO; MMIO_SHOOTDOWN_CHUNK];
         let mut n = 0usize;
+        let mut install_err: Option<&'static str> = None;
         let root = {
             let mut vmm = VMM.lock();
             while page < last && n < MMIO_SHOOTDOWN_CHUNK {
@@ -219,33 +225,73 @@ pub fn map_mmio_region(phys: u64, len: u64) {
                 // reject anything that would be silently truncated.
                 let p = PhysAddr::new(page);
                 if p.as_u64() != page {
-                    return;
+                    install_err = Some("mmio address not representable");
+                    break;
                 }
                 let Some(virt) = p.checked_to_virt() else {
-                    return;
+                    install_err = Some("mmio address not representable");
+                    break;
                 };
                 let flags = PageFlags::PRESENT
                     | PageFlags::WRITABLE
                     | PageFlags::NO_CACHE
                     | PageFlags::WRITE_THROUGH
                     | PageFlags::NO_EXECUTE;
-                vmm.map_page_no_flush(virt, p, flags)
-                    .expect("[VMM] map_mmio_region: page table OOM");
+                if let Err(e) = vmm.map_page_no_flush(virt, p, flags) {
+                    install_err = Some(e);
+                    break;
+                }
                 batch[n] = virt;
                 n += 1;
-                page = page
-                    .checked_add(PAGE_SIZE as u64)
-                    .expect("[VMM] map_mmio_region: physical address overflow");
+                match page.checked_add(PAGE_SIZE as u64) {
+                    Some(next) => page = next,
+                    None => {
+                        install_err = Some("mmio physical address overflow");
+                        break;
+                    }
+                }
             }
             vmm.pml4_phys
         };
-        crate::mm::tlb::flush_kernel_mappings_batched(
+        // A chunk abandoned before its shootdown must be uninstalled —
+        // the installed leaves would sit live on this CPU with no
+        // invalidation anywhere.
+        if let Some(e) = install_err {
+            let mut vmm = VMM.lock();
+            for &v in &batch[..n] {
+                let _ = vmm.unmap_page_no_flush(v);
+                unsafe {
+                    core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
+                }
+            }
+            drop(vmm);
+            crate::serial_println!(
+                "[VMM] map_mmio_region: install refused ({e}); chunk rolled back"
+            );
+            return Err(e);
+        }
+        if let Err(error) = crate::mm::tlb::flush_kernel_mappings_batched(
             root,
             &batch[..n],
             crate::mm::tlb_protocol::ShootdownOperation::Map,
-        )
-        .expect("[VMM] map_mmio_region: TLB shootdown failed");
+        ) {
+            // R-MM-REV-1-2: the F-20-9 arm verbatim — roll the chunk's
+            // installed leaves back, invlpg locally, and refuse.
+            let mut vmm = VMM.lock();
+            for &v in &batch[..n] {
+                let _ = vmm.unmap_page_no_flush(v);
+                unsafe {
+                    core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
+                }
+            }
+            drop(vmm);
+            crate::serial_println!(
+                "[VMM] map_mmio_region: shootdown failed ({error:?}); chunk rolled back"
+            );
+            return Err("map_mmio_region: TLB shootdown failed; chunk rolled back");
+        }
     }
+    Ok(())
 }
 
 /// Serializes edits to page-table memory shared by independently constructed
@@ -719,7 +765,10 @@ impl PageTableManager {
 
     /// Unmap a single 4 KiB page without flushing the TLB or marking stale.
     /// Used inside scheduler contexts where the scheduler lock is already held.
-    fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+    /// R-MM-REV-1-1: `pub(crate)` so the ECAM map path can roll a
+    /// leaf back when its acknowledged shootdown times out — the same
+    /// fail-closed exit `map_page`'s F-20-9 arm uses internally.
+    pub(crate) fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
         let pd_idx = virt.pd_index();
@@ -1095,6 +1144,29 @@ impl PageTableManager {
                 leaf: PageTable::pte_present(pte).then_some(pte),
                 physical: PageTable::pte_present(pte).then(|| physical).flatten(),
             }
+        }
+    }
+
+    /// R-MM-REV-1-1: this manager's root — the vspace label a
+    /// shared-kernel shootdown is posted under. The ECAM path cannot
+    /// substitute `active_pml4()`: a config door on a CPU currently
+    /// running a process vspace would label the kernel mapping under
+    /// that process's CR3.
+    pub(crate) fn root_phys(&self) -> PhysAddr {
+        self.pml4_phys
+    }
+
+    /// R-MM-REV-1-1 (a-mm-rev-corr): would `map_page_no_flush(virt, phys,
+    /// flags)` change the current leaf? `true` when the leaf is absent,
+    /// is a huge leaf, or carries a different phys/flags — the gate the
+    /// direct-map MMIO install paths consult before paying an
+    /// acknowledged shootdown. An identical re-install writes the same
+    /// bits and has no stale translation to flush.
+    pub fn leaf_differs(&self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) -> bool {
+        let desired = (phys.as_u64() & PTE_ADDR_MASK) | flags.bits();
+        match self.inspect_page(virt).leaf {
+            Some(leaf) => leaf != desired,
+            None => true,
         }
     }
 

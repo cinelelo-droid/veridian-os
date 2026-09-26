@@ -661,7 +661,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with('|'))
             .last()
             .expect("U-ledger has no rows");
-        assert!( last_row.contains("| mm-rev-1 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last_row.contains("| mm-rev-1 |") || last_row.contains("| a-mm-rev-corr |") /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
             last_row.contains("audit-shell-1")
                 || last_row.contains("| g22-r2-corr |") || last_row.contains("| G24 |") /* Re-aim (g24) */
                 // Re-aim (g22-r1-corr-rev-1): the review row may end.
