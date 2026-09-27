@@ -11151,9 +11151,9 @@ pub fn current_value(key: &str) -> &'static str {
         // spawn-runv-r1-rev defect censuses at merged truth (REV-RUNV-R1-1/-2):
         // `fn op_run` appears twice — the registry-lease merge spliced a dead
         // duplicate inside the unclosed `program_preflight`; a sound file has 1.
-        "census:spawn_door_op_run_defs" => "2",
+        "census:spawn_door_op_run_defs" => "1" /* Re-aim (merge spawn-runv-r1-rev): splice repaired — single op_run */,
         // `decode_name(` occurrences: def + dead dup + RUN + RUNV = 4 (repaired: 3).
-        "census:spawn_door_decode_name_refs" => "4",
+        "census:spawn_door_decode_name_refs" => "3" /* Re-aim (merge spawn-runv-r1-rev): dead dup removed — def + RUN + RUNV */,
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }

@@ -52,31 +52,30 @@ mod tests {
     #[test]
     fn defect_door_preflight_unclosed_with_dead_dup() {
         let door = read_anchor(DOOR);
-        let preflight = door
-            .find("fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {")
-            .expect("program_preflight gone");
+        // Re-aim (merge spawn-runv-r1-rev): R-RL-1/REV-RUNV-R1-1
+        // repaired on base — bind the REPAIRED shape: notify/sweep are
+        // top-level items before program_preflight, one `fn op_run`.
         let notify = door
             .find("fn notify_registry_exit(tid: u64)")
             .expect("notify_registry_exit gone");
-        let dup_op_run = door
-            .find("fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {")
-            .expect("first op_run gone");
-        // The splice order: registry-lease items and the dead dup sit
-        // INSIDE program_preflight's span (before its member body).
-        assert!(
-            preflight < notify && notify < dup_op_run,
-            "registry-lease splice no longer inside program_preflight"
-        );
-        // The dup carries the preflight body (Result returns in a
-        // `-> u64` signature) — the franken half of the merge.
+        let sweep = door
+            .find("fn sweep_dead_domains(probe_tcb_armed: bool)")
+            .expect("sweep_dead_domains gone");
+        let preflight = door
+            .find("fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {")
+            .expect("program_preflight gone");
         let spawn_named = door.find("fn spawn_named(").expect("spawn_named gone");
-        assert!(dup_op_run < spawn_named);
+        let op_run = door
+            .find("fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {")
+            .expect("op_run gone");
         assert!(
-            door[dup_op_run..spawn_named].contains("Ok(program)"),
-            "dead op_run dup lost the stolen preflight tail"
+            notify < sweep && sweep < preflight && preflight < spawn_named && spawn_named < op_run,
+            "repaired ordering drifted — nothing nests inside program_preflight"
         );
-        // Two `fn op_run` definitions exist on the corrupted tree; a
-        // sound file has exactly one — the repair drops this to 1.
+        assert!(
+            door[preflight..spawn_named].contains("Ok(program)"),
+            "program_preflight's own body intact"
+        );
         assert_eq!(
             door.matches("fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {")
                 .count()
@@ -93,8 +92,9 @@ mod tests {
     #[test]
     fn defect_decode_name_census_provenance_is_false() {
         let door = read_anchor(DOOR);
-        // Four textual `decode_name(` occurrences at corrupt truth —
-        // def + dead-dup + RUN + RUNV; the repair drops it to 3.
+        // Re-aim (merge spawn-runv-r1-rev): the fourth occurrence was
+        // the dead dup — repaired truth is def + RUN + RUNV = 3, and
+        // the corr file's misattributed note was corrected in place.
         assert_eq!(
             door.matches("decode_name(").count().to_string(),
             crate::current_value("census:spawn_door_decode_name_refs"), /* Re-aim (spawn-runv-r1-rev): corrupt-truth census via the central table */
@@ -111,18 +111,12 @@ mod tests {
             !door[notify..sweep].contains("decode_name("),
             "notify leg gained a decode_name call"
         );
-        // The claimed justification is written into the corr pin file.
+        // The corrected provenance note stands in the corr pin file.
         let corr = read_anchor(CORR_PINS);
         assert!(
-            corr.contains("+1 registry-lease notify leg"),
-            "misattributed re-aim note gone"
+            corr.contains("stray op_run duplicate removed"),
+            "corrected re-aim note gone"
         );
-        // And the real fourth occurrence is inside the dead dup span.
-        let dup = door
-            .find("fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {")
-            .expect("first op_run gone");
-        let spawn_named = door.find("fn spawn_named(").expect("spawn_named gone");
-        assert!(door[dup..spawn_named].contains("decode_name("));
     }
 
     /// Verified sound — the corrective's sender-scope discipline holds
