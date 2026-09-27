@@ -90,6 +90,13 @@ elf = "shell.elf"
 package = "shell"
 
 [[member]]
+name = "bootcheck"
+kind = "service"
+elf = "bootcheck.elf"
+package = "bootcheck"
+note = "wave-a-c1 — boot-evidence domain skeleton ([bootcheck] up + park); the init evidence stack extracts here over waves A-c2..A-c6"
+
+[[member]]
 name = "assistant"
 kind = "service"
 elf = "assistant.elf"

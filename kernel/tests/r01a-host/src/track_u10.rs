@@ -178,9 +178,10 @@ mod tests {
         let src_u12 = read_anchor(RUNNER_U12);
         let f = flat(&src) + &flat(&src_corr2) + &flat(&src_u12);
         let members = parse_manifest(&read_anchor(MANIFEST));
+        // Re-aim (wave-a-c1): the bootcheck service member makes 19.
         assert_eq!(
             members.len(),
-            18,
+            19,
             "manifest roster changed — re-audit the milestone coverage"
         );
         let tokens: &[(&str, &[&str])] = &[
@@ -191,6 +192,10 @@ mod tests {
             ("tmpfs", &["tmpfs.elf", "[TMPFS]", "'tmpfs'plumbed"]),
             ("console", &["console.elf", "[CONSOLE]", "'console'plumbed"]),
             ("shell", &["shell.elf", "[SHELL]", "'shell'plumbed"]),
+            // Re-aim (wave-a-c1): bootcheck is service:None — no
+            // plumbed marker exists for it; the milestone runner's
+            // CHAIN_BC binds the skeleton's `[bootcheck] up`.
+            ("bootcheck", &["bootcheck", "[bootcheck]up"]),
             ("assistant", &["assistant.elf", "[ASSIST]", "'assistant'plumbed"]),
             ("hello", &["[HELLO]", "runhello"]),
             ("bye", &["[BYE]", "runbye"]),

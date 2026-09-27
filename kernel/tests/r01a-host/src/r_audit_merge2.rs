@@ -73,7 +73,8 @@ mod tests {
             }
         }
         assert_eq!(
-            total, 17, // Re-aim (merge succ-table): re-derived at merged truth
+            total, 17, // Re-aim (merge succ-table): re-derived at merged truth (173 -> 17 — 62 literal disjuncts + 94 alternates centralized)
+            /* Re-aim (merge wave-a-c1): re-derived at merged truth — class2-r3-corr marker sits outside the body */ /* Re-aim (class2-r3-corr): +1 — r_shellverbs_r1_corr END-ledger-row disjunct re-aim */
             "disjunct-admission assert census drifted — a new || contains() re-aim or a pruned one"
         );
     }

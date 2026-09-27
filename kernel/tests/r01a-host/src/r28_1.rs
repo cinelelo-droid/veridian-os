@@ -110,27 +110,32 @@ mod tests {
         }
     }
 
-    /// The table is now nine specs: six service carriers (blk +
+    /// The table is now ten specs: six service carriers (blk +
     /// vfs + the G3 `assistant` pillar domain + the U.3 `console`
     /// domain + the U.6 `tmpfs` domain + the U.4 `shell` domain) and
-    /// three explicit `service: None` opt-outs. The shell entry is
-    /// last in spawn order — it is a pure client of console/vfs/
-    /// assistant/tmpfs, which all spawn ahead of it — while vfs
-    /// still runs after blk's claim legs so its `blk` lookup can
-    /// resolve under the bounded-try contract.
+    /// four explicit `service: None` opt-outs. The shell entry is
+    /// last of the service carriers in spawn order — it is a pure
+    /// client of console/vfs/assistant/tmpfs, which all spawn ahead
+    /// of it — while vfs still runs after blk's claim legs so its
+    /// `blk` lookup can resolve under the bounded-try contract.
+    /// Re-aim (wave-a-c1): the bootcheck spec now sits last — the
+    /// bootcheck semantic is "verify the result of boot", which is
+    /// only true after the whole table ran; it is a `service: None`
+    /// claims-free opt-out.
     #[test]
     fn driver_domains_table_shape_pin() {
         let table = driver_domains_table();
-        assert_eq!(table.matches("elf_name:").count(), 9, "spec table size");
+        // Re-aim (wave-a-c1): the bootcheck spec makes ten.
+        assert_eq!(table.matches("elf_name:").count(), 10, "spec table size");
         assert_eq!(
             table.matches("requests:&[").count(),
-            9,
+            10,
             "every spec declares requests"
         );
         assert_eq!(
-            table.matches("requests:&[],").count(),
-            5,
-            "five specs are claims-free (vfs + assistant + console + tmpfs + shell)"
+            table.matches("requests:&[]").count(),
+            6,
+            "six specs are claims-free (vfs + assistant + console + tmpfs + shell + bootcheck)" /* Re-aim (wave-a-c1) */
         );
         assert_eq!(
             table.matches("service:Some(").count(),
@@ -139,16 +144,27 @@ mod tests {
         );
         assert_eq!(
             table.matches("service:None").count(),
-            3,
-            "vmm/tcg/e1000 opt out explicitly"
+            4,
+            "vmm/tcg/e1000/bootcheck opt out explicitly" /* Re-aim (wave-a-c1) */
+        );
+        // Re-aim (wave-a-c1): bootcheck is the last table entry
+        // (spawn-last — it verifies the result of boot); the shell
+        // entry stays last among the service carriers, immediately
+        // ahead of bootcheck.
+        let bootcheck_idx = table
+            .rfind("elf_name:\"bootcheck.elf\"")
+            .expect("bootcheck entry in table");
+        assert_eq!(
+            bootcheck_idx,
+            table.rfind("elf_name:").expect("an elf_name exists"),
+            "bootcheck spec is the last table entry"
         );
         let shell_idx = table
             .rfind("elf_name:\"shell.elf\"")
             .expect("shell entry in table");
-        assert_eq!(
-            shell_idx,
-            table.rfind("elf_name:").expect("an elf_name exists"),
-            "shell spec is the last table entry"
+        assert!(
+            shell_idx < bootcheck_idx,
+            "shell spec still precedes bootcheck"
         );
         assert!(
             table.contains("requests:&[],sync:None,service:Some"),

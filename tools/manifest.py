@@ -33,7 +33,7 @@ KNOWN_KEYS = REQUIRED_KEYS | {"run", "features", "optional", "note"}
 KINDS = {"init", "service", "program"}
 
 # The roster a userland profile must declare — the pin's contract:
-# pm-owner + the six service domains + the six spawnable programs.
+# pm-owner + the seven service domains + the spawnable programs.
 EXPECTED = {
     "init": "init",
     "registry": "service",
@@ -42,6 +42,7 @@ EXPECTED = {
     "tmpfs": "service",
     "console": "service",
     "shell": "service",
+    "bootcheck": "service",
     "assistant": "service",
     "hello": "program",
     "bye": "program",

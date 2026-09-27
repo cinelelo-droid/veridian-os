@@ -310,7 +310,7 @@ mod tests {
         );
     }
 
-    /// The table is now nine specs (U.3's console + U.4's shell +
+    /// The table is now ten specs (U.3's console + U.4's shell +
     /// U.6's tmpfs joined); exactly one declares a grant (the
     /// assistant, valued by the shared consts — never a literal).
     #[test]
@@ -320,11 +320,13 @@ mod tests {
             "pub static DRIVER_DOMAINS:",
             "P26-R8: does a `DRIVER_DOMAINS` spec claim",
         ));
-        assert_eq!(table.matches("elf_name:").count(), 9, "nine-spec table");
+        // Re-aim (wave-a-c1): the bootcheck spec makes ten.
+        assert_eq!(table.matches("elf_name:").count(), 10, "ten-spec table");
+        // Re-aim (wave-a-c1): bootcheck declares no grant either.
         assert_eq!(
             table.matches("mem_grant:None").count(),
-            8,
-            "eight specs carry no declared grant"
+            9,
+            "nine specs carry no declared grant"
         );
         assert_eq!(
             table.matches("mem_grant:Some(").count(),

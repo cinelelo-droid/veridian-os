@@ -258,7 +258,7 @@ mod tests {
         assert!(
             last_mod == "pub mod r_class3_corr;"
                 || crate::successor_admits(last_mod),
-            /* Re-aim (merge class-2-r3): later lanes admit via successor_admits */
+            /* Re-aim (merge class-2-r3): later lanes admit via successor_admits; Re-aim (merge wave-a-c1): convergent with the feat-side iterate-all form — kept this one */
             "r_class3_corr is not the END decl"
         );
     }
