@@ -333,8 +333,9 @@ mod tests {
             .find(|l| l.trim_start().starts_with("| "))
             .expect("U-ledger END row missing");
         assert!(
-            last_row.trim_start().starts_with("| vfscore-r2-corr |"),
-            "U-ledger END row is not vfscore-r2-corr: {last_row:?}"
+            last_row.trim_start().starts_with("| vfscore-r2-corr |")
+                || crate::successor_admits(last_row.trim_start()), /* Re-aim (audit-merge-1): later lanes admit via successor_admits */
+            "U-ledger END row is not vfscore-r2-corr or a successor: {last_row:?}"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
@@ -346,8 +347,9 @@ mod tests {
             .rfind("pub mod ")
             .expect("lib.rs has no pub mod");
         assert!(
-            lib[last_mod..].starts_with("pub mod r_vfscore_r2_corr;"),
-            "r_vfscore_r2_corr is not the last `pub mod` in lib.rs"
+            lib[last_mod..].starts_with("pub mod r_vfscore_r2_corr;")
+                || crate::successor_admits(lib[last_mod..].trim_end()), /* Re-aim (audit-merge-1): later lane mods admit via successor_admits */
+            "r_vfscore_r2_corr is not the last `pub mod` or a successor in lib.rs"
         );
     }
 

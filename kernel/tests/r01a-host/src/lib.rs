@@ -10387,6 +10387,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10772,6 +10773,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
         "| audit-mem-1 |",
+        "| audit-merge-1 |", /* Re-aim (audit-merge-1): merge-audit row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -11034,3 +11036,10 @@ pub mod r_vfscore_r1_rev1;
 // the r_u36 re-aim strength is restored (exact census + literal
 // `| U36 |` member on all 16 listed files).
 pub mod r_vfscore_r2_corr;
+
+// `r_audit_merge1` — the audit-merge-1 merge-fidelity audit over the
+// 41 first-parent merges of hoplite/parion-f1e092d0 (4dc3cb8c..
+// 7b645278): surviving-site pins for W4CR-1, the verified g/26 union,
+// the class-rrc replacement shape, and the report-table census.
+// Re-aim (audit-merge-1)
+pub mod r_audit_merge1;
