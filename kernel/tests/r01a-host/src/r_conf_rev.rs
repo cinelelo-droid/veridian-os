@@ -209,21 +209,33 @@ mod tests {
         );
     }
 
-    /// R-CONFC-1 (major): the provenance replay is depth-1 — bound to
-    /// `git log -n1` on the manifest path. A corrective that replays
-    /// the range (or merge-bases) flips this pin.
+    /// R-CONFC-1 (major, FIXED by conf-r1-corr): the provenance replay
+    /// is a bounded range walk — every manifest-touching commit since
+    /// the verified-green point (replay-since merge-base / the newest
+    /// gated manifest-toucher / the baseline add), each evaluated at
+    /// its own transition — the violating commit fails wherever it
+    /// sits.
+    // Re-aim (conf-r1-corr): the pin now asserts the fixed shape.
     #[test]
     fn r_confc1_depth1_provenance_shape() {
         let scope = read_anchor(SCOPE_PY);
-        // the last-toucher selection is the whole hole: one commit
         assert!(
-            scope.contains("-n1") && scope.contains("--format=%H"),
-            "replay_last_regen no longer binds the single last manifest-toucher"
+            !scope.contains("-n1"),
+            "the single-last-toucher selection returned"
         );
-        assert!(
-            scope.contains("def replay_last_regen(root, committed_secs):"),
-            "replay_last_regen moved"
-        );
+        for needle in [
+            "def replay_last_regen(root, replay_since=None):",
+            "--reverse",
+            "manifest-touching commit(s)",
+            "verified-green point",
+            "ABI_FREEZE_REPLAY_BASE",
+            "_trusted_bound",
+        ] {
+            assert!(
+                scope.contains(needle),
+                "range-walk provenance drifted: `{needle}`"
+            );
+        }
         let sh = read_anchor(GATE_SH);
         assert!(
             sh.contains("--replay-last-regen"),
@@ -231,10 +243,11 @@ mod tests {
         );
     }
 
-    /// R-CONFC-2 (minor): the `assert_chain` family still carries
-    /// first-occurrence binding and vacuous empty chains — outside
-    /// the F-8/9 sweep and outside the corrective pin's conditionals.
-    /// Flips when the family is ported or deleted.
+    /// R-CONFC-2 (minor, FIXED by conf-r1-corr): the `assert_chain`
+    /// family is inside the F-8/9 sweep — empty marker lists fail
+    /// closed and each marker binds the first post-prev occurrence,
+    /// and the corrective fleet pin sees the family.
+    // Re-aim (conf-r1-corr): the pin now asserts the fixed shape.
     #[test]
     fn r_confc2_assert_chain_family_unswept() {
         for f in [
@@ -247,30 +260,38 @@ mod tests {
             let src = read_anchor(f);
             assert!(src.contains("assert_chain"), "{f}: assert_chain gone");
             assert!(
-                src.contains("head -n 1") || src.contains("head -n1"),
-                "{f}: first-occurrence binding gone"
+                src.contains("_empty_marker_list"),
+                "{f}: empty-chain guard missing — fix regressed"
             );
             assert!(
-                !src.contains("_empty_marker_list"),
-                "{f}: empty-chain guard landed — re-aim this pin"
+                src.contains("'$1>p{print $1;exit}'"),
+                "{f}: post-prev occurrence binding missing — fix regressed"
             );
         }
-        // and the fleet pin never sees them
+        // and the fleet pin now sees them
         let pins = read_anchor(CORR_PINS);
         assert!(
-            !pins.contains("assert_chain"),
-            "the fleet pin grew an assert_chain check — re-aim this pin"
+            pins.contains("assert_chain"),
+            "the fleet pin lost its assert_chain sweep — re-aim"
         );
     }
 
-    /// R-CONFC-3 (minor): `key_hit`'s punctuation fallback is a raw
-    /// substring — decision stems like `ADR-0003` ride `ADR-00030`.
+    /// R-CONFC-3 (minor, FIXED by conf-r1-corr): punctuation-carrying
+    /// keys get the same boundary anchoring with `.`/`-` counted as
+    /// name chars — `ADR-0003` no longer rides `ADR-00030` (nor
+    /// `xADR-0003`, nor `ADR-0003-old.md`), while a path tail or
+    /// bracket still hits.
+    // Re-aim (conf-r1-corr): the pin now asserts the fixed shape.
     #[test]
     fn r_confc3_key_hit_substring_fallback() {
         let scope = read_anchor(SCOPE_PY);
         assert!(
-            scope.contains("return key.lower() in corpus.lower()"),
-            "the punctuated-key substring fallback is gone — re-aim"
+            !scope.contains("return key.lower() in corpus.lower()"),
+            "the punctuated-key substring fallback returned"
+        );
+        assert!(
+            scope.contains("(?<![A-Za-z0-9_.-])"),
+            "punctuation-key boundary anchoring missing — fix regressed"
         );
         // decision keys still carry the bare stem
         assert!(
@@ -279,9 +300,12 @@ mod tests {
         );
     }
 
-    /// R-CONFC-4 (minor): the corrective's own freshness pin's
-    /// needles self-satisfy — the a-conf-corr manifest row contains
-    /// the "u4" and "a-wave4-corr" substrings it asserts.
+    /// R-CONFC-4 (minor, FIXED by conf-r1-corr): the freshness pin
+    /// binds the §13 ROW SHAPE inside the amendments section (a bare
+    /// `contains` self-satisfied via the a-conf-corr row's own
+    /// prose), the replay pin is bound to the identical-leg call
+    /// site, and the fleet pin binds `overall_status` consumption.
+    // Re-aim (conf-r1-corr): the pin now asserts the fixed shape.
     #[test]
     fn r_confc4_freshness_pin_self_satisfies() {
         let manifest = read_anchor(MANIFEST);
@@ -297,57 +321,85 @@ mod tests {
         }
         let pins = read_anchor(CORR_PINS);
         assert!(
-            pins.contains("manifest.contains(m)"),
-            "the freshness pin no longer uses bare substring contains — re-aim"
+            !pins.contains("manifest.contains(m)"),
+            "the freshness pin still uses bare substring contains — fix regressed"
         );
+        for needle in [
+            "[amendments docs/ring0/ABI-FREEZE-1.0.md",
+            "l.starts_with(&head)",
+            "overall_status=1",
+        ] {
+            assert!(
+                pins.contains(needle),
+                "row-shape freshness binding missing: `{needle}`"
+            );
+        }
     }
 
-    /// R-CONFC-5 (note): `evaluate()`'s set-membership added/removed
-    /// — order-blind, so a regen after arm reorder shows no drift.
+    /// R-CONFC-5 (note, FIXED by conf-r1-corr): `evaluate()` diffs
+    /// the shared rows' relative order — a pure reorder leaves the
+    /// added/removed sets empty but still surfaces `reordered`
+    /// drift entries that must be named like any other drift.
+    // Re-aim (conf-r1-corr): the pin now asserts the fixed shape.
     #[test]
     fn r_confc5_evaluate_order_blind() {
         let scope = flat(&read_anchor(SCOPE_PY));
         assert!(
-            scope.contains("added=[rforrindifrnotinc]"),
-            "added no longer a membership test — re-aim"
+            scope.contains("common_c!=common_d"),
+            "the shared-row order comparison is gone — fix regressed"
         );
         assert!(
-            scope.contains("removed=[rforrincifrnotind]"),
-            "removed no longer a membership test — re-aim"
+            scope.contains("\"reordered\""),
+            "the reordered-drift direction label is gone — fix regressed"
         );
     }
 
-    /// R-CONFC-6 (note): the §13 amendment corpus is cells[2]
-    /// verbatim — no CORPUS_CAP symmetry with the decision corpus.
+    /// R-CONFC-6 (note, FIXED by conf-r1-corr): the §13 amendment
+    /// corpus is capped like the decision corpus, and a marker whose
+    /// `*.md`/`ADR-<n>`/`| label |` citations do not resolve is not
+    /// valid cover — naming is not truth.
+    // Re-aim (conf-r1-corr): the pin now asserts the fixed shape.
     #[test]
     fn r_confc6_amendment_corpus_uncapped() {
         let scope = read_anchor(SCOPE_PY);
-        assert!(
-            scope.contains("return cells[2] if len(cells) >= 3 else \"\""),
-            "marker_surface_amendment no longer verbatim cells[2] — re-aim"
-        );
-        let fn_start = scope.find("def marker_surface_amendment").expect("fn missing");
-        let body = &scope[fn_start..fn_start + 700];
-        assert!(
-            !body.contains("CORPUS_CAP"),
-            "amendment corpus gained the cap — re-aim"
-        );
+        for needle in [
+            "cells[2][:CORPUS_CAP]",
+            "def bad_citations(",
+            "CITE_MD_RE",
+            "CITE_ADR_RE",
+            "CITE_ROW_RE",
+        ] {
+            assert!(
+                scope.contains(needle),
+                "cap/citation-validation fix missing: `{needle}`"
+            );
+        }
     }
 
-    /// R-CONFC-7 (note): no-git environments skip provenance with a
-    /// PASS-shaped note; a domain-less emit degrades `xn`'s close to
-    /// an any-domain ` TOOL_SPLICED` substring.
+    /// R-CONFC-7 (note, FIXED by conf-r1-corr): no-git environments
+    /// FAIL — provenance cannot be skipped — and a domain-less emit
+    /// line poisons the window (`badwin`) instead of degrading the
+    /// `xn` close to an any-domain ` TOOL_SPLICED` substring.
+    // Re-aim (conf-r1-corr): the pin now asserts the fixed shape.
     #[test]
     fn r_confc7_fail_soft_edges() {
         let sh = read_anchor(GATE_SH);
         assert!(
-            sh.contains("no git history — regen provenance check skipped"),
-            "the no-git skip note is gone — re-aim"
+            sh.contains("FAIL: no git history — regen provenance cannot be skipped"),
+            "the no-git path still skips provenance — fix regressed"
+        );
+        assert!(
+            !sh.contains("provenance check skipped"),
+            "the PASS-shaped skip note returned"
         );
         let g27 = read_anchor(RUN_G27);
         assert!(
-            g27.contains("dom=\"\""),
-            "the domain-less emit fallback changed — re-aim"
+            g27.contains("else badwin=1"),
+            "the domain-less emit poisoning is gone — fix regressed"
+        );
+        assert!(
+            !g27.contains("dom=\"\""),
+            "the domain-less emit fallback returned"
         );
     }
 
@@ -358,7 +410,7 @@ mod tests {
     fn verified_ships_hold() {
         let g27 = read_anchor(RUN_G27);
         for needle in [
-            "END {exit !(seen>=nth && !found)}",
+            "END {exit !(seen>=nth && !found && !badwin)}",
             "cap && index($0, dom \" TOOL_SPLICED\") {cap=0}",
             "_empty_marker_list",
             "overall_status=1",

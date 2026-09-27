@@ -177,7 +177,7 @@ mod tests {
         for needle in [
             "f\"§{m.group(1)}\", f\"§ {m.group(1)}\", f\"section {m.group(1)}\"",
             "return [f\"§{n}\", f\"§ {n}\", f\"section {n}\"]",
-            "cells[2] if len(cells) >= 3 else \"\"",
+            "cells[2][:CORPUS_CAP] if len(cells) >= 3 else \"\"", /* Re-aim (conf-r1-corr): R-CONFC-6 §13 corpus cap */
             "F-EVID-REV-1-5",
         ] {
             assert!(

@@ -4,11 +4,19 @@
 # Re-derives the frozen surface (tools/freeze_manifest.py) and diffs it against
 # the committed manifest (conformance/abi-freeze-1.0.manifest.txt):
 #
-#   * identical        -> the regen provenance leg: replay the LAST
-#     manifest-touching commit's transition through the scope rules —
-#     an identical pair can hide a drift+regen commit with zero
-#     amendment, so provenance is verified, not assumed (F-CONF-1-1).
-#     Requires full git history (actions/checkout fetch-depth: 0).
+#   * identical        -> the regen provenance leg: replay EVERY
+#     manifest-touching transition since the last verified-green point
+#     through the scope rules — an identical pair can hide a drift+regen
+#     commit with zero amendment, and a depth-1 replay is laundered by
+#     a two-commit sequence (ungated drift at C1, marker-only bake at
+#     C2), so every transition in the unverified range must be
+#     amendment-covered (F-CONF-1-1 + conf-corr-rev-1/R-CONFC-1).
+#     The walk bound is $ABI_FREEZE_REPLAY_BASE (CI: the PR base tip or
+#     the push's `before` SHA) merge-based with HEAD, else the newest
+#     manifest-toucher already contained in a CI-gated integration ref,
+#     else the baseline add — a truncated parent chain FAILs rather
+#     than skip provenance. Requires full git history
+#     (actions/checkout fetch-depth: 0).
 #   * differs          -> FAIL. Drift without a naming amendment marker is
 #     a violation outright (F-CONF-1-1); drift WITH covering markers —
 #     or marker rows landed without a bake — is a STALE manifest, itself
@@ -60,8 +68,11 @@ if cmp -s "$MANIFEST" "$DERIVED"; then
             exit 1
         fi
     else
-        echo "note: no git history — regen provenance check skipped"
-        echo "PASS: frozen surface identical to committed manifest"
+        # conf-corr-rev-1/R-CONFC-7: provenance cannot be skipped — an
+        # identical manifest pair in a git-less checkout attests nothing.
+        echo "FAIL: no git history — regen provenance cannot be skipped"
+        echo "  run in a full clone (actions/checkout fetch-depth: 0)"
+        exit 1
     fi
     exit 0
 fi

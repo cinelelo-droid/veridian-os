@@ -189,7 +189,6 @@ mod tests {
     fn f1_drift_without_amendment_fails_via_gate_source() {
         let sh = read_anchor(GATE_SH);
         for needle in [
-            "--replay-last-regen",
             "python3 tools/freeze_manifest.py --amend",
             "exit 1",
         ] {
@@ -206,13 +205,29 @@ mod tests {
             !drift_leg.contains("exit 0"),
             "a PASS path survives on the drift leg"
         );
+        // conf-r1-corr/R-CONFC-4: the replay pin is bound to the
+        // provenance CALL SITE — `--replay-last-regen` must sit inside
+        // the identical-manifest branch (between `if cmp -s` and its
+        // `fi`), ordered after the comparison, not merely present in
+        // the file.
+        let ident_leg = &tail[..drift_at];
+        let replay_at = ident_leg
+            .find("--replay-last-regen")
+            .expect("--replay-last-regen missing from the identical leg");
+        let call_at = ident_leg
+            .find("check_abi_scope.py")
+            .expect("scope call missing from the identical leg");
+        assert!(
+            call_at < replay_at,
+            "--replay-last-regen precedes its scope-check call site"
+        );
         let scope = read_anchor(SCOPE_PY);
         for needle in [
-            "def replay_last_regen(root, committed_secs):",
-            "FAIL: the committed manifest has no git history",
+            "def replay_last_regen(root, replay_since=None):",
+            "manifest-touching",
             "frozen surface drifted with NO amendment marker",
             "drifted rows are not named by any new amendment marker",
-            "PASS: manifest baseline commit",
+            "manifest baseline",
         ] {
             assert!(scope.contains(needle), "scope gate drifted: `{needle}`");
         }
@@ -238,10 +253,20 @@ mod tests {
     #[test]
     fn f2_manifest_freshness() {
         let manifest = read_anchor(MANIFEST);
+        // conf-r1-corr/R-CONFC-4: bind to the ROW SHAPE inside the
+        // amendments section — a bare `contains("u4")` self-satisfies
+        // via the a-conf-corr row's own prose ("carries the u4 and
+        // a-wave4-corr markers"), so each marker must be a §13 row's
+        // leading label cell.
+        let amend_at = manifest
+            .find("[amendments docs/ring0/ABI-FREEZE-1.0.md")
+            .expect("amendments section missing");
+        let amend = &manifest[amend_at..];
         for m in ["u4", "a-wave4-corr", "a-conf-corr"] {
+            let head = format!("{m} (");
             assert!(
-                manifest.contains(m),
-                "manifest stale — `{m}` marker unbaked"
+                amend.lines().any(|l| l.starts_with(&head)),
+                "manifest stale — no §13 row led by `{m}`"
             );
         }
         let scope = read_anchor(SCOPE_PY);
@@ -352,11 +377,18 @@ mod tests {
         assert!(runners.len() >= 60, "TCG runner census shrank");
         for (name, src) in &runners {
             if src.contains("for failpat in") && !src.contains("fp_hit") {
+                // conf-r1-corr/R-CONFC-4: bind the CONSUMPTION — a
+                // recorded hit must gate `overall_status`, not merely
+                // carry the fix's marker comment.
+                let write_at = src
+                    .find("fail_pattern=${failpat}:${hit}")
+                    .unwrap_or_else(|| {
+                        panic!("{name}: fail-pattern hits not recorded")
+                    });
                 assert!(
-                    src.contains(
-                        "echo \"iter${i}_fail_pattern=${failpat}:${hit}\" >> \"$cmd_side\"\n            # a-conf-corr/F-CONF-1-8"
-                    ),
-                    "{name}: fail-pattern hits still advisory-only"
+                    src[write_at..write_at + 600.min(src.len() - write_at)]
+                        .contains("overall_status=1"),
+                    "{name}: a recorded fail-pattern hit does not gate overall_status"
                 );
             }
             assert!(
@@ -378,11 +410,30 @@ mod tests {
                     "{name}: chain scan has no empty-chain guard"
                 );
             }
+            if let Some(at) = src.find("assert_chain() {") {
+                // conf-r1-corr/R-CONFC-2: the assert_chain family joined
+                // the F-8/9 sweep — check its OWN body window for the
+                // empty-list fail-close and the post-prev binding.
+                let body = &src[at..at + 1400.min(src.len() - at)];
+                assert!(
+                    body.contains("_empty_marker_list"),
+                    "{name}: assert_chain has no empty-chain guard"
+                );
+                assert!(
+                    body.contains("'$1>p{print $1;exit}'"),
+                    "{name}: assert_chain still binds first occurrence"
+                );
+                assert!(
+                    !body.contains("head -n"),
+                    "{name}: assert_chain first-occurrence binding returned"
+                );
+            }
         }
         // The canonical file's own needles.
         let g27 = read_anchor(RUN_G27);
         for needle in [
-            "END {exit !(seen>=nth && !found)}",
+            "END {exit !(seen>=nth && !found && !badwin)}",
+            "else badwin=1",
             "cap && index($0, dom \" TOOL_SPLICED\") {cap=0}",
             "_empty_marker_list",
             "overall_status=1",

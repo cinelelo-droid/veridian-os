@@ -205,8 +205,10 @@ mod tests {
             scope.contains("\"abi-freeze\"") && scope.contains("\"freeze doc\""),
             "the generic doc-name alternatives are gone — re-derive F-EVID-REV-1-2"
         );
+        // Re-aim (conf-r1-corr): R-CONFC-6 — the <3-cell fail-closed
+        // corpus is the same shape with the CORPUS_CAP symmetry bound.
         assert!(
-            scope.contains("cells[2] if len(cells) >= 3 else \"\""),
+            scope.contains("cells[2][:CORPUS_CAP] if len(cells) >= 3 else \"\""),
             "the <3-cell fail-closed corpus is gone — re-derive F-EVID-REV-1-2"
         );
         assert!(

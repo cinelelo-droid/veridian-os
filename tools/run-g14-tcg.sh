@@ -1071,10 +1071,10 @@ for ((i = 1; i <= repeat_n; i++)); do
     xc() { # <emit-substr> <nth> <want> — find <want> inside the
         # window from the nth EMIT match to the next TOOL_SPLICED.
         awk -v emit="$1" -v nth="$2" -v want="$3" '
-            index($0, emit) {seen++; if (seen==nth) {cap=1; dom=""; if (match($0, /^\[[A-Z]+\]/)) dom=substr($0, 1, RLENGTH)}}
+            index($0, emit) {seen++; if (seen==nth) {cap=1; if (match($0, /^\[[A-Z]+\]/)) dom=substr($0, 1, RLENGTH); else badwin=1}}
             cap && index($0, dom " TOOL_SPLICED") {cap=0}
             cap && index($0, want) {found=1}
-            END {exit !found}
+            END {exit !(found && !badwin)}
         ' "$scan_log"
     }
     xc_ok=0; xc_fails=()
