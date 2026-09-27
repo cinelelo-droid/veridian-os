@@ -231,8 +231,13 @@ mod tests {
             main.contains("for spec in crate::loader::DRIVER_DOMAINS"),
             "domain spawn loop shape drifted"
         );
+        // Re-aim (spawn-runv): the call gained the `args` param and
+        // wrapped multi-line — pin the call site + the boot-arm's
+        // argv-less `None` tail.
         assert!(
-            main.contains("crate::loader::spawn_driver_domain(domain_data, spec, &mut boot_tid)"),
+            main.contains("crate::loader::spawn_driver_domain(")
+                && main.contains("&mut boot_tid,")
+                && main.contains("None,\n"),
             "domain spawn call drifted"
         );
     }

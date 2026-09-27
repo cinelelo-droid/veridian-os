@@ -10618,6 +10618,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shellverbs_r1_corr",
         // Re-aim (shellverbs-rev-1): review pin file admitted at END.
         "r_shellverbs_rev1",
+        // Re-aim (spawn-runv): the RUNV/ARG pin file, sorted slot.
+        "r_spawn_runv",
         "r_succ_table_corr",
         "r_sys_audit1",
         "r_sys_corr1",
@@ -11001,6 +11003,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
         "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
         "| shellverbs-rev-1 |",
+        "| spawn-runv |", // Re-aim (spawn-runv): lane ledger row admitted
         "| succ-table-corr |",
         "| sys-r1-corr |",
         "| sys-rev-1 |",
@@ -11067,11 +11070,15 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 16768)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate)
+        "census:SHELL" => "(SHELL, 16786)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged
+
+
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "16_768", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768
+        "census:SHELL_k" => "16_786", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786
+
+
         // r_llm_audit1 count() census cells (live form `count("path") == N`
         // / `assert_eq!(count("path"), N)` — includes the `")` suffix so a
         // stale row in a different shape never matches).
@@ -11136,7 +11143,7 @@ pub fn expected_count(path: &str) -> usize {
         // block fused to registry_srv.
         // Re-aim (merge wave-a-c4): duplicate key union — the c4 arm's
         // 1_040 cell wins (its own Re-aim comment trails below).
-        "init/src/main.rs" => 1_040,
+        "init/src/main.rs" => 1_044, // Re-aim (spawn-runv): +4 — spawn_driver_domain's args arg wraps the call
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
         "registry/src/main.rs" => 396,
         "llm_agent/src/main.rs" => 986,
@@ -11748,3 +11755,12 @@ pub mod r_class3_r3_rev1;
 // write); the shell's `u26_run_file` gate refuses `not executable`
 // otherwise — docs/tracku/TMPFS-EXEC.md.
 pub mod r_tmpfs_exec;
+
+// Re-aim (merge spawn-runv): END-append union.
+// Re-aim (spawn-runv): END-append union.
+// `r_spawn_runv` — Track-U Wave B1 (SPAWN_OP_RUNV + the staged
+// SPAWN_OP_ARG push sequence): argv/envp transport for pm-spawned
+// programs, delivered through the DDENV v3 args block —
+// docs/tracku/SPAWN-RUNV.md.
+pub mod r_spawn_runv;
+

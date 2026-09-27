@@ -494,7 +494,7 @@ mod tests {
             "slot.saturating_add(1)",
             "u16::try_from(chunks).unwrap_or(u16::MAX)",
             "DDENV_SLOT_NONE:u16=0xFFFF",
-            "DDENV_VERSION:u32=2",
+            "DDENV_VERSION:u32=3", // Re-aim (spawn-runv): v3 carries DdenvArgs
             "IOMEM_CHUNK_SIZE_BITS:[u8;3]=[30,21,12]",
         ] {
             assert!(dv.contains(needle), "ddenv site missing: {needle}");
@@ -570,7 +570,7 @@ mod tests {
     fn frozen_wire_verbatim() {
         let dv = read_anchor(DDENV);
         for needle in [
-            "pub const DDENV_VERSION: u32 = 2;",
+            "pub const DDENV_VERSION: u32 = 3;", // Re-aim (spawn-runv)
             "pub const DDENV_SLOT_NONE: u16 = 0xFFFF;",
             "pub const DDENV_MAP_VADDR: u64 = 0x0000_7FFF_FD00_0000;",
         ] {

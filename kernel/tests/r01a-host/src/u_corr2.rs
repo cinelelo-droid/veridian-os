@@ -78,7 +78,9 @@ mod tests {
         // release clears it, and RUN/KILL/BUDGET from a live band's
         // tid take the typed `forbidden` — the guarded arm sits
         // ahead of the unguarded dispatch.
-        assert!(door.contains("spawn_driver_domain(program, &spec, &mut spawn_tid)"));
+        // Re-aim (spawn-runv): RUNV's `args` rides the 4th param;
+        // the call now sits inside `spawn_named`.
+        assert!(door.contains("spawn_driver_domain(program, &spec, &mut spawn_tid, args)"));
         assert!(door.contains("pool.record_tid(index, spawn_tid)"));
         assert!(door.contains("sc::SPAWN_OP_RUN | sc::SPAWN_OP_KILL | sc::SPAWN_OP_BUDGET"));
         assert!(door.contains("pool.tid_is_spawned(sender)"));

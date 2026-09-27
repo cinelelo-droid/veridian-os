@@ -63,16 +63,17 @@ mod tests {
 
     #[test]
     fn u8_version_vb1_max_of_intersection() {
-        // The window is [1,2]; negotiation is the assist/console
-        // rule — never a silent fallback.
-        assert_eq!(sc::SPAWN_VERSION, 2);
+        // Track-U B1 (spawn-runv) raised the window to [1,3] —
+        // negotiation is the assist/console rule — never a silent
+        // fallback. Re-aimed at merged truth.
+        assert_eq!(sc::SPAWN_VERSION, 3); // Re-aim (spawn-runv)
         assert_eq!(sc::SPAWN_VERSION_MIN, 1);
-        assert_eq!(sc::SPAWN_VERSION_MAX, 2);
+        assert_eq!(sc::SPAWN_VERSION_MAX, 3); // Re-aim (spawn-runv)
         assert_eq!(sc::spawn_negotiate_version(1, 1), Some(1));
         assert_eq!(sc::spawn_negotiate_version(2, 2), Some(2));
         assert_eq!(sc::spawn_negotiate_version(1, 2), Some(2));
-        assert_eq!(sc::spawn_negotiate_version(0, 9), Some(2));
-        assert_eq!(sc::spawn_negotiate_version(3, 9), None);
+        assert_eq!(sc::spawn_negotiate_version(0, 9), Some(3)); // Re-aim (spawn-runv)
+        assert_eq!(sc::spawn_negotiate_version(4, 9), None); // Re-aim (spawn-runv)
     }
 
     #[test]

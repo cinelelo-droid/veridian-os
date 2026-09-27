@@ -31,7 +31,7 @@ pub mod toolcall;
 pub mod d3_len;
 
 use core::ffi::c_void;
-use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_VERSION};
+use libveridian::ddenv::{Ddenv, DdenvArgs, DDENV_ARGS_MAGIC, DDENV_ARGS_VERSION, DDENV_MAGIC, DDENV_VERSION};
 use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
 use libveridian::syscalls::{decode_cap_transfer_window, print, yield_now};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
@@ -106,6 +106,26 @@ pub fn entry_rdi() -> u64 {
 pub fn corroborate_ddenv_zero(ddenv_addr: u64) -> bool {
     let ddenv = unsafe { &*(ddenv_addr as *const Ddenv) };
     ddenv.magic == DDENV_MAGIC && ddenv.version == DDENV_VERSION && ddenv.device_count == 0
+}
+
+/// Track-U B1 (SPAWN-RUNV): the mapped DDENV page's argv/envp block —
+/// `Some(&args)` only when the page's own magic/version corroborate
+/// AND the args block carries `DDENV_ARGS_MAGIC` at
+/// `DDENV_ARGS_VERSION`. `args.argc == 0` is the honest "spawned
+/// without argv" record (a RUN spawn or a boot domain), not a
+/// missing block — callers distinguish by `arg(i)` returning `None`.
+#[allow(unsafe_code)]
+pub fn ddenv_args(ddenv_addr: u64) -> Option<&'static DdenvArgs> {
+    let ddenv = unsafe { &*(ddenv_addr as *const Ddenv) };
+    if ddenv.magic == DDENV_MAGIC
+        && ddenv.version == DDENV_VERSION
+        && ddenv.args.magic == DDENV_ARGS_MAGIC
+        && ddenv.args.version == DDENV_ARGS_VERSION
+    {
+        Some(&ddenv.args)
+    } else {
+        None
+    }
 }
 
 // ── Lifecycle ──────────────────────────────────────────────────────

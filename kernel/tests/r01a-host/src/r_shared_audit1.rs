@@ -901,6 +901,8 @@ mod tests {
             sc::SPAWN_OP_STATUS, sc::SPAWN_OP_NEXT, sc::SPAWN_OP_CLOSE,
             sc::SPAWN_OP_ACK, sc::SPAWN_OP_ERR, sc::SPAWN_OP_DONE,
             sc::SPAWN_OP_KILL, sc::SPAWN_OP_BUDGET,
+            // Re-aim (spawn-runv): the v3 RUNV/ARG pair joins the band.
+            sc::SPAWN_OP_RUNV, sc::SPAWN_OP_ARG,
         ];
         for op in d3_ops {
             assert!((0x30..=0x4A).contains(&op), "D3 op {op:#x} out of band");
@@ -912,7 +914,7 @@ mod tests {
             assert!((0x60..=0x68).contains(&op), "CONSOLE op {op:#x} out of band");
         }
         for op in spawn_ops {
-            assert!((0x70..=0x7A).contains(&op), "SPAWN op {op:#x} out of band");
+            assert!((0x70..=0x7C).contains(&op), "SPAWN op {op:#x} out of band"); // Re-aim (spawn-runv)
         }
         // Cross-band disjointness — no op from one family collides
         // with another family's band.
@@ -920,7 +922,7 @@ mod tests {
             (&d3_ops, 0x30..=0x4A),
             (&assist_ops, 0x50..=0x5e),
             (&console_ops, 0x60..=0x68),
-            (&spawn_ops, 0x70..=0x7A),
+            (&spawn_ops, 0x70..=0x7C), // Re-aim (spawn-runv)
         ];
         for (ops, band) in all.iter() {
             for (other_ops, other_band) in all.iter() {

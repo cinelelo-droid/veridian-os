@@ -122,8 +122,8 @@ mod tests {
     fn r38_rev_ddenv_v2_wire_and_refusal() {
         let ddenv = read_anchor(DDENV_RS);
         assert!(
-            ddenv.contains("pub const DDENV_VERSION: u32 = 2;"),
-            "DDENV_VERSION stays 2"
+            ddenv.contains("pub const DDENV_VERSION: u32 = 3;"), // Re-aim (spawn-runv)
+            "DDENV_VERSION is 3 (v3 carries DdenvArgs)"
         );
         assert!(
             ddenv.contains("chunk_count: u16,") && ddenv.contains("cap_slot: u16,"),

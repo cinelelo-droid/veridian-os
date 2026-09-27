@@ -720,7 +720,7 @@ mod tests {
     /// v1 reader's version check refuses cleanly.
     #[test]
     fn r38_1_ddenv_v2_layout_and_version() {
-        assert_eq!(ddenv::DDENV_VERSION, 2, "v2: per-chunk occupancy");
+        assert_eq!(ddenv::DDENV_VERSION, 3, "v3: args block appended"); // Re-aim (spawn-runv)
         assert_eq!(
             ddenv::IOMEM_CHUNK_SIZE_BITS,
             [30, 21, 12],
@@ -729,7 +729,7 @@ mod tests {
         assert_eq!(core::mem::size_of::<ddenv::DdenvMmio>(), 24);
         assert_eq!(core::mem::size_of::<ddenv::DdenvIrq>(), 8);
         assert_eq!(core::mem::size_of::<ddenv::DdenvDevice>(), 136);
-        assert_eq!(core::mem::size_of::<ddenv::Ddenv>(), 1104);
+        assert_eq!(core::mem::size_of::<ddenv::Ddenv>(), 1632); // Re-aim (spawn-runv): +528B args
         // The v1-refusal mechanism: the zero-page corroboration checks
         // `version == DDENV_VERSION` — a v1 block refuses at the gate.
         let rt = read_anchor("userland_rt/src/lib.rs");
@@ -806,7 +806,7 @@ mod tests {
         assert_eq!(entry.mmio[1].chunk_count, 2);
         assert_eq!(entry.irq[0].cap_slot, 43, "IRQ lands after both runs");
         assert_eq!(entry.handle_slot, 44);
-        assert_eq!(block.version, 2);
+        assert_eq!(block.version, ddenv::DDENV_VERSION); // Re-aim (spawn-runv): v3 args block
     }
 
     // ── (iv) ROM-BAR probe ─────────────────────────────────────────

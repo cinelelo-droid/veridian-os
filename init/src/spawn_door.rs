@@ -58,6 +58,33 @@
 //! channel (`SYS_PRINT`) — a console-bind arm for spawned programs is
 //! the recorded deferral, not this step.
 //!
+//! ## Track-U B1: RUNV — argv/envp transport (v3)
+//!
+//! `SPAWN_OP_RUNV [op, name_w0..w3, argc, envc]` arms an inbound
+//! staged-entry sequence: the client then pushes `argc+envc` bounded
+//! string entries, one per `SPAWN_OP_ARG [op, seq, str_w0..w3]` call,
+//! `seq` strictly in order, argv first then envp — the
+//! reverse-direction mirror of the NEXT pull (the door stages, the
+//! client drives cursor order). The wire choice is documented in the
+//! contract's Wave-B1 amendment: the 8-word request budget cannot
+//! carry an inline argv block, and a CSpace-deposited frame would
+//! run a parallel trust path beside `revoke_deposits`' minted-pair
+//! revocation — the stage stays inside the session's own pull
+//! discipline (lapse-on-non-ARG, lapse-on-ERR, CLOSE drops it).
+//! RUNV runs RUN's own arm-time preflight (name decode → member
+//! resolve → ELF demand bound) BEFORE the arm — a refused program
+//! never stages — and every malformed ARG (no stage, short wire,
+//! set reserved words, out-of-order seq, field with no in-bounds
+//! NUL / dirty tail / non-printable byte, envp without `=` at ≥1)
+//! is the typed `malformed` refusal and the stage lapses: never a
+//! partial spawn. The final ARG commits through RUN's own leg
+//! (`spawn_named`), so the band acquire / typed refusals / proc
+//! record / `ACK|pid` are verbatim RUN semantics. `epoch_ver < 3`
+//! refuses `unsupported-version`. Delivery to the child extends the
+//! channel the child already reads: DDENV bumps to version 3 with a
+//! `DdenvArgs` block (`argv[0]` = program name); `arg(0)`-absent
+//! means a RUN or boot spawn, never a missing field.
+//!
 //! ## The U8 lifecycle surface (v2)
 //!
 //! KILL terminates a spawned domain by pid — probe the band's domain
@@ -82,6 +109,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use libveridian::ipc::{ServiceName, OP_REGISTER};
 use libveridian::syscalls::{ipc_call, ipc_receive, ipc_reply_recv};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
+use veridian_shared::ddenv::DdenvArgs;
 use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::spawn_contract as sc;
 use veridian_shared::syscall_abi::FRAME_MAP_WRITE;
@@ -275,6 +303,47 @@ impl Pull {
     }
 }
 
+/// Track U Wave B1 (SPAWN-RUNV): the inbound staged-entry sequence a
+/// RUNV arms — the reverse-direction mirror of `Pull`. The client
+/// pushes `argc + envc` bounded string entries through SPAWN_OP_ARG
+/// (one per call, `seq` in order, argv first then envp); the last
+/// push commits the spawn through RUN's own leg. Lapse rules mirror
+/// the pull's: any op that is not ARG abandons the stage, any ERR
+/// reply lapses it, CLOSE and epoch end close it.
+struct ArgStage {
+    /// The staged argv/envp in DDENV-wire shape — counts set at arm
+    /// (RUNV's header is validated before the arm), fields filled
+    /// one entry per ARG push; the commit hands `&args` to the
+    /// loader's DDENV leg verbatim.
+    args: DdenvArgs,
+    /// The RUNV-decoded program name (`name_len` bytes of `name`).
+    name: [u8; 32],
+    name_len: usize,
+    /// The next `seq` the door expects — the in-order push cursor.
+    next_seq: usize,
+    armed: bool,
+}
+
+impl ArgStage {
+    const fn new() -> Self {
+        Self {
+            args: DdenvArgs::new(),
+            name: [0; 32],
+            name_len: 0,
+            next_seq: 0,
+            armed: false,
+        }
+    }
+
+    fn lapse(&mut self) {
+        self.armed = false;
+    }
+
+    fn total(&self) -> usize {
+        self.args.argc as usize + self.args.envc as usize
+    }
+}
+
 /// Called from `_start` after every boot spawn path (agents +
 /// `DRIVER_DOMAINS` + vfs fallback) has settled — proc rows recorded
 /// before this point happen-before the thread's start by
@@ -443,17 +512,11 @@ fn revoke_deposits(out: &RecvOutput) {
     }
 }
 
-/// The RUN op — sweep → resolve → preflight → acquire → spawn → record.
-/// Runs entirely inside the door thread, which owns `pool`.
-fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
-    reap_dead_bands(pool);
-
-    let mut name = [0u8; 32];
-    let name_len = match decode_name(words, &mut name) {
-        Some(n) => n,
-        None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
-    };
-
+/// The member resolve + ELF demand bound — RUN's arm-time
+/// preflight, factored so the RUNV arm runs it too (a refused
+/// program never arms a stage). `Err(code)` is the ERR payload
+/// verbatim; `Ok` carries the resolved member's bytes.
+fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {
     // `user-<name>.elf` against the still-mapped initramfs — the
     // declared program-manifest bound (M-U-1a): only `user-` members
     // are spawnable; a service name decodes but resolves to an absent
@@ -464,7 +527,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     member[5 + name_len..5 + name_len + 4].copy_from_slice(b".elf");
     let member_str = match core::str::from_utf8(&member[..5 + name_len + 4]) {
         Ok(s) => s,
-        Err(_) => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
+        Err(_) => return Err(sc::SPAWN_ERR_MALFORMED),
     };
 
     let initramfs_base = INITRAMFS_BASE.load(Ordering::Relaxed);
@@ -477,9 +540,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     let archive = TarArchive::new(elf_data.as_ptr(), elf_data.len());
     let program = match archive.find_file(member_str) {
         Some(d) => d,
-        None => {
-            return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PROGRAM)
-        }
+        None => return Err(sc::SPAWN_ERR_NO_SUCH_PROGRAM),
     };
 
     // Typed bound before the pool acquire: `demand + 4 stack + 1
@@ -487,11 +548,30 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     // arithmetic the spawn path enforces.
     let demand = match elf_demand_pages(program) {
         Some(p) => p,
-        None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
+        None => return Err(sc::SPAWN_ERR_MALFORMED),
     };
     if demand + 5 > spawn_pool::SPAWNED_STAGE_SLOTS {
-        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_PROGRAM_TOO_LARGE);
+        return Err(sc::SPAWN_ERR_PROGRAM_TOO_LARGE);
     }
+    Ok(program)
+}
+
+/// The shared spawn leg — sweep → preflight → acquire → spawn →
+/// record. `args` is `Some` only on a RUNV commit; it lands verbatim
+/// in the child's DDENV v3 args block (RUN passes `None` — the page
+/// keeps the stamped-empty block).
+fn spawn_named(
+    name: &[u8],
+    name_len: usize,
+    args: Option<&DdenvArgs>,
+    pool: &mut SpawnPool,
+) -> u64 {
+    reap_dead_bands(pool);
+
+    let program = match program_preflight(name, name_len) {
+        Ok(p) => p,
+        Err(code) => return sc::spawn_reply(sc::SPAWN_OP_ERR, code),
+    };
 
     let index = match pool.acquire() {
         Ok(i) => i,
@@ -544,7 +624,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     print("\n");
 
     let mut spawn_tid = 0u64;
-    if !spawn_driver_domain(program, &spec, &mut spawn_tid) {
+    if !spawn_driver_domain(program, &spec, &mut spawn_tid, args) {
         pool.release(index);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_SPAWN_FAILED);
     }
@@ -567,6 +647,113 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     // it (the map is bounded by the pool's own band count).
     pool.record_tid(index, spawn_tid);
     sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
+}
+
+/// The RUN op — decode the name field, then the shared spawn leg
+/// (argv-less: the child's DDENV v3 page keeps the zeroed args
+/// block). Runs entirely inside the door thread, which owns `pool`.
+fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
+    let mut name = [0u8; 32];
+    let name_len = match decode_name(words, &mut name) {
+        Some(n) => n,
+        None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
+    };
+    spawn_named(&name[..name_len], name_len, None, pool)
+}
+
+/// The RUNV op (v3) — `[op, name_w0..w3, argc, envc]`: validate the
+/// header, run RUN's own arm-time preflight (name decode → member
+/// resolve → ELF demand bound — a refused program never arms a
+/// stage), then arm the inbound ARG stage. Replies
+/// `ACK | (argc+envc)<<32` or the typed refusal verbatim; every
+/// refusal precedes the arm — never a partial stage.
+fn op_runv(out: &RecvOutput, stage: &mut ArgStage) -> u64 {
+    // Header shape: complete at SPAWN_RUNV_WORDS, `w[7]` reserved-0.
+    if (out.length as usize) < sc::SPAWN_RUNV_WORDS || out.words[7] != 0 {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+    }
+    let argc = out.words[5];
+    let envc = out.words[6];
+    // The hard caps — argv[0] is the program name (POSIX), so a
+    // zero-argc RUNV is malformed rather than an argv-less spawn.
+    if argc < 1
+        || argc > sc::SPAWN_ARGV_MAX as u64
+        || envc > sc::SPAWN_ENVP_MAX as u64
+    {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+    }
+    let mut name = [0u8; 32];
+    let name_len = match decode_name(&out.words, &mut name) {
+        Some(n) => n,
+        None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
+    };
+    if let Err(code) = program_preflight(&name[..name_len], name_len) {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, code);
+    }
+    let mut args = DdenvArgs::new();
+    args.argc = argc as u32;
+    args.envc = envc as u32;
+    stage.args = args;
+    stage.name = name;
+    stage.name_len = name_len;
+    stage.next_seq = 0;
+    stage.armed = true;
+    sc::spawn_reply(sc::SPAWN_OP_ACK, argc + envc)
+}
+
+/// The ARG op (v3) — `[op, seq, str_w0..w3]`: push one staged entry
+/// of the armed RUNV, `seq` strictly in order. A non-final push
+/// replies `ACK | next_seq<<32`; the final push commits the spawn
+/// through `spawn_named` (RUN's own leg — `ACK | pid<<32` or its
+/// typed refusal). Every malformed shape — no stage armed, short
+/// wire, set reserved words, out-of-order seq, a field with no
+/// in-bounds NUL / a dirty tail / a non-printable byte, an envp
+/// entry without `=` at ≥1 — is the typed `malformed` refusal, and
+/// the reply-side ERR lapse drops the stage: no partial spawn, ever.
+fn op_arg(out: &RecvOutput, stage: &mut ArgStage, pool: &mut SpawnPool) -> u64 {
+    let malformed = |stage: &mut ArgStage| -> u64 {
+        stage.lapse();
+        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
+    };
+    if !stage.armed
+        || (out.length as usize) < sc::SPAWN_ARG_WORDS
+        || out.words[6] != 0
+        || out.words[7] != 0
+    {
+        return malformed(stage);
+    }
+    let seq = out.words[1] as usize;
+    if seq != stage.next_seq || seq >= stage.total() {
+        return malformed(stage);
+    }
+    let mut field = [0u64; sc::SPAWN_ARG_FIELD_WORDS];
+    field.copy_from_slice(&out.words[2..6]);
+    let mut text = [0u8; sc::SPAWN_ARG_BYTES];
+    let len = match sc::spawn_entry_decode(&field, &mut text) {
+        Some(l) => l,
+        None => return malformed(stage),
+    };
+    let argc = stage.args.argc as usize;
+    if seq < argc {
+        stage.args.argv[seq][..len].copy_from_slice(&text[..len]);
+    } else {
+        // envp entries carry `NAME=value` — `=` at position ≥1.
+        let eq = text[..len].iter().position(|&b| b == b'=');
+        if !eq.is_some_and(|p| p >= 1) {
+            return malformed(stage);
+        }
+        stage.args.envp[seq - argc][..len].copy_from_slice(&text[..len]);
+    }
+    stage.next_seq += 1;
+    if stage.next_seq < stage.total() {
+        // Flow control — the payload is the next seq the door
+        // expects, so a client can never lose the cursor.
+        return sc::spawn_reply(sc::SPAWN_OP_ACK, stage.next_seq as u64);
+    }
+    // The final entry commits — RUN's leg verbatim on the staged set.
+    let reply = spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool);
+    stage.lapse(); // the stage is consumed — committed or refused
+    reply
 }
 
 /// The KILL op (v2) — terminate a spawned domain by pid through the
@@ -731,6 +918,9 @@ extern "C" fn spawn_door_server_entry() -> ! {
     let mut bound_name: Option<&'static str> = None;
     let mut epoch_ver: u64 = 0;
     let mut pull = Pull::new();
+    // Track-U B1: the RUNV inbound stage — same arming discipline as
+    // the pull, inbound direction.
+    let mut stage = ArgStage::new();
 
     // The reply-bound serve loop — `ipc_reply_recv` folds each reply
     // into the next receive; a failed reply re-arms a bare receive
@@ -746,6 +936,14 @@ extern "C" fn spawn_door_server_entry() -> ! {
             revoke_deposits(&out);
             let op = out.words[0];
             let sender = out.sender_tid;
+
+            // Track-U B1: every op that is not ARG abandons the armed
+            // stage before dispatching — the pull lapse rule mirrored
+            // into the push direction (an op arriving mid-stage is a
+            // fresh request, never a stage entry).
+            if op != sc::SPAWN_OP_ARG {
+                stage.lapse();
+            }
 
             // Session rules — HELLO/CLOSE handle their own lattice;
             // every other op needs the bound epoch.
@@ -854,9 +1052,42 @@ extern "C" fn spawn_door_server_entry() -> ! {
                                 pull.lapse();
                                 sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)
                             }
+                            // Track-U B1: RUNV/ARG are init-authority
+                            // ops under the same caller-class gate —
+                            // the arm body stays separate so the v2
+                            // pattern line above stays verbatim.
+                            sc::SPAWN_OP_RUNV | sc::SPAWN_OP_ARG
+                                if pool.tid_is_spawned(sender)
+                                    || !is_pm_spawn_client(bound_name) =>
+                            {
+                                pull.lapse();
+                                sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)
+                            }
                             sc::SPAWN_OP_RUN => {
                                 pull.lapse();
                                 op_run(&out.words, &mut pool)
+                            }
+                            sc::SPAWN_OP_RUNV => {
+                                pull.lapse();
+                                if epoch_ver < 3 {
+                                    sc::spawn_reply(
+                                        sc::SPAWN_OP_ERR,
+                                        sc::SPAWN_ERR_UNSUPPORTED_VERSION,
+                                    )
+                                } else {
+                                    op_runv(&out, &mut stage)
+                                }
+                            }
+                            sc::SPAWN_OP_ARG => {
+                                pull.lapse();
+                                if epoch_ver < 3 {
+                                    sc::spawn_reply(
+                                        sc::SPAWN_OP_ERR,
+                                        sc::SPAWN_ERR_UNSUPPORTED_VERSION,
+                                    )
+                                } else {
+                                    op_arg(&out, &mut stage, &mut pool)
+                                }
                             }
                             sc::SPAWN_OP_LIST => {
                                 let count = proc_table::len();
@@ -931,6 +1162,12 @@ extern "C" fn spawn_door_server_entry() -> ! {
                     }
                 }
             };
+
+            // Track-U B1: any ERR reply lapses the stage — the pull's
+            // ERR-lapses rule applied to the inbound direction.
+            if reply & 0xffff_ffff == sc::SPAWN_OP_ERR {
+                stage.lapse();
+            }
 
             let mut reply_msg = MessageRegisters::new();
             reply_msg.words[0] = reply;

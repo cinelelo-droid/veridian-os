@@ -1005,7 +1005,7 @@ mod tests {
     #[test]
     fn r38_3_ddenv_v2_offsets_frozen() {
         use core::mem::offset_of;
-        assert_eq!(ddenv::DDENV_VERSION, 2);
+        assert_eq!(ddenv::DDENV_VERSION, 3); // Re-aim (spawn-runv): v3 carries DdenvArgs
         assert_eq!(ddenv::DDENV_MAGIC, u32::from_le_bytes(*b"DDEV"));
         // DdenvMmio — the v2 record: chunk_count at 18, still 24 B.
         assert_eq!(offset_of!(ddenv::DdenvMmio, phys_base), 0);
@@ -1037,7 +1037,7 @@ mod tests {
         assert_eq!(offset_of!(ddenv::Ddenv, version), 4);
         assert_eq!(offset_of!(ddenv::Ddenv, device_count), 8);
         assert_eq!(offset_of!(ddenv::Ddenv, devices), 16);
-        assert_eq!(core::mem::size_of::<ddenv::Ddenv>(), 1104);
+        assert_eq!(core::mem::size_of::<ddenv::Ddenv>(), 1632); // Re-aim (spawn-runv): +528B args block
         assert_eq!(core::mem::align_of::<ddenv::Ddenv>(), 8);
         // Constants the readers share.
         assert_eq!(ddenv::DDENV_SLOT_NONE, 0xFFFF);
@@ -1123,7 +1123,7 @@ mod tests {
         assert_eq!(entry.irq[0].line, 9);
         assert_eq!(entry.dma_authority_slot, 174);
         assert_eq!(entry.handle_slot, 175);
-        assert_eq!(block.version, 2);
+        assert_eq!(block.version, ddenv::DDENV_VERSION); // Re-aim (spawn-runv): v3 args block
 
         // `device_window_len` is the same enumerator's count +
         // irq + dma + handle — and saturates rather than wrapping.

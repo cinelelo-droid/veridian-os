@@ -667,7 +667,8 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 16768)", /* Re-aim (merge shell-r3): merged SHELL cell */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */ /* Re-aim (tmpfs-exec): cell at merged truth */ "Re-aim (u32)"] {
+        for needle in ["(SHELL, 16786)", /* Re-aim (merge shell-r3): merged SHELL cell */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */ /* Re-aim (tmpfs-exec): cell at merged truth */ "Re-aim (u32)"] {
+
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         assert!(

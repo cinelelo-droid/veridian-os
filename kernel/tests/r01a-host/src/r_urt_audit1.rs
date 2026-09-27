@@ -199,7 +199,7 @@ mod tests {
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
             // Re-aim (a-vfs2-corr): d3_len.rs module landed.
-            (URT_LIB, 869),
+            (URT_LIB, 889), // Re-aim (spawn-runv): +20 ddenv_args typed reader
 // Re-aim (g22): the script arm + census rows landed (+193).
 // Re-aim (g20): the 'seq walk's repair arm + the
 // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
@@ -248,12 +248,13 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 16768) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16621 class2 +19 shellverbs */ /* Re-aim (a-class2-corr): (SHELL, 16616) -> 16621 — +5 SHELL_VARS_MAX pin block (F-CLASS-2-4) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 — u40 verbs over shell-r3 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */
+            (SHELL, 16786) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16621 class2 +19 shellverbs */ /* Re-aim (a-class2-corr): (SHELL, 16616) -> 16621 — +5 SHELL_VARS_MAX pin block (F-CLASS-2-4) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 — u40 verbs over shell-r3 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */ /*  Re-aim (spawn-runv): +18 — `run` splits the tail into RUNV argv  */
+
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 512), // Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + attr alphabet + ERR_PERMISSION
 // Re-aim (a-vfs-corr): +51 — the wire-name bound's
-            (SPAWN, 426 /* Re-aim (merge exit-status-1): +12 — §8 exit-status amendment rows */),
+            (SPAWN, 592 /* Re-aim (merge exit-status-1): +12 — §8 exit-status amendment rows */ /* Re-aim (spawn-runv): +166 — RUNV/ARG ops, caps, entry codec, v3 amendment */),
 // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).

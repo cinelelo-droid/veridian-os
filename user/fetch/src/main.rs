@@ -29,8 +29,8 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{print, process_exit, thread_arg0};
 use userland_rt::{
-    call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, lookup_service, park,
-    print_dec, print_hex, pull_bounded,
+    call_words, corroborate_ddenv_zero, d3_pull_word, ddenv_args, entry_rdi, lookup_service,
+    park, print_dec, print_hex, pull_bounded,
 };
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, d3_vfs_err_reply, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_ERR,
@@ -57,7 +57,9 @@ const REG: u64 = DOMAIN_SERVICE_REGISTRY_SLOT;
 const STAGE_WORDS: usize = 128;
 
 /// The demo path — VRD1FS's first entry, byte-verbatim since the D1
-/// image landed.
+/// image landed. Track-U B1 (SPAWN-RUNV): `argv[1]` overrides it —
+/// `run fetch <path>` stages the path through the pm door's ARG
+/// pushes into this domain's DDENV args block.
 const FETCH_PATH: &str = "hello.txt";
 
 /// vfs READ window — the server's own bound (the shell's sector-leg
@@ -163,6 +165,22 @@ pub extern "C" fn rust_entry() -> ! {
     }
     print("[FETCH] domain-arm corroborated\n");
 
+    // Track-U B1: `argv[1]` is the path override (`run fetch
+    // <path>`); a RUN or bare `run fetch` stamps argc≤1 and the
+    // default stands. The block corroborated with the page, so a
+    // present-but-odd block just keeps the default.
+    let mut path = FETCH_PATH;
+    if let Some(args) = ddenv_args(rdi) {
+        if let Some(p) = args.arg(1) {
+            if !p.is_empty() {
+                path = p;
+            }
+        }
+    }
+    print("[FETCH] argv1=");
+    print(path);
+    print("\n");
+
     // vfs is the read-path provider — `hello.txt` is staged on it
     // verbatim. tmpfs is the same-wire fallback when no blk provider
     // registered (a profile without the D1 disk still demos the
@@ -179,7 +197,7 @@ pub extern "C" fn rust_entry() -> ! {
     }
 
     let mut stage = [0u64; STAGE_WORDS];
-    let words = read_all(ep, FETCH_PATH, &mut stage);
+    let words = read_all(ep, path, &mut stage);
     if words == 0 {
         let _ = call_words(ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
         print("[FETCH] FAIL reason=read-empty\n");
@@ -192,7 +210,7 @@ pub extern "C" fn rust_entry() -> ! {
     print("[FETCH] ns=");
     print(ns);
     print(" path=");
-    print(FETCH_PATH);
+    print(path);
     print(" bytes=");
     print_dec(words * 8);
     print("\n");
