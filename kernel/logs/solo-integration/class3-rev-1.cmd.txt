@@ -1,0 +1,47 @@
+TIMESTAMP: 2026-09-27T13:35Z (UTC, rev/class-3 lane run)
+BASE: hoplite/parion-f1e092d0 @ 7b45894b78783b1ed915e7aa2036a6f3ea471ef1
+BRANCH: rev/class-3 (off origin/hoplite/parion-f1e092d0)
+VERDICT: REVISE — 0c/0M/1m/3n (docs/reviews/REVIEW-CLASS3.md). R-CLASS3-1 (m): F-C3B-1 retention is dead code — release_pending_exit fires inside delete_thread_impl (:4221) before the resolved gate; the sweep's Some(entry) probe can never re-drive a deleted thread's record; the RETAINED log prints on a dropped record. R-CLASS3-2 (n): CREATE-on-existing truncate leaves the pre-truncate arena tail through the later DELETE. R-CLASS3-3 (n): unchecked (k + group_size - 1) in from_int4_parts (latent). R-CLASS3-4 (n): idx-scoped consume can hit a recycled index's fresh record (pre-existing). F-C3C-1/C-2/C-3/D-1/B-2(DELETE) verified closed at mechanism level.
+
+GATES:
+
+=== gate 1: host suite ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: ok. 5801 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.52s
+
+=== gate 2: abi freeze ===
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== gate 3: kernel checks (default / virtio / bringup-self-tests / iommu-program) ===
+=== cargo check -p veridian-kernel --target x86_64-unknown-none  ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.97s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.35s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.53s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+
+=== gate 3b: userland crates ===
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+warning: `init` (bin "init") generated 14 warnings (run `cargo fix --bin "init" -p init` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.68s
+
+=== gate 4: crate tests ===
+$ cd /tmp && cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+$ cd /tmp && cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cd /tmp && cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

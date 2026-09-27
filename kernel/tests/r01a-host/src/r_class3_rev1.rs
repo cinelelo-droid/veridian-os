@@ -1,0 +1,279 @@
+//! Lane `rev/class-3` (r_class3_rev1): the adversarial REVIEW of the
+//! merged class-3 corrective `corr/class-3` (`docs/corr/CLASS3-CORRECTIVE.md`,
+//! content commit `8b0dd30a`, merge `7d495c23` on
+//! `hoplite/parion-f1e092d0`) against `docs/audit-class-3.md`. Pins bind
+//! the verified closures AND the defect truth — the F-C3B-1 retention
+//! arm is pinned in its unreachable shape so a real fix flips the pin.
+//! Verdict: REVISE 0c/0M/1m/3n — `docs/reviews/REVIEW-CLASS3.md`.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::successor_admits;
+
+    const REVIEW_MD: &str = "docs/reviews/REVIEW-CLASS3.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/class3-rev-1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const LOADER: &str = "init/src/loader.rs";
+    const SCHED: &str = "kernel/src/sched/scheduler.rs";
+    const TIMER: &str = "kernel/src/arch/x86_64/timer.rs";
+    const VFS_SERVER: &str = "vfs_server/src/main.rs";
+    const MICROTENSOR: &str = "llm_agent/src/microtensor.rs";
+    const TMPFS: &str = "tmpfs/src/main.rs";
+
+    // ── verified closures: pins bind the CLOSED shapes ──
+
+    /// F-C3C-1 CLOSED: one shared table-extent gate serves all five
+    /// ELF consumers; every phdr iteration is checked; zero unchecked
+    /// offset/end forms survive.
+    #[test]
+    fn f_c3c1_closed_shared_gate_census() {
+        let ld = read_anchor(LOADER);
+        assert_eq!(
+            ld.matches("phdr_table_in_bounds(ehdr").count(),
+            6,
+            "shared phdr gate: 5 consumers + def"
+        );
+        assert_eq!(
+            ld.matches("checked_add(i.checked_mul(size_of::<Elf64_Phdr>())").count(),
+            5,
+            "checked per-entry phdr arithmetic census"
+        );
+        assert_eq!(
+            ld.matches("phoff + i * size_of::<Elf64_Phdr>()").count()
+                + ld.matches("ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>()").count()
+                + ld.matches("phdr_offset + size_of::<Elf64_Phdr>()").count(),
+            0,
+            "unchecked phdr arithmetic reappeared"
+        );
+        // Every ehdr deref is preceded by the header-length gate.
+        assert_eq!(
+            ld.matches("elf_data.len() < size_of::<Elf64_Ehdr>()").count(),
+            5,
+            "an ehdr deref lost its length gate"
+        );
+    }
+
+    /// F-C3C-2 CLOSED: the wire count's byte extent is checked before
+    /// the retry loop; the unchecked `* 512` form is gone.
+    #[test]
+    fn f_c3c2_closed_checked_stream() {
+        let vs = read_anchor(VFS_SERVER);
+        assert!(vs.contains("(count as usize).checked_mul(512)"));
+        assert_eq!(vs.matches("count as usize * 512").count(), 0);
+        let i = vs.find("fn domain_read_range(").unwrap();
+        let body = &vs[i..(i + 4000).min(vs.len())];
+        let checked = body.find("checked_mul(512)").unwrap();
+        let retry = body.find("for _ in 0..PROVIDER_RETRIES").unwrap();
+        assert!(checked < retry, "checked_mul must precede the retry loop");
+    }
+
+    /// F-C3C-3 CLOSED: `from_int4_parts` refuses with `None` on every
+    /// malformed arm — zero panic levers in the body.
+    #[test]
+    fn f_c3c3_closed_option_refusal() {
+        let mt = read_anchor(MICROTENSOR);
+        let i = mt.find("pub fn from_int4_parts").unwrap();
+        let body = &mt[i..(i + 1800).min(mt.len())];
+        assert!(body.contains("-> Option<Self>"));
+        assert!(body.matches("return None").count() >= 4);
+        assert!(!body.contains(".expect(") && !body.contains("assert_") && !body.contains("panic!"));
+        assert!(mt.contains("fn checked_num_elements(shape: &[usize]) -> Option<usize>"));
+    }
+
+    /// F-C3D-1 CLOSED: the vestigial timer try_lock arm is gone and the
+    /// kernel-wide census holds at 43 sites in 8 files (central
+    /// census cell `census:try_lock`).
+    #[test]
+    fn f_c3d1_closed_timer_census() {
+        let t = read_anchor(TIMER);
+        assert!(!t.contains("try_lock"), "try_lock returned to timer.rs");
+        assert!(!t.contains("tick % 100"), "vestigial per-100-tick arm returned");
+        // Kernel-wide census — sites and files (class3-rev-1 cells).
+        let mut sites = 0usize;
+        let mut files = 0usize;
+        for f in [
+            "kernel/src/arch/x86_64/syscall.rs",
+            "kernel/src/arch/x86_64/timer.rs",
+            "kernel/src/serial.rs",
+            "kernel/src/cap/space.rs",
+            "kernel/src/iommu/mod.rs",
+            "kernel/src/sched/scheduler.rs",
+            "kernel/src/mm/vmm.rs",
+            "kernel/src/ipc/endpoint.rs",
+            "kernel/src/vm.rs",
+        ] {
+            let n = read_anchor(f).matches("try_lock").count();
+            sites += n;
+            if n > 0 {
+                files += 1;
+            }
+        }
+        assert_eq!(
+            sites.to_string(),
+            crate::current_value("census:try_lock_sites"),
+            "kernel try_lock site census drifted"
+        );
+        assert_eq!(
+            files.to_string(),
+            crate::current_value("census:try_lock_files"),
+            "kernel try_lock file census drifted"
+        );
+    }
+
+    /// F-C3B-2 CLOSED for the filed shape: DELETE erases the live arena
+    /// extent before freeing the slot.
+    #[test]
+    fn f_c3b2_closed_delete_erase_order() {
+        let tmp = read_anchor(TMPFS);
+        let i = tmp.find("D3_VFS_DELETE =>").unwrap();
+        let body = &tmp[i..(i + 2000).min(tmp.len())];
+        let fill = body.find("arena[f][..files[f].len as usize].fill(0)").unwrap();
+        let free = body.find("files[f].used = false").unwrap();
+        assert!(fill < free, "arena erase must precede slot release");
+    }
+
+    // ── defect truth: pins bind the shapes the next corrective must flip ──
+
+    /// R-CLASS3-1 (minor): the F-C3B-1 retention arm is unreachable.
+    /// `delete_thread_impl`'s i1-corr2 release at :4221 is unconditional
+    /// (no `!reaping` guard) and runs INSIDE `delete_thread_reaping`
+    /// before the reaper's `resolved` gate — the record is already
+    /// erased when the gate is consulted, and the "RETAINED" print runs
+    /// on a dropped record. A fix (exempt the reaper's erase, or release
+    /// only uncommitted records there) flips this pin.
+    #[test]
+    fn r_class3_1_retention_is_dead_code() {
+        let s = read_anchor(SCHED);
+        // (a) the release inside delete_thread_impl is unconditional.
+        let i = s.find("fn delete_thread_impl(").unwrap();
+        let body = &s[i..(i + 20_000).min(s.len())];
+        let rel = body.find("release_pending_exit(thread_idx)").unwrap();
+        let window = &body[rel.saturating_sub(300)..rel];
+        assert!(
+            !window.contains("!reaping") && !window.contains("if reaping"),
+            "the delete-path release gained a reaping guard — re-review"
+        );
+        // (b) in reap_exited_thread, the delete (which releases) precedes
+        // the `resolved` gate — so the gate can never see the record.
+        let i = s.find("fn reap_exited_thread").unwrap();
+        let reap = &s[i..(i + 5200).min(s.len())];
+        let del = reap.find("delete_thread_reaping").unwrap();
+        let gate = reap.find("if resolved {").unwrap();
+        assert!(del < gate, "reap ordering changed — re-review");
+        // (c) the false log claim still ships.
+        assert!(
+            reap.contains("RETAINED — partial destroy, bounded"),
+            "the RETAINED claim was removed/fixed — re-review"
+        );
+    }
+
+    /// R-CLASS3-1 second hole: the only re-driver probes `THREADS[idx]`
+    /// for a LIVE `dying && Inactive` entry — a deleted thread reads
+    /// `None`, so a hypothetically retained record could never be
+    /// re-driven anyway.
+    #[test]
+    fn r_class3_1_sweep_requires_live_entry() {
+        let s = read_anchor(SCHED);
+        assert!(
+            s.contains("Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive"),
+            "the pending-exit sweep probe changed — re-review"
+        );
+        let i = s.find("fn delete_thread_impl(").unwrap();
+        let body = &s[i..(i + 20_000).min(s.len())];
+        assert!(body.contains("*thread = None;"), "delete no longer clears the entry");
+    }
+
+    /// R-CLASS3-2 (note): CREATE-on-existing truncates in place with no
+    /// arena scrub — the pre-truncate tail survives the later DELETE
+    /// (the fill covers only the current `len`).
+    #[test]
+    fn r_class3_2_create_truncate_leaves_tail() {
+        let tmp = read_anchor(TMPFS);
+        let i = tmp.find("D3_VFS_CREATE =>").unwrap();
+        let body = &tmp[i..(i + 3000).min(tmp.len())];
+        let trunc = body
+            .find("Existing name")
+            .or_else(|| body.find("Some(f) => {"))
+            .expect("CREATE existing-name arm gone");
+        let tail = &body[trunc..(trunc + 400).min(body.len())];
+        assert!(tail.contains("files[f].len = 0"), "CREATE no longer truncates in place");
+        assert!(
+            !tail.contains("fill(0)"),
+            "CREATE truncate gained a scrub — the R-2 residual is fixed"
+        );
+    }
+
+    /// R-CLASS3-3 (note): the unchecked `(k + group_size - 1)` adjacent
+    /// to the checked scale-layout mul survives inside
+    /// `from_int4_parts` — unreachable today (a wrap yields groups=0,
+    /// admitted only against empty scales, refused upstream).
+    #[test]
+    fn r_class3_3_unchecked_group_count() {
+        let mt = read_anchor(MICROTENSOR);
+        assert!(
+            mt.contains("(k + group_size - 1) / group_size"),
+            "the group-count add went checked — the R-3 residual is fixed"
+        );
+    }
+
+    /// R-CLASS3-4 (note): the resolved-consume is idx-scoped — a record
+    /// minted for a recycled index in the delete→consume window can be
+    /// cleared by the stale reap (pre-existing race).
+    #[test]
+    fn r_class3_4_idx_scoped_consume() {
+        let s = read_anchor(SCHED);
+        let i = s.find("fn reap_exited_thread").unwrap();
+        let reap = &s[i..(i + 5200).min(s.len())];
+        let gate = reap.find("if resolved {").unwrap();
+        let body = &reap[gate..(gate + 900).min(reap.len())];
+        assert!(
+            body.contains("slot.0 == thread_idx"),
+            "the consume gained identity scoping — re-review"
+        );
+    }
+
+    // ── bookkeeping ──
+
+    /// Deliverables: this report (verdict + tally + finding ids), the
+    /// ledger row at END (or admitted), the sidecar, this mod last in
+    /// lib.rs (or admitted).
+    #[test]
+    fn deliverables_pinned() {
+        let r = read_anchor(REVIEW_MD);
+        for n in [
+            "REVIEW-CLASS3", "REVISE", "0c/0M/1m/3n",
+            "R-CLASS3-1", "R-CLASS3-2", "R-CLASS3-3", "R-CLASS3-4",
+            "F-C3C-1", "F-C3B-1", "F-C3C-2", "F-C3C-3", "F-C3D-1", "F-C3B-2",
+            "rev/class-3", "class3-rev-1",
+        ] {
+            assert!(r.contains(n), "review report missing `{n}`");
+        }
+        let t = read_anchor(TRACK_U);
+        assert_eq!(t.matches("| class3-rev-1 |").count(), 1);
+        let led = &t[t.find("## U-ledger").unwrap_or(0)..];
+        let last = led
+            .lines()
+            .filter(|l| l.starts_with("| ") && l.contains('`'))
+            .last()
+            .unwrap();
+        assert!(
+            last.starts_with("| class3-rev-1 |") || successor_admits(last.trim()),
+            "class3-rev-1 row not last"
+        );
+        let sc = read_anchor(SIDECAR);
+        for n in ["test result: ok.", "PASS", "Finished"] {
+            assert!(sc.contains(n), "sidecar missing `{n}`");
+        }
+        let lib = read_anchor(LIB_RS);
+        assert_eq!(lib.matches("pub mod r_class3_rev1;").count(), 1);
+        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        assert!(
+            last_mod == "pub mod r_class3_rev1;" || successor_admits(last_mod),
+            "r_class3_rev1 mod not last"
+        );
+        assert!(successor_admits("pub mod r_class3_rev1"));
+        assert!(successor_admits("| class3-rev-1 |"));
+    }
+}

@@ -10408,6 +10408,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class2_r2_rev1", /* Re-aim (class2-r2-rev-1): this lane's mod admitted at END */
         "r_class2_r3_corr", /* Re-aim (class2-r3-corr): this lane's mod admitted at END */
         "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r2-rev-1/r3 + class3 admits */
+        "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
         "r_class_audit3", /* Re-aim (audit-class-3): class audit mod admitted sorted */
@@ -10833,6 +10834,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class2-r2-rev-1 |", /* Re-aim (class2-r2-rev-1): this lane's ledger row admitted at END */
         "| class2-r3-corr |", /* Re-aim (class2-r3-corr): this lane's ledger row admitted at END */
         "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r3 + class3 admits */
+        "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -11021,6 +11023,9 @@ pub fn current_value(key: &str) -> &'static str {
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_122, 574, 138).
         "recount:kernel_loc" => "149_122", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3)
+        // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
+        "census:try_lock_sites" => "43",
+        "census:try_lock_files" => "8",
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -11406,4 +11411,11 @@ pub mod r_audit_door1;
 // disjuncts only). Non-vacuity proven in throwaway worktree /tmp/nv —
 // 6 historical reverts, 60 pin failures across categories.
 pub mod r_succ_table_corr;
+
+// `r_class3_rev1` — the rev/class-3 review of the merged class-3
+// corrective (8b0dd30a @ 7d495c23): closures pinned at mechanism level;
+// the F-C3B-1 retention arm is pinned in its unreachable shape
+// (release precedes the `resolved` gate; the sweep's Some(entry) probe
+// can never re-drive a deleted thread's record).
+pub mod r_class3_rev1;
 
