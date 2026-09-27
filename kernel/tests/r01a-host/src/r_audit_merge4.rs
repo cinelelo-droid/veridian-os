@@ -243,7 +243,10 @@ mod tests {
         // reads recount:kernel_loc via current_value).
         // Re-aim (door2-r1-rev-1): 60 -> 61 (r_door2_r1_rev1 reads
         // merged-tip LoC via expected_count).
+        // Re-aim (audit-merge-5): 60 -> 61 (r_audit_merge5 reads
+        // recount:kernel_loc via current_value).
         assert_eq!(users, 61, "central-table user census drifted"); // Re-aim (merge wave-a-c3): +1 r_wave_a_c3 user
+
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and

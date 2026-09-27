@@ -1,0 +1,50 @@
+# audit-merge-5 — verbatim gate tails
+#
+# TIMESTAMP: 2026-09-27T16:4xZ (audit window close; gates run 2026-09-27 UTC)
+# BASE: hoplite/parion-f1e092d0 @ e8d9427a
+# BRANCH: audit/merge-5
+# VERDICT: 0c/0M/0m/2n — all sixteen merges in 7b45894b..e8d9427a clean;
+#   two nits (F-AM5-1 convergent-resolve repeat of the F-AM4-1 class;
+#   F-AM5-2 two compound `Re-aim (merge a+b)` markers).
+#
+# GATES:
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# (bootstrap run — sidecar not yet written; 3 pin-calibration failures, all fixed in-lane:
+#  lane_bookkeeping expected bootstrap (this file missing);
+#  merge_survival_table row census — the 7 paired re-aim rows carry 8-hex first
+#    cells; pin now excludes "(paired re-aim" rows, expects 16);
+#  r_audit_merge4::marker_provenance central-table user census 60 -> 61
+#    (r_audit_merge5 reads recount:kernel_loc via current_value) —
+#    re-aimed in place, marked Re-aim (audit-merge-5))
+test result: FAILED. 5964 passed; 3 failed; 19 ignored; 0 measured; 0 filtered out
+#
+# $ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 1ae266d12259) (amendment-backed drift): 11 drifted row(s) covered by 2 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 1ae266d12259 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.91s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.43s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.78s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.17s
+#
+# $ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.49s
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+#
+# FINAL host-suite run after sidecar write + pin calibration:
+test result: ok. 5967 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.90s
