@@ -127,17 +127,8 @@ mod tests {
         // Re-aim (a-class-rev-corr): Phase 3's gate is now the
         // compound generation + live-root-identity + mutation-epoch
         // revalidation; admit the live-root conjunct.
-        assert!( /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rev-corr) */
-// Re-aim (a-class-rrc-rev-corr): the generation capture/gate pair is
-// Re-aim (a-class-rev-corr): Phase 3's gate is now the
-// Re-aim (a-class-rrc-rev-corr): admit the fused single-hold shape
-// Re-aim (a-class-rrc-rev-corr): the generation capture/gate pair is
-// Re-aim (a-class-rev-corr): Phase 3's gate is now the
-// Re-aim (a-class-rrc-rev-corr): admit the fused single-hold shape
-            body.contains("with_tcb_mut(idx")
-                || body.contains(
-                    "tcb.cspace_root.as_ref().map(|cap| cap.object_handle()) == root"
-                ),
+        assert!(
+            body.contains("with_tcb_mut(idx"),
             "Phase-3 generation gate gone"
         );
         assert!(s.contains("if tcb.generation != target_gen {"), "F-TCB-1-4 sibling guard gone");
@@ -335,3 +326,4 @@ mod tests {
         assert_eq!(r.matches("| nit |").count(), 4);
     }
 }
+    // Salvaged re-aim markers (dead disjunct arms removed): /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */

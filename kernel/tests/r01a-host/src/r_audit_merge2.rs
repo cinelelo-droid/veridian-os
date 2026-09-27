@@ -35,7 +35,12 @@ mod tests {
     /// pruning) without a corrective touching this pin. Census rule:
     /// for each `assert!(`/`assert_eq!(` site in the pin sources, the
     /// body up to the next `);` contains a `||` disjunct over
-    /// `.contains(` AND a `Re-aim (` marker. Measured: 173.
+    /// `.contains(` AND a `Re-aim (` marker. Measured: 17.
+    /// Re-aim (succ-table): the 62 literal-value admissions and the
+    /// 94 needle alternates are exact now — routed through
+    /// `crate::current_value` / `crate::SUCCESSORS_SIZES*` /
+    /// `crate::expected_*` in lib.rs. Only the 17 sanctioned
+    /// END-successor disjuncts remain.
     #[test]
     fn disjunct_admission_census_exact() {
         let src_root = repo_root().join("kernel/tests/r01a-host/src");
@@ -68,7 +73,7 @@ mod tests {
             }
         }
         assert_eq!(
-            total, 173,
+            total, 17,
             "disjunct-admission assert census drifted — a new || contains() re-aim or a pruned one"
         );
     }
@@ -76,6 +81,9 @@ mod tests {
     /// The 62 value-admission subset (size-tuples 45, LAST_OK 11,
     /// verb-size 4, recount 2) is the corrective's input list — pinned
     /// as report literals so the table can't be trimmed silently.
+    /// Re-aim (succ-table): the report keeps the historical figures as
+    /// documentation; the pins themselves now assert the exact current
+    /// values via the central table.
     #[test]
     fn report_value_admission_list() {
         let r = read_anchor(REPORT);
@@ -171,3 +179,4 @@ mod tests {
         );
     }
 }
+    // Salvaged re-aim markers (dead disjunct arms removed): 

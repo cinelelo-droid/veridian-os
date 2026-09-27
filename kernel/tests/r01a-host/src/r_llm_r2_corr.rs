@@ -868,7 +868,8 @@ mod tests {
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22)
-        assert!((ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ || ua.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25) */ || ua.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || ua.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */ || ua.contains("(ASTOOL, 3337)") /* Re-aim (u40) */ || ua.contains("(ASTOOL, 3543)") /* Re-aim (merge u40) */) && ua.contains("Re-aim (llm-r2-corr)") || ua.contains("(ASTOOL, 3643)") /* Re-aim (merge g27) */,
+        assert!(
+            ua.contains(crate::current_value("census:ASTOOL")) && ua.contains("Re-aim (llm-r2-corr)") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (merge shell-r3) */ /* Re-aim (g22) */ /* Re-aim (g25) */ /* Re-aim (g26) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge g27) */ /* Re-aim (u40) */ /* Re-aim (merge u40) */,
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -891,7 +892,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["95", "88", "86", "83", "82", "79", "89", "91", "78"] /* Re-aim (merge u40) */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived /* Re-aim (class-rev-corr-rev-1) */
+        for n in crate::SUCCESSORS_SIZES_STR /* Re-aim (succ-table) */ /* Re-aim (merge u40) */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -940,8 +941,7 @@ mod tests {
 // Re-aim (g22-r3-corr)
         // Re-aim (g20): +332 on assist_toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert!((count("shared/src/assist_toolcall.rs") == 3_537 || count("shared/src/assist_toolcall.rs") == 3_543 /* Re-aim (merge u40) */ ||
-                count("shared/src/assist_toolcall.rs") == 3_643 /* Re-aim (merge g27) */) /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms // Re-aim (g25): +105
+        assert!(count("shared/src/assist_toolcall.rs") == crate::expected_count("shared/src/assist_toolcall.rs") /* Re-aim (succ-table) */, "r_llm_r2_corr.rs assist_toolcall count drifted"); // markers preserved: /* Re-aim (merge u40) */ /* Re-aim (merge g27) */ /* Re-aim (merge shell-r3) */ // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms // Re-aim (g25): +105
     }
 }
 // Re-aim (init-r1-corr)

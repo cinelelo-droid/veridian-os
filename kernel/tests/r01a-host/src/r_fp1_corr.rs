@@ -672,7 +672,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("148_786 /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */") /* Re-aim (merge mm-rrc) */ || src.contains("148_125") || src.contains("148_238") || src.contains("148_480") || src.contains("148_556" /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */) /* Re-aim (a-wave4-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ || src.contains("147,854") /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ || (src.contains("148_366 ")) || (src.contains("148_366 ")) || (src.contains("148_556 ")) || src.contains("148_561") /* Re-aim (merge class-rrc): cell re-derived at merged tip */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */,
+            src.contains(crate::current_value("recount:kernel_loc")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (u4) */ /* Re-aim (pdpt-corr) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (wave4-r2-corr) */ /* Re-aim (merge mm-rrc) */,
                 "{file} recount cell not re-derived"
             );
         }

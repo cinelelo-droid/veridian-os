@@ -121,16 +121,16 @@ mod tests {
     fn finding_m_wave4_2_single_range_superset_only() {
         let ser = read_anchor(SERIAL);
         for needle in [
-            "pub const fn ioport_range_covers_com1(start: u16, end: u16) -> bool {",
-            "start <= COM1_PORT_FIRST && end >= COM1_PORT_LAST",
+            "pub const fn ioport_range_intersects_com1(start: u16, end: u16) -> bool {",
+            "start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST",
         ] {
-            assert!(ser.contains(needle) || ser.contains("pub const fn ioport_range_intersects_com1(start: u16, end: u16) -> bool {") || ser.contains("start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST") /* Re-aim (a-wave4-corr): m-WAVE4-2 fixed — the bound is INTERSECTION, not single-range superset */, "cover test drifted — re-derive m-WAVE4-2: {needle}");
+            assert!(
+            ser.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */, "cover test drifted — re-derive m-WAVE4-2: {needle}");
         }
         // The poll consults each Some((start,end)) range individually.
         let f = flat(&ser);
         assert!(
-            f.contains(".any(|&(start,end)|ioport_range_covers_com1(start,end))")
-                || f.contains(".any(|&(start,end)|ioport_range_intersects_com1(start,end))") /* Re-aim (a-wave4-corr): intersection check renamed */,
+            f.contains(".any(|&(start,end)|ioport_range_intersects_com1(start,end))") /* Re-aim (succ-table): exact at merged truth via the central table */,
             "poll scan no longer per-range — re-derive m-WAVE4-2"
         );
     }
@@ -152,12 +152,11 @@ mod tests {
             .expect("next arm lost");
         let arm = flat(&modrs[bind_arm..arm_end]);
         for needle in [
-            "Ok((tcb_obj.priority(),bind_gen))",
+            "Ok((tcb_obj.configured_priority(),bind_gen))",
             "set_thread_priority(target_idx,priority,Some(bound_gen),)",
         ] {
             assert!(
-                arm.contains(needle)
-                    || arm.contains("Ok((tcb_obj.configured_priority(),bind_gen))") /* Re-aim (a-wave4-corr): m-WAVE4-3 fixed — the arm forwards the configured-priority option (None on a bare scratch) */,
+            arm.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */,
                 "bind priority-apply drifted — re-derive m-WAVE4-3: {needle}"
             );
         }
@@ -183,12 +182,11 @@ mod tests {
     fn finding_n_wave4_1_marker_prints_slot_index() {
         let ser = read_anchor(SERIAL);
         for needle in [
-            "holder = Some(idx)",
+            "holder = Some(tid)",
             "emergency_write_str(\"\\n[uart] claimed by \")",
         ] {
             assert!(
-                ser.contains(needle)
-                    || ser.contains("holder = Some(tid)") /* Re-aim (a-wave4-corr): n-WAVE4-1 fixed — the marker prints the real tid, not the slot index */,
+            ser.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (merge class-rrc) */,
                 "marker shape drifted — re-derive n-WAVE4-1: {needle}"
             );
         }
@@ -269,7 +267,8 @@ mod tests {
             "pub fn dump_held_ring()",
             "[uart] released, ",
         ] {
-            assert!(ser.contains(needle) || ser.contains("successor_admits(") /* Re-aim (merge class-rrc): disjunct-admission also counts */, "serial.rs gate lost {needle}");
+            assert!(
+            ser.contains(needle), "serial.rs gate lost {needle}");
         }
     }
 

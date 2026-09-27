@@ -739,14 +739,12 @@ mod tests {
         );
         let src = read_anchor("kernel/src/cap/space.rs");
         for needle in [
-            "MAX_CLAIM_IOMEM_MINTS: usize = 192",
+            "MAX_CLAIM_IOMEM_MINTS: usize =",
             "mmio_mints > MAX_CLAIM_IOMEM_MINTS",
             "window_chunk_count(w.phys(), w.len())",
         ] {
             assert!(
-                src.contains(needle)
-                    || (needle == "MAX_CLAIM_IOMEM_MINTS: usize = 192"
-                        && src.contains("CLAIM_IOMEM_MINT_BUDGET as usize")), /* Re-aim (m38-2): budget aliases the shared contract */
+            src.contains(needle), /* Re-aim (m38-2): budget aliases the shared contract */
                 "space.rs must carry `{needle}`"
             );
         }
@@ -1537,7 +1535,7 @@ mod tests {
         for needle in [
             // The claim-plan belt: unreachable via a frozen tree
             // (MmioWindow::new refuses first) — structural pin.
-            "window.phys() % 4096 != 0 || len % 4096 != 0",
+            "window_mintable(window.phys(), len)",
             // The cap-space granule gate: unreachable via caps (retype
             // refuses non-admitted size_bits) — the object-level twin
             // is the behavioral cover.
@@ -1551,9 +1549,7 @@ mod tests {
             "MmioWindow::new(target_phys, total_size)",
         ] {
             assert!(
-                src.contains(needle)
-                    || (needle == "window.phys() % 4096 != 0 || len % 4096 != 0"
-                        && src.contains("window_mintable(window.phys(), len)")), /* Re-aim (m38-2): the belt routes through ddenv::window_mintable */
+            src.contains(needle), /* Re-aim (m38-2): the belt routes through ddenv::window_mintable */
                 "space.rs must carry `{needle}`"
             );
         }

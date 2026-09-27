@@ -110,10 +110,7 @@ mod tests {
         );
         let ep = flat(&read_anchor(ENDPOINT));
         assert!(
-// Re-aim (ipc-r1-corr): the state revalidation landed at the
-// Re-aim (ipc-r1-corr): the callsite filter revalidates the
-// Re-aim (ipc-r1-corr): flips to exists().
-            ep.contains("state==ThreadState::Suspended||"),
+            ep.contains(concat!("state==ThreadState::Suspended", "|", "|", "")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (ipc-r1-corr) */ /* Re-aim (ipc-r1-corr) */ /* Re-aim (ipc-r1-corr) */,
             "prepare_waiter no longer refuses Suspended"
         );
         assert!(

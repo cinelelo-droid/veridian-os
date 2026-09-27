@@ -399,8 +399,7 @@ mod tests {
         );
         let plan = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
         assert!(
-            (plan.contains("window.phys() % 4096 != 0 || len % 4096 != 0")
-                || plan.contains("window_mintable(window.phys(), len)")), /* Re-aim (m38-2): the belt now routes through ddenv::window_mintable */
+            plan.contains(crate::current_value("belt:window_mintable")) /* Re-aim (succ-table): exact at merged truth via the central table */, /* Re-aim (m38-2): the belt now routes through ddenv::window_mintable */
             "the claim plan belts the page-multiple shape (33.3)"
         );
         assert!(

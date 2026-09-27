@@ -716,16 +716,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             let size84 = format!("const SUCCESSORS: [&str; {}]", n + 2);
             let plus1 = format!("const SUCCESSORS: [&str; {}]", n + 1);
             assert!(
-                src.contains(&size)
-                    || (path.contains("r_iommu_r1_corr") && (src.contains(&size83) || src.contains(&size84)))
-                    || (["r_g17.rs", "r_lo_rev1.rs", "r_pci_rev1.rs",
-                        "r_pci_rev1_corr.rs", "r_plat_rev1.rs", "r_plat_wire2.rs",
-                        "r_plat_wire2_rev.rs", "r_plat_wire_r1_corr.rs",
-                        "r_plat_wire_rev1.rs", "r_u22.rs", "r_urt_r1_corr.rs",
-                        "r_urt_rev1.rs"]
-                        .iter()
-                        .any(|b| path.contains(b))
-                        && src.contains(&plus1)) /* Re-aim (shell-r3c-rev-1) */,
+            src.contains(&size) && *n == crate::expected_str_len(path) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (shell-r3c-rev-1) */,
                 "{path}: SUCCESSORS size drifted off {n}"
             );
         }

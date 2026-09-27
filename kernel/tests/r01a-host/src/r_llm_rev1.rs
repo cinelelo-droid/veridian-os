@@ -1065,7 +1065,8 @@ mod tests {
         // Alphabet sizes pinned — the union census is 23 verbs.
         assert!(tc.contains("pubconstTOOL_RUN_VERBS:[&str;9]"));
         // Re-aim (g21): the fileedit lane's gated verb joined (17).
-        assert!(tc.contains("pubconstTOOL_VERBS:[&str;22]") || tc.contains("pubconstTOOL_VERBS:[&str;23]") /* Re-aim (g27) */ /* Re-aim (g22) */ /* Re-aim (g25) */);
+        assert!(
+            tc.contains(crate::current_value("verbs:tool_flatdecl")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g22) */ /* Re-aim (g25) */ /* Re-aim (g27) */ /* Re-aim (g22-r3-corr) */);
         assert_eq!(tc.matches("fnrun_verb_union(").count(), 1);
         // Bounds constants — the staging + grammar bounds.
         assert!(tc.contains("TOOL_RUN_CHAIN_MAX:usize=8"));
@@ -1206,7 +1207,8 @@ mod tests {
         // The corr lane's own last-row/last-mod cells admit the
         // review successor — the equal-or-greater shape.
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(corr.contains("\"| llm-\"") || corr.contains("| llm-") || corr.contains("| g22-r3-corr |") /* Re-aim (g22-r3-corr) */); 
+        assert!(
+            corr.contains("| llm-")); 
 // Re-aim (g22-r3-corr)
         assert!(corr.contains("r_llm_rev1"));
     }

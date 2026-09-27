@@ -91,10 +91,7 @@ mod tests {
             "the claim mint loop must pick chunks via the shared fn"
         );
         assert!(
-            (space.contains("mmio_mints > MAX_CLAIM_IOMEM_MINTS")
-                && space.contains("const MAX_CLAIM_IOMEM_MINTS: usize = 192;"))
-                || (space.contains("mmio_mints > MAX_CLAIM_IOMEM_MINTS")
-                    && space.contains("CLAIM_IOMEM_MINT_BUDGET as usize")), /* Re-aim (m38-2): budget aliases the shared contract */
+            space.contains("mmio_mints > MAX_CLAIM_IOMEM_MINTS") && space.contains(crate::current_value("belt:claim_budget")) /* Re-aim (succ-table): exact at merged truth via the central table */, /* Re-aim (m38-2): budget aliases the shared contract */
             "the 192-chunk budget refuses, never truncates"
         );
         assert!(

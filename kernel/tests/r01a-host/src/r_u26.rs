@@ -988,10 +988,10 @@ mod tests {
             "148_786 /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */" /* Re-aim (merge mm-rrc): cell re-derived at merged tip */, /* Re-aim (a-wave4-corr): kernel/src LoC 148,480 -> 148,561 */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join\\\"", /* Re-aim (u39) */
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }
+        assert!(u23.contains("crate::current_value(\"help:census_row\")") /* Re-aim (u39) */ /* Re-aim (succ-table): mechanism check */, "r_u23 HELP census row not re-aimed");
         // The plat-wire-2-rev review file's f1 census admits both
         // successors at the pinned union sizes.
         let pw2r = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");

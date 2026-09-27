@@ -617,8 +617,7 @@ mod tests {
             "every claim plan push must propagate — no discard idiom"
         );
         assert!(
-            (src.contains("MAX_CLAIM_IOMEM_MINTS:usize=192")
-                || src.contains("MAX_CLAIM_IOMEM_MINTS:usize=veridian_shared::ddenv::CLAIM_IOMEM_MINT_BUDGETasusize")), /* Re-aim (m38-2): budget aliases the shared contract */
+            src.contains(crate::current_value("belt:claim_budget_flat")) /* Re-aim (succ-table): exact at merged truth via the central table */, /* Re-aim (m38-2): budget aliases the shared contract */
             "CLAIM_IOMEM_BOUND tracks the named constant (38.1: mints, not pages)"
         );
         assert!(

@@ -10547,6 +10547,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_rev1",
         "r_shell_ro_gate_rev1", /* Re-aim (merge shell-r3) */
+        "r_succ_table_corr",
         "r_sys_audit1",
         "r_sys_corr1",
         "r_sys_r1_corr",
@@ -10888,6 +10889,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-rev-1 |",
         "| shell-ro-gate-rev-1 |", /* Re-aim (merge shell-r3) */
+        "| succ-table-corr |",
         "| sys-r1-corr |",
         "| sys-rev-1 |",
         "| tcb-r1-corr |",
@@ -10920,6 +10922,112 @@ pub fn successor_admits(label: &str) -> bool {
         return MODS.contains(&n.trim());
     }
     ROWS.iter().any(|r| l.starts_with(r))
+}
+
+// ============================================================ succ-table-corr
+// F-AM2-2: ONE centralized merged-truth table. Every former
+// `old || newer || newest` literal-admission disjunct now asserts the
+// single CURRENT value via `current_value(key)` / `expected_str_len`.
+// Re-derive a row BY HAND when merged truth moves; historical values
+// are documentation-only here and are never re-admitted. A regression
+// to any old literal must fail.
+
+/// The r_llm_corr1 SUCCESSORS size table at merged truth — every pin
+/// file that iterates the nine values uses this const; the old
+/// `[82usize..]`/`[85usize..]` literals are never admitted again.
+pub const SUCCESSORS_SIZES: [usize; 9] = [95, 88, 86, 83, 82, 79, 89, 91, 78];
+/// Quoted form for pins that census the string list.
+pub const SUCCESSORS_SIZES_STR: [&str; 9] = ["95", "88", "86", "83", "82", "79", "89", "91", "78"];
+
+/// Literal current-truth strings, keyed by `<family>:<field>`.
+pub fn current_value(key: &str) -> &'static str {
+    match key {
+        // r_llm_audit1 LAST_OK decl.
+        "last_ok:decl" => "const LAST_OK: [&str; 69]",
+        // r_llm_corr1 size-table source line (with its re-aim marks).
+        "sizes:successors_arr" => "[95usize, 88, 86, 83, 82, 79, 89, 91, 78]",
+        "sizes:successors_arr_marked" => "[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */",
+        // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
+        "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
+        // r_urt_audit1 census cells.
+        "census:SHELL" => "(SHELL, 16616)",
+        "census:ASTOOL" => "(ASTOOL, 3643)",
+        "census:TOOLCALL" => "(TOOLCALL, 3943usize)",
+        // Underscored thousand-separated twin of census:SHELL.
+        "census:SHELL_k" => "16_616",
+        // r_llm_audit1 count() census cells (live form `count("path") == N`
+        // / `assert_eq!(count("path"), N)` — includes the `")` suffix so a
+        // stale row in a different shape never matches).
+        "sizes_csv:assist_toolcall" => "shared/src/assist_toolcall.rs\") == crate::expected_count",
+        "sizes_csv:toolcall" => "userland_rt/src/toolcall.rs\"), crate::expected_count",
+        // shell staging window (spawn_pool doc + u5_spawn const + loader span).
+        "band:spawn_pool" => "1340..1434",
+        "limit:shell_stage" => "SHELL_STAGE_LIMIT: u64 = 1434",
+        "span:flat" => "base:1340,limit:1434",
+        "span:flat_spaced" => "base: 1340, limit: 1434",
+        "span:slot" => "stage_span:SlotSpan{base:1340,limit:1434,}",
+        "span:limit_flat" => "limit:1434,",
+        "span:limit_sp" => "limit: 1434",
+        // verb decls.
+        "verbs:tool_decl" => "pub const TOOL_VERBS: [&str; 23]",
+        "verbs:u21_consume" => "const U21_CONSUME: [&[u8]; 21]",
+        "verbs:u21_produce" => "const U21_PRODUCE_ONLY: [&[u8]; 35]",
+        // Flattened TOOL_VERBS decl + census forms (shared/src/assist_toolcall.rs).
+        "verbs:tool_flatdecl" => "pubconstTOOL_VERBS:[&str;23]=",
+        // Full flat decl: assist_toolcall.rs `pub const TOOL_VERBS` row.
+        "verbs:tool_flat" => "pubconstTOOL_VERBS:[&str;23]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\",\"search\",\"diff\"];",
+        // conformance/assist cases.rs census row (`tc::TOOL_VERBS!=`).
+        "verbs:tool_census" => "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\",\"search\",\"diff\"]",
+        // toolcall.rs exec fallback arm.
+        "verbs:exec_fallback" => "_=>exec(&call,sid,res_buf),",
+        // cap/space.rs belt rows.
+        "belt:window_mintable" => "window_mintable(window.phys(), len)",
+        "belt:claim_budget" => "CLAIM_IOMEM_MINT_BUDGET as usize",
+        "belt:claim_budget_flat" => "MAX_CLAIM_IOMEM_MINTS:usize=veridian_shared::ddenv::CLAIM_IOMEM_MINT_BUDGETasusize",
+        // u35 HELP_TEXT census tail (flattened).
+        "help:tail" => "stringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoinpastesplitfmtseqyesmktemptimeuname\"",
+        // u23 shell census row (spaced, long tail).
+        "help:census_row" => " edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname\"",
+        // u17 help row.
+        "help:cmp" => "cmp [-s] <a> <b> - byte compare",
+        // kernel/src recount (246, 148_786, 574, 138).
+        "recount:kernel_loc" => "148_786",
+        _ => panic!("current_value: unknown key `{key}`"),
+    }
+}
+
+/// Live `count("<path>")` values — the r_llm_audit1 census rows that
+/// used to admit stale LoC via `||` chains.
+pub fn expected_count(path: &str) -> usize {
+    match path {
+        "shared/src/assist_toolcall.rs" => 3_643,
+        "userland_rt/src/toolcall.rs" => 3_943,
+        other => panic!("expected_count: unlisted path `{other}`"),
+    }
+}
+
+/// Per-pin-file `[&str; N]` union decl size at merged truth — the one
+/// table the `format!("[&str; {n}]")`-or-`n+1` disjuncts used to hedge.
+/// Re-derive by hand at merge; a file not listed has no pin.
+pub fn expected_str_len(pin_file: &str) -> usize {
+    let base = pin_file.rsplit('/').next().unwrap_or(pin_file);
+    match base {
+        "r_iommu_r1_corr.rs" => 95,
+        "r_g17.rs" => 78,
+        "r_lo_rev1.rs" => 88,
+        "r_pci_rev1.rs" => 86,
+        "r_pci_rev1_corr.rs" => 83,
+        "r_plat_rev1.rs" => 82,
+        "r_plat_wire2.rs" => 74,
+        "r_plat_wire2_rev.rs" => 73,
+        "r_plat_wire_r1_corr.rs" => 78,
+        "r_plat_wire_rev1.rs" => 79,
+        "r_u22.rs" => 77,
+        "r_u23.rs" => 72,
+        "r_urt_r1_corr.rs" => 89,
+        "r_urt_rev1.rs" => 91,
+        other => panic!("expected_str_len: unlisted pin file `{other}`"),
+    }
 }
 /* Re-aim (merge class-rrc): wave5-corr module admitted at END */
 pub mod r_wave5_corr;
@@ -11152,3 +11260,16 @@ pub mod r_wave4_r2_rev1;
 // cite-shape evasions are cosmetic. Follow-up `conf-r2-rev-1: nit`:
 // GIT_NO_REPLACE_OBJECTS export + cite-costume demotion.
 pub mod r_conf_r2_rev1;
+
+// Re-aim (succ-table decl): the corr/succ-table decl appends after the
+// conf-r2 review decls at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+
+// `r_succ_table_corr` — the F-AM2-2 corrective: the 62 historical-value
+// disjuncts now route through the centralized current-value mechanism
+// (SUCCESSORS_SIZES/_STR, current_value, expected_count,
+// expected_str_len); the 94 needle alternates were classified live/dead;
+// disjunct_admission_census_exact = 17 (the sanctioned END-successor
+// disjuncts only). Non-vacuity proven in throwaway worktree /tmp/nv —
+// 6 historical reverts, 60 pin failures across categories.
+pub mod r_succ_table_corr;

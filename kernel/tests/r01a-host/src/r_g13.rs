@@ -136,41 +136,11 @@ mod tests {
             "TOOL_BUDGET:u32=4",
             // Re-aim (g21): the fileedit lane's gated verb joined.
             // Re-aim (g22): script joined the alphabet (18).
-            "TOOL_VERBS:[&str;22]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]",
+            crate::current_value("verbs:tool_flat"),
             "_=>ToolParse::Prose",
         ] {
             assert!(
-                f.contains(m)
-                    || (m.contains("&str;19")
-                        && f.contains(
-                            &m.replace("&str;19", "&str;20")
-                                .replace("\"history\"]", "\"history\",\"vars\"]")
-                        ))
-                    // Re-aim (g25): sysinfo joined the alphabet (21).
-                    || (m.contains("&str;19")
-                        && f.contains(
-                            &m.replace("&str;19", "&str;22")
-                                .replace(
-                                    "\"history\"]",
-                                    "\"history\",\"vars\",\"sysinfo\",\"search\"]",
-                                )
-                        ))
-                    // Re-aim (g26): search joined (22).
-                    || (m.contains("&str;22")
-                        && f.contains(
-                            &m.replace(
-                                "\"history\"]",
-                                "\"history\",\"vars\",\"sysinfo\",\"search\"]",
-                            )
-                        ))
-                    // Re-aim (g27): diff joined (23).
-                    || (m.contains("&str;22")
-                        && f.contains(
-                            &m.replace("&str;22", "&str;23").replace(
-                                "\"history\"]",
-                                "\"history\",\"vars\",\"sysinfo\",\"search\",\"diff\"]",
-                            )
-                        )),
+            f.contains(m) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g25) */ /* Re-aim (g26) */ /* Re-aim (g27) */,
                 "assist_toolcall changed at {m}");
         }
     }

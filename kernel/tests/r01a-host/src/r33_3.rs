@@ -380,13 +380,11 @@ mod tests {
         );
         let plan = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
         assert!(
-            (plan.contains("MAX_CLAIM_IOMEM_MINTS: usize = 192")
-                || plan.contains("CLAIM_IOMEM_MINT_BUDGET as usize")), /* Re-aim (m38-2): budget aliases the shared contract */
+            plan.contains(crate::current_value("belt:claim_budget")) /* Re-aim (succ-table): exact at merged truth via the central table */, /* Re-aim (m38-2): budget aliases the shared contract */
             "the A-38-1 chunk budget covers the ptgpu program"
         );
         assert!(
-            plan.contains("len % 4096 != 0")
-                || plan.contains("window_mintable(window.phys(), len)"), /* Re-aim (m38-2): the page-multiple belt now routes through ddenv::window_mintable */
+            plan.contains(crate::current_value("belt:window_mintable")) /* Re-aim (succ-table): exact at merged truth via the central table */, /* Re-aim (m38-2): the page-multiple belt now routes through ddenv::window_mintable */
             "the restrict is lifted to page-multiples, not deleted"
         );
     }
