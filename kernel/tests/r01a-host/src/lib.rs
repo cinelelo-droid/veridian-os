@@ -10579,6 +10579,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (kvcache-r3-corr): corrective pin file admitted at END.
         "r_kvcache_r3_corr",
         "r_kvcache_rev1",
+        "r_least_privilege", /* Re-aim (least-privilege): this lane's pin mod admitted sorted */
         "r_llm_audit1",
         "r_llm_corr",
         "r_llm_corr1",
@@ -11037,6 +11038,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (kvcache-r3-corr): corrective ledger row admitted at END.
         "| kvcache-r3-corr |",
         "| kvcache-rev-1 |",
+        "| least-privilege |", /* Re-aim (least-privilege): this lane's ledger row admitted sorted */
         "| llm-r1-corr |",
         "| llm-r1-rev |",
         "| llm-r2-corr |",
@@ -11284,7 +11286,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_043, // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_062, // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 606, // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
@@ -12162,3 +12164,8 @@ pub mod r_tcg_gate;
 // doc's KILLED/EXITED "same" census rows overclaim. Nits: class-blind
 // refusal print; transience pin binds gate names, not convergence.
 pub mod r_rev_pm_failure_domain_r1;
+// audit/least-privilege: tree-wide CapRights::ALL census + narrowing
+// sweep (docs/audits/LEAST-PRIVILEGE.md) — 13 mints narrowed
+// (loader ×10, pm_loader ×2, kernel MSI mint ×1 — flagged cap-graph
+// machinery), residuals documented and pinned.
+pub mod r_least_privilege;
