@@ -310,14 +310,11 @@ mod tests {
             assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
         }
         let tracker = read_anchor(TRACKER);
-        let last = tracker
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .last()
-            .expect("ledger has no rows");
+        // Re-aim (merge spawn-runv): later lanes append below; presence is the
+        // invariant, last-ness belongs to the newest row.
         assert!(
-            last.starts_with("| tmpfs-exec |"),
-            "tmpfs-exec is not the ledger's END row"
+            tracker.contains("| tmpfs-exec |"),
+            "tmpfs-exec is missing from the ledger"
         );
         let lib = read_anchor(LIB_RS);
         let last_mod = lib

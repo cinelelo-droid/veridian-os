@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 16_786 /* Re-aim (merge spawn-runv): +18 RUNV merged */usize) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16_621 +19 */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
+            (SHELL, 16_786usize /* Re-aim (merge spawn-runv): +18 RUNV merged */) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16_621 +19 */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
 
             (TOOLCALL, 3_660usize) /* Re-aim (merge shellverbs-1): union */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume */
             (RUNTIME, 3_948usize) /* Re-aim (merge shellverbs-1): union */ /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
