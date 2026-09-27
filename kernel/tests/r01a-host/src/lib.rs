@@ -10620,6 +10620,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r2_corr",
         // Re-aim (registry-tidpin): this lane's pin file admitted sorted.
         "r_registry_tidpin",
+        // Re-aim (door-8-rev-1): review pin file admitted sorted.
+        "r_rev_door_8",
         // Re-aim (pm-domain-rev-1): review pin file admitted sorted.
         "r_rev_pm_domain",
         // Re-aim (pm-domain-r1-rev-1): re-review pin file admitted sorted.
@@ -10960,6 +10962,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
         "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
+        "| door-8-rev-1 |", /* Re-aim (door-8-rev-1): this lane's ledger row admitted sorted */
         "| door-9-corr |", /* Re-aim (door9-corr): this lane's ledger row admitted sorted */
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
         "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
@@ -12007,3 +12010,11 @@ pub mod r_door_8;
 // absent-doorbell skip prints too).
 pub mod r_slot_498;
 pub mod r_rev_registry_tidpin;
+// Re-aim (door-8-rev-1): rev/door-8-1 — hostile review of corr/door-8
+// (docs/audits/REV-DOOR-8.md, verdict REVISE): the doorbell's
+// CHOREO_DOORBELL_SLOT 498 dual-claims GRANT_STORE_CNODE_SLOTS[0]
+// (carried M-498-1 — the whole choreo sweep silently drops on grant
+// profiles), "exactly 3 caps" is profile-conditional, and the census
+// is code-path not authority (domain mints carry GRANT — IPC export
+// is authority-real); gauntlet fix + badge disjointness verify sound.
+pub mod r_rev_door_8;

@@ -1,0 +1,44 @@
+LANE: rev/door-8-1 — hostile review of corr/door-8 (F-DOOR-8 closure)
+TIMESTAMP: 2026-09-27T21:00Z
+BASE: origin/hoplite/parion-f1e092d0 @ c62f3172
+BRANCH: rev/door-8-1
+VERDICT: REVISE — 0c/1M/2m/2n (docs/audits/REV-DOOR-8.md)
+
+GATES:
+
+1) host pin suite
+   $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail: see below (final full-run tail appended post-pass)
+
+2) abi-freeze
+   $ bash tools/check-abi-freeze.sh
+   PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check matrix
+   $ cargo check -p veridian-kernel --target x86_64-unknown-none
+       Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.99s
+   $ ... --features virtio            → Finished in 3.33s
+   $ ... --features bringup-self-tests → Finished in 2.57s
+   $ ... --features iommu-program      → Finished in 3.03s
+   $ cargo check -p veridian-shared   → Finished in 10.74s
+   $ cargo check -p shell             → Finished in 1.14s
+   $ cargo check -p userland_rt       → Finished in 0.03s
+   $ cargo check -p assistant         → Finished in 1.03s
+   $ cargo check -p init              → Finished in 0.21s (1 warning)
+   $ cargo check -p registry          → Finished in 0.09s
+   $ cargo check -p bootcheck         → Finished in 0.20s (2 warnings)
+   $ cargo check -p pm                → Finished in 0.12s
+
+4) crate tests (from /tmp, same env)
+   veridian-vfs-core:    1191 passed; 0 failed (+1 doctest)
+   microtensor-core:       63 passed; 0 failed
+   microtensor-kv-cache:   15 passed; 0 failed
+
+Host-suite final tail:
+   test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+   test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+   test result: ok. 6194 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.75s
