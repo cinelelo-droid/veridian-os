@@ -1,0 +1,172 @@
+TIMESTAMP: 2026-09-27T10:30Z
+RUNNER: conf-r2-rev-1 (read-only adversarial review of conf-r2-corr)
+BASE: a27754f6 merge corr/conf-r2: conf-r2-corr (brings rev/conf-r1)
+BRANCH: rev/conf-r2
+COMMITS: 1 — `conf-r2-rev-1: ×2` (report + pins + ledger + sidecar)
+SCOPE: tools/check-abi-freeze.sh, tools/check_abi_scope.py
+  (_trusted_bound/_eval_transition/replay_last_regen/row_cells/
+  bad_citations/key_hit), successor_admits; zero kernel/src bytes.
+VERDICT: SOUND — 0c/0M/0m/2n
+
+==========================================================
+ATTACK BATTERY — all staged in throwaway worktrees, removed
+after: git worktree add /tmp/rv-merge|rv-replace --detach a27754f6;
+scratch clones /tmp/rv-shallow{,2} (file://); forged refs
+refs/remotes/origin/hoplite/evil-{packed,c2p,resid} and the
+refs/replace/* ref deleted after use.
+==========================================================
+
+--- (2) merge-commit second-parent evasion, shape A -------------
+evil-side @ b1f3ca0f: SYS_ERR_IPC_CANCELLED 19→77 + ungated regen;
+merged into mainline @ c8540b4b adopting the side manifest.
+MERGE_EVIL_RC=1
+  PASS (bound proof @ 14630f958b8c) (amendment-backed drift): 2
+    drifted row(s) covered by 1 new marker(s)
+  provenance walk: 1 manifest-touching commit(s) since latest gated
+    manifest commit 14630f958b8c
+  FAIL (regen provenance @ b1f3ca0f77bc): frozen surface drifted with
+    NO amendment marker
+  FAIL: 1 of 1 manifest-touching commit(s) carry uncovered drift
+
+--- (2) shape B — merge keeps P1's manifest, keeps P2's drift -----
+mainline2 merge 2baa99d5: manifest restored to a27754f6's, sources
+kept at 77.
+MERGE2_RC=1
+  -SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
+  +SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 77
+  FAIL: committed manifest is stale or the surface drifted without an
+    amendment — bake landed markers through the gated regen path
+
+--- replace-mask launder, attempt 1 (mask dirty commit at HEAD) ----
+C1=765e37a2 dirty drift+ungated regen (value 88); F=902fd3f6 same
+parent, manifest restored to parent's; git replace C1 F.
+REPLACE_LAUNDER_RC=1
+  -SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
+  +SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 88
+  FAIL: committed manifest is stale …
+  (worktree manifest re-materialized F's masked bytes on checkout —
+   identical leg unmaskable)
+
+--- attempt 2 (mask below a tools-only descendant D=ae3b1ccd) -------
+REPLACE2_RC=1 — same stale-manifest FAIL. Masking rewrites which
+commit appears to carry the transition (D becomes the apparent
+toucher) but cannot produce committed==derived over the drift.
+
+--- graft (git replace --graft) -----------------------------------
+G1=9a15a5ab dirty (value 99); grafted parent GP=5561a406 fabricated
+with G1's tree so G1's transition is TREESAME-invisible.
+GRAFT_RC=1
+  PASS (bound proof @ 14630f958b8c) …
+  provenance walk: 1 manifest-touching commit(s)
+  FAIL (regen provenance @ 5561a406ab75): frozen surface drifted with
+    NO amendment marker
+  FAIL: 1 of 1 manifest-touching commit(s) carry uncovered drift
+  (the fabricated parent becomes the visible toucher — drift bytes'
+   first appearance always lands inside some evaluated transition)
+
+--- (1) packed-refs forge at the dirty tip ------------------------
+refs/remotes/origin/hoplite/evil-packed → 3af4aae6 (dirty bake), then
+git pack-refs --all --prune.
+PACKED_FORGE_RC=1
+  PASS (bound proof @ 14630f958b8c) …
+  FAIL (regen provenance @ 3af4aae67808) — candidate AT a ref tip is
+  walked, not bound; its own leg is dirty either way.
+
+--- (1) residual, dirty-bake variant (bake lacks markers) ---------
+forge-test honest-bake attempt with marker-less bake b6210021:
+C2P_FORGE_RC=1 / C2P_FORGE3_RC=1
+  FAIL (bound proof @ b6210021b3b7): frozen surface drifted with NO
+    amendment marker
+    bound candidate b6210021b3b7 rejected — its own transition is not
+    proven clean
+  PASS (bound proof @ 14630f958b8c) …
+  provenance walk: 2 manifest-touching commit(s)
+  FAIL (regen provenance @ b6210021b3b7) …
+  PASS (regen provenance @ b62b6425fa5c): no surface drift (1 new
+    marker(s) recorded)
+  FAIL: 1 of 2 manifest-touching commit(s) carry uncovered drift
+
+--- (1) residual, documented content-safe shape -------------------
+residual-test: drift 19→66 + honest §13 marker row (`| rv-r2 | … |
+`SYS_ERR_IPC_CANCELLED` … |`) + regen in ONE commit (bake 42016039),
+non-toucher on top, refs/remotes/origin/hoplite/evil-resid → tip.
+RESIDUAL_RC=0
+  PASS (bound proof @ 420160390d71) (amendment-backed drift): 4
+    drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+    commit 420160390d71 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+QUANTIFIED: reachable, but only certifies self-proven-clean landings
+— uncovered drift can never ride it (b6210021 above proves the own-
+leg rejection). Attestation-only hole; CI immune (env bound).
+
+--- detached HEAD + forged origin/HEAD symref ----------------------
+DETACHED_RC=0 / SYMREF_RC=0 — same content-safe bound; symref adds
+only tier-1 ordering for an already-integrated tip.
+
+--- shallow clone --------------------------------------------------
+depth-3 clone of the residual branch: bound minted, walk empty,
+SHALLOW_RC=0 (bake within window — honest PASS).
+depth-1 clone:
+SHALLOW1_RC=1
+  provenance walk: 1 manifest-touching commit(s) since manifest
+    baseline
+  FAIL (regen provenance @ c07bd4ebb2a9): parent commit absent —
+    shallow history cannot prove regen provenance; fetch with
+    full history (actions/checkout fetch-depth: 0).
+  (boundary commit registers as a toucher; fails harder than claimed)
+
+--- (3)/(4) row_cells / bad_citations / key_hit probe battery ------
+python3 - <<EOF  (tools/check_abi_scope.py imported; verbatim results)
+  balanced cite in surface cell          cells=4 (no split inside ``)
+  unbalanced backtick                    cells=3 (cites still scanned)
+  escaped pipe                           cells=4 (\| stays in cell)
+  CRLF row                               cells=4
+  fullwidth pipe                         cells=1 → cells<3 → closed
+  NBSP separators                        cells=1 → closed
+  empty cells                            cells=4 → cells[2]="" closed
+  double-space pipe                      cells=4
+  no-space pipe                          cells=2 → closed
+  multi-line row                         cells=4
+  ghost md+adr        bad=['ghost-file.md','ADR-9999']
+  ghost row cite      bad=['| not-a-lane |']
+  fullwidth-pipe/escaped-pipe labels     bad=[]  (cosmetic, n-CONFR2-2)
+  real cites          bad=[]
+  case-shifted ADR    bad=[]           (cosmetic, n-CONFR2-2)
+  MsiRoute vs MsiRouteX/msiroute/MSIROUTE/MsiRoute_V2 → no hit
+  MsiRoute vs 'the MsiRoute.'/'MsiRoute-Z' → hit
+  SYS_ERR_IPC_CANCELLED vs ...2/lower   → no hit / hit
+  74 vs '740 and 74x' blocked / 'the 74.' hits
+  ADR-0003 vs ADR-00030/xADR-0003 blocked / (ADR-0003), 'per
+    adr-0003.' hit; ADR-0003.md vs .bak blocked / adr-0003.MD hit
+EOF
+History check: simple-token path case-sensitivity is PRE-EXISTING
+(c09a3912 already had no IGNORECASE there); only the punct path
+regained it — matches the R-CONFR1-3 ask verbatim.
+
+--- (5) honest regression on the real checkout ---------------------
+REAL_RC=0 — bound proof @ 14630f958b8c (wave4-r2 ENABLE-arm amend
+evaluated live), walk empty, identical PASS.
+ABI_FREEZE_REPLAY_BASE=$(git merge-base HEAD a27754f6):
+ENVBOUND_RC=0 — `merge-base a27754f6431d`, walk empty, PASS.
+
+==========================================================
+GATES (on rev/conf-r2 deliverables)
+==========================================================
+cargo test --no-run (r01a-host, from /tmp):
+  Finished `test` profile … Executable unittests src/lib.rs — clean
+host suite — cd /tmp && RUST_MIN_STACK=16777216 cargo test
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  --lib:
+  test result: ok. 5636 passed; 0 failed; 19 ignored (r_conf_r2_rev1
+  7/7 green)
+check-abi-freeze.sh (BASE state):
+  PASS (bound proof @ 14630f958b8c) (amendment-backed drift): 2
+    drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+    commit 14630f958b8c — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+cargo check -p veridian-kernel:
+  Finished `dev` profile … (537 warnings, pre-existing lint noise)
