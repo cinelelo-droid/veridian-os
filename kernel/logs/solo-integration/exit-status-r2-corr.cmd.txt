@@ -1,0 +1,28 @@
+TIMESTAMP: 2026-09-27T15:31Z (UTC)
+BASE: 65bf596658ce48d6ea411ad0e6132b09a7f801b4 (origin/hoplite/parion-f1e092d0 — exit-status-1 + r1 corrective merged)
+BRANCH: corr/exit-status-1-r2
+LANE: exit-status-r2-corr — close REVIEW-EXIT-STATUS-R1 (0c/0M/1m/2n)
+VERDICT: F-ES1R1-1 CLOSED (stamp-then-erase: non-reaper KILLED|kill_reason record lands inside the erase's CQ+THREADS hold ahead of `*thread = None`; reaper arm stamps nothing; read-side takes no scheduler lock so the sound shape is real-time ordering, not lock indivisibility). F-ES1R1-2 ADMITTED+documented (bound-terminal live-forever residual, bounded by 8-slot table). F-ES1R1-3 ENUMERATED+admitted (five record_exit_status write sites incl. the arm's own refresh; post-pop orphan class bounded by same-index supersede eviction). Re-aims: r_class3_r1_rev1 `if !reaping {` census 2→1; r_exit_status_r1_corr::delete_tail_records_killed re-derived to stamp-then-erase; r_audit_merge4 central-table census 58→59; r_exit_status1 comment-only. kernel/src recount net-zero (246, 149_448, 574, 138). Manifest re-baked via gated --amend (1 drifted row: ADR-0013 doc sha → 631a63f2aec15128, named by the new §13 row).
+
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   test result: ok. 5906 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.66s
+
+2) bash tools/check-abi-freeze.sh
+   freeze OK: conformance/abi-freeze-1.0.manifest.txt regen-verified;
+   every drifted row named by a §13 amendment marker (PASS)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none
+       Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+   --features virtio      → Finished `dev` profile in 3.53s
+   --features bringup-self-tests → Finished `dev` profile in 2.51s
+   --features iommu-program → Finished `dev` profile in 3.15s
+   cargo check: veridian-shared 10.36s / shell 1.02s / userland_rt 0.02s /
+   assistant 0.82s / init 0.29s (9 warnings) / registry 0.04s /
+   bootcheck 0.05s — all PASS
+
+4) crate tests (cd /tmp, same env):
+   veridian-vfs-core  → ok. 1 passed; 0 failed (lib doctest)
+   microtensor-core   → ok. 0 tests compiled clean
+   microtensor-kv-cache → ok. 0 tests compiled clean

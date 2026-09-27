@@ -51,8 +51,9 @@ withdrawn.
   `& 0xFFFF_FFFF` before OR-ing `EXITED << 32` — userland cannot
   write class bits, and no door lets userland write a record for a
   thread it doesn't own (the write sites are the thread's own exit,
-  the erase tail of every non-reaper `delete_thread_impl`, the
-  fault-reply park, and the fault path).
+  the in-erase stamp of every non-reaper `delete_thread_impl`, the
+  `SYS_TCB_DELETE` arm's own post-delete same-key refresh, the
+  fault-reply park, and the fault path — F-ES1R1-3 enumeration).
 
 ### Storage — bounded, no allocation, leak-free
 
@@ -76,8 +77,36 @@ KILLED stamp for the same incarnation. The pre-corrective
 refresh-same-key leg was undocumented last-writer-wins, and a door
 kill could overwrite a FAULTED record unread; the first writer now
 holds the slot. Idempotent writers (the arm's post-delete refresh
-of the erase tail's identical stamp) are same-word no-ops under
+of the in-erase stamp's identical word) are same-word no-ops under
 the rule.
+
+**Stamp-then-erase (exit-status-r2-corr, F-ES1R1-1):** the
+non-reaper `delete_thread_impl` kill record is written inside the
+erase's own CQ+THREADS hold, ahead of `*thread = None` — the slot
+can never be observed erased with its record absent. `take_exit_status`
+takes no scheduler lock, so indivisibility is real-time ordering: a
+racing bound read either precedes the stamp (the entry still resolves
+live — the probe's own record leg then finds nothing, and the next
+sweep catches it) or follows it (the record is found on the bound or
+dead-bound leg and the death publishes `killed`, never `exited(0)`).
+
+**Post-pop re-stamp class (F-ES1R1-3 — enumerated, admitted):** every
+`record_exit_status` writer that can stamp after a pop: (a) the
+`SYS_TCB_DELETE` arm's refresh — same-word same-key, reachable while
+the `dead_thread` breadcrumb lives; (b) the in-erase stamp on an
+already-consumed terminal thread (e.g. `reap_dead_band`'s tolerated
+delete of a popped bound-Faulted band, `spawn_unwind`'s delete of a
+never-started TCB) — the re-stamp is reachable while the breadcrumb
+lives and becomes a table-only row once the cap is revoked. Each
+orphan occupies one of 8 slots until a same-index supersede evicts
+it — bounded, self-healing on slot recycle; accepted, not closed.
+
+**Bound-terminal residual (F-ES1R1-2 — admitted):** a bound
+parked-Faulted (or fault-reply-parked) thread whose record was
+dropped at a full table probes `live` forever — nothing sets
+`dying`, nothing erases it while it stays bound, and init's own
+delete path goes through the probe. Bounded by the 8-slot table
+(full-table pressure is itself rare); accepted residual.
 
 ### Read — `SYS_TCB_EXIT_STATUS` (row 80), cap-gated, reap-once
 
@@ -163,6 +192,7 @@ already controls that domain's lifecycle.
 | `init/src/proc_table.rs` | `ProcRow.exit_status` field; `mark_exited` signature gains `kernel_status: Option<u64>`; `mark_killed`, `row_word`, module doc |
 | `init/src/spawn_door.rs` | `reap_dead_band` and the KILL-dead leg read `tcb_exit_status` before teardown; r1-corr: `band_dead_status` probe (record-aware liveness), `reap_dead_band` takes the consumed `status`, `op_kill` post-delete consume + record-driven `mark_exited`/`mark_killed` |
 | `kernel/src/sched/scheduler.rs` (r1-corr) | `delete_thread_impl` gains `kill_reason`, erase tail records `KILLED|reason` on non-reaper deletes; `delete_thread_door` adjoined; fault-reply action-0 park records `KILLED|EXIT_REASON_FAULT_REPLY_PARK`; `record_exit_status` first-terminal-wins |
+| `kernel/src/sched/scheduler.rs` (r2-corr) | the non-reaper KILLED stamp moves inside the erase's CQ+THREADS hold ahead of `*thread = None` (stamp-then-erase, F-ES1R1-1); `kernel/src/syscall/mod.rs` SYS_TCB_DELETE arm comment re-pointed; this ADR gains the five-site write enumeration + the orphan/live-forever residual classes |
 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` (r1-corr) | `EXIT_REASON_KERNEL_TEARDOWN = 1`, `EXIT_REASON_FAULT_REPLY_PARK = 2` adjoined (twins) |
 | `init/src/proc_table.rs` (r1-corr) | `mark_exited` maps `EXIT_CLASS_KILLED → SPAWN_STATE_KILLED`; `mark_killed` gains `kernel_status: Option<u64>` (record's own reason, TCB_DELETE fallback) |
 | `libveridian/src/syscalls.rs` | `exit`, `tcb_exit_status` adjoined; `process_exit` body delegates to `exit(0)` |

@@ -13,8 +13,8 @@
 //!      consumed word to `reap_dead_band`; `op_kill` reads-before-delete
 //!      and consumes the kill's record post-delete.
 //! F-ES1-2 (m): internal `delete_thread` kills wrote no record → init
-//!      saw `exited(0)`. Fix: `delete_thread_impl`'s erase tail stamps
-//!      `KILLED | kill_reason` on every non-reaper delete
+//!      saw `exited(0)`. Fix: `delete_thread_impl`'s in-erase hold
+//!      stamps `KILLED | kill_reason` on every non-reaper delete
 //!      (`delete_thread_door` → TCB_DELETE, `delete_thread` →
 //!      KERNEL_TEARDOWN, fault-reply action-0 → FAULT_REPLY_PARK);
 //!      `delete_thread_reaping` stamps nothing.
@@ -148,10 +148,13 @@ mod tests {
 
     // ── F-ES1-2: every non-reaper delete stamps the record ──
 
-    /// `delete_thread_impl` gains `kill_reason`; the erase tail records
-    /// `KILLED | kill_reason` under `!reaping` (the reaper never stamps
-    /// KILLED over EXITED); `delete_thread_door` carries TCB_DELETE and
-    /// `delete_thread` carries KERNEL_TEARDOWN.
+    /// `delete_thread_impl` gains `kill_reason`; the in-erase hold
+    /// records `KILLED | kill_reason` under a `match reaping` gate
+    /// (Re-aim (exit-status-r2-corr) / F-ES1R1-1: stamp-then-erase —
+    /// the record now lands ahead of `*thread = None`, so no observer
+    /// can see the slot cleared with the record absent);
+    /// `delete_thread_door` carries TCB_DELETE and `delete_thread`
+    /// carries KERNEL_TEARDOWN.
     #[test]
     fn delete_tail_records_killed() {
         let s = read_anchor(SCHED);
@@ -171,19 +174,33 @@ mod tests {
         );
         let i = s.find("fn delete_thread_impl").expect("impl gone");
         let body = &s[i..(i + 20000).min(s.len())];
-        let unbind = body
-            .find("unbind_all_tcb_objects_bound_to")
-            .expect("unbind gone");
-        let tail = &body[unbind..];
+        let erase_at = body.find("*thread = None;").expect("erase gone");
+        let stamp_gate = body
+            .find("match reaping {")
+            .expect("in-erase stamp gate gone");
+        let rec_at = stamp_gate
+            + body[stamp_gate..]
+                .find("record_exit_status(")
+                .expect("in-erase stamp gone");
+        // Re-aim (exit-status-r2-corr): the stamp precedes the erase.
         assert!(
-            tail.contains("if !reaping {") && tail.contains("record_exit_status("),
-            "the erase tail must record KILLED under !reaping"
+            stamp_gate < erase_at && rec_at < erase_at,
+            "stamp-then-erase ordering broken — the KILLED record must land before the slot clears"
         );
-        let rec_at = tail.find("record_exit_status(").unwrap();
-        let after = &tail[rec_at..rec_at + 400];
+        let after = &body[rec_at..rec_at + 400];
         assert!(
             after.contains("EXIT_CLASS_KILLED << 32") && after.contains("kill_reason"),
-            "the tail stamp must be KILLED | kill_reason"
+            "the in-erase stamp must be KILLED | kill_reason"
+        );
+        // And no post-erase re-stamp survives inside the impl body
+        // (the erase tail's bounded window is closed, not moved).
+        let impl_end = body[erase_at..]
+            .find("\npub fn ")
+            .map(|x| erase_at + x)
+            .unwrap_or(body.len());
+        assert!(
+            !body[erase_at..impl_end].contains("record_exit_status("),
+            "a post-erase stamp resurfaced inside delete_thread_impl"
         );
         // The reaper passes no kill reason — its EXITED/FAULTED record stands.
         assert!(
@@ -334,8 +351,9 @@ mod tests {
     }
 
     /// Kernel-wide class-writer census re-derived: KILLED<<32 writers
-    /// = delete_thread_impl tail + the TCB_DELETE arm refresh +
-    /// fault-reply park = 3; FAULTED<<32 = park_faulted = 1. Userland
+    /// = delete_thread_impl's in-erase stamp + the TCB_DELETE arm
+    /// refresh + fault-reply park = 3; FAULTED<<32 = park_faulted =
+    /// 1. Userland
     /// still cannot write class bits (the only caller-fed door masks
     /// rdi).
     #[test]
