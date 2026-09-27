@@ -104,7 +104,7 @@ mod tests {
 // Re-aim (g23)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
-                // Re-aim (u28): the history lane's `| U` row may end.
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                // Re-aim (u28): the history lane's `| U` row may end.
                 || last.starts_with("| U") || last.starts_with("| G23")
 // Re-aim (u28): the history lane's `| U` row may end.
                 // Re-aim (llm-r2-corr): the corrective's row may end.
@@ -250,7 +250,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-                || last.trim() == "pub mod r_u28;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.trim() == "pub mod r_u28;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_llm_r2_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g22-r2-corr)
@@ -889,7 +889,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["91", "84", "82", "79", "78", "75", "85", "87", "74"] /* Re-aim (u40): sizes re-derived +1 */ /* Re-aim (merge class-rrc): re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived /* Re-aim (class-rev-corr-rev-1) */
+        for n in ["94", "87", "85", "82", "81", "78", "88", "90", "77"] /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived /* Re-aim (class-rev-corr-rev-1) */
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

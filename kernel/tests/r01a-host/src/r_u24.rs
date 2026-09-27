@@ -505,7 +505,7 @@ mod tests {
         // Re-aim (a-llm-corr): `| a-` family rows may follow.
         assert!( last_any.starts_with("| mm-rev-1 |") || last_any.starts_with("| a-mm-rev-corr |") || last_any.starts_with("| mm-rrc-rev-1 |") || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_any.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last_any.starts_with("| U") || last_any.starts_with("| G23") || last_any.starts_with("| g") || last_any.starts_with("| G23")
-                || last_any.starts_with("| plat-") || last_any.starts_with("| G23")
+ || crate::successor_admits(last_any.trim()) /* Re-aim (merge shell-r3) */                || last_any.starts_with("| plat-") || last_any.starts_with("| G23")
                 || last_any.starts_with("| audit-") || last_any.starts_with("| G23")
 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                 || last_any.starts_with("| a-") || last_any.starts_with("| G23")

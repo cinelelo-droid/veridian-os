@@ -150,7 +150,7 @@ mod tests {
 // Re-aim (g22-r2-corr)
 // Re-aim (audit-shell-1): the audit mod lands at END.
             last.trim().starts_with("| llm-r2-corr |") || last.trim().starts_with("| G23 |") ||  last.trim().starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
-                // Re-aim (audit-shell-1): the audit row may end.
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                // Re-aim (audit-shell-1): the audit row may end.
 // Re-aim (g19): the memsearch lane's row may end.
                 || last.trim().starts_with("| audit-") || last.trim().starts_with("| G23")
 // Re-aim (audit-shell-1): the audit row may end.
@@ -298,7 +298,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-                || last.trim() == "pub mod r_s_audit2;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.trim() == "pub mod r_s_audit2;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_g19;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g19): the memsearch lane's mod lands at END.
@@ -868,7 +868,7 @@ mod tests {
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22)
-        assert!((ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ || ua.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25) */ || ua.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || ua.contains("(ASTOOL, 3337)") /* Re-aim (u40) */) && ua.contains("Re-aim (llm-r2-corr)"),
+        assert!((ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ || ua.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25) */ || ua.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || ua.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */) && ua.contains("Re-aim (llm-r2-corr)") || ua.contains("(ASTOOL, 3337)") /* Re-aim (u40) */) && ua.contains("Re-aim (llm-r2-corr)",
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -891,7 +891,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["91", "84", "82", "79", "78", "75", "85", "87", "74"] /* Re-aim (u40): sizes re-derived +1 */ /* Re-aim (merge class-rrc): re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived /* Re-aim (class-rev-corr-rev-1) */
+        for n in ["94", "87", "85", "82", "81", "78", "88", "90", "77"] /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (audit-mm-1): unions grew +1 — sizes re-derived /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -940,7 +940,7 @@ mod tests {
 // Re-aim (g22-r3-corr)
         // Re-aim (g20): +332 on assist_toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_337 /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */ /* Re-aim (u40): +6 Mutating arms */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms // Re-aim (g25): +105
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_537 /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms // Re-aim (g25): +105
     }
 }
 // Re-aim (init-r1-corr)

@@ -635,7 +635,7 @@ mod tests {
             last_any.starts_with("| U") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |")  /* Re-aim (g24) */
 // Re-aim (g24)
 // Re-aim (g24)
-                || last_any.starts_with("| g") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */
+ || crate::successor_admits(last_any.trim()) /* Re-aim (merge shell-r3) */                || last_any.starts_with("| g") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */
 // Re-aim (g24)
 // Re-aim (g24)
                 || last_any.starts_with("| plat-") || last_any.starts_with("| G23") || last_any.starts_with("| G24 |") /* Re-aim (g24) */
@@ -843,7 +843,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 73] = [ /* Re-aim (u40): +r_u40 */
+        const SUCCESSORS: [&str; 76] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 23+1.
             "pub mod r_mm_audit1;",
             "pub mod r_g17;",
@@ -963,7 +963,11 @@ mod tests {
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */
             "pub mod r_class_rrc_rev1;", /* Re-aim (merge class-rrc) */ /* Re-aim (class-rrc-rev-1) */
-        ];
+            "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_ro_gate_rev1;", /* Re-aim (merge shell-r3) */
+            ]; /* Re-aim (merge shell-r3) */
 for m in &mods[mine + 1..] { /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */

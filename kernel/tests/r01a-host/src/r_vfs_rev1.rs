@@ -661,7 +661,7 @@ mod tests {
 // Re-aim (g23)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
-                // Re-aim (audit-evid-1): the audit lane's row lands at END.
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                // Re-aim (audit-evid-1): the audit lane's row lands at END.
                 // Re-aim (u29): the dump-verbs lane row lands at END.
                 || last.starts_with("| U29 |") || last.starts_with("| G23")
 // Re-aim (audit-evid-1): the audit lane's row lands at END.
@@ -834,7 +834,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-                // Re-aim (u29): the dump-verbs lane lands at END.
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                // Re-aim (u29): the dump-verbs lane lands at END.
                 || last.trim() == "pub mod r_u29;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
 // Re-aim (u29): the dump-verbs lane lands at END.

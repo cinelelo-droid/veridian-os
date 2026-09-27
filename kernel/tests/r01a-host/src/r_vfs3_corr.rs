@@ -454,7 +454,7 @@ mod tests {
         assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_vfs3_corr;" || last.trim() == "/* Re-aim (g23) */ pub mod r_g23;"
 // Re-aim (g23)
-// Re-aim (vfs3-rev-1): the review lane lands at END.
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */// Re-aim (vfs3-rev-1): the review lane lands at END.
             || last.trim() == "pub mod r_vfs3_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (vfs3-rev-1): the review lane lands at END.
 // Re-aim (g24)

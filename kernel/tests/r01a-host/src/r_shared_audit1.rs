@@ -138,7 +138,7 @@ mod tests {
             last.starts_with("| audit-shared-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
-                // Re-aim (g20): the repair lane's row may end.
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20 |") || last.starts_with("| G23")
 // Re-aim (g20): the repair lane's row may end.
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
@@ -309,7 +309,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-                || last.trim() == "pub mod r_g20;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.trim() == "pub mod r_g20;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g20): the repair lane's mod lands at END.
 // Re-aim (g22-r2-corr)
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.

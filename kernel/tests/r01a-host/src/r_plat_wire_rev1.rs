@@ -850,7 +850,7 @@ mod tests {
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
 // Re-aim (class-rev-corr-rev-1)
-        const SUCCESSORS: [&str; 75] = [ /* Re-aim (u40): +r_u40 */
+        const SUCCESSORS: [&str; 78] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 25+1.
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
@@ -969,7 +969,11 @@ mod tests {
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
-        ];
+            "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_ro_gate_rev1;", /* Re-aim (merge shell-r3) */
+            ]; /* Re-aim (merge shell-r3) */
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

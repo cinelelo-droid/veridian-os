@@ -533,7 +533,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 85] = [ /* Re-aim (u40): +r_u40 */
+        const SUCCESSORS: [&str; 88] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 35+1.
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
@@ -663,7 +663,11 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */
             "pub mod r_class_rrc_rev1;", /* Re-aim (merge class-rrc) */ /* Re-aim (class-rrc-rev-1) */
-        ];
+            "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_ro_gate_rev1;", /* Re-aim (merge shell-r3) */
+            ]; /* Re-aim (merge shell-r3) */
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
             assert!(

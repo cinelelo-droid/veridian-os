@@ -373,7 +373,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(last_mod == "pub mod r_mm_rrc_rev1;" || crate::successor_admits(last_mod), "own module not at lib.rs END: {last_mod}" /* Re-aim (merge vfscore-rev) */);
+        assert!(last_mod == "pub mod r_mm_rrc_rev1;" || crate::successor_admits(last_mod), "own module not at lib.rs END"); // /* Re-aim (merge shell-r3) */ /* Re-aim (merge vfscore-rev) */
         let t = read_anchor(TRACK_U);
         let last_row = t
             .lines()
@@ -383,7 +383,7 @@ mod tests {
         // Re-aim (a-mm-rrc-corr): the corrective's own ledger row sits
         // below ours — admit it without dropping this row's check.
         assert!(
-            last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || last_row.starts_with("| U40") /* Re-aim (u40) */ || crate::successor_admits(last_row) /* Re-aim (merge u40) */,
+            last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || crate::successor_admits(last_row.trim()) /* Re-aim (merge shell-r3) */ /* Re-aim (a-vfscore-r1-corr) */,
             "ledger row not at END"
         );
         let sc = read_anchor(SIDECAR);

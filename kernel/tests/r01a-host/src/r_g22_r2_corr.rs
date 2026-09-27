@@ -352,6 +352,13 @@ mod tests {
             ("eval rm tmp:v", "eval head — a mint verb, Mutating like source"),
 // Re-aim (g22-r3-corr): `eval` is a mint verb — the
             ("eval 'source tmp:f'", "eval mints source through the join"),
+            // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
+            // assign fails closed (R-SHELL-R3C-REV-1-1).
+            ("x=$(cat tmp:f); wc $x", "capture via wc"),
+            // Re-aim (a-shell-r3cc-corr): the sanction's effectful
+            // install forms class Mutating; dispatch refuses them
+            // under SCRIPT_RO.
+            ("set X=1", "var-table sanction"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -360,8 +367,6 @@ mod tests {
             );
         }
         for (lines, label) in [
-            ("set X=1", "var-table sanction"),
-            ("x=$(cat tmp:f); wc $x", "capture via wc"),
             ("ls $$", "pid read via ls — non-scanning verb"),
             ("wc $?", "status read via wc"),
             ("ls tmp:", "bare read"),
@@ -400,7 +405,7 @@ mod tests {
             recv == Some("pub mod r_g22_r2_corr;") || recv == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
-                || recv == Some("pub mod r_g22_r2_corr_rev1;")
+ || crate::successor_admits(recv.unwrap_or("")) /* Re-aim (merge shell-r3) */                || recv == Some("pub mod r_g22_r2_corr_rev1;")
 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
 // Re-aim (class-rev-corr-rev-1)
 // Re-aim (rev-class-1)

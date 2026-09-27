@@ -146,7 +146,7 @@ mod tests {
 // Re-aim (g23)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
-                || last.starts_with("| corr-") || last.starts_with("| G23")
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.starts_with("| corr-") || last.starts_with("| G23")
                 || last.starts_with("| rev-") || last.starts_with("| G23")
                 || last.starts_with("| audit-") || last.starts_with("| G23")
                 // Re-aim (g19): the memsearch lane's row may end.
@@ -295,7 +295,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-                || last.trim() == "pub mod r_u27;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.trim() == "pub mod r_u27;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_g18_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g22-r2-corr)

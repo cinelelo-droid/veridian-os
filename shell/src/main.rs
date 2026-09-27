@@ -5337,6 +5337,33 @@ const SCRIPT_OUT_MAX: usize = 768;
 
 /// Capture arm — set while a `[[tool:script|…]]`'s rows dispatch.
 static mut SCRIPT_CAP: bool = false;
+/// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the dispatch-side
+/// ReadOnly enforcement — armed for the whole `exec_script` extent
+/// when the union census consented ReadOnly. Every re-entry
+/// (`eval`/`source`/`xargs`-composed lines/`$(` inner text/`case`
+/// arm lists/trap deliveries/sourced rows) funnels through
+/// `dispatch`, where the flag fails closed on a Mutating head, an
+/// unlisted head, a `history -c`/redirect tail, a trap install, or
+/// an effectful `NAME=VAL` install — the census's verdict stops
+/// being load-bearing for completeness.
+static mut SCRIPT_RO: bool = false;
+/// `SCRIPT_RO`'s restore — a Drop guard so the flag returns to the
+/// caller's value on EVERY exit path (early return, typed refusal,
+/// nested call): the arm never outlives its `exec_script` extent.
+struct ScriptRoGuard(bool);
+impl ScriptRoGuard {
+    /// Save the incoming posture and arm the flag.
+    fn arm() -> Self {
+        let g = ScriptRoGuard(unsafe { SCRIPT_RO });
+        unsafe { SCRIPT_RO = true; }
+        g
+    }
+}
+impl Drop for ScriptRoGuard {
+    fn drop(&mut self) {
+        unsafe { SCRIPT_RO = self.0; }
+    }
+}
 /// The teed output — every row's con_write bytes verbatim.
 static mut SCRIPT_OUT: [u8; SCRIPT_OUT_MAX] = [0; SCRIPT_OUT_MAX];
 /// Live bytes in `SCRIPT_OUT` (≤`SCRIPT_OUT_MAX`; overflow only flags).
@@ -7319,6 +7346,17 @@ fn u23_exec(
         if !u23_for_parse(con, rest, &mut nm, &mut ws, &mut nw) {
             return true;
         }
+        // a-shell-ro-gate-corr (R-SHELL-RO-GATE-REV-1-1): the
+        // `u19_store` below bypasses `dispatch`'s assign gate,
+        // so under `SCRIPT_RO` the loop variable's prior state is
+        // snapshotted and restored/`u19_unset` on EVERY exit —
+        // normal end, `break`, `run_list` bail, table-full
+        // refuse. Off the flag, `for` keeps POSIX persistence.
+        let ro_save = if unsafe { SCRIPT_RO } {
+            Some(u19_var_snapshot(nm))
+        } else {
+            None
+        };
         print("[SHELL] ctrl=for words=");
         print_dec(nw as u64);
         print("\n");
@@ -7329,6 +7367,9 @@ fn u23_exec(
             if !u19_store(nm, &rest[o as usize..(o + l) as usize]) {
                 u23_refuse(con, b"for", ": variable table full (16 vars)");
                 unsafe { LOOP_ACTIVE = false; }
+                if let Some(save) = ro_save {
+                    u19_var_restore(nm, save);
+                }
                 return true;
             }
             print("[SHELL] for var=");
@@ -7336,6 +7377,9 @@ fn u23_exec(
             print("\n");
             if !u23_run_list(con, segs, lens, ops, c.kw, c.end, 2) {
                 unsafe { LOOP_ACTIVE = false; }
+                if let Some(save) = ro_save {
+                    u19_var_restore(nm, save);
+                }
                 return false;
             }
             if unsafe { LOOP_BREAK } {
@@ -7348,6 +7392,9 @@ fn u23_exec(
             wi += 1;
         }
         unsafe { LOOP_ACTIVE = false; }
+        if let Some(save) = ro_save {
+            u19_var_restore(nm, save);
+        }
         true
     } else if c.kind == U30_CASE {
         // WORD expands ONCE and never globs — POSIX's case-word
@@ -7781,12 +7828,11 @@ static mut SHELL_VAR_VLENS: [u8; SHELL_VARS_MAX] = [0; SHELL_VARS_MAX];
 /// `[A-Za-z_][A-Za-z0-9_]*` — chars only; the 24-byte bound is a
 /// separate refusal class so `set LONG…=v` names the bound, not
 /// `malformed name`.
+// a-shell-r3-corr: the name shape is the shared crate's own
+// `tc::run_name_shape` — one predicate for dispatch AND the census,
+// never two copies that can drift (R-SHELL-R3-REV-1-1).
 fn u19_name_shape(name: &[u8]) -> bool {
-    !name.is_empty()
-        && (name[0].is_ascii_alphabetic() || name[0] == b'_')
-        && name[1..]
-            .iter()
-            .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+    tc::run_name_shape(name)
 }
 
 /// First slot already holding `name`, else `None`.
@@ -7892,6 +7938,39 @@ fn u19_unset(name: &[u8]) {
     print("[SHELL] var unset ");
     print(core::str::from_utf8(name).unwrap_or("?"));
     print("\n");
+}
+
+/// a-shell-ro-gate-corr (R-SHELL-RO-GATE-REV-1-1): under
+/// `SCRIPT_RO` the `for` executor snapshots the loop variable's
+/// prior slot — `Some((bytes, len))` when the name was bound,
+/// `None` when it was absent — and `u19_var_restore` puts that
+/// state back on every exit path so a ReadOnly script leaves
+/// `SHELL_VAR` exactly as it found it. Interactive `for` keeps
+/// POSIX's persistent binding (the snapshot only arms under the
+/// flag).
+#[inline(never)]
+fn u19_var_snapshot(name: &[u8]) -> Option<([u8; SHELL_VAR_VAL_MAX], usize)> {
+    let i = u19_slot(name)?;
+    let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
+    let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+    let vlen = vlens[i] as usize;
+    let mut buf = [0u8; SHELL_VAR_VAL_MAX];
+    buf[..vlen].copy_from_slice(&vals[i][..vlen]);
+    Some((buf, vlen))
+}
+
+/// Restore a `u19_var_snapshot` — rewrite the saved bytes when
+/// the slot existed (the post-loop `u19_store` reuses `name`'s
+/// live slot, so it cannot run out of table), `u19_unset` when
+/// the loop minted the name.
+#[inline(never)]
+fn u19_var_restore(name: &[u8], save: Option<([u8; SHELL_VAR_VAL_MAX], usize)>) {
+    match save {
+        Some((buf, len)) => {
+            let _ = u19_store(name, &buf[..len]);
+        }
+        None => u19_unset(name),
+    }
 }
 
 /// `NAME=VAL` rows in insertion order — the `env` / bare `set` /
@@ -9056,11 +9135,16 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
 /// `NAME=VAL` command-shape probe for `dispatch`'s leading-assign
 /// loop: an `=` past a name-shaped head. Value bound/shape checks
 /// stay `u19_assign`'s (the refusal classes live there).
+// a-shell-r3-corr: the shape test is the shared crate's
+// `tc::run_assign_shape` — the same predicate `script_stage_class`'s
+// xargs arm skips on (`stage_verb_rest`), so the census and dispatch
+// can never disagree on which leading words are assigns. The (n, v)
+// split below is only for the assign side effect itself.
 fn u19_assign_shape(head: &[u8]) -> Option<(&[u8], &[u8])> {
-    let eq = head.iter().position(|&b| b == b'=')?;
-    if eq == 0 || !u19_name_shape(&head[..eq]) {
+    if !tc::run_assign_shape(head) {
         return None;
     }
+    let eq = head.iter().position(|&b| b == b'=')?;
     Some((&head[..eq], &head[eq + 1..]))
 }
 
@@ -12140,6 +12224,21 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
         toolcall::ExecOut::Ok(w)
     }
 
+    /// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the ReadOnly-consent
+    /// exec — `exec_script`'s row loop verbatim under an armed
+    /// `SCRIPT_RO` (armed before row 1's dispatch, restored by the
+    /// guard's Drop on every exit path — early return, typed
+    /// refusal, or a nested exec under the flag keeps the
+    /// caller's posture).
+    fn exec_script_ro(
+        &mut self,
+        lines: &[u8],
+        out: &mut [u8],
+    ) -> toolcall::ExecOut {
+        let _ro = ScriptRoGuard::arm();
+        self.exec_script(lines, out)
+    }
+
     /// `[[tool:history[|N]]]`'s read (G.23) — the shell's OWN U28
     /// ring staged as the `<e> line` rows the U28 history builtin
     /// prints: a
@@ -13153,6 +13252,20 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
     // `X=ok cmd` persists (the named carry — expansion already ran,
     // so `X=1 echo $X` still expands `$X` to the prior value, the
     // same left-to-right order sh uses). Each loop eats ≥`N=`+blank.
+    // a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): under SCRIPT_RO an
+    // effectful `NAME=VAL` refuses BEFORE the loop's first
+    // `u19_assign` — fail closed, no partial install. The
+    // minted-assign class (`x=$(…)`-expanded, `xargs X=$v`-reheaded,
+    // `case`/`in`-arm interiors) lands here — where the expanded
+    // bytes exist — not at the pre-expansion census.
+    if unsafe { SCRIPT_CAP && SCRIPT_RO } {
+        let head_end =
+            line.iter().position(|&b| b == b' ').unwrap_or(line.len());
+        if u19_assign_shape(&line[..head_end]).is_some() {
+            u26_refuse(con, "script", ": read-only");
+            return true;
+        }
+    }
     loop {
         let head_end = line
             .iter()
@@ -13214,6 +13327,29 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         print(name);
         print("\n");
         u26_refuse(con, "script", ": interactive");
+        return true;
+    }
+    // a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the dispatch-side
+    // enforcement under a ReadOnly consent — the expanded head +
+    // tail re-run the ONE shared stage census plus the read-only
+    // alphabet and the minted-`>` twin (`tc::script_ro_stage_ok`).
+    // A Mutating head, an unlisted head, `history -c`/a redirect
+    // tail, a trap-install tail or an `xargs`-seated inner verb
+    // refuse typed (`script: read-only`) with no effect — the
+    // census the consent display ran stops being load-bearing for
+    // completeness: `case`/`in` arm verbs, eval/source/xargs
+    // re-entries and `$(` inner text all land in this same gate.
+    if unsafe { SCRIPT_CAP && SCRIPT_RO }
+        && !tc::script_ro_stage_ok(
+            name.as_bytes(),
+            arg.unwrap_or_default(),
+            unsafe { PIPE_IN_ACTIVE },
+        )
+    {
+        print("[SHELL] script ro head=");
+        print(name);
+        print("\n");
+        u26_refuse(con, "script", ": read-only");
         return true;
     }
     print("[SHELL] cmd=");
@@ -13839,7 +13975,14 @@ fn u32_pos(k: usize) -> &'static [u8] {
         return b"";
     }
     let (argc, base) = unsafe { (POS_ARGC[d], POS_BASE[d]) };
-    let idx = base + k - 1;
+    // a-shell-r3-corr: `k` arrives saturating-capped at usize::MAX on
+    // a long `${N}` digit run — `base + k - 1` must never wrap into
+    // an in-bounds but out-of-frame (shifted-away) slot
+    // (R-SHELL-R3-REV-1-2). Checked add, out-of-frame on overflow.
+    let idx = match base.checked_add(k - 1) {
+        Some(i) => i,
+        None => return b"",
+    };
     if idx >= argc {
         return b"";
     }

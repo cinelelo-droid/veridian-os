@@ -1469,10 +1469,10 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_337 /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */ /* Re-aim (u40): +6 Mutating arms */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_537 /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         // Re-aim (u5): +29 — drain_lapsed note + BAD_SID mid-drain classify.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_666 /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr): +7 toolcall.rs LoC */ /* Re-aim (g25) */); // Re-aim (g22): script arm
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_679 /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr): +7 toolcall.rs LoC */ /* Re-aim (g25) */); // Re-aim (g22): script arm
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
         assert!(
@@ -1855,7 +1855,7 @@ mod tests {
             "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
         ];
         for next_row in &rows[pos + 1..] { /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (class-rrc-rev-1) */
-            assert!(
+            assert!(crate::successor_admits(next_row) /* Re-aim (merge shell-r3) */ || 
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
                 // family row lands at END — admitted here.
                 next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |")  || /* Re-aim (g24) */ /* Re-aim (llm-rev-1) */

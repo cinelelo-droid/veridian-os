@@ -459,6 +459,13 @@ mod tests {
             ("echo hi > tmp:x", "unquoted redirect"),
             ("run srv:x", "run verb"),
             ("source tmp:x", "source verb"),
+            // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
+            // assign fails closed (R-SHELL-R3C-REV-1-1).
+            ("x=$(cat tmp:f); wc $x", "capture via wc"),
+            // Re-aim (a-shell-r3cc-corr): the sanction's effectful
+            // install forms class Mutating; dispatch refuses them
+            // under SCRIPT_RO.
+            ("set X=1", "var-table sanction"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -467,8 +474,6 @@ mod tests {
             );
         }
         for (lines, label) in [
-            ("set X=1", "var-table sanction"),
-            ("x=$(cat tmp:f); wc $x", "capture via wc"),
             ("ls $$", "pid read via ls — non-scanning verb"),
             ("wc $?", "status read via wc"),
             ("ls tmp:", "bare read"),

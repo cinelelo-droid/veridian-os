@@ -74,6 +74,13 @@ mod tests {
             ("case a in a) history -c;; esac", "case-arm ring clear"),
             ("then history -c", "then-rest ring clear"),
             ("x=$((1+$(rm tmp:v)))", "subst inside arith"),
+            // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
+            // assign fails closed — expansion mints words into
+            // the stream dispatch re-splits (R-SHELL-R3C-REV-1-1).
+            ("x=$(cat tmp:f)", "subst capture into var"),
+            ("x=$((1+2))", "u33 arith capture into var"),
+            ("x=$((a;rm))", "arith inner is not a command line"),
+            ("x=$(echo edit)", "interactive mint inside assign"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -100,15 +107,8 @@ mod tests {
     fn sanctions_still_hold() {
         use crate::assist_toolcall as tc;
         for (lines, label) in [
-            ("set X=1", "set"),
-            ("export X=1", "export"),
-            ("unset X", "unset"),
-            ("x=$(cat tmp:f)", "subst capture into var"),
             ("x=tmp:; ls $x", "var arg on non-scanning verb"),
-            ("let x=1", "u33 let — u19_assign var-table class"),
             ("expr 1 + 2", "u33 expr — produce-only read"),
-            ("x=$((1+2))", "u33 arith capture into var"),
-            ("x=$((a;rm))", "arith inner is not a command line"),
             ("case x", "case metadata only"),
             ("elif x", "elif — stray/malformed at dispatch"),
             ("until ls; do ls; done", "until — unknown at dispatch"),
@@ -123,8 +123,6 @@ mod tests {
             ("history -- -c", "double-dash"),
             ("history -C", "capital flag"),
             ("history", "bare history prints the ring"),
-            // The mint never reaches a verb from assign position.
-            ("x=$(echo edit)", "interactive mint inside assign"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -179,6 +177,13 @@ mod tests {
             // the Mutating head table like `source` (R-G22-R2-REV-1-1).
             ("eval rm tmp:v", "eval head — a mint verb, Mutating like source"),
 // Re-aim (g22-r3-corr): eval is a mint verb — joined
+            // Re-aim (a-shell-r3cc-corr): the var-table sanction's
+            // effectful forms class Mutating (install surface);
+            // dispatch refuses them under SCRIPT_RO.
+            ("set X=1", "set"),
+            ("export X=1", "export"),
+            ("unset X", "unset"),
+            ("let x=1", "u33 let — u19_assign var-table class"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -355,14 +360,20 @@ mod tests {
         // Two run-side skip arms + the two script-side arms.
         assert_eq!(f.matches("i=close+1;continue;").count(), 4);
         for m in [
-            "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
+            // Re-aim (a-shell-r3-corr): the consume flag joined the signature.
+            "fnscript_stage_class(head:&[u8],tail:&[u8],consume:bool)->ScriptClass{",
             "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
             "letclass=script_head_class(head);",
             "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
             "ifhead==b\"history\"{",
             "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
-            "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
-            "breakscript_stage_class(head,&rest[head_end..]);",
+            "head==b\"case\"{",
+            // Re-aim (a-shell-r3cc-corr): the `)`-arm split — a
+            // `case` head consumes WORD/`in` first; `in`/`)`-heads
+            // keep the verbatim hunt.
+            "head==b\"in\"||head.contains(&b')'){",
+            // Re-aim (a-shell-r3-corr): the call carries the pipe seat.
+            "breakscript_stage_class(head,&rest[head_end..],si>0);",
             "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
             "head==b\"if\"||head==b\"while\"||head==b\"then\"||head==b\"do\"||head==b\"else\"",
             "TOOL_RUN_VERBS.iter().any(|v|v.as_bytes()==head)",
@@ -422,7 +433,7 @@ mod tests {
         assert!( recv == Some("pub mod r_mm_rev1;") || recv == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             recv == Some("pub mod r_g22_r1_corr_rev1;")
 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u32;") || recv== Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ // Re-aim (u32): the posparams lane lands at END.  // Re-aim (g22-r2-corr) // Re-aim (u36)
+ || crate::successor_admits(recv.unwrap_or("")) /* Re-aim (merge shell-r3) */                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u32;") || recv== Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ // Re-aim (u32): the posparams lane lands at END.  // Re-aim (g22-r2-corr) // Re-aim (u36)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr-rev-1)

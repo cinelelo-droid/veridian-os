@@ -559,7 +559,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-// Re-aim (init-rev-1): the init review lane lands at END.
+ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge shell-r3) */// Re-aim (init-rev-1): the init review lane lands at END.
 // Re-aim (rev class-rrc-rev-c)
 // Re-aim (g22-r1-corr-rev-1)
 // Re-aim (g23)

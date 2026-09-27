@@ -191,7 +191,7 @@ mod tests {
             // census→propose→reparse→apply arm.
             // Re-aim (u5): +29 — the drain_lapsed typed note + the
             // BAD_SID mid-drain classify + the stale-bound ABORT.
-            (TOOLCALL, 3666usize) /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26) */, // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate // Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec
+            (TOOLCALL, 3679usize) /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26) */, // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate // Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
@@ -233,7 +233,7 @@ mod tests {
             // trim-parity/sourced-tail arms +41 — merged truth 2,939.
             // Re-aim (g25): the sysinfo verb's census + G.25 consts +
             // parse/canonical/repair arms + subst exclusions — 3,195.
-            (ASTOOL, 3337) /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */ /* Re-aim (g26) */ /* Re-aim (u40): +6 Mutating arms for split/mktemp/time */,
+            (ASTOOL, 3537) /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */ /* Re-aim (g26) */,
             // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
@@ -248,7 +248,7 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 16473), /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */ /* Re-aim (u40): +957 pipeutils verbs */
+            (SHELL, 15659) /* Re-aim (merge shell-r3) */, /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
@@ -640,7 +640,7 @@ mod tests {
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
-                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+                assert!( t.starts_with("| mm-rev-1 |") || t.starts_with("| a-mm-rev-corr |") || t.starts_with("| mm-rrc-rev-1 |") || t.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(t.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.

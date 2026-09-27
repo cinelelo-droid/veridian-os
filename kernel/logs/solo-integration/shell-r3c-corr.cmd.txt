@@ -1,0 +1,20 @@
+LANE: a-shell-r3c-corr — corrective for R-SHELL-R3C-REV-1-1 (production edits allowed)
+TIMESTAMP: 2026-09-26T02:05Z
+RUNNER: devin-session devin-9a5ad6b3c4c343c4a6218fff1dbec09e (r01a-host sandbox)
+BASE: rev/shell-r3c @ fa44a392 (review commit, finding docs/shell-r3c-rev-1.md R-SHELL-R3C-REV-1-1)
+BRANCH: corr/shell-r3c
+COMMITS: corr shell-r3c: ×1 — docs/a-shell-r3c-corr.md + shared/src/assist_toolcall.rs (+30 LoC: skipped-$ hoist at the stage-loop assign skip, `)`-arm metadata skips, and above the xargs empty-head return) + r_shell_r3c_rev1 f1 flipped to closure pin + ~120 re-aimed pin files (verdict flips to Mutating tables, ASTOOL cell 3,126→3,156 + consumers, `| a-shell-r3c-corr |` row admissions, own-artifacts successor branches) + TRACK-U closure note + row
+SCOPE: R-SHELL-R3C-REV-1-1 both sites + mandated early-return ordering sweep of script_stage_class/script_row_class (found + fixed the `)`-arm metadata leg in the same class)
+METHOD: mechanism-level — every skipped-word leg now consults `$` before any exit; verified by tc::script_gate probes on every defect shape + honest non-$ controls + the `)`-arm sweep shapes
+GATES:
+  [1] cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      tail: `test result: ok. 4983 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out`
+  [2] bash tools/check-abi-freeze.sh
+      tail: `PASS: frozen surface identical to committed manifest`
+  [3] cargo check -p veridian-kernel
+      tail: `Finished `dev` profile [unoptimized + debuginfo] target(s)` (warnings only, 0 errors)
+  [4] cargo check -p veridian-shared
+      tail: `Finished `dev` profile [unoptimized + debuginfo] target(s)` (0 errors)
+  [5] cargo check -p shell
+      tail: `Finished `dev` profile [unoptimized + debuginfo] target(s)` (0 errors)
+VERDICT: closures-confirmed 1/1 (+1 sweep instance — `)`-arm metadata skips). TCG legs not run (host-side corrective surface).
