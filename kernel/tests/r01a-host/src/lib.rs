@@ -10484,6 +10484,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_evid_rev1",
         "r_exit_status_r1_rev1", /* Re-aim (exit-status-r1-rev-1): this lane's mod admitted sorted */
         "r_exit_status_r2_corr", /* Re-aim (exit-status-r2-corr): this lane's mod admitted sorted */
+        "r_exit_status_r2_rev1", /* Re-aim (exit-status-r2-rev-1): this lane's mod admitted sorted */
         "r_exit_status_rev1", /* Re-aim (exit-status-rev-1): this lane's mod admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
@@ -10902,6 +10903,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
         "| exit-status-r2-corr |", /* Re-aim (exit-status-r2-corr): this lane's ledger row admitted sorted */
+        "| exit-status-r2-rev-1 |", /* Re-aim (exit-status-r2-rev-1): this lane's ledger row admitted sorted */
         "| exit-status-rev-1 |", /* Re-aim (exit-status-rev-1): this lane's ledger row admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
@@ -11656,3 +11658,9 @@ pub mod r_door2_r1_corr;
 // it over a still-speculative record inside the mark->erase span) —
 // docs/reviews/REVIEW-CLASS3-R2.md (REVISE 0c/0M/1m/2n).
 pub mod r_class3_r2_rev1;
+
+// REVIEW-EXIT-STATUS-R2's verdict + the merged-shape re-assertions
+// (fail-free stamp→erase window, THREADS-serialized dead leg,
+// five-site census, `if !reaping` census 1) —
+// docs/reviews/REVIEW-EXIT-STATUS-R2.md.
+pub mod r_exit_status_r2_rev1;
