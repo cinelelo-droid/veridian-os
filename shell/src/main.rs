@@ -57,7 +57,7 @@ use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, halt, lookup_service,
     next_word, park, print_dec, print_hex, pull_bounded, register_service,
-    spawn_pull_word, toolcall, PullDrain,
+    spawn_pull_word, spawn_wait, toolcall, PullDrain, SpawnWait,
 };
 
 #[panic_handler]
@@ -584,6 +584,11 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         let live = b" state=live\r\n";
         tail[n..n + live.len()].copy_from_slice(live);
         con_write(con, &tail[..n + live.len()]);
+        // Wave-B3: `run` waits — a bounded STATUS readback on the
+        // same bound epoch reads the child's terminal class and its
+        // kernel-carried code; a still-live child at the poll bound
+        // reports `running`, never a fabricated exit.
+        pm_wait_report(con, ep, payload);
     } else {
         con_write(con, b"run ");
         con_write(con, name.as_bytes());
@@ -592,6 +597,59 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         con_write(con, b"\r\n");
     }
     pm_close(ep);
+}
+
+/// Wave-B3 run verdict — `wait pid=N <class> [code=C]` in ONE write
+/// (each grep shape survives the SCHED interleave; the `wait` prefix
+/// keeps the verdict outside `killed pid=`/`state=live` grep space).
+/// `exited` with a nonzero code, `faulted`, `killed`, a typed
+/// refusal, and a lapsed wire all mark `fail()` — `$?`/`&&`/`||`
+/// read a failure exit as a failure; `exited code=0` and `running`
+/// stay unmarked.
+fn pm_wait_report(con: u64, ep: u64, pid: u64) {
+    let mut line = [0u8; 96];
+    let n = build_dec_tail(&mut line, b"wait pid=", pid);
+    match spawn_wait(ep, pid) {
+        SpawnWait::Exited(code) => {
+            let n = push_str(&mut line, n, b" exited code=");
+            let n = push_dec(&mut line, n, code);
+            let n = push_str(&mut line, n, b"\r\n");
+            con_write(con, &line[..n]);
+            // POSIX verdict: the child finished cleanly only at 0.
+            if code != 0 {
+                fail();
+            }
+        }
+        SpawnWait::Faulted(code) => {
+            let n = push_str(&mut line, n, b" faulted code=");
+            let n = push_dec(&mut line, n, code);
+            let n = push_str(&mut line, n, b"\r\n");
+            con_write(con, &line[..n]);
+            fail();
+        }
+        SpawnWait::Killed(code) => {
+            let n = push_str(&mut line, n, b" killed code=");
+            let n = push_dec(&mut line, n, code);
+            let n = push_str(&mut line, n, b"\r\n");
+            con_write(con, &line[..n]);
+            fail();
+        }
+        SpawnWait::Running => {
+            let n = push_str(&mut line, n, b" running\r\n");
+            con_write(con, &line[..n]);
+        }
+        SpawnWait::Refused(code) => {
+            let n = push_str(&mut line, n, b" refused ");
+            con_write(con, &line[..n]);
+            pm_err_tag(con, code);
+            con_write(con, b"\r\n");
+        }
+        SpawnWait::Lapsed => {
+            let n = push_str(&mut line, n, b" lapsed\r\n");
+            con_write(con, &line[..n]);
+            fail();
+        }
+    }
 }
 
 /// `kill <pid>` - pm door KILL: terminate a spawned program domain.
@@ -684,7 +742,10 @@ fn cmd_status(con: u64, arg: Option<&[u8]>) {
 /// STATUS share the decode.
 fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
     let pid = row_buf[0];
-    let state = row_buf[1];
+    // ADR-0013: word 1 packs `state | code<<32` — the class is the
+    // low half, the kernel-carried code the high (live rows carry 0).
+    let state = row_buf[1] & 0xFFFF_FFFF;
+    let code = row_buf[1] >> 32;
     let mut name_bytes = [0u8; 32];
     for i in 0..4 {
         name_bytes[i * 8..i * 8 + 8]
@@ -696,7 +757,7 @@ fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
         .unwrap_or(32);
     // The whole row rides ONE write: `  pid N kill hello` must grep
     // whole — SCHED prints splice between con_write calls.
-    let mut line = [0u8; 80];
+    let mut line = [0u8; 96];
     let n = push_str(&mut line, 0, b"  pid ");
     let n = push_dec(&mut line, n, pid);
     let n = push_str(&mut line, n, b" ");
@@ -706,10 +767,20 @@ fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
         b"exit "
     } else if state == sc::SPAWN_STATE_KILLED {
         b"kill "
+    } else if state == sc::SPAWN_STATE_FAULTED {
+        b"fault"
     } else {
         b"?    "
     });
     let n = push_str(&mut line, n, &name_bytes[..nlen]);
+    // A recorded code distinguishes a failure exit from clean —
+    // appended after the name so every existing grep row is intact.
+    let n = if code != 0 {
+        let n = push_str(&mut line, n, b" code=");
+        push_dec(&mut line, n, code)
+    } else {
+        n
+    };
     let n = push_str(&mut line, n, b"\r\n");
     con_write(con, &line[..n]);
 }
@@ -13318,7 +13389,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting");
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
-    con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
+    con_line(con, "  run <name> [args] - pm door: spawn name.elf, wait for its exit code");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
     con_line(con, "  status <pid> - pm door: one proc row (sweep-fresh)");
     con_line(con, "  ps/domains - pm door LIST + band budget; probe fallback");

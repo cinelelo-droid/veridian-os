@@ -107,9 +107,27 @@
 //! arms a pull of the spawn-budget rows — band occupancy is the
 //! entire honest figure; the kernel's untyped watermark has no
 //! init-readable surface (the named limit, R-U-6 — no debug door).
-//! Exit status is the row's `state` word — `SYS_PROCESS_EXIT`
-//! carries no status word, so `exited`/`killed` is the record and
-//! no code is fabricated.
+//! Exit status is the row's packed word 1 — ADR-0013 amended
+//! `SYS_PROCESS_EXIT` to carry a caller code, the kernel records a
+//! `class<<32 | code` word the sweep reads via
+//! `SYS_TCB_EXIT_STATUS`, and the row publishes `state | code<<32`
+//! (live rows carry 0, so a pre-amendment reader still parses
+//! `state` exactly).
+//!
+//! ## Wave-B3: the `wait` readback
+//!
+//! STATUS is the wait surface's server leg: a caller bound on the
+//! epoch polls STATUS and drains the one-row pull until the row
+//! reads a terminal class (`exited`/`killed`/`faulted`, code in
+//! word 1's high half) or its client-side bound lapses to
+//! `running`. The fabric offers no blocking primitive a reply-bound
+//! door could honor, so the bounded poll IS the wait semantics —
+//! and each STATUS is itself a sweep entry point, reaping just-dead
+//! bands before serving, so a dead child surfaces within one
+//! round-trip. `userland_rt::spawn_wait` is the shared client leg;
+//! the shell's `run` is its first consumer. STATUS sits outside the
+//! pm-designated caller-class gate (it mutates nothing), so any
+//! bound holder — a spawned-and-waiting parent included — may wait.
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 

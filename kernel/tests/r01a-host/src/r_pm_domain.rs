@@ -382,7 +382,7 @@ mod tests {
             .collect();
         let last = rows.last().expect("TRACK-U has no `| ` rows");
         assert!(
-            last.starts_with("| pm-domain |"),
+            last.starts_with("| pm-domain |") || crate::successor_admits(last), // Re-aim (pm-wait): the pm-wait row lands at END
             "the last TRACK-U `| `row is not `| pm-domain |`: {last}"
         );
         let sidecar = read_anchor(SIDECAR);

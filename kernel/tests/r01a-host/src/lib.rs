@@ -10609,6 +10609,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
         "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
+        "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
         "r_registry_lease_r1_corr",
@@ -11023,6 +11024,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-r1-corr |",
         "| plat-wire-rev-1 |",
         "| pm-domain |", /* Re-aim (pm-domain): this lane's ledger row admitted sorted */
+        "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
         "| registry-lease-r1-corr |",
@@ -11121,13 +11123,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 16786)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged
+        "census:SHELL" => "(SHELL, 16857)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "16_786", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786
+        "census:SHELL_k" => "16_857", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -11219,7 +11221,7 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
         "init/src/runtime.rs" => 511,
-        "pm/src/spawn_door.rs" => 1_297, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix)
+        "pm/src/spawn_door.rs" => 1_315, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         other => panic!("expected_count: unlisted path `{other}`"),
     }
@@ -11917,3 +11919,10 @@ pub mod r_registry_lease_r2_corr;
 // domain; pins bind the split, the delegation pack, and the unchanged
 // wire.
 pub mod r_pm_domain;
+// Wave-B3 (docs/plans/PLAN-TRACKU-NEXT.md): the pm `wait` readback —
+// the exit-code story's caller-side half. `userland_rt::spawn_wait`
+// is a bounded STATUS poll on the bound epoch (STATUS is the door's
+// sweep entry point; no new wire op); the shell's `run` prints the
+// terminal verdict + code and marks a nonzero/faulted/killed exit
+// `fail()` so `$?`/`&&` distinguish failure from clean.
+pub mod r_pm_wait;

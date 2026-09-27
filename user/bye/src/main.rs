@@ -16,8 +16,8 @@
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::DDENV_MAP_VADDR;
-use libveridian::syscalls::{print, process_exit, thread_arg0};
-use userland_rt::{corroborate_ddenv_zero, entry_rdi, park, print_hex};
+use libveridian::syscalls::{exit, print, thread_arg0};
+use userland_rt::{corroborate_ddenv_zero, ddenv_args, entry_rdi, park, print_dec, print_hex};
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
 
 /// A claims-free spec declares no device requests — the panic path is
@@ -59,6 +59,30 @@ pub extern "C" fn rust_entry() -> ! {
     print_hex(blk);
     print("\n");
 
-    print("[BYE] exit\n");
-    process_exit()
+    // Wave-B3 (pm wait): `argv[1]` is an optional exit-code override
+    // — `run bye 7` exercises the nonzero leg of the run readback
+    // end-to-end; a bare `run bye` still exits 0. A non-numeric or
+    // missing arg keeps the default (the corroborated block's
+    // argc≤1 is the honest no-arg record, not a missing field).
+    let mut code: i32 = 0;
+    if let Some(args) = ddenv_args(rdi) {
+        if let Some(a) = args.arg(1) {
+            let mut v: i32 = 0;
+            let mut ok = !a.is_empty();
+            for b in a.bytes() {
+                if !b.is_ascii_digit() {
+                    ok = false;
+                    break;
+                }
+                v = v.saturating_mul(10).saturating_add((b - b'0') as i32);
+            }
+            if ok {
+                code = v;
+            }
+        }
+    }
+    print("[BYE] exit code=");
+    print_dec(code as u32 as u64);
+    print("\n");
+    exit(code)
 }
