@@ -77,7 +77,8 @@ mod tests {
     /// unreachable between the deposit revoke and the dispatch match,
     /// the non-ARG lapse lives inside the bound-sender `else` arm, and
     /// the post-dispatch ERR lapse is gated on `owned_epoch` — a
-    /// foreign sender's busy/no-hello is an effect-free refusal.
+    /// foreign sender's busy/no-hello is an effect-free refusal. /// R-RUNV-1 — CLOSED by door9-corr: at review HEAD /// Re-aim (door9-corr): re-derived at the fixed shape — the
+
     #[test]
     fn defect_foreign_sender_lapses_armed_stage() {
         let door = read_anchor(DOOR);
@@ -85,12 +86,14 @@ mod tests {
         let loop_top = door
             .find("revoke_deposits(&out);\n            let op = out.words[0];")
             .expect("loop-top revoke gone");
+
         let dispatch = door
             .find("let reply: u64 = match op {")
             .expect("dispatch match gone");
         assert!(loop_top < dispatch);
         assert_eq!(
             door[loop_top..dispatch].matches("stage.lapse()").count(),
+
             0,
             "a stage.lapse() escaped the sender scope"
         );
@@ -119,6 +122,7 @@ mod tests {
         );
         // Content integrity holds: op_arg sits inside the bound-sender
         // `_` arm, after the busy check.
+
         let arg_arm = door.find("sc::SPAWN_OP_ARG =>").expect("ARG dispatch arm gone");
         assert!(busy_arm < arg_arm, "op_arg is not behind the busy gate");
     }

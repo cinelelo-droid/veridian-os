@@ -141,7 +141,8 @@ mod tests {
         // The lapse rules mirror the pull's, in both directions —
         // Re-aim (spawn-runv-r1-corr): sender-scoped post R-RUNV-1.
         assert!(door.contains("op != sc::SPAWN_OP_ARG {\n                            stage.lapse();"));
-        assert!(door.contains("owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {\n                stage.lapse();"));
+        assert!(door.contains("owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {\n                stage.lapse();")); // Re-aim (door9-corr): the non-ARG lapse moved behind the
+
         // The v3 pair gates under epoch negotiation.
         assert!(door.matches("epoch_ver < 3").count() >= 2);
         assert!(door.contains("sc::SPAWN_ERR_UNSUPPORTED_VERSION"));

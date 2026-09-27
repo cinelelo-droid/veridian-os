@@ -10490,6 +10490,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door2_r1_corr", /* Re-aim (door2-r1-corr): this lane's pin mod admitted sorted */
         "r_door2_r1_rev1", /* Re-aim (door2-r1-rev-1): this lane's pin mod admitted sorted */
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
+        "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
         "r_evid_r1_corr",
@@ -10922,6 +10923,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        "| door-9-corr |", /* Re-aim (door9-corr): this lane's ledger row admitted sorted */
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
         "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
         "| door2-r1-corr |", /* Re-aim (door2-r1-corr): this lane's ledger row admitted sorted */
@@ -11807,4 +11809,12 @@ pub mod r_spawn_runv_r1_corr;
 // Re-aim (merge wave-a-c5): END-append union.
 // Re-aim (wave-a-c5): the probe-move lane's pin module appends at END.
 pub mod r_wave_a_c5;
+
+// Re-aim (door9-corr): END-append union.
+// `r_door9_corr` — audit-door-1 corrective (docs/tracku/DOOR-9-CORR.md):
+// F-DOOR-9 HELLO reserved-word refusal + the owner-scoped stage
+// lapse lattice (foreign refused frames can no longer drop a bound
+// owner's armed ArgStage), deposit-revoke parity, and the
+// registry-lease × spawn-runv merge-mangle repair.
+pub mod r_door9_corr;
 

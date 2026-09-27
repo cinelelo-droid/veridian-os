@@ -189,7 +189,8 @@ mod tests {
     #[test]
     fn err_alphabet_census() {
         for (f, needle, want) in [
-            ("init/src/spawn_door.rs", "SPAWN_ERR_", 33usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 */ /* Re-aim (merge fix): -1 stray op_run duplicate removed */),
+            ("init/src/spawn_door.rs", "SPAWN_ERR_", 33usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 */ /* Re-aim (merge fix): -1 stray op_run duplicate removed */), /* Re-aim (merge registry-lease): +1 notify/deadline refusal */ /* Re-aim (door9-corr): 34 -> 33 — the mangled registry-lease merge resolution had duplicated one op_run arm's refusals; each refusal site is counted once at the repaired shape */
+
             ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
             ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40), /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */
             ("assistant/src/main.rs", "ASSIST_ERR_", 70),
@@ -214,9 +215,10 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("init/src/spawn_door.rs", 1288usize /* Re-aim (merge fix): stray op_run block removed */ /* Re-aim (merge spawn-runv-r1-corr): +25 bound-sender scoping */ /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */ /* Re-aim (spawn-runv-r1-corr): +25 — owned_epoch snapshot, sender-scoped non-ARG lapse, epoch-end stage lapses, decode_name tail check */
+            ("init/src/spawn_door.rs", 1316usize /* Re-aim (merge door-9): +28 HELLO reserved-word + owner-scoped lapse legs over the 1288 merge-fix tip */ /* Re-aim (merge fix): stray op_run block removed */ /* Re-aim (merge spawn-runv-r1-corr): +25 bound-sender scoping */ /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */ /* Re-aim (spawn-runv-r1-corr): +25 — owned_epoch snapshot, sender-scoped non-ARG lapse, epoch-end stage lapses, decode_name tail check */
 
-            ("bootcheck/src/payload_registry.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */ /* Re-aim (wave-a-c5): moved out of init/src */
+            ("bootcheck/src/payload_registry.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */ /* Re-aim (wave-a-c5): moved out of init/src */ /* Re-aim (door9-corr): 1275 -> 1293 — merge-mangle repair (program_preflight body restored, duplicate op_run dropped) + F-DOOR-9 reserved-word check + owner-scoped stage lapse */
+
 
             ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("init/src/loader/spawn_pool.rs", 318),
@@ -228,7 +230,7 @@ mod tests {
             ("userland_rt/src/lib.rs", 889 /* Re-aim (spawn-runv): +20 ddenv_args */),
             ("userland_rt/src/toolcall.rs", 3948),
             ("shared/src/assist_toolcall.rs", 3660),
-            ("shared/src/spawn_contract.rs", 592 /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */),
+            ("shared/src/spawn_contract.rs", 598 /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */), /* Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments */
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 512 /* Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + ATTR_* consts + ERR_PERMISSION */),
             ("shared/src/console_contract.rs", 334),

@@ -73,7 +73,9 @@
 //! discipline (lapse-on-non-ARG, lapse-on-ERR, CLOSE drops it), and
 //! under the pull's sender scope: only the bound holder's frames
 //! touch the stage — a foreign sender's op is a typed refusal with
-//! no state change (spawn-runv-r1-corr, R-RUNV-1).
+//! no state change (spawn-runv-r1-corr, R-RUNV-1; door9-corr tightened
+//! the same rule on the ERR and epoch-end legs).
+
 //! RUNV runs RUN's own arm-time preflight (name decode → member
 //! resolve → ELF demand bound) BEFORE the arm — a refused program
 //! never stages — and every malformed ARG (no stage, short wire,
@@ -526,6 +528,7 @@ fn revoke_deposits(out: &RecvOutput) {
         let _ = cnode_revoke(out.cap_slots[i as usize]);
     }
 }
+
 
 /// registry-lease: the door's death report to the registry — one
 /// `OP_NOTIFY_EXIT` CALL carrying the proven-dead tid as a hint
@@ -1033,7 +1036,18 @@ extern "C" fn spawn_door_server_entry() -> ! {
                 sc::SPAWN_OP_HELLO => {
                     let ver_min = out.words[1] & 0xffff_ffff;
                     let ver_max = out.words[1] >> 32;
-                    if out.words[2] != 0 || out.length < 3 {
+                    // door9-corr/F-DOOR-9: `w[3..8]` are reserved-zero —
+                    // the assist door's strict `w[4..8]` shape mirrored.
+                    // A HELLO carrying garbage in the reserve is
+                    // `malformed`, never silently tolerated: a future
+                    // extension field must not inherit pre-validated
+                    // garbage.
+                    let reserved = out.words[3]
+                        | out.words[4]
+                        | out.words[5]
+                        | out.words[6]
+                        | out.words[7];
+                    if out.words[2] != 0 || out.length < 3 || reserved != 0 {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
                     } else {
                         // M-U2-1 dead-epoch reclaim: a HELLO colliding
@@ -1055,6 +1069,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             // The dead holder's stage dies with its
                             // epoch — never inherited by the reclaimer.
                             stage.lapse();
+
                         }
                         if bound_tid != 0 && bound_tid != sender {
                             sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
@@ -1067,6 +1082,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             epoch_ver = ver as u64;
                             pull.lapse();
                             stage.lapse();
+
                             sc::spawn_reply(sc::SPAWN_OP_ACK, ver as u64)
                         } else {
                             sc::spawn_reply(
@@ -1084,6 +1100,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         bound_name = None;
                         pull.lapse();
                         stage.lapse();
+
                         sc::spawn_reply(sc::SPAWN_OP_ACK, 0)
                     }
                 }
@@ -1105,6 +1122,16 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         }
                         // The epoch's ops — a non-NEXT op lapses any
                         // armed pull before dispatching.
+                        // door9-corr: the inbound stage is epoch-scoped
+                        // state like the pull — the non-ARG lapse runs
+                        // HERE, past the no-hello/busy gate, so a
+                        // foreign refused frame can never drop a stage
+                        // the bound owner still owns. Claim-then-revoke
+                        // per arm: a refusal revokes only what THIS
+                        // frame deposited — never a later ARG's stage.
+                        if op != sc::SPAWN_OP_ARG {
+                            stage.lapse();
+                        }
                         match op {
                             // M-U2-3 caller-class gate: RUN/KILL/
                             // BUDGET are init-authority ops — a caller
@@ -1270,6 +1297,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
             // forbidden) is effect-free and must not abort another
             // holder's armed stage.
             if owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {
+
                 stage.lapse();
             }
 

@@ -31,7 +31,10 @@
 //! * `SPAWN_OP_HELLO` `0x70` — `[op, ver_min|ver_max<<32, features]`.
 //!   Negotiates the epoch; `features` must be 0 on v1 (a non-zero word
 //!   is `malformed` — a client claiming capability the door never
-//!   published). `ver_min/ver_max` must intersect the served window
+//!   published). door9-corr/F-DOOR-9: `w[3..8]` are reserved-zero — a
+//!   set reserved word is `malformed` too (the assist door's strict
+//!   reserved-word shape; a future extension field must not inherit
+//!   pre-validated garbage). `ver_min/ver_max` must intersect the served window
 //!   `[1,1]` — an empty window is `unsupported-version`. Replies
 //!   `ACK | SPAWN_VERSION<<32`. A HELLO while the epoch is bound to a
 //!   LIVE different tid is `busy`; the same tid re-HELLOs idempotently
@@ -473,8 +476,11 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // Wire-shape rationale: the request's 8-word ceiling rules an
 // inline argv vector out of the header, so entries travel as a
 // bounded inbound STAGE — the NEXT pull's arm/lapse/drain
-// discipline run in reverse (any non-ARG op, any ERR reply, CLOSE,
-// or epoch end lapses the stage; a re-RUNV abandons and re-arms).
+// discipline run in reverse, owner-scoped (door9-corr): any non-ARG
+// op FROM THE BOUND OWNER, any ERR reply to the owner, CLOSE, or
+// epoch end lapses the stage — a foreign `busy`/`no-hello` refusal
+// leaves another owner's armed stage untouched; a re-RUNV abandons
+// and re-arms.
 // Chosen over a deposited-frame channel: no cap hand-off, no
 // unbounded block, and the refusal decision stays atomic — every
 // refusal (count, charset, termination, seq) precedes the commit,
