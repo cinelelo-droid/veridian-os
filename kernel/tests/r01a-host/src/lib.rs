@@ -10617,6 +10617,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r1_corr",
         // Re-aim (registry-lease-r2-corr): r2 corrective pin file admitted sorted.
         "r_registry_lease_r2_corr",
+        // Re-aim (registry-tidpin): this lane's pin file admitted sorted.
+        "r_registry_tidpin",
         // Re-aim (pm-domain-rev-1): review pin file admitted sorted.
         "r_rev_pm_domain",
         // Re-aim (pm-domain-r1-rev-1): re-review pin file admitted sorted.
@@ -11047,6 +11049,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| registry-lease-r2-corr |",
         // Re-aim (registry-lease-rev-1): review ledger row admitted sorted.
         "| registry-lease-rev-1 |",
+        // Re-aim (registry-tidpin): this lane's ledger row admitted sorted.
+        "| registry-tidpin |",
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
         "| rev-wave5 |",
@@ -11219,9 +11223,9 @@ pub fn expected_count(path: &str) -> usize {
 
 
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
-        "registry/src/main.rs" => 561, /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision note */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */
-        "llm_agent/src/main.rs" => 986,
-        "libveridian/src/ipc.rs" => 158, /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
+        "registry/src/main.rs" => 680, /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */ /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision note */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */
+        "llm_agent/src/main.rs" => 997, // Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER
+        "libveridian/src/ipc.rs" => 190, /* Re-aim (registry-tidpin): +32 — REGISTER_MEMBER_NAME_BYTES + member_words */ /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
 
 // Re-aim (merge wave-a-c4): END-append union.
         // Re-aim (wave-a-c4): 1035 -> 1040 — provision_bootcheck_authority
@@ -11968,3 +11972,12 @@ pub mod r_pm_domain_r1;
 // grant store and the choreo doorbell retype (choreo program silently
 // dropped on assistant-staging profiles).
 pub mod r_rev_pm_domain_r1;
+// corr/registry-tidpin — closes the REVIEW-DOOR2-R1 deferred Wave C
+// residual: scoped-row LOOKUP mint narrows from the whole badge-0
+// class to the row's pin — the registrar's kernel-written owner tid
+// plus the registered *resolve member* (a 16-byte service name in
+// REGISTER's words[6..8], resolved lazily to its owner tid through
+// `member_owner`). vision_agent self-registers as llm_agent's
+// member; member-less scoped rows keep the boot-class bound; the
+// wire gains no op and no LOOKUP reply change.
+pub mod r_registry_tidpin;

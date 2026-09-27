@@ -222,15 +222,17 @@ mod tests {
             encode_writes += count(&src, "cap_transfer[0] = Some(Capability");
         }
         assert_eq!(decode_sites, 1, "a second Option-decode site exists");
-        // The eight honest marshals — spawn_door, registry,
-        // llm_agent, vision_agent, userland_rt, vfs_server,
-        // virtio-blk-driver, blk-tcg-client — each writes a concrete
-        // cap at position 0 and declares extra_caps = 1 beside it
-        // (registry's is conditional: no reply cap -> extra_caps = 0
-        // and no write). The `info.extra_caps = 1` tree count is also
-        // 8 — one declaration per Some entry, no window hole.
+        // The nine honest marshals — spawn_door, registry,
+        // llm_agent, vision_agent (×2 — the OP_PROCESS deposit plus
+        // the registry-tidpin member-binding self-REGISTER),
+        // userland_rt, vfs_server, virtio-blk-driver, blk-tcg-client —
+        // each writes a concrete cap at position 0 and declares
+        // extra_caps = 1 beside it (registry's is conditional: no
+        // reply cap -> extra_caps = 0 and no write). The
+        // `info.extra_caps = 1` tree count is also 9 — one declaration
+        // per Some entry, no window hole.
         assert_eq!(
-            encode_writes, 8,
+            encode_writes, 9, // Re-aim (registry-tidpin): +1 — vision's member-binding self-REGISTER
             "honest cap_transfer marshal census drifted"
         );
         let mut declared = 0usize;
@@ -242,7 +244,7 @@ mod tests {
             declared += count(&src, "info.extra_caps = 1");
         }
         assert_eq!(
-            declared, 8,
+            declared, 9, // Re-aim (registry-tidpin): +1 — vision's member-binding self-REGISTER
             "extra_caps = 1 declarations diverged from marshals"
         );
         // Receive-side walks (out.extra_caps_count.min(3)) are the

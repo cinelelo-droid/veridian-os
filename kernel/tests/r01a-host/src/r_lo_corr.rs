@@ -399,11 +399,11 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         // 3-tuple rows: (name, cap, owner_tid).
         let register = fn_body(&reg, "fn register(");
-        assert!(flat(register).contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only);")); // Re-aim (door2-r1-corr): +scope
+        assert!(flat(register).contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only,member);")); // Re-aim (door2-r1-corr): +scope // Re-aim (registry-tidpin): +member
         // Liveness key: the kernel-written sender tid, unforgeable.
         let body = fn_body(&reg, "fn _start(");
         assert!(body.contains("out.sender_tid"));
-        assert!(body.contains("register(req.name, cap_cptr, out.sender_tid, boot_class_only)")); // Re-aim (door2-r1-corr): +scope arg
+        assert!(body.contains("register(req.name, cap_cptr, out.sender_tid, boot_class_only, member)")); // Re-aim (door2-r1-corr): +scope arg // Re-aim (registry-tidpin): +member arg
         // The sweep + release machinery.
         let sweep = fn_body(&reg, "fn sweep_dead(");
         assert!(sweep.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT"));

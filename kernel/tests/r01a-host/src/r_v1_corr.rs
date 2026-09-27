@@ -315,7 +315,7 @@ mod tests {
         // Append-on-success inside register() itself is still the
         // shape — the dedup is the single arm-level gate.
         assert!(
-            registry.contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only);self.count+=1;") /* Re-aim (door2-r1-corr): +scope */,
+            registry.contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only,member);self.count+=1;") /* Re-aim (registry-tidpin): +member */ /* Re-aim (door2-r1-corr): +scope */,
             "register()'s append moved"
         );
         // Verbatim record: no unregister op — amendment-adjacent.

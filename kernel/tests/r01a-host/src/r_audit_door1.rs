@@ -222,7 +222,7 @@ mod tests {
 
             ("pm/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("pm/src/spawn_pool.rs", 318), /* Re-aim (pm-domain): init->pm move */
-            ("registry/src/main.rs", 561 /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */), /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
+            ("registry/src/main.rs", 680 /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */), /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */ /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
             ("tmpfs/src/main.rs", 806),       /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */ /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
@@ -234,9 +234,9 @@ mod tests {
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 512 /* Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + ATTR_* consts + ERR_PERMISSION */),
             ("shared/src/console_contract.rs", 334),
-            ("llm_agent/src/main.rs", 986 /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */), /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
-            ("vision_agent/src/main.rs", 127),
-            ("libveridian/src/ipc.rs", 158 /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */), /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */
+            ("llm_agent/src/main.rs", 997 /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */), /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */ /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
+            ("vision_agent/src/main.rs", 168 /* Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER */),
+            ("libveridian/src/ipc.rs", 190 /* Re-aim (registry-tidpin): +32 — REGISTER_MEMBER_NAME_BYTES + member_words */), /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */ /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */
             ("libveridian/src/types.rs", 193),
             ("init/src/main.rs", crate::expected_count("init/src/main.rs")), /* Re-aim (wave-a-c2): 6156 -> 4514 — the payload twins moved into bootcheck/src/payload_*.rs */ /* Re-aim (wave-a-c3): -> ~1035 — the validate gauntlet + role twins moved to bootcheck/src/gauntlet.rs */
             ("shell/src/main.rs", 16857 /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */), /*  Re-aim (spawn-runv): +18 run→RUNV  */ /* Re-aim (pm-wait): +71 — run waits + verdict line + row code split */

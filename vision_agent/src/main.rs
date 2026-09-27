@@ -2,11 +2,14 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_PROCESS, ServiceName};
+use libveridian::ipc::{
+    LookupRequest, OP_LOOKUP, OP_PROCESS, OP_REGISTER, REGISTER_SCOPE_BOOT_CLASS, RegisterRequest,
+    ServiceName,
+};
 use libveridian::syscalls::{ipc_call, print, vspace_map_frame, yield_now};
 use libveridian::types::{
-    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SCRATCH_FRAME_SLOT, CapRights, CapType, Capability,
-    MessageRegisters, RecvOutput,
+    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SCRATCH_FRAME_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+    CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
 
 const SHARED_VADDR: u64 = 0x6000_0000_0000;
@@ -33,6 +36,44 @@ pub extern "C" fn _start() -> ! {
     v.push(99);
     let s = String::from("Vision Matrix Ready\n");
     print(&s);
+
+    // registry-tidpin: self-register so the registry holds this
+    // domain's name→tid binding — `llm_agent`'s scoped row names
+    // `vision_agent` as its resolve member, and the member check reads
+    // this row's kernel-written owner tid against the LOOKUP caller's
+    // kernel-written `sender_tid`. The row itself is boot-class
+    // scoped (the documented exception shape: it exists as the
+    // binding's rendezvous, and nothing in-tree resolves it by name —
+    // only the registry's member consult reads its owner field).
+    let mut reg_msg = MessageRegisters::new();
+    reg_msg.words[0] = OP_REGISTER;
+    let req = RegisterRequest {
+        name: ServiceName::from_str("vision_agent"),
+    };
+    let req_words = req.name.into_words();
+    reg_msg.words[1] = req_words[0];
+    reg_msg.words[2] = req_words[1];
+    reg_msg.words[3] = req_words[2];
+    reg_msg.words[4] = req_words[3];
+    reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;
+    reg_msg.info.length = 6;
+    reg_msg.cap_transfer[0] = Some(Capability {
+        cap_type: CapType::Endpoint,
+        object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        rights: CapRights::ALL,
+        badge: 0,
+    });
+    reg_msg.info.extra_caps = 1;
+    let mut out = RecvOutput::new();
+    ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &reg_msg, &mut out, 0);
+    if out.words[0] == 0 {
+        print("[vision_agent] registered 'vision_agent' (member binding)\n");
+    } else {
+        // A refused self-claim leaves the member binding absent — the
+        // llm_agent LOOKUP below then fails closed into the parked
+        // refusal, never minting to a wrong tid.
+        print("[vision_agent] self-register refused — member binding absent\n");
+    }
 
     let mut llm_endpoint = u64::MAX;
 

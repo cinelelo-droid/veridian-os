@@ -429,7 +429,7 @@ mod tests {
             "constMAX_SERVICES:usize=32;",
             // Re-aim (a-lo-corr): rows carry owner_tid for the
             // dead-holder sweep (F-LO-1-8).
-            "self.services[self.count]=(name,cap,owner_tid,boot_class_only);self.count+=1;", // Re-aim (door2-r1-corr): +scope
+            "self.services[self.count]=(name,cap,owner_tid,boot_class_only,member);self.count+=1;", // Re-aim (door2-r1-corr): +scope // Re-aim (registry-tidpin): +member
             "self.services[i].0.to_str()==target",
             "ifout.badge!=0{",
         ] {
@@ -453,9 +453,12 @@ mod tests {
         // keep-name rewrite. The append path itself is unchanged: the
         // consult runs only on a tombstoned name, and a standing
         // live-name REGISTER refusal still takes the single lookup walk.
+        // Re-aim (registry-tidpin): 3 -> 4 — `member_owner`'s name
+        // match joins the walks (the member consult is read-only and
+        // tombstone-filtered, never an append path).
         assert_eq!(
             registry.matches("self.services[i].0").count(),
-            3,
+            4,
             "register() grew a second table walk — the posture changed"
         );
         // The op alphabet is REGISTER/LOOKUP only — no DELETE exists.

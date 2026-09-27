@@ -177,16 +177,22 @@ mod tests {
             "LOOKUP dispatch moved — re-review R-DOOR2-REV1-1"
         );
         for needle in [
-            "services: [(ServiceName, u64, u64, bool); MAX_SERVICES]",
+            // Re-aim (registry-tidpin): +member field — the row is a
+            // 5-tuple; the LOOKUP gate adds the member-pin disjunct
+            // under the badge-0 class bound.
+            "services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES]",
             "msg.info.length >= 6 && msg.words[5] != 0",
-            "if !boot_class_only || out.badge == 0",
+            "if !boot_class_only",
+            "|| (out.badge == 0",
         ] {
             assert!(reg.contains(needle), "scope gate missing: {needle}");
         }
         let l = read_anchor(LLM);
         for needle in [
             "reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;",
-            "reg_msg.info.length = 6;",
+            // Re-aim (registry-tidpin): the member pair extends the
+            // declared length to 8.
+            "reg_msg.info.length = 8;",
         ] {
             assert!(l.contains(needle), "llm REGISTER scope claim missing: {needle}");
         }
@@ -246,7 +252,7 @@ mod tests {
         let v = read_anchor(VISION);
         assert!(v.contains("msg.words[0] = OP_PROCESS;"));
         assert!(v.contains("msg.info.extra_caps = 1;"));
-        assert_eq!(v.lines().count(), 127, "vision_agent source drifted");
+        assert_eq!(v.lines().count(), 168, "vision_agent source drifted"); // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
         let s = read_anchor(LLM);
         assert_eq!(s.matches("SYS_REPLY").count(), 0, "reply channel added");
         assert_eq!(s.matches("ipc_receive").count(), 2, "recv surface grew");

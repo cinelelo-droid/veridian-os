@@ -206,7 +206,7 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         // The lease is exactly the row — no separate lease field.
         assert!(
-            reg.contains("services: [(ServiceName, u64, u64, bool); MAX_SERVICES],") /* Re-aim (door2-r1-corr): +scope */,
+            reg.contains("services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES],") /* Re-aim (registry-tidpin): +member */ /* Re-aim (door2-r1-corr): +scope */,
             "row shape drifted — the (name, cap, owner_tid) triple is the lease"
         );
         let body = flat(&fn_body(&reg, "fn release(&mut self, i: usize)"));
@@ -236,13 +236,13 @@ mod tests {
             // Re-aim (registry-lease): the consult tombstones — same
             // miss, the scope word survives to bind the reclaim.
             "self.tombstone(i);returnNone;",
-            "returnSome((self.services[i].1,self.services[i].3));", // Re-aim (door2-r1-corr): lookup returns (cap, scope)
+            "returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,));", // Re-aim (registry-tidpin): lookup returns (cap, owner, scope, member) // Re-aim (door2-r1-corr): lookup returns (cap, scope)
         ] {
             assert!(body.contains(needle), "lookup leg lost `{needle}`");
         }
         // Ordering: the release-and-miss leg precedes the serve.
         let miss = body.find("self.tombstone(i);returnNone;").unwrap(); // Re-aim (registry-lease): tombstone, not release
-        let serve = body.find("returnSome((self.services[i].1,self.services[i].3));").unwrap(); // Re-aim (door2-r1-corr): (cap, scope)
+        let serve = body.find("returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,));").unwrap(); // Re-aim (registry-tidpin): 4-tuple serve
         assert!(miss < serve, "the dead-owner leg must precede the serve");
     }
 

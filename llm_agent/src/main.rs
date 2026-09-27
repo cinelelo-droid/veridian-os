@@ -787,7 +787,18 @@ fn register_with_naming_server() {
     // a spawned program (badged client copy, kernel-assigned) can no
     // longer mint the cap a forged vision handshake needs.
     reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;
-    reg_msg.info.length = 6;
+    // registry-tidpin (the door2-r1 deferred residual): the member
+    // pair narrows the resolver set from the whole badge-0 class to
+    // {this row's owner tid, the member name's owner tid} —
+    // `vision_agent` self-registers its name→tid binding, and the
+    // registry reads that row's kernel-written owner tid against the
+    // LOOKUP caller's kernel-written sender_tid.
+    let member = ServiceName::from_str("vision_agent")
+        .member_words()
+        .expect("vision_agent fits the 16-byte member field");
+    reg_msg.words[6] = member[0];
+    reg_msg.words[7] = member[1];
+    reg_msg.info.length = 8;
     reg_msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Endpoint,
         object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,

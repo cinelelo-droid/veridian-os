@@ -132,8 +132,11 @@ mod tests {
             "the badge gate must precede the scope decode — a badged \
              caller must never reach words[5] semantics"
         );
+        // Re-aim (registry-tidpin): the class gate keeps its badge-0
+        // bound — now heading the member-pin disjunct; the find lands
+        // on the gate's sole `out.badge == 0` occurrence.
         let lookup_gate = reg
-            .find("if !boot_class_only || out.badge == 0")
+            .find("out.badge == 0")
             .expect("LOOKUP class gate missing");
         let mint = reg.find("reply_cap = Some(cap)").unwrap();
         assert!(lookup_gate < mint, "the class gate must precede the mint");

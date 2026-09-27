@@ -12,6 +12,17 @@
 //! still binds the next claim of that name (scope only tightens
 //! across a death boundary, never loosens) while a full table's
 //! interleaved sweep drains every tombstone — never leaks (R-RL2-R2).
+//! registry-tidpin (the door2-r1 deferred residual): a scoped row may
+//! additionally pin a *resolve member* — REGISTER's optional
+//! `words[6..8]` (declared `length >= 8`, scope word required) carry a
+//! 16-byte NUL-padded service name. A membered scoped row resolves
+//! only for the registrar's own kernel-written `sender_tid` or the
+//! member name's owner tid — the tid→name binding the review called
+//! missing is supplied by the member domain's own REGISTER (the
+//! binding rebinds on a member re-registration, and a dead member
+//! tid can never equal a live caller's tid, so no probe is spent on
+//! it). A scoped row with no member keeps the boot-class bound
+//! (every badge-0 caller) — the documented exception shape.
 //! R-U-7 stands verbatim: a stale door fails typed on CALL anyway,
 //! so this is hygiene — correctness never depended on the sweep.
 //!
@@ -87,7 +98,10 @@ struct Registry {
     // Re-aim (door2-r1-corr): F-R-DOOR2-REV1-1 adds the row's declared
     // resolve scope (`boot_class_only`) — REGISTER's optional words[5]
     // claims it, LOOKUP refuses the mint to badged callers on it.
-    services: [(ServiceName, u64, u64, bool); MAX_SERVICES],
+    // Re-aim (registry-tidpin): +`member` — a membered scoped row
+    // resolves only for its owner tid or the tid the member name
+    // binds; `[0; 16]` keeps the boot-class bound.
+    services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES],
     count: usize,
     // U-2: the lazy leg's rotating cursor — the next unprobed row.
     // Releases shrink `count` and swap-remove pulls an unprobed row
@@ -100,7 +114,8 @@ impl Registry {
     const fn new() -> Self {
         Self {
             // Re-aim (door2-r1-corr): +scope field
-            services: [(ServiceName([0; 32]), 0, 0, false); MAX_SERVICES],
+            // Re-aim (registry-tidpin): +member field
+            services: [(ServiceName([0; 32]), 0, 0, false, [0; 16]); MAX_SERVICES],
             count: 0,
             sweep_cursor: 0,
         }
@@ -112,12 +127,14 @@ impl Registry {
         cap: u64,
         owner_tid: u64,
         boot_class_only: bool,
+        member: [u8; 16],
     ) -> bool {
         if self.count >= MAX_SERVICES {
             return false;
         }
         // Re-aim (door2-r1-corr): +scope field
-        self.services[self.count] = (name, cap, owner_tid, boot_class_only);
+        // Re-aim (registry-tidpin): +member field
+        self.services[self.count] = (name, cap, owner_tid, boot_class_only, member);
         self.count += 1;
         true
     }
@@ -161,12 +178,25 @@ impl Registry {
     /// owner; the scope word is `preserved || claimed` — scope only
     /// ever tightens across a death boundary (the arm already
     /// refused a loosening claim).
-    fn claim_tombstone(&mut self, i: usize, cap: u64, owner_tid: u64, boot_class_only: bool) {
+    /// Re-aim (registry-tidpin): the member field joins the
+    /// preserved scope — the arm refuses a reclaim whose member
+    /// differs from a membered tombstone's (a membered name reclaims
+    /// only under the same pin; a boot-class tombstone accepts a
+    /// membered claim, which is a narrowing).
+    fn claim_tombstone(
+        &mut self,
+        i: usize,
+        cap: u64,
+        owner_tid: u64,
+        boot_class_only: bool,
+        member: [u8; 16],
+    ) {
         self.services[i] = (
             self.services[i].0,
             cap,
             owner_tid,
             self.services[i].3 || boot_class_only,
+            member,
         );
         print("[registry] lease reclaimed tombstone\n");
     }
@@ -228,11 +258,32 @@ impl Registry {
         }
     }
 
+    /// registry-tidpin: resolve a member name to the owner tid of
+    /// the live row registered under it — the tid→name binding the
+    /// REVIEW-DOOR2-R1 residual called missing, supplied by the
+    /// member domain's own REGISTER. A tombstoned row binds nobody
+    /// (its name is scope-kept, not member-live), and no probe is
+    /// spent on the member owner: kernel tids are never recycled, so
+    /// a dead member tid can never equal a live caller's
+    /// `sender_tid` anyway.
+    fn member_owner(&self, member: &[u8; 16]) -> Option<u64> {
+        let len = member.iter().position(|&b| b == 0).unwrap_or(16);
+        let target = core::str::from_utf8(&member[..len]).ok()?;
+        (0..self.count)
+            .find(|&i| {
+                self.services[i].2 != TOMBSTONE_TID && self.services[i].0.to_str() == target
+            })
+            .map(|i| self.services[i].2)
+    }
+
     // Re-aim (door2-r1-corr): returns the row's resolve scope beside
     // the cap so the OP_LOOKUP arm can refuse the mint to badged
     // callers — the caller-class gate lives at the arm, where the
     // kernel-written `out.badge` is in scope.
-    fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, bool)> {
+    // Re-aim (registry-tidpin): returns owner tid + member beside the
+    // scope so the arm's pin gate can bind the caller's kernel-written
+    // `sender_tid`.
+    fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, u64, bool, [u8; 16])> {
         let target = name.to_str();
         for i in 0..self.count {
             if self.services[i].0.to_str() == target {
@@ -255,7 +306,12 @@ impl Registry {
                     self.tombstone(i);
                     return None;
                 }
-                return Some((self.services[i].1, self.services[i].3));
+                return Some((
+                    self.services[i].1,
+                    self.services[i].2,
+                    self.services[i].3,
+                    self.services[i].4,
+                ));
             }
         }
         None
@@ -292,6 +348,10 @@ pub extern "C" fn _start() -> ! {
         // door2-r1-corr: REGISTER's optional scope word (declared
         // length >= 6) — carried verbatim for the arm to consult.
         msg.words[5] = out.words[5];
+        // registry-tidpin: REGISTER's optional member-name pair
+        // (declared length >= 8) — carried verbatim likewise.
+        msg.words[6] = out.words[6];
+        msg.words[7] = out.words[7];
         msg.info.label = out.label;
         msg.info.length = out.length as usize;
         // A-LO-1-4: no extra_caps copy — the decoders read
@@ -353,6 +413,41 @@ pub extern "C" fn _start() -> ! {
                         // so the tombstone consult can bind the
                         // preserved scope before any eviction runs.
                         let boot_class_only = msg.info.length >= 6 && msg.words[5] != 0;
+                        // registry-tidpin: the member-name pair
+                        // words[6..8] is declared only by a length-8
+                        // REGISTER — a 16-byte NUL-padded UTF-8
+                        // service name (REGISTER_MEMBER_NAME_BYTES).
+                        // Three malformed shapes refuse BAD_REQUEST
+                        // rather than landing a wider-than-declared
+                        // row: a member word on an unscoped claim
+                        // (orphaned pin — the class gate it narrows
+                        // was never set), a half-declared member
+                        // (length 7 with a nonzero words[6]), and a
+                        // member field that fails the ServiceName
+                        // wire-name rule (nonempty UTF-8 prefix,
+                        // zero tail).
+                        let member: [u8; 16] = if msg.info.length >= 8 {
+                            let mut m = [0u8; 16];
+                            m[..8].copy_from_slice(&msg.words[6].to_le_bytes());
+                            m[8..].copy_from_slice(&msg.words[7].to_le_bytes());
+                            m
+                        } else {
+                            [0u8; 16]
+                        };
+                        if member != [0; 16] {
+                            let len = member.iter().position(|&b| b == 0).unwrap_or(16);
+                            if len == 0
+                                || !member[len..].iter().all(|&b| b == 0)
+                                || core::str::from_utf8(&member[..len]).is_err()
+                            {
+                                status = 2; // BAD_REQUEST — malformed member name
+                            } else if !boot_class_only {
+                                status = 2; // BAD_REQUEST — member on an unscoped row
+                            }
+                        } else if msg.info.length == 7 && msg.words[6] != 0 {
+                            status = 2; // BAD_REQUEST — half-declared member
+                        }
+                        if status == 0 {
                         // registry-lease: a tombstone holding this
                         // name binds the reclaim — the dead lease's
                         // preserved scope must not loosen across the
@@ -375,12 +470,19 @@ pub extern "C" fn _start() -> ! {
                         if let Some(tomb) = registry.tombstone_index(&req.name) {
                             if registry.services[tomb].3 && !boot_class_only {
                                 status = 8; // TOMBSTONE_SCOPE
+                            } else if registry.services[tomb].4 != [0; 16]
+                                && member != registry.services[tomb].4
+                            {
+                                // registry-tidpin: a membered
+                                // tombstone's resolver pin survives
+                                // the death boundary — a differing
+                                // member (incl. none) would move or
+                                // widen the allowlist, a loosening
+                                // the scope-preservation rule bars.
+                                status = 8; // TOMBSTONE_SCOPE
                             } else {
                                 registry.claim_tombstone(
-                                    tomb,
-                                    cap_cptr,
-                                    out.sender_tid,
-                                    boot_class_only,
+                                    tomb, cap_cptr, out.sender_tid, boot_class_only, member,
                                 );
                             }
                         } else {
@@ -392,10 +494,11 @@ pub extern "C" fn _start() -> ! {
                                 registry.sweep_dead();
                             }
                             if !registry
-                                .register(req.name, cap_cptr, out.sender_tid, boot_class_only)
+                                .register(req.name, cap_cptr, out.sender_tid, boot_class_only, member)
                             {
                                 status = 3; // REGISTRY_FULL
                             }
+                        }
                         }
                     } else {
                         status = 4; // MISSING_CAPABILITY
@@ -418,8 +521,24 @@ pub extern "C" fn _start() -> ! {
                     // holding a WRITE-only client copy). A badged
                     // caller gets NOT_FOUND — the same answer a missing
                     // row gives, so the scope itself is not an oracle.
+                    // Re-aim (registry-tidpin): a membered scoped row
+                    // resolves only for the row owner's tid or the tid
+                    // the member name binds — the boot-class bound
+                    // stands only for member-less scoped rows (the
+                    // documented exception shape). The badge gate runs
+                    // first: a member pin can never widen a scoped row
+                    // past the badge-0 class. A refusal still answers
+                    // NOT_FOUND identically to a missing row — the pin
+                    // is not an oracle.
                     match registry.lookup(&req.name, probe_armed) {
-                        Some((cap, boot_class_only)) if !boot_class_only || out.badge == 0 => {
+                        Some((cap, owner_tid, boot_class_only, member))
+                            if !boot_class_only
+                                || (out.badge == 0
+                                    && (member == [0; 16]
+                                        || out.sender_tid == owner_tid
+                                        || registry.member_owner(&member)
+                                            == Some(out.sender_tid))) =>
+                        {
                             status = 0; // OK
                             reply_cap = Some(cap);
                         }
