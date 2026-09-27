@@ -10417,6 +10417,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_comp_rev1",
         "r_conf_corr", /* Re-aim (a-conf-corr): the conformance corrective's mod admitted at END */
         "r_conf_r1_corr",
+        "r_conf_r1_rev1",
         "r_conf_rev",
         "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
@@ -10794,6 +10795,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| comp-rev-1 |",
         "| conf-corr-rev-1 |",
         "| conf-r1-corr |",
+        "| conf-r1-rev-1 |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| fp-rev-1 |",
@@ -11000,3 +11002,14 @@ pub mod r_kvcache_r2_corr;
 // census, panic-free smoke, single cached detector, eight-site census,
 // checked WeightPlan — zero kernel/src bytes.
 pub mod r_mtcore_r1_corr;
+
+// `r_conf_r1_rev1` — the conf-r1-rev-1 adversarial review of the
+// conf-r1-corr corrective (merge `62faad8e`, corrective `0edc4fb7`;
+// base `6388010f`): REVISE 0c/0M/2m/2n — all seven closures verified
+// live in a scratch worktree; residuals pinned: trusted-bound
+// containment-only trust (forgeable hoplite/* ref collapses the walk
+// bound; every new-branch push seeds one for free), citation validation
+// scoped to the §13 surface cell (disposition-cell ghosts pass
+// end-to-end), key_hit case/sentence-final regressions, and the u17
+// fp_hit consumption pin hole.
+pub mod r_conf_r1_rev1;
