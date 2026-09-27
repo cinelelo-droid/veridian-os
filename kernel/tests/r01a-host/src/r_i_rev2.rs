@@ -157,11 +157,14 @@ mod tests {
             ),
             "mark_dying_commit_pending_exit's one-hold body changed — the indivisibility seam"
         );
-        // The reader is called only from the three restore sites (the
+        // The reader is called only from the two refusal gates (the
         // def line reads `thread_idx:` — the `)` needle keys calls).
+        // Re-aim (class3-r2-corr): the six restores moved to the
+        // occupant-keyed `pending_exit_committed_for` (R-CLASS3-R1-2) —
+        // 8 -> 2 idx-scoped call sites, preflight + authoritative.
         assert_eq!(
             s.matches("pending_exit_committed(thread_idx)").count(),
-            8,
+            2,
             "pending_exit_committed gained a call site — the nest surface grew"
         );
         // The reaper's scans take the table bare too (find + consume).
@@ -184,9 +187,13 @@ mod tests {
             0,
             "an unconditional undo survived"
         );
+        // Re-aim (class3-r2-corr): the conditional restore is now
+        // occupant-keyed (R-CLASS3-R1-2) — `was_dying` applies only
+        // while the marked incarnation still owns the slot, and the
+        // committed check keys on the occupant's (vspace, generation).
         assert_eq!(
             s.matches(
-                "entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)"
+                "entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)"
             )
             .count(),
             6,

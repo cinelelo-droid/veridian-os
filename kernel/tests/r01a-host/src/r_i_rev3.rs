@@ -405,8 +405,12 @@ mod tests {
     #[test]
     fn axis2_restore_sites_committed_reader() {
         let s = read_anchor(SCHEDULER);
+        // Re-aim (class3-r2-corr): the restore is occupant-keyed
+        // (R-CLASS3-R1-2) — `dead_generation && was_dying` gates the
+        // saved flag and `pending_exit_committed_for` keys the
+        // committed consult to the occupant's (vspace, generation).
         assert_eq!(
-            s.matches("was_dying || pending_exit_committed(thread_idx)")
+            s.matches("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)")
                 .count(),
             6,
             "a restore gate stopped consulting pending_exit_committed"
@@ -490,8 +494,10 @@ mod tests {
             reader.contains(".any(") && reader.contains("*idx==thread_idx&&*committed"),
             "the mock reader stopped matching committed rows only"
         );
+        // Re-aim (class3-r2-corr): the mock mirrors the occupant-keyed
+        // restore (R-CLASS3-R1-2).
         assert!(
-            f.contains("entry.tcb.dying=was_dying||pending_exit_committed(thread_idx)"),
+            f.contains("entry.tcb.dying=(entry.tcb.generation==dead_generation&&was_dying)||pending_exit_committed_for(thread_idx,entry.tcb.vspace_root,entry.tcb.vspace_generation,)"),
             "the mock delete gate lost the committed-restore"
         );
     }

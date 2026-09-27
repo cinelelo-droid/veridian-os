@@ -1489,10 +1489,20 @@ pub mod sched {
                     }
                 }
                 let was_dying = entry.tcb.dying;
+                let dead_generation = entry.tcb.generation;
                 entry.tcb.dying = true;
                 // In the real kernel there are IPC queue purges and other checks
                 // here.  The host harness simply refuses for active_vcpu.
-                entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+                // class3-r2-corr mirror: the restore is occupant-keyed —
+                // `was_dying` applies only while the marked incarnation
+                // still owns the slot, and the committed consult keys on
+                // the occupant's (vspace, vspace_generation).
+                entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
+                    || pending_exit_committed_for(
+                        thread_idx,
+                        entry.tcb.vspace_root,
+                        entry.tcb.vspace_generation,
+                    );
                 entry
                     .tcb
                     .provisioned_user_stack
@@ -1586,6 +1596,22 @@ pub mod sched {
                 .lock()
                 .iter()
                 .any(|(idx, _, _, committed)| *idx == thread_idx && *committed)
+        }
+
+        /// class3-r2-corr mirror: the occupant-keyed committed scan — a
+        /// stale committed record left by a freed occupant cannot
+        /// restore `dying` on the recycled occupant.
+        pub fn pending_exit_committed_for(
+            thread_idx: usize,
+            vspace: crate::mm::address::PhysAddr,
+            vspace_generation: u64,
+        ) -> bool {
+            PENDING_EXIT_VSPACES
+                .lock()
+                .iter()
+                .any(|(idx, vs, g, committed)| {
+                    *idx == thread_idx && *vs == vspace && *g == vspace_generation && *committed
+                })
         }
 
         #[cfg(test)]
@@ -10411,6 +10437,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r2-rev-1/r3 + class3 admits */
         "r_class3_r1_corr", /* Re-aim (class3-r1-corr): this lane's mod admitted sorted */
         "r_class3_r1_rev1", /* Re-aim (class3-r1-rev-1): this lane's mod admitted sorted */
+        "r_class3_r2_corr", /* Re-aim (class3-r2-corr): this lane's mod admitted sorted */
         "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
@@ -10851,6 +10878,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r3 + class3 admits */
         "| class3-r1-corr |", /* Re-aim (class3-r1-corr): this lane's ledger row admitted sorted */
         "| class3-r1-rev-1 |", /* Re-aim (class3-r1-rev-1): this lane's ledger row admitted sorted */
+        "| class3-r2-corr |", /* Re-aim (class3-r2-corr): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
@@ -11049,8 +11077,13 @@ pub fn current_value(key: &str) -> &'static str {
         "help:census_row" => " edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname\"",
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
-        // kernel/src recount (246, 149_448, 574, 138).
-        "recount:kernel_loc" => "149_448", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits)
+        // kernel/src recount (246, 149_520, 574, 138).
+        "recount:kernel_loc" => "149_520", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits)
+
+// Re-aim (merge class3-r2-corr): END-append union.
+        // kernel/src recount (246, 149_520, 574, 138). /* Re-aim (class3-r2-corr) */
+        "recount:kernel_loc" => "149_520", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm)
+
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
         "census:try_lock_files" => "8",
@@ -11564,3 +11597,13 @@ pub mod r_exit_status_r1_rev1;
 // budget bounds delivered refusals not silence —
 // docs/reviews/REVIEW-DOOR2.md.
 pub mod r_door2_rev1;
+
+// Re-aim (merge class3-r2-corr): END-append union.
+// class3-r2 corrective: R-CLASS3-R1-1 — the erased-incumbent re-drive
+// arm carries the `*committed` guard (`None if *committed =>
+// Some(None)`); R-CLASS3-R1-2 — the fail-closed `dying` restore is
+// occupant-keyed (incarnation match on `dead_generation` +
+// `pending_exit_committed_for` on the occupant's (vspace,
+// vspace_generation)) so a stale record cannot poison a recycled
+// occupant — docs/corr/CLASS3-R2-CORRECTIVE.md.
+pub mod r_class3_r2_corr;

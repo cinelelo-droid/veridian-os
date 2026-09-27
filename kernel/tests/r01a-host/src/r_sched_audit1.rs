@@ -729,7 +729,10 @@ mod tests {
         let sweep_start = sched
             .find("letmutrecs=[(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);8];")
             .expect("the due-scan sweep moved");
-        let sweep_body = &sched[sweep_start..(sweep_start + 1400).min(sched.len())];
+        // Re-aim (class3-r2-corr): the committed-gated `None` arm's
+        // rationale comment widened the recs->gate span past 1400 —
+        // re-derived window.
+        let sweep_body = &sched[sweep_start..(sweep_start + 2000).min(sched.len())];
         assert!(
             sweep_body.contains("slot.0!=usize::MAX"),
             "the sweep's table scan moved"
@@ -741,7 +744,7 @@ mod tests {
         // The refusal gates restore the committed flag — the zombie
         // stays dying, matching the sweep's dead side.
         assert_eq!(
-            sched.matches("was_dying||pending_exit_committed(thread_idx)").count(),
+            sched.matches("dead_generation&&was_dying)||pending_exit_committed_for(thread_idx").count(),
             6,
             "the three committed-flag restores moved"
         );

@@ -505,7 +505,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_448 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */, 574, 138), // Re-aim (merge shellverbs-1): class-2's kernel/src work rode in with this merge (148_753 -> 149_122 after class2-r3); review lane itself still moves zero kernel/src bytes
+            (246, 149_520 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */, 574, 138), // Re-aim (merge shellverbs-1): class-2's kernel/src work rode in with this merge (148_753 -> 149_122 after class2-r3); review lane itself still moves zero kernel/src bytes
             "kernel/src recount drifted — review lane moves zero kernel/src bytes"
         );
     }

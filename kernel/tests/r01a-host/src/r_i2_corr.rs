@@ -201,9 +201,12 @@ mod tests {
         );
         // Re-aim (a-tcb-corr): +3 restore-shaped gates + 2 committed-gate
         // consults (preflight + authoritative) — 8 call sites.
+        // Re-aim (class3-r2-corr): the six restores moved to the
+        // occupant-keyed `pending_exit_committed_for` (R-CLASS3-R1-2) —
+        // 8 -> 2 idx-scoped call sites.
         assert_eq!(
             s.matches("pending_exit_committed(thread_idx)").count(),
-            8,
+            2,
             "pending_exit_committed gained or lost a call site"
         );
         assert!(
@@ -222,8 +225,11 @@ mod tests {
     #[test]
     fn deleter_gates_carry_committed_restore_x3() {
         let s = read_anchor(SCHEDULER);
+        // Re-aim (class3-r2-corr): the restore is occupant-keyed
+        // (R-CLASS3-R1-2) — the committed consult moved to
+        // `pending_exit_committed_for` keyed on (vspace, generation).
         const RESTORE: &str =
-            "entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)";
+            "entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)";
         // Re-aim (a-tcb-corr): +3 new gates carry the shape — 6 sites.
         assert_eq!(
             s.matches(RESTORE).count(),
@@ -402,15 +408,18 @@ mod tests {
         let body = &s[pos(&s, "fn delete_thread")..pos(&s, "fn reap_exited_thread")];
         // Re-aim (a-tcb-corr): the body now reads committed at 8
         // sites — the 6 restores + the 2 committed-exit gates.
+        // Re-aim (class3-r2-corr): restores moved to
+        // `pending_exit_committed_for` — 8 -> 2 idx-scoped reads,
+        // both inside the deleter's gates.
         assert_eq!(
             body.matches("pending_exit_committed(thread_idx)").count(),
-            8,
+            2,
             "a committed read outside delete_thread's gates"
         );
-        // And every one of the file's eight occurrences is in the body.
+        // And every one of the file's two occurrences is in the body.
         assert_eq!(
             s.matches("pending_exit_committed(thread_idx)").count(),
-            8,
+            2,
             "pending_exit_committed gained a caller outside the deleter"
         );
     }

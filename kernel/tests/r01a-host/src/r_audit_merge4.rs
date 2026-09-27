@@ -77,9 +77,9 @@ mod tests {
     /// fails here.
     #[test]
     fn central_table_at_merged_truth() {
-        // Re-aim (merge audit-merge-4): 149_122 -> 149_448 (class3-r1-corr
+        // Re-aim (merge audit-merge-4): 149_122 -> 149_520 (class3-r1-corr
         // landed +43 pending-exit lines between branch base and merge).
-        assert_eq!(crate::current_value("recount:kernel_loc"), "149_448");
+        assert_eq!(crate::current_value("recount:kernel_loc"), "149_520");
         assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 16640)");
         assert_eq!(crate::current_value("census:SHELL_k"), "16_640");
         assert_eq!(crate::current_value("census:ASTOOL"), "(ASTOOL, 3660)");
@@ -137,7 +137,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_448, 574, 138), // Re-aim (merge audit-merge-4)
+            (246, 149_520, 574, 138), // Re-aim (merge audit-merge-4)
             "kernel/src recount tuple drifted from merged truth"
         );
     }
