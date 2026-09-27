@@ -8,8 +8,11 @@ pub fn hardware_supported_by(features: PlatformFeatures) -> bool {
     features.supports_x86_avx2_fma()
 }
 
+/// Runtime re-gate for the AVX2 entry doors. Reads the once-per-process
+/// cached detection (`dispatch::detect_runtime_platform_features`,
+/// contract §9.3) rather than re-running raw CPUID per call.
 pub fn runtime_x86_avx2_fma_available() -> bool {
-    crate::backends::x86::detect_x86_runtime_features().supports_avx2_fma()
+    crate::dispatch::detect_runtime_platform_features().supports_x86_avx2_fma()
 }
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]
@@ -78,10 +81,7 @@ fn matmul_f32_i4_rows_after_validation(
         });
     }
 
-    unsafe {
-        matmul_f32_i4_rows_avx2_fma_unchecked(m, n, k, x, packed_w, scales, c);
-    }
-    Ok(())
+    unsafe { matmul_f32_i4_rows_avx2_fma_unchecked(m, n, k, x, packed_w, scales, c) }
 }
 
 #[cfg(not(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64"))))]
@@ -120,9 +120,8 @@ fn matmul_f32_i4_rows_grouped_scales_after_validation(
     unsafe {
         matmul_f32_i4_rows_grouped_scales_avx2_fma_unchecked(
             m, n, k, group_size, groups, x, packed_w, scales, c,
-        );
+        )
     }
-    Ok(())
 }
 
 #[cfg(not(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64"))))]
@@ -153,7 +152,7 @@ use core::arch::x86_64::{
 };
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]
-use crate::quant::int4::{checked_packed_len, get_i4};
+use crate::quant::int4::{get_i4, packed_len};
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]
 #[target_feature(enable = "avx2,fma")]
@@ -165,14 +164,14 @@ unsafe fn matmul_f32_i4_rows_avx2_fma_unchecked(
     packed_w: &[u8],
     scales: &[f32],
     c: &mut [f32],
-) {
-    let packed_k = checked_packed_len(k).unwrap();
+) -> MicroTensorResult<()> {
+    let packed_k = packed_len(k);
 
     if k == 0 {
         for out in c.iter_mut() {
             *out = 0.0;
         }
-        return;
+        return Ok(());
     }
 
     for row_m in 0..m {
@@ -187,20 +186,21 @@ unsafe fn matmul_f32_i4_rows_avx2_fma_unchecked(
 
             while col_k + 8 <= k {
                 let x_vec = unsafe { load_x8(x_row, col_k) };
-                let w_vec = unsafe { load_i4x8_scaled(w_row, col_k, scale) };
+                let w_vec = unsafe { load_i4x8_scaled(w_row, col_k, scale)? };
                 acc_vec = _mm256_fmadd_ps(x_vec, w_vec, acc_vec);
                 col_k += 8;
             }
 
             let mut acc = unsafe { horizontal_sum_f32x8(acc_vec) };
             while col_k < k {
-                acc += x_row[col_k] * get_i4(w_row, col_k) as f32 * scale;
+                acc += x_row[col_k] * get_i4(w_row, col_k)? as f32 * scale;
                 col_k += 1;
             }
 
             c[row_m * n + row_n] = acc;
         }
     }
+    Ok(())
 }
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]
@@ -215,14 +215,14 @@ unsafe fn matmul_f32_i4_rows_grouped_scales_avx2_fma_unchecked(
     packed_w: &[u8],
     scales: &[f32],
     c: &mut [f32],
-) {
-    let packed_k = checked_packed_len(k).unwrap();
+) -> MicroTensorResult<()> {
+    let packed_k = packed_len(k);
 
     if k == 0 {
         for out in c.iter_mut() {
             *out = 0.0;
         }
-        return;
+        return Ok(());
     }
 
     for row_m in 0..m {
@@ -237,7 +237,7 @@ unsafe fn matmul_f32_i4_rows_grouped_scales_avx2_fma_unchecked(
 
             while col_k + 8 <= k {
                 let x_vec = unsafe { load_x8(x_row, col_k) };
-                let w_vec = unsafe { load_i4x8_group_scaled(w_row, col_k, group_size, scale_row) };
+                let w_vec = unsafe { load_i4x8_group_scaled(w_row, col_k, group_size, scale_row)? };
                 acc_vec = _mm256_fmadd_ps(x_vec, w_vec, acc_vec);
                 col_k += 8;
             }
@@ -245,13 +245,14 @@ unsafe fn matmul_f32_i4_rows_grouped_scales_avx2_fma_unchecked(
             let mut acc = unsafe { horizontal_sum_f32x8(acc_vec) };
             while col_k < k {
                 let group = col_k / group_size;
-                acc += x_row[col_k] * get_i4(w_row, col_k) as f32 * scale_row[group];
+                acc += x_row[col_k] * get_i4(w_row, col_k)? as f32 * scale_row[group];
                 col_k += 1;
             }
 
             c[row_m * n + row_n] = acc;
         }
     }
+    Ok(())
 }
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]
@@ -271,17 +272,17 @@ unsafe fn load_x8(row: &[f32], start: usize) -> __m256 {
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]
 #[target_feature(enable = "avx2")]
-unsafe fn load_i4x8_scaled(packed: &[u8], start: usize, scale: f32) -> __m256 {
-    _mm256_set_ps(
-        get_i4(packed, start + 7) as f32 * scale,
-        get_i4(packed, start + 6) as f32 * scale,
-        get_i4(packed, start + 5) as f32 * scale,
-        get_i4(packed, start + 4) as f32 * scale,
-        get_i4(packed, start + 3) as f32 * scale,
-        get_i4(packed, start + 2) as f32 * scale,
-        get_i4(packed, start + 1) as f32 * scale,
-        get_i4(packed, start) as f32 * scale,
-    )
+unsafe fn load_i4x8_scaled(packed: &[u8], start: usize, scale: f32) -> MicroTensorResult<__m256> {
+    Ok(_mm256_set_ps(
+        get_i4(packed, start + 7)? as f32 * scale,
+        get_i4(packed, start + 6)? as f32 * scale,
+        get_i4(packed, start + 5)? as f32 * scale,
+        get_i4(packed, start + 4)? as f32 * scale,
+        get_i4(packed, start + 3)? as f32 * scale,
+        get_i4(packed, start + 2)? as f32 * scale,
+        get_i4(packed, start + 1)? as f32 * scale,
+        get_i4(packed, start)? as f32 * scale,
+    ))
 }
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]
@@ -291,17 +292,17 @@ unsafe fn load_i4x8_group_scaled(
     start: usize,
     group_size: usize,
     scales: &[f32],
-) -> __m256 {
-    _mm256_set_ps(
-        get_i4(packed, start + 7) as f32 * scales[(start + 7) / group_size],
-        get_i4(packed, start + 6) as f32 * scales[(start + 6) / group_size],
-        get_i4(packed, start + 5) as f32 * scales[(start + 5) / group_size],
-        get_i4(packed, start + 4) as f32 * scales[(start + 4) / group_size],
-        get_i4(packed, start + 3) as f32 * scales[(start + 3) / group_size],
-        get_i4(packed, start + 2) as f32 * scales[(start + 2) / group_size],
-        get_i4(packed, start + 1) as f32 * scales[(start + 1) / group_size],
-        get_i4(packed, start) as f32 * scales[start / group_size],
-    )
+) -> MicroTensorResult<__m256> {
+    Ok(_mm256_set_ps(
+        get_i4(packed, start + 7)? as f32 * scales[(start + 7) / group_size],
+        get_i4(packed, start + 6)? as f32 * scales[(start + 6) / group_size],
+        get_i4(packed, start + 5)? as f32 * scales[(start + 5) / group_size],
+        get_i4(packed, start + 4)? as f32 * scales[(start + 4) / group_size],
+        get_i4(packed, start + 3)? as f32 * scales[(start + 3) / group_size],
+        get_i4(packed, start + 2)? as f32 * scales[(start + 2) / group_size],
+        get_i4(packed, start + 1)? as f32 * scales[(start + 1) / group_size],
+        get_i4(packed, start)? as f32 * scales[start / group_size],
+    ))
 }
 
 #[cfg(all(feature = "avx2", any(target_arch = "x86", target_arch = "x86_64")))]

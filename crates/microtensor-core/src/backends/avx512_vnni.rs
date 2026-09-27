@@ -164,8 +164,8 @@ pub fn dot_u8_i8_vnni_into_i32(x_u8: &[u8], w_i8: &[i8]) -> MicroTensorResult<i3
 #[target_feature(enable = "avx512f,avx512bw,avx512vl,avx512vnni")]
 unsafe fn dot_u8_i8_vnni_unchecked(x_u8: &[u8], w_i8: &[i8]) -> i32 {
     use core::arch::x86_64::{
-        __m512i, _mm512_dpbusds_epi32, _mm512_loadu_si512, _mm512_reduce_add_epi32,
-        _mm512_setzero_si512,
+        __m512i, _mm512_dpbusds_epi32, _mm512_loadu_si512, _mm512_setzero_si512,
+        _mm512_storeu_si512,
     };
 
     const LANE: usize = 64; // 512 bits / 8 bits per byte
@@ -193,13 +193,20 @@ unsafe fn dot_u8_i8_vnni_unchecked(x_u8: &[u8], w_i8: &[i8]) -> i32 {
             acc = _mm512_dpbusds_epi32(acc, x_vec, w_vec);
         }
 
-        // Horizontal reduce: sum 16 i32 lanes.
-        _mm512_reduce_add_epi32(acc)
+        // Horizontal reduce: fold the 16 i32 lanes with saturating adds
+        // — `_mm512_reduce_add_epi32` would wrap lanes that the main
+        // loop already saturated, breaking the dpbusds regime.
+        let mut lanes = [0i32; 16];
+        _mm512_storeu_si512(lanes.as_mut_ptr().cast(), acc);
+        lanes
+            .into_iter()
+            .fold(0i32, |acc_lane, lane| acc_lane.saturating_add(lane))
     };
 
-    // Scalar tail for remaining < 64 elements (safe indexing).
+    // Scalar tail for remaining < 64 elements — saturating, matching
+    // the main loop's dpbusds accumulate regime.
     for i in tail_start..n {
-        result += (x_u8[i] as i32) * (w_i8[i] as i32);
+        result = result.saturating_add((x_u8[i] as i32) * (w_i8[i] as i32));
     }
 
     result

@@ -126,6 +126,12 @@ pub fn quantize_f32_row_to_u8_asymmetric(
 /// Emulates the raw accumulation of `_mm512_dpbusds_epi32`:
 /// `Σ x_u8[i] * w_i8[i]`
 ///
+/// Saturating parity: the hardware lane accumulates with signed i32
+/// saturation, so a wrapping `i32` accumulator would diverge on any row
+/// long enough to overflow (~65k+ same-sign contributions). The
+/// reference accumulates in `i64` with saturation and clamps to `i32`
+/// on return — the documented `dpbusds` parity holds on long rows.
+///
 /// This does **NOT** apply zero-point correction. Use
 /// `dot_u8_i8_zero_point_corrected_reference` for a dequantization-correct result.
 pub fn dot_u8_i8_reference(x_u8: &[u8], w_i8: &[i8]) -> MicroTensorResult<i32> {
@@ -137,23 +143,25 @@ pub fn dot_u8_i8_reference(x_u8: &[u8], w_i8: &[i8]) -> MicroTensorResult<i32> {
         });
     }
 
-    let mut sum: i32 = 0;
+    let mut sum: i64 = 0;
     for (&x_val, &w_val) in x_u8.iter().zip(w_i8.iter()) {
-        sum += (x_val as i32) * (w_val as i32);
+        sum = sum.saturating_add((x_val as i64) * (w_val as i64));
     }
 
-    Ok(sum)
+    Ok(sum.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
 }
 
-/// Returns `Σ w_i8[i]` as `i32`.
+/// Returns `Σ w_i8[i]` as `i32`, saturated.
 ///
 /// Used for zero-point correction: `corrected = raw_dot - zero_point * sum_w`.
+/// Accumulates in `i64` (saturating) and clamps to `i32`, so the
+/// documented `dpbusds` parity holds on long rows.
 pub fn sum_i8_reference(w_i8: &[i8]) -> i32 {
-    let mut sum = 0i32;
+    let mut sum = 0i64;
     for &v in w_i8 {
-        sum += v as i32;
+        sum = sum.saturating_add(v as i64);
     }
-    sum
+    sum.clamp(i32::MIN as i64, i32::MAX as i64) as i32
 }
 
 /// Zero-point corrected dot product for asymmetric `u8` activations and `i8` weights.
@@ -174,8 +182,10 @@ pub fn dot_u8_i8_zero_point_corrected_reference(
 ) -> MicroTensorResult<i32> {
     let raw_dot = dot_u8_i8_reference(x_u8, w_i8)?;
     let sum_w = sum_i8_reference(w_i8);
-    let correction = (x_zero_point as i32) * sum_w;
-    Ok(raw_dot - correction)
+    // i64 headroom: `255 * i32::MAX` fits i64, so the correction product
+    // and the subtraction cannot wrap before the i32 clamp.
+    let correction = (x_zero_point as i64) * (sum_w as i64);
+    Ok((raw_dot as i64 - correction).clamp(i32::MIN as i64, i32::MAX as i64) as i32)
 }
 
 /// Dequantizes a zero-point corrected integer dot product back to `f32`.
@@ -185,4 +195,52 @@ pub fn dot_u8_i8_zero_point_corrected_reference(
 /// Does not handle grouped scales — use per-group accumulation for that.
 pub fn dequantize_corrected_dot_to_f32(corrected_dot: i32, x_scale: f32, w_scale: f32) -> f32 {
     (corrected_dot as f32) * x_scale * w_scale
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate alloc;
+
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn dot_u8_i8_reference_saturates_on_long_rows() {
+        // 255 * 127 * 70_000 = 2,266,950,000 > i32::MAX — a wrapping
+        // i32 accumulator would report ~-2.0e9 here; the saturating
+        // i64 accumulate + i32 clamp reports the dpbusds result.
+        let x = [255u8; 70_000];
+        let w = [127i8; 70_000];
+        assert_eq!(dot_u8_i8_reference(&x, &w).unwrap(), i32::MAX);
+
+        let x = [255u8; 70_000];
+        let w = [-128i8; 70_000];
+        assert_eq!(dot_u8_i8_reference(&x, &w).unwrap(), i32::MIN);
+    }
+
+    #[test]
+    fn sum_i8_reference_saturates_on_long_rows() {
+        // -128 * 17_000_000 = -2,176,000,000 < i32::MIN.
+        let w = vec![-128i8; 17_000_000];
+        assert_eq!(sum_i8_reference(&w), i32::MIN);
+    }
+
+    #[test]
+    fn zero_point_correction_saturates_instead_of_wrapping() {
+        let x = [0u8; 1_000];
+        let w = [127i8; 1_000];
+        // raw=0, correction=255*127_000 → result clamps, never wraps.
+        let got = dot_u8_i8_zero_point_corrected_reference(&x, &w, 255).unwrap();
+        assert_eq!(got, -255 * (127 * 1_000));
+    }
+
+    #[test]
+    fn dot_u8_i8_reference_refuses_length_mismatch() {
+        let x = [1u8; 4];
+        let w = [1i8; 3];
+        assert!(matches!(
+            dot_u8_i8_reference(&x, &w),
+            Err(MicroTensorError::InvalidLength { .. })
+        ));
+    }
 }

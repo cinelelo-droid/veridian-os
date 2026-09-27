@@ -1,6 +1,6 @@
 use crate::error::{checked_mul_len, MicroTensorError, MicroTensorResult};
 use crate::quant::groups::groups_per_row;
-use crate::quant::int4::{checked_packed_len, get_i4};
+use crate::quant::int4::{get_i4, packed_len};
 
 pub fn is_available() -> bool {
     true
@@ -21,7 +21,7 @@ pub fn matmul_f32_i4_rows_into(
 ) -> MicroTensorResult<()> {
     validate_matmul_f32_i4_rows(m, n, k, x, packed_w, scales, c)?;
 
-    let packed_k = checked_packed_len(k)?;
+    let packed_k = packed_len(k);
 
     if k == 0 {
         for out in c.iter_mut() {
@@ -40,7 +40,7 @@ pub fn matmul_f32_i4_rows_into(
 
             let mut acc = 0.0f32;
             for col_k in 0..k {
-                let w = get_i4(w_row, col_k) as f32 * scale;
+                let w = get_i4(w_row, col_k)? as f32 * scale;
                 acc += x_row[col_k] * w;
             }
 
@@ -64,7 +64,7 @@ pub fn matmul_f32_i4_rows_grouped_scales_into(
     let groups =
         validate_matmul_f32_i4_rows_grouped_scales(m, n, k, group_size, x, packed_w, scales, c)?;
 
-    let packed_k = checked_packed_len(k)?;
+    let packed_k = packed_len(k);
 
     if k == 0 {
         for out in c.iter_mut() {
@@ -84,7 +84,7 @@ pub fn matmul_f32_i4_rows_grouped_scales_into(
             let mut acc = 0.0f32;
             for col_k in 0..k {
                 let group = col_k / group_size;
-                let w = get_i4(w_row, col_k) as f32 * scale_row[group];
+                let w = get_i4(w_row, col_k)? as f32 * scale_row[group];
                 acc += x_row[col_k] * w;
             }
 
@@ -113,7 +113,7 @@ pub fn validate_matmul_f32_i4_rows(
         });
     }
 
-    let packed_k = checked_packed_len(k)?;
+    let packed_k = packed_len(k);
     let expected_w = checked_mul_len(n, packed_k, "n*packed_len(k) for W")?;
     if packed_w.len() != expected_w {
         return Err(MicroTensorError::InvalidLength {
@@ -162,7 +162,7 @@ pub fn validate_matmul_f32_i4_rows_grouped_scales(
         });
     }
 
-    let packed_k = checked_packed_len(k)?;
+    let packed_k = packed_len(k);
     let expected_w = checked_mul_len(n, packed_k, "n*packed_len(k) for W")?;
     if packed_w.len() != expected_w {
         return Err(MicroTensorError::InvalidLength {
@@ -209,13 +209,13 @@ mod tests {
         let scales = [0.5f32, 2.0];
         let mut c = [0.0f32; 4];
 
-        set_i4(&mut packed_w[0..2], 0, 1);
-        set_i4(&mut packed_w[0..2], 1, -2);
-        set_i4(&mut packed_w[0..2], 2, 3);
+        set_i4(&mut packed_w[0..2], 0, 1).unwrap();
+        set_i4(&mut packed_w[0..2], 1, -2).unwrap();
+        set_i4(&mut packed_w[0..2], 2, 3).unwrap();
 
-        set_i4(&mut packed_w[2..4], 0, -1);
-        set_i4(&mut packed_w[2..4], 1, 0);
-        set_i4(&mut packed_w[2..4], 2, 2);
+        set_i4(&mut packed_w[2..4], 0, -1).unwrap();
+        set_i4(&mut packed_w[2..4], 1, 0).unwrap();
+        set_i4(&mut packed_w[2..4], 2, 2).unwrap();
 
         matmul_f32_i4_rows_into(m, n, k, &x, &packed_w, &scales, &mut c).unwrap();
 
@@ -248,11 +248,11 @@ mod tests {
         let scales = [1.0f32, 10.0, 100.0];
         let mut c = [0.0f32; 1];
 
-        set_i4(&mut packed_w, 0, 1);
-        set_i4(&mut packed_w, 1, 2);
-        set_i4(&mut packed_w, 2, 3);
-        set_i4(&mut packed_w, 3, 4);
-        set_i4(&mut packed_w, 4, 5);
+        set_i4(&mut packed_w, 0, 1).unwrap();
+        set_i4(&mut packed_w, 1, 2).unwrap();
+        set_i4(&mut packed_w, 2, 3).unwrap();
+        set_i4(&mut packed_w, 3, 4).unwrap();
+        set_i4(&mut packed_w, 4, 5).unwrap();
 
         matmul_f32_i4_rows_grouped_scales_into(m, n, k, group_size, &x, &packed_w, &scales, &mut c)
             .unwrap();

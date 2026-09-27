@@ -91,7 +91,7 @@ fn init_microtensor_smoke() {
 - VeridianOS kernel implements `XSAVE/XRSTOR` for YMM state in context switch
 - XCR0 bit 2 (YMM) is set and maintained per thread
 - Thread-local FPU/SIMD state tracking is operational
-- `std::arch::is_x86_feature_detected!` is proxied through kernel-provided feature flags (not raw CPUID)
+- Feature detection: today `detect_runtime_platform_features()` runs a raw CPUID+XGETBV probe once per process and caches it (see §9.3); a kernel-provided feature proxy is required before enabling `avx2` and plugs into the same seam
 
 ### 9.2 AVX-512 VNNI Prerequisites
 - All AVX2 prerequisites plus:
@@ -100,10 +100,18 @@ fn init_microtensor_smoke() {
 - **Currently disabled-by-default and experimental** — do not enable in production
 
 ### 9.3 Dispatcher Integration
-The dispatcher's `detect_runtime_platform_features()` currently uses `std::arch::is_x86_feature_detected!`. In VeridianOS, this MUST be replaced with a kernel-provided feature proxy that:
-- Returns cached feature flags from thread creation
-- Respects container/virtualization feature hiding
-- Never executes raw CPUID in Ring 3
+`detect_runtime_platform_features()` does **not** use
+`std::arch::is_x86_feature_detected!` — the crate is `no_std` first, so
+detection is a raw CPUID+XGETBV probe (`backends::x86::detect_x86_runtime_features`).
+As of the a-mtcore-corr corrective the probe result is **cached once per
+process** in `dispatch::DETECTED_PLATFORM_FEATURES` (an `AtomicU64` with a
+valid bit), so each process executes CPUID at most once and every later
+call — auto-dispatch included — reads the cache. The cache seam is where a
+future kernel-provided feature proxy plugs in. That proxy remains a
+prerequisite for enabling the `avx2`/`avx512-vnni` features and MUST:
+- Return cached feature flags from thread creation
+- Respect container/virtualization feature hiding
+- Replace the single raw-CPUID probe site (no per-call probing in Ring 3)
 
 ## 10. Userland-Only Guarantee
 **MicroTensor Core is strictly userland (Ring 3).** It:

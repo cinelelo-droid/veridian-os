@@ -1,0 +1,59 @@
+TIMESTAMP: 2026-09-27T03:30Z
+RUNNER: devin (implementation lane session)
+BASE: 1704cfae (hoplite/parion-f1e092d0 tip — merge carrying docs/audit-mtcore-1.md)
+BRANCH: a/mtcore-corr
+COMMITS: a-mtcore-corr: ×10 (single commit per corrective-lane convention)
+SCOPE: crates/microtensor-core (+ in-place pin re-aims kernel/tests/r01a-host/src/r_mtcore_audit1.rs; new pin file r_mtcore_corr.rs; docs/corr/A-MTCORE-1-CORRECTIVE.md; assist_engine/decode/src/stub.rs callsite)
+VERDICT: findings-closed — all 10 findings FIXED, no carries
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  ... (10390+ lines; tail:)
+  test result: ok. 5350 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (5339 base + 11 r_mtcore_corr pins)
+
+$ bash tools/check-abi-freeze.sh
+  PASS: no surface drift (2 new marker(s) recorded)
+
+$ cargo check -p veridian-kernel
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.20s
+  (537 warnings — all pre-existing dead-code/unused lints; no errors)
+
+$ cargo test -p microtensor-core
+  NOT RUNNABLE inside the workspace: the workspace .cargo/config.toml
+  enables -Zbuild-std (core/alloc/compiler_builtins), which collides
+  with the test-harness sysroot `core` — E0152 duplicate lang item.
+  The crate has zero path deps, so its suite runs standalone from a
+  byte-identical copy (same rustc, same sources):
+
+$ cp -r crates/microtensor-core /tmp/mtcore-test && cd /tmp/mtcore-test && cargo test
+  test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+  Doc-tests: 0
+  (+16 regression cases over the 44-test pre-lane suite:
+   int4.rs ×8 typed-refusal/ordering, vnni.rs ×4 long-row saturation
+   parity + mismatch refusal, dispatch.rs ×3 cache idempotent +
+   Deterministic + pack roundtrip, smoke coverage retained)
+
+$ cd /tmp/mtcore-test && cargo check --features avx2
+  Finished `dev` profile — clean
+$ cd /tmp/mtcore-test && cargo check --features avx512-vnni
+  Finished `dev` profile — clean
+$ cd /tmp/mtcore-test && cargo check --no-default-features
+  Finished `dev` profile — clean
+$ cd /tmp/mtcore-test && cargo test --features std
+  test result: ok. 60 passed; 0 failed
+$ cd /tmp/mtcore-test && cargo test --features avx2
+  test result: ok. 60 passed; 0 failed
+
+$ cargo check -p assistant-decode -p llm_agent   (caller impact)
+  Finished `dev` profile — clean (stub.rs .expect call site compiles;
+  llm_agent smoke call unchanged)
+
+DIVERGENCES (named honestly):
+- `cargo test -p microtensor-core` cannot run in-workspace (build-std
+  E0152) — the identical sources were exercised standalone; the
+  workspace gate `cargo check -p veridian-kernel` covers in-workspace
+  compile truth, and `cargo check -p assistant-decode` covers the sole
+  in-tree caller.
+- TCG-only evidence; no hardware claims.

@@ -10403,6 +10403,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class_rrc_rev_c_rev1",
         "r_wave5_corr", /* Re-aim (merge class-rrc): wave5-corr mod admitted at END */
         "r_mtcore_audit1", /* Re-aim (merge class-rrc): mtcore audit mod label unioned */
+        "r_mtcore_corr", /* Re-aim (a-mtcore-corr): the corrective's pin file admitted at END */
         "r_cnode_audit1",
         "r_cnode_corr",
         "r_cnode_rev1",
@@ -10707,6 +10708,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| a-class-rrc-rev-c-corr |",
         "| a-wave5-corr |", /* Re-aim (merge class-rrc): wave5-corr row admitted at END */
         "| audit-mtcore-1 |", /* Re-aim (merge class-rrc): mtcore audit row unioned */
+        "| a-mtcore-corr |", /* Re-aim (a-mtcore-corr): the corrective's ledger row admitted at END */
         "| a-class-rrc-rev-corr |",
         "| a-cnode-corr |",
         "| a-comp-corr |",
@@ -10941,3 +10943,9 @@ pub mod r_kvcache_corr;
 // audit-conformance-1 — the 36th external audit cycle, on the
 // conformance/proof surface itself (docs/audit-conformance-1.md).
 pub mod r_conformance_audit1;
+
+
+// a-mtcore-corr — the audit-mtcore-1 corrective: per-finding closure
+// pins over crates/microtensor-core.
+pub mod r_mtcore_corr;
+

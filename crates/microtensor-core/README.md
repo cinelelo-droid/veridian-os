@@ -17,15 +17,17 @@ Provide a clean, dependency-free Rust crate containing:
 
 | Feature | Default | Description |
 |---------|---------|-------------|
-| `portable` | ✅ | Scalar reference + portable tiled matmul (always available) |
-| `int4` | ✅ | INT4 weight-only quantization API |
-| `cache-tiling` | ✅ | Cache-friendly tiled matmul (no alloc) |
-| `avx2` | ❌ | AVX2/FMA backend (x86_64, runtime-gated) |
-| `avx512-vnni` | ❌ | AVX-512 VNNI backend (x86_64, experimental, disabled) |
+| `portable` | ✅ | Compatibility label — **gates no code**; scalar + tiled kernels are always compiled |
+| `int4` | ✅ | Compatibility label — **gates no code**; the INT4 quantization API is always compiled |
+| `cache-tiling` | ✅ | Compatibility label — **gates no code**; the tiled kernel is always compiled |
+| `avx2` | ❌ | AVX2/FMA backend (x86_64, runtime-gated) — the only code-gating feature with `avx512-vnni` |
+| `avx512-vnni` | ❌ | AVX-512 VNNI backend (x86_64, experimental; never auto-selected — see below) |
 | `std` | ❌ | Enable `std` for host feature detection / tests |
+| `alloc` | ❌ | Compatibility label — **gates no code**; present so consumer feature lists resolve |
 
 **Default features**: `portable`, `int4`, `cache-tiling`  
 **AVX2/AVX-512 are NOT enabled by default** — they require explicit opt-in and runtime validation.
+`portable`/`int4`/`cache-tiling`/`alloc` are no-op labels kept for consumer manifests; they cannot be used to shrink or expand the compiled API surface.
 
 ## Quick Start
 
@@ -49,39 +51,63 @@ cargo check --features portable,int4,cache-tiling,avx512-vnni
 ### Core Types
 ```rust
 use microtensor_core::{
-    TensorView, TensorMut, QuantizedInt4, BackendPreference, MatmulBackend,
-    matmul_f32, matmul_int4, run_microtensor_core_smoke,
+    BackendKind, KernelKind, DispatchPolicy, DispatchDecision,
+    PlatformFeatures, KernelInfo, MicroTensorError, MicroTensorResult,
+    run_microtensor_core_smoke,
 };
 ```
 
 ### Dispatcher
 ```rust
-use microtensor_core::{DispatchPolicy, select_kernel, detect_runtime_platform_features};
+use microtensor_core::dispatch::{select_kernel, detect_runtime_platform_features};
+use microtensor_core::DispatchPolicy;
 
+// Detection is a raw CPUID+XGETBV probe, computed once per process and
+// cached in an atomic word — later calls read the cache (contract §9.3).
 let features = detect_runtime_platform_features();
 let decision = select_kernel(DispatchPolicy::Auto, features)?;
 ```
 
+`DispatchPolicy` variants: `Auto` (fastest *implemented* kernel the host
+supports — AVX2 when dispatchable, else portable-tiled; **never selects
+AVX-512 VNNI**), `Deterministic` (always the sequential scalar kernel —
+identical bits on every host), `PortableTiled`, `ScalarReference`,
+`RequireAvx2`.
+
 ### Matmul (f32 × INT4 → f32)
 ```rust
 // Auto-dispatch
-let decision = microtensor_core::matmul_f32_i4_rows_auto_into(
+let decision = microtensor_core::dispatch::matmul_f32_i4_rows_auto_into(
     m, n, k, &x, &packed_w, &scales, &mut c
 )?;
 
 // Explicit policy
-let decision = microtensor_core::matmul_f32_i4_rows_dispatch_into(
+let decision = microtensor_core::dispatch::matmul_f32_i4_rows_dispatch_into(
     DispatchPolicy::RequireAvx2, features, m, n, k, &x, &packed_w, &scales, &mut c
 )?;
+
+// Direct kernels (no dispatch): microtensor_core::api::*
+//   matmul_f32_i4_rows_into / matmul_f32_i4_rows_tiled_into /
+//   matmul_f32_i4_rows_grouped_scales_into
 ```
+
+**Determinism**: `Auto` may pick the AVX2 kernel, which accumulates f32
+lanes in a different order than the scalar kernel — results are not
+bit-exact across hosts or policies. Use `DispatchPolicy::Deterministic`
+(or `ScalarReference`) when bit-exact reproducibility is required.
 
 ### INT4 Quantization
 ```rust
 use microtensor_core::quant::int4::{quantize_row_symmetric_i4, dequantize_row_i4, set_i4};
 
-let scale = quantize_row_symmetric_i4(&f32_row, &mut packed);
-dequantize_row_i4(&packed, k, scale, &mut f32_out);
+let scale = quantize_row_symmetric_i4(&f32_row, &mut packed)?;
+dequantize_row_i4(&packed, k, scale, &mut f32_out)?;
+set_i4(&mut packed, index, value)?;
 ```
+
+All public quant/kernel entry points return `MicroTensorResult` and refuse
+bad inputs (lengths, indices, value ranges, zero group size) with typed
+`MicroTensorError` variants — they never panic on caller-supplied counts.
 
 ### Grouped Scales
 ```rust
@@ -107,29 +133,17 @@ fn main() {
 
 ## VeridianOS Integration
 
-### 1. Copy to VeridianOS
-```bash
-cp -r veridianos-export/ring3-microtensor-core veridian-os/crates/microtensor-core
-```
+The crate already lives in-tree at `crates/microtensor-core` as a workspace
+member. Consumers depend on it by path:
 
-### 2. Register in Workspace
 ```toml
-# veridian-os/Cargo.toml
-[workspace.members]
-# ...
-"crates/microtensor-core"
-```
-
-### 3. Add to llm_agent
-```toml
-# veridian-os/crates/llm_agent/Cargo.toml
 [dependencies]
 microtensor-core = { path = "../crates/microtensor-core", default-features = false, features = ["portable", "int4", "cache-tiling"] }
 ```
 
-### 4. Call Smoke Test
+Call the smoke test during consumer initialization:
+
 ```rust
-// In llm_agent initialization
 use microtensor_core::run_microtensor_core_smoke;
 run_microtensor_core_smoke().expect("microtensor core smoke");
 ```
@@ -139,7 +153,9 @@ run_microtensor_core_smoke().expect("microtensor core smoke");
 **DO NOT ENABLE** `avx2` or `avx512-vnni` features until VeridianOS validates:
 - Per-thread FPU/SIMD state save/restore (`XSAVE/XRSTOR`)
 - XCR0 bits (YMM for AVX2; opmask/ZMM_HI256/HI16_ZMM for AVX-512)
-- Kernel-provided feature proxy (not raw CPUID in Ring 3)
+- Kernel-provided feature proxy — **future work**: today detection is a raw
+  CPUID+XGETBV probe executed once per process and cached atomically
+  (contract §9.3); the proxy plugs into the same `detect_runtime_platform_features` seam
 
 ## Requirements
 
@@ -167,7 +183,9 @@ cargo test smoke --features portable,int4,cache-tiling
 - No `f16`/`bf16` support (f32 accumulation only)
 - No async/batched API (single matmul per call)
 - No weight prepacking helper (caller packs INT4)
-- AVX-512 VNNI is a stub delegating to scalar
+- AVX-512 VNNI kernels compile under `avx512-vnni` but no `DispatchPolicy`
+  can select them (`FutureX86Avx512VnniInt4` is never dispatchable)
+- `Auto` results are not bit-exact across hosts (see Determinism above)
 - No built-in logging (smoke test returns `Result`, caller prints)
 - No dynamic dispatch overhead in hot path (monomorphized per backend)
 
