@@ -10448,6 +10448,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
         "r_door2_corr", /* Re-aim (door2-corr): this lane's pin mod admitted sorted */
+        "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
         "r_evid_r1_corr",
@@ -10862,6 +10863,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-rev-1 |",
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
         "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
+        "| door2-rev-1 |", /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
@@ -11545,3 +11547,20 @@ pub mod r_exit_status_r1_corr;
 // 0c/0M/1m/2n — all six closures verified; F-ES1R1-1 erase→stamp race
 // still publishes exited(0) — docs/reviews/REVIEW-EXIT-STATUS-R1.md.
 pub mod r_exit_status_r1_rev1;
+
+// Re-aim (merge door2-rev-1): END-append union.
+// Re-aim (door2-rev-1): this lane's pin module appends at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+
+// `r_door2_rev1` — the rev/door-2 hostile REVIEW of the merged
+// door2-corr corrective (ca6bc3ce @ merge cb3b918c): F-DOOR-4 tombstone
+// closure verified clean; F-DOOR-5 mechanism verified but REVISE
+// 0c/0M/1m/4n — R-DOOR2-REV1-1 (m): shape-bounded sender is not
+// authentication (registry LOOKUP of "llm_agent" is unauthenticated —
+// any domain can mint the SEND cap and satisfy the public contract
+// shape); notes: ignored ipc_receive return burns strikes on
+// non-delivery errors, copyout-failure orphans committed deposits, the
+// accepted frame's SHARED_VADDR mapping outlives its revoked cap,
+// budget bounds delivered refusals not silence —
+// docs/reviews/REVIEW-DOOR2.md.
+pub mod r_door2_rev1;
