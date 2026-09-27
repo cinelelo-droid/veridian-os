@@ -10626,6 +10626,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcb_corr",
         "r_tcb_r1_corr",
         "r_tcb_rev1",
+        "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
         "r_u13",
         "r_u14",
         "r_u15",
@@ -11002,6 +11003,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sys-rev-1 |",
         "| tcb-r1-corr |",
         "| tcb-rev-1 |",
+        "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| ulib-r1-corr |",
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
@@ -11061,11 +11063,11 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 16640)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip
+        "census:SHELL" => "(SHELL, 16768)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate)
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "16_640", // Re-aim (merge succ-table)
+        "census:SHELL_k" => "16_768", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768
         // r_llm_audit1 count() census cells (live form `count("path") == N`
         // / `assert_eq!(count("path"), N)` — includes the `")` suffix so a
         // stale row in a different shape never matches).
@@ -11712,3 +11714,10 @@ pub mod r_class3_r3_corr;
 // audit over `7b45894b..e8d9427a` (sixteen merges + seven paired
 // re-aim commits; verdict 0c/0M/0m/2n) — docs/reviews/AUDIT-MERGE-5.md.
 pub mod r_audit_merge5;
+
+// Re-aim (tmpfs-exec): END-append union.
+// `r_tmpfs_exec` — Track-U Wave B ruling 5: a tmpfs file executes
+// only under an explicit `D3_VFS_ATTR_EXEC` grant (badge-gated ATTR
+// write); the shell's `u26_run_file` gate refuses `not executable`
+// otherwise — docs/tracku/TMPFS-EXEC.md.
+pub mod r_tmpfs_exec;

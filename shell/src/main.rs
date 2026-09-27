@@ -42,7 +42,8 @@ use veridian_shared::assist_toolcall as tc;
 use veridian_shared::console_contract as cc;
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
-    D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
+    D3_OP_ERR, D3_OP_NEXT, D3_VFS_ATTR, D3_VFS_ATTR_EXEC, D3_VFS_CLOSE,
+    D3_VFS_CREATE, D3_VFS_DELETE,
     D3_VFS_DIRENT_WORDS, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_UNKNOWN_OP,
     D3_VFS_HELLO,
     D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_END,
@@ -966,6 +967,7 @@ fn fs_err_tag(code: u64) -> &'static [u8] {
         10 => b"too-many-fds",
         11 => b"file-too-large",
         12 => b"io",
+        13 => b"permission",
         _ => b"err",
     }
 }
@@ -1752,6 +1754,24 @@ fn fs_stat_typed(ep: u64, name: &str) -> Result<(u64, u64), u64> {
     }
 }
 
+/// tmpfs-exec (Track-U Wave B ruling 5): the ATTR leg —
+/// `[ATTR, name0..3, set_mask, attrs]`; `set_mask == 0` is a pure
+/// query. `Ok` carries the file's post-op attr word; `Err(w)` keeps
+/// the reply word verbatim (typed refusals decode via
+/// `d3_vfs_err_code`: `malformed`/`permission`/`not-found`/
+/// `unknown-op` on a provider with no attr surface).
+#[inline(never)]
+fn fs_attr(ep: u64, name: &str, set_mask: u64, attrs: u64) -> Result<u64, u64> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_ATTR;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    w[5] = set_mask;
+    w[6] = attrs;
+    let r = call_words(ep, &w);
+    if fs_is_err(r) { Err(r) } else { Ok(r >> 32) }
+}
+
 /// The cp/mv copy core — bulk-read `spath` on `sep`, CREATE+WRITE
 /// `dpath` on `dep` (`dep` may equal `sep` — a same-provider copy
 /// holds both fds on one session). Every fd the core opens is CLOSEd
@@ -2305,9 +2325,11 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
 
 // ─── U14 file utilities wave 2 (A-U14-FILEOPS) ────────────────────
 // Continues U13's client-executed pattern on the same D3 op
-// alphabet — still zero wire changes: `D3_VFS_READ_BULK` stays the
-// band's top op, no `0x4B` is minted, `check-abi-freeze.sh` stays
-// byte-identical. `mkdir` is DOWNGRADED to the flat namespace's
+// alphabet — the U14 wave itself minted no wire op and
+// `check-abi-freeze.sh` stayed byte-identical through it.
+// Re-aim (tmpfs-exec): `D3_VFS_ATTR` `0x4B` now tops the band
+// (Wave B ruling 5) — this block's U14 record stays the U14 truth.
+// `mkdir` is DOWNGRADED to the flat namespace's
 // only creatable thing: the wire carries `D3_VFS_TYPE_DIR` in
 // STAT's reply vocabulary but mints no directory-create op, and the
 // flat providers never report one — so `mkdir` creates a
@@ -2501,6 +2523,79 @@ fn cmd_touch(con: u64, arg: Option<&str>) {
                 print(" refused\n");
                 u13_err(con, "touch", d3_vfs_err_code(w));
             }
+        }
+    }
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// `chmod +x|-x tmp:<name>` — the tmpfs-exec grant verb (Track-U
+/// Wave B ruling 5): writes the file's `D3_VFS_ATTR_EXEC` bit
+/// through the ATTR door. tmpfs-only — the attr surface is the
+/// write-capable provider's own; `blk:` names refuse client-side
+/// rather than pay a round trip for the read-only band's
+/// `unknown-op`. Write authority never implies exec: a truncate-
+/// recreate re-mints the file's attrs at 0, so the grant is
+/// re-asserted per content — `chmod +x` is the deposition's own
+/// statement that the file is a program.
+#[inline(never)]
+fn cmd_chmod(con: u64, arg: Option<&str>) {
+    let Some(args) = arg else {
+        refuse_line(con, "usage: chmod +x|-x tmp:<name>");
+        return;
+    };
+    let mut it = args.split_whitespace();
+    let (Some(mode), Some(name)) = (it.next(), it.next()) else {
+        refuse_line(con, "usage: chmod +x|-x tmp:<name>");
+        return;
+    };
+    let set = match mode {
+        "+x" => true,
+        "-x" => false,
+        _ => {
+            refuse_line(con, "usage: chmod +x|-x tmp:<name>");
+            return;
+        }
+    };
+    if it.next().is_some() {
+        refuse_line(con, "usage: chmod +x|-x tmp:<name>");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "chmod", name) else {
+        return;
+    };
+    if svc != "tmpfs" {
+        // `blk:` — the read-only band carries no attr word; refuse
+        // plainly rather than let the provider's `unknown-op` carry
+        // it (the door is the wire's honest answer on other client
+        // paths).
+        con_write(con, b"chmod: ");
+        con_write(con, svc.as_bytes());
+        refuse_line(con, " has no attr surface");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"chmod: ");
+        con_write(con, svc.as_bytes());
+        refuse_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] chmod name=");
+    print(path);
+    match fs_attr(ep, path, D3_VFS_ATTR_EXEC, if set { D3_VFS_ATTR_EXEC } else { 0 }) {
+        Ok(attrs) => {
+            if attrs & D3_VFS_ATTR_EXEC != 0 {
+                print(" verdict=+x\n");
+                con_line(con, "chmod: +x");
+            } else {
+                print(" verdict=-x\n");
+                con_line(con, "chmod: -x");
+            }
+        }
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "chmod", d3_vfs_err_code(w));
         }
     }
     vfs_bye(ep, None);
@@ -8673,7 +8768,9 @@ fn cmd_let(con: u64, arg: Option<&str>) {
 //
 // Bounds are the shell's own: `READ_LINE_MAX`=`LINE_CAP`,
 // `READ_VARS_MAX`=`SHELL_VARS_MAX`, `READ_PROMPT_MAX`=`LINE_CAP`.
-// Zero wire ops, no `0x4B` minted — R-U-4 intact.
+// Zero wire ops on this door — R-U-4 intact. Re-aim (tmpfs-exec):
+// the `0x4B` claim aged out — `D3_VFS_ATTR` `0x4B` is minted on the
+// vfs band by tmpfs-exec (Wave B ruling 5), unrelated to `read`.
 
 /// One input line's byte bound — the console's own `LINE_CAP`
 /// discipline; over → `read: too-long`, never a silent truncate.
@@ -13155,7 +13252,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -13165,6 +13262,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)");
     con_line(con, "  grep <pat> <name> - substring match over bulk read");
     con_line(con, "  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)");
+    con_line(con, "  chmod +x|-x tmp:<name> - tmpfs exec grant; source/. refuse a tmp: file without it");
     con_line(con, "  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)");
     con_line(con, "  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)");
     con_line(con, "  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)");
@@ -13194,7 +13292,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)");
     con_line(con, "  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder");
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
-    con_line(con, "  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp:rc also runs at startup)");
+    con_line(con, "  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp: needs chmod +x; tmp:rc also runs at startup)");
     con_line(con, "  shift [n] - rotate the live source frame's positional args (past the count refuses)");
     con_line(con, "  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)");
     con_line(con, "  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)");
@@ -13397,6 +13495,8 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         // ─── U14 file-utility verbs wave 2 (A-U14-FILEOPS) ───
         "mkdir" => cmd_mkdir(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "touch" => cmd_touch(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // tmpfs-exec (Wave B ruling 5): the exec grant verb.
+        "chmod" => cmd_chmod(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "rmdir" => cmd_rmdir(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "head" => cmd_head(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "wc" => cmd_wc(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
@@ -13714,6 +13814,34 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool, args
             u26_refuse(con, verb, ": is-dir");
             errs += 1;
             break 'run;
+        }
+        // tmpfs-exec (Track-U Wave B ruling 5): a tmpfs file runs
+        // only when its record carries `D3_VFS_ATTR_EXEC` — refuse-
+        // unknown: CREATE mints `attrs == 0` and only a boot-class
+        // ATTR grant (the `chmod +x` verb) sets the bit, so the bit
+        // is the file's own declared permission, never an
+        // implication of write authority. The query rides the run's
+        // own session; `blk:` sourcing is ungated (the ruling scopes
+        // the write-capable provider — the boot image carries no
+        // attr surface and no write path).
+        if svc == "tmpfs" {
+            match fs_attr(ep, path, 0, 0) {
+                Ok(attrs) if attrs & D3_VFS_ATTR_EXEC != 0 => {}
+                Ok(_) => {
+                    print(" not-exec\n");
+                    u17_release(ep, None);
+                    u26_refuse(con, verb, ": not executable");
+                    errs += 1;
+                    break 'run;
+                }
+                Err(w) => {
+                    print(" refused\n");
+                    u17_err(con, verb, d3_vfs_err_code(w));
+                    u17_release(ep, None);
+                    errs += 1;
+                    break 'run;
+                }
+            }
         }
         let fd = match fs_open_name(ep, path) {
             Ok(fd) => fd,

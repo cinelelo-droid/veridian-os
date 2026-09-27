@@ -113,7 +113,7 @@ pub const CONSOLE_FEATURES_V1: u32 = 0;
 
 // ── Op alphabet (request ops; reply-only alphabet follows) ──────────
 //
-// Band `0x60..` — D3 ends at 0x4A (`D3_VFS_READ_BULK`), ASSIST
+// Band `0x60..` — D3 ends at 0x4B (`D3_VFS_ATTR`, tmpfs-exec), ASSIST
 // occupies 0x50..0x5e; 0x60 is the next free door-alphabet band.
 
 /// Open the epoch. `w[1]=ver_min|ver_max<<32`, `w[2]=features` +

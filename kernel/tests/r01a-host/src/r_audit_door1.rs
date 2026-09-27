@@ -96,12 +96,14 @@ mod tests {
             "registry reply-recv census drifted"
         );
         // Per-op declared-length gates (the a-vfs-corr F-VFS-1-1 shape).
-        for f in ["vfs_server", "tmpfs"] {
+        for (f, want) in [("vfs_server", 13usize), ("tmpfs", 14usize)] {
+            // Re-aim (tmpfs-exec): +1 — the D3_VFS_ATTR short-args guard
+            // row joins the declared-length ladder.
             assert_eq!(
                 read_anchor(&format!("{f}/src/main.rs"))
                     .matches("out[2] <")
                     .count(),
-                13,
+                want,
                 "{f}: per-op length-gate census drifted"
             );
         }
@@ -121,7 +123,7 @@ mod tests {
         // Wire-safety helpers on the two D3 providers.
         for (f, names, lens) in [
             ("vfs_server/src/main.rs", 4usize, 3usize),
-            ("tmpfs/src/main.rs", 5, 3),
+            ("tmpfs/src/main.rs", 6 /* Re-aim (tmpfs-exec): +1 ATTR name bound */, 3),
         ] {
             let s = read_anchor(f);
             assert_eq!(s.matches("d3_wire_name_ok").count(), names, "{f} name bound");
@@ -187,7 +189,7 @@ mod tests {
         for (f, needle, want) in [
             ("init/src/spawn_door.rs", "SPAWN_ERR_", 26usize),
             ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
-            ("tmpfs/src/main.rs", "D3_VFS_ERR_", 35),
+            ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40), /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */
             ("assistant/src/main.rs", "ASSIST_ERR_", 70),
             ("console/src/main.rs", "CONSOLE_ERR_", 10),
         ] {
@@ -216,7 +218,7 @@ mod tests {
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 396 /* Re-aim (door2-r1-corr): +33 scope field + badge gate */),
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
-            ("tmpfs/src/main.rs", 743),       /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
+            ("tmpfs/src/main.rs", 806),       /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */ /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
             ("assistant/src/main.rs", 3527),
             ("userland_rt/src/lib.rs", 869),
@@ -224,14 +226,14 @@ mod tests {
             ("shared/src/assist_toolcall.rs", 3660),
             ("shared/src/spawn_contract.rs", 426 /* Re-aim (merge exit-status-1): +12 §8 amendment */),
             ("shared/src/d3_session.rs", 244),
-            ("shared/src/d3_contract.rs", 477),
+            ("shared/src/d3_contract.rs", 512 /* Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + ATTR_* consts + ERR_PERMISSION */),
             ("shared/src/console_contract.rs", 334),
             ("llm_agent/src/main.rs", 986 /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */), /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
             ("vision_agent/src/main.rs", 127),
             ("libveridian/src/ipc.rs", 150 /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */),
             ("libveridian/src/types.rs", 193),
             ("init/src/main.rs", crate::expected_count("init/src/main.rs")), /* Re-aim (wave-a-c2): 6156 -> 4514 — the payload twins moved into bootcheck/src/payload_*.rs */ /* Re-aim (wave-a-c3): -> ~1035 — the validate gauntlet + role twins moved to bootcheck/src/gauntlet.rs */
-            ("shell/src/main.rs", 16640),
+            ("shell/src/main.rs", 16768 /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */),
         ] {
             let n = read_anchor(f).lines().count();
             assert_eq!(n, want, "{f}: line census drifted ({n} != {want})");

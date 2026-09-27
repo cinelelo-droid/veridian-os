@@ -96,7 +96,7 @@ mod tests {
         assert_eq!(count_in(&SCOPE, ".try_lock()"), 29 /* Re-aim (u4): UART_HELD.try_lock() in dump_held_ring — 29 -> 30 */ /* Re-aim (class3-corr): vestigial timer arm removed — 30 -> 29 */, "C5 census drifted");
         assert_eq!(count_in(&["kernel/src"], ".try_lock()"), 29 /* Re-aim (u4): serial.rs dump path — 29 -> 30 */ /* Re-aim (class3-corr): vestigial timer arm removed — 30 -> 29 */, "C5: try_lock left kernel/src");
         assert_eq!(count_in(&SCOPE, "d3_wire_len_ok("), 5, "C4 len census drifted");
-        assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 8, "C4 name census drifted");
+        assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 9, "C4 name census drifted"); /* Re-aim (tmpfs-exec): tmpfs ATTR arm consults the name bound */
         assert_eq!(count_in(&["kernel/src"], "state = ThreadState::Ready"), 15, "C13 census drifted");
 // Re-aim (a-class-rrc-rev-corr)
         // Re-aim (class2-r2-corr): R-2 added the orphan-queue push

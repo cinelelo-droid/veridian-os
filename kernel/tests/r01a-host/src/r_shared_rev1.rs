@@ -503,7 +503,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(d3_max, 0x4A, "D3 op band end drifted — the comment went stale");
+        assert_eq!(d3_max, 0x4B, "D3 op band end drifted — the comment went stale"); // Re-aim (tmpfs-exec): D3_VFS_ATTR tops the band
         // Derive the ASSIST band the same way.
         let mut assist_min = u64::MAX;
         let mut assist_max = 0u64;
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!((assist_min, assist_max), (0x50, 0x5e), "ASSIST band drifted");
         assert!(d3_max < assist_min, "D3 and ASSIST bands collide");
         // The comment must cite BOTH derived truths.
-        for needle in ["D3 ends at 0x4A", "ASSIST", "0x50..0x5e"] {
+        for needle in ["D3 ends at 0x4B", "ASSIST", "0x50..0x5e"] { /* Re-aim (tmpfs-exec) */
             assert!(
                 console.contains(needle),
                 "console band comment no longer states {needle}"

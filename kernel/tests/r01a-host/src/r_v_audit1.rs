@@ -494,7 +494,7 @@ mod tests {
         );
         assert_eq!(
             tmpfs.matches("!d3_wire_name_ok(&name)").count(),
-            4,
+            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "tmpfs's wire-name bound sites moved (OPEN/CREATE/STAT/DELETE)"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
@@ -694,7 +694,7 @@ mod tests {
             assert!(d3.contains(needle), "d3 contract `{needle}` moved");
         }
         assert!(
-            !d3.contains("=0x4B"),
+            d3.contains("D3_VFS_ATTR:u64=0x4B") && !d3.contains("=0x4C"), /* Re-aim (tmpfs-exec): 0x4B = D3_VFS_ATTR; no 0x4C */
             "a 0x4B op was minted — the zero-wire-change posture broke"
         );
         // tmpfs's structural arena accounting.

@@ -624,7 +624,7 @@ mod tests {
             "READ_BULK op moved — the U12/U13 claim changed"
         );
         assert!(
-            !d3.contains("=0x4B"),
+            d3.contains("D3_VFS_ATTR:u64=0x4B") && !d3.contains("=0x4C"), /* Re-aim (tmpfs-exec): 0x4B = D3_VFS_ATTR; no 0x4C */
             "a 0x4B op was minted — the U13 zero-wire-change claim broke"
         );
         // The U11 pm_budget buffer (24→42 relocate).

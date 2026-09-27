@@ -606,10 +606,10 @@ mod tests {
                 "{name} lost a stage-clear site"
             );
         }
-        // No 0x4B — the vfs band tops at READ_BULK.
+        // 0x4B is D3_VFS_ATTR — the band tops at ATTR. /* Re-aim (tmpfs-exec) */
         let d3 = flat(&read_anchor(D3_CONTRACT));
         assert!(d3.contains("D3_VFS_READ_BULK:u64=0x4A;"));
-        assert!(!d3.contains("0x4B"), "a 0x4B op appeared");
+        assert!(d3.contains("D3_VFS_ATTR:u64=0x4B;") && !d3.contains("0x4C"), "a non-ATTR 0x4B+ op appeared"); // Re-aim (tmpfs-exec)
     }
 
     /// The coverage matrix carries a row per audited surface with

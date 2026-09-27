@@ -559,7 +559,7 @@ mod tests {
         let t = read_anchor(TMPFS);
         assert_eq!(
             t.matches("!d3_wire_name_ok(&name)").count(),
-            4,
+            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "a tmpfs name arm lost the wire bound"
         );
         // The `info.length` bound lives in the wire decoders

@@ -128,7 +128,7 @@ mod tests {
         }
         // HELP_TEXT keeps both listings verbatim — the U16 tail and
         // the U17 block appended after `wc`.
-        for tok in ["mkdirtouchrmdirheadwc", "diffcmpcuttrfile"] {
+        for tok in ["mkdirtouchchmodrmdirheadwc" /* Re-aim (tmpfs-exec): chmod joins the listing */, "diffcmpcuttrfile"] {
             assert!(f.contains(tok), "HELP_TEXT lost the listing {tok}");
         }
         for tok in [
@@ -385,7 +385,7 @@ mod tests {
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
         assert!(
-            !contract.contains("0x4B"),
+            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && !contract.contains("0x4C"), /* Re-aim (tmpfs-exec): 0x4B minted as D3_VFS_ATTR; band tops at 0x4B */
             "U17 must not mint a wire op — client-side verbs only"
         );
     }

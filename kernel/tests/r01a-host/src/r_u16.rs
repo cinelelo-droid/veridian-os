@@ -116,7 +116,7 @@ mod tests {
         }
         // HELP_TEXT keeps both wave listings verbatim — the U15
         // block after `grep` and the U14 tail of the list.
-        for tok in ["grepsortuniqdufinddfask", "mkdirtouchrmdirheadwc"] {
+        for tok in ["grepsortuniqdufinddfask", "mkdirtouchchmodrmdirheadwc" /* Re-aim (tmpfs-exec): chmod joins the listing */] {
             assert!(f.contains(tok), "HELP_TEXT lost the listing {tok}");
         }
         for tok in [
@@ -266,7 +266,7 @@ mod tests {
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
         assert!(
-            !contract.contains("0x4B"),
+            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && !contract.contains("0x4C"), /* Re-aim (tmpfs-exec): 0x4B minted as D3_VFS_ATTR; band tops at 0x4B */
             "U16 must not mint a wire op — client-side verbs only"
         );
     }
