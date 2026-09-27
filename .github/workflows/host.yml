@@ -1,0 +1,131 @@
+name: host
+
+# ci-host-1 — the host-side gate set, CI-wired. Complements abi-freeze.yml
+# (which runs the freeze guard + the narrow abi_gates pin slice) with the
+# full r01a-host suite, the workspace cargo-check matrix over the feature
+# triples the TCG runners pin, and the standalone crate test suites.
+#
+# Conventions carried from abi-freeze.yml: dtolnay/rust-toolchain honors
+# rust-toolchain.toml (nightly-2026-09-02 + rust-src/llvm-tools); the
+# standalone test crates run from a neutral cwd ($RUNNER_TEMP) so the
+# repo-root .cargo/config.toml build-std setup does not leak into host
+# builds (the E0152 workaround); RUST_MIN_STACK=16777216 for the deep
+# recursion legs (r01a-host suite + vfs-core e2e stack depth).
+#
+# Supply-chain posture: every action is pinned by full commit SHA;
+# permissions are least-privilege (contents: read).
+
+on:
+  push:
+    branches: [main, master, 'hoplite/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  host-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+      - name: Cache cargo
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            kernel/tests/r01a-host/target
+          key: ${{ runner.os }}-cargo-host-suite-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-host-suite-
+      - name: Run r01a-host invariant suite
+        working-directory: ${{ runner.temp }}
+        env:
+          RUST_MIN_STACK: "16777216"
+          R01A_HOST_REPO_ROOT: ${{ github.workspace }}
+        run: >-
+          cargo test --manifest-path
+          "$GITHUB_WORKSPACE/kernel/tests/r01a-host/Cargo.toml"
+          --lib
+
+  abi-freeze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The provenance walk replays manifest-touching transitions
+          # since the replay base — needs the parent commits, not a
+          # shallow clone.
+          fetch-depth: 0
+      - name: Check ABI freeze guard
+        env:
+          # The env-bound replay base: the PR base tip, or the push's
+          # `before` SHA — commits at-or-below it were gated when they
+          # landed. merge-base resolves it inside the scope check.
+          ABI_FREEZE_REPLAY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: tools/check-abi-freeze.sh
+
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        spec:
+          # The kernel feature triples the TCG runners pin.
+          - { pkg: veridian-kernel, features: '' }
+          - { pkg: veridian-kernel, features: 'virtio' }
+          - { pkg: veridian-kernel, features: 'bringup-self-tests' }
+          - { pkg: veridian-kernel, features: 'iommu-program' }
+          # The domain + contract crates.
+          - { pkg: veridian-shared, features: '' }
+          - { pkg: shell, features: '' }
+          - { pkg: userland_rt, features: '' }
+          - { pkg: assistant, features: '' }
+          - { pkg: init, features: '' }
+          - { pkg: registry, features: '' }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+      - name: Cache cargo
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-check-${{ matrix.spec.pkg }}-${{ matrix.spec.features }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-check-
+      - name: cargo check ${{ matrix.spec.pkg }} ${{ matrix.spec.features }}
+        run: >-
+          cargo check -p ${{ matrix.spec.pkg }}
+          ${{ matrix.spec.features && format('--features {0}', matrix.spec.features) || '' }}
+
+  crate-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate:
+          - crates/veridian-vfs-core
+          - crates/microtensor-core
+          - crates/microtensor-kv-cache
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+      - name: Cache cargo
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-test-${{ matrix.crate }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-test-
+      - name: cargo test ${{ matrix.crate }}
+        working-directory: ${{ runner.temp }}
+        env:
+          RUST_MIN_STACK: "16777216"
+        run: cargo test --manifest-path "$GITHUB_WORKSPACE/${{ matrix.crate }}/Cargo.toml"
