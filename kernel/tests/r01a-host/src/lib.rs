@@ -10517,6 +10517,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pci_rev1",
         "r_pci_rev1_corr",
         "r_pdpt_corr",
+        "r_pdpt_rev1",
         "r_plat_audit1",
         "r_plat_corr",
         "r_plat_rev1",
@@ -10852,6 +10853,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| mtcore-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
+        "| pdpt-rev-1 |",
         "| a-mm-rev-corr |", /* Re-aim (merge mm-rrc) */
         "| a-mm-rrc-corr |", /* Re-aim (merge mm-rrc) */
         "| mm-rev-1 |", /* Re-aim (merge mm-rrc) */
@@ -11056,3 +11058,8 @@ pub mod r_kvcache_r2_rev1;
 // checked_add epoch mints priced before mutation, compositional
 // share-leg bound — crate edits only, zero kernel/src bytes.
 pub mod r_kvcache_r3_corr;
+
+// `r_pdpt_rev1` — the pdpt-rev-1 independent adversarial review of
+// a-pdpt-corr: kernel-wide PDPT descend census (closes R-PDPT-1-1),
+// arm-before-descend ordering on all 10 sites, merge-survival counts.
+pub mod r_pdpt_rev1;
