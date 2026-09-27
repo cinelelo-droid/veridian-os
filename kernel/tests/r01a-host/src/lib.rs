@@ -10688,6 +10688,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcb_corr",
         "r_tcb_r1_corr",
         "r_tcb_rev1",
+        "r_tcg_gate",
         "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
         "r_u13",
         "r_u14",
@@ -11116,6 +11117,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sys-rev-1 |",
         "| tcb-r1-corr |",
         "| tcb-rev-1 |",
+        "| tcg-gate |",
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| ulib-r1-corr |",
         "| ulib-rev-1 |",
@@ -11239,6 +11241,13 @@ pub fn current_value(key: &str) -> &'static str {
         "census:spawn_door_op_run_defs" => "1" /* Re-aim (merge spawn-runv-r1-rev): splice repaired — single op_run */,
         // `decode_name(` occurrences: def + dead dup + RUN + RUNV = 4 (repaired: 3).
         "census:spawn_door_decode_name_refs" => "3" /* Re-aim (merge spawn-runv-r1-rev): dead dup removed — def + RUN + RUNV */,
+        // r_tcg_gate FATAL-print censuses (the runtime wedge paths the
+        // TCG boot-smoke gate's forbidden scan exists to catch).
+        "census:fatal_loader" => "2",
+        "census:fatal_pm_delegation" => "2",
+        "census:fatal_pm_pack" => "5",
+        "census:fatal_kernel_panic" => "1",
+        "census:fatal_kernel_interrupts" => "2",
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -12106,7 +12115,6 @@ pub mod r_pm_failure_domain;
 // the doc's armed/swept two-state gloss over the copy-failure
 // middle state.
 pub mod r_rev_door_8_r1;
-
 // Re-aim (pm-failure-domain-rev-1): hostile review of
 // feat/pm-failure-domain (merged 8791f43a) — REVISE 0c/0M/2m/4n.
 // R-PFD-1 (m): `let _ = tcb_delete(PM_TCB_SLOT)` swallows a failable
@@ -12119,7 +12127,6 @@ pub mod r_rev_door_8_r1;
 // reachability, no-respawn cascade bound.
 // docs/audits/REV-PM-FAILURE-DOMAIN.md.
 pub mod r_rev_pm_failure_domain;
-
 // Re-aim (pm-failure-domain-r1): corr/pm-failure-domain-r1 —
 // corrective for rev/pm-failure-domain-1 (docs/audits/
 // REV-PM-FAILURE-DOMAIN.md, REVISE 0c/0M/2m/4n). R-PFD-1 (m): the
@@ -12132,3 +12139,4 @@ pub mod r_rev_pm_failure_domain;
 // re-arm, belt-and-suspenders notify, FAULT_REPLY revival boundary,
 // best-effort vspace reclaim.
 pub mod r_pm_failure_domain_r1;
+pub mod r_tcg_gate;
