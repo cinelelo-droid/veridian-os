@@ -242,8 +242,9 @@ mod tests {
     /// RW|GRANT (27.5: the D3 HELLO deposits it — cap transfer needs
     /// GRANT on the source), (5)/(6) the request/reply doorbell
     /// notifications retyped at `service.req_notif_slot`/
-    /// `service.rsp_notif_slot` and minted ALL at child slots 100/101
-    /// (the pre-registration session's mailbox transport).
+    /// `service.rsp_notif_slot` and minted RW at child slots 100/101
+    /// (Re-aim (least-privilege): ALL→RW — the pre-registration
+    /// session's mailbox transport needs only signal/wait).
     #[test]
     fn service_mint_set_source_pin() {
         let block = service_mint_block();
@@ -272,22 +273,24 @@ mod tests {
         assert!(client_ep.contains("DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT"));
         assert!(client_ep.contains("CapRights::RW.0|libveridian::types::CapRights::GRANT.0"));
         // (5)/(6) the doorbell pair — notifications retyped then
-        // minted ALL at 100/101.
+        // minted RW at 100/101. Re-aim (least-privilege): ALL→RW —
+        // drivers signal req / wait rsp, no other verb exists.
         assert!(block.contains("retype_notification(service.req_notif_slot)"));
         let req_n = between(&block, "service.req_notif_slot,", "u64::MAX");
         assert!(req_n.contains("DOMAIN_SERVICE_REQ_NOTIF_SLOT"));
-        assert!(req_n.contains("CapRights::ALL.0"));
+        assert!(req_n.contains("CapRights::RW.0"));
         assert!(block.contains("retype_notification(service.rsp_notif_slot)"));
         let rsp_n = between(&block, "service.rsp_notif_slot,", "u64::MAX");
         assert!(rsp_n.contains("DOMAIN_SERVICE_RSP_NOTIF_SLOT"));
-        assert!(rsp_n.contains("CapRights::ALL.0"));
-        // (7) the IRQ-leg notification — minted ALL at 102; the driver
-        // binds the claim window's Interrupt cap to it when 27.6
-        // authored a line, otherwise it sits inert.
+        assert!(rsp_n.contains("CapRights::RW.0"));
+        // (7) the IRQ-leg notification — minted RW at 102 (Re-aim
+        // (least-privilege): bind gates WRITE, wait gates READ); the
+        // driver binds the claim window's Interrupt cap to it when
+        // 27.6 authored a line, otherwise it sits inert.
         assert!(block.contains("retype_notification(service.irq_notif_slot)"));
         let irq_n = between(&block, "service.irq_notif_slot,", "u64::MAX");
         assert!(irq_n.contains("DOMAIN_SERVICE_IRQ_NOTIF_SLOT"));
-        assert!(irq_n.contains("CapRights::ALL.0"));
+        assert!(irq_n.contains("CapRights::RW.0"));
         // Every DOMAIN_SERVICE_* constant names exactly one mint.
         for slot in [
             "DOMAIN_SERVICE_REGISTRY_SLOT",

@@ -338,7 +338,9 @@ pub fn spawn_driver_domain(
         spec.cnode_slot,
         spec.cnode_slot,
         0,
-        libveridian::types::CapRights::ALL.0,
+        // Re-aim (least-privilege): programs use slot 0 only as a
+        // mint/copy destination — WRITE gates it.
+        libveridian::types::CapRights::WRITE.0,
         0,
     ) == u64::MAX
     {
@@ -351,7 +353,9 @@ pub fn spawn_driver_domain(
             CPTR_BOOTSTRAP_UNTYPED,
             spec.cnode_slot,
             1,
-            libveridian::types::CapRights::ALL.0,
+            // Re-aim (least-privilege): SYS_RETYPE is the only verb
+            // on the bootstrap untyped — WRITE gates it.
+            libveridian::types::CapRights::WRITE.0,
             0,
         ) == u64::MAX
     {

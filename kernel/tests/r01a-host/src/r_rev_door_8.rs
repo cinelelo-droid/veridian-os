@@ -168,10 +168,24 @@ mod tests {
             0,
             "step-7.5 mints carry GRANT again — the export door re-opened"
         );
-        // The domain's own cspace cap is still minted ALL — harmless:
-        // the GRANT gate binds the SOURCE cap, so even unconstrained
-        // cspace authority cannot mint/copy/export an R|W sync cap.
-        assert!(loader.contains("libveridian::types::CapRights::ALL.0"));
+        // Re-aim (least-privilege): the domain's own cspace cap is now
+        // minted WRITE — the sweep proved slot-0's only use is as a
+        // mint/copy/move destination. The GRANT gate still binds the
+        // SOURCE cap, so even the residual cspace authority cannot
+        // mint/copy/export an R|W sync cap.
+        let self_cnode = loader
+            .find("Failed to inject self CNode cap")
+            .expect("self cnode mint arm gone");
+        let arm = &loader[..self_cnode];
+        assert!(
+            arm.ends_with("libveridian::types::CapRights::WRITE.0,\n        0,\n    ) == u64::MAX\n    {\n        print(\"[loader] "),
+            "domain self-cnode mint drifted off WRITE"
+        );
+        assert_eq!(
+            loader.matches("libveridian::types::CapRights::ALL.0").count(),
+            0,
+            "an ALL-rights mint reappeared in the loader"
+        );
         // Both delegation doors still gate GRANT on the resident cap:
         // intra-cspace mint/copy via resolve_source_grantable, IPC
         // deposit via the send-caps resolver.

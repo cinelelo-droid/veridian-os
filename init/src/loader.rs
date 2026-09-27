@@ -1133,11 +1133,16 @@ pub fn spawn_agent(
         agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
+    // Re-aim (least-privilege): W|G|V — vision maps it WRITE,
+    // delegates to llm through GRANT, and REVOKE is the kernel's
+    // cross-CSpace Frame-deposit gate.
     if cnode_mint(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::WRITE.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
         0,
     ) == u64::MAX
     {
@@ -1183,7 +1188,8 @@ pub fn spawn_agent(
                 VFS_READY_NOTIF_SLOT,
                 cnode_slot,
                 libveridian::types::CHILD_CSPACE_READY_NOTIF_SLOT,
-                libveridian::types::CapRights::ALL.0,
+                // Re-aim (least-privilege): vfs only signals it.
+                libveridian::types::CapRights::WRITE.0,
                 0,
             ) == u64::MAX
         {
@@ -1205,7 +1211,9 @@ pub fn spawn_agent(
                 VFS_MBX_FRAME_SLOT,
                 cnode_slot,
                 libveridian::types::CHILD_CSPACE_MBX_FRAME_SLOT,
-                libveridian::types::CapRights::ALL.0,
+                // Re-aim (least-privilege): vfs never invokes the
+                // frame cap (init pre-maps the page); RW floor.
+                libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
         {
@@ -1218,7 +1226,8 @@ pub fn spawn_agent(
                 VFS_MBX_REQ_NOTIF,
                 cnode_slot,
                 libveridian::types::CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
-                libveridian::types::CapRights::ALL.0,
+                // Re-aim (least-privilege): vfs only signals it.
+                libveridian::types::CapRights::WRITE.0,
                 0,
             ) == u64::MAX
             || crate::runtime::retype_notification(VFS_MBX_RSP_NOTIF) == u64::MAX
@@ -1226,7 +1235,8 @@ pub fn spawn_agent(
                 VFS_MBX_RSP_NOTIF,
                 cnode_slot,
                 libveridian::types::CHILD_CSPACE_MBX_RSP_NOTIF_SLOT,
-                libveridian::types::CapRights::ALL.0,
+                // Re-aim (least-privilege): vfs only waits on it.
+                libveridian::types::CapRights::READ.0,
                 0,
             ) == u64::MAX
         {
@@ -3162,7 +3172,10 @@ pub fn spawn_driver_domain(
         spec.cnode_slot,
         spec.cnode_slot,
         0,
-        libveridian::types::CapRights::ALL.0,
+        // Re-aim (least-privilege): the domain's only slot-0 use is
+        // as a CNode mint/copy/move destination — WRITE gates all
+        // three; nothing passes it as a TCB cspace or GRANT source.
+        libveridian::types::CapRights::WRITE.0,
         0,
     ) == u64::MAX
     {
@@ -3175,7 +3188,9 @@ pub fn spawn_driver_domain(
             CPTR_BOOTSTRAP_UNTYPED,
             spec.cnode_slot,
             1,
-            libveridian::types::CapRights::ALL.0,
+            // Re-aim (least-privilege): SYS_RETYPE is the only verb
+            // on the bootstrap untyped — WRITE gates it.
+            libveridian::types::CapRights::WRITE.0,
             0,
         ) == u64::MAX
     {
@@ -3750,7 +3765,8 @@ pub fn spawn_driver_domain(
                 service.req_notif_slot,
                 spec.cnode_slot,
                 veridian_shared::slot_layout::DOMAIN_SERVICE_REQ_NOTIF_SLOT,
-                libveridian::types::CapRights::ALL.0,
+                // Re-aim (least-privilege): drivers signal it.
+                libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
             || retype_notification(service.rsp_notif_slot) == u64::MAX
@@ -3758,7 +3774,8 @@ pub fn spawn_driver_domain(
                 service.rsp_notif_slot,
                 spec.cnode_slot,
                 veridian_shared::slot_layout::DOMAIN_SERVICE_RSP_NOTIF_SLOT,
-                libveridian::types::CapRights::ALL.0,
+                // Re-aim (least-privilege): drivers wait on it.
+                libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
             // 27.5/27.6 IRQ leg target — bound by the driver only when
@@ -3770,7 +3787,9 @@ pub fn spawn_driver_domain(
                 service.irq_notif_slot,
                 spec.cnode_slot,
                 veridian_shared::slot_layout::DOMAIN_SERVICE_IRQ_NOTIF_SLOT,
-                libveridian::types::CapRights::ALL.0,
+                // Re-aim (least-privilege): interrupt_bind needs
+                // WRITE, IRQ waits need READ — RW covers both.
+                libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
         {

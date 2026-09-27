@@ -3770,10 +3770,10 @@ impl CapabilitySpace {
             }
             // Mint: singleton encoding `(v << 16) | v` — the cap IS the
             // vector, so `irq_ack_allowed` and the singleton rule apply
-            // verbatim. CDT child of the handle's edge.
+            // verbatim. Re-aim (least-privilege): bound-on-mint → READ.
             let minted = Capability::new(
                 CapType::Interrupt,
-                CapRights::ALL,
+                CapRights::READ,
                 (u64::from(vector) << 16) | u64::from(vector),
             );
             let installed = match self.insert_derived_cap(
