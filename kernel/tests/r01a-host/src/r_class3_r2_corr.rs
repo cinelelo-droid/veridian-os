@@ -82,7 +82,9 @@ mod tests {
             "erase < !reaping < release ordering moved"
         );
         assert_eq!(sched.matches("release_pending_exit(thread_idx);").count(), 1);
-        assert_eq!(sched.matches("if !reaping {").count(), 1);
+        // Re-aim (merge exit-status-r1): second `if !reaping` gate is the
+        // r1 non-reaper KILLED stamp (F-ES1-2).
+        assert_eq!(sched.matches("if !reaping {").count(), 2);
     }
 
     /// R-CLASS3-R1-2 (fix truth): all six fail-closed restores are

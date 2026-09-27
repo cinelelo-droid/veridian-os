@@ -204,7 +204,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.matches("Re-aim (merge succ-table)").count(),
-            8,
+            9, // Re-aim (merge class3-r2-corr): r2's recount:kernel_loc row carries the marker
             "merge succ-table marker census in lib.rs drifted"
         );
         let src_root = repo_root().join("kernel/tests/r01a-host/src");

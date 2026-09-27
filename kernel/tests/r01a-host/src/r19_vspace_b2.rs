@@ -295,7 +295,7 @@ mod tests {
         // generation tuple + CAP_SPACE-hold consult grew it further.
         // Re-aim (a-tcb-corr): the delete family (wrapper + reaping + impl)
         // grew the span — widen the window to cover the impl body.
-        let window = &sched_src[dt..(dt + 22000).min(sched_src.len())];
+        let window = &sched_src[dt..(dt + 26_000).min(sched_src.len())]; // Re-aim (merge exit-status-1+class3-r2): delete family + kill-stamp gate pushed the stack-free leg past 22k
         // C2-N1: the dead-vspace check is now the tri-state classifier —
         // `vspace_registration_state` (Destroyed vs NeverRegistered).
         let dead_check = window
