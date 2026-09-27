@@ -80,8 +80,8 @@ mod tests {
         // Re-aim (merge audit-merge-4): 149_122 -> 149_520 (class3-r1-corr
         // landed +43 pending-exit lines between branch base and merge).
         assert_eq!(crate::current_value("recount:kernel_loc"), "149_582"); /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 16640)");
-        assert_eq!(crate::current_value("census:SHELL_k"), "16_640");
+        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 16658)"); /* Re-aim (spawn-runv): +18 run→RUNV */
+        assert_eq!(crate::current_value("census:SHELL_k"), "16_658"); // Re-aim (spawn-runv)
         assert_eq!(crate::current_value("census:ASTOOL"), "(ASTOOL, 3660)");
         assert_eq!(
             crate::current_value("census:TOOLCALL"),
@@ -99,7 +99,7 @@ mod tests {
         let shell = read_anchor("shell/src/main.rs");
         assert_eq!(
             shell.lines().count(),
-            16_640,
+            16_658, /* Re-aim (spawn-runv) */
             "shell LoC drifted from the pinned census cell"
         );
         let astool = read_anchor("shared/src/assist_toolcall.rs");

@@ -51,7 +51,7 @@ mod tests {
             "SPAWN_OP_BUDGET: u64 = 0x7A",
             "ASSIST_VERSION: u16 = 2",
             "VB_VERSION: u16 = 1",
-            "DDENV_VERSION: u32 = 2",
+            "DDENV_VERSION: u32 = 3", // Re-aim (spawn-runv): manifest rebakes at v3
             "INVENTORY_VERSION: u32 = 2",
             "G3_DMA_VADDR_BASE: u64 = 0x4002_0000",
             "COMPONENT_ABI_V1: ComponentAbiVersion = ComponentAbiVersion::new(1, 0)",

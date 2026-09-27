@@ -321,7 +321,7 @@ mod tests {
             "WARNING: No initramfs",
         ));
         assert!(spawn_loop.contains("archive.find_file(spec.elf_name)"));
-        assert!(spawn_loop.contains("spawn_driver_domain(domain_data,spec,&mutboot_tid)"));
+        assert!(spawn_loop.contains("spawn_driver_domain(domain_data,spec,&mutboot_tid,None,)")); // Re-aim (spawn-runv)
     }
 
     // ── Slot audit ───────────────────────────────────────────────────

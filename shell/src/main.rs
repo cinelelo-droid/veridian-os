@@ -531,29 +531,47 @@ fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
     push_str_lim(buf, n, &num[i..], clip)
 }
 
-/// `run <name>` - pm door RUN of `user-<name>.elf` as a pool program.
+/// `run <name> [args...]` - pm door RUNV of `user-<name>.elf` as a
+/// pool program (Track-U B1): the first token is the member name and
+/// argv[0]; the remaining tokens are argv[1..] staged through the
+/// contract's ARG pushes — `run` is the RUNV transport's real
+/// consumer. Token budget SPAWN_ARGV_MAX-1, each ≤ SPAWN_ARG_BYTES.
 #[inline(never)]
-fn cmd_run(con: u64, name: Option<&str>) {
-    let Some(name) = name else {
-        refuse_line(con, "run <name> - spawn user-<name>.elf through the pm door");
+fn cmd_run(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        refuse_line(con, "run <name> [args...] - spawn user-<name>.elf through the pm door");
         return;
     };
-    if name.len() > sc::SPAWN_MAX_NAME_BYTES {
+    let arg = arg.trim();
+    let (name, tail) = match arg.find(' ') {
+        Some(sp) => (arg[..sp].trim(), arg[sp + 1..].trim()),
+        None => (arg, ""),
+    };
+    if name.is_empty() || name.len() > sc::SPAWN_MAX_NAME_BYTES {
         refuse_line(con, "run: name exceeds the 28-byte member bound");
+        return;
+    }
+    let mut argv: [&[u8]; sc::SPAWN_ARGV_MAX] = [b""; sc::SPAWN_ARGV_MAX];
+    argv[0] = name.as_bytes();
+    let mut argc = 1usize;
+    let mut clipped = false;
+    for tok in tail.split(' ').filter(|t| !t.is_empty()) {
+        if argc >= sc::SPAWN_ARGV_MAX || tok.len() >= sc::SPAWN_ARG_BYTES {
+            clipped = true;
+            break;
+        }
+        argv[argc] = tok.as_bytes();
+        argc += 1;
+    }
+    if clipped {
+        refuse_line(con, "run: argv exceeds the contract bounds (8 entries, 32 bytes each)");
         return;
     }
     let Some(ep) = pm_open() else {
         refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
-    let mut w = [0u64; 8];
-    w[0] = sc::SPAWN_OP_RUN;
-    let name_words = ServiceName::from_str(name).into_words();
-    w[1] = name_words[0];
-    w[2] = name_words[1];
-    w[3] = name_words[2];
-    w[4] = name_words[3];
-    let reply = call_words(ep, &w);
+    let reply = libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &[]);
     let (class, payload) = sc::spawn_reply_split(reply);
     if class == sc::SPAWN_OP_ACK {
         con_write(con, b"spawned ");

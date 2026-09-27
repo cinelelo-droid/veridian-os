@@ -25,7 +25,19 @@ pub const DDENV_MAGIC: u32 = u32::from_le_bytes(*b"DDEV");
 /// window, so `cap_slot` names the first chunk's slot and
 /// `chunk_count` names the run. v1 readers decode `len / 4096`
 /// occupancy instead and refuse v2 on the version check.
-pub const DDENV_VERSION: u32 = 2;
+/// 2 → 3 (Track U Wave B1, SPAWN-RUNV): `Ddenv` gains the `args`
+/// tail — the argv/envp block the `pm` door's RUNV stages for a
+/// spawned program (`DdenvArgs`, always present on a v3 page;
+/// `argc == envc == 0` is the honest no-argv record for RUN and
+/// claim spawns). v2 readers refuse v3 on the version check.
+pub const DDENV_VERSION: u32 = 3;
+
+/// `DdenvArgs` block magic — `"ARGV"` little-endian, stamped on
+/// every v3 page so the block's presence is detectable apart from
+/// the header version.
+pub const DDENV_ARGS_MAGIC: u32 = u32::from_le_bytes(*b"ARGV");
+/// The args block's own layout version.
+pub const DDENV_ARGS_VERSION: u32 = 1;
 
 /// Maximum device entries one DDENV page carries.
 pub const DDENV_MAX_DEVICES: usize = 8;
@@ -286,6 +298,90 @@ pub struct Ddenv {
     pub _reserved: u32,
     /// Claimed targets in spawn-declaration order.
     pub devices: [DdenvDevice; DDENV_MAX_DEVICES],
+    /// Track U Wave B1 (SPAWN-RUNV / DDENV v3): the argv/envp the
+    /// spawn door staged for this domain. Always present on a v3
+    /// page — `argc == envc == 0` is the no-argv record (RUN spawns,
+    /// claim domains); a SPAWN_OP_RUNV spawn fills it verbatim.
+    pub args: DdenvArgs,
+}
+
+// ── DDENV v3 args block (Track U Wave B1 — SPAWN-RUNV) ────────────
+//
+// The argv/envp a `SPAWN_OP_RUNV` staged for the spawned domain,
+// delivered through the channel the domain already reads (the DDENV
+// page at arg0) — never a parallel side-channel. The wire bounds are
+// the spawn contract's own (`SPAWN_ARGV_MAX`/`SPAWN_ENVP_MAX`/
+// `SPAWN_ARG_BYTES`); every field is a fixed 32-byte NUL-terminated
+// bounded string, zero-padded past the text.
+
+/// The v3 args block — `argc`/`envc` are the populated counts; argv
+/// entries land in `argv[0..argc]` (argv[0] = the program name,
+/// POSIX convention), envp in `envp[0..envc]` (`NAME=value`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DdenvArgs {
+    /// [`DDENV_ARGS_MAGIC`].
+    pub magic: u32,
+    /// [`DDENV_ARGS_VERSION`].
+    pub version: u32,
+    /// Populated argv entries (≤ `crate::spawn_contract::SPAWN_ARGV_MAX`).
+    pub argc: u32,
+    /// Populated envp entries (≤ `crate::spawn_contract::SPAWN_ENVP_MAX`).
+    pub envc: u32,
+    /// Fixed-width NUL-terminated argv fields — `argv[0]` is the
+    /// program name.
+    pub argv: [[u8; crate::spawn_contract::SPAWN_ARG_BYTES]; crate::spawn_contract::SPAWN_ARGV_MAX],
+    /// Fixed-width NUL-terminated envp fields — each `NAME=value`.
+    pub envp: [[u8; crate::spawn_contract::SPAWN_ARG_BYTES]; crate::spawn_contract::SPAWN_ENVP_MAX],
+}
+
+/// Read one fixed-width entry field as a `str` — text runs to the
+/// first NUL (`None` on a field that isn't UTF-8 before it).
+fn field_str(field: &[u8; crate::spawn_contract::SPAWN_ARG_BYTES]) -> Option<&str> {
+    let len = field
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(crate::spawn_contract::SPAWN_ARG_BYTES);
+    core::str::from_utf8(&field[..len]).ok()
+}
+
+impl DdenvArgs {
+    /// A stamped-but-empty block — `argc`/`envc` zero. Every v3 page
+    /// carries this block; a RUN or claim spawn's zero counts are
+    /// the honest no-argv record, not a missing field.
+    pub const fn new() -> Self {
+        Self {
+            magic: DDENV_ARGS_MAGIC,
+            version: DDENV_ARGS_VERSION,
+            argc: 0,
+            envc: 0,
+            argv: [[0; crate::spawn_contract::SPAWN_ARG_BYTES]; crate::spawn_contract::SPAWN_ARGV_MAX],
+            envp: [[0; crate::spawn_contract::SPAWN_ARG_BYTES]; crate::spawn_contract::SPAWN_ENVP_MAX],
+        }
+    }
+
+    /// `argv[i]` — `None` past `argc` (a corrupt or v2-shaped page
+    /// reads `None`, never a panic). argv[0] is the program name.
+    pub fn arg(&self, i: u32) -> Option<&str> {
+        if i >= self.argc {
+            return None;
+        }
+        field_str(self.argv.get(i as usize)?)
+    }
+
+    /// `envp[i]` — `None` past `envc`.
+    pub fn env(&self, i: u32) -> Option<&str> {
+        if i >= self.envc {
+            return None;
+        }
+        field_str(self.envp.get(i as usize)?)
+    }
+}
+
+impl Default for DdenvArgs {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl DdenvMmio {
@@ -334,6 +430,10 @@ impl Ddenv {
             device_count: 0,
             _reserved: 0,
             devices: [DdenvDevice::EMPTY; DDENV_MAX_DEVICES],
+            // v3: the args block is always stamped — the spawned
+            // domain can tell a stamped-empty argv from a pre-v3
+            // page by the header version it already checks.
+            args: DdenvArgs::new(),
         }
     }
 }
@@ -441,7 +541,8 @@ impl Ddenv {
 const _: () = assert!(core::mem::size_of::<DdenvMmio>() == 24);
 const _: () = assert!(core::mem::size_of::<DdenvIrq>() == 8);
 const _: () = assert!(core::mem::size_of::<DdenvDevice>() == 136);
-const _: () = assert!(core::mem::size_of::<Ddenv>() == 16 + 8 * 136);
+const _: () = assert!(core::mem::size_of::<DdenvArgs>() == 16 + 512);
+const _: () = assert!(core::mem::size_of::<Ddenv>() == 16 + 8 * 136 + 528);
 const _: () = assert!(core::mem::size_of::<Ddenv>() <= 4096);
 
 #[cfg(test)]
@@ -450,7 +551,9 @@ mod tests {
 
     #[test]
     fn layout_offsets_are_frozen() {
-        assert_eq!(core::mem::size_of::<Ddenv>(), 1104);
+        // v3: `Ddenv` = header (16) + devices (8×136) + args (528).
+        assert_eq!(core::mem::size_of::<DdenvArgs>(), 528);
+        assert_eq!(core::mem::size_of::<Ddenv>(), 1632);
         assert_eq!(core::mem::align_of::<Ddenv>(), 8);
         assert_eq!(DDENV_MAP_VADDR & 0xFFF, 0);
         assert!(DDENV_MAP_VADDR < 0x0000_7FFF_FFFF_FFFF);

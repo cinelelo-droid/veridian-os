@@ -1,10 +1,10 @@
 //! Track U.5 (R-U-3 / ARCH-DECISION-5): the `pm` spawn-door wire
 //! contract — init's own spawn authority served as a bounded
 //! reply-bound door, registered under the service name `pm` by init's
-//! spawn-door thread. The ops band is `0x70..0x7A` (past CONSOLE
-//! `0x60..0x68`; v2 appends KILL/BUDGET past the reply alphabet —
-//! the amendment block below), and the wire discipline is the
-//! A-31-BLK session shape
+//! spawn-door thread. The ops band is `0x70..0x7C` (past CONSOLE
+//! `0x60..0x68`; v2 appends KILL/BUDGET and v3 RUNV/ARG past the
+//! reply alphabet — the amendment blocks below), and the wire
+//! discipline is the A-31-BLK session shape
 //! the D3/CONSOLE contracts already ratified, verbatim:
 //!
 //!   * one requester epoch, bound by `sender_tid` on HELLO;
@@ -65,6 +65,14 @@
 //! * `SPAWN_OP_CLOSE` `0x75` — `[op]` — end the epoch: lapse any armed
 //!   pull, clear the tid binding, `ACK`. Idempotent on a dead epoch;
 //!   `busy` from a live foreign sender.
+//! * `SPAWN_OP_RUNV` `0x7B` — `[op, name_w0..w3, argc, envc]`, w7
+//!   reserved 0 — RUN with argv/envp: the same member resolve and ELF
+//!   preflight as RUN at arm time, then `argc + envc` bounded string
+//!   entries stage inbound through ARG (the amendment block below).
+//! * `SPAWN_OP_ARG` `0x7C` — `[op, seq, str_w0..w3]`, w6..w7 reserved 0
+//!   — pushes one staged entry of an armed RUNV (the inbound mirror
+//!   of NEXT); the final entry commits the spawn and replies
+//!   `ACK | pid<<32` like RUN.
 //!
 //! ## The reply alphabet
 //!
@@ -84,7 +92,9 @@
 //! (the domain spawn path's own preflight refused), `no-such-pid`
 //! (STATUS on an unregistered pid), `program-too-large` (ELF staging
 //! demand over the declared per-program bound).
-//! Freeze status: frozen at v2, window [1,2] — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
+//! Freeze status: frozen at v3, window [1,3] — R0.12 (Phase 40.2,
+//! `docs/ring0/ABI-FREEZE-1.0.md` §7; the v2 and v3 amendments append
+//! under the contract's own convention).
 
 /// v1 request ops.
 pub const SPAWN_OP_HELLO: u64 = 0x70;
@@ -105,11 +115,19 @@ pub const SPAWN_OP_DONE: u64 = 0x78;
 pub const SPAWN_OP_KILL: u64 = 0x79;
 pub const SPAWN_OP_BUDGET: u64 = 0x7A;
 
-/// The single version this contract serves — v2 adds KILL/BUDGET;
-/// a v1-negotiated epoch refuses them `unsupported-version`.
-pub const SPAWN_VERSION: u32 = 2;
+/// v3 request ops (Track U Wave B1 — SPAWN-RUNV, the amendment block
+/// below): `RUNV` is RUN with a staged argv/envp; `ARG` pushes one
+/// staged string entry per call — the inbound-direction mirror of
+/// the NEXT pull.
+pub const SPAWN_OP_RUNV: u64 = 0x7B;
+pub const SPAWN_OP_ARG: u64 = 0x7C;
+
+/// The single version this contract serves — v2 adds KILL/BUDGET,
+/// v3 adds RUNV/ARG; an epoch negotiated below an op's version
+/// refuses it `unsupported-version`.
+pub const SPAWN_VERSION: u32 = 3;
 pub const SPAWN_VERSION_MIN: u32 = 1;
-pub const SPAWN_VERSION_MAX: u32 = 2;
+pub const SPAWN_VERSION_MAX: u32 = 3;
 
 /// VB1 negotiation — max-of-intersection, the assist/console rule
 /// verbatim. `None` is the empty window: the door replies
@@ -134,6 +152,72 @@ pub const SPAWN_NAME_WORDS: usize = 4;
 /// door-side into its own member buffer; the name field itself stays
 /// inside the `ServiceName` layout.
 pub const SPAWN_MAX_NAME_BYTES: usize = 28;
+
+/// RUNV header words — `[op, name_w0..w3, argc, envc]`; `w[7]` is
+/// reserved and must be 0.
+pub const SPAWN_RUNV_WORDS: usize = 7;
+/// ARG entry-push words — `[op, seq, str_w0..w3]`; `w[6]`/`w[7]` are
+/// reserved and must be 0.
+pub const SPAWN_ARG_WORDS: usize = 6;
+/// One staged entry's wire field — 4 words, the `ServiceName` 32-byte
+/// layout (little-endian bytes inside each word, NUL-terminated,
+/// zero tail).
+pub const SPAWN_ARG_FIELD_WORDS: usize = 4;
+/// Entry byte cap — the field is 32 B with a mandatory NUL, so an
+/// entry's text is ≤31 bytes of printable ASCII (0x20..=0x7E).
+pub const SPAWN_ARG_BYTES: usize = 32;
+/// The argv count bound — `argc` ∈ `1..=SPAWN_ARGV_MAX`; argv[0] is
+/// the program name by POSIX convention, so a zero-arg RUNV is
+/// `malformed`, never a silent argv-less spawn.
+pub const SPAWN_ARGV_MAX: usize = 8;
+/// The envp count bound — `envc` ∈ `0..=SPAWN_ENVP_MAX`; each envp
+/// entry must carry `=` at position ≥1 (`NAME=value`).
+pub const SPAWN_ENVP_MAX: usize = 8;
+
+/// Pack one bounded text entry into an ARG wire field — `None` when
+/// the text is over `SPAWN_ARG_BYTES - 1` or carries a byte outside
+/// printable ASCII (0x20..=0x7E). The field's tail is zeroed — the
+/// wire entry is NUL-terminated by construction and the decoder
+/// requires the clean tail.
+pub fn spawn_entry_pack(text: &[u8], out: &mut [u64; SPAWN_ARG_FIELD_WORDS]) -> bool {
+    *out = [0; SPAWN_ARG_FIELD_WORDS];
+    if text.len() >= SPAWN_ARG_BYTES {
+        return false;
+    }
+    for (i, &b) in text.iter().enumerate() {
+        if !(0x20..=0x7e).contains(&b) {
+            *out = [0; SPAWN_ARG_FIELD_WORDS];
+            return false;
+        }
+        out[i >> 3] |= (b as u64) << ((i & 7) * 8);
+    }
+    true
+}
+
+/// Decode an ARG entry field — the strict wire shape: an in-field
+/// NUL (its position is the text length), every byte before it
+/// printable ASCII, every byte past it zero (the wire-overrun
+/// refusal). `out` receives the text; `Some(len)` on success.
+pub fn spawn_entry_decode(
+    field: &[u64; SPAWN_ARG_FIELD_WORDS],
+    out: &mut [u8; SPAWN_ARG_BYTES],
+) -> Option<usize> {
+    let mut bytes = [0u8; SPAWN_ARG_BYTES];
+    for (i, w) in field.iter().enumerate() {
+        bytes[i * 8..i * 8 + 8].copy_from_slice(&w.to_le_bytes());
+    }
+    let len = bytes.iter().position(|&b| b == 0)?;
+    for &b in &bytes[..len] {
+        if !(0x20..=0x7e).contains(&b) {
+            return None;
+        }
+    }
+    if bytes[len..].iter().any(|&b| b != 0) {
+        return None;
+    }
+    out[..len].copy_from_slice(&bytes[..len]);
+    Some(len)
+}
 /// One process-table row on the LIST/STATUS pull: `[pid, state, name_w0..w3]`.
 /// ADR-0013 (exit-status amendment): word 1 packs
 /// `state | exit_code<<32` — `state` keeps the low-32 class
@@ -249,6 +333,11 @@ pub const SPAWN_ERR_CODES_V1: [u64; 10] = [
 /// The v2 request ops — appended under the amendment convention.
 pub const SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET];
 
+/// The v3 request ops (Track U Wave B1) — appended under the same
+/// convention: RUNV carries the name + entry counts, ARG pushes one
+/// staged entry per call.
+pub const SPAWN_REQUEST_OPS_V3: [u64; 2] = [SPAWN_OP_RUNV, SPAWN_OP_ARG];
+
 /// The v2 ERR codes — the refusal alphabet stays contiguous 1..=16
 /// (11..=13 at U8; `FORBIDDEN`/`PROC_TABLE_FULL` adjoin under the
 /// U-corr2 amendment; `STALE_BINDING` adjoins under the a-i1-corr
@@ -353,6 +442,57 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // band down — a pid-less domain could never be KILLed by pid, so
 // the spawn rolls back instead of recording nothing.
 
+// ─── Track U Wave B1 amendment (SPAWN-RUNV — argv/envp transport) ─
+//
+// `SPAWN_OP_RUNV` `0x7B` — `[op, name_w0..w3, argc, envc]`, w7
+// reserved 0 — RUN with a staged argv/envp. `argc` ∈
+// 1..=SPAWN_ARGV_MAX (argv[0] is the program name — the POSIX
+// convention, so argc ≥ 1) and `envc` ∈ 0..=SPAWN_ENVP_MAX; a count
+// past its cap or a set reserved word is `malformed`. The arm runs
+// RUN's full arm-time preflight — name decode, `user-<name>.elf`
+// member resolve, the ELF demand bound — and replies
+// `ACK | total<<32` (total = argc + envc) with the staged-entry
+// sequence armed, or the typed refusal verbatim (malformed /
+// no-such-program / program-too-large).
+//
+// `SPAWN_OP_ARG` `0x7C` — `[op, seq, str_w0..w3]`, w6..w7 reserved 0
+// — pushes one staged entry, `seq` in order `0..total` (the argv
+// entries first, then envp). Each entry's field is the strict shape
+// `spawn_entry_decode` enforces: an in-field NUL, ≤31 bytes of
+// printable ASCII before it, a zero tail past it; envp entries
+// additionally carry `=` at position ≥1. A non-final push replies
+// `ACK | (seq+1)<<32` (the next seq the door expects — the flow-
+// control acknowledgement). The final push COMMITS: the pool
+// acquire → spawn → record leg runs RUN's own path and replies
+// `ACK | pid<<32` or RUN's typed refusal (`pool-exhausted`,
+// `spawn-failed`, `proc-table-full`). An ARG with no stage armed,
+// a seq out of order, or a field failing the decode is `malformed`
+// — and the stage lapses: the contract's ERR-lapses rule applied to
+// the inbound direction.
+//
+// Wire-shape rationale: the request's 8-word ceiling rules an
+// inline argv vector out of the header, so entries travel as a
+// bounded inbound STAGE — the NEXT pull's arm/lapse/drain
+// discipline run in reverse (any non-ARG op, any ERR reply, CLOSE,
+// or epoch end lapses the stage; a re-RUNV abandons and re-arms).
+// Chosen over a deposited-frame channel: no cap hand-off, no
+// unbounded block, and the refusal decision stays atomic — every
+// refusal (count, charset, termination, seq) precedes the commit,
+// so a malformed set can never half-spawn.
+//
+// Delivery: the staged set lands in the child's DDENV page — the
+// boot contract the domain already reads through arg0 — as the v3
+// `args` block (`DdenvArgs`; `DDENV_VERSION` 2 → 3 under ddenv's
+// own field-change rule, never a silent extension). RUN/claim
+// spawns stamp the block zeroed — `argc == 0` is the honest
+// no-argv record on a v3 page, not a v2 layout.
+//
+// RUNV/ARG join the init-authority caller-class gate (the same
+// `PM_SPAWN_CLIENTS` + band-tid rules as RUN/KILL/BUDGET) and need
+// a v3-negotiated epoch — `epoch_ver < 3` answers
+// `unsupported-version`. Every v1/v2 wire shape is unchanged; the
+// op sequence continues past BUDGET, never a reshuffle.
+
 // ─── a-i1-corr amendment (audit-init-1 dispositions) ────────────
 //
 // A-I1-1 KILL victim-identity check. A band TCB cap whose binding
@@ -415,6 +555,32 @@ mod tests {
         for (i, code) in SPAWN_ERR_CODES_V2.iter().enumerate() {
             assert_eq!(*code, 11 + i as u64);
         }
+        // v3 ops continue the sequence past BUDGET.
+        assert_eq!(SPAWN_REQUEST_OPS_V3, [0x7B, 0x7C]);
+        for (i, op) in SPAWN_REQUEST_OPS_V3.iter().enumerate() {
+            assert_eq!(*op, SPAWN_OP_BUDGET + 1 + i as u64);
+        }
+    }
+
+    #[test]
+    fn entry_field_roundtrip() {
+        // The pack/decode pair shares the strict wire shape — a
+        // staged entry is NUL-terminated inside the 4-word field
+        // with a clean tail.
+        let mut field = [0u64; SPAWN_ARG_FIELD_WORDS];
+        let mut text = [0u8; SPAWN_ARG_BYTES];
+        for sample in [&b"fetch"[..], &b"hello.txt"[..], &b"K=V"[..], &b""[..]] {
+            assert!(spawn_entry_pack(sample, &mut field));
+            let len = spawn_entry_decode(&field, &mut text).expect("decode");
+            assert_eq!(&text[..len], sample);
+        }
+        // Over-cap, unprintable, dirty tail, no-NUL — all refuse.
+        assert!(!spawn_entry_pack(&[b'x'; SPAWN_ARG_BYTES], &mut field));
+        assert!(!spawn_entry_pack(&[0x01], &mut field));
+        field = [u64::MAX; SPAWN_ARG_FIELD_WORDS];
+        assert_eq!(spawn_entry_decode(&field, &mut text), None);
+        field = [0x00ff_ffff_ffff_ffff, 0, 0, 0];
+        assert_eq!(spawn_entry_decode(&field, &mut text), None);
     }
 
     #[test]

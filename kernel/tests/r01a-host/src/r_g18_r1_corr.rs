@@ -918,7 +918,7 @@ mod tests {
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
         // Re-aim (u5): +6 — ask's typed session-lapsed print.
-        assert_eq!(count("shell/src/main.rs"), 16_640 /* Re-aim (merge shellverbs-1): 16_621 +19 */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (merge u40): +957 — u40 verbs */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
+        assert_eq!(count("shell/src/main.rs"), 16_658 /* Re-aim (merge shellverbs-1): 16_621 +19 */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (merge u40): +957 — u40 verbs */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (spawn-runv): +18 run→RUNV */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
         // Re-aim (g22): SCRIPT_CAP tee + exec_script /* Re-aim (merge shell-r3) */
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (u5): +21 — SLOT_EPOCH + direct-index find_sid + epoch mint.

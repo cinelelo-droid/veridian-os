@@ -838,8 +838,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // `start_domain_choreo` no-ops for specs
                         // without a sync channel.
                         let mut boot_tid = 0u64;
-                        if crate::loader::spawn_driver_domain(domain_data, spec, &mut boot_tid)
-                        {
+                        if crate::loader::spawn_driver_domain(
+                            domain_data,
+                            spec,
+                            &mut boot_tid,
+                            None,
+                        ) {
                             crate::loader::start_domain_choreo(spec);
                             // F-INIT-1-4: the domain's entry tid joins
                             // the door's tid→name map under its declared

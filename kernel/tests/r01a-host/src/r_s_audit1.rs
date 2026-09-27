@@ -613,7 +613,7 @@ mod tests {
         for needle in [
             "SPAWN_OP_KILL:u64=0x79",
             "SPAWN_OP_BUDGET:u64=0x7A",
-            "SPAWN_VERSION:u32=2",
+            "SPAWN_VERSION:u32=3", // Re-aim (spawn-runv): v3 serves RUNV/ARG
             "SPAWN_STATE_KILLED:u64=3",
         ] {
             assert!(sc.contains(needle), "spawn contract claim `{needle}` changed");

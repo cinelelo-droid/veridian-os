@@ -166,7 +166,7 @@ mod tests {
         }
         assert_eq!(
             (structs, enums, reprs, fns, statics),
-            (18, 4, 16, 21, 0),
+            (19, 4, 17, 25, 0), /* Re-aim (spawn-runv): +DdenvArgs struct/repr, +2 contract codec fns, +2 DdenvArgs accessors */
             "wire-source unenumerated surface drifted — re-derive F-EVID-1-2"
         );
         // The kernel ABI twin's own surface census is unchanged

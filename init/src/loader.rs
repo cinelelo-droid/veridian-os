@@ -2931,10 +2931,15 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
 /// return — on success (the pm door records it on the program band
 /// for the M-U2-3 caller-class gate; boot-time domain spawns leave
 /// the scratch to zero).
+///
+/// Track-U B1 (SPAWN-RUNV): `args` is the pm door's staged argv/envp
+/// block — `Some` on a RUNV commit, `None` for RUN/boot/claim spawns
+/// (the DDENV v3 page then keeps the stamped-empty `args`).
 pub fn spawn_driver_domain(
     elf_data: &[u8],
     spec: &DriverDomainSpec,
     spawn_tid: &mut u64,
+    args: Option<&DdenvArgs>,
 ) -> bool {
     print("[loader] Spawning driver domain '");
     print(spec.elf_name);
@@ -3517,6 +3522,12 @@ pub fn spawn_driver_domain(
         print("[loader] failed DDENV staging frame\n");
         spawn_unwind(spec, stage + 1, claimed, true);
         return false;
+    }
+    // Track-U B1: a RUNV commit carries the door-staged argv/envp —
+    // stamp it into the args block ahead of the page write (RUN and
+    // claim spawns keep `DdenvArgs::new()`'s zeroed counts).
+    if let Some(a) = args {
+        env.args = *a;
     }
     unsafe {
         // a-i1-corr/A-I1-3: zero the whole staged frame before the

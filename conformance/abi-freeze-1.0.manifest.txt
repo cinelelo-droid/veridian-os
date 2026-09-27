@@ -831,12 +831,20 @@ SPAWN_OP_ERR: u64 = 0x77
 SPAWN_OP_DONE: u64 = 0x78
 SPAWN_OP_KILL: u64 = 0x79
 SPAWN_OP_BUDGET: u64 = 0x7A
-SPAWN_VERSION: u32 = 2
+SPAWN_OP_RUNV: u64 = 0x7B
+SPAWN_OP_ARG: u64 = 0x7C
+SPAWN_VERSION: u32 = 3
 SPAWN_VERSION_MIN: u32 = 1
-SPAWN_VERSION_MAX: u32 = 2
+SPAWN_VERSION_MAX: u32 = 3
 SPAWN_REQUEST_WORDS: usize = 8
 SPAWN_NAME_WORDS: usize = 4
 SPAWN_MAX_NAME_BYTES: usize = 28
+SPAWN_RUNV_WORDS: usize = 7
+SPAWN_ARG_WORDS: usize = 6
+SPAWN_ARG_FIELD_WORDS: usize = 4
+SPAWN_ARG_BYTES: usize = 32
+SPAWN_ARGV_MAX: usize = 8
+SPAWN_ENVP_MAX: usize = 8
 SPAWN_ROW_WORDS: usize = 6
 SPAWN_STATE_LIVE: u64 = 1
 SPAWN_STATE_EXITED: u64 = 2
@@ -863,6 +871,7 @@ SPAWN_REQUEST_OPS_V1: [u64; 6] = [ SPAWN_OP_HELLO, SPAWN_OP_RUN, SPAWN_OP_LIST, 
 SPAWN_REPLY_OPS_V1: [u64; 3] = [SPAWN_OP_ACK, SPAWN_OP_ERR, SPAWN_OP_DONE]
 SPAWN_ERR_CODES_V1: [u64; 10] = [ SPAWN_ERR_MALFORMED, SPAWN_ERR_UNSUPPORTED_VERSION, SPAWN_ERR_UNKNOWN_OP, SPAWN_ERR_NO_HELLO, SPAWN_ERR_BUSY, SPAWN_ERR_NO_SUCH_PROGRAM, SPAWN_ERR_POOL_EXHAUSTED, SPAWN_ERR_SPAWN_FAILED, SPAWN_ERR_NO_SUCH_PID, SPAWN_ERR_PROGRAM_TOO_LARGE, ]
 SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET]
+SPAWN_REQUEST_OPS_V3: [u64; 2] = [SPAWN_OP_RUNV, SPAWN_OP_ARG]
 SPAWN_ERR_CODES_V2: [u64; 6] = [ SPAWN_ERR_NOT_SPAWNED, SPAWN_ERR_ALREADY_EXITED, SPAWN_ERR_KILL_FAILED, SPAWN_ERR_FORBIDDEN, SPAWN_ERR_PROC_TABLE_FULL, SPAWN_ERR_STALE_BINDING, ]
 SPAWN_BUDGET_ROW_WORDS: usize = 6
 
@@ -874,6 +883,8 @@ SPAWN_BUDGET_ROW_WORDS: usize = 6
 
 [fns shared/src/spawn_contract.rs]
 const fn spawn_negotiate_version(client_min: u32, client_max: u32) -> Option<u32>
+fn spawn_entry_pack(text: &[u8], out: &mut [u64; SPAWN_ARG_FIELD_WORDS]) -> bool
+fn spawn_entry_decode(field: &[u64; SPAWN_ARG_FIELD_WORDS], out: &mut [u8; SPAWN_ARG_BYTES],) -> Option<usize>
 const fn spawn_reply(class: u64, payload: u64) -> u64
 const fn spawn_reply_split(word: u64) -> (u64, u64)
 
@@ -1077,7 +1088,9 @@ const fn negotiate_features(offered: u32) -> u32
 
 [consts shared/src/ddenv.rs]
 DDENV_MAGIC: u32 = u32::from_le_bytes(*b"DDEV")
-DDENV_VERSION: u32 = 2
+DDENV_VERSION: u32 = 3
+DDENV_ARGS_MAGIC: u32 = u32::from_le_bytes(*b"ARGV")
+DDENV_ARGS_VERSION: u32 = 1
 DDENV_MAX_DEVICES: usize = 8
 DDENV_MAX_MMIO: usize = 4
 DDENV_MAX_IRQ: usize = 2
@@ -1099,7 +1112,8 @@ CLAIM_IOMEM_MINT_BUDGET: u64 = 192
 DdenvMmio repr(C) {phys_base: u64; len: u64; cap_slot: u16; chunk_count: u16; _reserved: [u8; 4]}
 DdenvIrq repr(C) {line: u16; cap_slot: u16; _reserved: u32}
 DdenvDevice repr(C) {device_id: u64; claim_generation: u32; namespace: u8; class: u8; access: u8; grant_class: u8; mmio_count: u8; irq_count: u8; class_tag: u16; dma_authority_slot: u16; handle_slot: u16; mmio: [DdenvMmio; DDENV_MAX_MMIO]; irq: [DdenvIrq; DDENV_MAX_IRQ]}
-Ddenv repr(C) {magic: u32; version: u32; device_count: u32; _reserved: u32; devices: [DdenvDevice; DDENV_MAX_DEVICES]}
+Ddenv repr(C) {magic: u32; version: u32; device_count: u32; _reserved: u32; devices: [DdenvDevice; DDENV_MAX_DEVICES]; args: DdenvArgs}
+DdenvArgs repr(C) {magic: u32; version: u32; argc: u32; envc: u32; argv: [[u8; crate::spawn_contract::SPAWN_ARG_BYTES]; crate::spawn_contract::SPAWN_ARGV_MAX]; envp: [[u8; crate::spawn_contract::SPAWN_ARG_BYTES]; crate::spawn_contract::SPAWN_ENVP_MAX]}
 
 [enums shared/src/ddenv.rs]
 
@@ -1109,6 +1123,9 @@ const fn window_chunk_count(phys: u64, len: u64) -> u64
 const fn device_window_len(mmio: &[crate::inventory::InvMmio], irq_count: u8, has_dma_scope: bool) -> u16
 const fn window_mintable(phys: u64, len: u64) -> bool
 const fn mint_precondition(mmio: &[crate::inventory::InvMmio], mmio_count: u8, irq_count: u8,) -> bool
+DdenvArgs::const fn new() -> Self
+DdenvArgs::fn arg(&self, i: u32) -> Option<&str>
+DdenvArgs::fn env(&self, i: u32) -> Option<&str>
 Ddenv::const fn new() -> Self
 Ddenv::fn corroborate(&mut self, i: usize, page: &crate::inventory::InventoryPage, resolved: crate::inventory::ResolvedClaim, namespace: u8, record_id: u64, class: u8, access: u8, base_slot: u16, generation: u32,)
 
@@ -1484,6 +1501,7 @@ ee1cbf3a
 wave-a-c3 (Track U Wave A step 3) | feat/wave-a-c3 | shared/src/slot_layout.rs — eleven pub const rows adjoined: BOOTCHECK_IOPORT_SLOT/BOOTCHECK_INTERRUPT_SLOT/BOOTCHECK_MMIO_RESERVED_SLOT/BOOTCHECK_FRAME_UNTYPED_SLOT/BOOTCHECK_POLICY_SLOT (literal-equal aliases of the BOOTSTRAP_ROOT_* masters so the moved legs resolve unchanged), BOOTCHECK_RX_TWIN_TCB_SLOT 44, BOOTCHECK_WORKER_TWIN_TCB_SLOT 45, BOOTCHECK_INV_SCRATCH_SLOT 46, BOOTCHECK_PROBE_SCRATCH_SLOT 47, BOOTCHECK_READY_SLOT 48, BOOTCHECK_R01B3_MODE_SLOT 49 | §8 additive contract-internal surface — userland-only slot numbers inside the bootcheck domain's own CSpace; no kernel door, no wire value, no existing row's shape changed
 class3-r3-corr (R-CLASS3-R2-1/-2/-3) | corr/class-3-r3 | kernel/src/syscall/mod.rs — the SYS_PROCESS_EXIT dispatch arm body: the rollback's release_pending_exit call is keyed on the occupant triple (self_idx, own_vspace, own_vspace_generation) instead of the bare index (dispatch body sha256 drift only). kernel/src/sched/scheduler.rs — the sweep's dying && Inactive reap arm is *committed-gated (R-CLASS3-R2-1); release_pending_exit clears rows matching (idx, vspace, vspace_generation) (R-CLASS3-R2-2); the match reaping true arm stamps KILLED | EXIT_REASON_KERNEL_TEARDOWN inside the erase hold (R-CLASS3-R2-3 — non-watched internals; the SYS_TCB_EXIT_STATUS row's wire shape is unchanged), plus the doc-hash row for this amendment | §8 record-class — no door's wire contract changed (same args, same success/refusal shapes): the keyed release is kernel-internal bookkeeping on the pending-exit table, and the stamped reasons live inside the KILLED class's already-amended low-32 code space
 wave-a-c4 (Track U Wave A step 4) | feat/wave-a-c4 | shared/src/slot_layout.rs — seventeen pub const rows adjoined: BOOTCHECK_TCG_I2D_SLOT 450 / BOOTCHECK_TCG_D2I_SLOT 451 / BOOTCHECK_TCG_CHOREO_TCB_SLOT 452 / BOOTCHECK_TCG_UART_IOPORT_SLOT 453, BOOTCHECK_SVC_I2D_SLOT 454 / BOOTCHECK_SVC_D2I_SLOT 455 / BOOTCHECK_SVC_CHOREO_TCB_SLOT 456 / BOOTCHECK_SVC_DRAIN_SLOT 457, BOOTCHECK_PT_I2D_SLOT 494 / BOOTCHECK_PT_D2I_SLOT 495 / BOOTCHECK_PT_CHOREO_TCB_SLOT 496 / BOOTCHECK_PT_DRAIN_SLOT 497, BOOTCHECK_CHOREO_DOORBELL_SLOT 50, and the doorbell mask bits BOOTCHECK_CHOREO_TCG_BIT 1<<0, BOOTCHECK_CHOREO_SVC_BIT 1<<1, BOOTCHECK_CHOREO_PT_BIT 1<<2, BOOTCHECK_CHOREO_PTVBLK_BIT 1<<3, BOOTCHECK_CHOREO_PTGPU_BIT 1<<4 — the numbers are literal-equal to the slots the moved choreo band already carried inside init's root | §8 additive contract-internal surface — userland-only slot numbers inside the bootcheck domain's own CSpace plus the doorbell's userland-local bit payload on an existing door (SYS_SIGNAL); no kernel door, no wire value, no existing row's shape changed
+spawn-runv (Track U Wave B1 — RUNV argv/envp transport) | feat/spawn-runv | shared/src/spawn_contract.rs — SPAWN_OP_RUNV 0x7B [op, name_w0..w3, argc, envc] and SPAWN_OP_ARG 0x7C [op, seq, str_w0..w3] adjoined (request band 0x70..=0x7C); RUNV arms a bounded inbound staged-entry sequence, each string packed little-endian across 4 words, NUL-terminated, printable-ASCII, ≤32 bytes; hard caps SPAWN_ARGV_MAX/SPAWN_ENVP_MAX 8 + SPAWN_ARG_BYTES 32 + request/entry geometry SPAWN_RUNV_WORDS 7, SPAWN_ARG_WORDS 6, SPAWN_ARG_FIELD_WORDS 4; SPAWN_VERSION 2→3 (SPAWN_VERSION_MAX 3, MIN unchanged) and SPAWN_REQUEST_OPS_V3 adjoined; entry codec spawn_entry_pack/spawn_entry_decode adjoined. shared/src/ddenv.rs — DDENV_VERSION 2→3; DdenvArgs record appended at offset 1104 (+528 bytes → Ddenv 1632B; page-fit unchanged) gated by DDENV_ARGS_MAGIC "ARGV"/DDENV_ARGS_VERSION 1 with argc/envc + argv/envp 8×32B fields and arg/env accessor fns. init/src/spawn_door.rs — RUNV/ARG dispatch arms + ArgStage (bounds-check before spawn; malformed → typed SPAWN_ERR_* refusal, never partial spawn; refuse arms revoke deposits). init/src/loader.rs — spawn_driver_domain gains args: Option<&DdenvArgs>; the DDENV leg stamps env.args before the write (userland-internal doors — not kernel-syscall rows). libveridian/src/syscalls.rs — spawn_runv builder. shell/src/main.rs — run verb rides RUNV (argv[0]=name + tail tokens); user/fetch — argv[1] path override consumer. docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment | §8 amendment — RUNV/ARG adjoin in previously unreserved op space (0x7B/0x7C); every existing op's wire shape is unchanged (RUN still [op, name_w0..w3]). The version gate makes pre-v3 sessions refuse RUNV/ARG with SPAWN_ERR_UNSUPPORTED_VERSION rather than mis-parse, and RUNV's entries ride the door's established staged-word discipline (reverse-direction mirror of the NEXT pull — bounded, sequence-checked). DDENV's args record occupies tail space inside the same single mapped page — additive, magic+version-gated, argc==0 is the honest no-argv record
 
 [decisions docs/ring0/decisions]
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018

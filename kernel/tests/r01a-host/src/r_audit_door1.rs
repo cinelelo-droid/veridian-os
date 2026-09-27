@@ -185,7 +185,7 @@ mod tests {
     #[test]
     fn err_alphabet_census() {
         for (f, needle, want) in [
-            ("init/src/spawn_door.rs", "SPAWN_ERR_", 26usize),
+            ("init/src/spawn_door.rs", "SPAWN_ERR_", 33usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */),
             ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
             ("tmpfs/src/main.rs", "D3_VFS_ERR_", 35),
             ("assistant/src/main.rs", "ASSIST_ERR_", 70),
@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("init/src/spawn_door.rs", 947usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */),
+            ("init/src/spawn_door.rs", 1184usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */),
             ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
             ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("init/src/loader/spawn_pool.rs", 318),
@@ -219,10 +219,10 @@ mod tests {
             ("tmpfs/src/main.rs", 743),       /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
             ("assistant/src/main.rs", 3527),
-            ("userland_rt/src/lib.rs", 869),
+            ("userland_rt/src/lib.rs", 889 /* Re-aim (spawn-runv): +20 ddenv_args */),
             ("userland_rt/src/toolcall.rs", 3948),
             ("shared/src/assist_toolcall.rs", 3660),
-            ("shared/src/spawn_contract.rs", 426 /* Re-aim (merge exit-status-1): +12 §8 amendment */),
+            ("shared/src/spawn_contract.rs", 592 /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */),
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 477),
             ("shared/src/console_contract.rs", 334),
@@ -231,7 +231,7 @@ mod tests {
             ("libveridian/src/ipc.rs", 150 /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */),
             ("libveridian/src/types.rs", 193),
             ("init/src/main.rs", crate::expected_count("init/src/main.rs")), /* Re-aim (wave-a-c2): 6156 -> 4514 — the payload twins moved into bootcheck/src/payload_*.rs */ /* Re-aim (wave-a-c3): -> ~1035 — the validate gauntlet + role twins moved to bootcheck/src/gauntlet.rs */
-            ("shell/src/main.rs", 16640),
+            ("shell/src/main.rs", 16658 /* Re-aim (spawn-runv): +18 run→RUNV */),
         ] {
             let n = read_anchor(f).lines().count();
             assert_eq!(n, want, "{f}: line census drifted ({n} != {want})");

@@ -1596,3 +1596,94 @@ pub fn tcb_exit_status(tcb_cptr: u64) -> Option<u64> {
         Some(ret)
     }
 }
+
+/// Track-U B1 (SPAWN-RUNV): drive the pm door's RUNV + staged ARG
+/// pushes on an already HELLO-bound epoch. `ep` is the bound pm door
+/// cap; `name` is the `user-<name>.elf` member name (the RUN name
+/// field); `argv[0]` carries the program name by POSIX convention,
+/// `envp` entries are `NAME=value`. Returns the door's reply word
+/// verbatim — `ACK | pid<<32` on the commit, the ERR word on the
+/// first refusal. Every entry is pre-validated against the contract
+/// bounds before the RUNV goes out, so the wire can never carry a
+/// shape the door must refuse mid-stage; a refused push still
+/// returns the door's ERR (the stage already lapsed door-side).
+pub fn spawn_runv(ep: u64, name: &str, argv: &[&[u8]], envp: &[&[u8]]) -> u64 {
+    use veridian_shared::spawn_contract as sc;
+
+    // Client-side pre-validation — the door refuses the same shapes
+    // typed, but refusing here means the armed stage never waits on
+    // an entry the client could never have produced.
+    if argv.is_empty()
+        || argv.len() > sc::SPAWN_ARGV_MAX
+        || envp.len() > sc::SPAWN_ENVP_MAX
+        || name.len() > sc::SPAWN_MAX_NAME_BYTES
+    {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+    }
+    for (i, entry) in argv.iter().chain(envp.iter()).enumerate() {
+        let mut probe = [0u64; sc::SPAWN_ARG_FIELD_WORDS];
+        if entry.len() >= sc::SPAWN_ARG_BYTES || !sc::spawn_entry_pack(entry, &mut probe) {
+            return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+        }
+        if i >= argv.len() && !entry.iter().position(|&b| b == b'=').is_some_and(|p| p >= 1) {
+            return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+        }
+    }
+
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = sc::SPAWN_OP_RUNV;
+    // The name field is the ServiceName wire shape — little-endian
+    // bytes across 4 words, NUL-padded — packed inline so this file
+    // carries no `ipc` module dependency (the host-suite path-mount
+    // compiles this file without `crate::ipc`).
+    let nb = name.as_bytes();
+    for i in 0..4 {
+        let mut w = 0u64;
+        for j in 0..8 {
+            let idx = i * 8 + j;
+            if idx < nb.len() {
+                w |= (nb[idx] as u64) << (j * 8);
+            }
+        }
+        msg.words[1 + i] = w;
+    }
+    msg.words[5] = argv.len() as u64;
+    msg.words[6] = envp.len() as u64;
+    msg.info.length = 8;
+    let mut out = RecvOutput::new();
+    ipc_call(ep, &msg, &mut out, 0);
+    let (class, total) = sc::spawn_reply_split(out.words[0]);
+    if class != sc::SPAWN_OP_ACK || total != (argv.len() + envp.len()) as u64 {
+        return out.words[0];
+    }
+    let mut seq = 0u64;
+    for entry in argv.iter().chain(envp.iter()) {
+        let mut amsg = MessageRegisters::new();
+        amsg.words[0] = sc::SPAWN_OP_ARG;
+        amsg.words[1] = seq;
+        let mut afield = [0u64; sc::SPAWN_ARG_FIELD_WORDS];
+        if !sc::spawn_entry_pack(entry, &mut afield) {
+            // unreachable — pre-validated above — but refuse honestly
+            // rather than push a zeroed field.
+            return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+        }
+        amsg.words[2] = afield[0];
+        amsg.words[3] = afield[1];
+        amsg.words[4] = afield[2];
+        amsg.words[5] = afield[3];
+        amsg.info.length = 8;
+        ipc_call(ep, &amsg, &mut out, 0);
+        let (class, payload) = sc::spawn_reply_split(out.words[0]);
+        if class != sc::SPAWN_OP_ACK {
+            return out.words[0];
+        }
+        seq += 1;
+        if seq < total as u64 {
+            // Non-final pushes acknowledge with the next expected seq.
+            if payload != seq {
+                return out.words[0];
+            }
+        }
+    }
+    out.words[0]
+}

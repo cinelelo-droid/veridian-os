@@ -260,6 +260,6 @@ mod tests {
         assert_eq!(dev.handle_slot, DDENV_SLOT_NONE);
         assert_eq!(dev.dma_authority_slot, DDENV_SLOT_NONE);
         assert_eq!(core::mem::size_of::<DdenvDevice>(), 136);
-        assert_eq!(core::mem::size_of::<Ddenv>(), 1104);
+        assert_eq!(core::mem::size_of::<Ddenv>(), 1632); // Re-aim (spawn-runv): +528B args block
     }
 }

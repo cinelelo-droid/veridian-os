@@ -231,9 +231,16 @@ mod tests {
             !ddenv_block.contains("ifspec."),
             "DDENV door must be unconditional (no spec gate)"
         );
-        assert!(
-            !ddenv_block.contains("ifletSome"),
+        assert_eq!(
+            ddenv_block.matches("ifletSome").count(),
+            1, /* Re-aim (spawn-runv): the one gate is the RUNV args
+                  stamp `ifletSome(a)=args{env.args=*a;}` — the
+                  write + map stay outside it */
             "DDENV door must not sit inside an Option gate"
+        );
+        assert!(
+            ddenv_block.contains("ifletSome(a)=args{env.args=*a;}"),
+            "RUNV args stamp shape drifted"
         );
         for token in [
             "core::ptr::write(SCRATCHas*mutDdenv,env)",
