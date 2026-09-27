@@ -10500,6 +10500,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
+        "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
@@ -10968,6 +10969,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
         "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
+        "| door-8-r1 |", /* Re-aim (door-8-r1): this lane's ledger row admitted sorted */
         "| door-8-rev-1 |", /* Re-aim (door-8-rev-1): this lane's ledger row admitted sorted */
         "| door-9-corr |", /* Re-aim (door9-corr): this lane's ledger row admitted sorted */
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
@@ -11254,7 +11256,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_029, // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_043, // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 424, // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
@@ -12048,3 +12050,12 @@ pub mod r_registry_tidpin_r2;
 // pins bind the stale DOOR-8.md doorbell row and the loader's stale
 // "free run 890..999" comment (console's service band sits 892..897).
 pub mod r_rev_slot_498;
+// Re-aim (door-8-r1): corr/door-8-r1 — corrective for rev/door-8-1's
+// 2m+2n (docs/audits/REV-DOOR-8.md): census stated per profile class
+// (blk-conf svc pair stays at 2), step-7.5 sync mints narrowed
+// ALL→RW (closes the domain-side export door by rights — binds gate
+// WRITE, wait READ, signal WRITE), vgen2 documented dormant, the
+// 892..896/892..897 overlap documented + stale "free run" comment
+// corrected; rev/slot-498-1's door-8-surface notes folded in (doc
+// 498→499, r_door_8 stale comments, r_slot_498 census +417/-496).
+pub mod r_door_8_r1;

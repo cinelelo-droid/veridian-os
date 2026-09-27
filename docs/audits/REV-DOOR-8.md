@@ -178,3 +178,36 @@ live staging slots — same defect class as M-DOOR-8-1.
 `0c/1M/2m/2n` — verdict **REVISE**: fix the slot-498 dual-claim
 (or scope the doc's claims to the profiles where it holds) and tighten
 the census claims (profile conditions; authority-vs-code scoping).
+
+## Dispositions (corr/door-8-r1)
+
+- **M-DOOR-8-1 — closed** (pre-existing, healed on base before this
+  review landed): `corr/slot-498` (merge `3a7695c0`) moved
+  `CHOREO_DOORBELL_SLOT` to 499, made both doorbell failure arms
+  FATAL, and made bootcheck's absent-doorbell skip print its reason.
+  `r_rev_door_8::slot_498_dual_claim_repaired` binds the fixed shape.
+- **m-DOOR-8-1 — closed (doc)**: DOOR-8.md's census now states counts
+  per profile class — an armed pair has 3 caps; the svc pair stays at
+  2 under `blk-conf-profile` (suppressed at record time before
+  `CHOREO_PENDING`).
+- **m-DOOR-8-2 — closed (code)**: step-7.5 sync mints narrowed from
+  `CapRights::ALL` to `CapRights::RW` in `init/src/loader.rs` —
+  provably sufficient (wait gates READ, signal gates WRITE, both IRQ
+  bind paths gate the notification on WRITE). With GRANT dropped, a
+  domain can neither re-mint nor IPC-deposit its sync caps (both
+  doors gate GRANT on the source cap), so the census's closure over
+  domain authority is now enforced by rights. Residual (documented):
+  init's retype originals and bootcheck's sweep copies retain full
+  rights — TCB holders by construction.
+- **n-DOOR-8-1 — closed (doc)**: `vgen2` documented as dormant wire
+  evidence — printed on serial, deliberately not packed into
+  `reclaim_bits` (no free field below the badge band).
+- **n-DOOR-8-2 — closed (doc + comment)**: the 892..896 grant-store
+  band vs console tail overlap is dormant — store index counts minted
+  objects (~48 at the current 96 MiB grant, store 0 only); if reached
+  it fails closed at retype, never silently aliases. The stale
+  "free run" comment at the array decl is corrected.
+
+Verdict on the corrective: the doc now states profile-conditional
+counts, the authority residual is a real fix rather than a documented
+exception, and both dormant-surface nits are recorded.

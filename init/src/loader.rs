@@ -85,8 +85,14 @@ const AGENT_MEM_GRANT_SLOT: u64 = 490;
 /// G7 (R-AI-4 profile budget): a 96 MiB grant is 24,576 pages — six
 /// radix-12 stores. Page `p` parks in `GRANT_STORE_CNODE_SLOTS[p/4096]`
 /// at slot `p%4096`. Slot 498 keeps its audit-listed role for the first
-/// store (≤16 MiB grants behave exactly as before); the overflow stores
-/// 892..896 sit in the free run 890..999 of the r28_1 band audit.
+/// store (≤16 MiB grants behave exactly as before). door-8-r1
+/// (n-DOOR-8-2 / N-498R-3): the overflow stores 892..896 are NOT a
+/// free run — console's service tail claims 892..897 (aux TCB 898,
+/// anchor 899), so a grant reaching store 1+ retypes into occupied
+/// init-root slots and fails closed at spawn (the same defect class
+/// as M-498-1). Dormant today: the store index counts minted objects
+/// and hugepage minting keeps the 96 MiB grant at ~48 objects, so
+/// only store 0 ever allocates.
 const GRANT_STORE_CNODE_SLOTS: [u64; 6] = [498, 892, 893, 894, 895, 896];
 /// Agent-heap provision stores: one CNode per `provision_zeroed_region`
 /// call holds that region's per-page frame caps for the mapping's
@@ -3547,6 +3553,14 @@ pub fn spawn_driver_domain(
     // 7.5. Sync channel — a spec carrying a post-spawn choreography
     //      declares a notification pair; mint both into the child
     //      BEFORE start so the slots exist at its first instruction.
+    //      door-8-r1 (m-DOOR-8-2): the mints carry R|W, not ALL — the
+    //      domain's only uses are SYS_WAIT on i2d (READ), SYS_SIGNAL
+    //      on d2i (WRITE), and IRQ binds onto i2d (SYS_INTERRUPT_BIND
+    //      / SYS_INTERRUPT_MSI_BIND gate the notification on WRITE
+    //      only). Without GRANT the domain can neither re-mint nor
+    //      IPC-deposit its sync caps — both doors gate GRANT on the
+    //      resident cap — so the door-8 holder census is enforced by
+    //      rights, not by unexercised restraint.
     if let Some(sync) = spec.sync {
         if retype_notification(sync.init_i2d_slot) == u64::MAX
             || retype_notification(sync.init_d2i_slot) == u64::MAX
@@ -3554,14 +3568,14 @@ pub fn spawn_driver_domain(
                 sync.init_i2d_slot,
                 spec.cnode_slot,
                 sync.child_i2d_slot,
-                libveridian::types::CapRights::ALL.0,
+                libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
             || cnode_mint(
                 sync.init_d2i_slot,
                 spec.cnode_slot,
                 sync.child_d2i_slot,
-                libveridian::types::CapRights::ALL.0,
+                libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
         {

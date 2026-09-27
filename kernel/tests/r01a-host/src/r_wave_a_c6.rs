@@ -100,7 +100,8 @@ mod tests {
             .iter()
             .map(|f| read_anchor(f).lines().count())
             .sum();
-        assert_eq!(total, 5_728, "init/src total LoC drifted ({total})");
+        // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment.
+        assert_eq!(total, 5_742, "init/src total LoC drifted ({total})");
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"
