@@ -11213,13 +11213,14 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_030,
+        "init/src/loader.rs" => 4_018, // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
-        "init/src/loader/spawn_pool.rs" => 318,
-        "init/src/proc_table.rs" => 251,
+        "init/src/pm_delegation.rs" => 406, // Re-aim (pm-domain): delegation-pack builder
+        "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
+        "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
         "init/src/runtime.rs" => 511,
-        "init/src/spawn_door.rs" => 1_314,
-        "init/src/tar.rs" => 87,
+        "pm/src/spawn_door.rs" => 1_297, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix)
+        "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }

@@ -27,11 +27,11 @@ mod tests {
     const VFS: &str = "vfs_server/src/main.rs";
     const TMPFS: &str = "tmpfs/src/main.rs";
     const CONSOLE: &str = "console/src/main.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (merge pm-domain): door moved init→pm
     const ASSISTANT: &str = "assistant/src/main.rs";
     const REGISTRY: &str = "registry/src/main.rs";
     const SLOT_LAYOUT: &str = "shared/src/slot_layout.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (merge pm-domain): pool moved init→pm
 
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()

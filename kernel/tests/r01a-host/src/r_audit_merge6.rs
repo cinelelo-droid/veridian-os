@@ -218,7 +218,7 @@ mod tests {
     /// manifest rows.
     #[test]
     fn repair_merges_verified() {
-        let door = read_anchor("init/src/spawn_door.rs");
+        let door = read_anchor("pm/src/spawn_door.rs") /* Re-aim (merge pm-domain): door moved init→pm */;
         assert_eq!(
             door.matches("fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {")
                 .count(),

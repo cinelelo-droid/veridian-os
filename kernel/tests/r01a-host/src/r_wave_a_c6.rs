@@ -28,14 +28,15 @@ mod tests {
     /// files, each pinned at its measured LoC through the central
     /// `expected_count` table — no `||`-joined history, no extra file
     /// (registry_srv.rs is gone; no new module may appear silently).
-    const INIT_SRC_FILES: [&str; 8] = [
+    // Re-aim (merge pm-domain): spawn authority moved to pm/src —
+    // spawn_door/proc_table/loader/spawn_pool left init; pm_delegation
+    // (the delegation-pack builder) is the new file.
+    const INIT_SRC_FILES: [&str; 6] = [
         "init/src/loader.rs",
         "init/src/loader/claim_span.rs",
-        "init/src/loader/spawn_pool.rs",
         "init/src/main.rs",
-        "init/src/proc_table.rs",
+        "init/src/pm_delegation.rs",
         "init/src/runtime.rs",
-        "init/src/spawn_door.rs",
         "init/src/tar.rs",
     ];
 
@@ -89,12 +90,13 @@ mod tests {
             let n = read_anchor(f).lines().count();
             assert_eq!(n, crate::expected_count(f), "{f} LoC drifted ({n})");
         }
-        // init/src total: 7,154 LoC at the close (13,226 at map time).
+        // init/src total: 5,699 LoC (Re-aim (merge pm-domain): spawn
+        // authority moved to pm/src — 7,154 at the Wave-A close).
         let total: usize = INIT_SRC_FILES
             .iter()
             .map(|f| read_anchor(f).lines().count())
             .sum();
-        assert_eq!(total, 7_154, "init/src total LoC drifted ({total})");
+        assert_eq!(total, 5_699, "init/src total LoC drifted ({total})");
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"
@@ -125,14 +127,13 @@ mod tests {
         }
         assert_eq!(
             main.matches("mod ").count(),
-            5,
+            4, // Re-aim (merge pm-domain): spawn_door/proc_table mods out, pm_delegation in
             "init/src/main.rs mod census drifted"
         );
         for m in [
             "mod runtime;",
             "mod loader;",
-            "mod proc_table;",
-            "mod spawn_door;",
+            "mod pm_delegation;",
             "mod tar;",
         ] {
             assert!(main.contains(m), "init/src/main.rs lost `{m}`");

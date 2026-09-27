@@ -50,8 +50,8 @@ mod tests {
     use crate::successor_admits;
 
     const REGISTRY: &str = "registry/src/main.rs";
-    const DOOR: &str = "init/src/spawn_door.rs";
-    const POOL: &str = "init/src/loader/spawn_pool.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (merge pm-domain): door moved init→pm
+    const POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (merge pm-domain): pool moved init→pm
     const LOADER: &str = "init/src/loader.rs";
     const SLOTS: &str = "shared/src/slot_layout.rs";
     const HELPERS: &str = "kernel/src/syscall/helpers.rs";

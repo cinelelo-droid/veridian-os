@@ -24,8 +24,8 @@ mod tests {
     use crate::successor_admits;
 
     const REGISTRY: &str = "registry/src/main.rs";
-    const DOOR: &str = "init/src/spawn_door.rs";
-    const POOL: &str = "init/src/loader/spawn_pool.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (merge pm-domain): door moved init→pm
+    const POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (merge pm-domain): pool moved init→pm
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const DOC: &str = "docs/tracku/REGISTRY-LEASE.md";
     const CORR_MD: &str = "docs/tracku/REGISTRY-LEASE-R1-CORR.md";
