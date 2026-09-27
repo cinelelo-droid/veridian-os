@@ -1,0 +1,599 @@
+//! Lane `audit-class-3` — the third class-scoped audit cycle
+//! (`docs/audit-class-3.md`), verdict findings-filed **0c/0M/1m/5n**.
+//! Read-only on production code: this module pins the census counts and the
+//! conformant/violation mechanism shapes so the audited classes cannot grow
+//! or shed a mitigation silently.
+//!
+//!   * C3-A (verdict-under-guard, act-after-drop): the 102-site `drop(`
+//!     census — every sampled family consumes the verdict inside the hold,
+//!     re-derives it under a fresh hold, or cleans up self-minted state.
+//!   * C3-B (eviction-without-release): every registry/table eviction path
+//!     pinned release-before / release-after / counted-retention.
+//!   * C3-C (panic/wrap arithmetic on untrusted input): the four unchecked
+//!     `phoff + i * size_of` ELF-header sites in init's loader are the known
+//!     residual — pinned so a fifth site or a weakening of the checked twin
+//!     trips immediately.
+//!   * C3-D (try_lock failure paths): 44 occurrences, 9 kernel files, zero
+//!     elsewhere — every failure arm is bail/defer/fallback/self-reporting.
+//!
+//! Findings pins bind the filed latent shapes verbatim so the future
+//! corrective's diff is mechanically visible here.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/audit-class-3.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-class-3.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const SRC_DIR: &str = "kernel/src";
+
+    const LOADER: &str = "init/src/loader.rs";
+    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const REGISTRY: &str = "registry/src/main.rs";
+    const TMPFS: &str = "tmpfs/src/main.rs";
+    const VFS_SERVER: &str = "vfs_server/src/main.rs";
+    const USERLAND_RT_TOOLCALL: &str = "userland_rt/src/toolcall.rs";
+    const SCHED: &str = "kernel/src/sched/scheduler.rs";
+    const SYSCALL_ARCH: &str = "kernel/src/arch/x86_64/syscall.rs";
+    const SYSCALL_MOD: &str = "kernel/src/syscall/mod.rs";
+    const ENDPOINT: &str = "kernel/src/ipc/endpoint.rs";
+    const CAP_SPACE: &str = "kernel/src/cap/space.rs";
+    const ABI: &str = "kernel/src/syscall/abi.rs";
+    const HANDOFF: &str = "kernel/src/virtio/handoff.rs";
+    const VM: &str = "kernel/src/vm.rs";
+    const IOMMU: &str = "kernel/src/iommu/mod.rs";
+    const SERIAL: &str = "kernel/src/serial.rs";
+    const TIMER: &str = "kernel/src/arch/x86_64/timer.rs";
+    const TLB: &str = "kernel/src/mm/tlb.rs";
+    const MICROTENSOR: &str = "llm_agent/src/microtensor.rs";
+
+    /// Every .rs under `root_rel` (recursive), as (repo-rel path, text).
+    fn rs_files(root_rel: &str) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        let mut stack = vec![repo_root().join(root_rel)];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("dir unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let rel = p
+                        .strip_prefix(repo_root())
+                        .unwrap()
+                        .to_string_lossy()
+                        .to_string();
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    out.push((rel, String::from_utf8_lossy(&bytes).into_owned()));
+                }
+            }
+        }
+        out
+    }
+
+    /// `drop(` occurrences on lines that are call sites — `fn drop`,
+    /// `impl Drop`/`Drop for`, `drop_in_place`, `ManuallyDrop`, and
+    /// `drop.` receivers are excluded; the predicate is recorded verbatim
+    /// in docs/audit-class-3.md so the census is reproducible.
+    fn drop_callsites(text: &str) -> usize {
+        text.lines()
+            .map(|ln| {
+                if ln.contains("drop(")
+                    && !(ln.contains("fn drop")
+                        || ln.contains("Drop for")
+                        || ln.contains("impl Drop")
+                        || ln.contains("drop_in_place")
+                        || ln.contains("ManuallyDrop")
+                        || ln.contains("drop."))
+                {
+                    ln.matches("drop(").count()
+                } else {
+                    0
+                }
+            })
+            .sum()
+    }
+
+    fn u_ledger() -> String {
+        let doc = read_anchor(TRACK_U);
+        let pos = doc
+            .lines()
+            .position(|l| l.trim() == "## U-ledger")
+            .expect("## U-ledger heading missing");
+        doc.lines().skip(pos + 1).collect::<Vec<_>>().join("\n")
+    }
+
+    // ---------------------------------------------------------------
+    // C3-D — try_lock census + failure-arm classification
+    // ---------------------------------------------------------------
+
+    /// (i) The exact per-file `try_lock` occurrence census (substring
+    /// count incl. doc mentions) — 44 total, confined to the pinned
+    /// 9-file kernel set; a new site ANYWHERE (kernel or userland)
+    /// trips this before the audit reruns.
+    #[test]
+    fn c3d_try_lock_census_exact() {
+        const EXPECTED: &[(&str, usize)] = &[
+            ("kernel/src/arch/x86_64/syscall.rs", 12),
+            ("kernel/src/ipc/endpoint.rs", 12),
+            ("kernel/src/sched/scheduler.rs", 9),
+            ("kernel/src/serial.rs", 3),
+            ("kernel/src/iommu/mod.rs", 2),
+            ("kernel/src/mm/vmm.rs", 2),
+            ("kernel/src/vm.rs", 2),
+            ("kernel/src/cap/space.rs", 1),
+            ("kernel/src/arch/x86_64/timer.rs", 1),
+        ];
+        let mut total = 0usize;
+        let mut seen = std::collections::BTreeMap::new();
+        for (rel, text) in rs_files(SRC_DIR) {
+            let n = text.matches("try_lock").count();
+            if n > 0 {
+                seen.insert(rel, n);
+            }
+            total += n;
+        }
+        for &(file, n) in EXPECTED {
+            assert_eq!(
+                seen.remove(file),
+                Some(n),
+                "try_lock count drifted in {file}"
+            );
+        }
+        assert!(
+            seen.is_empty(),
+            "new try_lock file(s) outside the pinned set: {seen:?}"
+        );
+        assert_eq!(total, 44, "kernel try_lock census drifted");
+
+        // Non-kernel surface: zero try_lock anywhere else.
+        for dir in [
+            "userland_rt",
+            "registry",
+            "vfs_server",
+            "tmpfs",
+            "init",
+            "llm_agent",
+            "vision_agent",
+            "shared",
+            "shell",
+            "crates",
+        ] {
+            for (rel, text) in rs_files(dir) {
+                assert_eq!(
+                    text.matches("try_lock").count(),
+                    0,
+                    "try_lock surfaced outside kernel: {rel}"
+                );
+            }
+        }
+    }
+
+    /// (ii) Every C3-D failure arm is one of the pinned shapes:
+    /// bail-to-slowpath / defer-to-backlog / atomic-fallback /
+    /// self-reporting — never a silent stale-live skip.
+    #[test]
+    fn c3d_failure_arms_hold() {
+        let sc = read_anchor(SYSCALL_ARCH);
+        // fastpath: every contended acquire bails to the slowpath
+        assert!(
+            sc.matches("None => return 0").count() >= 10,
+            "syscall fastpath bail arms missing"
+        );
+        assert!(
+            sc.matches("current_entry.tcb.reply_owed = Some(reply_idx)")
+                .count()
+                == 20,
+            "fastpath reply_owed defer idiom count drifted"
+        );
+
+        let ep = read_anchor(ENDPOINT);
+        assert!(
+            ep.matches("try_lock()?").count() >= 5,
+            "endpoint ?-propagation arms missing"
+        );
+
+        let sched = read_anchor(SCHED);
+        assert!(
+            sched.contains("TimerImpl::set_oneshot(10)"),
+            "tick try_lock contention no longer re-arms the oneshot"
+        );
+        assert!(
+            sched.contains("deferred_ipc_purge")
+                && sched.contains("DROPPED_IPC_PURGES"),
+            "CAP_SPACE-busy purge lost its deferred backlog + drop counter"
+        );
+        assert!(
+            sched.contains("ensure_fpu_saved_in_queue"),
+            "FPU try_lock family changed shape"
+        );
+
+        let vm = read_anchor(VM);
+        assert!(
+            vm.contains("dying_mirror.load"),
+            "vCPU kick lost the dying_mirror contention fallback"
+        );
+
+        let serial = read_anchor(SERIAL);
+        assert!(
+            serial.contains("[uart] held ring busy — lock held at panic"),
+            "panic-time ring dump lost its busy self-report"
+        );
+
+        let iommu = read_anchor(IOMMU);
+        assert!(
+            iommu.contains("try_lock") && iommu.contains(".unwrap_or(0)"),
+            "iommu ISR bound-read lost the contended-skip arm"
+        );
+    }
+
+    /// (iii) F-C3D-1: the vestigial timer arm pinned verbatim — a future
+    /// uncomment makes the hot IRQ path touch a contended lock.
+    #[test]
+    fn c3d_timer_dead_arm_shape() {
+        let t = read_anchor(TIMER);
+        assert!(
+            t.contains("cpu != 0 && tick % 100 == 0"),
+            "timer dead-debug arm moved"
+        );
+        assert!(
+            t.contains("let _ = q;"),
+            "timer dead-debug arm gained a live body — recheck the try_lock census"
+        );
+    }
+
+    // ---------------------------------------------------------------
+    // C3-A — verdict-under-guard, act-after-drop
+    // ---------------------------------------------------------------
+
+    /// (iv) The `drop(` call-site census — 102 sites across the pinned
+    /// file set; any new explicit guard drop (the R-1 shape's surface)
+    /// is a visible diff here.
+    #[test]
+    fn c3a_drop_callsite_census_exact() {
+        const EXPECTED: &[(&str, usize)] = &[
+            ("kernel/src/vm.rs", 1),
+            ("kernel/src/arch/x86_64/syscall.rs", 30),
+            ("kernel/src/cap/space.rs", 10),
+            ("kernel/src/iommu/mod.rs", 1),
+            ("kernel/src/sched/pi_selftest.rs", 1),
+            ("kernel/src/sched/scheduler.rs", 42),
+            ("kernel/src/platform/broker/broker.rs", 3),
+            ("kernel/src/syscall/mod.rs", 10),
+            ("kernel/src/mm/vmm.rs", 1),
+            ("kernel/src/mm/tlb.rs", 3),
+        ];
+        let mut seen = std::collections::BTreeMap::new();
+        let mut total = 0usize;
+        for (rel, text) in rs_files(SRC_DIR) {
+            let n = drop_callsites(&text);
+            if n > 0 {
+                seen.insert(rel, n);
+            }
+            total += n;
+        }
+        for &(file, n) in EXPECTED {
+            assert_eq!(
+                seen.remove(file),
+                Some(n),
+                "drop() census drifted in {file}"
+            );
+        }
+        assert!(
+            seen.is_empty(),
+            "new drop() callsites outside the pinned set: {seen:?}"
+        );
+        assert_eq!(total, 102, "kernel drop() census drifted");
+    }
+
+    /// (v) The conformant families' mitigations stay in place: post-hold
+    /// re-poll contract, insert-hold dedupe re-check, preflight-latch
+    /// rollback, and the one-hold indivisible mark+commit.
+    #[test]
+    fn c3a_mitigation_shapes_hold() {
+        let sm = read_anchor(SYSCALL_MOD);
+        assert!(
+            sm.contains("a mutation racing this window re-polls itself"),
+            "uart_claim_poll post-hold contract wording removed — the drop-then-poll window is only safe under it"
+        );
+        assert!(
+            sm.contains("The poll is run with zero locks held"),
+            "zero-locks poll contract dropped"
+        );
+        assert!(
+            sm.matches("crate::serial::uart_claim_poll();").count() >= 4,
+            "uart_claim_poll chokepoint sites drifted below the restored wave4-r2 set"
+        );
+
+        let cs = read_anchor(CAP_SPACE);
+        assert!(
+            cs.contains("re-check the (claim, table_index) dedupe inside"),
+            "m-36-1 insert-hold dedupe re-check removed — the pre-route check is NOT atomic with insert"
+        );
+        assert!(
+            cs.contains("release_preflight_latches"),
+            "vcpu preflight lost its drop-then-rollback ladder"
+        );
+        assert!(
+            cs.contains("claim_binding_keys") && cs.contains("unbind_irq_lines_for_claim"),
+            "claim-edge teardown lost its IRQ-line release leg"
+        );
+
+        let sched = read_anchor(SCHED);
+        assert!(
+            sched.contains("mark_dying_commit_pending_exit"),
+            "dying+committed indivisible-mark entry point gone"
+        );
+
+        let tlb = read_anchor(TLB);
+        assert!(
+            tlb.contains("TLB_COORDINATOR.lock()"),
+            "TLB shootdown lost its serialising coordinator hold"
+        );
+    }
+
+    // ---------------------------------------------------------------
+    // C3-B — eviction-without-release
+    // ---------------------------------------------------------------
+
+    /// (vi) Every enumerated eviction path still releases its backing —
+    /// or documents the retention. Order pins catch a reordered
+    /// remove-before-release regression.
+    #[test]
+    fn c3b_evictions_still_release() {
+        let reg = read_anchor(REGISTRY);
+        let revoke = reg
+            .find("let _ = cnode_revoke(self.services[i].1);")
+            .expect("registry release() no longer revokes the row cap");
+        let swap = reg
+            .find("self.services[i] = self.services[self.count - 1];")
+            .expect("registry swap-remove gone");
+        assert!(
+            revoke < swap,
+            "registry release() revokes AFTER the swap-remove — the cap escapes"
+        );
+        assert!(
+            reg.contains("tcb_bind_thread"),
+            "dead-holder sweep lost its liveness proof"
+        );
+
+        let tmp = read_anchor(TMPFS);
+        assert!(
+            tmp.contains("files[f].used = false;") && tmp.contains("files[f].len = 0;"),
+            "tmpfs DELETE arm changed — recheck C3-B-2 remanence"
+        );
+        assert!(
+            tmp.contains("SESS_STAGE") && tmp.contains("fill(0)"),
+            "session stage clear gone"
+        );
+
+        let abi = read_anchor(ABI);
+        assert!(
+            abi.contains("release_msi_route(&route)")
+                && abi.contains("MSI_VECTORS.lock().free(route.vector)"),
+            "dead-notification evict no longer returns route+vector"
+        );
+
+        let sched = read_anchor(SCHED);
+        assert!(
+            sched.contains("evict_stale_timer_events")
+                && sched.contains("q.timer_queue = rebuilt"),
+            "stale-timer reclaim removed — full now means accumulated garbage again"
+        );
+
+        let hand = read_anchor(HANDOFF);
+        let unmap = hand
+            .find("revoke_domain_mappings(dom)")
+            .expect("revoke_device lost the domain unmap");
+        let inact = hand
+            .find("entry.active = false;")
+            .expect("revoke_device lost the active flag");
+        assert!(
+            unmap < inact,
+            "virtio entry marked inactive before its mappings unwind"
+        );
+
+        let door = read_anchor(SPAWN_DOOR);
+        assert!(
+            door.contains("tcb_delete(band.tcb_slot)")
+                && door.contains("revoke_band(band)")
+                && door.contains("pool.release(index)"),
+            "dead-band reap lost a release leg"
+        );
+    }
+
+    /// (vii) F-C3B-1: the pending-exit consume-on-refusal shape is
+    /// pinned verbatim — the day `destroy_vspace` gains a real refusal
+    /// (or a huge-leaf mint lands) this diff is visible here.
+    #[test]
+    fn c3b_pending_exit_lossy_consume_pinned() {
+        let sched = read_anchor(SCHED);
+        assert!(
+            sched.contains("process exit: vspace destroy FAILED")
+                && sched.contains("(record dropped)"),
+            "reap_exited_thread's lossy consume changed — re-verify F-C3B-1"
+        );
+        // The record is consumed even when destroy refused for a
+        // non-active reason — the logged-dropped arm exists.
+        let idx = sched
+            .find("fn reap_exited_thread")
+            .expect("reap_exited_thread gone");
+        let body = &sched[idx..idx + 4200.min(sched.len() - idx)];
+        assert!(
+            body.contains("delete_thread_reaping(thread_idx, Some(thread_generation)).is_err()"),
+            "reap order changed — delete must precede the record consume"
+        );
+    }
+
+    // ---------------------------------------------------------------
+    // C3-C — unchecked arithmetic on untrusted input
+    // ---------------------------------------------------------------
+
+    /// (viii) The unchecked-ELF-arithmetic census is exact: exactly four
+    /// `phoff + i * size_of` sites and one checked twin. A fifth
+    /// unchecked site, or the twin losing its `checked_add`, trips here.
+    #[test]
+    fn c3c_unchecked_elf_arithmetic_census() {
+        let ld = read_anchor(LOADER);
+        assert_eq!(
+            ld.matches("phoff + i * size_of::<Elf64_Phdr>()").count(),
+            4,
+            "unchecked phdr-offset arithmetic census drifted"
+        );
+        assert_eq!(
+            ld.matches("phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len()")
+                .count(),
+            4,
+            "unchecked phdr-end bound census drifted"
+        );
+        assert_eq!(
+            ld.matches("phoff.checked_add(i.checked_mul").count(),
+            1,
+            "the checked twin (F-MEM-1-7 arm at :289) was weakened or cloned"
+        );
+        assert_eq!(
+            ld.matches("p_vaddr + p_memsz + 0xFFF").count(),
+            2,
+            "unchecked extent arithmetic census drifted (1 live + 1 comment)"
+        );
+        // spawn_agent's staging loop carries NO explicit band bound —
+        // the virtio twin's VIRTIO_DRIVER_FRAME_END gate proves the
+        // shape; pin that the gate exists exactly on that loop.
+        assert!(
+            ld.matches("VIRTIO_DRIVER_FRAME_END").count() >= 3,
+            "virtio-driver band bound weakened"
+        );
+    }
+
+    /// (ix) The bounded request-path arithmetic stays bounded —
+    /// spawn-door name cap, tmpfs/vfs fd gates, registry window decode.
+    #[test]
+    fn c3c_bounded_paths_stay_bounded() {
+        let sd = read_anchor(SPAWN_DOOR);
+        assert!(
+            sd.contains("SPAWN_MAX_NAME_BYTES"),
+            "spawn-door name lost its 28-byte cap — member build can overflow [u8;40]"
+        );
+        let tmp = read_anchor(TMPFS);
+        assert!(
+            tmp.contains("fd >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, fd + 1)"),
+            "tmpfs fd gate loosened"
+        );
+        assert!(
+            tmp.contains("tf.cursor + len > TMPFS_FILE_CAP as u64"),
+            "tmpfs write extent cap loosened"
+        );
+        let vs = read_anchor(VFS_SERVER);
+        // F-C3C-2 site pinned verbatim (unchecked but unreachable today).
+        assert!(
+            vs.contains("count as usize * 512"),
+            "vfs provider stream-width arithmetic changed — re-derive F-C3C-2"
+        );
+        let rt = read_anchor(USERLAND_RT_TOOLCALL);
+        assert!(
+            rt.contains("saturating_sub"),
+            "toolcall pull arithmetic lost its saturating bound"
+        );
+        let mt = read_anchor(MICROTENSOR);
+        // F-C3C-3: the fail-closed expect()s on tensor dims pinned.
+        assert!(
+            mt.matches(".checked_mul(").count() >= 3,
+            "microtensor checked_mul family weakened"
+        );
+    }
+
+    // ---------------------------------------------------------------
+    // Lane bookkeeping
+    // ---------------------------------------------------------------
+
+    /// (x) Report + sidecar exist with the required verdict content.
+    #[test]
+    fn report_and_sidecar_present() {
+        assert!(anchor_path(REPORT_MD).exists(), "docs/audit-class-3.md missing");
+        let r = read_anchor(REPORT_MD);
+        assert!(r.contains("0c/0M/1m/5n"), "report lacks the verdict tally");
+        assert!(r.contains("check-abi-freeze"), "report lacks gate listing");
+        assert!(r.contains("F-C3C-1"), "report lacks the finding IDs");
+        assert!(anchor_path(SIDECAR).exists(), "audit-class-3.cmd.txt missing");
+    }
+
+    /// (xi) The ledger row is the LAST row of the U-ledger table.
+    #[test]
+    fn ledger_row_at_end() {
+        let ledger = u_ledger();
+        let last = ledger
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with("| "))
+            .expect("no table rows under ## U-ledger");
+        assert!(
+            last.trim_start().starts_with("| audit-class-3 |")
+                || crate::successor_admits(last.trim_start()),
+            "ledger row is not at END — last row is `{last}`"
+        );
+    }
+
+    /// (xii) `pub mod r_class_audit3;` is the LAST `pub mod` in lib.rs.
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB_RS);
+        let last_mod = lib
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with("pub mod "))
+            .expect("no pub mod lines");
+        assert!(
+            last_mod.trim() == "pub mod r_class_audit3;"
+                || crate::successor_admits(last_mod.trim()),
+            "pub mod r_class_audit3; is not at lib.rs END — last mod is `{last_mod}`"
+        );
+        assert_eq!(
+            lib.matches("pub mod r_class_audit3;").count(),
+            1,
+            "r_class_audit3 declared more than once"
+        );
+    }
+
+    /// (xiii) This lane's own re-aim markers — the census of
+    /// `Re-aim (audit-class-3)` occurrences across the crate is exact.
+    #[test]
+    fn reaim_census() {
+        // lib.rs: decl-block comment + MODS insert comment + ROWS insert
+        // comment (3); this file: the doc line + the match needle + the
+        // assert message (3).
+        const REAIM_MARKERS: usize = 6;
+        let dir = repo_root().join("kernel/tests/r01a-host/src");
+        let mut n = 0usize;
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "rs") {
+                n += String::from_utf8_lossy(&std::fs::read(&p).unwrap())
+                    .matches("Re-aim (audit-class-3)")
+                    .count();
+            }
+        }
+        assert_eq!(n, REAIM_MARKERS, "Re-aim (audit-class-3) census drifted");
+    }
+
+    /// (xiv) kernel/src recount — read-only lane: the tuple must be the
+    /// merged-tip truth (no kernel/src bytes changed here).
+    #[test]
+    fn recount_cells_unchanged() {
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        for (_rel, text) in rs_files(SRC_DIR) {
+            files += 1;
+            loc += text.matches('\n').count();
+            unsafe_n += text.matches("unsafe {").count()
+                + text.matches("unsafe fn").count()
+                + text.matches("unsafe impl").count();
+            asm_n += text.matches("asm!").count();
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 148_786, 574, 138),
+            "kernel/src recount drifted — this lane is read-only on production"
+        );
+    }
+}

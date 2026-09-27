@@ -10401,6 +10401,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cap_r1_corr",
         "r_cap_rev1",
         "r_class_audit1",
+        "r_class_audit3", /* Re-aim (audit-class-3): class audit mod admitted sorted */
         "r_class_rev1",
         "r_class_rev_corr_rev1",
         "r_class_rrc_rev1", /* Re-aim (class-rrc-rev-1) */
@@ -10770,6 +10771,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-boot-1 |",
         "| audit-cap-1 |",
         "| audit-class-1 |",
+        "| audit-class-3 |", /* Re-aim (audit-class-3): class audit row admitted sorted */
         "| audit-cnode-1 |",
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
@@ -11126,3 +11128,12 @@ pub mod r_conf_r2_corr;
 // a-pdpt-corr: kernel-wide PDPT descend census (closes R-PDPT-1-1),
 // arm-before-descend ordering on all 10 sites, merge-survival counts.
 pub mod r_pdpt_rev1;
+
+// Re-aim (audit-class-3): the audit-class-3 decl appends after the pdpt
+// decl at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+// `r_class_audit3` — the audit-class-3 class-scoped audit: exact census
+// pins for try_lock (44 sites, 9 files), drop() callsites (102), the
+// unchecked ELF-header arithmetic sites in init's loader, and every
+// eviction→release pair enumerated in docs/audit-class-3.md.
+pub mod r_class_audit3;
