@@ -10681,6 +10681,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave5_rev",
         "r_wave_a_c1", /* Re-aim (wave-a-c1): this lane's mod admitted sorted */
         "r_wave_a_c2", /* Re-aim (wave-a-c2): this lane's mod admitted sorted */
+        "r_wave_a_c3", /* Re-aim (wave-a-c3): this lane's mod admitted sorted */
         "rsdp {",
         "sched {",
         "sched_gate",
@@ -10997,6 +10998,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
+        "| wave-a-c3 |", /* Re-aim (wave-a-c3): this lane's row admitted sorted */
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
         "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
@@ -11102,7 +11104,11 @@ pub fn expected_count(path: &str) -> usize {
         // Re-aim (wave-a-c2): init/src/main.rs 6156 -> 4514 — the
         // echo/shmem/console/shell payload twins + shared shmem/asm
         // helpers moved into the bootcheck crate (payload_* modules).
-        "init/src/main.rs" => 4_514,
+        // Re-aim (wave-a-c3): 4514 -> 1035 — the sender_loop validate
+        // gauntlet + role twins moved to bootcheck/src/gauntlet.rs;
+        // init keeps _start's spawn spine + the parked multi-process
+        // block fused to registry_srv.
+        "init/src/main.rs" => 1_035,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -11617,3 +11623,8 @@ pub mod r_class3_r2_corr;
 // + bound-terminal residual classes admitted in ADR-0013) —
 // docs/corr/EXIT-STATUS-R2-CORRECTIVE.md.
 pub mod r_exit_status_r2_corr;
+
+// Re-aim (merge wave-a-c3): END-append union.
+// Re-aim (merge wave-a-c3): END-append union.
+// Re-aim (wave-a-c3): the gauntlet-move lane's pin module appends at END.
+pub mod r_wave_a_c3;

@@ -11,8 +11,11 @@ veridian-shared = { path = '../shared' }
 userland_rt = { path = '../userland_rt' }
 
 [features]
-# Enabled by init's dependency edge: surfaces the in-image test twin
-# payloads (echo/shmem/console/shell) that init keeps inside its own ELF
-# image. The bootcheck driver binary never enables it, so bootcheck.elf
-# stays identical to the wave-a-c1 skeleton.
-payloads = []
+# R0.1C.2 SMP runtime evidence — the role twins live in this crate since
+# wave-a-c3; tools/release.sh forwards `r01c2-runtime` here when the
+# runner passes `--init-features r01c2-runtime` (the init feature name
+# is retained for run-script parity).
+r01c2-runtime = []
+# Declared only so the shared runtime shim's `cfg!` check stays well-formed
+# — the multi-process leg it gates stays parked in init this step.
+experimental-multiprocess = []

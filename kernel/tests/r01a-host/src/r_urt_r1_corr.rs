@@ -320,8 +320,12 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
         }
         // The transient window stands — minted at 3700, revoked by
         // `revoke_init_image_frames` inside the validation leg.
+        // Re-aim (wave-a-c3): the window const moved to bootcheck's
+        // gauntlet; the revoke helper stays in init with the parked
+        // multi-process arm.
         let main = read_anchor(INIT_MAIN);
-        assert!(main.contains("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700"));
+        let gauntlet = read_anchor("bootcheck/src/gauntlet.rs");
+        assert!(gauntlet.contains("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700"));
         assert!(main.contains("revoke_init_image_frames"));
         // The pool file's own prose is honest post-fix: the stale
         // "shell's stage span re-occupies its first 63 slots"
@@ -337,7 +341,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
         // The fence cells: LLM worker floors cap below 3700; the
         // pool's declared territory starts at 3760.
         assert!(lsrc.contains("LLM_WORKER_NOTIF_BASE: u64 = 3600"));
-        assert_eq!(main.matches("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700").count(), 1);
+        // Re-aim (wave-a-c3): the const lives in the gauntlet now.
+        assert_eq!(gauntlet.matches("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700").count(), 1);
     }
 
     // ── Review-lane pins re-aimed ─────────────────────────────────

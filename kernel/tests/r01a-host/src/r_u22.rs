@@ -92,6 +92,11 @@ mod tests {
     use crate::source_pins::read_anchor;
 
     const INIT_MAIN: &str = "init/src/main.rs";
+    // Re-aim (wave-a-c3): the validate gauntlet + sender_loop moved to
+    // the bootcheck domain — every moved-leg assertion below reads the
+    // new home; parked helpers (the multi-process leg's copy path) stay
+    // on init's anchor.
+    const GAUNTLET: &str = "bootcheck/src/gauntlet.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
     const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
     const TYPES: &str = "libveridian/src/types.rs";
@@ -165,8 +170,14 @@ mod tests {
     #[test]
     fn u22_window_bounds_mint_and_revoke() {
         let main = read_anchor(INIT_MAIN);
+        // Re-aim (wave-a-c3): the leg + its window-base const live in
+        // bootcheck/src/gauntlet.rs now; the mint/copy helpers stay in
+        // init with the parked multi-process arm.
+        let gauntlet = read_anchor(GAUNTLET);
         assert_eq!(
-            main.matches("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700").count(),
+            gauntlet
+                .matches("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700")
+                .count(),
             1,
             "the transient window base must be declared exactly once"
         );
@@ -215,7 +226,7 @@ mod tests {
         }
         // The leg's callsite wires the base + the `[init] VM Pager: `
         // error prefix — the prefix the U8 failure string rode.
-        let leg = fn_body(&main, "fn validate_vm_pager_exception_ipc()");
+        let leg = fn_body(&gauntlet, "fn validate_vm_pager_exception_ipc()");
         assert!(
             leg.contains("\"[init] VM Pager: \""),
             "the leg must thread its `[init] VM Pager: ` prefix into the mint"
@@ -234,7 +245,10 @@ mod tests {
     #[test]
     fn u22_mint_validate_revoke_in_order() {
         let main = read_anchor(INIT_MAIN);
-        let leg = fn_body(&main, "fn validate_vm_pager_exception_ipc()");
+        // Re-aim (wave-a-c3): the leg, its test thread and sender_loop
+        // all live in bootcheck/src/gauntlet.rs.
+        let gauntlet = read_anchor(GAUNTLET);
+        let leg = fn_body(&gauntlet, "fn validate_vm_pager_exception_ipc()");
         assert_in_order(
             leg,
             &[
@@ -260,7 +274,7 @@ mod tests {
         // The child side of the arm barrier: it waits out the posted
         // badge and yields once before its faulting read — the parent
         // is inside recv_word long before the #PF can fire.
-        let child = fn_body(&main, "fn vm_pager_test_thread_entry()");
+        let child = fn_body(&gauntlet, "fn vm_pager_test_thread_entry()");
         assert_in_order(
             child,
             &[
@@ -271,7 +285,7 @@ mod tests {
                 "sys_signal(CPTR_P5_NOTIFICATION, 0xAA55)",
             ],
         );
-        let fsl = fn_body(&main, "fn sender_loop(");
+        let fsl = fn_body(&gauntlet, "fn sender_loop(");
         assert_in_order(
             fsl,
             &[
@@ -289,12 +303,25 @@ mod tests {
             f.contains("if!validate_vm_pager_exception_ipc(){loop{yield_now();}}"),
             "the leg's park-on-false arm is gone"
         );
-        // Post-DRIVER_DOMAINS: the domain spawn loop precedes the
-        // sender_loop invocation in main's boot path.
+        // Re-aim (wave-a-c3): the domain spawn loop still precedes the
+        // gauntlet, now across the spawn->provision->arm->sentinel
+        // handshake — init arms the spawn door and mints the
+        // BOOTCHECK_READY sentinel only after every domain spawned, and
+        // bootcheck's entry spins on that sentinel before calling
+        // sender_loop.
         assert_in_order(
             &main,
             &[
                 "for spec in crate::loader::DRIVER_DOMAINS",
+                "arm_spawn_door(initramfs_ptr, initramfs_size)",
+                "signal_bootcheck_ready()",
+            ],
+        );
+        let bc_main = read_anchor("bootcheck/src/main.rs");
+        assert_in_order(
+            &bc_main,
+            &[
+                "wait_for_provisioning()",
                 "sender_loop(endpoint_cptr)",
             ],
         );
@@ -381,7 +408,9 @@ mod tests {
     #[test]
     fn u22_marker_family_emitted() {
         let main = read_anchor(INIT_MAIN);
-        let leg = fn_body(&main, "fn validate_vm_pager_exception_ipc()");
+        // Re-aim (wave-a-c3): the leg's markers print from bootcheck now.
+        let gauntlet = read_anchor(GAUNTLET);
+        let leg = fn_body(&gauntlet, "fn validate_vm_pager_exception_ipc()");
         assert_eq!(
             leg.matches("[init] --- Phase 5: VM Pager & Exception IPC ---").count(),
             1,
@@ -401,7 +430,7 @@ mod tests {
             "VM Pager: received incorrect signal bits",
         ] {
             assert!(
-                main.contains(tok) || leg.contains(tok),
+                main.contains(tok) || leg.contains(tok) || gauntlet.contains(tok),
                 "marker family member missing: {tok}"
             );
         }
@@ -431,7 +460,9 @@ mod tests {
             );
         }
         let main = read_anchor(INIT_MAIN);
-        let leg = fn_body(&main, "fn validate_vm_pager_exception_ipc()");
+        // Re-aim (wave-a-c3): the leg lives in bootcheck/src/gauntlet.rs.
+        let gauntlet = read_anchor(GAUNTLET);
+        let leg = fn_body(&gauntlet, "fn validate_vm_pager_exception_ipc()");
         assert_eq!(
             leg.matches("0x").count(),
             2,

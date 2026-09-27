@@ -106,7 +106,10 @@ mod tests {
         // Re-aim (merge shellverbs-1): shellverbs-r1-corr's split
         // comment text added one literal `u64::MAX` in scope —
         // 1196 -> 1197.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1199 /* Re-aim (merge exit-status-1): +2 — first-terminal-wins generation sentinels */, "C4 census drifted");
+        // Re-aim (merge wave-a-c3): base 1199 (exit-status sentinels)
+        // + lane +17 (gauntlet/runtime moved to bootcheck) = 1216.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1216, "C4 census drifted");
+
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
         // `phoff + i*56` line — `elf_load_pages`' preflight pass now
         // also goes through `checked_add(i.checked_mul(..))`.

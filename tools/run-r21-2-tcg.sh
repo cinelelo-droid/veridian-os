@@ -145,6 +145,17 @@ build_disk() {
     with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
         cargo build -p registry --target x86_64-unknown-none "${release_args[@]}"
 
+    # wave-a-c3: the evidence gauntlet + r01c2 role twins moved to the
+    # bootcheck domain — stage it and forward r01c2-runtime when the
+    # runner passed it as an init feature (init keeps the flag as a
+    # no-op for run-script parity).
+    local bootcheck_args=()
+    if [[ ",$init_features," == *",r01c2-runtime,"* ]]; then
+        bootcheck_args+=(--features r01c2-runtime)
+    fi
+    with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+        cargo build -p bootcheck --target x86_64-unknown-none "${release_args[@]}" "${bootcheck_args[@]}"
+
     with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
         cargo build --bin llm_agent --manifest-path llm_agent/Cargo.toml --target x86_64-unknown-none "${release_args[@]}"
 
@@ -165,6 +176,7 @@ build_disk() {
     cp "${target_dir}/llm_agent" "$stage/llm_agent.elf"
     cp "${target_dir}/registry" "$stage/registry.elf"
     cp "${target_dir}/vision_agent" "$stage/vision_agent.elf"
+    cp "${target_dir}/bootcheck" "$stage/bootcheck.elf"
     if [[ -f target/dummy.safetensors ]]; then
         cp target/dummy.safetensors "$stage/dummy.safetensors"
     elif [[ -f "$cargo_target/dummy.safetensors" ]]; then
@@ -178,7 +190,7 @@ if not p.exists():
 PY
         cp target/dummy.safetensors "$stage/dummy.safetensors"
     fi
-    (cd "$stage" && tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
+    (cd "$stage" && tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf bootcheck.elf dummy.safetensors)
 
     local kernel_elf="${target_dir}/veridian-kernel"
     local kernel_bin="${target_dir}/veridian-kernel.bin"

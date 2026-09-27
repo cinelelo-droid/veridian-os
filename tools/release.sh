@@ -204,6 +204,10 @@ for row in "${manifest_rows[@]}"; do
     fi
     feat_args=()
     [[ -n "$m_features" ]] && feat_args+=(--features "$m_features")
+    # wave-a-c3: r01c2-runtime moved to the bootcheck crate — forward it
+    # when it arrived as an init feature (init keeps the flag as a no-op).
+    [[ "$m_package" == "bootcheck" && ",$init_features," == *",r01c2-runtime,"* ]] \
+        && feat_args+=(--features r01c2-runtime)
     with_rustflags "$AGENT_RUSTFLAGS" \
         cargo build -p "$m_package" --target x86_64-unknown-none --release "${feat_args[@]}"
     cp "$CARGO_TARGET_DIR/x86_64-unknown-none/release/$m_package" "$stage/$m_elf"
