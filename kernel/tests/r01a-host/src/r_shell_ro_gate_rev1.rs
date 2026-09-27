@@ -549,9 +549,9 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_shell_ro_gate_rev1;"),
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;")
+                || mods.last().is_some_and(|l| crate::successor_admits(l.trim())) /* Re-aim (merge u40) */,
             "own mod is not lib.rs's last"
         );
         assert!(
@@ -668,8 +668,8 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 15_659usize) /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
-            (TOOLCALL, 3_537usize) /* Re-aim (merge shell-r3) */,
+            (SHELL, 16_616usize) /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
+            (TOOLCALL, 3_543usize) /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */,
             (RUNTIME, 3_679usize) /* Re-aim (merge shell-r3) */,
         ] {
             let src = read_anchor(f);

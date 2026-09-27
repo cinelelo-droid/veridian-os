@@ -38,7 +38,7 @@ mod tests {
 
     /// `Re-aim (a-vfscore-r1-corr)` markers on disk post-campaign.
     /// Re-derived after the suite settles — see re_aim_admits_marked.
-    const REAIM_COUNT: usize = 19;
+    const REAIM_COUNT: usize = 21; // Re-aim (merge u40): +2 admits at merged tip
     const REPORT_MD: &str = "docs/reviews/REVIEW-VFSCORE-1-2026-09-26.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/a_vfscore_r1_corr.cmd.txt";

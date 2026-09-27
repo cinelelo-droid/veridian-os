@@ -378,7 +378,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 94] = [
+        const SUCCESSORS: [&str; 95] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 41+1.
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",

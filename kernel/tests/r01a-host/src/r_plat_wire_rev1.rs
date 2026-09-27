@@ -850,7 +850,7 @@ mod tests {
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
 // Re-aim (class-rev-corr-rev-1)
-        const SUCCESSORS: [&str; 78] = [
+        const SUCCESSORS: [&str; 79] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 25+1.
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",

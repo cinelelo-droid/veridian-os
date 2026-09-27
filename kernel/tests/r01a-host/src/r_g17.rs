@@ -755,7 +755,6 @@ mod tests {
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
-                    "pub mod r_g24;", /* Re-aim (merge shell-r3) */
             "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
             "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
             "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */

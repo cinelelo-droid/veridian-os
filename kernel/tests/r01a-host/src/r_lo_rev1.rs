@@ -507,7 +507,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 70] = [
+        const FAMILIES: [&str; 71] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -629,7 +629,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 87] = [
+        const SUCCESSORS: [&str; 88] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 34+1.
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",

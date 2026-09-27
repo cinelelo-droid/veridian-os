@@ -634,7 +634,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| plat`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 71] = [
+        const FAMILIES: [&str; 72] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -757,7 +757,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 81] = [
+        const SUCCESSORS: [&str; 82] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 28+1.
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",

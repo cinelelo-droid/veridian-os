@@ -189,7 +189,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 82] = [
+        const SUCCESSORS: [&str; 83] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 29+1.
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",

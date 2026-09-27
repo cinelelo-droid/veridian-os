@@ -10915,3 +10915,6 @@ pub mod r_shell_r3cc_rev1;
 // shell-ro-gate-rev-1 — adversarial REVIEW of corrective a-shell-r3cc-corr
 // (the dispatch-side SCRIPT_RO gate). /* Re-aim (merge shell-r3) */
 pub mod r_shell_ro_gate_rev1;
+
+// u40-pipeutils — paste/split/fmt/seq/yes/mktemp/time/uname pins
+pub mod r_u40;

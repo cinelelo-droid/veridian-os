@@ -855,7 +855,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 71] = [
+        const FAMILIES: [&str; 72] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -978,7 +978,7 @@ mod tests {
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
 // Re-aim (class-rev-corr-rev-1)
-        const SUCCESSORS: [&str; 73] = [
+        const SUCCESSORS: [&str; 74] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 20+1.
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
