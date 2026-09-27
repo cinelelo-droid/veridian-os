@@ -10397,6 +10397,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cap_r1_corr",
         "r_cap_rev1",
         "r_class_audit1",
+        "r_class_audit2",
         "r_class_rev1",
         "r_class_rev_corr_rev1",
         "r_class_rrc_rev1", /* Re-aim (class-rrc-rev-1) */
@@ -10750,6 +10751,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-boot-1 |",
         "| audit-cap-1 |",
         "| audit-class-1 |",
+        "| audit-class-2 |",
         "| audit-cnode-1 |",
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
@@ -10980,3 +10982,10 @@ pub mod r_conf_rev;
 // (306c79d6): REVISE 0c/0M/1m/5n — every claimed mechanism verified,
 // dpbusds-parity overclaim + doc/detect residual findings filed.
 pub mod r_mtcore_rev1;
+
+
+// `r_class_audit2` — audit-class-2, the second class-scoped cycle:
+// C7/C9/C14 made exhaustive, new C15/C16 censused, C1–C13 re-censused on
+// the af8f300f..5697bb55 delta. Verdict findings-filed 0c/0M/2m/5n
+// (docs/audit-class-2.md).
+pub mod r_class_audit2;
