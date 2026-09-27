@@ -36,7 +36,9 @@
 //!     carries the unwedge guarantee.
 //!
 //! Filed (defect pins assert CURRENT truth so a corrective flips
-//! them):
+//! them — Re-aim (pm-failure-domain-r1): R-PFD-1/2 closed by
+//! corr/pm-failure-domain-r1, so both defect pins below now assert
+//! the post-fix truth):
 //! R-PFD-1 (m): `let _ = tcb_delete(PM_TCB_SLOT)` discards a failable
 //!      door's result after `PM_LOST` is already latched and before an
 //!      unconditional `pm failure handled` print. `SYS_TCB_DELETE`
@@ -255,24 +257,37 @@ mod tests {
         );
     }
 
-    /// DEFECT R-PFD-1 (m) — pins the CURRENT broken shape: the delete
-    /// result is swallowed, PM_LOST is latched before it, and the
-    /// success marker is unconditional — while the kernel's own delete
-    /// door fail-closes on gates that are reachable in the
-    /// record-stamp→switch-completion window under SMP.
+    /// DEFECT R-PFD-1 (m) — FIXED (Re-aim (pm-failure-domain-r1)):
+    /// the pin now asserts the post-fix truth. The delete is no
+    /// longer swallowed: it is re-polled once per yield until it
+    /// lands (the refusal gates are transient for a Faulted park —
+    /// the parked thread's save completes), and the handled marker
+    /// plus the notify are gated on the confirmed delete behind
+    /// `PM_DELETED`; a refusal prints distinctly, never as handled.
     #[test]
     fn r_pfd_1_delete_result_swallowed() {
         let src = read_anchor(INIT_PM);
+        // Re-aim (pm-failure-domain-r1): the swallow is gone — the
+        // delete result is tested and retried per yield.
         assert!(
-            src.contains("let _ = tcb_delete(PM_TCB_SLOT);"),
-            "swallowed delete missing — a corrective flips this"
+            !src.contains("let _ = tcb_delete(PM_TCB_SLOT);"),
+            "swallowed delete returned — R-PFD-1 regressed"
         );
-        let latch = src.find("PM_LOST) = true").unwrap();
-        let del = src.find("let _ = tcb_delete(PM_TCB_SLOT);").unwrap();
-        assert!(latch < del, "PM_LOST latched before the delete");
+        let del = src
+            .find("if tcb_delete(PM_TCB_SLOT) != u64::MAX")
+            .expect("the delete's result is no longer checked");
+        let mark = src
+            .find("PM_DELETED) = true")
+            .expect("no post-delete handled latch");
+        let notif = src.find("notify_pm_exit(tid)").unwrap();
+        let handled = src.find("pm failure handled").unwrap();
         assert!(
-            src.contains("pm failure handled"),
-            "unconditional success marker missing"
+            del < mark && mark < notif && notif < handled,
+            "marker + notify must fire only after the confirmed delete"
+        );
+        assert!(
+            src.contains("pm delete refused"),
+            "a refused delete must print distinctly — never handled"
         );
         let s = read_anchor(SCHED);
         for k in ["switch_out_pending", "is_migrating", "pending_exit_committed"] {
@@ -280,15 +295,19 @@ mod tests {
         }
     }
 
-    /// DEFECT R-PFD-2 (m) — the doc claims init's death is
-    /// "machine-fatal"; mechanism parks init's thread like any domain
-    /// thread and the machine runs on. Pin binds the overclaim wording.
+    /// DEFECT R-PFD-2 (m) — FIXED (Re-aim (pm-failure-domain-r1)):
+    /// the pin now asserts the honest bound — "machine-fatal" is
+    /// gone; init's death is documented as silent and unrecoverable.
     #[test]
     fn r_pfd_2_machine_fatal_overclaim() {
         let doc = read_anchor(DOC);
         assert!(
-            doc.contains("machine-fatal"),
-            "machine-fatal overclaim missing — a corrective flips this"
+            !doc.contains("machine-fatal"),
+            "machine-fatal overclaim returned — R-PFD-2 regressed"
+        );
+        assert!(
+            doc.contains("silent and unrecoverable"),
+            "the honest init-death bound is missing"
         );
         let isr = read_anchor(ISR);
         assert!(

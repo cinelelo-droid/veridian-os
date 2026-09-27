@@ -453,13 +453,24 @@ pub(crate) fn spawn_pm(archive: &TarArchive) {
 //   Faulted park stays bound, so the registry's janitor probe reads
 //   pm's tid as LIVE until the thread is erased; the delete is what
 //   makes the death provable (and reclaims pm's vspace — a VSpace
-//   dies with its last bound thread).
+//   dies with its last bound thread; the reclaim is best-effort —
+//   a refused `destroy_vspace` retains it, logged). The delete door
+//   fail-closes on transient gates (mid switch-out, a held switch
+//   slot, a migration in flight, an active vCPU, a committed pending
+//   exit) and `park_faulted` publishes the record BEFORE the park's
+//   own switch completes, so under SMP a first-pass delete can be
+//   refused: the watch re-polls it once per yield until it lands and
+//   reports each refusal distinctly — never as handled.
 // * UNWEDGE — `OP_NOTIFY_EXIT` on init's badge-0 registry endpoint
 //   reports the dead tid; the registry re-proves it and tombstones
 //   the `pm` row, so the next LOOKUP gets a clean NOT_FOUND instead
 //   of a minted cap onto a dead endpoint. The CALL is deadline-armed
 //   (the door's own notify bound) — a dead registry must not wedge
-//   init's loop.
+//   init's loop. The notify is belt-and-suspenders: `lookup`'s
+//   per-hit consult already tombstones a dead-owner row in place, so
+//   a lost notify still leaves `pm` unreachable on the next probe —
+//   its value is prompt teardown of every pm-owned row, not the
+//   NOT_FOUND guarantee itself.
 // * BOUND — no respawn: the door's live census (pool bands, bound
 //   epochs, staged ARGs) died with pm's address space, and revoking
 //   pm's root to rebuild would cascade-delete every door-spawned
@@ -473,8 +484,14 @@ pub(crate) fn spawn_pm(archive: &TarArchive) {
 /// The spawned pm entry tid — recorded by `spawn_pm` for the watch's
 /// NOTIFY_EXIT hint. `0` = pm unspawned; the watch stays inert.
 static mut PM_TID: u64 = 0;
-/// Fire-once latch — a terminal pm is handled exactly once.
+/// Death latch — a terminal pm record is reported exactly once. Does
+/// NOT gate the delete: the death is latched on the record, but the
+/// `pm` lease is live until the erase lands.
 static mut PM_LOST: bool = false;
+/// Handled latch — set only after `tcb_delete` returns success, so a
+/// refused delete is re-polled on later passes instead of being lost
+/// behind a consumed latch (R-PFD-1).
+static mut PM_DELETED: bool = false;
 
 /// The watch's notify deadline — the door's own `notify_registry_exit`
 /// bound: a dead registry must not wedge the loop that watches pm.
@@ -539,27 +556,49 @@ fn print_hex32(v: u64) {
 /// loudly, deletes the parked thread so pm's tid is provably dead,
 /// and reports the tid to the registry — the `pm` lease tombstones
 /// and every later LOOKUP fails clean instead of minting a cap that
-/// wedges its holder on an unserved door. Never returns; the
+/// wedges its holder on an unserved door. The delete is a failable
+/// door whose refusals are transient for a Faulted park, so it is
+/// re-polled once per yield until it lands; the handled marker and
+/// the notify fire only on a confirmed delete. Never returns; the
 /// transition is handled once, then the loop idles on.
 #[allow(unsafe_code)]
 pub(crate) fn watch_pm() -> ! {
     loop {
         let tid = unsafe { *core::ptr::addr_of!(PM_TID) };
-        let lost = unsafe { *core::ptr::addr_of!(PM_LOST) };
+        let mut lost = unsafe { *core::ptr::addr_of!(PM_LOST) };
+        let deleted = unsafe { *core::ptr::addr_of!(PM_DELETED) };
         if tid != 0 && !lost {
             let word = tcb_exit_status(PM_TCB_SLOT);
             if word != u64::MAX {
                 unsafe {
                     *core::ptr::addr_of_mut!(PM_LOST) = true;
                 }
+                lost = true;
                 print("[init] PM LOST class=");
                 print(pm_lost_class(word >> 32));
                 print(" code=0x");
                 print_hex32(word & 0xFFFF_FFFF);
                 print("\n");
-                let _ = tcb_delete(PM_TCB_SLOT);
+            }
+        }
+        // R-PFD-1: `SYS_TCB_DELETE` fail-closes on gates that are
+        // transient for a Faulted park (`park_faulted` publishes the
+        // record before the park's own switch completes, so an
+        // SMP-window poll can be refused). The `pm` lease probes LIVE
+        // until the erase lands, so the delete is re-polled once per
+        // yield — the yield hands the parked thread's core the time
+        // to finish its save — and only a confirmed delete fires the
+        // notify and the handled marker. A refusal prints distinctly,
+        // never as handled.
+        if tid != 0 && lost && !deleted {
+            if tcb_delete(PM_TCB_SLOT) != u64::MAX {
+                unsafe {
+                    *core::ptr::addr_of_mut!(PM_DELETED) = true;
+                }
                 notify_pm_exit(tid);
                 print("[init] pm failure handled — spawn surface closed\n");
+            } else {
+                print("[init] pm delete refused — retrying next yield\n");
             }
         }
         yield_now();
