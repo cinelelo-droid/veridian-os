@@ -1,0 +1,42 @@
+lane=wave4-r2-rev-1
+BRANCH=rev/wave4-r2
+BASE=a214625a (origin/hoplite/parion-f1e092d0 at lane start)
+TARGET=corr/wave4-r2 14630f95 as merged at c566dea3
+VERDICT=REVISE 0c/0M/1m/2n
+REPORT=docs/reviews/REVIEW-WAVE4-R2.md
+
+=== gate: cargo test --no-run (compile) ===
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib --no-run
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.05s
+  Executable unittests src/lib.rs (kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-47823aa8675cd1b7)
+
+=== gate: host suite ===
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5614 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.13s
+(after sidecar fill: r_wave4_r2_rev1::tests::lane_bookkeeping green)
+
+=== gate: abi freeze ===
+$ bash tools/check-abi-freeze.sh
+PASS: no manifest-touching commits since latest gated manifest commit 14630f958b8c — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== gate: cargo check -p veridian-kernel (default) ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+
+=== gate: cargo check -p veridian-kernel --features virtio ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+
+=== gate: cargo check -p veridian-kernel --features bringup-self-tests ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+
+=== scratch-mutation evidence (throwaway worktree /tmp/w4r2-mut, uncommitted, removed) ===
+mut: delete recompute chokepoint poll
+  -> r_u4::tests::hook_site_census FAILED: "syscall/mod.rs poll-site count drifted: left: 3 right: 4"
+mut: unpolled `tcb.allowed_io_ranges = [None; MAX_IO_RANGES];` in new fn at sched/mod.rs EOF
+  -> r_u4::tests::hook_site_census FAILED: "kernel/src/sched/mod.rs:24324: allowed_io_ranges write has no uart_claim_poll within 2200B"
+mut: unpolled live `tcb.set_cspace(cap)` in new fn at scheduler.rs EOF
+  -> r_u4::tests::hook_site_census FAILED: "kernel/src/sched/scheduler.rs:209929: live-thread set_cspace has no uart_claim_poll within 2200B"
+mut: stray `crate::serial::uart_claim_poll()` in tcb.rs
+  -> r_u4::tests::hook_site_census FAILED: "uart_claim_poll outside the pinned files"
+control: identical `allowed_io_ranges =` write placed ~50B BEFORE the probe's existing poll in sched/mod.rs
+  -> hook_site_census ok (honest pass: the write IS followed by a poll in-flow)
