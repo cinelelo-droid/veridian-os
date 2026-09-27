@@ -200,24 +200,29 @@ mod tests {
         // regression tests), vnni.rs (i64 saturating refs + long-row
         // tests) / avx2.rs / avx512_vnni.rs, and shrank lib.rs (dead
         // `extern crate alloc` removed). 18 files, 3,369 LoC.
+        // Re-aim (mtcore-r1-corr): review corrective moved vnni.rs
+        // (+101: per-lane dpbusds machine + 2 probe tests), avx512_vnni.rs
+        // (+4: cache-routed gate), smoke.rs (+4: typed refusals), and
+        // shrank features.rs (-18: std detector deleted). 18 files,
+        // 3,460 LoC.
         let files: [(&str, usize); 18] = [
             (MTC_LIB, 22),
             ("crates/microtensor-core/src/error.rs", 163),
             ("crates/microtensor-core/src/api.rs", 108),
-            ("crates/microtensor-core/src/features.rs", 156),
+            ("crates/microtensor-core/src/features.rs", 138),
             ("crates/microtensor-core/src/kernel.rs", 197),
             (DISPATCH, 344),
-            (SMOKE, 107),
+            (SMOKE, 111),
             ("crates/microtensor-core/src/kernels/mod.rs", 2),
             (SCALAR, 290),
             (TILED, 325),
             ("crates/microtensor-core/src/quant/mod.rs", 3),
             (GROUPS, 27),
             (INT4, 524),
-            (VNNI, 246),
+            (VNNI, 347),
             ("crates/microtensor-core/src/backends/mod.rs", 3),
             (AVX2, 340),
-            (AVX512, 213),
+            (AVX512, 217),
             (X86, 299),
         ];
         let mut total = 0usize;
@@ -227,7 +232,7 @@ mod tests {
             assert_eq!(got, want, "{path} line count {got} != audited {want}");
             total += got;
         }
-        assert_eq!(total, 3369, "crate LoC census drifted: {total}");
+        assert_eq!(total, 3460, "crate LoC census drifted: {total}");
     }
 
     /// (v) Conformant anchors — the verified-SOUND machinery keeps its
@@ -334,23 +339,34 @@ mod tests {
     /// Re-aimed (a-mtcore-corr): resolved — the references accumulate in
     /// saturating `i64` and clamp to `i32`, so the documented
     /// `_mm512_dpbusds_epi32` parity holds on long rows.
+    /// Re-aimed (mtcore-r1-corr): the i64-clamp regime was falsified by
+    /// REVIEW-MTCORE-1 R-1 — the references now run the exact per-lane
+    /// `dpbusds` machine (`dpbusds_lane_fold`) and are bit-for-bit
+    /// identical to the hardware arm.
     #[test]
     fn f2_vnni_reference_wrapping_i32() {
         let vnni = flat(&read_anchor(VNNI));
         for needle in [
-            "letmutsum:i64=0;",
-            "sum=sum.saturating_add((x_valasi64)*(w_valasi64));",
-            "sum=sum.saturating_add(vasi64);",
-            "raw_dotasi64-correction",
+            "fndpbusds_lane_fold(len:usize,product:implFn(usize)->i32)->i32",
+            "letmutlanes=[0i32;16];",
+            "*acc=acc.saturating_add(quad);",
+            "result=result.saturating_add(product(i));",
+            "i64::from(raw_dot)-correction",
             "_mm512_dpbusds_epi32",
         ] {
             assert!(vnni.contains(needle), "F-2 closure anchor gone: `{needle}`");
         }
-        // The wrapping i32 accumulators are gone.
-        for needle in ["sum+=(x_valasi32)*(w_valasi32);", "sum+=vasi32;"] {
+        // The wrapping i32 accumulators are gone — and the
+        // single-accumulator i64 regime is gone too.
+        for needle in [
+            "sum+=(x_valasi32)*(w_valasi32);",
+            "sum+=vasi32;",
+            "letmutsum:i64=0;",
+            ".clamp(i32::MINasi64,i32::MAXasi64)",
+        ] {
             assert!(
                 !vnni.contains(needle),
-                "F-2 reopened: wrapping accumulator back at `{needle}`"
+                "F-2/R-1 reopened: divergent accumulator back at `{needle}`"
             );
         }
         // The default-build fallback arm that reaches the reference.

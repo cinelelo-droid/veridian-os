@@ -170,22 +170,32 @@ mod tests {
     // ---------------------------------------------------------------
     // F-MTCORE-1-2 + F-MTCORE-1-3 — closed: saturating accumulators in
     // the references and in the feature-gated VNNI kernel.
+    // Re-aim (mtcore-r1-corr): the i64-clamp references were falsified
+    // by REVIEW-MTCORE-1 R-1 — they now run the exact per-lane
+    // `dpbusds` machine (`dpbusds_lane_fold`).
     // ---------------------------------------------------------------
     #[test]
     fn f2_f3_saturating_vnni_paths() {
         let vnni = flat(&read_anchor(VNNI));
         for needle in [
-            "letmutsum:i64=0;",
-            "sum=sum.saturating_add((x_valasi64)*(w_valasi64));",
-            "sum=sum.saturating_add(vasi64);",
-            "raw_dotasi64-correction",
+            "fndpbusds_lane_fold(len:usize,product:implFn(usize)->i32)->i32",
+            "letmutlanes=[0i32;16];",
+            "*acc=acc.saturating_add(quad);",
+            "acc.saturating_add(*lane)",
+            "result=result.saturating_add(product(i));",
+            "i64::from(raw_dot)-correction",
         ] {
-            assert!(vnni.contains(needle), "F-2 saturating accumulator gone: `{needle}`");
+            assert!(vnni.contains(needle), "F-2 per-lane accumulator gone: `{needle}`");
         }
-        for needle in ["sum+=(x_valasi32)*(w_valasi32);", "sum+=vasi32;"] {
+        for needle in [
+            "sum+=(x_valasi32)*(w_valasi32);",
+            "sum+=vasi32;",
+            "letmutsum:i64=0;",
+            ".clamp(i32::MINasi64,i32::MAXasi64)",
+        ] {
             assert!(
                 !vnni.contains(needle),
-                "F-2 reopened: wrapping i32 accumulator back at `{needle}`"
+                "F-2/R-1 reopened: divergent accumulator back at `{needle}`"
             );
         }
 
@@ -379,20 +389,31 @@ mod tests {
 
     // ---------------------------------------------------------------
     // Caller drift — the sole in-tree caller kept its audited shape:
-    // stub.rs is 455 LoC, calls the dispatch door + quantize under the
-    // structurally-proven `.expect`, and the GGUF path stays clean.
+    // stub.rs calls the dispatch door + quantize and the GGUF path
+    // stays clean. Re-aim (mtcore-r1-corr): REVIEW-MTCORE-1 R-6 —
+    // `for_config` checks every inner product and the quantize closure
+    // is a typed `WeightArenaTooSmall` refusal (526 LoC, no `.expect`,
+    // no slice-index panic leg).
     // ---------------------------------------------------------------
     #[test]
     fn caller_census_stub_shape_held() {
         let stub = read_anchor(STUB);
-        assert_eq!(stub.lines().count(), 455, "stub.rs LoC drifted");
+        assert_eq!(stub.lines().count(), 526, "stub.rs LoC drifted");
         let flat_stub = flat(&stub);
         for needle in [
             "matmul_f32_i4_rows_dispatch_into(",
-            "quantize_row_symmetric_i4(&tmp[..k],dst).expect(\"dstispacked_len(k)\")",
+            "quantize_row_symmetric_i4(row_in,dst)?",
             "packed_len(",
+            "rows.checked_mul(packed_len(k))",
+            ".get_mut(row_start..row_end)",
         ] {
             assert!(flat_stub.contains(needle), "caller census anchor gone: `{needle}`");
+        }
+        for absent in [".expect(\"dstispacked_len(k)\")", "&mutpacked[p_off"] {
+            assert!(
+                !flat_stub.contains(absent),
+                "R-6 reopened: panic leg back at `{absent}`"
+            );
         }
         let gguf = read_anchor("assist_engine/decode/src/gguf_model.rs");
         assert!(

@@ -2,9 +2,13 @@ use crate::error::{MicroTensorError, MicroTensorResult};
 use crate::features;
 
 /// Checks if AVX-512 VNNI is supported on the current CPU and OS.
+///
+/// Routes through the crate's single detect-once `AtomicU64` cache
+/// (`dispatch::detect_runtime_platform_features`) like every other
+/// runtime gate — contract §9.3, one CPUID+XGETBV probe per process.
 #[inline]
 pub fn runtime_x86_avx512_vnni_available() -> bool {
-    features::detect_host_features().supports_x86_avx512_vnni()
+    crate::dispatch::detect_runtime_platform_features().supports_x86_avx512_vnni()
 }
 
 #[inline(always)]

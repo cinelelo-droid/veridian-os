@@ -10404,6 +10404,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave5_corr", /* Re-aim (merge class-rrc): wave5-corr mod admitted at END */
         "r_mtcore_audit1", /* Re-aim (merge class-rrc): mtcore audit mod label unioned */
         "r_mtcore_corr", /* Re-aim (a-mtcore-corr): the corrective's pin file admitted at END */
+        "r_mtcore_r1_corr", /* Re-aim (mtcore-r1-corr): the review corrective's pin file admitted at END */
         "r_mtcore_rev1", /* Re-aim (mtcore-rev-1): the review pin file admitted at END */
         "r_cnode_audit1",
         "r_cnode_corr",
@@ -10827,6 +10828,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| m-38-2 |",
         "| mem-r1-corr |",
         "| mem-rev-1 |",
+        "| mtcore-r1-corr |", /* Re-aim (mtcore-r1-corr) */
         "| mtcore-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
@@ -10980,3 +10982,9 @@ pub mod r_conf_rev;
 // (306c79d6): REVISE 0c/0M/1m/5n — every claimed mechanism verified,
 // dpbusds-parity overclaim + doc/detect residual findings filed.
 pub mod r_mtcore_rev1;
+
+// `r_mtcore_r1_corr` — the mtcore-r1-corr corrective closing
+// REVIEW-MTCORE-1's six findings: per-lane dpbusds parity, comment
+// census, panic-free smoke, single cached detector, eight-site census,
+// checked WeightPlan — zero kernel/src bytes.
+pub mod r_mtcore_r1_corr;

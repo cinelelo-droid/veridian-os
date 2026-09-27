@@ -95,28 +95,10 @@ impl Default for PlatformFeatures {
     }
 }
 
-#[cfg(all(feature = "std", any(target_arch = "x86", target_arch = "x86_64")))]
-pub fn detect_host_features() -> PlatformFeatures {
-    let avx = std::arch::is_x86_feature_detected!("avx");
-    let avx512f = std::arch::is_x86_feature_detected!("avx512f");
-
-    PlatformFeatures::from_x86_cpu_and_os(
-        avx,
-        std::arch::is_x86_feature_detected!("avx2"),
-        std::arch::is_x86_feature_detected!("fma"),
-        avx,
-        avx512f,
-        std::arch::is_x86_feature_detected!("avx512bw"),
-        std::arch::is_x86_feature_detected!("avx512vl"),
-        std::arch::is_x86_feature_detected!("avx512vnni"),
-        avx512f,
-    )
-}
-
-#[cfg(not(all(feature = "std", any(target_arch = "x86", target_arch = "x86_64"))))]
-pub fn detect_host_features() -> PlatformFeatures {
-    PlatformFeatures::scalar_only()
-}
+// Runtime host detection lives in `dispatch::detect_runtime_platform_features()`
+// — the single detect-once AtomicU64 cache every runtime gate consults. This
+// module deliberately carries no detector: contract §9.3's "never a std
+// feature-detect macro, never per-call probing" holds crate-wide.
 
 #[cfg(test)]
 mod tests {

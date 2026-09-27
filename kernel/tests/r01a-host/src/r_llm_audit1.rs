@@ -1394,7 +1394,9 @@ mod tests {
             ("assist_engine/decode/src/scratch.rs", 97),
             // Re-aim (a-llm-corr): +17 — nine-field gate parity,
             // bounded spans, checked embed row.
-            ("assist_engine/decode/src/stub.rs", 455),
+            // Re-aim (mtcore-r1-corr): +64 — R-6 checked WeightPlan +
+            // Result-returning quantize closure (455 → 526).
+            ("assist_engine/decode/src/stub.rs", 526),
 // Re-aim (a-llm-corr): +17 — nine-field gate parity,
             ("assist_engine/decode/src/weights.rs", 144),
         ];
@@ -1403,7 +1405,8 @@ mod tests {
             assert_eq!(count(f), n, "{f} line count drifted");
             total += n;
         }
-        assert_eq!(total, 1_753, "decode cluster total drifted");
+        // Re-aim (mtcore-r1-corr): stub.rs +64 → cluster total 1,817.
+        assert_eq!(total, 1_824, "decode cluster total drifted");
         let model = [
             ("assist_engine/model/src/error.rs", 63),
             // Re-aim (a-llm-corr): +18 — has_row_dequant.

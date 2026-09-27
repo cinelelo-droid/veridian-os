@@ -57,20 +57,46 @@ pub struct WeightPlan {
 impl WeightPlan {
     pub fn for_config(cfg: &ModelConfig) -> Result<Self, DecodeError> {
         cfg.validate()?;
-        let nq = cfg.n_heads * cfg.head_dim;
-        let nkv = cfg.kv_heads * cfg.head_dim;
-        let pk = |k: usize, rows: usize| rows * packed_len(k);
-        let per_layer_packed = pk(cfg.dim, nq)
-            + pk(cfg.dim, nkv) // Wk
-            + pk(cfg.dim, nkv) // Wv
-            + pk(nq, cfg.dim) // Wo
-            + pk(cfg.dim, cfg.hidden) // W1
-            + pk(cfg.hidden, cfg.dim); // W2
-        let per_layer_scales = nq + nkv + nkv + cfg.dim + cfg.hidden + cfg.dim;
+        let nq = cfg
+            .n_heads
+            .checked_mul(cfg.head_dim)
+            .ok_or(DecodeError::WeightArenaTooSmall)?;
+        let nkv = cfg
+            .kv_heads
+            .checked_mul(cfg.head_dim)
+            .ok_or(DecodeError::WeightArenaTooSmall)?;
+        // Every inner product — `rows * packed_len(k)` — is checked too,
+        // not just the `n_layers * per_layer` outer legs: a crafted
+        // config must refuse instead of overflowing an arena offset.
+        let pk = |k: usize, rows: usize| {
+            rows.checked_mul(packed_len(k))
+        };
+        let pk_or_refuse = |k: usize, rows: usize| {
+            pk(k, rows).ok_or(DecodeError::WeightArenaTooSmall)
+        };
+        let mut per_layer_packed = pk_or_refuse(cfg.dim, nq)?;
+        for term in [
+            pk_or_refuse(cfg.dim, nkv),  // Wk
+            pk_or_refuse(cfg.dim, nkv),  // Wv
+            pk_or_refuse(nq, cfg.dim),   // Wo
+            pk_or_refuse(cfg.dim, cfg.hidden), // W1
+            pk_or_refuse(cfg.hidden, cfg.dim), // W2
+        ] {
+            per_layer_packed = per_layer_packed
+                .checked_add(term?)
+                .ok_or(DecodeError::WeightArenaTooSmall)?;
+        }
+        let per_layer_scales = nq
+            .checked_add(nkv)
+            .and_then(|s| s.checked_add(nkv))
+            .and_then(|s| s.checked_add(cfg.dim))
+            .and_then(|s| s.checked_add(cfg.hidden))
+            .and_then(|s| s.checked_add(cfg.dim))
+            .ok_or(DecodeError::WeightArenaTooSmall)?;
         let packed_bytes = cfg
             .n_layers
             .checked_mul(per_layer_packed)
-            .and_then(|p| p.checked_add(pk(cfg.dim, cfg.vocab)))
+            .and_then(|p| pk_or_refuse(cfg.dim, cfg.vocab).ok().and_then(|h| p.checked_add(h)))
             .ok_or(DecodeError::WeightArenaTooSmall)?;
         let scale_elems = cfg
             .n_layers
@@ -78,10 +104,16 @@ impl WeightPlan {
             .and_then(|s| s.checked_add(cfg.vocab))
             .ok_or(DecodeError::WeightArenaTooSmall)?;
         // emb[vocab*dim] + attn-γ + ffn-γ per layer + out-γ
+        let gamma_elems = cfg
+            .n_layers
+            .checked_mul(2)
+            .and_then(|l| l.checked_add(1))
+            .and_then(|l| cfg.dim.checked_mul(l))
+            .ok_or(DecodeError::WeightArenaTooSmall)?;
         let f32_elems = cfg
             .vocab
             .checked_mul(cfg.dim)
-            .and_then(|e| e.checked_add(cfg.dim * (2 * cfg.n_layers + 1)))
+            .and_then(|e| e.checked_add(gamma_elems))
             .ok_or(DecodeError::WeightArenaTooSmall)?;
         Ok(Self {
             packed_bytes,
@@ -156,38 +188,77 @@ impl<'w> TinyTransformer<'w> {
             *w = 1.0; // norm gammas are neutral in the stub
         }
 
-        // packed region rows, in the LayerOffsets order
-        let nq = cfg.n_heads * cfg.head_dim;
-        let nkv = cfg.kv_heads * cfg.head_dim;
+        // packed region rows, in the LayerOffsets order — same
+        // checked products `for_config` verified.
+        let nq = cfg
+            .n_heads
+            .checked_mul(cfg.head_dim)
+            .ok_or(DecodeError::WeightArenaTooSmall)?;
+        let nkv = cfg
+            .kv_heads
+            .checked_mul(cfg.head_dim)
+            .ok_or(DecodeError::WeightArenaTooSmall)?;
         let mut p_off = 0usize;
         let mut s_off = 0usize;
+        // `for_config` checked every `rows * packed_len(k)` term and
+        // the running `p_off`/`s_off` totals it advances below, so the
+        // arena indices are provably in-bounds; each index is still
+        // computed through `checked_*`/`get_mut` so a miscount is a
+        // typed `WeightArenaTooSmall` refusal, never a slice panic.
         let mut quant_rows = |rows: usize, k: usize,
                               rng: &mut SplitMix64,
                               packed: &mut [u8],
                               scales: &mut [f32],
-                              tmp: &mut [f32]| {
+                              tmp: &mut [f32]|
+         -> Result<(), DecodeError> {
             let row_packed = packed_len(k);
             for r in 0..rows {
                 let inv = 1.0 / libm::sqrtf(k as f32);
-                for w in tmp[..k].iter_mut() {
+                for w in tmp.get_mut(..k).ok_or(DecodeError::WeightArenaTooSmall)? {
                     *w = rng.next_signed_f32() * inv;
                 }
-                let dst = &mut packed[p_off + r * row_packed..p_off + (r + 1) * row_packed];
-                scales[s_off + r] = quantize_row_symmetric_i4(&tmp[..k], dst).expect("dst is packed_len(k)");
+                let row_start = r
+                    .checked_mul(row_packed)
+                    .and_then(|d| p_off.checked_add(d))
+                    .ok_or(DecodeError::WeightArenaTooSmall)?;
+                let row_end = row_start
+                    .checked_add(row_packed)
+                    .ok_or(DecodeError::WeightArenaTooSmall)?;
+                let dst = packed
+                    .get_mut(row_start..row_end)
+                    .ok_or(DecodeError::WeightArenaTooSmall)?;
+                let row_in = tmp
+                    .get(..k)
+                    .ok_or(DecodeError::WeightArenaTooSmall)?;
+                let scale = quantize_row_symmetric_i4(row_in, dst)?;
+                let slot = s_off
+                    .checked_add(r)
+                    .ok_or(DecodeError::WeightArenaTooSmall)?;
+                *scales
+                    .get_mut(slot)
+                    .ok_or(DecodeError::WeightArenaTooSmall)? = scale;
             }
-            p_off += rows * row_packed;
-            s_off += rows;
+            p_off = p_off
+                .checked_add(
+                    rows.checked_mul(row_packed)
+                        .ok_or(DecodeError::WeightArenaTooSmall)?,
+                )
+                .ok_or(DecodeError::WeightArenaTooSmall)?;
+            s_off = s_off
+                .checked_add(rows)
+                .ok_or(DecodeError::WeightArenaTooSmall)?;
+            Ok(())
         };
 
         for _ in 0..cfg.n_layers {
-            quant_rows(nq, cfg.dim, &mut rng, packed, scales, tmp); // Wq
-            quant_rows(nkv, cfg.dim, &mut rng, packed, scales, tmp); // Wk
-            quant_rows(nkv, cfg.dim, &mut rng, packed, scales, tmp); // Wv
-            quant_rows(cfg.dim, nq, &mut rng, packed, scales, tmp); // Wo
-            quant_rows(cfg.hidden, cfg.dim, &mut rng, packed, scales, tmp); // W1
-            quant_rows(cfg.dim, cfg.hidden, &mut rng, packed, scales, tmp); // W2
+            quant_rows(nq, cfg.dim, &mut rng, packed, scales, tmp)?; // Wq
+            quant_rows(nkv, cfg.dim, &mut rng, packed, scales, tmp)?; // Wk
+            quant_rows(nkv, cfg.dim, &mut rng, packed, scales, tmp)?; // Wv
+            quant_rows(cfg.dim, nq, &mut rng, packed, scales, tmp)?; // Wo
+            quant_rows(cfg.hidden, cfg.dim, &mut rng, packed, scales, tmp)?; // W1
+            quant_rows(cfg.dim, cfg.hidden, &mut rng, packed, scales, tmp)?; // W2
         }
-        quant_rows(cfg.vocab, cfg.dim, &mut rng, packed, scales, tmp); // W_head
+        quant_rows(cfg.vocab, cfg.dim, &mut rng, packed, scales, tmp)?; // W_head
 
         Ok(Self {
             cfg,

@@ -121,16 +121,59 @@ pub fn quantize_f32_row_to_u8_asymmetric(
     Ok(U8QuantParams { scale, zero_point })
 }
 
+/// `_mm512_dpbusds_epi32`'s accumulation regime, emulated bit-for-bit.
+///
+/// The instruction keeps sixteen independent `i32` lanes; each 64-byte
+/// chunk adds one exact four-product quad into each lane with a
+/// saturating `i32` add (a quad is at most `4 * 255 * 128 = 130,560`,
+/// so the quad sum itself is exact and only the accumulate can
+/// saturate). `dot_u8_i8_vnni_unchecked` then folds the sixteen lanes
+/// through a `saturating_add` chain and saturates each <64-byte tail
+/// element individually. `product(i)` is the signed product of element
+/// `i` (`x_u8[i] * w_i8[i]`, or `w_i8[i]` for the all-ones-activation
+/// case).
+fn dpbusds_lane_fold(len: usize, product: impl Fn(usize) -> i32) -> i32 {
+    let mut lanes = [0i32; 16];
+    let chunks = len / 64;
+    for chunk in 0..chunks {
+        let base = chunk * 64;
+        for (lane, acc) in lanes.iter_mut().enumerate() {
+            let quad: i32 = (0..4).map(|b| product(base + lane * 4 + b)).sum();
+            *acc = acc.saturating_add(quad);
+        }
+    }
+    let mut result = lanes
+        .iter()
+        .fold(0i32, |acc, lane| acc.saturating_add(*lane));
+    for i in chunks * 64..len {
+        result = result.saturating_add(product(i));
+    }
+    result
+}
+
+/// Saturating `i64` → `i32` clamp without a lossy `as` cast.
+fn clamp_i64_to_i32(value: i64) -> i32 {
+    if value > i64::from(i32::MAX) {
+        i32::MAX
+    } else if value < i64::from(i32::MIN) {
+        i32::MIN
+    } else {
+        i32::try_from(value).unwrap_or(i32::MAX)
+    }
+}
+
 /// Portable reference for the raw VNNI dot product (`u8` × `i8` → `i32`).
 ///
 /// Emulates the raw accumulation of `_mm512_dpbusds_epi32`:
 /// `Σ x_u8[i] * w_i8[i]`
 ///
-/// Saturating parity: the hardware lane accumulates with signed i32
-/// saturation, so a wrapping `i32` accumulator would diverge on any row
-/// long enough to overflow (~65k+ same-sign contributions). The
-/// reference accumulates in `i64` with saturation and clamps to `i32`
-/// on return — the documented `dpbusds` parity holds on long rows.
+/// Saturating parity is now exact, not approximate: the reference runs
+/// the same regime as the hardware — sixteen `i32` lanes each take one
+/// saturating add of their exact four-product quad per 64-byte chunk,
+/// the lanes fold through a `saturating_add` chain, and the <64-byte
+/// tail saturates element-wise. The result is bit-for-bit identical to
+/// `dot_u8_i8_vnni_unchecked` on every input, including mixed-sign
+/// streams that saturate a single lane mid-row.
 ///
 /// This does **NOT** apply zero-point correction. Use
 /// `dot_u8_i8_zero_point_corrected_reference` for a dequantization-correct result.
@@ -143,25 +186,19 @@ pub fn dot_u8_i8_reference(x_u8: &[u8], w_i8: &[i8]) -> MicroTensorResult<i32> {
         });
     }
 
-    let mut sum: i64 = 0;
-    for (&x_val, &w_val) in x_u8.iter().zip(w_i8.iter()) {
-        sum = sum.saturating_add((x_val as i64) * (w_val as i64));
-    }
-
-    Ok(sum.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
+    Ok(dpbusds_lane_fold(x_u8.len(), |i| {
+        i32::from(x_u8[i]) * i32::from(w_i8[i])
+    }))
 }
 
 /// Returns `Σ w_i8[i]` as `i32`, saturated.
 ///
 /// Used for zero-point correction: `corrected = raw_dot - zero_point * sum_w`.
-/// Accumulates in `i64` (saturating) and clamps to `i32`, so the
-/// documented `dpbusds` parity holds on long rows.
+/// Runs the same per-lane `dpbusds` machine as the dot reference — the
+/// `u8` activation side is all ones, so each lane quad is a sum of four
+/// weights — and is bit-for-bit identical to `sum_i8_vnni_unchecked`.
 pub fn sum_i8_reference(w_i8: &[i8]) -> i32 {
-    let mut sum = 0i64;
-    for &v in w_i8 {
-        sum = sum.saturating_add(v as i64);
-    }
-    sum.clamp(i32::MIN as i64, i32::MAX as i64) as i32
+    dpbusds_lane_fold(w_i8.len(), |i| i32::from(w_i8[i]))
 }
 
 /// Zero-point corrected dot product for asymmetric `u8` activations and `i8` weights.
@@ -175,6 +212,8 @@ pub fn sum_i8_reference(w_i8: &[i8]) -> i32 {
 /// This is equivalent to the direct form `Σ (x_u8[i] - x_zero_point) * w_i8[i]`
 /// but splits the subtraction so it can be computed efficiently (sum of weights
 /// pre-computed once per weight row, then subtracted after the raw VNNI accumulation).
+/// The two legs already carry per-lane `dpbusds` saturation; the composition
+/// widens to `i64` and clamps once at the end.
 pub fn dot_u8_i8_zero_point_corrected_reference(
     x_u8: &[u8],
     w_i8: &[i8],
@@ -184,8 +223,8 @@ pub fn dot_u8_i8_zero_point_corrected_reference(
     let sum_w = sum_i8_reference(w_i8);
     // i64 headroom: `255 * i32::MAX` fits i64, so the correction product
     // and the subtraction cannot wrap before the i32 clamp.
-    let correction = (x_zero_point as i64) * (sum_w as i64);
-    Ok((raw_dot as i64 - correction).clamp(i32::MIN as i64, i32::MAX as i64) as i32)
+    let correction = i64::from(x_zero_point) * i64::from(sum_w);
+    Ok(clamp_i64_to_i32(i64::from(raw_dot) - correction))
 }
 
 /// Dequantizes a zero-point corrected integer dot product back to `f32`.
@@ -207,8 +246,8 @@ mod tests {
     #[test]
     fn dot_u8_i8_reference_saturates_on_long_rows() {
         // 255 * 127 * 70_000 = 2,266,950,000 > i32::MAX — a wrapping
-        // i32 accumulator would report ~-2.0e9 here; the saturating
-        // i64 accumulate + i32 clamp reports the dpbusds result.
+        // i32 accumulator would report ~-2.0e9 here; the per-lane
+        // saturating accumulate reports the dpbusds result.
         let x = [255u8; 70_000];
         let w = [127i8; 70_000];
         assert_eq!(dot_u8_i8_reference(&x, &w).unwrap(), i32::MAX);
@@ -242,5 +281,67 @@ mod tests {
             dot_u8_i8_reference(&x, &w),
             Err(MicroTensorError::InvalidLength { .. })
         ));
+    }
+
+    /// mtcore-rev-1 R-1 probe: the review's counterexample stream —
+    /// lane 0 rides to `i32::MAX` (quad +129,540/chunk) while lane 8
+    /// rides to `i32::MIN` (−130,560/chunk) over 20,000 chunks. A
+    /// single-accumulator reference reports −20,400,000; the true
+    /// `_mm512_dpbusds_epi32` semantics saturate each i32 lane
+    /// separately and the 16-lane fold gives −1.
+    #[test]
+    fn dot_u8_i8_reference_matches_per_lane_dpbusds_saturation() {
+        let chunks = 20_000usize;
+        let len = chunks * 64;
+        let mut x = vec![0u8; len];
+        let mut w = vec![0i8; len];
+        for c in 0..chunks {
+            let base = c * 64;
+            for i in 0..4 {
+                x[base + i] = 255;
+                w[base + i] = 127;
+                x[base + 32 + i] = 255;
+                w[base + 32 + i] = -128;
+            }
+        }
+        let got = dot_u8_i8_reference(&x, &w).expect("equal lengths");
+        assert_eq!(
+            got, -1,
+            "lane 0 saturates to i32::MAX, lane 8 to i32::MIN; \
+             MAX.saturating_add(MIN) folds to -1"
+        );
+    }
+
+    /// `sum_i8_reference` runs the same lane machine as the dot with
+    /// all-ones activations, and the zero-point arm composes the two
+    /// saturated refs through `i64` headroom on a saturated stream.
+    #[test]
+    fn sum_i8_and_zp_reference_track_per_lane_saturation() {
+        let chunks = 20_000usize;
+        let len = chunks * 64;
+        let mut x = vec![0u8; len];
+        let mut w = vec![0i8; len];
+        for c in 0..chunks {
+            let base = c * 64;
+            for i in 0..4 {
+                x[base + i] = 255;
+                w[base + i] = 127;
+                x[base + 32 + i] = 255;
+                w[base + 32 + i] = -128;
+            }
+        }
+        // sum_w over all-ones activations must equal the raw dot of
+        // (ones, w) — both run the same per-lane saturating machine.
+        let ones = vec![1u8; len];
+        assert_eq!(
+            sum_i8_reference(&w),
+            dot_u8_i8_reference(&ones, &w).expect("equal lengths")
+        );
+        // Lane 0 saturates at i32::MAX, lane 8 at i32::MIN in the dot;
+        // the corrected arm composes the two saturated refs through
+        // i64 headroom: -1 - 255 * (-80_000) = 20_399_999. A
+        // single-accumulator regime would answer -1 instead.
+        let got = dot_u8_i8_zero_point_corrected_reference(&x, &w, 255).unwrap();
+        assert_eq!(got, 20_399_999);
     }
 }

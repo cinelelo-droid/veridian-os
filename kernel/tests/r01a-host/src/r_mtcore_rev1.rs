@@ -44,6 +44,13 @@
 //!   * lane bookkeeping: `| mtcore-rev-1 |` at `## U-ledger` END,
 //!     `pub mod r_mtcore_rev1;` at lib.rs END, sidecar at the
 //!     convention path, `successor_admits` sorted inserts.
+//!
+//! Re-aimed (mtcore-r1-corr): all six findings resolved — the defect
+//! pins below now stand on the FIXED shapes verbatim (per-lane
+//! `dpbusds` saturating references, the ten-bool/bit-9 comment, a
+//! panic-free smoke.rs, the single cached detector, the eight-site
+//! census, and stub.rs's fully-checked `WeightPlan` + `get_mut`
+//! closure), so a regression flips them back to RED.
 
 #[cfg(test)]
 mod tests {
@@ -176,15 +183,42 @@ mod tests {
     /// F-2/F-3 mechanisms verified — and R-MTCORE-1-1 binds the
     /// residual overclaim: single-accumulator i64 clamp vs per-lane
     /// dpbusds saturation are NOT parity; both shapes coexist today.
+    /// Re-aim (mtcore-r1-corr): resolved — the reference arms run the
+    /// real `dpbusds` regime through `dpbusds_lane_fold` (sixteen i32
+    /// lanes, one saturating add per exact four-product quad per
+    /// 64-byte chunk, saturating fold, saturating tail) and the probe
+    /// test pins the review's counterexample at the per-lane answer -1.
     #[test]
     fn saturating_mechanisms_verified_parity_overclaim_filed() {
         let v = flat(&read_anchor(VNNI));
         for needle in [
-            "letmutsum:i64=0",    // dot_u8_i8_reference single accumulator
-            "sum.saturating_add(", // saturating i64 accumulate
-            ".clamp(i32::MINasi64,i32::MAXasi64)",
+            "fndpbusds_lane_fold(len:usize,product:implFn(usize)->i32)->i32",
+            "letmutlanes=[0i32;16];",
+            "*acc=acc.saturating_add(quad);",
+            "acc.saturating_add(*lane)",
+            "result=result.saturating_add(product(i));",
+            "i32::from(x_u8[i])*i32::from(w_i8[i])",
         ] {
-            assert!(v.contains(needle), "vnni.rs reference lost `{needle}`");
+            assert!(v.contains(needle), "vnni.rs per-lane arm gone: `{needle}`");
+        }
+        // The single-accumulator i64 regime is gone.
+        for needle in [
+            "letmutsum:i64=0",
+            ".clamp(i32::MINasi64,i32::MAXasi64)",
+            "sum=sum.saturating_add(",
+        ] {
+            assert!(
+                !v.contains(needle),
+                "R-1 reopened: single-accumulator clamp back at `{needle}`"
+            );
+        }
+        // The probe test carrying the review's counterexample (-1).
+        let vraw = read_anchor(VNNI);
+        for needle in [
+            "fn dot_u8_i8_reference_matches_per_lane_dpbusds_saturation(",
+            "fn sum_i8_and_zp_reference_track_per_lane_saturation(",
+        ] {
+            assert!(vraw.contains(needle), "vnni.rs probe test gone: `{needle}`");
         }
         let a = flat(&read_anchor(AVX512_VNNI));
         for needle in [
@@ -200,12 +234,21 @@ mod tests {
             !a.contains("_mm512_reduce_add_epi32("),
             "wrapping lane reduce is back"
         );
-        // R-MTCORE-1-1: the corrective's parity claim is present and
-        // falsified — single-accumulator clamp ≠ per-lane saturation.
+        // R-MTCORE-1-1 closed: the corrective doc now describes the
+        // per-lane machine honestly (the falsified 70k-clamp wording is
+        // gone, the amendment names this lane and the counterexample).
         let doc = read_anchor(CORR_MD);
+        for needle in [
+            "dpbusds_lane_fold",
+            "bit-for-bit",
+            "mtcore-r1-corr",
+            "20,400,000",
+        ] {
+            assert!(doc.contains(needle), "F-2 amendment anchor gone: `{needle}`");
+        }
         assert!(
-            doc.contains("parity holds at 70k-element rows"),
-            "F-2 parity cell moved — re-aim R-1"
+            !doc.contains("parity holds at 70k-element rows"),
+            "R-1 reopened: falsified parity claim text returned"
         );
     }
 
@@ -224,31 +267,50 @@ mod tests {
         ] {
             assert!(d.contains(needle), "dispatch.rs missing `{needle}`");
         }
-        // R-MTCORE-1-2: comment says nine bools / bits 0..=8; the pack
-        // writes ten bools through bit 9.
+        // R-MTCORE-1-2 resolved (Re-aim mtcore-r1-corr): the comment
+        // now counts ten bools / bits 0..=9, matching the pack writes
+        // through bit 9.
         assert!(
-            d.contains("isnine`bool`s") && d.contains("bits0..=8holdthefields"),
-            "R-2 comment census changed — re-aim"
+            d.contains("isten`bool`s") && d.contains("bits0..=9holdthefields"),
+            "R-2 fixed comment gone — expected ten bools / bits 0..=9"
         );
+        for needle in ["isnine`bool`s", "bits0..=8holdthefields"] {
+            assert!(
+                !d.contains(needle),
+                "R-2 reopened: stale count back at `{needle}`"
+            );
+        }
         assert!(
             d.contains("(f.x86_avx512_os_supportasu64)<<9"),
             "bit-9 field moved — recount the comment"
         );
-        // R-MTCORE-1-4: features.rs still runs the std detector,
-        // feeding the VNNI runtime gate outside the cache.
+        // R-MTCORE-1-4 resolved (Re-aim mtcore-r1-corr): the residual
+        // `is_x86_feature_detected!` helper is deleted from
+        // features.rs and the VNNI runtime gate reads the shared
+        // detect-once cache like every other gate.
         let feats = flat(&read_anchor(FEATURES));
+        assert_eq!(
+            count(&feats, "is_x86_feature_detected!"),
+            0,
+            "features.rs std detector returned"
+        );
         assert!(
-            count(&feats, "is_x86_feature_detected!") >= 5,
-            "features.rs std detector gone — re-aim R-4"
+            !feats.contains("detect_host_features"),
+            "features.rs uncached detector returned"
         );
         let a = flat(&read_anchor(AVX512_VNNI));
         assert!(
-            a.contains("detect_host_features()"),
-            "avx512_vnni runtime gate re-routed — re-aim R-4"
+            a.contains("detect_runtime_platform_features()"),
+            "avx512_vnni runtime gate no longer reads the cache"
+        );
+        assert!(
+            !a.contains("detect_host_features"),
+            "avx512_vnni runtime gate re-routed off the cache"
         );
         let doc = read_anchor(CORR_MD);
         assert!(
-            doc.contains("the crate never used `is_x86_feature_detected!`"),
+            doc.contains("the crate never used `is_x86_feature_detected!`")
+                && doc.contains("\"never used\" clause is literal"),
             "F-4 cell reworded — re-aim R-4"
         );
     }
@@ -275,58 +337,79 @@ mod tests {
             (4, 2, 2),
             "packed_len call-site census drifted"
         );
+        // Re-aim (mtcore-r1-corr): the F-8 cell now carries the true
+        // eight-site census.
         let doc = read_anchor(CORR_MD);
         assert!(
-            doc.contains("All five call sites"),
+            doc.contains("All eight call sites") && doc.contains("scalar.rs` ×4"),
             "F-8 census cell changed — re-aim R-5"
+        );
+        assert!(
+            !doc.contains("All five call sites"),
+            "R-5 reopened: the five-site miscount returned"
         );
     }
 
     /// R-MTCORE-1-3: `smoke.rs` keeps production-code panic channels
     /// — `.unwrap()` on `groups_per_row` and `assert_eq!` inside the
     /// non-`#[cfg(test)]` `test_grouped_scales`.
+    /// Re-aim (mtcore-r1-corr): resolved — `groups_per_row` propagates
+    /// via `?`, the group count is a typed `SelfTest` refusal, and the
+    /// cfg(test) door returns `Result` — zero panic bytes file-wide.
     #[test]
     fn smoke_residual_panic_channels_filed() {
         let s = flat(&read_anchor(SMOKE));
-        assert!(
-            s.contains("groups_per_row(k,group_size).unwrap()"),
-            "smoke unwrap gone — re-aim R-3"
-        );
-        assert!(
-            s.contains("assert_eq!(groups,3)"),
-            "smoke assert gone — re-aim R-3"
-        );
-        // The cfg(test) module starts after run_microtensor_core_smoke —
-        // test_grouped_scales sits in production code.
-        let raw = read_anchor(SMOKE);
-        let cfg = raw.find("#[cfg(test)]").expect("smoke cfg(test) moved");
-        let prod = flat(&raw[..cfg]);
-        assert!(
-            prod.contains("groups_per_row(k,group_size).unwrap()")
-                && prod.contains("assert_eq!(groups,3)"),
-            "panic channels moved under cfg(test) — re-aim R-3"
-        );
+        for needle in [
+            "groups_per_row(k,group_size)?",
+            "MicroTensorError::SelfTest{name:\"smoke:groups-per-row\",}",
+            "fnsmoke_test_passes()->Result<(),MicroTensorError>",
+        ] {
+            assert!(s.contains(needle), "smoke typed-refusal shape gone: `{needle}`");
+        }
+        for absent in [".unwrap()", ".expect(", "assert!", "assert_eq!", "panic!"] {
+            assert!(
+                !s.contains(absent),
+                "R-3 reopened: panic-channel `{absent}` back in smoke.rs"
+            );
+        }
     }
 
     /// R-MTCORE-1-6: stub.rs's `.expect` is structurally unreachable
     /// but its sibling panic leg is live — `pk`/`p_off`/`s_off` use
     /// unchecked `usize` arithmetic inside `WeightPlan::for_config`.
+    /// Re-aim (mtcore-r1-corr): resolved — every inner product/sum in
+    /// `for_config` is `checked_*` into `WeightArenaTooSmall`, and the
+    /// quantize closure returns `Result` over `get_mut`/`checked_*`
+    /// indexing — the `.expect` and the slice panic leg are both gone.
     #[test]
     fn stub_expect_unreachable_but_unchecked_plan_filed() {
         let s = flat(&read_anchor(STUB));
-        assert!(
-            s.contains(".expect(\"dstispacked_len(k)\")"),
-            "stub .expect moved — re-aim R-6"
-        );
-        assert!(
-            s.contains("letpk=|k:usize,rows:usize|rows*packed_len(k);"),
-            "WeightPlan pk closure now checked — re-aim R-6"
-        );
-        let raw = read_anchor(STUB);
-        assert!(
-            raw.contains("let dst = &mut packed[p_off + r * row_packed..p_off + (r + 1) * row_packed]"),
-            "stub dst slice shape changed — re-aim R-6"
-        );
+        for needle in [
+            "rows.checked_mul(packed_len(k))",
+            "->Result<(),DecodeError>",
+            ".get_mut(row_start..row_end)",
+            "quantize_row_symmetric_i4(row_in,dst)?",
+            "quant_rows(cfg.vocab,cfg.dim,&mutrng,packed,scales,tmp)?;",
+        ] {
+            assert!(s.contains(needle), "stub checked-plan shape gone: `{needle}`");
+        }
+        // Re-aim (mtcore-r1-corr): the unchecked closures legitimately
+        // persist in `layer_offsets`/`head_w_packed` — offset arithmetic
+        // into buffers `for_config` already sized — so absence is
+        // asserted on the plan+fabricate region only.
+        let plan_prefix = &s[..s.find("fnlayer_offsets").expect("layer_offsets gone")];
+        for absent in [
+            ".expect(\"dstispacked_len(k)\")",
+            "letpk=|k:usize,rows:usize|rows*packed_len(k);",
+            "p_off+r*row_packed",
+            "p_off+=rows*row_packed;",
+            "letnq=cfg.n_heads*cfg.head_dim;",
+        ] {
+            assert!(
+                !plan_prefix.contains(absent),
+                "R-6 reopened: unchecked shape back at `{absent}`"
+            );
+        }
     }
 
     /// Pin honesty: `r_mtcore_audit1` is declared in lib.rs (not an
@@ -376,10 +459,14 @@ mod tests {
                 }
             }
         }
+        // Re-aim (mtcore-r1-corr): the corrective GREW the crate —
+        // vnni.rs per-lane machine + probes, smoke.rs typed refusals,
+        // features.rs detector deleted, avx512_vnni.rs cache-routed
+        // gate, dispatch.rs comment recount. 18 files, 3,460 LoC.
         assert_eq!(
             (files, loc),
-            (18, 3_369),
-            "microtensor-core recount drifted — this lane moves zero crates/ bytes"
+            (18, 3_460),
+            "microtensor-core recount drifted — re-derive if crates/ moved"
         );
     }
 
