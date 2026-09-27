@@ -271,11 +271,15 @@ mod tests {
         );
         assert_eq!(&buf[..n], b"vars|-z");
         // The union census — `vars` rows read.
-        assert_eq!(tc::script_gate("vars"), tc::ScriptGate::ReadOnly);
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — ReadOnly is no
+        // longer the head fallthrough; `vars` is a tool-tag verb
+        // with no shell dispatch arm, so the consent derives
+        // Mutating (dispatch refuses `unknown command` either way).
+        assert_eq!(tc::script_gate("vars"), tc::ScriptGate::Mutating);
         assert_eq!(
             tc::script_gate("ls tmp:\nvars\ncat tmp:x"),
-            tc::ScriptGate::ReadOnly,
-            "a read-only vars union drifted"
+            tc::ScriptGate::Mutating,
+            "a vars union consents mutating — vars never runs read-only"
         );
         // The run-line census — `vars` heads no `run` line (not a
         // mutate verb); and a `;` segment refuses it too — the

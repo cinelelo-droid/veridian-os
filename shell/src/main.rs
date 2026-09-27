@@ -10986,6 +10986,12 @@ const U40_TMPFS_SLOTS: u64 = DF_TMPFS_SLOTS;
 /// `mktemp`'s candidate-retry bound — a census that can't find a
 /// fresh name in `MKTEMP_TRIES` refuses `mktemp: too many tries`.
 const MKTEMP_TRIES: u64 = 32;
+/// shellverbs-r1-corr (F-SV1-1): the trailing-X fill rides one
+/// u64 counter — `(u64::BITS / 4)` hex nibbles is its full
+/// entropy. A template asking for more X's than the counter can
+/// uniquely name refuses `mktemp: too many X` instead of shifting
+/// `u64` by ≥64 (debug panic / release masked-shift degradation).
+const MKTEMP_X_MAX: usize = (u64::BITS / 4) as usize;
 /// The `mktemp` candidate base — one monotonic counter inside the
 /// shell, the documented fallback (a census finds no RNG surface
 /// in shell.elf: uniqueness is enforced by the bounded
@@ -11253,7 +11259,13 @@ fn cmd_split(con: u64, arg: Option<&str>) {
     let chunks = if nl == 0 {
         0u64
     } else {
-        (nl as u64 + per - 1) / per
+        // shellverbs-r1-corr (F-SV1-2): div_ceil over the unchecked
+        // `nl + per - 1` — `per` parses any u64 ≥ 1, and the plain
+        // sum overflowed for `per > u64::MAX - nl` (debug panic /
+        // release `chunks=0` silent-skip). div_ceil divides first
+        // and cannot overflow; an absurd `-l` then resolves to the
+        // correct one-chunk plan (or the slot-cap refusal).
+        (nl as u64).div_ceil(per)
     };
     if chunks > U40_TMPFS_SLOTS {
         refuse_line(con, "split: too many chunks");
@@ -11672,8 +11684,15 @@ fn cmd_mktemp(con: u64, arg: Option<&str>) {
     // The trailing X-run — POSIX's replacement span; a template
     // ending elsewhere has no fill site.
     let xrun = tpl.bytes().rev().take_while(|&b| b == b'X').count();
-    if xrun == 0 {
-        refuse_line(con, "mktemp: bad template");
+    if xrun == 0 || xrun > MKTEMP_X_MAX {
+        refuse_line(
+            con,
+            if xrun == 0 {
+                "mktemp: bad template"
+            } else {
+                "mktemp: too many X"
+            },
+        );
         return;
     }
     let Some(ep) = fs_open("tmpfs") else {

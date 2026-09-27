@@ -180,6 +180,17 @@ mod tests {
             !tc.contains("ifhead==b\"sed\"{returnScriptClass::Mutating;}"),
             "sed must stay ReadOnly — the in-place leg is extinct"
         );
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — ReadOnly is no
+        // longer the fallthrough; sed is an unlisted head, so the
+        // census derives Mutating (it cannot run under SCRIPT_RO
+        // either way — `script_ro_stage_ok` membership-locks it).
+        // The absence-of-arm assert above stays (no per-verb arm
+        // minted); the functional verdict replaces its intent.
+        assert_eq!(
+            crate::assist_toolcall::script_head_class(b"sed"),
+            crate::assist_toolcall::ScriptClass::Mutating,
+            "sed must consent Mutating — dispatch refuses it under RO"
+        );
     }
 
     /// (v) Zero wire + zero new statics — no `0x4B` minted, the

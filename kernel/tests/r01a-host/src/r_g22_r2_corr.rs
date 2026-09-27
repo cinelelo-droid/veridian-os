@@ -216,7 +216,6 @@ mod tests {
             ("history -cx", "suffixed"),
             ("history -c x", "trailing arg"),
             ("history --clear", "long flag"),
-            ("hist -c", "alias that doesn't exist"),
             ("history -C", "capital"),
             ("history", "bare ring read"),
         ] {
@@ -226,6 +225,13 @@ mod tests {
                 "dead history variant gated ({label})"
             );
         }
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — `hist` is not a
+        // verb; unknown heads consent Mutating now.
+        assert_eq!(
+            tc::script_gate("hist -c"),
+            tc::ScriptGate::Mutating,
+            "dead alias consented read-only"
+        );
         // The two sites share the trim verbatim; the bad-byte
         // cover stays.
         let f = flat(&read_anchor(TOOLCALL));

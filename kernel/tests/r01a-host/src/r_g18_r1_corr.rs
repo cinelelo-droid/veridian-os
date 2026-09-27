@@ -818,7 +818,7 @@ mod tests {
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22-r3-corr)
-        assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */ || a.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25): +105 sysinfo census/consts/arms */ || a.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || a.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */ || a.contains("(ASTOOL, 3543)") /* Re-aim (merge u40) */ || a.contains("(ASTOOL, 3643)") /* Re-aim (merge g27) */, "r_urt_audit1 census missing (ASTOOL, 3090)");
+        assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */ || a.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25): +105 sysinfo census/consts/arms */ || a.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || a.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */ || a.contains("(ASTOOL, 3543)") /* Re-aim (merge u40) */ || a.contains("(ASTOOL, 3643)") /* Re-aim (merge g27) */ || a.contains("(ASTOOL, 3660)") /* Re-aim (shellverbs-r1-corr) */, "r_urt_audit1 census missing (ASTOOL, 3090)");
         assert!(
             a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)") || a.contains("(TOOLCALL, 3158usize)") || a.contains("(TOOLCALL, 3403usize)") /* Re-aim (g25) */ || a.contains("(TOOLCALL, 3641usize)") /* Re-aim (g26) */ || a.contains("(TOOLCALL, 3666usize)") /* Re-aim (a-wave5-corr): bound guard + floor guards +25 */ || a.contains("(TOOLCALL, 3679usize)") /* Re-aim (merge shell-r3) */ || a.contains("(TOOLCALL, 3943usize)") /* Re-aim (merge g27) */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
             "r_urt_audit1 census missing (TOOLCALL)"
@@ -904,14 +904,14 @@ mod tests {
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
         assert!((count("shared/src/assist_toolcall.rs") == 3_537 || count("shared/src/assist_toolcall.rs") == 3_543 /* Re-aim (merge u40) */ ||
-                count("shared/src/assist_toolcall.rs") == 3_643 /* Re-aim (merge g27) */) /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105 /* Re-aim (merge shell-r3) */
+                count("shared/src/assist_toolcall.rs") == 3_660 /* Re-aim (merge g27) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */) /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105 /* Re-aim (merge shell-r3) */
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         // Re-aim (u5): +29 — drain_lapsed typed note + BAD_SID classify + stale-bound ABORT.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_943 /* Re-aim (merge g27) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec */); // Re-aim (g22): script arm // Re-aim (a-wave4-corr): +7 /* Re-aim (merge shell-r3) */
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
         // Re-aim (u5): +6 — ask's typed session-lapsed print.
-        assert_eq!(count("shell/src/main.rs"), 16_616 /* Re-aim (merge u40): +957 — u40 verbs */ /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
+        assert_eq!(count("shell/src/main.rs"), 16_635 /* Re-aim (merge u40): +957 — u40 verbs */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
         // Re-aim (g22): SCRIPT_CAP tee + exec_script /* Re-aim (merge shell-r3) */
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (u5): +21 — SLOT_EPOCH + direct-index find_sid + epoch mint.

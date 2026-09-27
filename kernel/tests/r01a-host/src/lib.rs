@@ -10541,6 +10541,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_rev1",
         "r_shell_ro_gate_rev1", /* Re-aim (merge shell-r3) */
+        // Re-aim (shellverbs-r1-corr): corrective pin file admitted at END.
+        "r_shellverbs_r1_corr",
         // Re-aim (shellverbs-rev-1): review pin file admitted at END.
         "r_shellverbs_rev1",
         "r_sys_audit1",
@@ -10876,6 +10878,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| shell-rev-1 |",
         "| shell-ro-gate-rev-1 |", /* Re-aim (merge shell-r3) */
         // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
+        "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
         "| shellverbs-rev-1 |",
         "| sys-r1-corr |",
         "| sys-rev-1 |",
@@ -11067,3 +11070,9 @@ pub mod r_kvcache_r3_corr;
 // arithmetic defects pinned verbatim (mktemp shift, split div-ceil)
 // — zero kernel/src bytes.
 pub mod r_shellverbs_rev1;
+
+// `r_shellverbs_r1_corr` — the shellverbs-r1-corr corrective closing
+// REVIEW-SHELLVERBS-1's three findings: mktemp X-run bound
+// (MKTEMP_X_MAX = u64 nibble width), split div_ceil chunks, consent
+// derived from the single RO verb table.
+pub mod r_shellverbs_r1_corr;

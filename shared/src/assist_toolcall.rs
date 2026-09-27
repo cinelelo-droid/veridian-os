@@ -3258,13 +3258,10 @@ fn tail_dollar_sourced(tail: &[u8]) -> bool {
 /// uncensused (the `eval` precedent verbatim); the `edit`/`ed`/`ask`/`tool`/
 /// `toolrep`/`toolseq` heads are interactive (the U20 REPL ban
 /// verbatim — refuse at parse, never gate or run); `quit`/`exit`
-/// stay ReadOnly here — the census class — but dispatch refuses
-/// them under SCRIPT_RO (`SCRIPT_RO_VERBS` has no seat for a
-/// terminate verb; a mid-script exit can no longer ride a
-/// read-only consent).
-/// Everything else — assigns, observation verbs, unknown heads —
-/// is the read-only class whose dispatch-side verdict lands
-/// inline.
+/// class Mutating since shellverbs-r1-corr (F-SV1-3) — they cannot
+/// run under SCRIPT_RO (`SCRIPT_RO_VERBS` has no seat for a
+/// terminate verb), so consenting them read-only was the same
+/// consent-then-refuse wart as the unlisted stream verbs.
 pub fn script_head_class(head: &[u8]) -> ScriptClass {
     if TOOL_RUN_VERBS.iter().any(|v| v.as_bytes() == head)
         || head == b"run"
@@ -3298,7 +3295,27 @@ pub fn script_head_class(head: &[u8]) -> ScriptClass {
     {
         return ScriptClass::Interactive;
     }
-    ScriptClass::ReadOnly
+    // shellverbs-r1-corr (F-SV1-3): ReadOnly is DERIVED from the
+    // one table the RO dispatch gate enforces — no longer the
+    // unlisted-head default. A head consents read-only iff it is
+    // an `SCRIPT_RO_VERBS` member; every unlisted head — sed, the
+    // u39/u40 read-side streams, tool-tag verbs (sysinfo/search/
+    // memsearch/vars/mem/lookup/script — no shell dispatch arm
+    // exists for them), construct carriers that reach a stage
+    // (`for`/`elif`/`fi`/`done`/`esac`; `if`/`while`/`then`/`do`/
+    // `else`/`case`/`in`/`)` re-head in `script_row_class` before
+    // here and `done`-family strays refused at dispatch under RO),
+    // `quit`/`exit`, and unknown words — consents Mutating and
+    // executes under the confirm posture instead of passing the
+    // consent display read-only and refusing `script: read-only`
+    // mid-script. Consent is now exactly what the gate can honor.
+    // `script_ro_stage_ok` and the dispatch gate are unchanged —
+    // dispatch stays the security boundary at identical strength.
+    if SCRIPT_RO_VERBS.iter().any(|v| v.as_bytes() == head) {
+        ScriptClass::ReadOnly
+    } else {
+        ScriptClass::Mutating
+    }
 }
 
 /// a-shell-r3cc-corr (R-SHELL-R3CC-REV-1-1): the read-only

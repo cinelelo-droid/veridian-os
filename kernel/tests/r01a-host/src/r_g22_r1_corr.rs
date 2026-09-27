@@ -137,17 +137,15 @@ mod tests {
             // Read-only unions unchanged.
             ("ls tmp:", "bare read"),
             ("ls tmp: | wc", "read pipe"),
-            ("if [ -e tmp:x ]; then cat tmp:x; fi", "if read arm"),
             ("cat tmp:x | grep x | wc", "multi-stage read"),
             ("ls tmp:\ncat tmp:x\nwc tmp:x", "multi-row read"),
-            // Truncated case and the dead verbs stay in the
-            // unknown-read default.
+            // Truncated case stays ReadOnly — the malformed
+            // construct breaks in the census before stage classing.
+            // Re-aim (shellverbs-r1-corr): F-SV1-3 — consent now
+            // derives from the RO table alone; `fi`/`elif`/`until`/
+            // `quit`/`exit` stage heads are non-members and moved
+            // to the Mutating array below.
             ("case x", "case carries no `)` arm"),
-            ("elif x", "elif bare"),
-            ("until ls; do ls; done", "until is not a verb"),
-
-            ("quit", "quit is not a mutation"),
-            ("exit", "exit is not a mutation"),
             // `$$`/`$?` on non-scanning verbs ride the same
             // head-rule; on echo they gate (see the hole pin).
             ("ls $$", "pid read via ls"),
@@ -157,6 +155,23 @@ mod tests {
                 tc::script_gate(lines),
                 tc::ScriptGate::ReadOnly,
                 "a sanctioned line drifted ({label})"
+            );
+        }
+        // Re-aim (shellverbs-r1-corr): the dead/terminate heads
+        // and the `fi`/`elif`/`until` carriers — none are RO-table
+        // members, so the dispatch gate always refused them under
+        // RO; the honest consent is Mutating (F-SV1-3).
+        for (lines, label) in [
+            ("if [ -e tmp:x ]; then cat tmp:x; fi", "fi head is not a member"),
+            ("elif x", "elif — stray head, never dispatches RO"),
+            ("until ls; do ls; done", "until is not a verb"),
+            ("quit", "quit refuses under RO — Mutating is honest"),
+            ("exit", "exit refuses under RO — Mutating is honest"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "an unlisted-head union slipped back to read-only ({label})"
             );
         }
     }

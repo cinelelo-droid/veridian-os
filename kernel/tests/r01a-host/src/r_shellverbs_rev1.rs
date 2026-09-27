@@ -28,6 +28,8 @@
 //! Review pins are needle-shaped on CURRENT source: F-1/F-2 pin the
 //! buggy expressions verbatim so a corrective that replaces them
 //! must re-aim this module (equal-or-stronger, marked).
+//! Re-aimed by shellverbs-r1-corr — defect/note pins now bind the
+//! FIXED shapes (`closed_f1`/`closed_f2`/`closed_f3`).
 
 #[cfg(test)]
 mod tests {
@@ -285,71 +287,121 @@ mod tests {
         }
     }
 
-    /// F-SV1-1 — the mktemp shift-overflow shape pins the CURRENT
-    /// defect: the unbounded shift expression is present and there
-    /// is no xrun cap above 16. A corrective replacing it re-aims
-    /// this pin (equal-or-stronger, marked).
+    /// F-SV1-1 — Re-aim (shellverbs-r1-corr): FIXED. The X-run is
+    /// bound at `MKTEMP_X_MAX = u64::BITS / 4 = 16` and refused
+    /// `mktemp: too many X`; the shift can no longer reach ≥64
+    /// (`xrun ≤ 16` ⇒ `4*(xrun-1-k) ≤ 60`). Pins BOTH the bound
+    /// and the surviving fill expression so a regression re-opens.
     #[test]
-    fn defect_f1_mktemp_shift() {
+    fn closed_f1_mktemp_xrun_bound() {
         let f = flat(&read_anchor(SHELL_MAIN));
         assert!(
-            f.contains("base>>(4*(xrun-1-k)asu64)"),
-            "F-SV1-1 site changed — corrective must re-aim"
+            f.contains("constMKTEMP_X_MAX:usize=(u64::BITS/4)asusize;"),
+            "the derived 16-nibble bound is gone"
         );
-        // No upper bound on xrun exists anywhere in cmd_mktemp.
-        let s = f.find("fncmd_mktemp(").unwrap();
-        let seg = &f[s..s + 9000.min(f.len() - s)];
         assert!(
-            !seg.contains("xrun>") && !seg.contains("xrun>=")
-                && !seg.contains(".min(16)") && !seg.contains("xrun.min("),
-            "an xrun bound silently appeared — re-aim instead"
+            f.contains("xrun==0||xrun>MKTEMP_X_MAX"),
+            "the xrun bound check is gone"
+        );
+        assert!(
+            f.contains("\"mktemp:toomanyX\""),
+            "the distinct refusal tag is gone"
+        );
+        // The fill expression survives but can never shift ≥64.
+        assert!(
+            f.contains("base>>(4*(xrun-1-k)asu64)"),
+            "the nibble fill drifted — check the shift bound again"
         );
     }
 
-    /// F-SV1-2 — the split div-ceil add-overflow pins the CURRENT
-    /// defect: the unchecked `nl + per - 1` product survives and
-    /// `-l` still parses any `u64 >= 1` with no cap.
+    /// F-SV1-2 — Re-aim (shellverbs-r1-corr): FIXED. The chunk
+    /// count is `div_ceil` — division-first, cannot overflow; a
+    /// `per = u64::MAX` plan resolves to one chunk (POSIX-correct)
+    /// and absurd plans still refuse at `U40_TMPFS_SLOTS`. Pins
+    /// the fixed shape, the bug's absence, and the two guards.
     #[test]
-    fn defect_f2_split_ceil_overflow() {
+    fn closed_f2_split_div_ceil() {
         let f = flat(&read_anchor(SHELL_MAIN));
         assert!(
-            f.contains("(nlasu64+per-1)/per"),
-            "F-SV1-2 site changed — corrective must re-aim"
+            !f.contains("(nlasu64+per-1)/per"),
+            "the unchecked nl+per-1 product returned"
+        );
+        assert!(
+            f.contains("(nlasu64).div_ceil(per)"),
+            "div_ceil is gone — check the chunk arithmetic"
         );
         let s = f.find("fncmd_split(").unwrap();
         let seg = &f[s..s + 4000.min(f.len() - s)];
-        // `-l` admits every u64 >= 1 — no upper bound beside the gate.
         assert!(
             seg.contains("Some(v)ifv>=1"),
-            "split -l parse gained a bound — re-aim instead"
+            "split -l parse dropped the >=1 gate — re-aim instead"
         );
         assert!(
-            !seg.contains("per>") && !seg.contains("checked_add"),
-            "a per bound silently appeared — re-aim instead"
+            seg.contains("chunks>U40_TMPFS_SLOTS"),
+            "the chunk-count preflight refusal is gone"
         );
     }
 
-    /// F-SV1-3 — the consent/dispatch asymmetry: the twelve
-    /// excluded-but-read-only verbs are NOT in SCRIPT_RO_VERBS and
-    /// NOT in the Mutating head list — consent calls them ReadOnly,
-    /// dispatch refuses. Deliberate fail-closed; pinned so a
-    /// corrective must choose deliberately (widen table or tighten
-    /// consent) and re-aim.
+    /// F-SV1-3 — Re-aim (shellverbs-r1-corr): FIXED BY
+    /// CONSTRUCTION. `script_head_class`'s ReadOnly class is no
+    /// longer the unlisted-head default — it is DERIVED from
+    /// `SCRIPT_RO_VERBS` membership alone (the same single table
+    /// the dispatch gate enforces — consent is now exactly what
+    /// the gate can honor). The twelve excluded verbs consent
+    /// Mutating — never consented "read-only" then refused. The
+    /// dispatch gate is untouched: the same verbs still refuse
+    /// under `script_ro_stage_ok`.
     #[test]
-    fn note_f3_consent_dispatch_asymmetry() {
+    fn closed_f3_consent_derived_from_table() {
+        use crate::assist_toolcall as tc;
         let f = flat(&read_anchor(TOOLCALL));
-        let ro = &f[f.find("SCRIPT_RO_VERBS:[&str;46]").unwrap()
-            ..f.find("pubfnscript_ro_stage_ok").unwrap()];
+        // The derivation itself: ReadOnly ⇔ RO-table member — no
+        // unlisted fallthrough remains inside head_class.
         let hc = &f[f.find("pubfnscript_head_class").unwrap()..];
-        let hc = &hc[..hc.find("ScriptClass::ReadOnly}").unwrap()];
+        let hc = &hc[..hc.find("pubfnscript_ro_stage_ok").unwrap()];
+        assert!(
+            hc.contains(
+                "ifSCRIPT_RO_VERBS.iter().any(|v|v.as_bytes()==head){ScriptClass::ReadOnly}else{ScriptClass::Mutating}"
+            ),
+            "head_class no longer derives ReadOnly from the RO table"
+        );
+        // The twelve verbs consent Mutating (functional) and the
+        // dispatch gate still refuses them under read-only posture.
         for v in ["sed", "nl", "tac", "rev", "fold", "comm", "join",
                   "paste", "fmt", "seq", "yes", "uname"] {
-            let b = format!("\"{v}\"");
-            assert!(!ro.contains(&b), "{v} entered the RO table — re-aim");
-            let hb = format!("head==b\"{v}\"");
+            assert_eq!(
+                tc::script_head_class(v.as_bytes()),
+                tc::ScriptClass::Mutating,
+                "{v} still consents read-only — the consent lies"
+            );
             assert!(
-                !hc.contains(&hb),
-                "{v} became Mutating-classed — re-aim"
+                !tc::script_ro_stage_ok(v.as_bytes(), b"", false),
+                "{v} runs under read-only consent — the gate weakened"
+            );
+        }
+        // Construct carriers that reach a stage head consent
+        // Mutating too — `for`/`elif`/`fi`/`done`/`esac` are not in
+        // the RO table, so the dispatch gate refuses them under RO;
+        // consenting them read-only was the same wart as the verbs.
+        // (`if`/`while`/`then`/`do`/`else`/`case`/`in`/`)` re-head
+        // or consume in the row census before head_class sees them.)
+        for v in ["for", "elif", "fi", "done", "esac", "quit",
+                  "exit", "sysinfo", "search", "vars", "mem",
+                  "lookup", "memsearch", "script", "until"] {
+            assert_eq!(
+                tc::script_head_class(v.as_bytes()),
+                tc::ScriptClass::Mutating,
+                "{v} still consents read-only — the consent lies"
+            );
+        }
+        // Members still consent ReadOnly; spot-check across the
+        // tail-dependent family and plain reads.
+        for v in ["echo", "ls", "cat", "diff", "cmp", "xargs",
+                  "history", "trap", "set", "export", "test"] {
+            assert_eq!(
+                tc::script_head_class(v.as_bytes()),
+                tc::ScriptClass::ReadOnly,
+                "member {v} lost the read-only consent"
             );
         }
     }
@@ -385,12 +437,11 @@ mod tests {
         let lm = last_mod.unwrap_or("");
         let end = lm.find(';').map(|i| &lm[..i + 1]).unwrap_or("");
         assert!(
+            // Re-aim (shellverbs-r1-corr): pass the raw decl — the
+            // helper strips `pub mod `/`;` itself and needs the
+            // prefix to reach the MODS branch.
             end == "pub mod r_shellverbs_rev1;"
-                || crate::successor_admits(
-                    end.strip_prefix("pub mod ")
-                        .and_then(|s| s.strip_suffix(';'))
-                        .unwrap_or("")
-                ),
+                || crate::successor_admits(end),
             "own decl not at END (or successor-admitted): {end}"
         );
         // MODS + ROWS entries exist and sit sorted.

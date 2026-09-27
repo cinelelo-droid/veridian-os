@@ -165,19 +165,36 @@ mod tests {
             );
         }
 
-        // ── Consistent ReadOnly — nothing dispatches a Mutating verb
-        // (empty list / malformed / items / read-only verb).
+        // ── Consistent ReadOnly — only the bare truncated `case`
+        // stays ReadOnly: the census's `case` leg still refuses the
+        // malformed construct before any unlisted head is reached.
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — consent derives
+        // from the RO table alone; every shape carrying `missing`,
+        // `esac`, `done` or `for` stage heads moved to Mutating
+        // (those heads always refused at the RO dispatch gate).
         for s in [
-            "case a)b in *) ;; esac",                // empty list
-            "case a)b in missing *) rm tmp:v;; esac",// missing-in refuse
-            "case a)b in *) ls;; esac",              // ls runs — ReadOnly
             "case a)b",                              // bare case — malformed
-            "for f in a)b *) rm tmp:v; do ls; done", // items, not commands
         ] {
             assert_eq!(
                 tc::script_gate(s),
                 tc::ScriptGate::ReadOnly,
                 "consistent shape {s} drifted"
+            );
+        }
+        // Re-aim (shellverbs-r1-corr): closed constructs + the
+        // post-`in` pattern word (`missing` is censused as a stage
+        // head) consent Mutating now — all are non-members the RO
+        // gate refused; the consent was a lie (F-SV1-3).
+        for s in [
+            "case a)b in missing *) rm tmp:v;; esac",// pattern word censused
+            "case a)b in *) ;; esac",                // empty list
+            "case a)b in *) ls;; esac",              // ls runs — esac Mutating
+            "for f in a)b *) rm tmp:v; do ls; done", // items, not commands
+        ] {
+            assert_eq!(
+                tc::script_gate(s),
+                tc::ScriptGate::Mutating,
+                "honest-consent shape {s} drifted"
             );
         }
 
@@ -711,8 +728,8 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 16_616usize) /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */,  /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + guard + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
-            (TOOLCALL, 3_643usize) /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
+            (SHELL, 16_635usize) /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */,  /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + guard + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
+            (TOOLCALL, 3_660usize) /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
             (RUNTIME, 3_943usize) /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {
             let src = read_anchor(f);

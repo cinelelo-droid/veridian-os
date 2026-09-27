@@ -1,0 +1,52 @@
+TIMESTAMP: 2026-09-27
+RUNNER: devin (session devin-a295bbddef794b779b861c27f496ccf0)
+LANE: shellverbs-r1-corr — corrective closing REVIEW-SHELLVERBS-1 (verdict REVISE, 0c/0M/2m/1n)
+SCOPE: shell/src/main.rs + shared/src/assist_toolcall.rs (shell only; zero kernel/src bytes,
+zero frozen-wire bytes — d3_contract.rs untouched)
+BASE: 48a9015f (rev/shellverbs-1 tip — carries the review's pins; re-aimed where the fix
+flipped them)
+BRANCH: corr/shellverbs-1
+COMMITS: shellverbs-r1-corr: ×3
+VERDICT: 3/3 findings CLOSED by construction (F-SV1-1 mktemp X-run bound;
+F-SV1-2 split div_ceil; F-SV1-3 consent derived from the single RO table)
+
+FINDINGS DISPOSITIONS:
+- F-SV1-1 (minor) FIXED — `MKTEMP_X_MAX: usize = (u64::BITS / 4) as usize` (16) +
+  `xrun == 0 || xrun > MKTEMP_X_MAX` refuse arm (`mktemp: bad template` / `mktemp:
+  too many X`) before `base >> (4 * (xrun - 1 - k))`; shift ≤ 60 < 64 proven over
+  every admitted (xrun, k) pair — no debug panic, no release masked-shift names.
+- F-SV1-2 (minor) FIXED — `(nl as u64).div_ceil(per)` replaces `(nl + per - 1) / per`;
+  `-l` operand still `u64 ≥ 1`, `chunks > U40_TMPFS_SLOTS` refuses absurd counts
+  (`split -l u64::MAX` → `split: too many chunks`, not panic / `wrote 0 chunks`).
+- F-SV1-3 (note) FIXED — `script_head_class` ReadOnly = pure `SCRIPT_RO_VERBS`
+  membership projection; unlisted-head default removed. sed + 11 u39/u40 streams,
+  tool-tag verbs, quit/exit, dead `hist`, for/elif/fi/done/esac heads now consent
+  Mutating honestly. `script_ro_stage_ok` byte-identical (the security boundary);
+  consent ⇔ gate parity pinned.
+
+NUMERIC-ARG SWEEP (F-SV1-2 follow-through, every site listed in
+docs/corr/SHELLVERBS-1-CORRECTIVE.md): mktemp + split were the only defects;
+fold (1..=FOLD_W_MAX), fmt (1..=FMT_W_MAX), seq (i128 rem cap + checked_add +
+U40_ROW_MAX), join (u17_nth_field), sed (saturating_*), head/tail (-n bound),
+cmp (CMP_MAX_BYTES/DIFF_SYNC_MAX), cut (CUT_FIELDS_MAX + checked_mul),
+nl/comm/paste/tac/rev/uniq/sort/tr/yes/uname/sysinfo/search/memsearch/vars/mem/
+lookup/expr — no unchecked `+ - * <<` on parsed operands.
+
+NOTES: re-aims `Re-aim (shellverbs-r1-corr)` — review defect pins flipped to fixed
+shapes in r_shellverbs_rev1 (closed_f1/f2/f3); flipped consent verdicts re-asserted
+Mutating in r_u38/r_u39/r_u40/r_g24/r_g25/r_g26/r_g22/r_g22_rev1/r_g22_r1_corr/
+r_g22_r1_corr_rev1/r_g22_r3_corr/r_shell_r3cc_rev1/r_shell_ro_gate_rev1;
+`a\nb\nc…` Lines fixtures → nine `ls` rows (unlisted heads consent Mutating before
+the row bound); LoC cells SHELL 16616→16635 / ASTOOL·TOOLCALL 3643→3660 re-derived
+in r_urt_audit1 + 9 consumer files (two u40-era dead-comment unions corrected to
+real disjuncts). successor_admits MODS/ROWS sorted inserts.
+
+GATES:
+1. host suite — `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+   ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib`
+2. `bash tools/check-abi-freeze.sh` (repo root)
+3. `cargo check -p veridian-kernel` (repo root)
+4. `cargo check -p veridian-shared -p shell -p userland_rt -p assistant` (repo root)
+
+GATE TAILS (verbatim):
+<filled at merge — record the four command tails here>

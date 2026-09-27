@@ -174,19 +174,32 @@ mod tests {
         for (lines, label) in [
             // A subst capture consumed by a verb with no `>` arg
             // scan stays read — expansion is visible to the user.
-            // Unknown-command heads stay ReadOnly — dispatch's
-            // own `unknown command` lands inline.
-
+            // Re-aim (shellverbs-r1-corr): F-SV1-3 — only `case x`
+            // stays ReadOnly here (the malformed-construct census
+            // break). Unlisted heads consent Mutating now: none of
+            // these could ever run under the RO dispatch gate.
             ("case x", "case carries no `)` arm"),
-            ("elif x", "elif bare"),
-            ("until ls; do ls; done", "until is not a verb"),
-            ("quit", "quit is not a mutation"),
-            ("exit", "exit is not a mutation"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
                 tc::ScriptGate::ReadOnly,
                 "a sanctioned line drifted ({label})"
+            );
+        }
+        // Re-aim (shellverbs-r1-corr): the dead/terminate heads —
+        // `elif`/`until` are no dispatch verbs and `quit`/`exit`
+        // refuse under RO — consent Mutating, not the read-only
+        // lie they carried pre-fix.
+        for (lines, label) in [
+            ("elif x", "elif — stray head, never dispatches RO"),
+            ("until ls; do ls; done", "until is not a verb"),
+            ("quit", "quit refuses under RO — Mutating is honest"),
+            ("exit", "exit refuses under RO — Mutating is honest"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "an unlisted-head line slipped back to read-only ({label})"
             );
         }
         // The pipe boundary owns the refusal at DISPATCH — but
@@ -257,10 +270,14 @@ mod tests {
             tc::ScriptGate::NestedTool,
             "nested-tool slipped"
         );
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — `a`-`i` heads are
+        // unlisted and consent Mutating now (the first row wins
+        // before the row bound fires); nine RO-table rows still
+        // exercise the Lines bound.
         assert_eq!(
-            tc::script_gate("a\nb\nc\nd\ne\nf\ng\nh\ni"),
+            tc::script_gate("ls\nls\nls\nls\nls\nls\nls\nls\nls"),
             tc::ScriptGate::Lines,
-            "nine rows passed SCRIPT_LINES_MAX"
+            "nine read-only rows passed SCRIPT_LINES_MAX"
         );
         let over = "x".repeat(tc::SCRIPT_BYTES_MAX + 1);
         assert_eq!(tc::script_gate(&over), tc::ScriptGate::Bytes);

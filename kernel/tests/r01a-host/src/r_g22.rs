@@ -269,19 +269,31 @@ mod tests {
             ("ls tmp:", "bare read"),
             ("x=3; ls $x", "assign + var read via ls"),
             ("ls tmp: | wc", "read pipe"),
-            (
-                "for f in $(ls tmp:); do ls $f; done",
-                "for over read subst",
-            ),
-            ("if [ -e tmp:x ]; then cat tmp:x; fi", "if read arm"),
             ("cat tmp:x | grep x | wc", "multi-stage read"),
-            ("quit", "quit is not a mutation"),
             ("ls tmp:\ncat tmp:x\nwc tmp:x", "multi-row read"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
                 tc::ScriptGate::ReadOnly,
                 "a read-only union drifted ({label})"
+            );
+        }
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — consent derives
+        // from the RO table alone now; `for`/`fi`/`quit` stage
+        // heads are non-members the dispatch gate always refused
+        // under RO, so the honest consent is Mutating.
+        for (lines, label) in [
+            (
+                "for f in $(ls tmp:); do ls $f; done",
+                "for/done heads are not RO-table members",
+            ),
+            ("if [ -e tmp:x ]; then cat tmp:x; fi", "fi head is not a member"),
+            ("quit", "quit refuses under RO — Mutating is honest"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "an unlisted-head union slipped back to read-only ({label})"
             );
         }
         // Re-aim (g22-r1-corr): the `$`-in-echo-args class joined
@@ -359,10 +371,14 @@ mod tests {
                 "an interactive head slipped the U20 ban ({label})"
             );
         }
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — `a`-`i` heads are
+        // unlisted and consent Mutating now (the first row wins
+        // before the row bound fires); nine RO-table rows still
+        // exercise the Lines bound.
         assert_eq!(
-            tc::script_gate("a\nb\nc\nd\ne\nf\ng\nh\ni"),
+            tc::script_gate("ls\nls\nls\nls\nls\nls\nls\nls\nls"),
             tc::ScriptGate::Lines,
-            "nine decoded rows passed SCRIPT_LINES_MAX"
+            "nine read-only rows passed SCRIPT_LINES_MAX"
         );
         let over = "x".repeat(tc::SCRIPT_BYTES_MAX + 1);
         assert_eq!(
