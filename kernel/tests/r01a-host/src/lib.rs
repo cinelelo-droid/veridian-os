@@ -10407,6 +10407,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_mtcore_audit1", /* Re-aim (merge class-rrc): mtcore audit mod label unioned */
         "r_mtcore_corr", /* Re-aim (a-mtcore-corr): the corrective's pin file admitted at END */
         "r_mtcore_r1_corr", /* Re-aim (mtcore-r1-corr): the review corrective's pin file admitted at END */
+        "r_mtcore_r1_rev1", /* Re-aim (mtcore-r1-rev-1): the review pin file admitted at END */
         "r_mtcore_rev1", /* Re-aim (mtcore-rev-1): the review pin file admitted at END */
         "r_cnode_audit1",
         "r_cnode_corr",
@@ -10835,6 +10836,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| mem-r1-corr |",
         "| mem-rev-1 |",
         "| mtcore-r1-corr |", /* Re-aim (mtcore-r1-corr) */
+        "| mtcore-r1-rev-1 |", /* Re-aim (mtcore-r1-rev-1) */
         "| mtcore-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
@@ -11000,3 +11002,8 @@ pub mod r_kvcache_r2_corr;
 // census, panic-free smoke, single cached detector, eight-site census,
 // checked WeightPlan — zero kernel/src bytes.
 pub mod r_mtcore_r1_corr;
+
+// `r_mtcore_r1_rev1` — adversarial review of the mtcore-r1-corr
+// corrective: all six closures verified at mechanism level (dpbusds
+// parity proven on real AVX-512 VNNI hardware); two notes filed.
+pub mod r_mtcore_r1_rev1;
