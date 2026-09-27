@@ -1,0 +1,32 @@
+TIMESTAMP: 2026-09-27T19:10Z
+BASE: hoplite/parion-f1e092d0 (tip 5c14ab1d at lane start)
+BRANCH: feat/door-contract
+VERDICT: PASS — Track U Wave C C1. shared/src/door_contract.rs names the
+service-door contract (wire geometry, envelope offsets, reply codec,
+canonical ERR roles, VB1 negotiation, probe-liveness + deposit-revoke
+pattern docs); userland_rt gains the server-side legs (door_request,
+door_revoke_deposits, door_probe_armed/door_tid_dead, DoorEpoch +
+DoorGate/DoorHello/DoorClose, DoorPull); docs/tracku/DOOR-CONTRACT.md
+is the doc page. No wire change, no ABI drift; the four doors keep
+their code (unadopted — pinned absent). Two URT_LIB LoC census cells
+re-aimed 889 -> 1133 (`Re-aim (door-contract)`, r_audit_door1 +
+r_urt_audit1).
+GATES:
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail: `test result: ok. 6094 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.74s`
+2. bash tools/check-abi-freeze.sh
+   tail: `PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)`
+         `PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty`
+         `PASS: frozen surface identical to committed manifest (regen provenance verified)`
+3. cargo check matrix — all `Finished dev profile`:
+   - veridian-kernel --target x86_64-unknown-none: Finished (2.63s)
+   - veridian-kernel --features virtio: Finished (3.35s)
+   - veridian-kernel --features bringup-self-tests: Finished (2.52s)
+   - veridian-kernel --features iommu-program: Finished (3.09s)
+   - veridian-shared: Finished; shell: Finished; userland_rt: Finished;
+     assistant: Finished; init: Finished; registry: Finished;
+     bootcheck: Finished
+4. crate tests (from /tmp, same env):
+   - crates/veridian-vfs-core: `test result: ok. 1191 passed; 0 failed; 0 ignored`
+   - crates/microtensor-core: `test result: ok. 63 passed; 0 failed; 0 ignored`
+   - crates/microtensor-kv-cache: `test result: ok. 15 passed; 0 failed; 0 ignored`
