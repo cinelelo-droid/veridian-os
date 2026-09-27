@@ -50,6 +50,14 @@
 //!     convention path + zero kernel/src bytes (recount pin freezes
 //!     (246, 148_786, 574, 138)).
 //!
+//! Follow-up `conf-r2-rev-1: nit` (accepted n-CONFR2-2 low-effort
+//! half): `tools/check-abi-freeze.sh` exports `GIT_NO_REPLACE_OBJECTS=1`
+//! for every git read (check_abi_scope.py setdefaults it for direct
+//! invocation — the masked-dirty-commit probe then names the REAL
+//! commit, `regen provenance @ ee824cdf`), and the cite matcher now
+//! demotes lowercase `adr-<n>` and `｜…｜`/`\|…\|` label costumes —
+//! all verified live in the sidecar.
+//!
 //! No re-aims: this lane only ADDS — `successor_admits` MODS/ROWS
 //! sorted inserts admit the new END placements through the union.
 
@@ -242,7 +250,44 @@ mod tests {
         );
     }
 
-    /// (vii) Zero kernel/src bytes moved on this lane — the recount
+    /// (vii) n-CONFR2-2 nit — every git read is replace-immune: the
+    /// wrapper exports `GIT_NO_REPLACE_OBJECTS=1` before any `git`
+    /// call, and check_abi_scope.py setdefaults it for direct
+    /// invocation (live: the masked-dirty-commit probe then fails with
+    /// the REAL commit named — `regen provenance @ ee824cdf`).
+    #[test]
+    fn nit_no_replace_objects() {
+        let sh = read_anchor("tools/check-abi-freeze.sh");
+        assert!(
+            sh.contains("export GIT_NO_REPLACE_OBJECTS=1"),
+            "check-abi-freeze.sh lost the replace-immunity export"
+        );
+        let py = read_anchor(SCOPE_PY);
+        assert!(
+            py.contains("os.environ.setdefault(\"GIT_NO_REPLACE_OBJECTS\""),
+            "check_abi_scope.py lost the replace-immunity setdefault"
+        );
+    }
+
+    /// (viii) n-CONFR2-2 nit — cite-shape costumes demote like the
+    /// canonical forms: CITE_ADR_RE is case-insensitive (`adr-9999`
+    /// demotes to ADR-9999) and CITE_ROW_RE accepts fullwidth `｜` and
+    /// escaped `\|` delimiters (live probes in the sidecar: all ghost
+    /// shapes named, all real cites clean).
+    #[test]
+    fn nit_cite_shape_costumes_demote() {
+        let py = read_anchor(SCOPE_PY);
+        assert!(
+            py.contains("\\bADR-(\\d+)\\b\", re.IGNORECASE)"),
+            "CITE_ADR_RE lost IGNORECASE — `adr-<n>` ghosts undemoted"
+        );
+        assert!(
+            py.contains("[|｜]") && py.contains("\\\\\\|"),
+            "CITE_ROW_RE lost the fullwidth/escaped pipe alternation"
+        );
+    }
+
+    /// (ix) Zero kernel/src bytes moved on this lane — the recount
     /// cells freeze the merged truth.
     #[test]
     fn kernel_src_recount_unchanged() {

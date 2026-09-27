@@ -2,7 +2,8 @@ TIMESTAMP: 2026-09-27T10:30Z
 RUNNER: conf-r2-rev-1 (read-only adversarial review of conf-r2-corr)
 BASE: a27754f6 merge corr/conf-r2: conf-r2-corr (brings rev/conf-r1)
 BRANCH: rev/conf-r2
-COMMITS: 1 — `conf-r2-rev-1: ×2` (report + pins + ledger + sidecar)
+COMMITS: 2 — `conf-r2-rev-1: ×2` (report + pins + ledger + sidecar),
+         `conf-r2-rev-1: nit` (n-CONFR2-2 low-effort half)
 SCOPE: tools/check-abi-freeze.sh, tools/check_abi_scope.py
   (_trusted_bound/_eval_transition/replay_last_regen/row_cells/
   bad_citations/key_hit), successor_admits; zero kernel/src bytes.
@@ -150,6 +151,37 @@ REAL_RC=0 — bound proof @ 14630f958b8c (wave4-r2 ENABLE-arm amend
 evaluated live), walk empty, identical PASS.
 ABI_FREEZE_REPLAY_BASE=$(git merge-base HEAD a27754f6):
 ENVBOUND_RC=0 — `merge-base a27754f6431d`, walk empty, PASS.
+
+==========================================================
+NIT (conf-r2-rev-1: nit) — n-CONFR2-2 low-effort half
+==========================================================
+tools/check-abi-freeze.sh exports GIT_NO_REPLACE_OBJECTS=1 after
+set -u (covers every git subprocess); check_abi_scope.py
+os.environ.setdefault("GIT_NO_REPLACE_OBJECTS","1") for direct calls.
+CITE_ADR_RE gains re.IGNORECASE; CITE_ROW_RE accepts `｜`/`\|`
+delimiters.
+
+Re-probes (worktree /tmp/rv-nit @ a27754f6, C1=ee824cdf dirty 19→44 +
+ungated regen, F masked-clean, git replace C1 F):
+
+  REPLACE_AFTER_RC=1   (worktree manifest left at masked bytes:
+                        scope leg FAILs with real drift 19→44 shown)
+  REPLACE_AFTER2_RC=1  (worktree manifest restored to C1's real blob)
+    PASS (bound proof @ 14630f958b8c) …
+    provenance walk: 1 manifest-touching commit(s)
+    FAIL (regen provenance @ ee824cdf6b2a): frozen surface drifted
+      with NO amendment marker
+    FAIL: 1 of 1 manifest-touching commit(s) carry uncovered drift
+  — the REAL dirty commit is named; masking is inert now.
+
+  cite probes (bad_citations, post-fix):
+    lowercase ghost adr      bad=['ADR-9999']          ← demotes
+    fullwidth ghost label    bad=['| not-a-lane |']    ← demotes
+    escaped-pipe ghost       bad=['| not-a-lane |']    ← demotes
+    canonical ghost label    bad=['| not-a-lane |']
+    real lowercase adr       bad=[]                    ← honest green
+    real canonical           bad=[]
+  worktree + replace ref removed after.
 
 ==========================================================
 GATES (on rev/conf-r2 deliverables)
