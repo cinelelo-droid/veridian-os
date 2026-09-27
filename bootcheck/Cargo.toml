@@ -16,6 +16,3 @@ userland_rt = { path = '../userland_rt' }
 # runner passes `--init-features r01c2-runtime` (the init feature name
 # is retained for run-script parity).
 r01c2-runtime = []
-# Declared only so the shared runtime shim's `cfg!` check stays well-formed
-# — the multi-process leg it gates stays parked in init this step.
-experimental-multiprocess = []

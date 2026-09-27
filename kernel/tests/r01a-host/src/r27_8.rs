@@ -96,7 +96,9 @@ mod tests {
         "vfs_server/src/main.rs",
         "init/src/main.rs",
         "init/src/loader.rs",
-        "init/src/registry_srv.rs",
+        // Re-aim (wave-a-c5): the registry twin moved to bootcheck
+        // wholesale — the audited file lives there now.
+        "bootcheck/src/payload_registry.rs",
         "init/src/runtime.rs",
         "libveridian/src/syscalls.rs",
         "ipc_copyout/src/main.rs",

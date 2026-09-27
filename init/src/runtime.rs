@@ -4,92 +4,20 @@ use veridian_shared::syscall_abi::*;
 // -- Local constants --
 pub(crate) const CPTR_BOOTSTRAP_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT;
 pub(crate) const CPTR_FRAME_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT;
-pub(crate) const CPTR_IPC_ENDPOINT: u64 = 11;
+// wave-a-c5: the evidence-slot bands moved with the gauntlet — only the
+// bootstrap masters and the slots the retained infra helpers
+// (`nested_endpoint_cptr`, `retype_cnode_into`, `retype_frame_4k_into`,
+// `recovery_check_rax`) name stay here; the verifier domain's copy is
+// the live evidence layout.
 pub(crate) const CPTR_AUX_CNODE: u64 = 16;
 pub(crate) const CPTR_AUX_FRAME: u64 = 4;
-pub(crate) const CPTR_AUX_TCB: u64 = 5;
-pub(crate) const CPTR_AUX_TCB_TEST: u64 = 6;
-pub(crate) const CPTR_AUX_TCB_MANAGED: u64 = 7;
-pub(crate) const CPTR_MINT_ENDPOINT: u64 = 8;
-pub(crate) const CPTR_MOVED_ENDPOINT: u64 = 9;
-pub(crate) const CPTR_IPC_CAP_ENDPOINT: u64 = 10;
-pub(crate) const CPTR_NOTIFICATION: u64 = 12;
-pub(crate) const CPTR_FAULT_ENDPOINT: u64 = 13;
-pub(crate) const CPTR_CROSS_ENDPOINT: u64 = 14;
-pub(crate) const CPTR_AUX_TCB_CROSS: u64 = 15;
 pub(crate) const AUX_CNODE_ENDPOINT_SLOT: u64 = 1;
-pub(crate) const AUX_CNODE_CROSS_ENDPOINT_SLOT: u64 = 2;
-pub(crate) const AUX_CNODE_FRAME_NO_SHARE_SLOT: u64 = 3;
-pub(crate) const AUX_CNODE_FRAME_SHARE_SLOT: u64 = 4;
-// 0x6000_0000_0000 is reserved for initramfs/safetensors payload mappings.
-pub(crate) const TEST_FRAME_VADDR: u64 = 0x0000_6100_0000_0000;
-pub(crate) const TEST_FRAME_VADDR_ALT: u64 = TEST_FRAME_VADDR + 0x1000;
-pub(crate) const TEST_FRAME_VADDR_CROSS: u64 = TEST_FRAME_VADDR + 0x2000;
 pub(crate) const EXPECTED_PATCH_RAX: u64 = 0xDEAD_BEEF_CAFE_F00D;
-pub(crate) const CROSS_CMD_MAP_NO_SHARE: u64 = 1;
-pub(crate) const CROSS_CMD_MAP_SHARE: u64 = 2;
-pub(crate) const CROSS_CMD_PROTECT_SHARE_RO: u64 = 3;
-pub(crate) const CROSS_CMD_UNMAP_SHARE: u64 = 4;
-pub(crate) const CROSS_RESP_MAGIC: u64 = 0x4352_4F53_535F_5245;
-pub(crate) const ENABLE_EXPERIMENTAL_MULTI_PROCESS_TEST: bool =
-    cfg!(feature = "experimental-multiprocess");
-pub(crate) const CPTR_ECHO_ENDPOINT: u64 = 32;
-pub(crate) const CPTR_ECHO_TCB: u64 = 33;
-pub(crate) const CPTR_ECHO_CSPACE_ROOT: u64 = 34;
-pub(crate) const CPTR_ECHO_CODE_FRAME_BASE: u64 = 35;
-pub(crate) const ECHO_CODE_MAX_PAGES: usize = 8;
-pub(crate) const ECHO_LABEL: u64 = 0xEC_0000;
-pub(crate) const ECHO_MAGIC: u64 = 0xEC_CAFE_BABE;
-pub(crate) const ECHO_SERVICE_ENDPOINT_SLOT: u64 = 2; // Was 1, now 2 because 1 is Registry
-pub(crate) const ECHO_SENDONLY_ENDPOINT_SLOT: u64 = 3;
 
-// Phase 5 Registry Service slots
+// Phase 5 Registry Service slot — production (spawn_door + loader).
 pub(crate) const CPTR_REGISTRY_ENDPOINT: u64 = 51;
-pub(crate) const CPTR_REGISTRY_TCB: u64 = 52;
-pub(crate) const CPTR_REGISTRY_CSPACE_ROOT: u64 = 53;
-pub(crate) const CPTR_REGISTRY_CODE_FRAME_BASE: u64 = 54;
-pub(crate) const CPTR_REGISTRY_REPLY_ENDPOINT: u64 = 70;
-pub(crate) const REGISTRY_CODE_MAX_PAGES: usize = 8;
 
-// Embedded multi-process validation registry slots. These stay separate from
-// CPTR_REGISTRY_ENDPOINT because slot 51 is the public initramfs registry.elf
-// endpoint used by loader-spawned agents.
-pub(crate) const CPTR_TEST_REGISTRY_ENDPOINT: u64 = 120;
-pub(crate) const CPTR_TEST_REGISTRY_TCB: u64 = 121;
-pub(crate) const CPTR_TEST_REGISTRY_CSPACE_ROOT: u64 = 122;
-pub(crate) const CPTR_TEST_REGISTRY_CODE_FRAME_BASE: u64 = 123;
-pub(crate) const CPTR_TEST_REGISTRY_REPLY_ENDPOINT: u64 = 131;
-pub(crate) const CPTR_TEST_REGISTRY_FAULT_ENDPOINT: u64 = 132;
-pub(crate) const CPTR_TEST_REGISTRY_RODATA_FRAME_BASE: u64 = 1200;
-pub(crate) const CPTR_TEST_ECHO_RODATA_FRAME_BASE: u64 = 1300;
-pub(crate) const TEST_REGISTRY_PAGER_SLOT: u64 = 31;
-
-// Standardized Child Process CSpace Slots
-
-// Phase 7 dedicated slots (start from 48 to avoid conflicts)
-pub(crate) const CPTR_P7_FAULT_ENDPOINT: u64 = 80;
-pub(crate) const CPTR_P7_IOPORT_MINTED: u64 = 81;
-pub(crate) const CPTR_P7_IRQ_NOTIF: u64 = 82;
-pub(crate) const CPTR_P7_IRQ_CAP: u64 = 83;
-pub(crate) const CPTR_P7_FAST_ENDPOINT: u64 = 84;
-pub(crate) const CPTR_P7_FAST_TCB: u64 = 85;
-pub(crate) const CPTR_AI_TCB: u64 = 86;
 pub(crate) const CPTR_POLICY_CAP: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT;
-
-// Keyboard driver slots
-pub(crate) const CPTR_KB_IOPORT: u64 = 90;
-pub(crate) const CPTR_KB_IRQ: u64 = 91;
-pub(crate) const CPTR_KB_NOTIF: u64 = 92;
-pub(crate) const CPTR_KB_TCB: u64 = 93;
-
-// Shared memory IPC slots
-pub(crate) const _CPTR_SHMEM_VSPACE: u64 = 68;
-pub(crate) const CPTR_SHMEM_TCB: u64 = 95;
-pub(crate) const CPTR_SHMEM_CSPACE_ROOT: u64 = 96;
-pub(crate) const CPTR_SHMEM_FRAME: u64 = 97;
-pub(crate) const CPTR_SHMEM_CODE_FRAME_BASE: u64 = 98;
-pub(crate) const CPTR_SHMEM_NOTIF_P2C: u64 = 114;
-pub(crate) const CPTR_SHMEM_NOTIF_C2P: u64 = 115;
 
 // `RecvOutput` is now imported from `libveridian`.
 

@@ -250,7 +250,6 @@ dependencies = [
 name = "init"
 version = "0.1.0"
 dependencies = [
- "bootcheck",
  "libveridian",
  "veridian-shared",
 ]

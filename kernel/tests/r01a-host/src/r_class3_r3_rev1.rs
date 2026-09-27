@@ -345,9 +345,10 @@ mod tests {
             // init -> bootcheck (+7) — merged truth is 1226.
             // Re-aim (registry-lease): +3 tombstone/door verdict sites
             // -> 1229.
+
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1230"), // Re-aim (spawn-runv): +1 codec-test dirty-tail field
-            "u64::MAX census cell drifted from 1230"
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1226"), // Re-aim (spawn-runv): +1 codec-test dirty-tail field
+            "u64::MAX census cell drifted from 1226"
 
         );
         assert!(

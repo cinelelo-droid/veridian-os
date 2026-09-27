@@ -349,7 +349,10 @@ mod tests {
         // Every occupied init-root band — the r26_8 + r27_3 audit
         // lists extended with the contract bands they sampled and the
         // ranges 27.x steps added since (complete table).
-        let occupied: [(u64, u64, &str); 49] = [
+        // Re-aim (wave-a-c5): the REG_DOOMED_TCB 141 band left the
+        // init root — the doomed-probe mints inside the bootcheck
+        // domain's own cspace now.
+        let occupied: [(u64, u64, &str); 48] = [
             (0, 51, "bootstrap/aux/echo/test contract band (0..50)"),
             (51, 55, "registry cptrs 51..54"),
             (60, 64, "P8 test band 60..63"),
@@ -359,7 +362,6 @@ mod tests {
             (95, 99, "shmem band 95..98"),
             (114, 116, "shmem notif pair 114/115"),
             (120, 133, "test-registry band 120..132"),
-            (141, 142, "REG_DOOMED_TCB 141"),
             (170, 174, "pager + P5 band 170..173"),
             (200, 233, "agent cnode/tcb pairs 200..231 + legacy provider 232"),
             (250, 252, "vmm_smoke domain pair"),

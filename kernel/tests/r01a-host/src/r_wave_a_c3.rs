@@ -108,15 +108,17 @@ mod tests {
             );
         }
         // The production spine stays put.
+        // Re-aim (wave-a-c5): `mod registry_srv;` and the parked
+        // `fn validate_multi_process(` left too — the twin + leg moved
+        // to bootcheck wholesale (bootcheck/src/payload_registry.rs +
+        // the unconditional Phase-6 arm).
         for kept in [
             "fn provision_bootcheck_authority(",
             "fn signal_bootcheck_ready(",
             "crate::spawn_door::arm_spawn_door(initramfs_ptr, initramfs_size)",
             "for spec in crate::loader::DRIVER_DOMAINS",
-            "mod registry_srv;",
             "mod loader;",
             "mod spawn_door;",
-            "fn validate_multi_process(", // parked — registry_srv twin
         ] {
             assert!(
                 main.contains(kept),
@@ -314,8 +316,11 @@ mod tests {
         }
     }
 
-    /// The registry twin stays in init this wave — the parked
-    /// multi-process leg (fused to it per map §7) keeps its helpers.
+    /// Re-aim (wave-a-c5): the registry twin + the parked
+    /// multi-process leg moved to bootcheck wholesale — the module
+    /// is `bootcheck::payload_registry` (`.registry_srv.text` in
+    /// agent.ld), the helpers live in the gauntlet, and the leg runs
+    /// unconditionally at its Phase-6 position.
     #[test]
     fn registry_twin_and_parked_leg_stay() {
         let main = read_anchor(INIT_MAIN);
@@ -330,15 +335,23 @@ mod tests {
             "fn map_init_image_into_vspace(",
             "fn revoke_init_image_frames(",
         ] {
-            assert!(main.contains(needle), "init lost `{needle}`");
+            assert!(!main.contains(needle), "init kept `{needle}`");
         }
-        // The parked leg is dead code in init — its twin-arm inside
-        // sender_loop collapsed to a comment in the gauntlet.
+        // The leg's live arm replaced the parked comment.
         let g = read_anchor(GAUNTLET);
-        assert!(
-            g.contains("A-c3: parked"),
-            "gauntlet kept a live multi-process arm"
-        );
+        for needle in [
+            "fn validate_multi_process(",
+            "fn cleanup_multi_process_resources(",
+            "unsafe fn copy_page(",
+            "fn init_image_page_count()",
+            "fn map_init_image_into_vspace(",
+            "fn revoke_init_image_frames(",
+            "if !validate_multi_process()",
+            "registry_payload_start_addr()",
+            "registry_server_entry_addr()",
+        ] {
+            assert!(g.contains(needle), "gauntlet missing `{needle}`");
+        }
     }
 
     /// The lane's own bookkeeping: doc, sidecar, ledger END row,

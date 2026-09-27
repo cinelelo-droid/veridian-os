@@ -14,50 +14,9 @@ SECTIONS {
         KEEP(*(.text .text.*))
     } :text
 
-    . = ALIGN(0x1000);
-    .echo_srv.text : {
-        __echo_srv_start = .;
-        KEEP(*(.echo_srv.text.start))
-        KEEP(*(.echo_srv.text .echo_srv.text.*))
-        KEEP(*(.echo_srv.text.end))
-        __echo_srv_end = .;
-    } :text
-
-    . = ALIGN(0x1000);
-    .registry_srv.text : {
-        __registry_srv_start = .;
-        KEEP(*(.registry_srv.text.start))
-        KEEP(*(.registry_srv.text .registry_srv.text.*))
-        KEEP(*(.registry_srv.text.end))
-        __registry_srv_end = .;
-    } :text
-
-    . = ALIGN(0x1000);
-    .shmem_srv.text : {
-        __shmem_srv_start = .;
-        KEEP(*(.shmem_srv.text.start))
-        KEEP(*(.shmem_srv.text .shmem_srv.text.*))
-        KEEP(*(.shmem_srv.text.end))
-        __shmem_srv_end = .;
-    } :text
-
-    . = ALIGN(0x1000);
-    .console_srv.text : {
-        __console_srv_start = .;
-        KEEP(*(.console_srv.text.start))
-        KEEP(*(.console_srv.text .console_srv.text.*))
-        KEEP(*(.console_srv.text.end))
-        __console_srv_end = .;
-    } :text
-
-    . = ALIGN(0x1000);
-    .shell.text : {
-        __shell_start = .;
-        KEEP(*(.shell.text.start))
-        KEEP(*(.shell.text .shell.text.*))
-        KEEP(*(.shell.text.end))
-        __shell_end = .;
-    } :text
+    /* wave-a-c5: init no longer carries twin payloads — the
+       .echo_srv/.registry_srv/.shmem_srv/.console_srv/.shell sections
+       live in agent.ld (bootcheck.elf) now. */
 
     . = ALIGN(0x1000);
     .rodata : {

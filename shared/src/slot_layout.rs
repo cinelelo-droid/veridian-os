@@ -271,6 +271,32 @@ pub const BOOTCHECK_CHOREO_PT_BIT: u64 = 1 << 2;
 pub const BOOTCHECK_CHOREO_PTVBLK_BIT: u64 = 1 << 3;
 pub const BOOTCHECK_CHOREO_PTGPU_BIT: u64 = 1 << 4;
 
+// ── Track U Wave A step 5 (A-c5): the reg-doomed probe authority ────
+//
+// The `[REG] reply-failure tolerated` probe moved out of `_start` into
+// a bootcheck gauntlet leg. init still owns the registry endpoint and
+// the agent TCB in ITS root; the provisioning sweep copies both into
+// the bootcheck root at these slots (pre-READY, like every other
+// mint). The doomed client TCB is retyped in-domain at the same slot
+// number the block used inside init.
+//
+// A bootcheck.elf present while registry.elf is absent keeps the
+// minted endpoint unserved — the probe times out and prints the
+// `SKIP (registry unreachable)` marker, same as the in-init leg.
+
+/// Copy of init's `CPTR_REGISTRY_ENDPOINT` in the bootcheck root —
+/// the probe's doomed-call target (`REGISTRY_ENDPOINT = 51` is the
+/// registry agent's own cptr, minted by `spawn_agent`'s shared-arm;
+/// init holds its own copy at the same number).
+pub const BOOTCHECK_REGISTRY_ENDPOINT_SLOT: u64 = 51;
+/// Copy of the registry agent's managed-TCB cap (init slot 201, agent
+/// index 0) in the bootcheck root — the starve target for the
+/// doomed-probe window.
+pub const BOOTCHECK_REGISTRY_AGENT_TCB_SLOT: u64 = 201;
+/// Managed-TCB slot for the doomed client thread — bootcheck-internal
+/// retype at the same slot the in-init block used.
+pub const BOOTCHECK_REG_DOOMED_TCB_SLOT: u64 = 141;
+
 // ── Phase 36.2 (P36-R4 / DQ-36-6(a)): the claim-span contract ──────
 //
 // A spec's declared slots are inviolable: the loader's resolve-time

@@ -113,6 +113,13 @@ pub extern "C" fn rust_entry() -> ! {
     }
     spawn_role_twins();
 
+    // Track U wave-a-c5: the `[REG] reply-failure` doomed probe — the
+    // `_start` inline block is now this gauntlet leg. It consumes the
+    // registry endpoint + agent-TCB mints (delivered pre-READY) and
+    // runs once here, outside the gauntlet dispatch, so
+    // `r01c2-runtime` builds keep the same evidence.
+    let _ = gauntlet::validate_registry_reply_failure();
+
     run_gauntlet(endpoint_cptr)
 }
 

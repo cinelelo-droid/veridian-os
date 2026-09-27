@@ -184,6 +184,13 @@ build_disk() {
             cargo build -p registry --target x86_64-unknown-none --release
         cp "$cargo_target/x86_64-unknown-none/release/registry" "$stage/registry.elf"
         tar_entries+=(registry.elf)
+        # wave-a-c5: the reg-doomed probe prints `[REG] reply-failure
+        # tolerated:` from `bootcheck.elf` — stage the domain so the
+        # REG chain keeps its gate.
+        with_rustflags "$AGENT_RUSTFLAGS" \
+            cargo build -p bootcheck --target x86_64-unknown-none --release
+        cp "$cargo_target/x86_64-unknown-none/release/bootcheck" "$stage/bootcheck.elf"
+        tar_entries+=(bootcheck.elf)
     fi
 
     # This initramfs stages no vfs (per-initramfs profile — the lane's

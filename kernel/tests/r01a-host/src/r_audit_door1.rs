@@ -151,7 +151,9 @@ mod tests {
     /// closure shapes are pinned by `r_door2_corr`.
     #[test]
     fn latent_mechanism_pins() {
-        let legacy = read_anchor("init/src/registry_srv.rs");
+        // Re-aim (wave-a-c5): the registry twin moved to
+        // bootcheck/src/payload_registry.rs wholesale.
+        let legacy = read_anchor("bootcheck/src/payload_registry.rs");
         assert_eq!(
             legacy.matches("cnode_revok").count(),
             2, // Re-aim (door1-corr): revoke helper def + revoke_deposits call
@@ -214,7 +216,8 @@ mod tests {
         for (f, want) in [
             ("init/src/spawn_door.rs", 1300usize /* Re-aim (merge spawn-runv-r1-corr): +25 bound-sender scoping */ /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */ /* Re-aim (spawn-runv-r1-corr): +25 — owned_epoch snapshot, sender-scoped non-ARG lapse, epoch-end stage lapses, decode_name tail check */
 
-            ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
+            ("bootcheck/src/payload_registry.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */ /* Re-aim (wave-a-c5): moved out of init/src */
+
             ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 531 /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */), /* Re-aim (door2-r1-corr): +33 scope field + badge gate */

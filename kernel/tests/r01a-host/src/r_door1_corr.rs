@@ -26,7 +26,9 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
 
-    const SRV: &str = "init/src/registry_srv.rs";
+    // Re-aim (wave-a-c5): the registry twin moved to bootcheck
+    // wholesale — verbatim copy, same contents.
+    const SRV: &str = "bootcheck/src/payload_registry.rs";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const AUDIT_PIN: &str = "kernel/tests/r01a-host/src/r_audit_door1.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";

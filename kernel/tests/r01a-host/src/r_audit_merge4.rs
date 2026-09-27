@@ -256,6 +256,7 @@ mod tests {
         // successor_admits for its own MODS/ROWS admits).
         assert_eq!(users, 64, "central-table user census drifted");
 
+
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and
