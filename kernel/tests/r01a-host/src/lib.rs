@@ -10471,6 +10471,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_corr",
         "r_ipc_r1_corr",
         "r_ipc_rev1",
+        "r_kvcache_audit1",
         "r_llm_audit1",
         "r_llm_corr",
         "r_llm_corr1",
@@ -10754,6 +10755,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-init-1 |",
         "| audit-iommu-1 |",
         "| audit-ipc-1 |",
+        "| audit-kvcache-1 |",
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
         "| audit-mem-1 |",
@@ -10918,3 +10920,7 @@ pub mod r_shell_ro_gate_rev1;
 
 // u40-pipeutils — paste/split/fmt/seq/yes/mktemp/time/uname pins
 pub mod r_u40;
+
+// `r_kvcache_audit1` — the 35th audit cycle: microtensor-kv-cache
+// (docs/audit-kvcache-1.md).
+pub mod r_kvcache_audit1;
