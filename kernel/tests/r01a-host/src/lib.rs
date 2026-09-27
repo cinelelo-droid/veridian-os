@@ -10410,6 +10410,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_comp_corr",
         "r_comp_r1_corr",
         "r_comp_rev1",
+        "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
         "r_contrib2",
         "r_contrib3",
@@ -10753,6 +10754,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-class-1 |",
         "| audit-cnode-1 |",
         "| audit-comp-1 |",
+        "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-d3-1 |",
         "| audit-evid-1 |",
         "| audit-fp-1 |",
@@ -10935,3 +10937,7 @@ pub mod r_g27;
 // `r_kvcache_corr` — the a-kvcache-corr corrective: all 11
 // audit-kvcache-1 findings closed (docs/a-kvcache-corr.md).
 pub mod r_kvcache_corr;
+
+// audit-conformance-1 — the 36th external audit cycle, on the
+// conformance/proof surface itself (docs/audit-conformance-1.md).
+pub mod r_conformance_audit1;
