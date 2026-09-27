@@ -10499,6 +10499,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door2_r1_rev1", /* Re-aim (door2-r1-rev-1): this lane's pin mod admitted sorted */
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
+        "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
@@ -10950,6 +10951,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
         "| door-9-corr |", /* Re-aim (door9-corr): this lane's ledger row admitted sorted */
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
         "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
@@ -11955,3 +11957,11 @@ pub mod r_pm_wait;
 // (no `let _ =`), pm's mount fail-fast on absent provisioning, and
 // the four doc notes closed.
 pub mod r_pm_domain_r1;
+
+// Re-aim (door-8): corr/door-8 — closes AUDIT-DOOR-1 F-DOOR-8
+// (docs/tracku/DOOR-8.md): the choreo sync-cap census is pinned at
+// {init retype, domain mint, bootcheck sweep copy} + doorbell pair,
+// the gauntlet fixtures' slot-0 self caps now name their OWN roots
+// (was: bootcheck's root — a radix-descent reach into every choreo
+// cap), and the pt i2d IOAPIC badge moved off the protocol band.
+pub mod r_door_8;

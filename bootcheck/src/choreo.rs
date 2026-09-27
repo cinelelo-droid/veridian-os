@@ -53,6 +53,22 @@ use veridian_shared::syscall_abi::{
 // decls are the `slot_layout::BOOTCHECK_*` rows above (init stages the
 // sync pairs into its own root at these same numbers and the sweep
 // copies them across — one literal, two roots).
+//
+// F-DOOR-8 (door-8) cap census — closed: each sync notification object
+// has exactly three caps (init's retype original, the domain's
+// spawn-time mint at ALL/badge-0, this root's sweep copy) and the
+// doorbell two (init original + this root's copy at
+// BOOTCHECK_CHOREO_DOORBELL_SLOT). d2i bits are written only by the
+// domain; i2d bits only by these threads. `SYS_WAIT` returns the bare
+// word — no badge channel exists to discriminate senders on this
+// wire, so discrimination is enforced on the cap graph instead: no
+// cspace outside {init, the domain, bootcheck} can address these
+// objects, because no domain holds a grantable cap into bootcheck's
+// root (the gauntlet fixtures' slot-0 self caps name their OWN
+// roots — `cnode_copy(0, ..)` once handed them this root and is the
+// holder path this fix removed). pt's i2d additionally carries the
+// vmm's bound-IRQ badges at bits 40..45, disjoint from the protocol
+// band. Full census: docs/tracku/DOOR-8.md.
 const TCG_I2D_SLOT: u64 = BOOTCHECK_TCG_I2D_SLOT;
 const TCG_D2I_SLOT: u64 = BOOTCHECK_TCG_D2I_SLOT;
 const TCG_CHOREO_TCB: u64 = BOOTCHECK_TCG_CHOREO_TCB_SLOT;

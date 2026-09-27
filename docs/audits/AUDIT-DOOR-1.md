@@ -23,7 +23,7 @@ Wire context (`libveridian/src/types.rs:166-172`): `RecvOutput.out[0]` = kernel-
 | 9 | llm_agent one-shot vision handshake | `llm_agent/src/main.rs:795-818` | **latent** F-DOOR-5 |
 | 10 | vision_agent (client only — no receive) | `vision_agent/src/main.rs` | conformant (no surface) |
 | 11 | init in-image harnesses (echo/shmem/fastpath/r01c2/cross-root/receiver_loop) | `init/src/main.rs` various | **latent** F-DOOR-6, F-DOOR-7 (test surface) |
-| 12 | loader choreo notification threads (tcg / svc_revoke / pt) | `init/src/loader.rs:3850-4464` | **latent** F-DOOR-8 (cap-scoped) |
+| 12 | loader choreo notification threads (tcg / svc_revoke / pt) | `init/src/loader.rs:3850-4464` (now `bootcheck/src/choreo.rs`) | **latent** F-DOOR-8 (cap-scoped) — closed corr/door-8 |
 | 13 | `userland_rt` IPC helpers (call/recv/reply/pull/lookup/register/D3-epoch) | `userland_rt/src/lib.rs:273-868` | conformant |
 | 14 | `userland_rt::toolcall` exec + `ConfirmGate` (the `[[tool:]]` door) | `userland_rt/src/toolcall.rs:2998-3061,3115-3127,3362+` | conformant |
 | 15 | `shared::d3_session` session table (bind/find/release/pull) | `shared/src/d3_session.rs` | conformant (mechanism) |
@@ -123,6 +123,8 @@ Pure client: lookup → map scratch frame → send OP_PROCESS + frame cap → bo
 
 `tcg_choreo_thread` / `svc_revoke_choreo_thread` / `pt_choreo_thread` are `sys_wait`/`sys_signal` notification-bit channels: `seen |= got` OR-accumulate, no message words, no caps, no sender identity — any holder of the d2i notification cap can set protocol bits early (advancing choreography prematurely). Consequence is bounded to the choreography state machine and to cap holders — **F-DOOR-8 (latent)**: record the trust assumption explicitly before Wave B reuses these channels.
 
+*Post-audit closure (corr/door-8, `docs/tracku/DOOR-8.md`):* the threads moved to `bootcheck/src/choreo.rs` during Wave A. The cap census was re-run on the current tree: each sync notification has exactly three caps (init's retype original, the domain's spawn mint, bootcheck's sweep copy) and the doorbell two — but the bootcheck gauntlet's test fixtures held ALL-rights copies of **bootcheck's own root CNode cap** as their slot-0 "self" caps, and multi-level cptr descent made every bootcheck-root cap (all seven choreo notifications) reachable by fixture children. Both halves of the finding were fixed: the four fixture self-cap copies now install each child's *own* root cap (`cnode_copy(0, ..)` → `cnode_copy(X, X, ..)`), and the pt i2d word's IOAPIC badge moved `0x32` → `1 << 45` (it had collided with `PT_I2D_RECLAIMED`). The cap set is now provably closed over {init, domain, bootcheck}; sender discrimination rides disjoint bit fields (protocol `0..7`, gens `8..39`, IRQ badges `40..45`), since `SYS_WAIT` carries no badge.
+
 ### 13. userland_rt IPC helpers — `userland_rt/src/lib.rs:273-868` — conformant
 
 - `call_deadline_us` `:273-324`: shared `decode_cap_transfer_window` refuses the None-hole (F-INIT-1-1); bounded call.
@@ -157,7 +159,7 @@ Pure client: lookup → map scratch frame → send OP_PROCESS + frame cap → bo
 | F-DOOR-5 | latent | `llm_agent/src/main.rs:795-818` | one-shot handshake: no sender check, trusts deposited cap type, never revokes the deposit, never re-arms | first message from any endpoint holder wins the single slot; self-inflicted frame echo (≤32B to serial); DoS-shaped; prototype surface |
 | F-DOOR-6 | latent | `init/src/main.rs:1898-1903` | bootstrap `receiver_loop` label `0x200` messages keep the deposited cap (never revoked) | per-message slot accumulation on the test endpoint until cnode exhaustion |
 | F-DOOR-7 | latent | `init/src/main.rs:937-943` | echo_srv replies deposit `cap_slot = checksum` — a sender-influenced cspace index | resolves an almost-certainly-empty slot; send error ignored; harness-only |
-| F-DOOR-8 | latent | `init/src/loader.rs:3850-4464` | choreo threads consume raw notification bits with no sender discrimination — any d2i-notif-cap holder can advance choreography early | cap-holder-scoped; bit-bounded protocol; assumption must be explicit before Wave B reuses the channels |
+| F-DOOR-8 | latent | `init/src/loader.rs:3850-4464` (moved to `bootcheck/src/choreo.rs`, Wave A) | choreo threads consume raw notification bits with no sender discrimination — any d2i-notif-cap holder can advance choreography early | cap-holder-scoped; bit-bounded protocol — **closed by corr/door-8** (`docs/tracku/DOOR-8.md`): holder census closed {init, domain, bootcheck}; fixture self-cap leak sealed; IRQ badge disjoint |
 | F-DOOR-9 | latent | `init/src/spawn_door.rs:688-728` (HELLO: `w[2]`+`length` checked, `w[3..8]` ignored) | spawn HELLO does not zero-check reserved words `w[3..8]` — the assist door's strict `w[4..8]` shape is not matched | forward-compat laxity: a future extension field could silently collide with garbage a client already sends; tighten or document before the wire grows |
 | F-DOOR-10 | note | `init/src/proc_table.rs` header + `spawn_door.rs:796` (LIST) | LIST serves the optimistic `live` field between a child's exit and the next reap; STATUS/RUN reap on entry | documented window; BUDGET's `used`-band count stays accurate because release — not reap — frees bands |
 
