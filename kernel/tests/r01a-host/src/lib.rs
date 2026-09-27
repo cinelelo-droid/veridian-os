@@ -10404,6 +10404,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave5_corr", /* Re-aim (merge class-rrc): wave5-corr mod admitted at END */
         "r_mtcore_audit1", /* Re-aim (merge class-rrc): mtcore audit mod label unioned */
         "r_mtcore_corr", /* Re-aim (a-mtcore-corr): the corrective's pin file admitted at END */
+        "r_mtcore_rev1", /* Re-aim (mtcore-rev-1): the review pin file admitted at END */
         "r_cnode_audit1",
         "r_cnode_corr",
         "r_cnode_rev1",
@@ -10826,6 +10827,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| m-38-2 |",
         "| mem-r1-corr |",
         "| mem-rev-1 |",
+        "| mtcore-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
         "| a-mm-rev-corr |", /* Re-aim (merge mm-rrc) */
@@ -10972,3 +10974,9 @@ pub mod r_kvcache_r1_rev;
 // conf-corr-rev-1 — the adversarial review of the a-conf-corr corrective:
 // findings pins over the proof machinery (docs/reviews/REVIEW-CONF-CORR.md).
 pub mod r_conf_rev;
+
+
+// `r_mtcore_rev1` — the mtcore-rev-1 adversarial review of a-mtcore-corr
+// (306c79d6): REVISE 0c/0M/1m/5n — every claimed mechanism verified,
+// dpbusds-parity overclaim + doc/detect residual findings filed.
+pub mod r_mtcore_rev1;
