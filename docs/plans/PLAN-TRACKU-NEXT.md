@@ -95,20 +95,41 @@ mechanism.
   `write tmp:x` + `run tmp:x` chain IS the current authority shape —
   record the posture, never claim a signature scheme exists). Deps:
   B1 (shares the RUNV wire) or stands alone on a name-prefix arm.
-  ABI: none beyond the shared contract append. **1 session.**
-- **B3 — exit status channel.** `SYS_PROCESS_EXIT` carries no argument
-  (frozen surface — an arg is §8 amendment class). Honest near-term
-  shape: a pm-adjacent status word — the exiting program writes a
-  per-band status slot (or a `STATUS`-deposit door call) before exit;
-  pm surfaces it in LIST/STATUS rows as `exit=<code>`. Files:
-  `init/src/proc_table.rs` (+status word), `init/src/spawn_door.rs`,
-  `shared/src/spawn_contract.rs` (row-word growth — v3 band again),
-  `userland_rt` (`exit(code)` helper wrapping SYS_PROCESS_EXIT after
-  the status write). ABI: none if pm-mediated (recommended); §8 only
-  if the architect wants the syscall arg. **1 session.**
+  ABI: none beyond the shared contract append — plus the ruled
+  exec-permission grant (§4 ruling 5: an explicit exec permission from
+  an authorized principal, not write-implies-exec; the pm verifies the
+  grant before staging PT_LOAD from tmpfs). **1 session + the grant
+  plumbing.**
+- **B3 — exit status channel — RULED (§4 ruling 3): kernel-carried.**
+  `SYS_PROCESS_EXIT` gains a status argument via a formal §8
+  amendment (the track's one planned frozen-surface move): the kernel
+  records the status on the exiting TCB; `pm` surfaces it through a
+  `wait()`/STATUS door read. Files: `shared/src/syscall_abi.rs` +
+  `kernel/src/syscall` PROCESS_EXIT arm + `init/src/proc_table.rs`
+  (+status word) + `init/src/spawn_door.rs` (wait op) +
+  `userland_rt` (`exit(code)` / `waitpid()` helpers) +
+  `docs/ring0/ABI-FREEZE-1.0.md` §8 record + gated manifest regen.
+  ABI: **§8 amendment** — dedicated lane, lands after B1. **1
+  session.**
 
 ### Wave C — service-fabric consolidation
 
+- **C-pm — `pm.elf` extraction (RULED, §4 rulings 4+8).** Spawn
+  authority delegates from init to a dedicated process-manager
+  domain: `spawn_door`/`proc_table`/`spawn_pool` move to `pm/src`,
+  init keeps the bootstrap spawns and hands pm a delegated mint chain
+  (untyped + CNode bands, bounded by the existing band budget
+  machinery). Ordering: after Wave A's A-c3 (gauntlet extraction
+  settles `init/src/main.rs` first). ABI: none if the door keeps its
+  spawn_contract wire (pm answers the same endpoint, same protocol —
+  the endpoint's *owner* changes, not the bytes). **1–2 sessions.**
+- **C-reg — process-death name reclamation (RULED, §4 ruling 6).**
+  Registry names carry a lease bound to the owner's lifetime: a
+  process-death notification (pm-issued, or the registry's existing
+  probe machinery upgraded to a death event) drops the name; the lazy
+  sweep stays as backstop. Files: `registry/src`, `init/src/spawn_door.rs`
+  (death notify), `shared` (lease word on the name record —
+  registry-internal, not the frozen wire). **1 session.**
 - **C1 — the service-door discipline as one named contract.** Today
   `d3`, `console`, `spawn`, `assist` each re-implement HELLO-epoch +
   deadline-armed reply-bound + NEXT-pull + typed-ERR + probe-liveness
@@ -121,11 +142,11 @@ mechanism.
   `userland_rt/src/lib.rs` (server-side helpers:
   `door_epoch`/`door_pull`/`door_err`), docs page.
   ABI: none (factoring + doc). **1 session.**
-- **C2 — fabric hygiene tail.** Registry row-count growth beyond 32 /
-  TTL leases (R-U-7 deferred — revisit only if a consumer exists);
-  tmpfs bounds (`TMPFS_MAX_FILES=8`, arena 64KiB) on measured need;
-  pm BUDGET surfacing real untyped pressure once an init-readable
-  watermark exists (named impossible today — R-U-6). Files: per item.
+- **C2 — fabric hygiene tail.** tmpfs bounds (`TMPFS_MAX_FILES=8`,
+  arena 64KiB) on measured need; pm BUDGET surfacing real untyped
+  pressure once an init-readable watermark exists (named impossible
+  today — R-U-6); registry row-count growth beyond 32 under the
+  death-lease shape (the lease is C-reg). Files: per item.
   **~1 session, deferrable.**
 
 ### Explicitly out of scope (parked rows — say so, don't drift)
@@ -146,65 +167,67 @@ redoes.
 
 | wave | lanes | parallel-safe with | serializes against |
 |------|-------|--------------------|--------------------|
-| A1 init split | `init/src/**` only | C1 (shared/userland_rt), B-any | any other `init/` or pin-recount lane |
-| A2 bookkeeping | `init/proc_table+spawn_door` + shell `cmd_ps` | C1 | A1 (same files — run after) |
-| B1 argv/RUNV | `shared/spawn_contract` + `init/spawn_door` + `userland_rt` + shell | — | C1 if C1 touches spawn helpers (sequence: C1 first, or keep C1 client-side-only) |
-| B2 tmpfs-run | `init/spawn_door` + `tmpfs` + shell | A-lanes, C1 | B1 (same fn) — stack B2 on B1 |
-| B3 exit status | `init/proc_table+spawn_door` + `shared/spawn_contract` + `userland_rt` | A2 conflicts (proc_table) — stack after A2 or fold in | B1/B2 (same contract file) |
-| C1 door contract | `shared/door_contract` + `userland_rt` + docs | A1, B-any when kept contract-file-disjoint from B1's spawn_contract edits | nothing structurally |
+| A-c1..c6 bootcheck extraction | `init/src/**` + new `bootcheck/` + initramfs wiring | C1 (shared/userland_rt), B-any | any other `init/` or pin-recount lane; strictly serial inside A |
+| B1 argv/RUNV (SPAWN v3) | `shared/spawn_contract` + `init/spawn_door` + `userland_rt` + shell | — | C1 if C1 touches spawn helpers (sequence: C1 first, or keep C1 client-side-only) |
+| B2 tmpfs-run (exec permission) | `init/spawn_door` + `tmpfs` + permission machinery + shell | A-lanes, C1 | B1 (same fn) — stack B2 on B1 |
+| B3 exit status (§8 amendment) | `shared/syscall_abi` + `kernel/src/syscall` PROCESS_EXIT arm + `init/proc_table+spawn_door` (pm wait) + §8 record + manifest regen | A-c lanes disjoint (kernel surface) | B1/B2 (same contract file); the only planned frozen-surface move |
+| C-pm `pm.elf` split | `init/spawn_door` + `proc_table` + new `pm/` + spawn-authority delegation | B-any once spawn contract stable | A-c (init file churn) — run after A-c3 at earliest |
+| C-reg death-lease cleanup | `registry/` + notification path + `proc_table` hooks | A-c | C-pm (proc_table handoff ordering) |
+| C1 door contract | `shared/door_contract` + `userland_rt` + docs | A-c, B-any when kept contract-file-disjoint from B1's spawn_contract edits | nothing structurally |
 
-Recommended serial spine for the smallest redo cost: **A1 → A2**
-(init churn settles first), then **C1 → B1 → B2 → B3** (contract factoring
-before contract extension so B's v3 band rides the named shape), C2
-anywhere/never.
+Recommended serial spine for the smallest redo cost: **A-c1 → A-c6**
+(init churn settles first — strictly serial inside A per the map),
+then **B1 → B2** (v3 additive surface before permission gating), **B3**
+as its own §8 amendment lane after B1, **C-pm** after A-c3 (spawn-door
+stability) and before/with C-reg.
 
-## 4. Open decisions — explicit questions for the architect
+## 4. Rulings — decided 2026-09-27
 
-1. **In-init evidence stack disposition (gates A1).** Options:
-   (a) `boot-evidence` feature — legs live on the evidence profile,
-   userland manifest omits them (recommended: keeps every marker chain
-   grepable, zero evidence loss); (b) hard delete — smallest init,
-   loses the in-boot validation chain entirely; (c) extract to a
-   `bootcheck` domain — cleanest conceptual split but a new domain
-   re-litigates spawn authority for validation legs (they use
-   init-root slots the domain can't reach).
-2. **Argv surface for programs (gates B1).** Options: (a)
-   `SPAWN_OP_RUNV` + NEXT-staged arg block, read via a pm-adjacent or
-   DDENV page (recommended — matches the reply-bound wire discipline);
-   (b) DDENV-for-programs (corroborated env page — reuses the existing
-   read-back convention but DDENV is claims-machinery-shaped);
-   (c) arg0 word packing (cheapest; caps args at ~4 words and muddies
-   the SYS_THREAD_ARG0 read-back door).
-3. **Exit status (gates B3).** Options: (a) pm-mediated status word —
-   program deposits/writes a per-band slot before `SYS_PROCESS_EXIT`
-   (recommended: zero frozen-surface touch); (b) `SYS_PROCESS_EXIT`
-   gains an argument — cleaner semantics but is a §8 amendment on a
-   frozen syscall body; (c) keep the live/exited/killed ternary
-   forever (status quo — simplest, weakest UX).
-4. **Spawn authority beyond init (R-U-3 revisit).** The ruling said
-   *"delegation revisit at U8"* — U8 landed KILL/BUDGET without the
-   revisit. Options: (a) init-only stands (recommended until a
-   concrete consumer exists — a program spawning programs needs a
-   delegated untyped/CNode mint chain nobody has asked for);
-   (b) delegation to a `pm.elf` domain holding spawn authority — the
-   honest full split, but hands a domain the whole mint surface.
-5. **tmpfs-executables provenance posture (gates B2).** Options:
-   (a) record "anyone with tmpfs write can stage-and-run" as the
-   accepted posture (the shell already has `write` — the door exists);
-   (b) restrict spawn-from-tmpfs to a named uploader class (needs a
-   provenance marker on the file — new concept); (c) don't ship B2.
-6. **Registry growth (C2).** Is the lazy sweep + typed-failure
-   posture sufficient indefinitely (R-U-7's deferral was written
-   pre-sweep — arguably discharged), or does a consumer exist for
-   TTL/leases? Recommend: closed unless a consumer lands.
-7. **CI presence.** No `.github/` exists; the host suite is manual.
-   Options: (a) a minimal check+test workflow on the host suite +
-   `cargo check` matrix (recommended — cheap, and the merge train now
-   runs several lanes a day); (b) stay manual.
-8. **pm domain split.** Keep `pm` as an init door-thread (current,
-   authority-local) vs extract to `pm.elf` — the extraction requires
-   decision 4(b)'s delegation anyway; recommend keep.
+*Ruled 2026-09-27 by architect under user directive* — principle:
+"don't simplify just because it's easier — the goal is a real
+operating system."
 
-*This doc commits to nothing: every item lands only when its lane and
-its ruling exist. TCG evidence is never hardware evidence; K-parked
-legs stay parked; frozen surfaces move only through the §8 gate.*
+1. **In-init evidence stack disposition → (c) extract to a
+   `bootcheck` domain.** init keeps only init duties. Design map +
+   lane plan: `docs/plans/WAVE-A-INIT-SLIM-MAP.md`.
+2. **Argv surface → `SPAWN_OP_RUNV`** with a staged argv+envp block —
+   additive SPAWN contract v3.
+3. **Exit status → kernel-carried** via a formal §8 amendment of
+   `SYS_PROCESS_EXIT` (status arg on the syscall); `pm` provides
+   `wait()`. This is a dedicated ABI lane, not a bundle.
+4. **Spawn authority → `pm.elf` domain** — a separate process-manager
+   ELF; init delegates spawn authority to it (paired with #8).
+5. **tmpfs execution** only for files with an explicit exec
+   permission granted by an authorized principal — not merely tmpfs
+   write. New permission concept; B2 carries it.
+6. **Registry names** cleaned on process-death notification — lease
+   bound to owner lifetime; the lazy sweep stays as backstop.
+7. **CI ships** — `.github/workflows/host.yml` (the `ci/host-1`
+   lane).
+8. **pm domain split → extract to `pm.elf`** (ruled with #4).
+
+### Re-sequenced waves under the rulings
+
+- **Wave A — init slim via `bootcheck` extraction** (unchanged slot,
+  ruling 1c): the six-step map in WAVE-A-INIT-SLIM-MAP.md (skeleton →
+  twins → gauntlet → choreo → probes → pin sweep), serial on
+  `init/src/main.rs`. ~3–4 sessions.
+- **Wave B — program model**: B1 `SPAWN_OP_RUNV` argv+envp (SPAWN v3,
+  additive) → B2 tmpfs-exec under the exec-permission grant (ruling 5
+  — new principal-granted permission, *not* write-implies-exec) →
+  B3 **§8 amendment lane**: `SYS_PROCESS_EXIT` status arg + pm
+  `wait()` readback. B3 is a standalone ABI lane (amendment + regen +
+  pins) ordered after B1 so RUNV lands first.
+- **Wave C — service fabric**: C-pm `pm.elf` extraction with
+  delegated spawn authority (rulings 4+8 — init keeps a thin door or
+  hands the door itself to pm; untyped/CNode mint chain delegated,
+  bounded) → C-reg process-death name reclamation (lease tied to
+  owner lifetime; lazy sweep kept as backstop). C-pm depends on the
+  spawn-door contract staying stable through Wave A — order it after
+  A-c3 at earliest.
+- **ci/host-1** lands under ruling 7 (docs/CI lane, already built).
+
+*This doc commits to nothing beyond the rulings: every item still
+lands only when its lane exists. TCG evidence is never hardware
+evidence; K-parked legs stay parked; frozen surfaces move only
+through the §8 gate — ruling 3 is the one planned §8 amendment.*
