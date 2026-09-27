@@ -10598,6 +10598,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire2_rev",
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
+        // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
+        "r_rev_spawn_runv",
         "r_s1_corr",
         "r_s_audit1",
         "r_s_audit2",
@@ -11004,6 +11006,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
         "| shellverbs-rev-1 |",
         "| spawn-runv |", // Re-aim (spawn-runv): lane ledger row admitted
+        // Re-aim (spawn-runv-rev-1): this lane's ledger row admitted sorted.
+        "| spawn-runv-rev-1 |",
         "| succ-table-corr |",
         "| sys-r1-corr |",
         "| sys-rev-1 |",
@@ -11763,4 +11767,14 @@ pub mod r_tmpfs_exec;
 // programs, delivered through the DDENV v3 args block —
 // docs/tracku/SPAWN-RUNV.md.
 pub mod r_spawn_runv;
+
+// Re-aim (spawn-runv-rev-1): END-append union.
+// `r_rev_spawn_runv` — the hostile review of merged spawn-runv
+// (docs/audits/REV-SPAWN-RUNV.md, verdict REVISE 0c/1M/2m/1n):
+// foreign-sender stage-lapse ordering, decode_name dirty-tail, the
+// doc's zero-arg commit claim, argv[0] corroboration limits — plus
+// the verified-sound mechanism pins (epoch-scoped stage content,
+// unconditional DDENV stamp on a zeroed frame, RO child map, strict
+// codec, wire closure, bounded consumer).
+pub mod r_rev_spawn_runv;
 
