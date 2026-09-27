@@ -10599,6 +10599,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
+        // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
+        "r_rev_registry_lease",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
         "r_rev_spawn_runv",
 
@@ -10995,6 +10997,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-r1-corr |",
         "| plat-wire-rev-1 |",
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
+        // Re-aim (registry-lease-rev-1): review ledger row admitted sorted.
+        "| registry-lease-rev-1 |",
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
         "| rev-wave5 |",
@@ -11787,4 +11791,8 @@ pub mod r_rev_spawn_runv;
 // registry-lease: Track U wave C — the lease lane’s pin module appends
 // at END: OP_NOTIFY_EXIT janitor hint + tombstone semantics.
 pub mod r_registry_lease;
+
+// registry-lease-rev-1: the hostile review lane's pin module appends at
+// END — merged-tree findings REV-REGISTRY-LEASE.
+pub mod r_rev_registry_lease;
 
