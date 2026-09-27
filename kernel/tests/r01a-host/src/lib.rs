@@ -10623,6 +10623,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_tidpin",
         // Re-aim (door-8-rev-1): review pin file admitted sorted.
         "r_rev_door_8",
+        // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
+        "r_rev_door_8_r1",
 
         // Re-aim (registry-tidpin-r2): r2 corrective pin file admitted sorted.
         "r_registry_tidpin_r2",
@@ -10970,6 +10972,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-rev-1 |",
         "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
         "| door-8-r1 |", /* Re-aim (door-8-r1): this lane's ledger row admitted sorted */
+        "| door-8-r1-rev-1 |", /* Re-aim (door-8-r1-rev-1): this lane's ledger row admitted sorted */
         "| door-8-rev-1 |", /* Re-aim (door-8-rev-1): this lane's ledger row admitted sorted */
         "| door-9-corr |", /* Re-aim (door9-corr): this lane's ledger row admitted sorted */
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
@@ -12059,3 +12062,17 @@ pub mod r_rev_slot_498;
 // corrected; rev/slot-498-1's door-8-surface notes folded in (doc
 // 498→499, r_door_8 stale comments, r_slot_498 census +417/-496).
 pub mod r_door_8_r1;
+// Re-aim (door-8-r1-rev-1): rev/door-8-r1-1 — hostile re-review of
+// corr/door-8-r1 (docs/audits/REV-DOOR-8-R1.md, verdict SOUND —
+// 0c/0M/0m/2n): R|W sufficiency re-derived from the kernel's
+// Notification gate census (wait READ, signal/bind WRITE, nothing
+// consults GRANT on a Notification); deposit-blocking re-derived
+// across every export surface (cnode mint/copy + IPC deposit legs +
+// Capability::mint all gate GRANT on the source, MOVE confined to
+// the caller's root, pm packs refuse sync); lifecycle unbroken
+// (unwind revokes init originals + child cnode, sweep copies init
+// originals, re-claims mint fresh anchors). Nit pins bind the
+// bootcheck-root re-claim 417 inside the init-root census row and
+// the doc's armed/swept two-state gloss over the copy-failure
+// middle state.
+pub mod r_rev_door_8_r1;
