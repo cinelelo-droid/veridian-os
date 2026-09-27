@@ -166,6 +166,28 @@ fn registry_srv_send_raw(
 
 #[inline(never)]
 #[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_cnode_revoke(cptr: u64) {
+    let _ = registry_srv_syscall(SYS_CNODE_REVOKE, cptr, 0, 0, 0, 0);
+}
+
+/// Release the cap deposits the kernel delivered with the current
+/// message. `skip` leaves the first `skip` deposit slots in place —
+/// the REGISTER accept path keeps `cap_slots[0]` as the registered
+/// capability; every other path releases the full window.
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_revoke_deposits(out: *const RegistryRecvOutput, skip: u64) {
+    let n = registry_srv_load_u64(out, RECV_EXTRA_CAPS_COUNT_OFFSET);
+    let mut i = skip;
+    while i < n && i < IPC_MAX_EXTRA_CAPS as u64 {
+        let cptr = registry_srv_load_u64(out, RECV_CAP_SLOTS_OFFSET + (i as usize) * 8);
+        registry_srv_cnode_revoke(cptr);
+        i += 1;
+    }
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
 fn registry_srv_load_u64(base: *const RegistryRecvOutput, byte_offset: usize) -> u64 {
     let mut val: u64;
     let addr = base as u64;
@@ -259,6 +281,14 @@ fn registry_server_main() -> ! {
                 let cap_slot = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
                 registry_srv_store_u64(cptrs_ptr, count, cap_slot);
                 count += 1;
+                // The table keeps cap_slots[0]; surplus deposits are
+                // released so the slot window cannot accumulate.
+                registry_srv_revoke_deposits(out_ptr, 1);
+            } else {
+                // F-DOOR-2: a refused REGISTER (missing deposit or full
+                // table) releases every deposited cap before the drop.
+                // The wire stays send-only — no reply is owed.
+                registry_srv_revoke_deposits(out_ptr, 0);
             }
         } else if cmd == REGISTRY_CMD_LOOKUP {
             let mut found_cptr = u64::MAX;
@@ -286,6 +316,16 @@ fn registry_server_main() -> ! {
                     let _ = registry_srv_send_raw(reply_ep, 0, 1, 0, 0);
                 }
             }
+            // F-DOOR-2: the caller's deposited reply endpoint (and any
+            // surplus deposits) are released once the answer is sent —
+            // no deposit outlives the message that carried it.
+            registry_srv_revoke_deposits(out_ptr, 0);
+        } else {
+            // F-DOOR-3: default arm — an unknown op code's deposits are
+            // revoked and the message dropped. Still send-only: a typed
+            // refusal would need a reply wire, which is a wire-contract
+            // change and out of scope for this corrective.
+            registry_srv_revoke_deposits(out_ptr, 0);
         }
     }
 }

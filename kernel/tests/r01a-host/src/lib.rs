@@ -10443,6 +10443,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib4",
         "r_d3_audit1",
         "r_d3_corr",
+        "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
         "r_evid_r1_corr",
@@ -10844,6 +10845,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| fp-rev-1 |",
@@ -11418,4 +11420,16 @@ pub mod r_succ_table_corr;
 // (release precedes the `resolved` gate; the sweep's Some(entry) probe
 // can never re-drive a deleted thread's record).
 pub mod r_class3_rev1;
+
+// Re-aim (door1-corr): the door1-corr decl appends after the
+// class3-rev-1 decl at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+// `r_door1_corr` — the corr/door-1 corrective closing AUDIT-DOOR-1's
+// bootstrap-registry latents F-DOOR-2 + F-DOOR-3 on
+// init/src/registry_srv.rs: SYS_CNODE_REVOKE-backed deposit sweeps on
+// every refusal path / accept-surplus / LOOKUP tail / new default arm;
+// the wire stays send-only (no reply added). Owner-liveness sweep
+// deferred to Wave C (needs caps/wire changes).
+// docs/corr/DOOR1-CORRECTIVE.md.
+pub mod r_door1_corr;
 
