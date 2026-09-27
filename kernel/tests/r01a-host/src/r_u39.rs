@@ -244,6 +244,16 @@ mod tests {
                 )),
                 "{v} must stay ReadOnly"
             );
+            // Re-aim (shellverbs-r1-corr): F-SV1-3 — ReadOnly is
+            // no longer the fallthrough; unlisted heads derive
+            // Mutating. The absence-of-arm asserts above stay
+            // true; the functional verdict supersedes their
+            // intent.
+            assert_eq!(
+                crate::assist_toolcall::script_head_class(v.as_bytes()),
+                crate::assist_toolcall::ScriptClass::Mutating,
+                "{v} must consent Mutating — dispatch refuses it under RO"
+            );
         }
     }
 

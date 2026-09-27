@@ -669,11 +669,11 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 16616)", /* Re-aim (merge shell-r3): merged SHELL cell */ "Re-aim (u32)"] {
+        for needle in ["(SHELL, 16640)", /* Re-aim (merge shell-r3): merged SHELL cell */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */ "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         assert!(
-            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */ || ua.contains("(SHELL, 16616)") /* Re-aim (merge shell-r3) */, // Re-aim (u5): +6 session-lapsed print || ua.contains("(SHELL, 16473)") /* Re-aim (u40) */, // Re-aim (u5): +6 session-lapsed print
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */ || ua.contains("(SHELL, 16616)") /* Re-aim (merge shell-r3) */ || ua.contains("(SHELL, 16635)") /* Re-aim (shellverbs-r1-corr) */ || ua.contains("(SHELL, 16640)") /* Re-aim (merge shellverbs-1) */, // Re-aim (u5): +6 session-lapsed print || ua.contains("(SHELL, 16473)") /* Re-aim (u40) */, // Re-aim (u5): +6 session-lapsed print
             "r_urt_audit1 re-aim missing `(SHELL, 14213)`"
         );
         // Marker census — every touched file carries the lane's

@@ -1,0 +1,45 @@
+shellverbs-rev-1 — gate tails (verbatim)
+
+Branch: rev/shellverbs-1 off origin/hoplite/parion-f1e092d0 @ 314577f7
+Scope merges under review: 3adada79 (g25 sysinfo) f8e040a5 (u37
+diffcmp) 5c1b0d04 (u38 sed) bc9f9239 (g26 search) aefdc451 (u39
+textreshape) 93af707f (u40 pipeutils) 1704cfae (g27 diff)
+8da2f1eb (a-wave5-corr). Verdict REVISE — 0c/0M/2m/1n.
+F-SV1-1 (m) mktemp shift overflow; F-SV1-2 (m) split div-ceil
+overflow; F-SV1-3 (n) consent/dispatch alphabet asymmetry.
+
+── $ cargo test --no-run --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (cwd /tmp, RUST_MIN_STACK=16777216) — first pass:
+    clean compile, zero errors (r_shellverbs_rev1 needs two
+    `<'a>` needle fixes applied post-first-run; second no-run green).
+
+── $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+  (pre-sidecar run, pin self-test not yet armed):
+  test result: FAILED. 5590 passed; 3 failed; 19 ignored —
+  only r_shellverbs_rev1 needle-shape fixes pending
+  (fnu17_two_names<'a>, fnu14_write_gate<'a>, sidecar-exists).
+
+── $ bash tools/check-abi-freeze.sh
+
+  PASS: no manifest-touching commits since latest gated manifest
+  commit c09a3912b8d2 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+── $ cd ~/repos/veridian-os && cargo check -p veridian-kernel
+    -p veridian-shared -p shell -p userland_rt -p assistant
+
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 537
+  warnings (unchanged pre-existing baseline)
+      Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 0.08s
+
+── $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (FINAL, sidecar present)
+
+  test result: ok. 5593 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out — r_shellverbs_rev1 13/13.
