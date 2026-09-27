@@ -1,0 +1,46 @@
+exit-status-rev-1 — gate tails (verbatim)
+
+TIMESTAMP: 2026-09-27T13:1x:00Z (approx; gate run window 12:59–13:2x UTC)
+BASE: hoplite/parion-f1e092d0 @ 7b45894b
+BRANCH: rev/exit-status-1 (review lane — read-only on production code; pins + ledger + doc only)
+VERDICT: REVISE — 0c / 1M / 3m / 2n (docs/reviews/REVIEW-EXIT-STATUS-1.md)
+
+Scope: independent adversarial review of feat/exit-status-1 tip 9dc7ead5
+(ADR-0013 kernel-carried exit status). Reviewed tree exercised in a separate
+detached worktree /tmp/es1 @ 9dc7ead5; this branch carries only review artifacts.
+
+GATES: all PASS on this branch —
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   tail:
+     test result: ok. 5797 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+   (reviewed-branch mirror run @ /tmp/es1 detached 9dc7ead5:
+     test result: ok. 5768 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out — matches lane sidecar claim)
+
+2) bash tools/check-abi-freeze.sh
+   tail:
+     PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none            : PASS (Finished dev profile)
+   + --features virtio                                                    : PASS
+   + --features bringup-self-tests                                        : PASS
+   + --features iommu-program                                             : PASS
+   cargo check -p veridian-shared / shell / userland_rt / assistant /
+                 init / registry / bootcheck                              : all PASS
+
+4) cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path .../crates/<c>/Cargo.toml
+   veridian-vfs-core    : PASS — test result: ok. 1 passed; 0 failed
+   microtensor-core     : PASS — test result: ok. 0 passed; 0 failed
+   microtensor-kv-cache : PASS — test result: ok. 0 passed; 0 failed
+
+Notes:
+- Standalone check-abi-freeze FAIL on the FEATURE branch is a known base-bound
+  artifact (orchestrator-confirmed: bound 47580f02bc77 vs base's 2227df6cfe70);
+  NOT counted against the lane. Verified instead: §8 marker names every drifted
+  row, frozen rows byte-stable, manifest + ABI-FREEZE-1.0.md + ADR-0013
+  self-consistent (ADR sha256:4652036bddf1b703 == manifest decisions-row),
+  amendment numbering follows established pattern.
+- TCG not required for this task (no hardware evidence claimed).

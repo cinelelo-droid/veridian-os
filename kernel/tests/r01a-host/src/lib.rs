@@ -10447,6 +10447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_evid_corr",
         "r_evid_r1_corr",
         "r_evid_rev1",
+        "r_exit_status_rev1", /* Re-aim (exit-status-rev-1): this lane's mod admitted sorted */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -10846,6 +10847,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-rev-1 |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
+        "| exit-status-rev-1 |", /* Re-aim (exit-status-rev-1): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -11419,3 +11421,11 @@ pub mod r_succ_table_corr;
 // can never re-drive a deleted thread's record).
 pub mod r_class3_rev1;
 
+// Re-aim (merge exit-status-rev-1): END-append union — keep both decls.
+// `r_exit_status_rev1` — the exit-status-rev-1 adversarial review of
+// `feat/exit-status-1` (9dc7ead5, ADR-0013 kernel-carried exit status):
+// REVISE — 0c/1M/3m/2n. Forge-resistance + ordering + append-only §8
+// hold; F-ES1-1 (M): FAULTED unreachable on init's surface (bound
+// parked thread probes live forever; KILL overwrites the unread record)
+// — docs/reviews/REVIEW-EXIT-STATUS-1.md.
+pub mod r_exit_status_rev1;
