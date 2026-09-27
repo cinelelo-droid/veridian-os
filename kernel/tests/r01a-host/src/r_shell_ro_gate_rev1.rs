@@ -573,7 +573,7 @@ mod tests {
             last
         } else {
             assert!(
-                last.starts_with("| a-shell-ro-gate-corr |"),
+                last.starts_with("| a-shell-ro-gate-corr |") || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */,
                 "the last U-ledger row is neither | shell-ro-gate-rev-1 | nor | a-shell-ro-gate-corr |: {last}"
             );
             if last.starts_with("| a-shell-ro-gate-corr |") {

@@ -377,7 +377,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (mtcore-audit1) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge mm-rrc) */,
+            last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_mtcore_audit1;" /* Re-aim (mtcore-audit1) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge mm-rrc) */ || last_mod.trim() == "pub mod r_vfscore_rev1;",
             "r_wave5_corr is not the last mod in lib.rs — got {last_mod:.60}"
         );
         let tracker = read_anchor(TRACKER);

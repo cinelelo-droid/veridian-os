@@ -236,7 +236,7 @@ mod tests {
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
         assert!(
-            last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || crate::successor_admits(last_mod.unwrap_or("")) /* Re-aim (merge class-rrc) */,
+            last_mod == Some("pub mod r_u38;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || crate::successor_admits(last_mod.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last_mod == Some("pub mod r_wave5_rev;") || last_mod == Some("pub mod r_vfscore_corr;") || last_mod == Some("pub mod r_pdpt_corr;") || last_mod == Some("pub mod r_wave5_corr;") || last_mod == Some("pub mod r_vfscore_rev1;"),
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();

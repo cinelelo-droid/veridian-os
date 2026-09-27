@@ -178,7 +178,7 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfscore_audit1;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_wave5_rev;" || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr): the corrective lane mod lands at END */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;",
             "the last lib.rs mod is not r_vfscore_audit1"
         );
     }
@@ -262,7 +262,10 @@ mod tests {
         let body = between(&ns, "pub fn remove_namespace(", "/// Find the first free slot index.");
         assert!(body.contains("self.slots[idx].take()"));
         assert!(body.contains("view.visible_mounts"));
-        assert!(body.contains("registry.free(*mount_id)?"));
+        // Re-aim (a-vfscore-r1-corr): best-effort drain — every id is
+        // freed even when one `free` errors; the `?`-abort is gone.
+        assert!(body.contains("if let Err(e) = registry.free(*mount_id)"));
+        assert!(!body.contains("registry.free(*mount_id)?"));
         // F-20: silent non-bump on id wrap (policy divergence) is gone.
         assert!(!ns.contains(".unwrap_or(self.next_namespace_id)"));
         assert!(ns.contains("checked_add(1)"));

@@ -138,9 +138,16 @@ mod tests {
             body.contains("view.visible_mounts"),
             "remove_namespace no longer walks visible_mounts"
         );
+        // Re-aim (a-vfscore-r1-corr): the free sweep is now
+        // best-effort — `if let Err(e) = registry.free(*mount_id)`
+        // drains every id; the `?`-abort shape is gone.
         assert!(
-            body.contains("registry.free(*mount_id)?"),
-            "remove_namespace no longer frees the mount ids"
+            body.contains("if let Err(e) = registry.free(*mount_id)"),
+            "remove_namespace lost the best-effort mount-id drain"
+        );
+        assert!(
+            !body.contains("registry.free(*mount_id)?"),
+            "mid-loop `?` abort reappeared"
         );
         // Mint discipline: checked_add, never unwrap_or reuse.
         assert!(
@@ -684,7 +691,7 @@ mod tests {
                 || last.trim() == "pub mod r_vfscore_audit1;"
                 || last.trim() == "pub mod r_wave5_rev;"
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
+                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;",
             "the last lib.rs mod is not r_vfscore_corr or a successor (found: {last})"
         );
         assert_eq!(

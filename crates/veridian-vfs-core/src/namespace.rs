@@ -219,8 +219,12 @@ impl NamespaceView {
             .iter()
             .position(|m| *m == Some(mount_id))
             .ok_or(VfsError::MountNotFound)?;
+        // Free BEFORE clearing visibility: resolvers and teardown both
+        // skip `None` cells, so clearing first would strand a failed
+        // free as an allocated-but-invisible MountId.
+        registry.free(mount_id)?;
         self.visible_mounts[idx] = None;
-        registry.free(mount_id)
+        Ok(())
     }
 
     /// Resolve `path` against the visible mounts in this namespace.
@@ -400,11 +404,22 @@ impl NamespaceTable {
             .position(|s| s.as_ref().is_some_and(|v| v.id == namespace_id))
             .ok_or(VfsError::NamespaceNotFound)?;
         if let Some(view) = self.slots[idx].take() {
+            // Removal is already committed by `take()`, so the free
+            // sweep drains best-effort: a mid-loop `MountNotFound` (the
+            // ownership rule above was violated by a direct free) is
+            // recorded, the remaining ids are still freed, and the
+            // first error is reported after the loop — never abort the
+            // sweep and leak the tail.
+            let mut first_err = None;
             for mount_id in view.visible_mounts.iter().flatten() {
-                // Ids already freed via the view's `unmount` are absent
-                // from `visible_mounts`; a MountNotFound here means the
-                // ownership rule above was violated by a direct free.
-                registry.free(*mount_id)?;
+                if let Err(e) = registry.free(*mount_id) {
+                    if first_err.is_none() {
+                        first_err = Some(e);
+                    }
+                }
+            }
+            if let Some(e) = first_err {
+                return Err(e);
             }
         }
         Ok(())
