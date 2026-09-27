@@ -10600,6 +10600,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
+        // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
+        "r_registry_lease_r1_corr",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
@@ -11004,6 +11006,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-r1-corr |",
         "| plat-wire-rev-1 |",
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
+        // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
+        "| registry-lease-r1-corr |",
         // Re-aim (registry-lease-rev-1): review ledger row admitted sorted.
         "| registry-lease-rev-1 |",
         "| rev-class-1 |",
@@ -11177,7 +11181,7 @@ pub fn expected_count(path: &str) -> usize {
 
 
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
-        "registry/src/main.rs" => 531, /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */
+        "registry/src/main.rs" => 560, /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision note */
         "llm_agent/src/main.rs" => 986,
         "libveridian/src/ipc.rs" => 158, /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
 
@@ -11842,3 +11846,11 @@ pub mod r_rev_registry_lease;
 // from merge 807036ff — init unbuildable), decode_name census
 // misattributed, corrective semantics verified clean.
 pub mod r_rev_spawn_runv_r1;
+
+// `r_registry_lease_r1_corr` — the corrective closing
+// REV-REGISTRY-LEASE (docs/tracku/REGISTRY-LEASE-R1-CORR.md): R-RL-2
+// tombstone consult reordered before the capacity drain so the
+// preserved scope binds the claim; R-RL-3/4/5 documented + pinned
+// (band-tid unreachability, probe no-CSpace-root precision, domain
+// sweep ≤16×400ms stall bound).
+pub mod r_registry_lease_r1_corr;

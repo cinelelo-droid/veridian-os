@@ -1,0 +1,39 @@
+TIMESTAMP: 2026-09-27T19:20Z
+BASE: fda76cf6 (origin/hoplite/parion-f1e092d0 tip at branch point — includes the R-RL-1 init merge repair)
+BRANCH: corr/registry-lease-r1
+VERDICT: PASS — R-RL-2 closed (tombstone consult + TOMBSTONE_SCOPE refusal reordered ahead of the capacity drain; in-place reclaim consumes no slot so the verbatim drain fires only on fresh names — bounded-sweep invariant unchanged); R-RL-3 documented unreachable forward-proofing (badged spawned programs can never REGISTER) + pinned; R-RL-4 probe precision documented (bind also fails on a live thread with no CSpace root — unreachable for leases) + pinned; R-RL-5 stall bound documented (sweep_dead_domains rides exactly RUN/KILL/STATUS, ≤16×400ms ≈ 6.4s) + pinned — docs/tracku/REGISTRY-LEASE-R1-CORR.md
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+tail:
+    test result: ok. 6080 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (r_registry_lease_r1_corr: 6/6 — incl. consult→refusal→claim→drain→append
+     ordering, domain-sweep census ==3; r_rev_registry_lease R-RL-2 pin
+     re-aimed to the fixed order; r_audit_door1/r_lo_audit1/lib.rs registry
+     LoC re-derived 531→560)
+
+[2] bash tools/check-abi-freeze.sh
+tail:
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles) + crates
+tail:
+    === kernel                Finished `dev` profile [unoptimized + debuginfo] — ok
+    === kernel virtio         Finished — ok
+    === kernel bringup-self-tests  Finished — ok
+    === kernel iommu-program  Finished — ok
+    === veridian-shared       Finished — ok
+    === shell                 Finished — ok
+    === userland_rt           Finished — ok
+    === assistant             Finished — ok
+    === init                  Finished — ok
+    === registry              Finished — ok
+    === bootcheck             Finished — ok
+
+[4] crate tests from /tmp (same env): veridian-vfs-core, microtensor-core, microtensor-kv-cache
+tail:
+    === crates/veridian-vfs-core       test result: ok. 1191 passed; 0 failed (+1 doctest)
+    === crates/microtensor-core        test result: ok. 63 passed; 0 failed
+    === crates/microtensor-kv-cache    test result: ok. 15 passed; 0 failed
