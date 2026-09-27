@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn err_alphabet_census() {
         for (f, needle, want) in [
-            ("init/src/spawn_door.rs", "SPAWN_ERR_", 33usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */),
+            ("init/src/spawn_door.rs", "SPAWN_ERR_", 34usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 notify/deadline refusal */),
             ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
             ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40), /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */
             ("assistant/src/main.rs", "ASSIST_ERR_", 70),
