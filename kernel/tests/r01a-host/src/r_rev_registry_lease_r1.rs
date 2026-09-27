@@ -27,7 +27,9 @@
 //!     live thread with no CSpace root; the helpers leg stands.
 //!
 //! Filed (defect pins assert CURRENT truth so a corrective flips
-//! them):
+//! them — Re-aim (registry-lease-r2-corr): both closed by
+//! `corr/registry-lease-r2`; the defect pin now binds the corrected
+//! arithmetic/wording at merged truth):
 //! R-RL2-R1 (m): the documented stall bound is understated — the
 //!      "≤16×400ms ≈ 6.4s per triggering op" figure counts only
 //!      `sweep_dead_domains`' notifies; the same triggering ops also
@@ -164,13 +166,15 @@ mod tests {
         );
     }
 
-    /// R-RL2-R1 (m) — DEFECT pin at CURRENT truth: the documented
-    /// ≤16×400ms ≈ 6.4s bound counts only `sweep_dead_domains`' calls.
-    /// The triggering ops also ride `reap_dead_bands` (≤4 deadline-armed
-    /// notifies, called at spawn_named/op_kill/STATUS) plus op_kill's
-    /// own report → worst case 21×400ms ≈ 8.4s (KILL); ARG's commit leg
-    /// reaps too. These needles pin the CURRENT understated arithmetic —
-    /// a corrective restating the bound flips them.
+    /// R-RL2-R1 (m) — DEFECT pin, Re-aim (registry-lease-r2-corr):
+    /// CLOSED. The docs now carry the corrected arithmetic — KILL =
+    /// 16+4+1 = ≤21 deadline-armed calls ≈ 8.4s (the ≤16×400ms ≈ 6.4s
+    /// figure counted only `sweep_dead_domains`' calls; the triggering
+    /// ops also ride `reap_dead_bands` — ≤4 notifies at
+    /// spawn_named/op_kill/STATUS — plus op_kill's own report, and
+    /// ARG's commit leg reaps). The mechanism censuses still bind; the
+    /// doc legs now assert the corrected bound — a regression to the
+    /// understated figure fails.
     #[test]
     fn rrl2_r1_stall_bound_understated() {
         let door = flat(&read_anchor(DOOR));
@@ -207,13 +211,18 @@ mod tests {
             pool.contains("pubconstMAX_SPAWNED_PROGRAMS:usize=4;"),
             "band pool is 4 — the omitted notifies are ≤4 per reap pass"
         );
-        // CURRENT published figure (a corrective's corrected bound
-        // flips this leg).
+        // Re-aim (registry-lease-r2-corr): CLOSED — the corrected
+        // bound now stands; a regression to the understated figure
+        // fails both legs.
         let doc = read_anchor(DOC);
         let corr = read_anchor(CORR_MD);
         assert!(
-            doc.contains("6.4s") && corr.contains("6.4s"),
-            "the understated 6.4s bound moved"
+            doc.contains("8.4s") && corr.contains("8.4s"),
+            "the corrected 8.4s bound moved"
+        );
+        assert!(
+            !doc.contains("6.4s") && !corr.contains("6.4s"),
+            "the understated 6.4s bound is back"
         );
     }
 

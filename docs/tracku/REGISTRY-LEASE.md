@@ -97,8 +97,12 @@ never-real owner — kernel tids start at 1 and never reuse):
   word binds the reclaim (`preserved && !claimed` → `TOMBSTONE_SCOPE`,
   status 8) — **scope only tightens across a death boundary, never
   loosens** — and a matched claim rewrites the row in place.
-- Tombstones are bounded: the capacity leg's full pass evicts them
-  first (before probing live rows), and the lazy leg steps over them
+- Tombstones are bounded: the capacity leg's full pass walks one
+  index — at each slot a standing tombstone evicts (swap-remove pulls
+  a survivor into the re-examined slot) while a live row probes in
+  place — so every standing tombstone drains inside the single
+  interleaved pass ("evict first" is the pass's outcome, not a
+  two-phase order — R-RL2-R2). The lazy leg steps over them
   without spending a probe. The same-name tombstone consult — and
   its scope refusal — run BEFORE that pass (registry-lease-r1-corr
   / R-RL-2), so the drain can never drop a tombstone before its
@@ -120,7 +124,8 @@ refused), `9` = NOTIFY_DENIED (badged caller has no janitor authority).
   `pool.release` clears it; the domain-tid map entry clears before the
   report; the registry verifies before it mutates.
 - **tombstone semantics**: consult-short-circuit before probe before
-  serve; tombstone-evict before live-probe in the capacity leg.
+  serve; at each index of the capacity leg's interleaved pass the
+  tombstone leg is checked before the live-probe leg.
 - **non-owner can't clear**: the verify gate sits between the badge
   gate and the tombstone pass — no identity word is ever trusted.
 
@@ -143,9 +148,19 @@ refused), `9` = NOTIFY_DENIED (badged caller has no janitor authority).
   registry caps and REGISTER's badge gate refuses them, so no band
   tid can ever own a row today (R-RL-3).
 - `sweep_dead_domains` rides only RUN/KILL/STATUS dispatch —
-  RUNV/ARG/LIST/BUDGET/NEXT do not trigger it. Worst-case door
-  stall with a dead registry: ≤16 sequential deadline-armed CALLs
-  ≈ 6.4s per triggering op — bounded, never a wedge (R-RL-5).
+  RUNV/ARG/LIST/BUDGET/NEXT do not trigger it (but see ARG below).
+  With a dead registry every `notify_registry_exit` burns its full
+  400ms deadline, and the triggering ops carry more than the domain
+  sweep's ≤16 calls: `reap_dead_bands` notifies per reaped band
+  (≤ MAX_SPAWNED_PROGRAMS = 4) at `spawn_named`'s head (RUN),
+  `op_kill`'s head (KILL), and the STATUS arm, and `op_kill` adds
+  one report of its own. Per-op worst case with a dead registry
+  (R-RL2-R1 — the R-RL-5 figure counted the domain sweep only):
+  KILL = 16+4+1 = ≤21 sequential deadline-armed CALLs ≈ 8.4s;
+  RUN/STATUS = ≤20 ≈ 8.0s. ARG never triggers the domain sweep,
+  but its commit leg runs `spawn_named` → `reap_dead_bands` — up
+  to 4 notifies ≈ 1.6s on an op the old listing implied never
+  stalled. Bounded, never a wedge (R-RL-5).
 
 ## Wire surface
 

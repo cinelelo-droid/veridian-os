@@ -78,8 +78,15 @@ sites; RUNV/ARG/LIST/BUDGET/NEXT do not trigger it). A dead domain's map
 entry persists until such traffic — vacuous today since kernel tids
 never recycle (`NEXT_TID.fetch_add`) and `domain_name_of` is read only
 at HELLO from a live sender. Worst-case door stall when the registry
-is dead: ≤16 sequential deadline-armed `SYS_CALL`s = 16 × 400,000 µs ≈
-6.4s per triggering op — bounded, never a wedge. The bound is now
+is dead — **corrected by `registry-lease-r2-corr` / R-RL2-R1** (the
+figure originally published here counted only the domain sweep's
+calls): the triggering ops also ride `reap_dead_bands` (≤4
+deadline-armed notifies per pass, at `spawn_named` head, `op_kill`
+head, and the STATUS arm) and `op_kill` adds one report of its own —
+per-op worst case KILL = 16+4+1 = ≤21 sequential deadline-armed
+`SYS_CALL`s ≈ 8.4s, RUN/STATUS ≤20 ≈ 8.0s; ARG never triggers the
+sweep but its commit leg runs `spawn_named` → `reap_dead_bands`, ≤4
+notifies ≈ 1.6s. Bounded, never a wedge. The corrected bound is
 written into `docs/tracku/REGISTRY-LEASE.md` residuals; the pins bind
 the three-site census, the 16-entry `BOOT_DOMAIN_TIDS` map, and the
 400ms deadline arm.
