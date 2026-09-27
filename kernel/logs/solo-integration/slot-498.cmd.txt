@@ -1,0 +1,32 @@
+TIMESTAMP: 2026-09-27T21:40Z
+BASE: 2c49c9cb (origin/hoplite/parion-f1e092d0 at branch point — merge of rev/pm-domain-r1-1)
+BRANCH: corr/slot-498
+VERDICT: M-498-1 CLOSED — the dual claim on init-root slot 498 was real and the grant store's is the live claim (assistant.elf's mem_grant retypes GRANT_STORE_CNODE_SLOTS[0]=498 into a radix-12 store CNode, live for the domain's lifetime, via provision_domain_grant in the run-u5 default profile). Fix: CHOREO_DOORBELL_SLOT moved 498 → 499 — the last slot below FRAME_ALLOC_START=500, proven free by full census of every statically-named init-root consumer band (0..3 bootstrap, 20/23/30, AGENT_MEM_UNTYPED 24..28, 51 registry EP, 200..233 agent pairs, 240..248 vfs, 250..251 vmm, 252..260 PROVISION_STORE, 260..261 tcg, 270..277 vblk, 280..299 e1000, 300..341 agent ep/scratch, 342..399 vblk staging, 400/408/416/445 anchors, 450/451+454/455 sync pairs, 459 VFS_READY, 460..464 validate, 465..489 tcg staging, 490 AGENT_MEM_GRANT_SLOT, 491..493 VFS_MBX, 494..496 pt, 498 grant store) — all dynamic windows live at/above the 500 floor. Both doorbell failure arms now print FATAL (silent drop was never safe: the dropped sweep is the only signaller of the I2D bits sync-parked drivers wait on unboundedly — tcg_driver's `while i2d_seen & I2D_REVOKED == 0` never times out). bootcheck's absent-doorbell skip prints `[bootcheck] choreo: no doorbell cap - no program pending` so a legitimately empty CHOREO_PENDING can no longer read as a clean run by omission. Re-aims (slot-498): r_rev_pm_domain_r1 defect pin re-derived to the fixed shape, r_wave_a_c4 decl needle, fx_provision occupied band (490,499)→(490,500), r_wave_a_c6 init/src total 5717→5728, r_mm_audit1 loader cell 4018→4029, lib.rs census + MODS/ROWS/END, WAVE-A-C4.md ×2.
+GATES: all four green (verbatim tails below). No TCG evidence claimed (no KVM).
+
+[gate-1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+TAIL:
+    test result: ok. 6175 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.20s
+    (baseline 6167 grew to 6175 — this lane's 6 r_slot_498 tests + the re-aimed r_rev_pm_domain_r1/r_wave_a_c4/fx_provision/r_wave_a_c6/r_mm_audit1 cells)
+
+[gate-2] bash tools/check-abi-freeze.sh
+TAIL:
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[gate-3] cargo check -p veridian-kernel --target x86_64-unknown-none
+        cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+        cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+        cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+        cargo check -p veridian-shared|shell|userland_rt|assistant|init|registry|bootcheck|pm
+TAIL (uniform across all 12 invocations):
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — no errors
+    warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (pre-existing rustlib lint, all lanes)
+    (exit 0 on every invocation)
+
+[gate-4] cd /tmp && cargo test --manifest-path <wt>/crates/{veridian-vfs-core,microtensor-core,microtensor-kv-cache}/Cargo.toml
+TAIL:
+    veridian-vfs-core:   test result: ok. 1191 passed; 0 failed  (+1 passed doc-test arm)
+    microtensor-core:    test result: ok. 63 passed; 0 failed
+    microtensor-kv-cache: test result: ok. 15 passed; 0 failed

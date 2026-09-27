@@ -115,7 +115,7 @@ mod tests {
             "static CHOREO_PENDING",
             "fn choreo_arm(spec: &DriverDomainSpec) -> u64",
             "pub fn deliver_bootcheck_choreo(child_root_slot: u64)",
-            "const CHOREO_DOORBELL_SLOT: u64 = 498;",
+            "const CHOREO_DOORBELL_SLOT: u64 = 499;", /* Re-aim (slot-498): M-498-1 fix — doorbell off the grant-store band */
             "BOOTCHECK_CHOREO_DOORBELL_SLOT",
             "CHOREO_PENDING.fetch_or(bits, Ordering::Relaxed)",
             "sys_signal(CHOREO_DOORBELL_SLOT, mask)",

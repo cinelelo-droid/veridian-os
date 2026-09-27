@@ -171,7 +171,7 @@ mod tests {
             (445, 450, "e1000 anchor window"),
             (450, 460, "choreo slots + VFS_READY_NOTIF"),
             (460, 490, "validate windows + tcg staging band"),
-            (490, 499, "AGENT_MEM_GRANT_SLOT + vfs mbx + pt + GRANT_STORE"),
+            (490, 500, "AGENT_MEM_GRANT_SLOT + vfs mbx + pt + GRANT_STORE + choreo doorbell 499"), // Re-aim (slot-498): M-498-1 — doorbell moved into 499
             (3888, 3947, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889)"),
         ];
         for (lo, hi, name) in occupied {

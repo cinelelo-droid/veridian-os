@@ -2,8 +2,9 @@
 //! re-review of merged corr/pm-domain-r1 (`916c62fd`, merge `01ec6098`;
 //! report `docs/audits/REV-PM-DOMAIN-R1.md`, verdict SOUND — 0c/0M/1m/3n).
 //! Verified-closed pins re-derive the corrective's shapes independently;
-//! defect pins bind CURRENT truth — the slot-498 collision is asserted
-//! in its broken form until a lane moves one side.
+//! defect pins bind CURRENT truth — the slot-498 collision was fixed by
+//! corr/slot-498 and this file now asserts the fixed shape (Re-aim
+//! (slot-498)).
 //!
 //!   * C-PM-1 verified-closed — `PM_PACK_SCRATCH_SLOT = 1062`; the
 //!     literal census across ALL init/src files still reports no
@@ -16,12 +17,12 @@
 //!   * M-PM-1 verified-closed — five FATAL+halt() arms, no `return;`
 //!     in mount(), mount strictly before serve, registration only
 //!     reachable past serve.
-//!   * M-498-1 (m, NEW — pre-existing defect, pinned broken):
-//!     init-root 498 is BOTH `GRANT_STORE_CNODE_SLOTS[0]` (assistant
-//!     mem-grant store) AND `CHOREO_DOORBELL_SLOT`
-//!     (`retype_notification` in `deliver_bootcheck_choreo`) — occupied
-//!     destination → doorbell retype fails → choreo program silently
-//!     dropped (bootcheck's `cap_present(50)` gate reads absent).
+//!   * M-498-1 (m, CLOSED by corr/slot-498 — Re-aim (slot-498)):
+//!     the grant store's claim was verified live (assistant.elf's
+//!     mem_grant mints store 0 at slot 498 for the domain's lifetime),
+//!     so `CHOREO_DOORBELL_SLOT` moved to 499 — free by full census
+//!     (r_slot_498 pins the band table) — and both doorbell failure
+//!     arms print FATAL instead of silently dropping the program.
 //!   * N-PM-5..7 (n) — doc overclaims pinned at truth: registration
 //!     is unfenced-concurrent with READY (shell retries are the real
 //!     mitigation), pm has no anchor/reaper so "the pack dies with
@@ -198,33 +199,40 @@ mod tests {
         let _ = entry_call;
     }
 
-    /// M-498-1 — NEW defect, pinned at CURRENT (broken) truth:
-    /// init-root slot 498 is claimed by BOTH the assistant grant store
-    /// and the choreo doorbell retype. On any profile staging
-    /// assistant.elf + a sync spec + bootcheck.elf (run-u5's default),
-    /// the doorbell retype hits "destination slot already occupied" →
-    /// early return → bundles never installed → bootcheck's
-    /// `cap_present(50)` gate silently skips the whole choreo program.
+    /// M-498-1 — CLOSED by corr/slot-498 (Re-aim (slot-498)): the
+    /// collision audit found the grant-store claim live (assistant.elf's
+    /// mem_grant retypes `GRANT_STORE_CNODE_SLOTS[0]` = 498 for the
+    /// domain's whole lifetime), so the doorbell moved to init-root 499
+    /// — the last slot below the 500+ frame rows, free by the full
+    /// static-consumer census r_slot_498 pins — and both doorbell
+    /// failure arms now print FATAL instead of returning silently.
+    /// bootcheck's absent-doorbell skip prints its reason too.
     #[test]
-    fn slot_498_collision_is_real_and_pinned_broken() {
+    fn slot_498_collision_fixed() {
         let loader = read_anchor(LOADER);
-        // Both claimants coexist at 498 — the collision is live text.
+        // The grant store keeps its audit-listed 498 claim — it is the
+        // live consumer; the doorbell is what moved.
         assert!(
             loader.contains("const GRANT_STORE_CNODE_SLOTS: [u64; 6] = [498, 892, 893, 894, 895, 896];"),
-            "grant store moved off 498 — collision resolved; re-aim this pin"
+            "grant store moved off 498 — re-audit the census before re-aiming"
         );
         assert!(
-            loader.contains("const CHOREO_DOORBELL_SLOT: u64 = 498;"),
-            "choreo doorbell moved off 498 — collision resolved; re-aim this pin"
+            loader.contains("const CHOREO_DOORBELL_SLOT: u64 = 499;"),
+            "choreo doorbell decl drifted off 499"
         );
-        // The losing leg: doorbell retype precedes the bundle loop, and
-        // its failure arm returns without delivering anything.
+        assert!(
+            !loader.contains("CHOREO_DOORBELL_SLOT: u64 = 498"),
+            "a stale 498 doorbell decl reintroduces M-498-1"
+        );
+        // The retype still precedes the bundle loop, and its failure
+        // arm is now FATAL — a dropped program wedges sync-parked
+        // drivers on their I2D waits, so it may never read as clean.
         let retype = loader
             .find("retype_notification(CHOREO_DOORBELL_SLOT)")
             .expect("doorbell retype gone");
         let fail_arm = loader
-            .find("[init-choreo] doorbell retype failed")
-            .expect("doorbell failure print gone");
+            .find("[init-choreo] FATAL: doorbell retype failed")
+            .expect("doorbell retype failure arm no longer FATAL");
         let bundles = loader
             .find("for spec in DRIVER_DOMAINS.iter() {\n        if mask & choreo_arm(spec)")
             .expect("bundle install loop gone");
@@ -232,16 +240,21 @@ mod tests {
             retype < fail_arm && fail_arm < bundles,
             "deliver_bootcheck_choreo no longer fails before bundles — re-derive"
         );
-        // Reachability inputs: the assistant spec still declares a
-        // mem_grant (populates store 0 during spawn), and at least one
-        // DRIVER_DOMAINS spec still carries a sync pair (sets a choreo
-        // arm bit so the retype runs at all).
+        assert!(
+            loader.contains("[init-choreo] FATAL: doorbell copy failed"),
+            "doorbell copy failure arm no longer FATAL"
+        );
+        // Reachability inputs unchanged: the assistant spec still
+        // declares a mem_grant (store 0 at 498 stays claimed), and a
+        // DRIVER_DOMAINS sync spec still sets a choreo arm bit — the
+        // retype still runs on the run-u5 default profile, now into a
+        // free slot.
         let assistant = loader
             .find("elf_name: \"assistant.elf\"")
             .expect("assistant spec gone");
         assert!(
             loader[assistant..assistant + 2_000].contains("mem_grant: Some("),
-            "assistant lost its mem_grant — collision unreachable"
+            "assistant lost its mem_grant — grant-store claim may be dead; re-audit"
         );
         let vblk = loader
             .find("elf_name: \"virtio_blk_driver.elf\"")
@@ -250,12 +263,17 @@ mod tests {
             loader[vblk..vblk + 2_000].contains("sync: Some("),
             "no sync spec in the table — the doorbell leg never fires"
         );
-        // The silent consumer side: bootcheck skips the whole program
-        // when the doorbell cap is absent.
+        // The consumer side: bootcheck's absent-doorbell skip now
+        // prints instead of silently skipping the program.
         let choreo = read_anchor(BOOT_CHOREO);
+        let cap_gate = choreo
+            .find("cap_present(BOOTCHECK_CHOREO_DOORBELL_SLOT)")
+            .expect("bootcheck doorbell gate gone");
+        let skip_print = choreo
+            .find("[bootcheck] choreo: no doorbell cap - no program pending")
+            .expect("absent-doorbell skip no longer prints");
         assert!(
-            choreo.contains("cap_present(BOOTCHECK_CHOREO_DOORBELL_SLOT)")
-                && choreo.contains("run_domain_choreo"),
+            cap_gate < skip_print && choreo.contains("run_domain_choreo"),
             "bootcheck's absent-doorbell skip shape changed"
         );
     }

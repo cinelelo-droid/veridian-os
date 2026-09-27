@@ -955,6 +955,13 @@ fn vmm_spec_for(mask: u64) -> &'static ChoreoSpec {
 /// the DRIVER_DOMAINS row order those arms used to fire in).
 pub fn run_domain_choreo() {
     if !crate::cap_present(BOOTCHECK_CHOREO_DOORBELL_SLOT) {
+        // slot-498 / M-498-1: the absent-doorbell skip is named on the
+        // serial log — a legitimately empty CHOREO_PENDING means no
+        // program was ever pending (init skips the retype on mask==0),
+        // and a delivery failure already printed FATAL init-side. The
+        // skip can never again read as a clean no-program run by
+        // omission.
+        print("[bootcheck] choreo: no doorbell cap - no program pending\n");
         return;
     }
     let mask = sys_wait(BOOTCHECK_CHOREO_DOORBELL_SLOT);

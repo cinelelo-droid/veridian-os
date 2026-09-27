@@ -90,15 +90,17 @@ mod tests {
             let n = read_anchor(f).lines().count();
             assert_eq!(n, crate::expected_count(f), "{f} LoC drifted ({n})");
         }
-        // init/src total: 5,717 LoC (Re-aim (pm-domain-r1-corr): +18 —
-        // loud pack-build failure + WRITE|GRANT sentinel mint + doc
-        // fixes in pm_delegation.rs; Re-aim (merge pm-domain): spawn
-        // authority moved to pm/src — 7,154 at the Wave-A close).
+        // init/src total: 5,728 LoC (Re-aim (slot-498): +11 — doorbell
+        // slot move to 499 + FATAL failure arms + provenance comment;
+        // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure +
+        // WRITE|GRANT sentinel mint + doc fixes in pm_delegation.rs;
+        // Re-aim (merge pm-domain): spawn authority moved to pm/src —
+        // 7,154 at the Wave-A close).
         let total: usize = INIT_SRC_FILES
             .iter()
             .map(|f| read_anchor(f).lines().count())
             .sum();
-        assert_eq!(total, 5_717, "init/src total LoC drifted ({total})");
+        assert_eq!(total, 5_728, "init/src total LoC drifted ({total})");
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"
