@@ -1,0 +1,32 @@
+TIMESTAMP: 2026-09-27T16:05Z
+BASE: 980f3c9f7385d099902cae59480e0803595f5a00 (origin/hoplite/parion-f1e092d0 tip at fetch)
+BRANCH: rev/door2-r1
+VERDICT: SOUND — 0c/0M/0m/4n (docs/reviews/REVIEW-DOOR2-R1.md)
+
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+   test result: ok. 5950 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.06s
+
+2) bash tools/check-abi-freeze.sh
+
+   PASS (bound proof @ 1ae266d12259) (amendment-backed drift): 11 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 1ae266d12259 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none
+     [default]    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+     [virtio]     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     [bringup-self-tests] Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.55s
+     [iommu-program]      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.14s
+   cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+     Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.60s
+
+4) crate tests (from /tmp, same env):
+   cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+     test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+   cargo test --manifest-path crates/microtensor-core/Cargo.toml
+     test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+     test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
