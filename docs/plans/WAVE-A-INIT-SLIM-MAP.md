@@ -243,3 +243,42 @@ claim_span/tar/registry_srv(? — registry twin dies with the probe or
 moves to bootcheck wholesale), runtime wrappers. Target ≈ 6,500 LoC
 total init/src vs today's 13,226 — before/after recount pins re-derive
 honestly.
+
+## 8. Close-out (A-c6) — Wave A complete
+
+Status: **Wave A complete** (2026-09-27, lane `feat/wave-a-c6`). All six
+steps merged on `hoplite/parion-f1e092d0`; `init/src/main.rs` finished
+at **452 LoC** and init/src carries only the production spine.
+
+Per-step `init/src/main.rs` LoC:
+
+| step | LoC | what moved |
+|---|---|---|
+| pre-A | 6,156 | map measurement at `26c3103e` |
+| A-c1 | 6,156 | bootcheck skeleton + spec — init behavior unchanged |
+| A-c2 | 4,514 | echo/shmem/console/shell twin payloads + helpers → `bootcheck/src/payload_*.rs` |
+| A-c3 | 1,035 | `sender_loop` gauntlet + role twins → `bootcheck/src/gauntlet.rs` |
+| A-c4 | 1,040 | choreo tcg/svc/pt → `bootcheck/src/choreo.rs` (+5: `deliver_bootcheck_choreo` sweep) |
+| A-c5 | 452 | reg-doomed probe + parked multi-process arm + `registry_srv` twin → bootcheck (incl. merged spawn-runv +4) |
+
+Final init/src census (7,154 LoC total vs 13,226 at map time):
+
+| file | LoC | role |
+|---|---|---|
+| `init/src/main.rs` | 452 | boot spine: `_start` spawn sequence, DRIVER_DOMAINS loop, `provision_bootcheck_authority`, `signal_bootcheck_ready`, `arm_spawn_door`, `panic`, `print_u64`, df-gate probe |
+| `init/src/loader.rs` | 4,030 | ELF load/spawn, DRIVER_DOMAINS, claims plumbing, choreo doorbell (`start_domain_choreo`/`CHOREO_PENDING`/`deliver_bootcheck_choreo`) |
+| `init/src/spawn_door.rs` | 1,314 | pm spawn door (SPAWN contract v3 incl. RUNV/ARG) |
+| `init/src/runtime.rs` | 511 | syscall wrappers, CPTR table |
+| `init/src/loader/spawn_pool.rs` | 318 | spawn band pool (pm) |
+| `init/src/proc_table.rs` | 251 | pm bookkeeping |
+| `init/src/loader/claim_span.rs` | 191 | claim-span allocator |
+| `init/src/tar.rs` | 87 | initramfs reader |
+
+Pin disposition at close: every `init/src` per-file LoC lives in the
+central `expected_count` table; `r_wave_a_c6` pins the file set, the
+main.rs item census (6 fns / 5 mods), the no-payload-left-in-init
+negative set, and this table. The c1–c5 sweep found zero stale host-pin
+needles — the only re-derive was a stale doc claim in
+`init/src/spawn_door.rs` (main thread no longer parks in
+`sender_loop`). `registry_srv` died with the probe (§7's `?` resolved:
+moved wholesale to `bootcheck/src/payload_registry.rs`).

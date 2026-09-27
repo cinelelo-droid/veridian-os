@@ -1,7 +1,9 @@
 //! Track U.5 (R-U-3 init-only spawn): the `pm` door — init's spawn
 //! authority served as a bounded reply-bound IPC surface inside
 //! init's own VSpace/CSpace. A dedicated server thread owns the door
-//! (init's main thread never idles — it parks in `sender_loop`), the
+//! (init's main thread never idles — since wave-a-c3 `sender_loop` lives
+//! in the evidence-check domain and init parks in its post-provisioning
+//! yield loop), the
 //! endpoint lives at `spawn_pool::SPAWN_DOOR_EP_SLOT`, and the wire is
 //! `veridian_shared::spawn_contract`: the A-31-BLK session shape —
 //! HELLO-bound single-requester epoch, RUN/LIST/STATUS/NEXT pull, the

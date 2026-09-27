@@ -10714,6 +10714,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave_a_c3", /* Re-aim (wave-a-c3): this lane's mod admitted sorted */
         "r_wave_a_c4", /* Re-aim (wave-a-c4): this lane's mod admitted sorted */
         "r_wave_a_c5", /* Re-aim (wave-a-c5): this lane's mod admitted sorted */
+        "r_wave_a_c6", /* Re-aim (wave-a-c6): this lane's mod admitted sorted */
         "rsdp {",
         "sched {",
         "sched_gate",
@@ -11052,6 +11053,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| wave-a-c3 |", /* Re-aim (wave-a-c3): this lane's row admitted sorted */
         "| wave-a-c4 |", /* Re-aim (wave-a-c4): this lane's row admitted sorted */
         "| wave-a-c5 |", /* Re-aim (wave-a-c5): this lane's row admitted sorted */
+        "| wave-a-c6 |", /* Re-aim (wave-a-c6): this lane's row admitted sorted */
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
         "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
@@ -11184,6 +11186,15 @@ pub fn expected_count(path: &str) -> usize {
 // Re-aim (merge wave-a-c4): END-append union.
         // Re-aim (wave-a-c4): 1035 -> 1040 — provision_bootcheck_authority
         // gained the deliver_bootcheck_choreo sweep call (+5).
+        // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
+        // final truth (Wave A terminal shape, measured at the c6 base).
+        "init/src/loader.rs" => 4_030,
+        "init/src/loader/claim_span.rs" => 191,
+        "init/src/loader/spawn_pool.rs" => 318,
+        "init/src/proc_table.rs" => 251,
+        "init/src/runtime.rs" => 511,
+        "init/src/spawn_door.rs" => 1_314,
+        "init/src/tar.rs" => 87,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -11842,3 +11853,5 @@ pub mod r_rev_registry_lease;
 // from merge 807036ff — init unbuildable), decode_name census
 // misattributed, corrective semantics verified clean.
 pub mod r_rev_spawn_runv_r1;
+// Re-aim (wave-a-c6): the closing pin-sweep lane's pin module appends at END.
+pub mod r_wave_a_c6;
