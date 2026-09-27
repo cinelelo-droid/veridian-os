@@ -10605,6 +10605,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr",
         "r_vmm_rev1",
         "r_wave4_corr",
+        "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_rev",
         "r_wave5_rev",
         "rsdp {",
@@ -10879,6 +10880,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| vmm-rev-1 |",
         "| vfscore-rev-1 |", /* Re-aim (merge vfscore-rev) */
         "| wave-4-rev |",
+        "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
     ];
     let l = label.trim();
     // `concat!` keeps this file free of the declaration prefix as a
@@ -11014,3 +11016,9 @@ pub mod r_mtcore_r1_rev1;
 // REVIEW-MTCORE-R1's two notes: real doc cite on sum_i8_reference,
 // sign-correct dead Err arm in clamp_i64_to_i32 + both-signs probe.
 pub mod r_mtcore_r2_corr;
+
+// `r_wave4_corr_rev1` — the wave4-corr-rev-1 adversarial review of
+// a-wave4-corr (5827844b): all five closures verified at mechanism
+// level; one major filed (W4CR-1 — the class-rrc merge dropped every
+// mod.rs uart_claim_poll site, voiding the U-4 enforcement).
+pub mod r_wave4_corr_rev1;
