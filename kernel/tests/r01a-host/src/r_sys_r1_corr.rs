@@ -107,7 +107,7 @@ mod tests {
 // Re-aim (a-fp-corr): F-FP-1-3's fix moved the MINT rights
 // Re-aim (a-fp-corr): F-FP-1-3's fix moved the MINT rights
             .lines()
-            .nth(2277) /* Re-aim (a-class2-corr): derived MAX_MSG_WORDS refusals grew mod.rs +6 — anchor now at :2278 */ // Re-aim (merge class-rrc): fused IOPORT_ENABLE grew mod.rs — anchor now at :2275 // Re-aim (a-wave4-corr): m-WAVE4-3's configured_priority arms grew mod.rs +21 — anchor now at :2266 // Re-aim (a-mm-corr): FRAME_PROTECT's repro
+            .nth(2304) /* Re-aim (exit-status-r1-corr): door-comment/legible-arm rewrite grew mod.rs +5 — anchor now at :2305 */ /* Re-aim (exit-status-1): SYS_TCB_EXIT_STATUS arm + recorders grew mod.rs — anchor now at :2300 */ /* Re-aim (a-class2-corr): derived MAX_MSG_WORDS refusals grew mod.rs +6 — anchor now at :2278 */ // Re-aim (merge class-rrc): fused IOPORT_ENABLE grew mod.rs — anchor now at :2275 // Re-aim (a-wave4-corr): m-WAVE4-3's configured_priority arms grew mod.rs +21 — anchor now at :2266 // Re-aim (a-mm-corr): FRAME_PROTECT's repro
             .expect("mod.rs shrank below :2174");
         assert!(
             line.contains("a-fp-corr"),
@@ -115,7 +115,7 @@ mod tests {
         );
         let decode = sys
             .lines()
-            .nth(2280) /* Re-aim (a-class2-corr): +6 — MINT decode now at :2281 */ /* Re-aim (merge class-rrc) */
+            .nth(2307) /* Re-aim (exit-status-r1-corr): +5 — MINT decode now at :2308 */ /* Re-aim (exit-status-1): MINT decode now at :2303 */ /* Re-aim (a-class2-corr): +6 — MINT decode now at :2281 */ /* Re-aim (merge class-rrc) */
             .expect("mod.rs shrank below the MINT decode");
         assert!(
             decode.contains("u32::try_from(frame.r10)"),

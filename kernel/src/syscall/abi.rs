@@ -276,6 +276,29 @@ pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 
+/// ADR-0013 (exit-status channel): row 80 — the first additive
+/// allocation past the device/broker block. RDI = TCB CPtr (READ);
+/// returns the kernel-carried status word (`class<<32 | code`) or MAX.
+pub const SYS_TCB_EXIT_STATUS: u64 = 80;
+
+/// Exit-status classes — kernel-assigned at the terminal transition;
+/// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
+pub const EXIT_CLASS_EXITED: u64 = 1;
+pub const EXIT_CLASS_KILLED: u64 = 2;
+pub const EXIT_CLASS_FAULTED: u64 = 3;
+/// Kernel-assigned `code` for the KILLED class: the thread's TCB was
+/// torn down by the `SYS_TCB_DELETE` door.
+pub const EXIT_REASON_TCB_DELETE: u64 = 0;
+/// KILLED `code` (exit-status-r1-corr): the thread was torn down by a
+/// kernel-internal `delete_thread` — PROCESS_EXIT sibling teardown,
+/// component/spawn rollback — never by the `SYS_TCB_DELETE` door.
+pub const EXIT_REASON_KERNEL_TEARDOWN: u64 = 1;
+/// KILLED `code` (exit-status-r1-corr): the fault handler's
+/// `SYS_TCB_FAULT_REPLY` restart action parked the thread on
+/// `ThreadState::Inactive` — a kill authored by the registered
+/// handler's reply, not by the delete door.
+pub const EXIT_REASON_FAULT_REPLY_PARK: u64 = 2;
+
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
 // Distinct from u64::MAX (generic error) so callers can distinguish the

@@ -122,6 +122,8 @@ fn run_bringup_self_tests() {
     mm::vmm::a1_vspace_destroy_self_test();
     // A2 (PLAN-PHASE7 7.2): CSpace teardown conservation evidence.
     crate::cap::space::a2_cspace_destroy_self_test();
+    // ADR-0013: exit-status table evidence.
+    sched::scheduler::exit_status_self_test();
 }
 
 #[cfg(not(feature = "bringup-self-tests"))]

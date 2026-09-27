@@ -1402,6 +1402,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // record was still speculative restores only `was_dying` and
             // revokes its own mark; after this point it restores `true`.
             scheduler::mark_dying_commit_pending_exit(self_idx);
+            // ADR-0013: the caller's exit code — low 32 bits of RDI only;
+            // the class field is kernel-assigned here, so userland cannot
+            // forge KILLED/FAULTED. Recorded post-commit (the exit can no
+            // longer abort); bounded table, never a refusal.
+            let exit_gen = scheduler::with_tcb_mut(self_idx, |tcb| tcb.generation).unwrap_or(0);
+            scheduler::record_exit_status(
+                self_idx,
+                exit_gen,
+                (abi::EXIT_CLASS_EXITED << 32) | (frame.rdi & 0xFFFF_FFFF),
+            );
             crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.
@@ -1463,10 +1473,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or((PhysAddr::ZERO, 0));
 
-            if let Err(err) = scheduler::delete_thread(target_idx, Some(target_gen)) {
+            if let Err(err) = scheduler::delete_thread_door(target_idx, Some(target_gen)) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                 return u64::MAX;
             }
+
+            // ADR-0013 / exit-status-r1-corr (F-ES1-2/F-ES1-4):
+            // kernel-assigned KILLED status for the deleted thread —
+            // the erase tail already stamped `KILLED |
+            // EXIT_REASON_TCB_DELETE`, so this same-word same-key
+            // refresh is a no-op under first-terminal-wins; it is kept
+            // as the arm's explicit evidence record. The deleting cap
+            // is NOT consumed — `unbind_thread` leaves it dead-bound
+            // (`dead_thread` breadcrumb), so the killer itself — and
+            // any other TCB-cap READ holder — can still read-and-pop
+            // the record via SYS_TCB_EXIT_STATUS (pop-on-READ:
+            // first reader consumes).
+            scheduler::record_exit_status(
+                target_idx,
+                target_gen,
+                (abi::EXIT_CLASS_KILLED << 32) | abi::EXIT_REASON_TCB_DELETE,
+            );
 
             // P28/28.7 (DQ-28-4): kernel-side teardown bound to the
             // lifecycle — a VSpace dies with its last bound thread, the
@@ -6850,6 +6877,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     crate::serial_println!("[SYSCALL] SYS_DEVICE_CFG: {:?}", err);
                     err.as_return_code()
                 }
+            }
+        }
+        abi::SYS_TCB_EXIT_STATUS => {
+            // ADR-0013: RDI = TCB CPtr (READ right) whose binding —
+            // live or dead — records the (idx, generation) pair. The
+            // death-sweep unbinds bound_thread() but leaves the dead
+            // breadcrumb, so a post-reap read still authenticates the
+            // holder; a re-bound object clears it (bind_thread), so a
+            // recycled object can never name its previous thread.
+            // take_exit_status is generation-exact and consumes the
+            // record (reap-once): a second read, a foreign cap, an
+            // unbound object, or a live thread all return MAX.
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::READ)
+            {
+                Ok(cap) => cap,
+                Err(_) => return u64::MAX,
+            };
+            match crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
+                tcb_obj.bound_thread().or(tcb_obj.dead_thread())
+            }) {
+                Some(Some((idx, tcb_gen))) => {
+                    scheduler::take_exit_status(idx, tcb_gen).unwrap_or(u64::MAX)
+                }
+                _ => u64::MAX,
             }
         }
         _ => {

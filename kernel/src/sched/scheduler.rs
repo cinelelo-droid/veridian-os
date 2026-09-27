@@ -3824,6 +3824,18 @@ pub fn fault_reply_thread(
                 entry.tcb.notification_bits = 0;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Inactive;
+                // ADR-0013 / exit-status-r1-corr (F-ES1-2): the park is
+                // terminal — the thread never runs again and the erase
+                // is deferred to the reaper's sweep, so stamp the kill
+                // record here (EXIT_STATUS is a leaf lock; CQ+THREADS
+                // held). First-terminal-wins leaves an earlier FAULTED
+                // word standing.
+                record_exit_status(
+                    thread_idx,
+                    entry.tcb.generation,
+                    (crate::syscall::EXIT_CLASS_KILLED << 32)
+                        | crate::syscall::EXIT_REASON_FAULT_REPLY_PARK,
+                );
                 None
             }
             1 => {
@@ -3932,28 +3944,65 @@ pub fn fault_reply_thread(
 /// (idx, generation); both the preflight and the authoritative hold
 /// re-check it, so an erase+recycle between probe and use can never
 /// delete the slot's next occupant. Internal callers pass `None`.
+///
+/// exit-status-r1-corr (F-ES1-2): a successful internal delete is a
+/// terminal KILLED transition — the impl's erase tail records
+/// `KILLED | EXIT_REASON_KERNEL_TEARDOWN` so the reaping surface
+/// observes the real class instead of a silent `exited(0)`.
 pub fn delete_thread(
     thread_idx: usize,
     expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
-    delete_thread_impl(thread_idx, expected_generation, false)
+    delete_thread_impl(
+        thread_idx,
+        expected_generation,
+        false,
+        crate::syscall::EXIT_REASON_KERNEL_TEARDOWN,
+    )
+}
+
+/// The SYS_TCB_DELETE door's delete — identical gates to
+/// `delete_thread`, but the erase-tail record carries
+/// `EXIT_REASON_TCB_DELETE` (the caller authored the kill through the
+/// capability door). The arm's own post-delete `record_exit_status`
+/// is the same-word same-key write — a no-op under
+/// first-terminal-wins, kept for the pin/audit trail.
+pub fn delete_thread_door(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
+    delete_thread_impl(
+        thread_idx,
+        expected_generation,
+        false,
+        crate::syscall::EXIT_REASON_TCB_DELETE,
+    )
 }
 
 /// The pending-exit reaper's own erase. Its COMMITTED record is the
 /// reaper's to consume, so the door-facing committed-exit refusal
 /// (F-TCB-1-5) must not refuse it — every other gate (incarnation,
-/// migration, switch slot, vCPU) still stands.
+/// migration, switch slot, vCPU) still stands. The erase tail writes
+/// NO exit-status record: the thread's EXITED/FAULTED record was
+/// already written at the terminal transition and is the reaper's to
+/// consume — stamping KILLED here would misreport the death
+/// (F-ES1-2); first-terminal-wins would block it anyway, the flag
+/// keeps the intent explicit.
 fn delete_thread_reaping(
     thread_idx: usize,
     expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
-    delete_thread_impl(thread_idx, expected_generation, true)
+    delete_thread_impl(thread_idx, expected_generation, true, 0)
 }
 
+/// `kill_reason` (exit-status-r1-corr / F-ES1-2): the KILLED-class
+/// `code` stamped by the erase tail — ignored when `reaping` (the
+/// reaper never authors a kill record).
 fn delete_thread_impl(
     thread_idx: usize,
     expected_generation: Option<u64>,
     reaping: bool,
+    kill_reason: u64,
 ) -> Result<(), &'static str> {
     // AUD-055 (PLAN-PHASE8 8.3) preflight: a thread whose register save is
     // still deferred (mid switch-out) must not enter the dying path at all.
@@ -4243,6 +4292,21 @@ fn delete_thread_impl(
             dead_generation,
         );
 
+        // ADR-0013 / exit-status-r1-corr (F-ES1-2): a non-reaper erase
+        // IS the terminal transition — record `KILLED | kill_reason`
+        // after the dead_thread breadcrumbs are in place so the first
+        // authenticated read already sees the evidence. The reaper's
+        // own erase skips this: its EXITED/FAULTED record stands.
+        // First-terminal-wins keeps an earlier record (e.g. a raced
+        // FAULTED word) authoritative over this stamp.
+        if !reaping {
+            record_exit_status(
+                thread_idx,
+                dead_generation,
+                (crate::syscall::EXIT_CLASS_KILLED << 32) | kill_reason,
+            );
+        }
+
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.
         #[cfg(feature = "pi-inheritance")]
@@ -4486,6 +4550,123 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 /// the table correct under the type, not by convention.
 pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, u64, bool); 8]> =
     Mutex::new([(usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false); 8]);
+
+/// ADR-0013 (exit-status channel): bounded per-thread exit-status
+/// records — `(thread_idx, generation, status word)`. Written at every
+/// terminal transition (SYS_PROCESS_EXIT after the pending-exit commit,
+/// every non-reaper `delete_thread_impl` at the erase tail — the
+/// SYS_TCB_DELETE door carrying `EXIT_REASON_TCB_DELETE`, internal kills
+/// `EXIT_REASON_KERNEL_TEARDOWN`, the fault-reply park
+/// `EXIT_REASON_FAULT_REPLY_PARK` — and `park_faulted` on the
+/// parked-thread transition); read-and-popped by
+/// `SYS_TCB_EXIT_STATUS` (reap-once). Bounded like
+/// PENDING_EXIT_VSPACES — no allocation. A full table drops the new
+/// record: status is evidence, never a refusal — teardown bookkeeping
+/// never blocks on it, and a dropped record degrades to the
+/// pre-amendment state ("exited"/"killed" class without a code). A
+/// record whose generation is superseded by index reuse is replaced
+/// on the next write for that index, so the table cannot leak stale
+/// rows past thread-slot recycling.
+pub static EXIT_STATUS: Mutex<[(usize, u64, u64); 8]> =
+    Mutex::new([(usize::MAX, 0, 0); 8]);
+
+/// Record a terminal status for (thread_idx, generation).
+/// First-terminal-wins (ADR-0013 §ordering, exit-status-r1-corr
+/// F-ES1-3): a standing same-key record is NEVER overwritten — the
+/// earliest terminal transition is the authoritative evidence, so a
+/// parked FAULTED's vector/ec word survives a later door-authored
+/// KILLED stamp for the same (idx, gen). Same-key, same-word writers
+/// (the door arm refreshing the delete's own record) are no-ops under
+/// the rule. Then a free slot, then same-index superseded-generation
+/// eviction; a full table of fresh records drops the new one
+/// (bounded, honest).
+pub fn record_exit_status(thread_idx: usize, generation: u64, status_word: u64) {
+    let mut table = EXIT_STATUS.lock();
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx && slot.1 == generation {
+            // First-terminal-wins — the standing record is final.
+            return;
+        }
+    }
+    for slot in table.iter_mut() {
+        if slot.0 == usize::MAX {
+            *slot = (thread_idx, generation, status_word);
+            return;
+        }
+    }
+    // Full — a record for a recycled index whose generation moved on
+    // can never be read again (stale-binding reads authenticate by the
+    // recorded generation); evict it for this index's fresh record.
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx && slot.1 != generation {
+            *slot = (thread_idx, generation, status_word);
+            return;
+        }
+    }
+    // Every record is fresh — drop the new one (advisory posture above).
+}
+
+/// Consume (read-and-pop) the status record for (thread_idx,
+/// generation). `None` when none exists — alive thread, already
+/// reaped, or a generation that no longer matches.
+pub fn take_exit_status(thread_idx: usize, generation: u64) -> Option<u64> {
+    let mut table = EXIT_STATUS.lock();
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx && slot.1 == generation {
+            let word = slot.2;
+            *slot = (usize::MAX, 0, 0);
+            return Some(word);
+        }
+    }
+    None
+}
+
+/// ADR-0013: bringup self-test for the exit-status table — write/pop
+/// (reap-once), same-key refresh, superseded-generation eviction, and
+/// the full-table drop posture. Uses reserved thread indexes past
+/// MAX_THREADS so real records are never touched, and leaves the table
+/// empty.
+#[cfg(feature = "bringup-self-tests")]
+pub fn exit_status_self_test() {
+    const T0: usize = MAX_THREADS + 100;
+    const T1: usize = MAX_THREADS + 101;
+    assert_eq!(take_exit_status(T0, 7), None);
+    record_exit_status(T0, 7, (1 << 32) | 42);
+    assert_eq!(take_exit_status(T0, 7), Some((1 << 32) | 42));
+    // reap-once: the popped record is gone.
+    assert_eq!(take_exit_status(T0, 7), None);
+    // first-terminal-wins (F-ES1-3): a second same-key write never
+    // overwrites the standing record — the first read sees the first.
+    record_exit_status(T0, 8, 1 << 32);
+    record_exit_status(T0, 8, (1 << 32) | 5);
+    assert_eq!(take_exit_status(T0, 8), Some(1 << 32));
+    // full-table drop: every record fresh and foreign-index — the new
+    // write is dropped, teardown is never refused.
+    {
+        let mut table = EXIT_STATUS.lock();
+        for (i, slot) in table.iter_mut().enumerate() {
+            *slot = (usize::MAX - 1 - i, 9, (2 << 32) | i as u64);
+        }
+    }
+    record_exit_status(T1, 3, 3 << 32);
+    assert_eq!(take_exit_status(T1, 3), None);
+    // same-index supersede eviction: the stale (T1, gen 3-generation)
+    // record is replaced by this index's new incarnation's record.
+    {
+        let mut table = EXIT_STATUS.lock();
+        table[0] = (T1, 9, 9 << 32);
+    }
+    record_exit_status(T1, 4, 4 << 32);
+    assert_eq!(take_exit_status(T1, 9), None);
+    assert_eq!(take_exit_status(T1, 4), Some(4 << 32));
+    {
+        let mut table = EXIT_STATUS.lock();
+        for slot in table.iter_mut() {
+            *slot = (usize::MAX, 0, 0);
+        }
+    }
+    crate::serial_println!("[B012] exit-status table: PASS (write/pop, first-wins, evict, bound)");
+}
 
 /// Record an exiting process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).

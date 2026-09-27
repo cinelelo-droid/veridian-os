@@ -72,11 +72,15 @@ mod tests {
     /// at the typed refusal — the freeze amended via §13). Any
     /// silent allocation or retirement trips this pin, which is the
     /// freeze's machine tripwire.
+    /// Re-aim (exit-status-1): ADR-0013 adjoined row 80
+    /// `SYS_TCB_EXIT_STATUS` — the served set is now 81 members over
+    /// 81 distinct rows (the reserved alternation at 72/78/79
+    /// unchanged).
     #[test]
     fn dispatch_arm_set_is_the_frozen_77() {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
-        assert_eq!(members.len(), 80, "arm members: {members:?}");
+        assert_eq!(members.len(), 81, "arm members: {members:?}");
         let expected: Vec<&str> = vec![
             "SYS_SEND", "SYS_RECV", "SYS_RETYPE", "SYS_CNODE_COPY",
             "SYS_FRAME_MAP", "SYS_FRAME_UNMAP", "SYS_FRAME_PROTECT",
@@ -111,8 +115,9 @@ mod tests {
             "SYS_DEVICE_RESERVED_78", "SYS_DEVICE_RESERVED_79",
             "SYS_DEVICE_CLAIM",
             "SYS_INTERRUPT_MSI_BIND", "SYS_DEVICE_CFG",
+            "SYS_TCB_EXIT_STATUS", /* Re-aim (exit-status-1): ADR-0013 row 80 */
         ];
-        assert_eq!(expected.len(), 80);
+        assert_eq!(expected.len(), 81 /* Re-aim (exit-status-1) */);
         let mut got = members.clone();
         got.sort();
         let mut want = expected.clone();
@@ -273,9 +278,10 @@ mod tests {
         );
     }
 
-    /// The const-table census (shared twin): 86 `SYS_*` row consts
-    /// covering exactly rows 0..=79 densely; the dual-named rows are
-    /// exactly {71, 73, 74, 75, 76, 77}.
+    /// The const-table census (shared twin): 87 `SYS_*` row consts
+    /// covering exactly rows 0..=80 densely (Re-aim (exit-status-1):
+    /// ADR-0013 adjoined row 80 `SYS_TCB_EXIT_STATUS`); the dual-named
+    /// rows are exactly {71, 73, 74, 75, 76, 77}.
     #[test]
     fn const_table_census_86_names_80_rows() {
         let src = read_anchor(SHARED_ABI_RS);
@@ -298,9 +304,9 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 86, "row consts: {rows:#?}");
-        assert_eq!(rows.len(), 80, "distinct rows");
-        for r in 0..=79u64 {
+        assert_eq!(total, 87 /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
+        assert_eq!(rows.len(), 81 /* Re-aim (exit-status-1) */, "distinct rows");
+        for r in 0..=80u64 /* Re-aim (exit-status-1) */ {
             assert!(rows.contains_key(&r), "row {r} missing");
         }
         let dual: Vec<u64> = rows

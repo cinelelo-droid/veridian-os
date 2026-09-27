@@ -181,7 +181,7 @@ mod tests {
         // 13/15; the split-hold window F-TCB-REV-1-2 verified is closed.
         assert_eq!(
             sched.matches("expected_generation:Option<u64>").count(),
-            13,
+            14, /* Re-aim (exit-status-r1-corr): +1 — delete_thread_door's witness param (F-ES1-2) */
             "expected_generation surface census drifted"
         );
         assert_eq!(
@@ -193,10 +193,13 @@ mod tests {
             "\"threadincarnationchangedsincethecapabilityprobe\""
         ).count() >= 15);
         // the delete family: door wrapper, reaping wrapper, impl.
+        // Re-aim (exit-status-r1-corr): +delete_thread_door (door
+        // reason) and impl's kill_reason param.
         for needle in [
             "pubfndelete_thread(thread_idx:usize,expected_generation:Option<u64>,)",
+            "pubfndelete_thread_door(thread_idx:usize,expected_generation:Option<u64>,)",
             "fndelete_thread_reaping(thread_idx:usize,expected_generation:Option<u64>,)",
-            "fndelete_thread_impl(thread_idx:usize,expected_generation:Option<u64>,reaping:bool,)",
+            "fndelete_thread_impl(thread_idx:usize,expected_generation:Option<u64>,reaping:bool,kill_reason:u64,)",
         ] {
             assert!(sched.contains(needle), "delete family member {needle} missing");
         }
@@ -246,8 +249,13 @@ mod tests {
             2,
             "committed-exit gate census drifted"
         );
-        assert!(f.contains("delete_thread_impl(thread_idx,expected_generation,false)"));
-        assert!(f.contains("delete_thread_impl(thread_idx,expected_generation,true)"));
+        // Re-aim (exit-status-r1-corr): the callers gained the
+        // kill_reason arg — two `false,` callers, one `true,0`.
+        assert_eq!(
+            f.matches("delete_thread_impl(thread_idx,expected_generation,false,").count(),
+            2
+        );
+        assert!(f.contains("delete_thread_impl(thread_idx,expected_generation,true,0)"));
         // the reaper drives the reaping variant with the recorded gen.
         let reap_start = f.find("fnreap_exited_thread").expect("reaper");
         let reap = &f[reap_start..reap_start + 4000];

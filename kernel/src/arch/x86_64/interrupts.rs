@@ -607,6 +607,17 @@ fn park_faulted(current_idx: usize, frame: &InterruptFrame, why: &'static str) -
         frame.vector,
         frame.rip
     );
+    // ADR-0013: kernel-assigned FAULTED status — the parked thread
+    // stays bound, so a TCB cap holder can read+reap it via
+    // SYS_TCB_EXIT_STATUS. `code` packs vector | (error_code << 8).
+    let tcb_gen = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.generation)
+        .unwrap_or(0);
+    crate::sched::scheduler::record_exit_status(
+        current_idx,
+        tcb_gen,
+        (crate::syscall::EXIT_CLASS_FAULTED << 32)
+            | ((frame.vector as u64 & 0xFF) | ((frame.error_code as u64 & 0xFF_FFFF) << 8)),
+    );
     crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
     true
 }

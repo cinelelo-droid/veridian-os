@@ -351,7 +351,7 @@ mod tests {
             }
         }
         assert!(
-            sectioned.iter().all(|n| n == "A-U5-1-ASSIST-EPOCH-TAG.md" || n == "A-M38-2-DDENV-CORROBORATE-MINT.md" /* Re-aim (m38-2): the amendment lane's decision file also carries a surface section */),
+            sectioned.iter().all(|n| n == "A-U5-1-ASSIST-EPOCH-TAG.md" || n == "A-M38-2-DDENV-CORROBORATE-MINT.md" /* Re-aim (m38-2): the amendment lane's decision file also carries a surface section */ || n == "ADR-0013-EXIT-STATUS-CHANNEL.md" /* Re-aim (exit-status-1): ADR-0013 is an amendment — its "Surface touched" section is the §8-required table */),
             "a decision file other than A-U5-1 gained a surface section — re-derive the naming bound"
         );
     }

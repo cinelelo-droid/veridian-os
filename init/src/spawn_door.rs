@@ -29,9 +29,15 @@
 //! fails once the post-switch reaper erased the exited thread →
 //! `u64::MAX` = dead; a dying-but-not-yet-reaped thread reads live
 //! and the next RUN catches it — the 28.7 exit contract is the reap
-//! source, not the optimistic proc-row state). A dead band's objects
-//! are revoked and released back to the pool, and its proc row flips
-//! to `SPAWN_STATE_EXITED`.
+//! source, not the optimistic proc-row state). exit-status-r1-corr
+//! (F-ES1-1): the probe ALSO consults the kernel-carried exit-status
+//! record (`SYS_TCB_EXIT_STATUS`) — a bound parked-Faulted or
+//! fault-reply-parked thread probes live on the priority no-op but
+//! carries its terminal record, which the sweep consumes and
+//! publishes, so `SPAWN_STATE_FAULTED`/`SPAWN_STATE_KILLED` are
+//! reachable, not dead code. A dead band's objects are revoked and
+//! released back to the pool, and its proc row flips to the record's
+//! class (`SPAWN_STATE_EXITED`/`FAULTED`/`KILLED`).
 //!
 //! With bytes in hand the door preflights `elf_demand_pages + 5 <=
 //! stage_span` (the typed `program-too-large` refusal), acquires a
@@ -355,17 +361,54 @@ fn revoke_band(band: spawn_pool::ProgramBand) {
     }
 }
 
+/// exit-status-r1-corr (F-ES1-1): the dead-band probe — the sweep's
+/// liveness test that ALSO consults the kernel-carried exit-status
+/// record (ADR-0013). The priority probe alone reads a bound
+/// parked-Faulted (or fault-reply-parked) thread as live forever —
+/// `set_thread_priority` early-returns Ok on the unchanged priority
+/// with no state gate — so `SYS_TCB_EXIT_STATUS` is the terminal
+/// authority on a still-bound cap: `Some(word)` means the thread is
+/// parked-terminal but not yet erased (the record is kernel-written
+/// at every terminal transition). The read CONSUMES the record
+/// (pop-on-READ), so the word is handed to `reap_dead_band` for the
+/// proc row. `Ok(status)` = dead (erased or bound-terminal),
+/// `Err(())` = live — or bound-terminal whose record the bounded
+/// table dropped (drop-new admission; the band falls back to the
+/// priority probe's dead-when-erased semantics).
+fn band_dead_status(band: spawn_pool::ProgramBand) -> Result<Option<u64>, ()> {
+    if tcb_set_priority(band.tcb_slot, SPAWNED_DOMAIN_PRIORITY) == u64::MAX {
+        // The bound thread is erased — the dead signal. Consume any
+        // record a raced door delete left so it publishes, not dies
+        // unread until generation recycle.
+        return Ok(libveridian::syscalls::tcb_exit_status(band.tcb_slot));
+    }
+    // Still bound is not liveness: a terminal record means the thread
+    // is parked-dead (FAULTED / fault-reply park) or was killed by a
+    // raced delete that hasn't erased the binding yet.
+    match libveridian::syscalls::tcb_exit_status(band.tcb_slot) {
+        Some(word) => Ok(Some(word)),
+        None => Err(()),
+    }
+}
+
 /// One provably-dead band's reap — the sweep's per-band body and the
 /// path KILL takes when its own probe finds the domain already gone:
 /// tolerated TCB_DELETE (the erased bound thread makes it a no-op;
 /// its last-binder VSpace reclaim is likewise a no-op — the exit
 /// path already destroyed both roots), tolerated revokes on every
-/// band slot, the proc row to `exited`, the band back to the pool,
-/// and the marker.
-fn reap_dead_band(pool: &mut SpawnPool, index: usize, band: spawn_pool::ProgramBand) {
+/// band slot, the proc row to the record's class, the band back to
+/// the pool, and the marker. `status` is the record the probe
+/// consumed (pop-on-READ — F-ES1-1); `None` means no record (the
+/// bounded table was full, or the death predates the amendment).
+fn reap_dead_band(
+    pool: &mut SpawnPool,
+    index: usize,
+    band: spawn_pool::ProgramBand,
+    status: Option<u64>,
+) {
     let _ = tcb_delete(band.tcb_slot);
     revoke_band(band);
-    proc_table::mark_exited(band.cnode_slot);
+    proc_table::mark_exited(band.cnode_slot, status);
     pool.release(index);
     print("[SPAWN] reaped band ");
     let digit = [b'0' + index as u8];
@@ -381,11 +424,12 @@ fn reap_dead_bands(pool: &mut SpawnPool) {
             continue;
         }
         let band = spawn_pool::program_band(index as u64);
-        if tcb_set_priority(band.tcb_slot, SPAWNED_DOMAIN_PRIORITY) != u64::MAX {
-            continue; // live (or dying-not-yet-reaped — next sweep)
+        match band_dead_status(band) {
+            // The bound thread is gone or parked-terminal — the band's
+            // objects are inert; reap with the consumed record.
+            Ok(status) => reap_dead_band(pool, index, band, status),
+            Err(()) => {} // live (or dying-not-yet-reaped — next sweep)
         }
-        // The bound thread is gone — the band's objects are inert.
-        reap_dead_band(pool, index, band);
     }
 }
 
@@ -557,16 +601,23 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
     if !pool.is_used(band_index) {
         // The row claims live on a band the pool doesn't hold — the
         // domain provably isn't running; correct the record and
-        // refuse the death that already happened.
-        proc_table::mark_exited(row.band_base);
+        // refuse the death that already happened. ADR-0013: consume
+        // the kernel-carried status if one was recorded.
+        let status = libveridian::syscalls::tcb_exit_status(band.tcb_slot);
+        proc_table::mark_exited(row.band_base, status);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
     }
-    // The sweep's own probe, single-band: if the domain already died
-    // (the post-switch reaper erased its thread) this is a reap, not
-    // a kill — record `exited`, refuse `already-exited`.
-    if tcb_set_priority(band.tcb_slot, SPAWNED_DOMAIN_PRIORITY) == u64::MAX {
-        reap_dead_band(pool, band_index, band);
-        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
+    // The sweep's own probe, single-band (F-ES1-1): if the domain
+    // already died — erased thread OR a still-bound terminal record
+    // (parked FAULTED the priority-only probe could never see) —
+    // this is a reap, not a kill: publish the consumed record's
+    // class, refuse `already-exited`.
+    match band_dead_status(band) {
+        Ok(status) => {
+            reap_dead_band(pool, band_index, band, status);
+            return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
+        }
+        Err(()) => {}
     }
     // a-i1-corr/A-I1-1 victim-identity check: the band cap resolved
     // live — but on a stale binding that live thread is an innocent
@@ -592,8 +643,22 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
     if tcb_delete(band.tcb_slot) == u64::MAX {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_KILL_FAILED);
     }
+    // F-ES1-1/F-ES1-5: consume the kill's own record — and any
+    // terminal record that raced in after the probe (a fault landing
+    // FAULTED between the liveness read and the delete stands under
+    // first-terminal-wins and would otherwise die unread here). A
+    // FAULTED word publishes the fault's class via `mark_exited`;
+    // anything else is this door's kill (`mark_killed` takes the
+    // record's own reason code).
+    let status = libveridian::syscalls::tcb_exit_status(band.tcb_slot);
     revoke_band(band);
-    proc_table::mark_killed(row.band_base);
+    if status.map(|word| word >> 32)
+        == Some(veridian_shared::syscall_abi::EXIT_CLASS_FAULTED)
+    {
+        proc_table::mark_exited(row.band_base, status);
+    } else {
+        proc_table::mark_killed(row.band_base, status);
+    }
     pool.release(band_index);
     print("[SPAWN] killed band ");
     let digit = [b'0' + band_index as u8];
