@@ -195,7 +195,7 @@ pub(crate) fn find_pid(pid: u64) -> Option<usize> {
 /// failed spawn records no row).
 pub(crate) fn mark_exited(band_base: u64, kernel_status: Option<u64>) {
     use veridian_shared::spawn_contract as sc;
-    use veridian_shared::syscall_abi::{EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED};
+    use veridian_shared::syscall_abi::{EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED};
     let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
     let (state, code) = match kernel_status {
         Some(word) => {
@@ -203,11 +203,15 @@ pub(crate) fn mark_exited(band_base: u64, kernel_status: Option<u64>) {
             (
                 if class == EXIT_CLASS_FAULTED {
                     sc::SPAWN_STATE_FAULTED
-                } else if class == EXIT_CLASS_EXITED {
-                    sc::SPAWN_STATE_EXITED
+                } else if class == EXIT_CLASS_KILLED {
+                    // exit-status-r1-corr (F-ES1-5): a kernel KILLED
+                    // record reaching the sweep (internal teardown,
+                    // fault-reply park, or a raced door kill) publishes
+                    // killed-with-code — the honest class, not a
+                    // clean exit.
+                    sc::SPAWN_STATE_KILLED
                 } else {
-                    // KILLED or an unknown class reaching the sweep —
-                    // surface honestly as faulted-with-code never;
+                    // EXITED or an unknown class reaching the sweep —
                     // `exited` is the conservative dead-state.
                     sc::SPAWN_STATE_EXITED
                 },
@@ -226,18 +230,22 @@ pub(crate) fn mark_exited(band_base: u64, kernel_status: Option<u64>) {
 
 /// Mark the band's still-live row `SPAWN_STATE_KILLED` — the KILL
 /// op's record: the death was door-initiated, not sweep-observed
-/// (`exited`/`faulted` stay the sweep's marks). The code is the
-/// kernel's own `EXIT_REASON_TCB_DELETE` — init authored the kill
-/// through SYS_TCB_DELETE, so publishing the kernel-assigned reason
-/// keeps the wire class uniform. Same at-most-one-live-row-per-band
-/// invariant as `mark_exited`.
-pub(crate) fn mark_killed(band_base: u64) {
+/// (`exited`/`faulted` stay the sweep's marks). exit-status-r1-corr
+/// (F-ES1-5): the published code is the consumed kernel record's own
+/// low-32 reason — the kill the kernel actually recorded (a raced
+/// kernel-internal kill reports its own reason, not TCB_DELETE) —
+/// with `EXIT_REASON_TCB_DELETE` as the fallback only when the
+/// bounded table dropped the record. Same
+/// at-most-one-live-row-per-band invariant as `mark_exited`.
+pub(crate) fn mark_killed(band_base: u64, kernel_status: Option<u64>) {
     let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
     if let Some(row) = table.rows[..table.len].iter_mut().find(|r| {
         r.band_base == band_base
             && r.state == veridian_shared::spawn_contract::SPAWN_STATE_LIVE
     }) {
         row.state = veridian_shared::spawn_contract::SPAWN_STATE_KILLED;
-        row.exit_status = veridian_shared::syscall_abi::EXIT_REASON_TCB_DELETE;
+        row.exit_status = kernel_status
+            .map(|word| word & 0xFFFF_FFFF)
+            .unwrap_or(veridian_shared::syscall_abi::EXIT_REASON_TCB_DELETE);
     }
 }

@@ -1,0 +1,18 @@
+TIMESTAMP: 2026-09-27T13:45:00Z
+BASE: feat/exit-status-1 @ 9dc7ead5 (lane base; umbrella base hoplite/parion-f1e092d0 @ 7b45894b — corrective continues feature line per brief)
+BRANCH: corr/exit-status-1-r1
+VERDICT: GREEN — closes REVIEW-EXIT-STATUS-1 (0c/1M/3m/2n). F-ES1-1 (M) closed: band_dead_status consults SYS_TCB_EXIT_STATUS on the still-bound leg (bound-terminal = dead); op_kill consumes the record post-delete; FAULTED reaches init's surface via the consumed word into reap_dead_band/mark_exited. F-ES1-2: delete_thread_impl(kill_reason) erase tail stamps KILLED<<32|reason on non-reaping deletes; delete_thread_door=TCB_DELETE, delete_thread=KERNEL_TEARDOWN, fault-reply park=FAULT_REPLY_PARK; delete_thread_reaping stamps nothing. F-ES1-3: record_exit_status first-terminal-wins (same-key early-return). F-ES1-4: ADR-0013 + TCB_DELETE arm comment corrected (deleting cap left dead-bound and readable). F-ES1-5: mark_exited maps kernel KILLED→SPAWN_STATE_KILLED; mark_killed(Option<u64>) publishes the record's own reason. F-ES1-6: ADR-0013 names the pop-on-READ single-consumer/any-READ-holder authority model + denial-of-evidence admission.
+GATES:
+G1 cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+   tail: test result: ok. 5783 passed; 0 failed; 19 ignored
+G2 bash tools/check-abi-freeze.sh
+   tail: PASS (bound proof @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+         PASS (regen provenance @ 9dc7ead59860) (amendment-backed drift): 21 drifted row(s) covered by 2 new marker(s)
+         PASS: frozen surface identical to committed manifest (regen provenance verified)
+   note: brief flagged a possible standalone FAIL (marker census predating base's newest gated markers); on this line it PASSes — the §13 amendment record + gated `--amend` bake cover every drifted row. `python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt`: PASS (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s); manifest re-baked.
+G3 cargo check -p veridian-kernel --target x86_64-unknown-none
+   tail: Finished dev profile (also --features virtio, bringup-self-tests, iommu-program — all Finished)
+   cargo check -p veridian-shared|shell|userland_rt|assistant|init|registry --target x86_64-unknown-none — all Finished
+   (init: preexisting `shell_c2p` unused warning on untouched main.rs lines; no `bootcheck` package exists in the workspace — gate list names it but there is no such crate; nearest is crates/bootcheck? absent → N/A recorded)
+G4 cd /tmp && cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml (+ microtensor-core, microtensor-kv-cache)
+   tail: veridian-vfs-core 1191+1 passed 0 failed; microtensor-core 63 passed 0 failed; microtensor-kv-cache 15 passed 0 failed

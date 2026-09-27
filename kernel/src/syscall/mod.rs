@@ -1473,17 +1473,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or((PhysAddr::ZERO, 0));
 
-            if let Err(err) = scheduler::delete_thread(target_idx, Some(target_gen)) {
+            if let Err(err) = scheduler::delete_thread_door(target_idx, Some(target_gen)) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                 return u64::MAX;
             }
 
-            // ADR-0013: kernel-assigned KILLED status for the deleted
-            // thread — written only after the delete settles, and the
-            // class bits are never caller-supplied. The deleting cap is
-            // consumed by teardown, so this record is kernel-side
-            // evidence consumed at generation recycle; a surviving
-            // bound holder reads it via SYS_TCB_EXIT_STATUS.
+            // ADR-0013 / exit-status-r1-corr (F-ES1-2/F-ES1-4):
+            // kernel-assigned KILLED status for the deleted thread —
+            // the erase tail already stamped `KILLED |
+            // EXIT_REASON_TCB_DELETE`, so this same-word same-key
+            // refresh is a no-op under first-terminal-wins; it is kept
+            // as the arm's explicit evidence record. The deleting cap
+            // is NOT consumed — `unbind_thread` leaves it dead-bound
+            // (`dead_thread` breadcrumb), so the killer itself — and
+            // any other TCB-cap READ holder — can still read-and-pop
+            // the record via SYS_TCB_EXIT_STATUS (pop-on-READ:
+            // first reader consumes).
             scheduler::record_exit_status(
                 target_idx,
                 target_gen,

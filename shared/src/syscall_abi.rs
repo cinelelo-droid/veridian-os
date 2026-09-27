@@ -446,15 +446,26 @@ pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
 /// userland cannot forge KILLED/FAULTED.
 pub const EXIT_CLASS_EXITED: u64 = 1;
-/// The thread's TCB was torn down by `SYS_TCB_DELETE`. `code` is
-/// `EXIT_REASON_TCB_DELETE` (0) — kill causes are kernel evidence,
-/// never caller-supplied.
+/// The thread's TCB was torn down. `code` is the kernel-assigned
+/// reason — `EXIT_REASON_TCB_DELETE` (0), `EXIT_REASON_KERNEL_TEARDOWN`
+/// (1), or `EXIT_REASON_FAULT_REPLY_PARK` (2); kill causes are kernel
+/// evidence, never caller-supplied.
 pub const EXIT_CLASS_KILLED: u64 = 2;
 /// The thread parked on `ThreadState::Faulted` (no live fault handler).
 /// `code` = `(error_code & 0xFFFFFF) << 8 | vector`.
 pub const EXIT_CLASS_FAULTED: u64 = 3;
-/// Kernel-assigned `code` for the KILLED class.
+/// Kernel-assigned `code` for the KILLED class: the thread's TCB was
+/// torn down by the `SYS_TCB_DELETE` door.
 pub const EXIT_REASON_TCB_DELETE: u64 = 0;
+/// KILLED `code` (exit-status-r1-corr): the thread was torn down by a
+/// kernel-internal `delete_thread` — PROCESS_EXIT sibling teardown,
+/// component/spawn rollback — never by the `SYS_TCB_DELETE` door.
+pub const EXIT_REASON_KERNEL_TEARDOWN: u64 = 1;
+/// KILLED `code` (exit-status-r1-corr): the fault handler's
+/// `SYS_TCB_FAULT_REPLY` restart action parked the thread on
+/// `ThreadState::Inactive` — a kill authored by the registered
+/// handler's reply, not by the delete door.
+pub const EXIT_REASON_FAULT_REPLY_PARK: u64 = 2;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

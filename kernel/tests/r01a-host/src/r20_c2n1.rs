@@ -354,7 +354,10 @@ mod tests {
         );
 
         let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
-        let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
+        // Re-aim (exit-status-r1-corr): delete_thread is now a thin
+        // reason-carrying wrapper — the tri-state dispatch lives in
+        // delete_thread_impl.
+        let dt = sched_src.find("fn delete_thread_impl").expect("delete_thread_impl");
         // The function grew (U10's bound-object unbind) — size the window
         // to the next `pub fn` so the tri-state arms stay in scope.
         let end = sched_src[dt + 1..]

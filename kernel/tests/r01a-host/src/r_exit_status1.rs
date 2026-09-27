@@ -147,8 +147,10 @@ mod tests {
             compact.contains("frame.rdi&0xFFFF_FFFF"),
             "PROCESS_EXIT must mask rdi to low-32 before the class OR"
         );
-        // Kernel-wide census: exactly one KILLED writer (TCB_DELETE)
-        // and exactly one FAULTED writer (park_faulted).
+        // Kernel-wide census: KILLED writers = TCB_DELETE arm +
+        // delete_thread_impl erase tail + fault-reply park (all
+        // class-3 F-ES1-2 sites) = 3; FAULTED writer = park_faulted
+        // = 1. (Re-aim (exit-status-r1-corr): 1 -> 3.)
         let mut killed_sites = 0usize;
         let mut faulted_sites = 0usize;
         let mut stack = vec![anchor_path(SRC_DIR)];
@@ -167,7 +169,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(killed_sites, 1, "KILLED<<32 write sites drifted");
+        assert_eq!(killed_sites, 3 /* Re-aim (exit-status-r1-corr): TCB_DELETE arm + erase tail + fault-reply park */, "KILLED<<32 write sites drifted");
         assert_eq!(faulted_sites, 1, "FAULTED<<32 write sites drifted");
     }
 
@@ -298,16 +300,31 @@ mod tests {
             assert!(ulib.contains(needle), "ulib missing {needle}");
         }
         let door = read_anchor(SPAWN_DOOR);
+        // Re-aim (exit-status-r1-corr): the consume moved out of
+        // reap_dead_band into the probe `band_dead_status` (shared by
+        // the sweep and op_kill's read-before-delete); reap now takes
+        // the consumed word as `status: Option<u64>`.
+        let probe_at = door.find("fn band_dead_status").unwrap();
+        let probe = &door[probe_at..probe_at + 1600];
+        assert_eq!(
+            probe.matches("tcb_exit_status(band.tcb_slot)").count(),
+            2,
+            "band_dead_status must consult the record in both legs"
+        );
         let reap_at = door.find("fn reap_dead_band").unwrap();
         let reap = &door[reap_at..reap_at + 1200];
         assert!(
-            reap.contains("tcb_exit_status(band.tcb_slot)"),
-            "reap_dead_band must read the record before teardown"
+            reap.contains("status: Option<u64>")
+                && reap.contains("tcb_delete(band.tcb_slot)")
+                && reap.contains("mark_exited(band.cnode_slot, status)"),
+            "reap_dead_band must consume the probed record before teardown"
         );
+        let sweep_at = door.find("fn reap_dead_bands").unwrap();
+        let sweep = &door[sweep_at..sweep_at + 900];
         assert!(
-            reap.find("tcb_exit_status(band.tcb_slot)").unwrap()
-                < reap.find("tcb_delete(band.tcb_slot)").unwrap(),
-            "status read must precede tcb_delete in reap_dead_band"
+            sweep.find("band_dead_status(band)").unwrap()
+                < sweep.find("reap_dead_band(pool, index, band, status)").unwrap(),
+            "the sweep must consult the record before reap's delete"
         );
         let pt = read_anchor(PROC_TABLE);
         assert!(
@@ -435,7 +452,7 @@ mod tests {
         }
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (246, 149_205, 574, 138),
+            (246, 149_294 /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */, 574, 138),
             "kernel/src recount drifted (exit-status-1 measured truth)"
         );
     }

@@ -161,8 +161,8 @@ mod tests {
             .find("(tcb.vspace_root, tcb.vspace_generation)")
             .expect("delete arm must capture the bound VSpace (root, generation)");
         let del_pos = arm
-            .find("scheduler::delete_thread(target_idx, Some(target_gen))")
-            .expect("delete arm must call delete_thread");
+            .find("scheduler::delete_thread_door(target_idx, Some(target_gen))")
+            .expect("delete arm must call delete_thread_door"); // Re-aim (exit-status-r1-corr): F-ES1-2 door wrapper
         let scan_pos = arm
             .find("scheduler::MAX_THREADS")
             .expect("delete arm must scan for remaining binders");

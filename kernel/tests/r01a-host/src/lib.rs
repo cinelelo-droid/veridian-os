@@ -10444,6 +10444,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_evid_r1_corr",
         "r_evid_rev1",
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
+        "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -10838,6 +10839,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
+        "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -11250,3 +11252,10 @@ pub mod r_class3_corr;
 // read + the bounded EXIT_STATUS table + the dead_thread breadcrumb
 // (docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md).
 pub mod r_exit_status1;
+
+// `r_exit_status_r1_corr` — the exit-status-r1-corr corrective closing
+// REVIEW-EXIT-STATUS-1's F-ES1-1..6 (probe consults the record,
+// delete tail stamps KILLED, first-terminal-wins, ADR/arm-comment
+// corrections, KILLED→killed mapping, pop-on-READ authority) —
+// docs/corr/EXIT-STATUS-R1-CORRECTIVE.md.
+pub mod r_exit_status_r1_corr;

@@ -332,13 +332,23 @@ mod tests {
     #[test]
     fn reaping_exemption_sole_caller() {
         let f = flat(&read_anchor(SCHED_RS));
+        // Re-aim (exit-status-r1-corr): impl gained a `kill_reason`
+        // param (F-ES1-2) — the erase tail stamps KILLED|reason for
+        // every non-reaping delete; delete_thread_door is the second
+        // false caller (door reason TCB_DELETE).
         assert_eq!(
-            f.matches("fndelete_thread_impl(thread_idx:usize,expected_generation:Option<u64>,reaping:bool,)").count(),
+            f.matches("fndelete_thread_impl(thread_idx:usize,expected_generation:Option<u64>,reaping:bool,kill_reason:u64,)").count(),
             1
         );
-        assert!(f.contains("delete_thread_impl(thread_idx,expected_generation,false)"));
         assert_eq!(
-            f.matches("delete_thread_impl(thread_idx,expected_generation,true)").count(),
+            f.matches("delete_thread_impl(thread_idx,expected_generation,false,").count(),
+            2,
+            "exactly the two non-reaping callers (delete_thread + delete_thread_door)"
+        );
+        assert!(f.contains("crate::syscall::EXIT_REASON_KERNEL_TEARDOWN"));
+        assert!(f.contains("crate::syscall::EXIT_REASON_TCB_DELETE"));
+        assert_eq!(
+            f.matches("delete_thread_impl(thread_idx,expected_generation,true,0)").count(),
             1,
             "a second reaping=true caller appeared — re-review reachability"
         );
@@ -401,7 +411,7 @@ mod tests {
         let sched = flat(&read_anchor(SCHED_RS));
         assert_eq!(
             sched.matches("expected_generation:Option<u64>").count(),
-            13,
+            14, // Re-aim (exit-status-r1-corr): +1 — delete_thread_door's witness param
             "expected_generation surface census drifted"
         );
         assert_eq!(
@@ -440,7 +450,9 @@ mod tests {
     fn evasion_census_cells() {
         let md = flat(&read_anchor(SYSCALL_MOD_RS));
         for needle in [
-            "scheduler::delete_thread(target_idx,Some(target_gen))",
+            // Re-aim (exit-status-r1-corr): the door's delete is now
+            // delete_thread_door (F-ES1-2 reason TCB_DELETE).
+            "scheduler::delete_thread_door(target_idx,Some(target_gen))",
             "scheduler::suspend_thread(target_idx,Some(target_gen))",
             "scheduler::resume_thread(target_idx,Some(target_gen))",
             "scheduler::start_thread(target_idx,Some(target_gen))",

@@ -291,7 +291,7 @@ mod tests {
         let sched = flat(&read_anchor(SCHED_RS));
         assert_eq!(
             sched.matches("expected_generation:Option<u64>").count(),
-            13,
+            14, // Re-aim (exit-status-r1-corr): +1 — delete_thread_door's witness param
             "expected_generation surface census drifted"
         );
         assert_eq!(

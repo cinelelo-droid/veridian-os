@@ -34,9 +34,15 @@ withdrawn.
 - **class 1 `EXITED`** — `SYS_PROCESS_EXIT(code)`; `code` is the
   caller's low 32 bits (a signed i32 exit code, two's-complement
   preserved verbatim).
-- **class 2 `KILLED`** — written by the kernel after a `SYS_TCB_DELETE`
-  settles; `code = EXIT_REASON_TCB_DELETE (0)`. Kill causes are
-  kernel evidence, never caller-supplied.
+- **class 2 `KILLED`** — written by the kernel at every
+  delete-shaped terminal transition; `code` is the kernel-assigned
+  reason: `EXIT_REASON_TCB_DELETE (0)` for the `SYS_TCB_DELETE`
+  door, `EXIT_REASON_KERNEL_TEARDOWN (1)` for internal
+  `delete_thread` kills (PROCESS_EXIT sibling teardown,
+  component/spawn rollback — exit-status-r1-corr F-ES1-2), and
+  `EXIT_REASON_FAULT_REPLY_PARK (2)` for the fault handler's
+  action-0 park (F-ES1-2). Kill causes are kernel evidence, never
+  caller-supplied.
 - **class 3 `FAULTED`** — written by `park_faulted` when a ring-3
   thread parks on `ThreadState::Faulted` (no live fault handler);
   `code = (error_code & 0xFFFFFF) << 8 | vector`.
@@ -44,8 +50,9 @@ withdrawn.
   terminal transition. The `SYS_PROCESS_EXIT` arm masks RDI to
   `& 0xFFFF_FFFF` before OR-ing `EXITED << 32` — userland cannot
   write class bits, and no door lets userland write a record for a
-  thread it doesn't own (the three write sites are the thread's own
-  exit, the cap-gated delete, and the fault path).
+  thread it doesn't own (the write sites are the thread's own exit,
+  the erase tail of every non-reaper `delete_thread_impl`, the
+  fault-reply park, and the fault path).
 
 ### Storage — bounded, no allocation, leak-free
 
@@ -60,6 +67,17 @@ blocks on bookkeeping, and a dropped record degrades to the
 pre-amendment class-only state. Same-index superseded-generation
 records are evicted on the recycled incarnation's write, so the
 table cannot leak stale rows across thread-slot recycling.
+
+**Ordering — first-terminal-wins (exit-status-r1-corr F-ES1-3):**
+two writes for the same `(idx, generation)` never overwrite — the
+earliest terminal transition is the authoritative record, so a
+parked FAULTED's vector/ec word survives a later door-authored
+KILLED stamp for the same incarnation. The pre-corrective
+refresh-same-key leg was undocumented last-writer-wins, and a door
+kill could overwrite a FAULTED record unread; the first writer now
+holds the slot. Idempotent writers (the arm's post-delete refresh
+of the erase tail's identical stamp) are same-word no-ops under
+the rule.
 
 ### Read — `SYS_TCB_EXIT_STATUS` (row 80), cap-gated, reap-once
 
@@ -89,23 +107,43 @@ larger amendment). The read is naturally a capability-gated lookup
 80 sits past the device/broker block in previously-`_`-arm space —
 additive, no reserved row consumed.
 
-**Killed-record observability (documented):** `SYS_TCB_DELETE`
-deletes the caller's own cap slot on the killed thread's TCB, so
-the killer holds no post-delete read path — the KILLED record is
-kernel-side evidence consumed at generation recycle, and init's
-door already publishes `killed` on its own record. Any *other*
-live holder of a TCB cap bound to the victim can read it.
+**Killed-record observability (corrected, exit-status-r1-corr
+F-ES1-4):** `SYS_TCB_DELETE` does NOT consume the killer's cap —
+the arm's `unbind_thread` leaves it dead-bound on the
+`dead_thread` breadcrumb, so the killer itself holds a working
+post-delete read path (and init's door now uses it: `op_kill`
+consumes the record its delete authored before publishing
+`killed`). The pre-corrective text claimed the cap was consumed
+by teardown — false.
+
+**Authority model — pop-on-READ (named, F-ES1-6):** any TCB cap
+carrying READ that still resolves the `(idx, generation)` pair —
+live-bound or dead-bound — may consume the record, and the FIRST
+reader wins the only copy. This is a deliberate
+single-consumer/any-READ-holder model (the same consuming-read
+precedent as IPC receive), not a per-authority mailbox: a foreign
+READ holder can take the evidence before the intended consumer
+sees it — a denial-of-evidence exposure, accepted because the
+only in-tree READ-scoped binding on a spawned domain's TCB is
+init's own band cap, and a principal holding a domain's TCB cap
+already controls that domain's lifecycle.
 
 ### Userspace surface
 
 - `libveridian`: `exit(code: i32) -> !` (the new canonical exit;
   `process_exit()` stays as `exit(0)`), `tcb_exit_status(cptr) ->
   Option<u64>`.
-- `init`: `reap_dead_band` (and the KILL door's dead-band legs)
-  reads the band TCB's status before teardown; `proc_table` rows
-  carry `state | exit_code<<32` in LIST/STATUS word 1 —
-  `SPAWN_STATE_FAULTED (4)` adjoined, live/zero-code rows
-  bit-identical to before.
+- `init`: the dead-band probe (`band_dead_status`) consults the
+  record as the terminal authority on a still-bound cap — the
+  priority-probe alone read a parked FAULTED as live forever
+  (F-ES1-1) — and `reap_dead_band` publishes the consumed class;
+  `op_kill` reads-before-delete so the FAULTED record is consumed
+  before the door's own delete, and consumes the kill's record
+  post-delete for `mark_killed`'s reason (F-ES1-5). `proc_table`
+  rows carry `state | exit_code<<32` in LIST/STATUS word 1 —
+  `SPAWN_STATE_FAULTED (4)` adjoined, KILLED records map to
+  `SPAWN_STATE_KILLED`, live/zero-code rows bit-identical to
+  before.
 - The `pm.elf` `wait()` surface is a separate-domain follow-up
   (per the §4 ruling) — this amendment only carries the status to
   the authority that can consume it.
@@ -123,7 +161,10 @@ live holder of a TCB cap bound to the victim can read it.
 | `kernel/src/main.rs` | `run_bringup_self_tests` body (self-test call) |
 | `shared/src/spawn_contract.rs` | `SPAWN_STATE_FAULTED = 4` adjoined; `SPAWN_ROW_WORDS` doc note (word-1 `state \| exit_code<<32` packing — row shape unchanged) |
 | `init/src/proc_table.rs` | `ProcRow.exit_status` field; `mark_exited` signature gains `kernel_status: Option<u64>`; `mark_killed`, `row_word`, module doc |
-| `init/src/spawn_door.rs` | `reap_dead_band` and the KILL-dead leg read `tcb_exit_status` before teardown |
+| `init/src/spawn_door.rs` | `reap_dead_band` and the KILL-dead leg read `tcb_exit_status` before teardown; r1-corr: `band_dead_status` probe (record-aware liveness), `reap_dead_band` takes the consumed `status`, `op_kill` post-delete consume + record-driven `mark_exited`/`mark_killed` |
+| `kernel/src/sched/scheduler.rs` (r1-corr) | `delete_thread_impl` gains `kill_reason`, erase tail records `KILLED|reason` on non-reaper deletes; `delete_thread_door` adjoined; fault-reply action-0 park records `KILLED|EXIT_REASON_FAULT_REPLY_PARK`; `record_exit_status` first-terminal-wins |
+| `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` (r1-corr) | `EXIT_REASON_KERNEL_TEARDOWN = 1`, `EXIT_REASON_FAULT_REPLY_PARK = 2` adjoined (twins) |
+| `init/src/proc_table.rs` (r1-corr) | `mark_exited` maps `EXIT_CLASS_KILLED → SPAWN_STATE_KILLED`; `mark_killed` gains `kernel_status: Option<u64>` (record's own reason, TCB_DELETE fallback) |
 | `libveridian/src/syscalls.rs` | `exit`, `tcb_exit_status` adjoined; `process_exit` body delegates to `exit(0)` |
 | `docs/ring0/ABI-FREEZE-1.0.md` | §13 amendment row for this record (doc-hash) |
 
