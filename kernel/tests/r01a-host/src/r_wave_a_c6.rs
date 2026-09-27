@@ -101,7 +101,10 @@ mod tests {
             .map(|f| read_anchor(f).lines().count())
             .sum();
         // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment.
-        assert_eq!(total, 5_742, "init/src total LoC drifted ({total})");
+        // Re-aim (pm-failure-domain): +157 — pm_delegation watch
+        // machinery (+143), tcb_exit_status wrapper (+9), main tail
+        // watch call (+5).
+        assert_eq!(total, 5_899, "init/src total LoC drifted ({total})");
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"

@@ -124,7 +124,7 @@ mod tests {
         // doorbell MAX-guard (1) -> 1226 merged.
         // Re-aim (wave-a-c5): parked arm + registry twin moved
         // init -> bootcheck; -4 net vs the 1226 branch value.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1250 /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1252 /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
 
 
 

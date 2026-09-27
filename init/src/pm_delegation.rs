@@ -41,7 +41,9 @@ use crate::runtime::*;
 use crate::tar::TarArchive;
 use veridian_shared::pm_pack::*;
 use veridian_shared::slot_layout::SlotSpan;
-use veridian_shared::syscall_abi::FRAME_MAP_WRITE;
+use veridian_shared::syscall_abi::{
+    EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED, FRAME_MAP_WRITE, SYS_CALL,
+};
 
 // ── pm's spec — init-root slots (all freed door/pool territory) ────
 
@@ -388,6 +390,12 @@ pub(crate) fn spawn_pm(archive: &TarArchive) {
         print("[init] pm spawn failed; spawn door absent\n");
         return;
     }
+    // pm-failure-domain: record the entry tid the instant the spawn
+    // lands — a pm that dies mid-provision still reports, and the
+    // watch's NOTIFY_EXIT needs the lease-owner tid it must name.
+    unsafe {
+        *core::ptr::addr_of_mut!(PM_TID) = pm_tid;
+    }
 
     // The delegation pack — pm's root CNode exists now, so the moved
     // frames land. C-pm-r1 (C-PM-1): a failed build is FATAL, not
@@ -421,4 +429,139 @@ pub(crate) fn spawn_pm(archive: &TarArchive) {
         return;
     }
     print("[SPAWN] pm delegated (pack + registry endpoint)\n");
+}
+
+// ── The pm failure-domain watch ────────────────────────────────────
+//
+// pm's entry thread IS the spawn door, so a panic in pm leaves an
+// extant-but-unserved endpoint every `ipc_call` wedges on — the
+// residual PM-DOMAIN.md's failure-domain section documents. This
+// watch is the smallest honest closure the existing machinery
+// admits (docs/tracku/PM-FAILURE-DOMAIN.md carries the full
+// option survey and the residual bounds):
+//
+// * DETECT — `tcb_exit_status(PM_TCB_SLOT)` once per yield. pm's
+//   panic path (`[PM] PANIC` → `halt()` → a ring-3 `hlt` #GP) and
+//   every other ring-3 fault park the thread on Faulted with a
+//   kernel-stamped `FAULTED<<32 | vector | err<<8` record; a delete
+//   or kernel teardown stamps KILLED. The record is pop-on-read and
+//   init — the pm TCB cap holder — is its rightful consumer. A
+//   parked-but-live pm (the entry-arm `park()`s) records nothing and
+//   needs nothing: it never minted the door, so `pm` never
+//   registered and lookups already refuse clean.
+// * PROVE — `tcb_delete(PM_TCB_SLOT)` erases the parked thread. A
+//   Faulted park stays bound, so the registry's janitor probe reads
+//   pm's tid as LIVE until the thread is erased; the delete is what
+//   makes the death provable (and reclaims pm's vspace — a VSpace
+//   dies with its last bound thread).
+// * UNWEDGE — `OP_NOTIFY_EXIT` on init's badge-0 registry endpoint
+//   reports the dead tid; the registry re-proves it and tombstones
+//   the `pm` row, so the next LOOKUP gets a clean NOT_FOUND instead
+//   of a minted cap onto a dead endpoint. The CALL is deadline-armed
+//   (the door's own notify bound) — a dead registry must not wedge
+//   init's loop.
+// * BOUND — no respawn: the door's live census (pool bands, bound
+//   epochs, staged ARGs) died with pm's address space, and revoking
+//   pm's root to rebuild would cascade-delete every door-spawned
+//   band TCB/CNode — a silent fleet kill worse than the wedge. The
+//   failure is therefore loud and the surface cleanly refused, not
+//   restarted. Callers already blocked in a rendezvous toward the
+//   dead endpoint stay blocked — no in-band retract exists — and a
+//   live-locked-but-uncrashed pm is outside the status channel's
+//   reach; both are §13-class residuals, documented not taken.
+
+/// The spawned pm entry tid — recorded by `spawn_pm` for the watch's
+/// NOTIFY_EXIT hint. `0` = pm unspawned; the watch stays inert.
+static mut PM_TID: u64 = 0;
+/// Fire-once latch — a terminal pm is handled exactly once.
+static mut PM_LOST: bool = false;
+
+/// The watch's notify deadline — the door's own `notify_registry_exit`
+/// bound: a dead registry must not wedge the loop that watches pm.
+const WATCH_NOTIFY_DEADLINE_US: u64 = 400_000;
+
+/// init's janitor report — one deadline-armed `OP_NOTIFY_EXIT` CALL
+/// naming pm's proven-dead tid (the registry re-proves before any
+/// lease falls, so the hint is advisory). Reply deposits are swept
+/// like every received message (m-U-1).
+#[allow(unsafe_code)]
+fn notify_pm_exit(tid: u64) {
+    let extra = [tid];
+    let mut out = libveridian::types::RecvOutput::new();
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => _,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") libveridian::ipc::OP_NOTIFY_EXIT,
+            inout("rdx") 0u64 => _,   // label
+            inout("r10") 1u64 => _,  // one extra word: the dead-tid hint
+            inout("r8") extra.as_ptr() as u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
+            inout("r15") WATCH_NOTIFY_DEADLINE_US => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    for i in 0..out.extra_caps_count.min(3) {
+        let _ = cnode_revoke(out.cap_slots[i as usize]);
+    }
+}
+
+/// The exit-class name the marker prints — kernel-assigned classes
+/// only; an unknown class still reports (`unknown`) rather than
+/// dropping the death evidence.
+fn pm_lost_class(class: u64) -> &'static str {
+    match class {
+        EXIT_CLASS_EXITED => "exited",
+        EXIT_CLASS_KILLED => "killed",
+        EXIT_CLASS_FAULTED => "faulted",
+        _ => "unknown",
+    }
+}
+
+/// 8-nibble hex print — the marker's code field.
+fn print_hex32(v: u64) {
+    let mut b = [0u8; 8];
+    for i in 0..8 {
+        let nib = (v >> ((7 - i) * 4)) & 0xf;
+        b[i] = b"0123456789abcdef"[nib as usize];
+    }
+    print(core::str::from_utf8(&b).unwrap_or("????????"));
+}
+
+/// init's terminal loop — the pm watch. Polls pm's bound-TCB kernel
+/// status once per yield; on a terminal word (any class) it reports
+/// loudly, deletes the parked thread so pm's tid is provably dead,
+/// and reports the tid to the registry — the `pm` lease tombstones
+/// and every later LOOKUP fails clean instead of minting a cap that
+/// wedges its holder on an unserved door. Never returns; the
+/// transition is handled once, then the loop idles on.
+#[allow(unsafe_code)]
+pub(crate) fn watch_pm() -> ! {
+    loop {
+        let tid = unsafe { *core::ptr::addr_of!(PM_TID) };
+        let lost = unsafe { *core::ptr::addr_of!(PM_LOST) };
+        if tid != 0 && !lost {
+            let word = tcb_exit_status(PM_TCB_SLOT);
+            if word != u64::MAX {
+                unsafe {
+                    *core::ptr::addr_of_mut!(PM_LOST) = true;
+                }
+                print("[init] PM LOST class=");
+                print(pm_lost_class(word >> 32));
+                print(" code=0x");
+                print_hex32(word & 0xFFFF_FFFF);
+                print("\n");
+                let _ = tcb_delete(PM_TCB_SLOT);
+                notify_pm_exit(tid);
+                print("[init] pm failure handled — spawn surface closed\n");
+            }
+        }
+        yield_now();
+    }
 }

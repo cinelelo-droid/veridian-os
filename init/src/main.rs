@@ -402,14 +402,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
         // C-pm: the spawn door itself moved to the pm domain — init
         //    no longer arms a door thread; the `pm` service answers
-        //    the wire from pm's own spaces (init's main thread idles
-        //    here, as before).
+        //    the wire from pm's own spaces. init's main thread now
+        //    idles as the pm watch (below).
 
         signal_bootcheck_ready();
 
-        loop {
-            yield_now();
-        }
+        // pm-failure-domain: init's idle loop is now the pm watch —
+        // same yield spin, plus one ADR-0013 exit-status poll per
+        // pass on pm's bound-TCB cap. A terminal pm (panic→Faulted
+        // park, kill, kernel teardown) is reported loudly, its thread
+        // deleted so the registry's janitor probe proves the death,
+        // and the `pm` lease tombstoned via OP_NOTIFY_EXIT — a dead
+        // door fails LOOKUPs clean instead of minting wedging caps.
+        pm_delegation::watch_pm();
     } else {
         print("[init] unknown role\n");
         loop {
