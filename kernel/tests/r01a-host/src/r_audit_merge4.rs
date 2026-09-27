@@ -261,7 +261,9 @@ mod tests {
         // current_value for the corrupt-truth censuses -> 66.
         // Re-aim (wave-a-c6): +1 r_wave_a_c6 reads expected_count for the
         // final init/src per-file census -> 67.
-        assert_eq!(users, 67, "central-table user census drifted");
+        // Re-aim (audit-merge-6): +1 r_audit_merge6 reads current_value
+        // for the post-fix defect-census cells -> 68.
+        assert_eq!(users, 68, "central-table user census drifted");
 
 
     }
