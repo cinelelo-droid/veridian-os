@@ -161,10 +161,12 @@ mod tests {
         let db = &space[ds..(ds + 2800).min(space.len())];
         assert!(db.contains("tcb.ipc_deadline=0;"), "deposit+commit lost the disarm");
         // delete-before-consume.
+        // Re-aim (class3-r1-corr): conditional incumbent-probe erase;
+        // refusal still early-returns ahead of the keyed consume.
         let rs2 = sched.find("fnreap_exited_thread").expect("reap_exited_thread gone");
-        let rb2 = &sched[rs2..(rs2 + 2600).min(sched.len())];
+        let rb2 = &sched[rs2..(rs2 + 4000).min(sched.len())];
         assert!(
-            rb2.find("ifdelete_thread_reaping(thread_idx,Some(thread_generation)).is_err(){return;}").unwrap()
+            rb2.find("matchdelete_thread_reaping(thread_idx,Some(thread_generation)){Ok(())|Err(\"threadnotfound\")=>{}Err(_)=>return,}").unwrap()
                 < rb2.find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);").unwrap(),
             "reap order changed — re-derive F-SCH-1-4"
         );

@@ -1442,7 +1442,7 @@ mod tests {
             // retire_job_ptrs drain.
             ("llm_agent/src/main.rs", 893), // Re-aim (class3-corr): +6 — Option-unwrap selftest call sites (F-C3C-3)
 // Re-aim (a-llm-corr): +51 — claim epoch/counter +
-            ("llm_agent/src/microtensor.rs", 744), // Re-aim (class3-corr): +11 — Option-returning from_int4_parts (F-C3C-3)
+            ("llm_agent/src/microtensor.rs", 748), // Re-aim (class3-r1-corr): +4 — checked group-count add (R-CLASS3-3) // Re-aim (class3-corr): +11 — Option-returning from_int4_parts (F-C3C-3)
             ("llm_agent/src/kv_cache_smoke.rs", 14),
             ("llm_agent/src/microtensor_core_smoke.rs", 14),
         ];
@@ -1451,7 +1451,7 @@ mod tests {
             assert_eq!(count(f), n, "{f} line count drifted");
             total += n;
         }
-        assert_eq!(total, 1_665, "llm_agent cluster total drifted"); // Re-aim (class3-corr): +17 — F-C3C-3 Option conversion
+        assert_eq!(total, 1_669, "llm_agent cluster total drifted"); // Re-aim (class3-r1-corr): +4 — R-CLASS3-3 // Re-aim (class3-corr): +17 — F-C3C-3 Option conversion
 // Re-aim (a-llm-corr + ai-g18): the corr grew the grammar
 // Re-aim (g18-r1-corr): the honest-bound restatement +
 // Re-aim (llm-r1-corr): the `$(` close-scan twin +
@@ -2200,7 +2200,7 @@ mod tests {
 // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
 // Re-aim (audit-llm-1)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 149_122 /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
+            (246, 149_165 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
             "kernel/src recount drifted off merged truth"
 // Re-aim (a-class-rrc-rev-corr)
         );

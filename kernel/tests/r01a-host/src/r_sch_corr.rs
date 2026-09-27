@@ -589,9 +589,12 @@ mod tests {
         // F-SCH-1-4: reap deletes before consuming; a refused delete
         // keeps the record (early return, no consume).
         let reap_start = sched.find("fnreap_exited_thread").expect("reap_exited_thread gone");
-        let reap_body = &sched[reap_start..(reap_start + 2600).min(sched.len())];
+        // Re-aim (class3-r1-corr): the erase is conditional on the
+        // sweep's incumbent probe; refusal still early-returns via the
+        // match's `Err(_) => return` leg before the keyed consume.
+        let reap_body = &sched[reap_start..(reap_start + 4000).min(sched.len())];
         let delete_at = reap_body
-            .find("ifdelete_thread_reaping(thread_idx,Some(thread_generation)).is_err(){return;}")
+            .find("matchdelete_thread_reaping(thread_idx,Some(thread_generation)){Ok(())|Err(\"threadnotfound\")=>{}Err(_)=>return,}")
             .expect("the delete-first gate moved");
         let consume_at = reap_body
             .find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")

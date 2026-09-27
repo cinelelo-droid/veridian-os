@@ -179,7 +179,11 @@ impl<'a> QuantizedTensor<'a> {
             }
             let k = shape[0];
             let n = shape[1];
-            let groups = (k + group_size - 1) / group_size;
+            // class3-r1-corr (R-CLASS3-3): the padded numerator is
+            // checked too — a wrapping add yields `groups == 0`,
+            // which a zero-length `scales` would satisfy.
+            let padded = k.checked_add(group_size - 1)?;
+            let groups = padded / group_size;
             if Some(scales.len()) != groups.checked_mul(n) {
                 return None;
             }
