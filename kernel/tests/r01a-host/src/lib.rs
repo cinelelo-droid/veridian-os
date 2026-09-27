@@ -10387,6 +10387,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
@@ -10794,6 +10795,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-d3-1 |",
+        "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-evid-1 |",
         "| audit-fp-1 |",
         "| audit-init-1 |",
@@ -11377,6 +11379,20 @@ pub mod r_class2_r3_corr;
 // Re-aim (wave-a-c1): the bootcheck-skeleton lane's pins — see
 // r_wave_a_c1.rs.
 pub mod r_wave_a_c1;
+
+// Re-aim (merge audit-door-1): the audit-door-1 decl appends after the
+// wave-a-c1 decl at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+// Re-aim (audit-door-1): this lane's pin module appends at END.
+
+// `r_audit_door1` — the audit-door-1 read-only adversarial audit of every
+// userland IPC door/server message handler (AUDIT-DOOR-1): 0c/0M/0m/10
+// latent-or-note — reply-bound SYS_REPLY_RECV everywhere, per-message
+// deposit revocation, per-op out[2] length gates, tid-only authority;
+// latents pinned at mechanism level (registry cap-type relay, legacy
+// registry_srv never-revoked deposits, tmpfs generation horizon,
+// llm_agent one-shot handshake, choreo bit sender-blindness).
+pub mod r_audit_door1;
 
 // Re-aim (merge succ-table): the corr/succ-table decl appends after
 // wave-a-c1 at END — every prior END-reaching reader carries
