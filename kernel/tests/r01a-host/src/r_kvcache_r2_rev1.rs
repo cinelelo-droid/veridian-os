@@ -360,17 +360,14 @@ mod tests {
 
     // ── R-2-1: the bound consumes the wrapped product ─────────────
 
-    /// The restored bound validates `p_block = slot / block_size` —
-    /// l2p's *output* — while l2p itself refuses only `usize::MAX`
-    /// table entries and returns `physical_block_index * block_size`
-    /// through an unchecked multiply with no `total_physical_blocks`
-    /// bound on the raw entry. A wrap-crafted entry (`p * bs ≥ 2^64`)
-    /// evades the bound: debug panics in the multiply (never the
-    /// promised `InvariantViolation`); release wraps to an in-range
-    /// `p_block` that the mutation leg then installs + refbumps, and
-    /// `get_key`/`get_value` silently alias the wrapped slot. Verified
-    /// empirically in `/tmp/kvscratch` — a corrective that bounds the
-    /// raw `physical_block_index` inside l2p flips this pin.
+    /// Re-aim (kvcache-r3-corr): FIXED — l2p now bounds the RAW
+    /// `physical_block_index` against `total_physical_blocks` between
+    /// the `usize::MAX` refusal and the product, so a wrap-crafted
+    /// entry answers `InvariantViolation` typed in both profiles and
+    /// the refusal is dry (no refbump, no pop, no alias). The fork's
+    /// translated-slot bound stays as belt-and-suspenders depth.
+    /// Verified by `r3_regression_tests` (share + copy legs and the
+    /// read verbs all refuse typed on a crafted entry).
     #[test]
     fn wrap_crafted_table_entry_evades_the_bound_source() {
         let multi = flat(&read_anchor(KV_MULTI));
@@ -380,23 +377,37 @@ mod tests {
         let l2p_end = multi.find("pubfnget_key(").expect("get_key gone");
         let l2p = &multi[l2p_start..l2p_end];
 
-        // l2p refuses only the sentinel entry, then returns the raw
-        // product — no pool bound on `physical_block_index` itself.
+        // Sentinel refusal kept; raw-entry bound added before the
+        // product — the wrap class dies at the raw check.
         assert!(
             l2p.contains("ifphysical_block_index==usize::MAX{returnErr(KvCacheError::BlockOutOfRange);}"),
             "l2p lost its usize::MAX refusal"
         );
         assert!(
-            l2p.contains("Ok(physical_block_index*self.config.block_size+offset_inside_block)"),
-            "l2p's unchecked product moved"
+            l2p.contains("ifphysical_block_index>=self.config.total_physical_blocks{returnErr(KvCacheError::InvariantViolation);}"),
+            "R-KVCACHE-R2-1: the raw-entry bound is missing"
         );
         assert!(
-            !l2p.contains("total_physical_blocks"),
-            "l2p gained a raw-entry bound — R-2-1 may be fixed; re-aim"
+            l2p.contains("Ok(physical_block_index*self.config.block_size+offset_inside_block)"),
+            "l2p's product moved"
+        );
+        // Ordering: MAX refusal < raw bound < product.
+        let max_refusal = l2p
+            .find("ifphysical_block_index==usize::MAX")
+            .expect("MAX refusal gone");
+        let raw_bound = l2p
+            .find("ifphysical_block_index>=self.config.total_physical_blocks")
+            .expect("raw bound gone");
+        let product = l2p
+            .find("Ok(physical_block_index*self.config.block_size")
+            .expect("product gone");
+        assert!(
+            max_refusal < raw_bound && raw_bound < product,
+            "the raw bound no longer sits between the MAX refusal and the product"
         );
 
-        // The fork's bounds divide the returned slot — they never see
-        // the raw table entry.
+        // The fork's translated-slot bound stays as defense-in-depth
+        // over l2p's own bound.
         let fork_start = multi
             .find("pubfnfork_sequence_prefix(")
             .expect("fork fn gone");
@@ -411,43 +422,84 @@ mod tests {
 
     // ── R-2-2: wrapping_add mints the never-minted sentinel ───────
 
-    /// All three generation bump sites (`start_sequence`,
-    /// `end_sequence`, the fork-target mint) use `wrapping_add(1)` —
-    /// at the u64::MAX horizon a mint lands epoch 0, the sentinel the
-    /// gate refuses on every verb: the just-started slot wedges
-    /// active-and-unreachable, and the fork-target variant commits
-    /// its mutations for a dead-on-arrival handle. Verified
-    /// empirically in `/tmp/kvscratch` via scratch doors. A
-    /// corrective switching the bumps to `checked_add` (or otherwise
-    /// refusing the horizon) flips this pin.
+    /// Re-aim (kvcache-r3-corr): FIXED — all three epoch bumps are
+    /// `checked_add` answering `InvariantViolation` at the u64::MAX
+    /// horizon, so no mint ever lands on the gen-0 sentinel (and no
+    /// stale alias resolves forward). `end_sequence` prices the
+    /// retiring bump before `clear_sequence` runs; the fork mints the
+    /// priced `target_generation` computed in the validation pass, so
+    /// its horizon refusal commits nothing. The gen-0 sentinel and
+    /// the `InvalidSequence`/`SequenceInactive` split are preserved.
+    /// Verified by `r3_regression_tests` (start/fork/end horizons).
     #[test]
     fn wrapping_generation_mints_the_sentinel_at_horizon_source() {
         let multi = flat(&read_anchor(KV_MULTI));
         assert_eq!(
             count(&multi, ".generation.wrapping_add(1)"),
+            0,
+            "a wrapping_add generation bump survived"
+        );
+        assert_eq!(
+            count(&multi, "generation.checked_add(1).ok_or(KvCacheError::InvariantViolation)?"),
             3,
-            "generation bump census drifted — check the three mint/retire sites"
+            "not all three generation bumps are checked_add"
         );
-        assert!(
-            !multi.contains("generation.checked_add"),
-            "generation bumps switched to checked_add — R-2-2 may be fixed; re-aim"
-        );
-        // The sentinel the wrap collides with.
+        // The sentinel still refuses fabricated zero epochs.
         assert!(
             multi.contains("ifsequence_id.generation==0{returnErr(KvCacheError::InvalidSequence);}"),
             "gen-0 sentinel gone — revisit R-2-2's collision"
+        );
+        // end_sequence refuses the horizon BEFORE clear_sequence
+        // mutates anything.
+        let end_start = multi
+            .find("pubfnend_sequence(")
+            .expect("end_sequence gone");
+        let end_end = multi
+            .find("pubfnclear_sequence(")
+            .expect("clear_sequence gone");
+        let end = &multi[end_start..end_end];
+        let horizon = end
+            .find("ifself.sequence_states[sid].generation==u64::MAX{returnErr(KvCacheError::InvariantViolation);}")
+            .expect("end_sequence's horizon refusal gone");
+        let clear = end
+            .find("self.clear_sequence(sequence_id)?;")
+            .expect("clear_sequence call gone");
+        assert!(
+            horizon < clear,
+            "the horizon refusal no longer precedes clear_sequence"
+        );
+        // The fork mint is priced in the validation pass — the
+        // checked_add sits before `// Mutation pass.` and the minted
+        // write itself stays after it.
+        let fork_start = multi
+            .find("pubfnfork_sequence_prefix(")
+            .expect("fork fn gone");
+        let fork_end = multi.find("pubfnsequence_len(").expect("sequence_len gone");
+        let fork = &multi[fork_start..fork_end];
+        let priced = fork
+            .find("lettarget_generation=self.sequence_states[tid].generation.checked_add(1)")
+            .expect("fork mint pricing gone");
+        let mutation = fork.find("//Mutationpass.").expect("mutation marker gone");
+        let mint = fork
+            .find("self.sequence_states[tid]=SequenceState{active:true,len_tokens:prefix_tokens,")
+            .expect("target mint moved");
+        assert!(
+            priced < mutation && mutation < mint,
+            "the fork mint's epoch is no longer priced before mutation"
         );
     }
 
     // ── R-2-3: share-leg refcount bound is per-entry ──────────────
 
-    /// The `ref_counts[p_block] == u16::MAX` refusal is evaluated
-    /// per probe on an unchanged array — duplicate source-table
-    /// entries naming one block each pass it, then the mutation leg
-    /// bumps the cell `+= 1` once per duplicate (release wraps
-    /// MAX→0, debug panics mid-leg). Verified empirically in
-    /// `/tmp/kvscratch` — a compositional bound (checked_add over the
-    /// duplicate count, or a distinctness refusal) flips this pin.
+    /// Re-aim (kvcache-r3-corr): FIXED — the per-entry `== MAX`
+    /// check is replaced by a compositional bound: the probe counts
+    /// `incoming` (this cell's occurrences across the whole share
+    /// set) and refuses `RefCountOverflow` when
+    /// `ref_counts[p_block].checked_add(incoming)` overflows, so
+    /// duplicate table entries at MAX-1 refuse dry before any bump.
+    /// The mutation leg's `+= 1` stays — now pre-priced. Verified by
+    /// `r3_regression_tests` (dup set at MAX-1 refuses dry; with
+    /// headroom it shares correctly at ref 3).
     #[test]
     fn share_leg_refcount_bound_is_per_entry_source() {
         let multi = flat(&read_anchor(KV_MULTI));
@@ -457,23 +509,33 @@ mod tests {
         let fork_end = multi.find("pubfnsequence_len(").expect("sequence_len gone");
         let fork = &multi[fork_start..fork_end];
 
+        // The per-entry MAX gate is gone entirely.
+        assert!(
+            !fork.contains("ifref_counts[p_block]==u16::MAX{"),
+            "the per-entry MAX check is back"
+        );
+        // The compositional pricing shape: count the whole-leg
+        // increment per cell, then checked_add against it.
+        for needle in [
+            "letmutincoming=0usize;",
+            "forjin0..blocks_to_share{",
+            "letincoming=u16::try_from(incoming).map_err(|_|KvCacheError::RefCountOverflow)?;",
+            "ifref_counts[p_block].checked_add(incoming).is_none(){returnErr(KvCacheError::RefCountOverflow);}",
+        ] {
+            assert!(fork.contains(needle), "R-KVCACHE-R2-3 shape gone: `{needle}`");
+        }
+        // Ordering: the compositional probe precedes the mutation
+        // leg's `+= 1` bump, which still runs once per occurrence.
         let probe = fork
-            .find("ifref_counts[p_block]==u16::MAX{returnErr(KvCacheError::RefCountOverflow);}")
-            .expect("share-leg MAX check gone");
+            .find("letmutincoming=0usize;")
+            .expect("compositional counter gone");
         let mutation = fork.find("//Mutationpass.").expect("mutation marker gone");
         let bump = fork
             .find("ref_counts[p_block]+=1;")
             .expect("share-leg bump gone");
         assert!(
             probe < mutation && mutation < bump,
-            "the per-entry MAX check / mutation bump shape drifted"
-        );
-        // No compositional accounting exists between the probe and
-        // the bump — the same cell can be probed then bumped twice.
-        let between = &fork[probe..bump];
-        assert!(
-            !between.contains("checked_add"),
-            "share leg gained compositional counting — R-2-3 may be fixed; re-aim"
+            "the compositional bound / mutation bump shape drifted"
         );
     }
 

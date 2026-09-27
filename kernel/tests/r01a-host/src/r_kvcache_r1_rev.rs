@@ -679,9 +679,15 @@ mod tests {
             l2p.contains("ifphysical_block_index==usize::MAX{returnErr(KvCacheError::BlockOutOfRange);}"),
             "l2p's usize::MAX refusal moved"
         );
+        // Re-aim (kvcache-r3-corr): l2p now also bounds the RAW table
+        // entry against the pool before forming the product — the
+        // wrap-craft hole the r2 review filed (R-KVCACHE-R2-1) is
+        // closed, and the fork's own bound stays as depth.
         assert!(
-            !l2p.contains("total_physical_blocks"),
-            "l2p now bounds against the pool — pin stale"
+            l2p.contains(
+                "ifphysical_block_index>=self.config.total_physical_blocks{returnErr(KvCacheError::InvariantViolation);}"
+            ),
+            "R-KVCACHE-R2-1: l2p's raw-entry bound moved"
         );
     }
 

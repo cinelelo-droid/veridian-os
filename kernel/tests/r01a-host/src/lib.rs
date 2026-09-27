@@ -10488,6 +10488,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_kvcache_r2_corr",
         // Re-aim (kvcache-r2-rev-1): review pin file admitted at END.
         "r_kvcache_r2_rev1",
+        // Re-aim (kvcache-r3-corr): corrective pin file admitted at END.
+        "r_kvcache_r3_corr",
         "r_kvcache_rev1",
         "r_llm_audit1",
         "r_llm_corr",
@@ -10829,6 +10831,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| kvcache-r2-corr |",
         // Re-aim (kvcache-r2-rev-1): review ledger row admitted at END.
         "| kvcache-r2-rev-1 |",
+        // Re-aim (kvcache-r3-corr): corrective ledger row admitted at END.
+        "| kvcache-r3-corr |",
         "| kvcache-rev-1 |",
         "| llm-r1-corr |",
         "| llm-r1-rev |",
@@ -11011,3 +11015,9 @@ pub mod r_mtcore_r1_corr;
 // mints the gen-0 sentinel at the horizon, share-leg MAX check is
 // per-entry — zero kernel/src bytes.
 pub mod r_kvcache_r2_rev1;
+
+// `r_kvcache_r3_corr` — the kvcache-r3-corr corrective closing
+// REVIEW-KVCACHE-R2's three findings: raw-entry bound inside l2p,
+// checked_add epoch mints priced before mutation, compositional
+// share-leg bound — crate edits only, zero kernel/src bytes.
+pub mod r_kvcache_r3_corr;

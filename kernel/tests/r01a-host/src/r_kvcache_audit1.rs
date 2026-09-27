@@ -66,6 +66,7 @@ mod tests {
     const KV_ENTRY: &str = "crates/microtensor-kv-cache/src/veridianos_ring3_kv_entry.rs";
     const KV_R1_TESTS: &str = "crates/microtensor-kv-cache/src/r1_regression_tests.rs";
     const KV_R2_TESTS: &str = "crates/microtensor-kv-cache/src/r2_regression_tests.rs";
+    const KV_R3_TESTS: &str = "crates/microtensor-kv-cache/src/r3_regression_tests.rs";
 
     const GGUF_MODEL: &str = "assist_engine/decode/src/gguf_model.rs";
     const STUB_MODEL: &str = "assist_engine/decode/src/stub.rs";
@@ -204,22 +205,29 @@ mod tests {
     /// resolve() sentinel+gate, the R1-2 fork bounds, the R1-3
     /// copy-leg pre-validation, corrupt-harness action 13, and the
     /// new cfg(test) regression module `r2_regression_tests.rs`.
+    /// Re-aim (kvcache-r3-corr): 14 files, 3,586 total — the R-2-1
+    /// raw-entry bound in l2p, the R-2-2 checked_add epoch mints
+    /// (incl. the fork-target pre-mutation pricing and the
+    /// end_sequence horizon precheck), the R-2-3 compositional
+    /// share-leg bound, corrupt-harness actions 14–18, and the new
+    /// cfg(test) regression module `r3_regression_tests.rs`.
     #[test]
     fn crate_source_census() {
-        let files: [(&str, usize); 13] = [
-            (KV_LIB, 19),
+        let files: [(&str, usize); 14] = [
+            (KV_LIB, 21),
             (KV_ERROR, 42),
             (KV_LAYOUT, 117),
             (KV_STORAGE, 83),
             (KV_PLANNER, 289),
             (KV_RING, 322),
             (KV_PAGED, 262),
-            (KV_MULTI, 1097),
+            (KV_MULTI, 1207),
             (KV_ADAPTER, 179),
             (KV_SMOKE, 124),
             (KV_ENTRY, 14),
             (KV_R1_TESTS, 272),
             (KV_R2_TESTS, 252),
+            (KV_R3_TESTS, 402),
         ];
         let mut total = 0usize;
         for (path, want) in files {
@@ -228,7 +236,7 @@ mod tests {
             assert_eq!(got, want, "{path} line count {got} != pinned {want}");
             total += got;
         }
-        assert_eq!(total, 3072, "crate LoC census drifted: {total}");
+        assert_eq!(total, 3586, "crate LoC census drifted: {total}");
     }
 
     /// (v) Conformant anchors — the verified-SOUND machinery keeps its
