@@ -10512,6 +10512,7 @@ pub fn successor_admits(label: &str) -> bool {
 // Re-aim (merge exit-status-1): END-append union.
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
+        "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
 
         "r_fp1",
         "r_fp1_corr",
@@ -10962,6 +10963,7 @@ pub fn successor_admits(label: &str) -> bool {
 // Re-aim (merge exit-status-1): END-append union.
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
+        "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
 
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
@@ -11917,3 +11919,6 @@ pub mod r_registry_lease_r2_corr;
 // domain; pins bind the split, the delegation pack, and the unchanged
 // wire.
 pub mod r_pm_domain;
+
+// Re-aim (fabric-hygiene): the fabric-hygiene lane's pin module appends at END.
+pub mod r_fabric_hygiene;

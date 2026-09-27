@@ -1,0 +1,42 @@
+TIMESTAMP: 2026-09-27T19:40Z
+BASE: hoplite/parion-f1e092d0 (tip c804bba9 at lane start)
+BRANCH: feat/fabric-hygiene
+VERDICT: PASS — Track U Wave C C2 (fabric hygiene tail). Per-item:
+C2.1 tmpfs bounds measured-and-kept (8 files / 64 KiB arena / 8 KiB
+slice — organic live peak ≤7: assistant MAX_HISTORY_FILES=4 +
+documented foreign ≤3, measured `df tmpfs slots=3/8 bytes=193/65536`;
+largest legitimate file = transcript 8192 == TMPFS_FILE_CAP; exhaust
+legs calibrate too-many-files/file-too-large to exactly these
+numbers, so a raise de-calibrates evidence rather than serving
+demand). C2.2 pm BUDGET still-impossible-with-reason (re-surveyed:
+kernel `UntypedMemory.watermark` stays pub(crate), no syscall query
+op, telemetry/inventory pages carry no untyped datum, init-side
+accounting unsound — 10 grant_untyped domains share and draw on the
+bootstrap untyped; BUDGET's honest surface stays band occupancy; no
+faked number, a real query would be a §13 amendment — not taken).
+C2.3 registry measured-and-kept at MAX_SERVICES=32 (all lease paths
+count-relative — tombstone eviction before live probes, in-place
+reclaim consumes no slot, sweeps bound to count; closed badge-0
+writer census ≤8 names + ≤8 tombstones ≈16 < 32; a lift is
+mechanical but aspirational, not measured). Zero production bytes
+moved; docs/tracku/FABRIC-HYGIENE.md + r_fabric_hygiene.rs (5 tests)
++ TRACK-U row + lib.rs MODS/ROWS/END admits.
+GATES:
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail: `test result: ok. 6118 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out` (first run 6117/1 — the one failure was the not-yet-written sidecar's own pin; PASS on re-run)
+2. bash tools/check-abi-freeze.sh
+   tail: `PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)`
+         `PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty`
+         `PASS: frozen surface identical to committed manifest (regen provenance verified)`
+3. cargo check matrix — all `Finished dev profile`:
+   - veridian-kernel --target x86_64-unknown-none: Finished
+   - veridian-kernel --features virtio: Finished
+   - veridian-kernel --features bringup-self-tests: Finished
+   - veridian-kernel --features iommu-program: Finished
+   - veridian-shared: Finished; shell: Finished; userland_rt: Finished;
+     assistant: Finished; init: Finished; registry: Finished;
+     bootcheck: Finished
+4. crate tests (from /tmp, same env):
+   - crates/veridian-vfs-core: `test result: ok. 1191 passed; 0 failed; 0 ignored`
+   - crates/microtensor-core: `test result: ok. 63 passed; 0 failed; 0 ignored`
+   - crates/microtensor-kv-cache: `test result: ok. 15 passed; 0 failed; 0 ignored`
