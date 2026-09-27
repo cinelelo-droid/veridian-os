@@ -1,0 +1,99 @@
+# tcg-gate — OPTIONAL runtime TCG boot-smoke gate: tools/check-boot-smoke.sh
+# + docs/tracku/TCG-GATE.md + r_tcg_gate.rs pins + ledger row.
+# lane: feat/tcg-gate off hoplite/parion-f1e092d0 (head 1580fe7c)
+
+TIMESTAMP: 2026-09-27T23:35Z
+RUNNER: devin (session devin-c532313bbc6846b0a0a50436194e1f79)
+BASE: hoplite/parion-f1e092d0 @ 1580fe7c83508c32dd5d75a720e3f7744ff83c6f
+BRANCH: feat/tcg-gate
+COMMITS: tcg-gate: ×N
+SCOPE: tools/check-boot-smoke.sh (new, OPTIONAL standalone gate — NOT
+       wired into check-abi-freeze or CI; orchestrator decision),
+       docs/tracku/TCG-GATE.md, kernel/tests/r01a-host/src/r_tcg_gate.rs
+       (5 tests: marker-list↔source-string pin table, FATAL census +
+       12 verbatim wedge prints, standalone/optional shape, uart
+       claim-mode switch, bookkeeping), lib.rs MODS/ROWS/END +
+       census:fatal_* keys, TRACK-U-NATIVE-USERLAND.md row at END.
+       Zero production bytes changed.
+
+VERDICT: gate DELIVERED and exercised end-to-end on tip. First live
+       run: BOOT-FAIL `probes-unanswered` — boot reaches `veridian> `
+       clean (ordered spine, `[uart] claimed by`, U3WIRE, zero
+       FATAL/PANIC/FAIL lines) but guest UART RX is dead: injected
+       bytes are consumed by QEMU into the guest FIFO and never
+       drained or echoed (backpressure after 16B). Scripted input
+       provably worked on this box 3 days earlier (g17 log,
+       a9a907a9, irq4 fired / rx byte / rx drained). Suspected
+       regression window: u4 claim gate (86a6866c) or class-rrc
+       merge (5034c8e9, fused SYS_IOPORT_ENABLE hold + epoch removal);
+       a failing irq-bind/arm or rx ioport_enable parks rx_thread
+       with a SYS_PRINT `FAIL reason=` line the claim gate diverts —
+       the wedge is self-masking on the wire. Flagged for a triage
+       lane; see TCG-GATE.md "First observed result".
+
+GATES:
+  1. host suite r01a-host (cd /tmp, RUST_MIN_STACK=16777216,
+     R01A_HOST_REPO_ROOT=<wt>) — see tail below
+  2. tools/check-abi-freeze.sh — PASS (verbatim below)
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     ×4 profiles (default, virtio, bringup-self-tests, iommu-program)
+     + veridian-shared/shell/userland_rt/assistant/init/registry/
+     bootcheck — all Finished (verbatim tails below)
+  4. crate tests veridian-vfs-core + microtensor-core +
+     microtensor-kv-cache — all ok (verbatim below)
+  5. TCG evidence: bash tools/check-boot-smoke.sh --skip-build
+     --timeout 1200 — BOOT-FAIL probes-unanswered (rx_silent=1),
+     verbatim tail below; run dir target/runs/boot-smoke-20260927-232619/
+
+=== verbatim: tools/check-abi-freeze.sh ===
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== verbatim: TCG run tail (tools/check-boot-smoke.sh --skip-build) ===
+[check-boot-smoke] fed LF to console evidence client (closes the READ-poll epoch)
+[check-boot-smoke] UART claimed — switching to UART-direct evidence set
+[check-boot-smoke] probes injected: ls, ps
+[check-boot-smoke] qemu stop reason: probes-unanswered (mode: claimed)
+[check-boot-smoke] MISSING marker: vfs:
+[check-boot-smoke] MISSING marker: processes (pm door LIST):
+[check-boot-smoke] probes unanswered for 300s — guest UART RX path silent
+[check-boot-smoke] (console-side TX proved live by U3WIRE/prompt; suspect the IRQ4 -> rx-thread drain path)
+[check-boot-smoke] BOOT-FAIL — expected markers vs last wire state:
+[check-boot-smoke]   expected-but-absent: vfs:
+[check-boot-smoke]   expected-but-absent: processes (pm door LIST):
+[check-boot-smoke]   last 10 lines on the wire:
+    | [CONSOLE] rx thread started
+    | [registry] Received IPC! op=OP_LOOKUP
+    | [registry] Returning error status! Words: UNKNOWN
+    | 
+    | [uart] claimed by 13
+    | U3WIRE
+    | 
+    | 
+    | veridian shell (u4) - type help
+    | veridian> 
+
+run sidecar fields: lf_injected=1, mode=claimed, probes_injected=ls,ps,
+stop_reason=probes-unanswered, rx_silent=1, log_bytes=29390,
+log_sha256=a98700ab5fab4eeda6c95e79e6e931f6be39e745eb8fc893eea01f626fdf7c92
+
+=== verbatim: cargo check tails ===
+=== veridian-kernel default     Finished (warnings: core future-incompat note only)
+=== veridian-kernel virtio      Finished (same)
+=== veridian-kernel bringup-self-tests  Finished (same)
+=== veridian-kernel iommu-program       Finished (same)
+=== veridian-shared/shell/userland_rt/assistant/init/registry/bootcheck
+    all Finished `dev` profile; init 1 warning, bootcheck 2 warnings (preexisting)
+
+=== verbatim: crate tests ===
+=== veridian-vfs-core      test result: ok. 1 passed; 0 failed
+=== microtensor-core       test result: ok. 0 passed; 0 failed
+=== microtensor-kv-cache   test result: ok. 0 passed; 0 failed
+
+=== verbatim: host suite tail (cargo test --lib from /tmp) ===
+test result: ok. 6235 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.76s
+(r_tcg_gate: 5 tests — markers_match_source_strings,
+fatal_census_and_forbidden_coverage,
+script_is_standalone_optional_gate,
+uart_claim_mode_switch_pinned, lane_bookkeeping)
