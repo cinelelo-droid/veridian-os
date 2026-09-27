@@ -6820,7 +6820,8 @@ impl CapabilitySpace {
             }
             // F-CNODE-1-9: MOVE must not transport a corpse — the source
             // cap has to name a live object on a live derivation edge, the
-            // same liveness gates the slot walk applies (:1701).
+            // same liveness gates `cap_names_live_object` applies in the
+            // slot walk.
             if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
                 return Err("source capability is stale or revoked");
             }
@@ -8609,7 +8610,15 @@ pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
         };
         for region in regions {
             if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
-                if phys_addr >= region.start && window_end <= region.start + region.size {
+                // a-class2-corr (F-CLASS-2-3): `region.start +
+                // region.size` is bootinfo-derived — a corrupt map
+                // whose extent wraps would compare small and admit a
+                // high window. Checked end: an unrepresentable
+                // region end names a malformed map — never usable.
+                let Some(region_end) = region.start.checked_add(region.size) else {
+                    continue;
+                };
+                if phys_addr >= region.start && window_end <= region_end {
                     return true;
                 }
             }

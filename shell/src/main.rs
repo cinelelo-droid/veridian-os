@@ -7811,6 +7811,11 @@ fn cmd_test(con: u64, arg: Option<&[u8]>, bracket: bool) {
 
 /// The variable table's slot bound — 16 live names.
 const SHELL_VARS_MAX: usize = 16;
+// a-class2-corr (F-CLASS-2-4): the `u19`/`set` refusal texts bake this
+// bound verbatim at both `u19_store` failure sites ("variable table
+// full") — pinned equal here so a bound change can never leave a stale
+// count on the wire.
+const _: () = assert!(SHELL_VARS_MAX == 16);
 /// Variable-name bound — `[A-Za-z_][A-Za-z0-9_]*` ≤24 bytes.
 const SHELL_VAR_NAME_MAX: usize = 24;
 /// Variable-value bound — ≤64 bytes.

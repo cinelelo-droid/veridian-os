@@ -4107,8 +4107,9 @@ fn delete_thread_impl(
         // T2 dying mark is undone before returning. i1-corr2 ruling + the
         // i2-corr committed-flag discipline: undo to the SAVED flag OR-ed
         // with a standing COMMITTED pending-exit record — once the exit
-        // path committed (the :1271 mark flipped the record's committed bit
-        // inside the same THREADS hold) the mark is irrevocable by any
+        // path committed (`mark_dying_commit_pending_exit` flipped the
+        // record's committed bit inside the same THREADS hold) the mark
+        // is irrevocable by any
         // deleter's undo (the straddler arm: a deleter marking pre-mark
         // but restoring inside the mark→block_current gap keeps the exit's
         // mark standing). A speculative record reads false — a refusal

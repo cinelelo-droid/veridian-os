@@ -219,7 +219,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let extra_words = frame.r10 as usize;
             if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
-                crate::serial_println!("[SYSCALL] SYS_SEND: extra_words must be <= 7");
+                crate::serial_println!(
+                    "[SYSCALL] SYS_SEND: extra_words must be <= {}",
+                    crate::ipc::message::MAX_MSG_WORDS - 1
+                );
                 return u64::MAX;
             }
 
@@ -3447,7 +3450,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let extra_words = frame.r10 as usize;
             if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
-                crate::serial_println!("[SYSCALL] SYS_CALL: extra_words must be <= 7");
+                crate::serial_println!(
+                    "[SYSCALL] SYS_CALL: extra_words must be <= {}",
+                    crate::ipc::message::MAX_MSG_WORDS - 1
+                );
                 return u64::MAX;
             }
 
@@ -7585,8 +7591,19 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 }
                 drop(registry);
                 if let Some(route) = bound.msi {
+                    // class2-r2 (R-CLASS2-CORR-1-2): park the evicted
+                    // route for deferred release BEFORE the best-effort
+                    // quiesce — the ISR cannot take SMOKE_MANAGER, so
+                    // the band slot + authored IRTE + vector wait for
+                    // the next `drain_orphaned_msi_routes` pass
+                    // (unbind/reap). A try-lock-failed quiesce is no
+                    // longer final: the drain's unprogram clears P.
+                    #[cfg(any(feature = "iommu-program", test))]
+                    crate::syscall::orphan_msi_route(route);
                     #[cfg(feature = "iommu-program")]
                     crate::iommu::quiesce_msi_route(&route);
+                    #[cfg(not(any(feature = "iommu-program", test)))]
+                    let _ = route;
                 } else {
                     let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
                 }

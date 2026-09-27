@@ -172,9 +172,12 @@ mod tests {
         // The kernel ABI twin's own surface census is unchanged
         // (kernel/src is untouched this lane).
         let kabi = read_anchor("kernel/src/syscall/abi.rs");
+        // Re-aim (class2-r2-corr): R-2's deferred-release plumbing —
+        // `pub fn drain_orphaned_msi_routes` + `pub static
+        // ORPHANED_MSI_ROUTES` (kernel-internal; §13-recorded).
         assert_eq!(
             (count_decl(&kabi, "pub fn"), count_decl(&kabi, "pub static")),
-            (4, 1),
+            (5, 2),
             "kernel ABI twin fn/static surface drifted"
         );
         let sabi = read_anchor("shared/src/syscall_abi.rs");

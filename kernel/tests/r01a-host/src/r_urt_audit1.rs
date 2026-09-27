@@ -191,7 +191,7 @@ mod tests {
             // census→propose→reparse→apply arm.
             // Re-aim (u5): +29 — the drain_lapsed typed note + the
             // BAD_SID mid-drain classify + the stale-bound ABORT.
-            (TOOLCALL, 3943usize) /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26) */, // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate // Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec
+            (TOOLCALL, 3948usize) /* Re-aim (a-class2-corr): (TOOLCALL, 3943usize) -> 3948 — +5 TOOL_WIN_MAX u16 tie (F-CLASS-2-7) */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26) */, // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate // Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
@@ -248,7 +248,7 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 16616) /* Re-aim (merge u40): +957 — u40 verbs over shell-r3 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */
+            (SHELL, 16621) /* Re-aim (a-class2-corr): (SHELL, 16616) -> 16621 — +5 SHELL_VARS_MAX pin block (F-CLASS-2-4) */ /* Re-aim (merge u40): +957 — u40 verbs over shell-r3 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
@@ -843,7 +843,7 @@ mod tests {
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 148_786 /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!((files, loc), (246, 148_993 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ "kernel/src recount drifted"); /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
     }
 }
 // Re-aim (u32): the posparams lane lands at END.

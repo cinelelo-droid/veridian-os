@@ -117,6 +117,24 @@ pub struct IrteBand {
     free_map: u64,
     /// Live band slots: `min(entries - base, 64)`.
     capacity: u32,
+    /// a-class2-corr (F-CLASS-2-2): each slot's owner tag — a
+    /// mint-time generation (`stamp_seq`) the route it rode on
+    /// carries. `alloc` stamps it, `free` clears it, `owner` reports
+    /// it while allocated — the ISR-side quiesce re-checks it under
+    /// SMOKE_MANAGER so a teardown+rebind landing in the
+    /// registry-drop→write window can never have its fresh IRTE's
+    /// present bit clobbered by the evicted route's write (a
+    /// vector-keyed tag could alias: teardown frees the vector in
+    /// the same window, so a rebind can re-mint it on this slot).
+    owner: [u64; 64],
+    /// Monotonic per-band mint counter — the owner tag for the next
+    /// `alloc` (starts at 1; `0` is the unowned sentinel).
+    /// class2-r2 (R-CLASS2-CORR-1-4): the counter SATURATES, it does
+    /// not wrap — `saturating_add` pins it at `u64::MAX`, and
+    /// `alloc_stamped` refuses (None) at the ceiling rather than mint
+    /// a tag that could alias a live slot's. 2^64 mints on one band is
+    /// unreachable in this system's lifetime regardless.
+    stamp_seq: u64,
 }
 
 impl IrteBand {
@@ -127,6 +145,8 @@ impl IrteBand {
             base: 0,
             free_map: 0,
             capacity: 0,
+            owner: [0; 64],
+            stamp_seq: 1,
         }
     }
 
@@ -153,6 +173,8 @@ impl IrteBand {
             base,
             free_map,
             capacity,
+            owner: [0; 64],
+            stamp_seq: 1,
         }
     }
 
@@ -183,19 +205,53 @@ impl IrteBand {
     /// Top-down allocation: the highest free index. `None` on an
     /// exhausted or empty band.
     pub fn alloc(&mut self) -> Option<u32> {
+        self.alloc_stamped().map(|(index, _)| index)
+    }
+
+    /// a-class2-corr (F-CLASS-2-2): `alloc` + the mint's owner tag —
+    /// a per-band generation the caller records on the route it
+    /// mints. `free` clears the tag and `owner` reports it while the
+    /// slot stays allocated, so a stale route's claim can never be
+    /// satisfied by a re-mint.
+    /// class2-r2 (R-CLASS2-CORR-1-4): the generation refuses at the
+    /// `u64::MAX` ceiling (the band reports `CapacityFull`-shaped
+    /// exhaustion) rather than stamp a tag that could alias a live
+    /// slot's — saturation would pin every later mint at MAX.
+    pub fn alloc_stamped(&mut self) -> Option<(u32, u64)> {
         if self.free_map == 0 {
+            return None;
+        }
+        if self.stamp_seq == u64::MAX {
             return None;
         }
         let bit = 63 - self.free_map.leading_zeros();
         self.free_map &= !(1u64 << bit);
-        Some(self.base + bit)
+        let stamp = self.stamp_seq;
+        self.stamp_seq = self.stamp_seq.saturating_add(1);
+        self.owner[bit as usize] = stamp;
+        Some((self.base + bit, stamp))
+    }
+
+    /// a-class2-corr (F-CLASS-2-2): the slot's owner tag — `Some`
+    /// only while `index` stays allocated, `None` once `free`d (the
+    /// tag clears in the same move, so a rebind can never satisfy
+    /// the stale route's claim).
+    #[must_use]
+    pub fn owner(&self, index: u32) -> Option<u64> {
+        if self.is_allocated(index) {
+            Some(self.owner[(index - self.base) as usize])
+        } else {
+            None
+        }
     }
 
     /// Return `index` to the free list (idempotent for in-band indices;
     /// an out-of-band index — e.g. the sid-direct park — is ignored).
+    /// The owner tag clears with the allocation bit.
     pub fn free(&mut self, index: u32) {
         if self.contains(index) {
             self.free_map |= 1 << (index - self.base);
+            self.owner[(index - self.base) as usize] = 0;
         }
     }
 }

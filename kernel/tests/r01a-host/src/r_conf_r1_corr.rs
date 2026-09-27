@@ -55,7 +55,7 @@
 //!   * lane bookkeeping: `| conf-r1-corr |` at `## U-ledger` END +
 //!     `pub mod r_conf_r1_corr;` at lib.rs END + the sidecar at the
 //!     convention path + zero kernel/src bytes (the recount pin
-//!     freezes (246 files, 148_786 /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ loc, 574 unsafe, 138 asm)).
+//!     freezes (246 files, 148_993 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ loc, 574 unsafe, 138 asm)).
 //!
 //! Marker convention: `// Re-aim (conf-r1-corr)` on every assert
 //! this lane flips to post-fix truth (r_conf_rev.rs ×7,
@@ -471,7 +471,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_786 /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */, 574, 138),
+            (246, 148_993 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */, 574, 138),
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }
