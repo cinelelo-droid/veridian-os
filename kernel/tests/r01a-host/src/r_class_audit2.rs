@@ -106,8 +106,11 @@ mod tests {
         // Re-aim (merge shellverbs-1): shellverbs-r1-corr's split
         // comment text added one literal `u64::MAX` in scope —
         // 1196 -> 1197.
-        // Re-aim (merge wave-a-c3): base 1199 (exit-status sentinels)
-        // + lane +17 (gauntlet/runtime moved to bootcheck) = 1216.
+        // Re-aim (wave-a-c3): the gauntlet moved init/src/main.rs ->
+        // bootcheck/src/gauntlet.rs (its u64::MAX count travels) and
+        // bootcheck gained a verbatim runtime.rs copy — 1197 -> 1214.
+        // Re-aim (merge wave-a-c3): + exit-status sentinels (1197 -> 1199
+        // base side) -> 1216 merged.
         assert_eq!(count_in(&SCOPE, "u64::MAX"), 1216, "C4 census drifted");
 
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
