@@ -619,7 +619,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_753, 574, 138),
+            (246, 148_786 /* Re-aim (merge wave4-r2): +33 kernel/src LoC */, 574, 138),
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }

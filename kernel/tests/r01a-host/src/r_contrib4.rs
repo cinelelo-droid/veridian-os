@@ -240,7 +240,8 @@ mod tests {
                 || last_row.starts_with("| a-init-corr |") || last_row.starts_with("| G23 |") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ ||  last_row.starts_with("| g22-r2-corr |") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ || last_row.starts_with("| U36 |") /* Re-aim (g23) */ /* Re-aim (a-init-corr) */  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                     // Re-aim (u30): the case lane lands at END.
                 || last_row.starts_with("| G24 |")  /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| G27 |") /* Re-aim (g27) */ 
-                || last_row.starts_with("| U30 |") || last_row.starts_with("| G23") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (a-init-corr) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| G27 |") /* Re-aim (g27) */ ,
+                || last_row.starts_with("| U30 |") || last_row.starts_with("| G23") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (a-init-corr) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| G27 |") /* Re-aim (g27) */
+                || crate::successor_admits(last_row) /* Re-aim (wave4-corr-rev1): admit the END row via successor_admits ROWS */ ,
             "last ledger row is not contrib-4's: {last_row}"
         );
         for marker in [

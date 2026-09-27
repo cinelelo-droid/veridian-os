@@ -252,9 +252,13 @@ mod tests {
         }
         assert_eq!(
             total,
-            /* Re-aim (merge class-rrc): mod.rs sites are gone —
-               0 + scheduler's 2 = 2 total */
-            2,
+            /* Re-aim (wave4-r2-corr): W4CR-1 closed — the merge-5034c8e9
+               loss is restored: mod.rs 4 (ENABLE arm + recompute
+               post-hold exit + both self-test sites) + sched/mod.rs 1
+               (probe set_cspace) + scheduler.rs 2 = 7 total; the
+               r_u4::hook_site_census pin asserts every live writer
+               reaches a poll mechanically. */
+            7,
             "uart_claim_poll site census drifted"
         );
         let ser = read_anchor(SERIAL);

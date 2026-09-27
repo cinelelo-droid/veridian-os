@@ -3178,9 +3178,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // survives the switch-time rebuild.
                 grant_io_range(tcb, start, end)
             });
+            drop(space);
 
             match result {
                 Some(Ok(())) => {
+                    // n-U-2 / wave4-r2-corr (W4CR-1): the grant landed
+                    // on a live thread — a COM1-intersecting range
+                    // claims the UART for its owner. Re-poll post-hold
+                    // (CAP_SPACE dropped above, no THREADS slot lock
+                    // held — the poll takes each slot in turn) and
+                    // BEFORE the TSS bitmap makes any port drivable,
+                    // so no byte can reach a COM1 wire unmarked.
+                    crate::serial::uart_claim_poll();
                     let current_idx = scheduler::current_thread_idx();
                     if current_idx == Some(target_idx) {
                         for port in start..=end {
@@ -6930,6 +6939,18 @@ pub(crate) fn recompute_ioport_ranges() {
             };
         });
     }
+    // n-U-2 / wave4-r2-corr (W4CR-1): post-hold re-poll is the claim
+    // invariant's single chokepoint for every caller of this sweep —
+    // revoke/move/destroy/teardown/test doors all land here, and any
+    // FUTURE caller inherits the poll. The tables are settled: every
+    // reachability mutation serialized under the CAP_SPACE hold that
+    // just ended, and a mutation racing this window re-polls itself.
+    // The poll is run with zero locks held (CAP_SPACE dropped, no
+    // THREADS slot lock) per its contract — it takes each slot lock
+    // in turn, never CAP_SPACE, so it cannot deadlock or invert the
+    // ratified CAP_SPACE -> THREADS order.
+    drop(space);
+    crate::serial::uart_claim_poll();
 }
 
 /// T6: translate every page of [vaddr, vaddr+len) in `vmm` and prove the
@@ -7398,6 +7419,10 @@ pub(crate) fn cspace_dispatch_self_test() {
         .expect("self-test bootstrap Untyped");
     scheduler::with_tcb_mut(current_idx, |tcb| tcb.set_cspace(root.clone()))
         .expect("install self-test CSpace");
+    // n-U-2 / wave4-r2-corr (W4CR-1): the root swap dropped this
+    // thread's derived ranges — re-poll the UART claim invariant
+    // post-hold.
+    crate::serial::uart_claim_poll();
 
     crate::cap::space::retype_into_slot(
         &root,
@@ -7503,6 +7528,10 @@ pub(crate) fn cspace_dispatch_self_test() {
         tcb.syscall_frame = previous_frame;
     })
     .expect("restore BSP idle TCB");
+    // n-U-2 / wave4-r2-corr (W4CR-1): the restore's set_cspace (or the
+    // else-branch clear) rewrote the live thread's IoPort ranges —
+    // re-poll the UART claim invariant post-hold.
+    crate::serial::uart_claim_poll();
     crate::serial_println!("[SYSCALL] CSpace dispatcher self-test passed");
 }
 

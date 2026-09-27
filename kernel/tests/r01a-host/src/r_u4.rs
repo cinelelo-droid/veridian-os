@@ -210,21 +210,35 @@ mod tests {
     }
 
     /// Hook census: `uart_claim_poll()` fires from every site that can
-    /// install or drop a COM1-covering range — 5 in syscall/mod.rs
-    /// (SYS_IOPORT_ENABLE success arm + recompute_ioport_ranges's three
-    /// exits + the self-test set_cspace), 2 in scheduler.rs (configure's
-    /// set_cspace + delete_thread_impl), zero elsewhere in kernel/src.
+    /// install or drop a COM1-covering range — 4 in syscall/mod.rs
+    /// (SYS_IOPORT_ENABLE success arm + recompute_ioport_ranges's
+    /// single post-hold exit + both self-test set_cspace sites), 1 in
+    /// sched/mod.rs (the ipc probe's set_cspace), 2 in scheduler.rs
+    /// (configure's set_cspace + delete_thread_impl), zero elsewhere in
+    /// kernel/src.
+    ///
+    /// wave4-r2-corr (W4CR-1): the census is MECHANICAL — every
+    /// live-thread `allowed_io_ranges` writer must be followed by a
+    /// poll inside a bounded window, and the only exemptions are
+    /// writes on a not-yet-installed `Tcb` (empty->empty) and the
+    /// field's own mutation inside `set_cspace` (whose live callers
+    /// poll). A merge that drops a call site trips this test; there
+    /// is no "maintained inside a hold" — `uart_claim_poll` takes
+    /// per-slot THREADS locks and can only ever run post-hold.
     #[test]
     fn hook_site_census() {
         const CALL: &str = "crate::serial::uart_claim_poll()";
+        const WINDOW: usize = 2200;
         let modrs = read_anchor(MODRS);
         let sched = read_anchor(SCHED);
+        let sched_mod = read_anchor("kernel/src/sched/mod.rs");
+        let tcb = read_anchor("kernel/src/sched/tcb.rs");
+        // Re-aim (wave4-r2-corr): mod.rs 0 -> 4 (ENABLE arm + recompute
+        // chokepoint + self-test install + self-test restore), total
+        // 2 -> 7, and the pin now reaches every writer mechanically.
         assert_eq!(
             modrs.matches(CALL).count(),
-            /* Re-aim (merge class-rrc): the fused single-hold design
-               removed all five mod.rs poll sites — the invariant is
-               maintained inside the recompute hold. */
-            0,
+            4,
             "syscall/mod.rs poll-site count drifted"
         );
         assert_eq!(
@@ -232,7 +246,12 @@ mod tests {
             2,
             "scheduler.rs poll-site count drifted"
         );
-        // Whole-kernel census: the call lives in exactly these two files.
+        assert_eq!(
+            sched_mod.matches(CALL).count(),
+            1,
+            "sched/mod.rs poll-site count drifted"
+        );
+        // Whole-kernel census: the call lives in exactly these files.
         let mut total = 0usize;
         let mut stack = vec![repo_root().join("kernel/src")];
         while let Some(dir) = stack.pop() {
@@ -246,7 +265,9 @@ mod tests {
                     let n = text.matches(CALL).count();
                     if n > 0 {
                         assert!(
-                            p.ends_with("syscall/mod.rs") || p.ends_with("sched/scheduler.rs"),
+                            p.ends_with("syscall/mod.rs")
+                                || p.ends_with("sched/scheduler.rs")
+                                || p.ends_with("sched/mod.rs"),
                             "uart_claim_poll outside the pinned files: {p:?}"
                         );
                         total += n;
@@ -254,22 +275,147 @@ mod tests {
                 }
             }
         }
-        assert_eq!(total, 2, "kernel/src poll-site census drifted"); /* Re-aim (merge class-rrc): the fused single-hold design removed every mod.rs poll site — the survivors live in the scheduler */
-        /* Re-aim (merge class-rrc): syscall/mod.rs carries ZERO
-           uart_claim_poll sites — the deferred-poll machinery is gone
-           with the two-phase design; neither the fused IOPORT_ENABLE
-           arm nor the single-hold recompute may re-poll. */
+        assert_eq!(total, 7, "kernel/src poll-site census drifted");
+        // Site 1: inside the SYS_IOPORT_ENABLE grant-success arm,
+        // BEFORE the TSS bitmap makes the granted ports drivable — a
+        // grant-side mark never follows a driven byte.
+        let arm_start = modrs.find("SYS_IOPORT_ENABLE =>").expect("arm lost");
+        let arm_end = modrs[arm_start..]
+            .find("SYS_INTERRUPT_BIND =>")
+            .map(|i| arm_start + i)
+            .expect("next arm lost");
+        let arm = &modrs[arm_start..arm_end];
         assert_eq!(
-            modrs.matches(CALL).count(),
-            0,
-            "syscall/mod.rs must not re-poll the UART under the single-hold design"
+            arm.matches(CALL).count(),
+            1,
+            "SYS_IOPORT_ENABLE arm lost its poll"
         );
-        // The two surviving sites are the scheduler's own poll points.
-        let sched = read_anchor("kernel/src/sched/scheduler.rs");
+        let poll_at = arm.find(CALL).expect("poll lost");
+        let tss_at = arm.find("enable_io_port").expect("tss enable lost");
+        assert!(
+            poll_at < tss_at,
+            "the claim mark must precede the TSS bitmap enable"
+        );
+        // The poll runs post-hold: CAP_SPACE dropped before it.
+        let drop_at = arm.find("drop(space)").expect("space drop lost");
+        assert!(
+            drop_at < poll_at,
+            "the poll must run after CAP_SPACE is released"
+        );
+        // Site 2: recompute_ioport_ranges's one post-hold exit — the
+        // single chokepoint every revoke/move/destroy/teardown caller
+        // funnels through.
+        let rec = fn_body(&modrs, "pub(crate) fn recompute_ioport_ranges() {");
         assert_eq!(
-            sched.matches("uart_claim_poll").count(),
-            2,
-            "scheduler poll-site census drifted"
+            rec.matches(CALL).count(),
+            1,
+            "recompute_ioport_ranges no longer re-polls at its exit"
+        );
+        let rec_drop = rec.rfind("drop(space)").expect("recompute drop lost");
+        let rec_poll = rec.rfind(CALL).expect("recompute poll lost");
+        assert!(
+            rec_drop < rec_poll,
+            "the sweep's poll must run after CAP_SPACE is released"
+        );
+        // Mechanical invariant: every writer of a live thread's
+        // `allowed_io_ranges` reaches a poll within WINDOW bytes.
+        // `enclosing` is the text from the site's enclosing fn decl
+        // line to the site — its first line names the fn.
+        fn enclosing<'a>(src: &'a str, pos: usize) -> &'a str {
+            const HEADS: [&str; 10] = [
+                "fn ", "pub fn ", "pub(crate) fn ", "pub(self) fn ",
+                "pub(super) fn ", "const fn ", "unsafe fn ",
+                "pub const fn ", "pub unsafe fn ", "async fn ",
+            ];
+            let mut start = 0usize;
+            for (i, _) in src[..pos].match_indices('\n') {
+                let ls = i + 1;
+                let s = src[ls..pos].lines().next().unwrap_or("").trim_start();
+                if HEADS.iter().any(|h| s.starts_with(h)) {
+                    start = ls;
+                }
+            }
+            &src[start..pos]
+        }
+        let sources: [(&str, &String); 4] = [
+            (MODRS, &modrs),
+            (SCHED, &sched),
+            ("kernel/src/sched/mod.rs", &sched_mod),
+            ("kernel/src/sched/tcb.rs", &tcb),
+        ];
+        // (a) `.set_cspace(` on a live thread — the two constructor
+        //     sites write a not-yet-installed Tcb whose ranges are
+        //     empty either way (exempt iff the enclosing fn is a
+        //     thread constructor AND `Tcb::new` precedes the call).
+        for (path, src) in &sources {
+            for m in src.match_indices(".set_cspace(") {
+                let pos = m.0;
+                let win = enclosing(src, pos);
+                let decl = win.lines().next().unwrap_or("");
+                let fresh_ctor = decl.contains("fn create_user_thread")
+                    || decl.contains("fn create_managed_user_thread");
+                if fresh_ctor {
+                    assert!(
+                        win.contains("Tcb::new"),
+                        "{path}:{pos}: set_cspace exemption needs a fresh Tcb::new"
+                    );
+                    continue;
+                }
+                assert!(
+                    src[pos..(pos + WINDOW).min(src.len())].contains(CALL),
+                    "{path}:{pos}: live-thread set_cspace has no uart_claim_poll within {WINDOW}B"
+                );
+            }
+        }
+        // (b) `allowed_io_ranges =` full-table writes — the in-method
+        //     clear inside `Tcb::set_cspace` is covered transitively by
+        //     its callers' polls; every other site polls post-hold.
+        for (path, src) in &sources {
+            for m in src.match_indices("allowed_io_ranges = ") {
+                let pos = m.0;
+                let decl = enclosing(src, pos).lines().next().unwrap_or("");
+                if decl.contains("fn set_cspace") {
+                    continue; // the method's live callers poll (a)
+                }
+                assert!(
+                    src[pos..(pos + WINDOW).min(src.len())].contains(CALL),
+                    "{path}:{pos}: allowed_io_ranges write has no uart_claim_poll within {WINDOW}B"
+                );
+            }
+        }
+        // (b2) `.cspace_root = ` direct field writes — a root write
+        //      outside `set_cspace` leaves stale ranges bound to the
+        //      new root (the R-CLASS-REV-CORR-1-5 bug shape): every
+        //      such site is either inside `fn set_cspace` or within
+        //      WINDOW of a poll. (The `.` prefix excludes `let
+        //      cspace_root = …` bindings.)
+        for (path, src) in &sources {
+            for m in src.match_indices(".cspace_root = ") {
+                let pos = m.0;
+                let decl = enclosing(src, pos).lines().next().unwrap_or("");
+                if decl.contains("fn set_cspace") {
+                    continue;
+                }
+                assert!(
+                    src[pos..(pos + WINDOW).min(src.len())].contains(CALL),
+                    "{path}:{pos}: direct cspace_root write has no uart_claim_poll within {WINDOW}B"
+                );
+            }
+        }
+        // (c) `grant_io_range(` — exactly one call site (the fused
+        //     ENABLE arm); its success path polls (site 1 asserts the
+        //     arm carries it).
+        assert_eq!(
+            modrs.matches("grant_io_range(tcb").count(),
+            1,
+            "grant_io_range gained a second call site — poll it"
+        );
+        // delete-side: the erased slot's ranges die with it — the
+        // `*thread = None` site in scheduler.rs reaches a poll.
+        let del = sched.find("*thread = None").expect("slot erasure lost");
+        assert!(
+            sched[del..(del + WINDOW).min(sched.len())].contains(CALL),
+            "thread-slot erasure lost its release-side poll"
         );
     }
 
@@ -402,7 +548,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */,
+            (246, 148_786 /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */,
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }
