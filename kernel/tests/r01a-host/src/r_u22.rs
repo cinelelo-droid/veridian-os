@@ -311,7 +311,7 @@ mod tests {
         let loader = read_anchor(INIT_LOADER);
         let fl = flat(&loader);
         assert_eq!(
-            fl.matches("stage_span:SlotSpan{base:1340,limit:1431,}").count(), // Re-aim (u39)
+            fl.matches("stage_span:SlotSpan{base:1340,limit:1434,}").count(), // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once"
         );
@@ -843,7 +843,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 72] = [
+        const SUCCESSORS: [&str; 73] = [ /* Re-aim (u40): +r_u40 */
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 23+1.
             "pub mod r_mm_audit1;",
             "pub mod r_g17;",
@@ -958,6 +958,7 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;", "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
+    "pub mod r_u40;", /* Re-aim (u40) */
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */

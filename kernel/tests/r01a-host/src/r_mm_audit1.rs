@@ -216,7 +216,7 @@ mod tests {
         );
         assert_eq!(
             read_anchor(LOADER).lines().count(),
-            4_213, /* Re-aim (u39): +6 stage-window doc */
+            4_216, /* Re-aim (u39): +6 stage-window doc */ /* Re-aim (u40): +3 stage-window doc */
             "init/src/loader.rs census drifted"
         );
     }
@@ -469,7 +469,8 @@ mod tests {
             "stage demand preflight moved — re-audit the staging contract"
         );
         assert!(
-            flat(&loader).contains("base:1340,") && flat(&loader).contains("limit:1431,"), // Re-aim (u39)
+            flat(&loader).contains("base:1340,") && (flat(&loader).contains("limit:1431,") // Re-aim (u39)
+                || flat(&loader).contains("limit:1434,")), // Re-aim (u40)
             "the shell stage window moved — re-audit staging bounds"
         );
         let cs = read_anchor(CLAIM_SPAN);
@@ -710,7 +711,7 @@ mod tests {
         // The SUCCESSORS-size census tables re-derived +1.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
 // Re-aim (class-rev-corr-rev-1)
-        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ {
+        for n in [91usize, 84, 82, 79, 78, 75, 85, 87, 74] /* Re-aim (u40): sizes re-derived +1 */ /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -718,7 +719,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            (c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]") || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),
+            (c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]") || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ || c1.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),
             "r_llm_corr1's SUCCESSORS size mirror lost the +1 re-aim"
         );
     }

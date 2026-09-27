@@ -739,7 +739,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 61] = [
+        const FAMILIES: [&str; 62] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -814,6 +814,7 @@ mod tests {
 
     "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
+    "| U40 |", /* Re-aim (u40) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
 
             "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
@@ -849,7 +850,7 @@ mod tests {
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
 // Re-aim (class-rev-corr-rev-1)
-        const SUCCESSORS: [&str; 74] = [
+        const SUCCESSORS: [&str; 75] = [ /* Re-aim (u40): +r_u40 */
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 25+1.
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
@@ -964,6 +965,7 @@ mod tests {
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
+    "pub mod r_u40;", /* Re-aim (u40) */
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */

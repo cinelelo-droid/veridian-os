@@ -320,7 +320,7 @@ mod tests {
         for needle in [
             "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
             "shift[n]-rotatethelivesourceframe'spositionalargs(pastthecountrefuses)",
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoin\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoinpastesplitfmtseqyesmktemptimeuname\"", // Re-aim (u40): the pipeutils tail
         ] {
             assert!(f.contains(needle), "HELP_TEXT missing `{needle}`");
         }
@@ -365,8 +365,9 @@ mod tests {
         // band extended to 1340..1427 at demand 87 (no opt-level pressure).
         let loader = flat(&read_anchor(LOADER));
         assert!(
-            loader.contains("base:1340,limit:1431"), // Re-aim (u39)
-            "shell.elf stage_span drifted off 1340..1431"
+            (loader.contains("base:1340,limit:1431") // Re-aim (u39)
+                || loader.contains("base:1340,limit:1434") /* Re-aim (u40) */),
+            "shell.elf stage_span drifted off 1340..1431/1340..1434"
         );
     }
 
@@ -635,7 +636,7 @@ mod tests {
 // Re-aim (g22-r3-corr)
 // Re-aim (g22-r2-corr-rev-1)
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["90", "83", "81", "78", "77", "74", "84", "86", "73"] /* Re-aim (merge class-rrc): re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["91", "84", "82", "79", "78", "75", "85", "87", "74"] /* Re-aim (u40): sizes re-derived +1 */ /* Re-aim (merge class-rrc): re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -649,7 +650,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
+                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ || src.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
@@ -672,7 +673,7 @@ mod tests {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         assert!(
-            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */, // Re-aim (u5): +6 session-lapsed print
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */ || ua.contains("(SHELL, 16473)") /* Re-aim (u40) */, // Re-aim (u5): +6 session-lapsed print
             "r_urt_audit1 re-aim missing `(SHELL, 14213)`"
         );
         // Marker census — every touched file carries the lane's

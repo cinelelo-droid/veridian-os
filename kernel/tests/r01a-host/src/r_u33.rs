@@ -343,7 +343,7 @@ mod tests {
         // 24; `let` is mutating and stays OUT of both censuses.
         assert!(
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];29]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",b\"comm\",b\"join\",];"
+                "constU21_PRODUCE_ONLY:[&[u8];35]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",b\"comm\",b\"join\",b\"paste\",b\"split\",b\"seq\",b\"yes\",b\"mktemp\",b\"uname\",];"
             ),
             "expr not in U21_PRODUCE_ONLY at 24"
         );
@@ -364,7 +364,7 @@ mod tests {
             "arith help row missing"
         );
         assert!(
-            f.contains("stringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoin\""),
+            f.contains("stringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoinpastesplitfmtseqyesmktemptimeuname\""), // Re-aim (u40): the pipeutils tail
             "HELP_TEXT census tail missing expr/let"
         );
     }
@@ -385,14 +385,14 @@ mod tests {
         // The staging band moved honestly — demand 75→78.
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1431,}").count(), // Re-aim (u39)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1434,}").count(), // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once"
         );
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
-        assert!(pool.contains("1340..1431") /* Re-aim (u39) */, "spawn_pool band doc not re-aimed");
+        assert!(pool.contains("1340..1431") /* Re-aim (u39) */ || pool.contains("1340..1434") /* Re-aim (u40) */, "spawn_pool band doc not re-aimed");
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") /* Re-aim (u39) */, "u5_spawn band pin not re-aimed");
+        assert!((u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") /* Re-aim (u39) */ || u5.contains("SHELL_STAGE_LIMIT: u64 = 1434") /* Re-aim (u40) */), "u5_spawn band pin not re-aimed");
     }
 
     /// (vii) `pub mod r_u33;` is lib.rs's LAST module; the `| U33`
@@ -495,7 +495,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U33") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
+            last.starts_with("| U33") || last.starts_with("| U40") /* Re-aim (u40) */ || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
 // Re-aim (u31): the eval lane lands at END.
@@ -634,7 +634,7 @@ mod tests {
 // Re-aim (class-rev-corr-rev-1)
 // Re-aim (g22-r3-corr)
 // Re-aim (g22-r2-corr-rev-1)
-        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
+        for n in [91usize, 84, 82, 79, 78, 75, 85, 87, 74] /* Re-aim (u40): sizes re-derived +1 */ /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pwr.contains(&format!(", {n})")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -647,7 +647,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
+                (src.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (src.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || src.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ || src.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }

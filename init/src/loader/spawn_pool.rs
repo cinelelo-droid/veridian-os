@@ -9,13 +9,14 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `1340..1431` (the U.20 relocation grown fourteen
+//! `1340..1434` (the U.20 relocation grown fourteen
 //!     slots at U.30's demand 75, three more at U.33's
 //!     demand 78, four at U.31+U.32's merged 82, one at U.35's
 //!     demand 83, one at the g23+g22-r2-corr merged 84, one at
 //!     U.36's trap/getopts demand 85, two at U.38's sed
 //!     stream-editor demand 87, four at U.39's text-reshape
-//!     merged demand 91 — Re-aim (u39) — the a-urt-corr band at
+//!     merged demand 91, three at U.40's file/stream merged
+//!     demand 94 — Re-aim (u40) — the a-urt-corr band at
 //! `1065..1128` could not hold the editor's demand 65 in 63 slots;
 //! the door's M-U2-1 probe TCB at `944` rides the freed 944..999
 //! window), the virtio driver window is 2820, agent-3's contiguous
@@ -116,7 +117,8 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// g23+g22-r2-corr merged demand 84, then 1340..1425
 /// at U.36's trap/getopts demand 85, then 1340..1427
 /// at U.38's sed stream-editor demand 87, then 1340..1431
-/// at U.39's text-reshape merged demand 91).
+/// at U.39's text-reshape merged demand 91, then 1340..1434
+/// at U.40's file/stream merged demand 94).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool — the U11
@@ -130,7 +132,8 @@ pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 /// 1340..1424 at the g23+g22-r2-corr merged demand 84, then
 /// 1340..1425 at U.36's trap/getopts demand 85, then
 /// 1340..1427 at U.38's sed stream-editor demand 87, then
-/// 1340..1431 at U.39's text-reshape merged demand 91).
+/// 1340..1431 at U.39's text-reshape merged demand 91, then
+/// 1340..1434 at U.40's file/stream merged demand 94).
 pub const SPAWN_POOL_BASE: u64 = 3760;
 /// Concurrent spawned programs the pool holds — the U11 bounded
 /// raise: 4 bands. The declared bound is the band territory — 4 × 32

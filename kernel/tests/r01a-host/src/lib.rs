@@ -10550,6 +10550,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u37",
         "r_u38",
         "r_u39",
+        "r_u40", /* Re-aim (u40) */
         "r_u4",
         "r_u5",
         "r_ulib_audit1",
@@ -10681,6 +10682,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U37 |",
         "| U38 |",
         "| U39 |",
+        "| U40 |", /* Re-aim (u40) */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -10869,3 +10871,7 @@ pub mod r_mm_rrc_rev1;
 // a-vfscore-corr (593ca55e): REVISE 0c/0M/2m/2n — claims verified,
 // open mutation-before-admission + teardown free-ordering residuals.
 pub mod r_vfscore_rev1;
+
+// U40: the small file/stream verbs — paste/split/fmt/seq/yes/mktemp/
+// time/uname pins (END placement per lane convention).
+pub mod r_u40;

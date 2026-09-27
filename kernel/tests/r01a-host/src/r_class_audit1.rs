@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(count_in(&["kernel/src"], "[None; 4]"), 1, "C7 census drifted");
 // Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
 // Re-aim (a-class-corr): F-CLASS-1-4 names the width — 6 -> 1.
-        assert_eq!(count_in(&["shell"], "dispatch_line(con"), 7, "C2 re-entry census drifted");
+        assert_eq!(count_in(&["shell"], "dispatch_line(con"), 8, "C2 re-entry census drifted"); // Re-aim (u40): cmd_time re-enters dispatch_line(con
         assert_eq!(read_anchor(SHELL).matches("dispatch_line(self").count(), 1);
     }
 
