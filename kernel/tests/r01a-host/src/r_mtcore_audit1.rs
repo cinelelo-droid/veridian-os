@@ -205,6 +205,9 @@ mod tests {
         // (+4: cache-routed gate), smoke.rs (+4: typed refusals), and
         // shrank features.rs (-18: std detector deleted). 18 files,
         // 3,460 LoC.
+        // Re-aim (mtcore-r2-corr): vnni.rs +28 (doc cite fix +
+        // sign-correct Err arm + both-signs clamp probe). 18 files,
+        // 3,488 LoC.
         let files: [(&str, usize); 18] = [
             (MTC_LIB, 22),
             ("crates/microtensor-core/src/error.rs", 163),
@@ -219,7 +222,7 @@ mod tests {
             ("crates/microtensor-core/src/quant/mod.rs", 3),
             (GROUPS, 27),
             (INT4, 524),
-            (VNNI, 347),
+            (VNNI, 375),
             ("crates/microtensor-core/src/backends/mod.rs", 3),
             (AVX2, 340),
             (AVX512, 217),
@@ -232,7 +235,7 @@ mod tests {
             assert_eq!(got, want, "{path} line count {got} != audited {want}");
             total += got;
         }
-        assert_eq!(total, 3460, "crate LoC census drifted: {total}");
+        assert_eq!(total, 3488, "crate LoC census drifted: {total}");
     }
 
     /// (v) Conformant anchors — the verified-SOUND machinery keeps its

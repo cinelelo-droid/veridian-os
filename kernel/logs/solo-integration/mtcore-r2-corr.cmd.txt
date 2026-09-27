@@ -1,0 +1,81 @@
+TIMESTAMP: 2026-09-27T08:45Z
+RUNNER: devin session devin-59d0a6a1d74e4a2698a41e2a3e58a50d
+LANE: mtcore-r2-corr — corrective closing the mtcore-r1-rev-1 notes
+SCOPE: crates/microtensor-core (quant/vnni.rs only, +28 LoC) +
+  pins/docs; zero kernel/src, zero assist_engine bytes
+BASE: 1771a6cd (rev/mtcore-r1 tip — carries REVIEW-MTCORE-R1)
+BRANCH: corr/mtcore-r2
+COMMITS: (this lane's single commit — see git log)
+VERDICT: findings-closed — 2/2 notes
+
+FINDING DISPOSITIONS
+
+  R1R-MTCORE-1 (note)  FIXED — sum_i8_reference's doc cited
+    `sum_i8_vnni_unchecked` (a symbol existing nowhere); now names
+    `dot_u8_i8_vnni_unchecked` evaluated with an all-ones activation
+    vector — the real hardware path the reference emulates.
+  R1R-MTCORE-2 (note)  FIXED — clamp_i64_to_i32's unreachable
+    try_from Err arm fell back to fixed i32::MAX (wrong sign for
+    below-MIN); now unwrap_or_else selects by sign (< 0 -> i32::MIN,
+    else i32::MAX). New crate test
+    clamp_i64_to_i32_saturates_by_sign drives both signs + bounds.
+
+RE-AIMS (equal-or-stronger, marked "Re-aim (mtcore-r2-corr)")
+
+  r_mtcore_r1_rev1.rs  x2 — the two truth-binding pins flip to
+    closure pins (phantom cite absent + real cite present; sign-correct
+    arm present + fixed-MAX absent + probe test pinned).
+  r_mtcore_audit1.rs   x1 — census: VNNI 347 -> 375, total 3488.
+  r_mtcore_rev1.rs     x1 — recount 3,460 -> 3,488.
+  r_mtcore_r1_corr.rs  x1 — recount 3,460 -> 3,488.
+
+GATES:
+
+  1. host suite (neutral cwd): cd /tmp && RUST_MIN_STACK=16777216 \
+       cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel
+  4. cargo check -p veridian-kernel -p veridian-shared -p shell \
+       -p userland_rt -p assistant
+  5. standalone mtcore test: cp -r crates/microtensor-core /tmp/mtcore-test
+       && cd /tmp/mtcore-test && cargo test
+     (workspace -Zbuild-std E0152 is the known reason for the copy)
+
+GATE TAILS (verbatim)
+
+  [1] cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+        --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: ok. 5530 passed; 0 failed; 19 ignored; 0 measured;
+        0 filtered out   — 5521 rev-lane baseline + 9 new
+        r_mtcore_r2_corr pins
+
+  [2] bash tools/check-abi-freeze.sh
+      PASS: no manifest-touching commits since latest gated manifest
+        commit c09a3912b8d2 — provenance walk empty
+      PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+
+  [3] cargo check -p veridian-kernel
+      Finished `dev` profile — clean (pre-existing warnings only).
+
+  [4] cargo check -p veridian-kernel -p veridian-shared -p shell \
+        -p userland_rt -p assistant
+      Finished `dev` profile — clean (incl. assistant-decode).
+
+  [5] cp -r crates/microtensor-core /tmp/mtcore-test &&
+      cd /tmp/mtcore-test && cargo test
+      test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured;
+        0 filtered out
+      incl. quant::vnni::tests::clamp_i64_to_i32_saturates_by_sign
+            quant::vnni::tests::dot_u8_i8_reference_matches_per_lane_dpbusds_saturation
+            smoke::tests::smoke_test_passes
+
+NOTES
+
+  - No production-path behavior changed: the corrected arm was
+    already unreachable; the cite was comment text.
+  - The | mtcore-r2-corr | U-ledger row omits the literal heading
+    prefix so the rfind readers keep reaching END.
+  - Merge step (separate instruction): this branch lands into
+    hoplite/parion-f1e092d0 via git merge --no-ff, unioning admits
+    and keeping all ledger rows.

@@ -291,18 +291,27 @@ mod tests {
         }
     }
 
-    // ── R1R-1 filed: the phantom `sum_i8_vnni_unchecked` cite ─────
+    // ── R1R-1 closed: the phantom `sum_i8_vnni_unchecked` cite ────
 
-    /// Pins the defecting truth: the doc names a function that exists
-    /// nowhere in the crate. A fix that renames the cite (or adds the
-    /// function) must re-aim this pin.
+    /// Re-aim (mtcore-r2-corr): the doc now names the real symbol —
+    /// `dot_u8_i8_vnni_unchecked` evaluated with an all-ones
+    /// activation vector — and the phantom cite is gone. The
+    /// `fn sum_i8_vnni_unchecked` absence census is kept so the cite
+    /// can never silently re-point at vapor.
     #[test]
     fn r1r1_phantom_cite_truth_binding() {
         let v = read_anchor(VNNI);
         assert!(
-            v.contains("sum_i8_vnni_unchecked"),
-            "R1R-1 truth drifted — re-aim this pin if the cite was fixed"
+            !v.contains("sum_i8_vnni_unchecked"),
+            "R1R-1 reopened: phantom cite back in vnni.rs"
         );
+        let vf = flat(&v);
+        for needle in [
+            "identicalto`dot_u8_i8_vnni_unchecked`",
+            "evaluatedwithanall-onesactivationvector",
+        ] {
+            assert!(vf.contains(needle), "R1R-1 anchor gone: `{needle}`");
+        }
         // The cited function still does not exist anywhere in-tree.
         let mut defs = 0usize;
         let root = repo_root().join("crates/microtensor-core/src");
@@ -325,11 +334,11 @@ mod tests {
         assert_eq!(defs, 0, "R1R-1 truth drifted — `sum_i8_vnni_unchecked` now exists");
     }
 
-    // ── R1R-2 filed: the dead wrong-sign Err arm ──────────────────
+    // ── R1R-2 closed: the Err arm now fails sign-correctly ────────
 
-    /// Pins the defecting truth: `clamp_i64_to_i32`'s unreachable
-    /// `try_from` Err arm still falls back to `i32::MAX`. A fix must
-    /// re-aim this pin.
+    /// Re-aim (mtcore-r2-corr): the unreachable `try_from` Err arm now
+    /// falls back by sign (`< 0` → `i32::MIN`, else `i32::MAX`) instead
+    /// of a fixed `i32::MAX`, and the both-signs probe test is pinned.
     #[test]
     fn r1r2_dead_fallback_truth_binding() {
         let raw = read_anchor(VNNI);
@@ -342,9 +351,22 @@ mod tests {
         for needle in [
             "ifvalue>i64::from(i32::MAX){i32::MAX}",
             "elseifvalue<i64::from(i32::MIN){i32::MIN}",
-            "i32::try_from(value).unwrap_or(i32::MAX)",
+            "i32::try_from(value).unwrap_or_else(|_|{ifvalue<0{i32::MIN}else{i32::MAX}})",
         ] {
-            assert!(code.contains(needle), "R1R-2 truth drifted at `{needle}`");
+            assert!(code.contains(needle), "R1R-2 closure anchor gone: `{needle}`");
+        }
+        assert!(
+            !code.contains("unwrap_or(i32::MAX)"),
+            "R1R-2 reopened: fixed-MAX Err arm returned"
+        );
+        // The both-signs probe test is pinned too.
+        let vraw = read_anchor(VNNI);
+        for needle in [
+            "fn clamp_i64_to_i32_saturates_by_sign(",
+            "(i64::MIN, i32::MIN)",
+            "(i64::MAX, i32::MAX)",
+        ] {
+            assert!(vraw.contains(needle), "R1R-2 probe anchor gone: `{needle}`");
         }
     }
 

@@ -10408,6 +10408,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_mtcore_corr", /* Re-aim (a-mtcore-corr): the corrective's pin file admitted at END */
         "r_mtcore_r1_corr", /* Re-aim (mtcore-r1-corr): the review corrective's pin file admitted at END */
         "r_mtcore_r1_rev1", /* Re-aim (mtcore-r1-rev-1): the review pin file admitted at END */
+        "r_mtcore_r2_corr", /* Re-aim (mtcore-r2-corr): the review-corrective pin file admitted at END */
         "r_mtcore_rev1", /* Re-aim (mtcore-rev-1): the review pin file admitted at END */
         "r_cnode_audit1",
         "r_cnode_corr",
@@ -10837,6 +10838,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| mem-rev-1 |",
         "| mtcore-r1-corr |", /* Re-aim (mtcore-r1-corr) */
         "| mtcore-r1-rev-1 |", /* Re-aim (mtcore-r1-rev-1) */
+        "| mtcore-r2-corr |", /* Re-aim (mtcore-r2-corr) */
         "| mtcore-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
@@ -11007,3 +11009,8 @@ pub mod r_mtcore_r1_corr;
 // corrective: all six closures verified at mechanism level (dpbusds
 // parity proven on real AVX-512 VNNI hardware); two notes filed.
 pub mod r_mtcore_r1_rev1;
+
+// `r_mtcore_r2_corr` — the mtcore-r2-corr corrective closing
+// REVIEW-MTCORE-R1's two notes: real doc cite on sum_i8_reference,
+// sign-correct dead Err arm in clamp_i64_to_i32 + both-signs probe.
+pub mod r_mtcore_r2_corr;

@@ -477,6 +477,9 @@ mod tests {
     /// The crate recount after this lane: 18 sources / 3,460 lines
     /// under `crates/microtensor-core/src` (vnni +101, avx512 +4,
     /// smoke +4, features −18 vs the reviewed tree).
+    /// Re-aim (mtcore-r2-corr): vnni.rs +28 (doc cite fix +
+    /// sign-correct Err arm + both-signs clamp probe) — the recount
+    /// is now 18 files / 3,488 LoC.
     #[test]
     fn mtcore_src_recount() {
         let root = repo_root().join("crates/microtensor-core/src");
@@ -499,7 +502,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-            (18, 3_460),
+            (18, 3_488),
             "microtensor-core recount drifted — re-derive if crates/ moved"
         );
     }
