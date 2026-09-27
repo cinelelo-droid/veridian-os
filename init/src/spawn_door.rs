@@ -527,12 +527,6 @@ fn revoke_deposits(out: &RecvOutput) {
     }
 }
 
-/// The member resolve + ELF demand bound — RUN's arm-time
-/// preflight, factored so the RUNV arm runs it too (a refused
-/// program never arms a stage). `Err(code)` is the ERR payload
-/// verbatim; `Ok` carries the resolved member's bytes.
-fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {
-
 /// registry-lease: the door's death report to the registry — one
 /// `OP_NOTIFY_EXIT` CALL carrying the proven-dead tid as a hint
 /// (the registry re-proves death itself before any lease falls, so
@@ -597,17 +591,11 @@ fn sweep_dead_domains(probe_tcb_armed: bool) {
     }
 }
 
-/// The RUN op — sweep → resolve → preflight → acquire → spawn → record.
-/// Runs entirely inside the door thread, which owns `pool`.
-fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
-    reap_dead_bands(pool);
-
-    let mut name = [0u8; 32];
-    let name_len = match decode_name(words, &mut name) {
-        Some(n) => n,
-        None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
-    };
-
+/// The member resolve + ELF demand bound — RUN's arm-time
+/// preflight, factored so the RUNV arm runs it too (a refused
+/// program never arms a stage). `Err(code)` is the ERR payload
+/// verbatim; `Ok` carries the resolved member's bytes.
+fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {
     // `user-<name>.elf` against the still-mapped initramfs — the
     // declared program-manifest bound (M-U-1a): only `user-` members
     // are spawnable; a service name decodes but resolves to an absent
