@@ -369,8 +369,10 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .last()
             .expect("ledger has no rows");
+        // Re-aim (wave-a-c4): END row + END decl moved to the c4
+        // lane's entries — the admitted-successor fallback stands.
         assert!(
-            last.contains("| wave-a-c3 |"),
+            last.contains("| wave-a-c3 |") || successor_admits(last),
             "ledger END row is not wave-a-c3"
         );
         let lib = read_anchor(LIB_RS);
@@ -379,9 +381,9 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .expect("no mod decls");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_wave_a_c3;",
+        assert!(
+            last_mod.trim() == "pub mod r_wave_a_c3;"
+                || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_wave_a_c3"
         );
         assert!(

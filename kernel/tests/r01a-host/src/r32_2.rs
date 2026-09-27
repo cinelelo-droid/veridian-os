@@ -69,6 +69,8 @@ mod tests {
     const IOMMU_WIRING: &str = "kernel/src/platform/iommu_wiring.rs";
     const TCG_DRIVER: &str = "tcg_driver/src/main.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
+    // Re-aim (wave-a-c4): the tcg choreo lives in bootcheck.
+    const CHOREO: &str = "bootcheck/src/choreo.rs";
     const TCG_RUNNER: &str = "tools/run-r24-6b-tcg.sh";
 
     fn flat(src: &str) -> String {
@@ -1057,12 +1059,14 @@ mod tests {
         for token in ["EXPECT_IRQ:u64=5", "dev.irq[0].line==EXPECT_IRQasu16"] {
             assert!(driver.contains(token), "tcg_driver missing {token}");
         }
-        let loader = flat(&read_anchor(INIT_LOADER));
+        // Re-aim (wave-a-c4): the pulse helper moved to the
+        // bootcheck domain's choreo.rs with the tcg thread.
+        let choreo = flat(&read_anchor(CHOREO));
         for token in ["fnuart_irq5_pulse()", "uart_irq5_pulse();"] {
-            assert!(loader.contains(token), "loader.rs missing {token}");
+            assert!(choreo.contains(token), "choreo.rs missing {token}");
         }
         assert!(
-            !loader.contains("uart_irq11_pulse"),
+            !choreo.contains("uart_irq11_pulse"),
             "the old pulse name must be gone"
         );
         let runner = flat(&read_anchor(TCG_RUNNER));

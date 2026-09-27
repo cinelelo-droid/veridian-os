@@ -22,6 +22,7 @@ use veridian_shared::slot_layout::{
 };
 use veridian_shared::syscall_abi::{CSPACE_SELF_SLOT, FRAME_MAP_WRITE};
 
+mod choreo;
 mod gauntlet;
 mod runtime;
 
@@ -38,7 +39,7 @@ userland_rt::domain_entry!();
 
 /// True when `slot` in this root holds a cap — probed by copying it to a
 /// scratch slot (an empty source makes the copy fail).
-fn cap_present(slot: u64) -> bool {
+pub(crate) fn cap_present(slot: u64) -> bool {
     cnode_copy(slot, CSPACE_SELF_SLOT, BOOTCHECK_PROBE_SCRATCH_SLOT) != u64::MAX
 }
 
@@ -90,6 +91,11 @@ pub extern "C" fn rust_entry() -> ! {
     print("[bootcheck] up\n");
 
     wait_for_provisioning();
+    // wave-a-c4: the moved tcg/svc/pt choreography threads launch here —
+    // init's sweep latched the doorbell program pre-READY, so this is a
+    // read of the accumulated mask, not a rendezvous. Drivers parked on
+    // their sync notifications resume as soon as the threads start.
+    choreo::run_domain_choreo();
     if cap_present(BOOTCHECK_R01B3_MODE_SLOT) {
         gauntlet::R01B3_RUNTIME_MODE.store(true, Ordering::Release);
     }

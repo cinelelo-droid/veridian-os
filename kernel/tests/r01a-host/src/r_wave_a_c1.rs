@@ -174,10 +174,14 @@ mod tests {
                         1,
                         "loader.rs must name bootcheck.elf exactly once (the spec)"
                     );
+                    // Re-aim (wave-a-c4): loader.rs keeps the
+                    // doorbell sweep — BOOTCHECK_* slot refs,
+                    // `deliver_bootcheck_choreo`, and their comments —
+                    // plus the spec's `bootcheck.elf` row.
                     assert_eq!(
                         text.matches("bootcheck").count(),
-                        3,
-                        "loader.rs names bootcheck only in the spec's header comment + elf_name"
+                        22,
+                        "loader.rs names bootcheck only in the doorbell sweep + spec"
                     );
                 } else if rel == "init/src/main.rs" {
                     // Re-aim (wave-a-c2): main.rs imported the moved
@@ -186,6 +190,8 @@ mod tests {
                     // only `bootcheck` mentions left are the parked
                     // multi-process leg's payload_echo import, the
                     // provisioning/sentinel fns, and their comments.
+                    // Re-aim (wave-a-c4): +1 — the provision leg ends on
+                    // `deliver_bootcheck_choreo` (the choreo doorbell).
                     assert!(
                         text.contains("use bootcheck::payload_echo::*;"),
                         "init/src/main.rs missing the payload_echo import"
@@ -196,8 +202,8 @@ mod tests {
                     );
                     assert_eq!(
                         text.matches("bootcheck").count(),
-                        13,
-                        "{rel} names bootcheck beyond the wave-a-c3 set"
+                        14,
+                        "{rel} names bootcheck beyond the wave-a-c4 set"
                     );
                     for banned in [
                         "use bootcheck::payload_common::*;",

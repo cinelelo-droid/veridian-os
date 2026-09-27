@@ -31,6 +31,8 @@ mod tests {
     use crate::source_pins::read_anchor;
 
     const INIT_LOADER: &str = "init/src/loader.rs";
+    // Re-aim (wave-a-c4): the pt choreo sweep moved to bootcheck.
+    const CHOREO: &str = "bootcheck/src/choreo.rs";
     const PT_LEG: &str = "vmm_smoke/src/pt_leg.rs";
     const PT_MOD: &str = "vmm_smoke/src/pt/mod.rs";
     const CFGSHADOW: &str = "vmm_smoke/src/pt/cfgshadow.rs";
@@ -254,13 +256,14 @@ mod tests {
 
     // ── (vi) gen-2 re-claim verdicts ─────────────────────────────
 
-    /// The init choreo's grown sweep: anchors revoked for gpu/kbd/
+    /// The choreo's grown sweep: anchors revoked for gpu/kbd/
     /// tab alongside the e1000, then each re-claims at
     /// `anchor_base + len + ridx` under the bounded 64-try loop —
     /// `re-claim gen=`/`re-claim FAILED` verbatim.
+    /// Re-aim (wave-a-c4): the sweep moved to bootcheck/src/choreo.rs.
     #[test]
     fn r38_2_gen2_reclaim_verdicts_source_pin() {
-        let src = flat(&read_anchor(INIT_LOADER));
+        let src = flat(&read_anchor(CHOREO));
         for needle in [
             "(\"gpu\",0x2000u64)",
             "(\"kbd\",0x2800)",
@@ -276,7 +279,7 @@ mod tests {
             "spec.cnode_slot",
             "rreq.base_slotasu64",
         ] {
-            assert!(src.contains(needle), "loader.rs must carry `{needle}`");
+            assert!(src.contains(needle), "choreo.rs must carry `{needle}`");
         }
         // Both the revoke sweep and the re-claim sweep iterate the
         // same (name, rid) table — gpu before kbd before tab.

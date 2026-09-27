@@ -35,6 +35,8 @@ mod tests {
     const IOMMU: &str = "kernel/src/iommu/mod.rs";
     const SPACE: &str = "kernel/src/cap/space.rs";
     const LOADER: &str = "init/src/loader.rs";
+    // Re-aim (wave-a-c4): the pt choreo thread moved to bootcheck.
+    const CHOREO: &str = "bootcheck/src/choreo.rs";
     const PT_LEG: &str = "vmm_smoke/src/pt_leg.rs";
     const SYSCALL_ABI: &str = "shared/src/syscall_abi.rs";
 
@@ -190,13 +192,21 @@ mod tests {
             src.contains("d.device_id == 0x1800"),
             "vblk() populates from the ptvblk DDENV entry's scan"
         );
+        // Re-aim (wave-a-c4): the flag gate split — init's hook still
+        // cfg-gates the PTVBLK doorbell bit on the pre-existing 33.4
+        // profile flag; the moved sweep arm is data-gated (the
+        // spec-mirror request slice carries the row only when the
+        // profile did).
+        let choreo_flat = flat(&read_anchor(CHOREO));
         let loader = read_anchor(LOADER);
         let flat = flat(&loader);
-        // The init side rides the pre-existing 33.4 profile flag.
-        let vblk_sweep = pos(&flat, "#[cfg(feature=\"ptvblk\")]ifletSome((vreq_index,_)");
-        let _ = vblk_sweep;
         assert!(
-            flat.contains("record_id:0x1800"),
+            flat.contains("#[cfg(feature=\"ptvblk\")]ifspec.elf_name==\"vmm_smoke.elf\""),
+            "init's hook rides the pre-existing 33.4 profile flag"
+        );
+        let _ = pos(&choreo_flat, "ifletSome((vreq_index,_)");
+        assert!(
+            choreo_flat.contains("record_id==0x1800"),
             "the sweep keys on the vblk endpoint record (0x1800)"
         );
     }
@@ -208,7 +218,9 @@ mod tests {
     /// the verbatim failure print — never silently skipped.
     #[test]
     fn fixture_is_revoke_while_live_then_gen2_reclaim() {
-        let loader = read_anchor(LOADER);
+        // Re-aim (wave-a-c4): the pt choreo thread lives in
+        // bootcheck/src/choreo.rs — the sweep order is unchanged.
+        let loader = read_anchor(CHOREO);
         let flat = flat(&loader);
         let vblk_revoke = pos(&flat, "cnode_revoke(spec.anchor_base+vreq_indexasu64)");
         let revoked_line = pos(&flat, "[init-pt]vblkanchorrevoked");

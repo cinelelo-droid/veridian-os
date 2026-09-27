@@ -111,7 +111,11 @@ mod tests {
         // bootcheck gained a verbatim runtime.rs copy — 1197 -> 1214.
         // Re-aim (merge wave-a-c3): + exit-status sentinels (1197 -> 1199
         // base side) -> 1216 merged.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1216, "C4 census drifted");
+        // Re-aim (wave-a-c4): the moved choreo code's u64::MAX sites
+        // travel with it (init -> bootcheck stays in-scope); +7 net —
+        // init's deliver_bootcheck_choreo sweep (6) + the doorbell's
+        // MAX-guard in bootcheck's run_domain_choreo (1) — 1216 -> 1223.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1223, "C4 census drifted");
 
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
         // `phoff + i*56` line — `elf_load_pages`' preflight pass now

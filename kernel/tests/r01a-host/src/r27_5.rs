@@ -29,6 +29,11 @@ mod tests {
     const INIT_MAIN: &str = "init/src/main.rs";
     const DRIVER: &str = "crates/virtio-blk-driver/src/main.rs";
     const RUNNER: &str = "tools/run-r27-svc-tcg.sh";
+    // Re-aim (wave-a-c4): the choreo threads + band moved to the
+    // bootcheck domain — thread/dispatch needles read its choreo.rs,
+    // the slot literals read slot_layout's BOOTCHECK_* block.
+    const CHOREO: &str = "bootcheck/src/choreo.rs";
+    const SLOT_LAYOUT: &str = "shared/src/slot_layout.rs";
 
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()
@@ -65,12 +70,24 @@ mod tests {
     /// fixed wire — both sides compile-time mirror them.
     #[test]
     fn svc_slot_and_bit_layout_pinned() {
-        let src = flat(&read_anchor(INIT_LOADER));
+        // Re-aim (wave-a-c4): the slot literals are the canonical
+        // `slot_layout::BOOTCHECK_*` decls; choreo.rs keeps the short
+        // names as alias consts so the moved code reads verbatim.
+        let layout = flat(&read_anchor(SLOT_LAYOUT));
+        let choreo = flat(&read_anchor(CHOREO));
         for token in [
-            "constSVC_I2D_SLOT:u64=454;",
-            "constSVC_D2I_SLOT:u64=455;",
-            "constSVC_CHOREO_TCB:u64=456;",
-            "constSVC_DRAIN_SLOT:u64=457;",
+            "pubconstBOOTCHECK_SVC_I2D_SLOT:u64=454;",
+            "pubconstBOOTCHECK_SVC_D2I_SLOT:u64=455;",
+            "pubconstBOOTCHECK_SVC_CHOREO_TCB_SLOT:u64=456;",
+            "pubconstBOOTCHECK_SVC_DRAIN_SLOT:u64=457;",
+        ] {
+            assert!(layout.contains(token), "slot_layout missing {token}");
+        }
+        for token in [
+            "constSVC_I2D_SLOT:u64=BOOTCHECK_SVC_I2D_SLOT;",
+            "constSVC_D2I_SLOT:u64=BOOTCHECK_SVC_D2I_SLOT;",
+            "constSVC_CHOREO_TCB:u64=BOOTCHECK_SVC_CHOREO_TCB_SLOT;",
+            "constSVC_DRAIN_SLOT:u64=BOOTCHECK_SVC_DRAIN_SLOT;",
             "constSVC_D2I_BLK_LIVE:u64=1<<0;",
             "constSVC_D2I_LEGS_DONE:u64=1<<1;",
             "constSVC_D2I_DEATH_OK:u64=1<<2;",
@@ -79,15 +96,15 @@ mod tests {
             "constSVC_I2D_RECLAIMED:u64=1<<1;",
             "constSVC_I2D_VFS_UP:u64=1<<2;",
         ] {
-            assert!(src.contains(token), "loader missing {token}");
+            assert!(choreo.contains(token), "choreo.rs missing {token}");
         }
         // 454..457 must stay disjoint from the 24.6b band (450..453)
         // and the validate-time claim windows (460..464) — no SVC_*
-        // constant may reuse them.
+        // constant may reuse them (audited on the canonical literals).
         let band = flat_between(
-            &src,
-            "constSVC_I2D_SLOT",
-            "constTCG_UART_IER",
+            &layout,
+            "pubconstBOOTCHECK_SVC_I2D_SLOT",
+            "pubconstBOOTCHECK_PT_I2D_SLOT",
         );
         for slot in ["450", "451", "452", "453", "460", "461", "462", "463", "464"] {
             assert!(
@@ -141,8 +158,10 @@ mod tests {
     /// step must wait its trigger before acting.
     #[test]
     fn svc_choreo_stage_order_pinned() {
+        // Re-aim (wave-a-c4): the thread body moved to
+        // bootcheck/src/choreo.rs — the stage order is unchanged.
         let body = flat_between(
-            &read_anchor(INIT_LOADER),
+            &read_anchor(CHOREO),
             "fnsvc_revoke_choreo_thread()",
             "pubfnstart_domain_choreo",
         );
@@ -177,8 +196,10 @@ mod tests {
     /// loop is bounded, draining pending_reclaim between attempts.
     #[test]
     fn svc_reclaim_anchor_and_bound_pinned() {
+        // Re-aim (wave-a-c4): the thread body moved to
+        // bootcheck/src/choreo.rs.
         let body = flat_between(
-            &read_anchor(INIT_LOADER),
+            &read_anchor(CHOREO),
             "fnsvc_revoke_choreo_thread()",
             "pubfnstart_domain_choreo",
         );
@@ -210,8 +231,10 @@ mod tests {
     /// svc choreo — never the tcg UART path — and the tcg arm stays.
     #[test]
     fn choreo_dispatch_pinned() {
-        let src = read_anchor(INIT_LOADER);
-        // start_domain_choreo is the file's last function.
+        // Re-aim (wave-a-c4): the dispatcher moved to
+        // bootcheck/src/choreo.rs; init's hook keeps the name but only
+        // records the doorbell arm bit.
+        let src = read_anchor(CHOREO);
         let body = flat(&src[src.find("pub fn start_domain_choreo").expect("dispatch fn")..]);
         assert_in_order(
             &body,
@@ -234,7 +257,8 @@ mod tests {
         // The tcg arm is preserved verbatim after it.
         for token in [
             "TCG_UART_IOPORT",
-            "tcb_create(TCG_CHOREO_TCB,specas*constDriverDomainSpecasu64)",
+            // Re-aim (wave-a-c4): the thread arg names the spec mirror.
+            "tcb_create(TCG_CHOREO_TCB,specas*constChoreoSpecasu64)",
             "tcg_choreo_threadas*const()asu64",
             "SYS_IOPORT_ENABLE",
             "[init-tcg]choreothreadstarted",

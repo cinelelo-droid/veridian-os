@@ -10682,6 +10682,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave_a_c1", /* Re-aim (wave-a-c1): this lane's mod admitted sorted */
         "r_wave_a_c2", /* Re-aim (wave-a-c2): this lane's mod admitted sorted */
         "r_wave_a_c3", /* Re-aim (wave-a-c3): this lane's mod admitted sorted */
+        "r_wave_a_c4", /* Re-aim (wave-a-c4): this lane's mod admitted sorted */
         "rsdp {",
         "sched {",
         "sched_gate",
@@ -10999,6 +11000,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
         "| wave-a-c3 |", /* Re-aim (wave-a-c3): this lane's row admitted sorted */
+        "| wave-a-c4 |", /* Re-aim (wave-a-c4): this lane's row admitted sorted */
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
         "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
@@ -11108,7 +11110,9 @@ pub fn expected_count(path: &str) -> usize {
         // gauntlet + role twins moved to bootcheck/src/gauntlet.rs;
         // init keeps _start's spawn spine + the parked multi-process
         // block fused to registry_srv.
-        "init/src/main.rs" => 1_035,
+        // Re-aim (wave-a-c4): 1035 -> 1040 — provision_bootcheck_authority
+        // gained the deliver_bootcheck_choreo sweep call (+5).
+        "init/src/main.rs" => 1_040,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -11628,3 +11632,6 @@ pub mod r_exit_status_r2_corr;
 // Re-aim (merge wave-a-c3): END-append union.
 // Re-aim (wave-a-c3): the gauntlet-move lane's pin module appends at END.
 pub mod r_wave_a_c3;
+
+// Re-aim (wave-a-c4): the choreo-move lane's pin module appends at END.
+pub mod r_wave_a_c4;

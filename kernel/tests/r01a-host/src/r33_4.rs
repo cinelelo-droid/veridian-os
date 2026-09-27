@@ -25,6 +25,8 @@ mod tests {
     use crate::source_pins::read_anchor;
 
     const LOADER: &str = "init/src/loader.rs";
+    // Re-aim (wave-a-c4): the choreo thread moved to bootcheck.
+    const CHOREO: &str = "bootcheck/src/choreo.rs";
     const PT_LEG: &str = "vmm_smoke/src/pt_leg.rs";
     const INIT_MANIFEST: &str = "init/Cargo.toml";
 
@@ -85,12 +87,16 @@ mod tests {
         );
         assert!(loader.contains("record_id: 0x1800"), "vblk BDF record");
         assert!(loader.contains("base_slot: 120"), "vblk base slot");
+        // Re-aim (wave-a-c4): the choreo thread reads the spec
+        // mirror inside bootcheck/src/choreo.rs — same needle there.
+        let choreo = read_anchor(CHOREO);
         assert!(
-            loader.contains("r.record_id == 0x1000"),
+            choreo.contains("r.record_id == 0x1000"),
             "the choreo names the e1000 request by record id"
         );
         assert!(
-            !loader.contains("spec.requests.last()"),
+            !loader.contains("spec.requests.last()")
+                && !choreo.contains("spec.requests.last()"),
             "the pt request is never the spec's last under ptvblk"
         );
     }

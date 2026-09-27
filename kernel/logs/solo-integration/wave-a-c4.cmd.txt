@@ -1,0 +1,19 @@
+TIMESTAMP: 2026-09-27T16:10Z
+BASE: 1ae266d1225962e51fae2440dc3f93fa3d217580 (origin/hoplite/parion-f1e092d0)
+BRANCH: feat/wave-a-c4
+VERDICT: wave-a-c4 landed — tcg/svc/pt choreo threads + band moved to bootcheck/src/choreo.rs under the map-favored doorbell shape (init's start_domain_choreo hook records arm bits in CHOREO_PENDING; deliver_bootcheck_choreo sweeps caps + anchors into bootcheck's root pre-READY and signals BOOTCHECK_CHOREO_DOORBELL_SLOT=50; bootcheck drains via run_domain_choreo, launch order pt -> tcg -> svc). Markers byte-identical; init/src/loader.rs 4537 -> 4007; init/src/main.rs 1035 -> 1040; slot_layout + §13 amendment + manifest rebaked; 15 pins re-aimed via central tables, no disjuncts; 19 bespoke runners stage bootcheck.elf.
+GATES:
+1) host suite — `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`:
+   test result: ok. 5944 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.64s
+2) `bash tools/check-abi-freeze.sh`:
+   PASS (bound proof @ 190cbeee4a12) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+   provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 190cbeee4a12
+   PASS (regen provenance @ 1ae266d12259) (amendment-backed drift): 11 drifted row(s) covered by 2 new marker(s)
+   PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 190cbeee4a12 are amendment-covered
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+3) `cargo check -p veridian-kernel --target x86_64-unknown-none` (+ `--features virtio`, `--features bringup-self-tests`, `--features iommu-program`) — all Finished; `cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck --target x86_64-unknown-none` — all Finished (only the pre-existing core future-incompat note)
+4) crate tests — `cargo test --manifest-path crates/<p>/Cargo.toml` from /tmp:
+   veridian-vfs-core:  test result: ok. 1191 passed; 0 failed
+   microtensor-core:   test result: ok. 63 passed; 0 failed
+   microtensor-kv-cache: test result: ok. 15 passed; 0 failed
+TCG: not run this lane (no KVM on box; not required by lane spec)

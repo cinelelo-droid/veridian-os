@@ -250,6 +250,15 @@ build_disk() {
     cp "$cargo_target/x86_64-unknown-none/release/vfs_server" "$stage/vfs_server.elf"
     tar_entries+=(vfs_server.elf)
 
+    # wave-a-c4: the tcg/svc/pt choreo threads run inside the bootcheck
+    # domain now — stage `bootcheck.elf` so the moved band produces its
+    # markers ([init-tcg]/[init-svc]/[init-pt] print from bootcheck's
+    # root; init's hooks only record the doorbell mask).
+    with_rustflags "$AGENT_RUSTFLAGS" \
+        cargo build -p bootcheck --target x86_64-unknown-none --release
+    cp "$cargo_target/x86_64-unknown-none/release/bootcheck" "$stage/bootcheck.elf"
+    tar_entries+=(bootcheck.elf)
+
     (cd "$stage" && tar --format=ustar -cf initramfs.tar "${tar_entries[@]}")
 
     local target_dir="$cargo_target/x86_64-unknown-none/${build_mode}"
