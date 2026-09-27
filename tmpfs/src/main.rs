@@ -447,7 +447,14 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             let f = match file_index(&name[..nlen]) {
                 // Existing name → truncate in place (the amendment's
                 // recorded CREATE semantics).
+                // class3-r1-corr (R-CLASS3-2): erase the file's resident
+                // extent BEFORE truncating — otherwise the pre-truncate
+                // tail survives the truncate AND the later DELETE (whose
+                // fill covers only the post-truncate `len`), leaving
+                // remanent bytes in the arena row.
                 Some(f) => {
+                    let arena = unsafe { &mut *(&raw mut ARENA) };
+                    arena[f][..files[f].len as usize].fill(0);
                     files[f].len = 0;
                     f
                 }

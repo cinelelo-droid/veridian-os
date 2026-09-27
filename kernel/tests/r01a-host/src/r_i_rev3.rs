@@ -437,10 +437,19 @@ mod tests {
             f.contains("entry.tcb.dying&&entry.tcb.state==ThreadState::Inactive"),
             "the reaper's ready condition loosened"
         );
+        // Re-aim (class3-r1-corr): the record lookup moved to the
+        // sweep's due-collect; the pre-erase slice now carries the
+        // record-identity destroy, and the keyed consume still takes
+        // the table lock after the erase leg.
         let reap = between(&s, "fn reap_exited_thread", "delete_thread_reaping(thread_idx");
         assert!(
-            reap.contains("PENDING_EXIT_VSPACES.lock()"),
-            "reap_exited_thread lost its record lookup"
+            reap.contains("destroy_vspace(vspace,vspace_gen)"),
+            "reap_exited_thread lost its record-identity destroy"
+        );
+        let body = between(&s, "fn reap_exited_thread", "Bringup evidence");
+        assert!(
+            body.contains("PENDING_EXIT_VSPACES.lock()"),
+            "reap_exited_thread lost its keyed consume"
         );
         assert!(
             s.contains("fn reap_exited_thread"),

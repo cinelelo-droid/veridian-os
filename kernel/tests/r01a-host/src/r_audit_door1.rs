@@ -208,7 +208,7 @@ mod tests {
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 363),
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
-            ("tmpfs/src/main.rs", 721),       /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */
+            ("tmpfs/src/main.rs", 728),       /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */
             ("console/src/main.rs", 543),
             ("assistant/src/main.rs", 3527),
             ("userland_rt/src/lib.rs", 869),

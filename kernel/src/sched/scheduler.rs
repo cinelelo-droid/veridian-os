@@ -4218,7 +4218,18 @@ fn delete_thread_impl(
         // table. Released with no scheduler locks held — the record table
         // is its own lock; a no-op when no record exists (the reaper
         // consumed it first, or this thread never recorded one).
-        release_pending_exit(thread_idx);
+        // class3-r1-corr (R-CLASS3-1): the DOOR-facing erase only. The
+        // reaper's own erase (`reaping`) must not release — its COMMITTED
+        // record has to outlive the erase so reap_exited_thread's
+        // `resolved` gate can retain it on a partial destroy. An
+        // unconditional release dropped the record before the gate ran,
+        // making the retention arm dead code (a dropped record claimed
+        // "RETAINED"). The door path is unchanged: a committed record
+        // refuses a door erase at the gates above, so this release only
+        // ever drains uncommitted/speculative leftovers on a free index.
+        if !reaping {
+            release_pending_exit(thread_idx);
+        }
 
         // The index is free: clear EVERY captured cap-space binding so
         // a `bound_tcb_thread_idx` on any of the dead thread's TCB caps
@@ -4568,24 +4579,24 @@ pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCou
 /// next `clear_last_switched_out` retries — correct under any switch
 /// interleaving. A non-active destroy error is logged and the record
 /// dropped (that VSpace leaks, visibly, rather than wedging process exit).
-fn reap_exited_thread(thread_idx: usize, thread_generation: u64) {
-    // Find the pending record — root AND its bound incarnation: the
-    // destroy below targets exactly the recorded incarnation; a
-    // mismatched one (record is stale for a re-issued phys) is refused
-    // rather than destroying an innocent table (F-MEM-REV-1-1).
-    let (vspace, vspace_gen) = {
-        let table = PENDING_EXIT_VSPACES.lock();
-        let mut found = (crate::mm::address::PhysAddr::ZERO, 0u64);
-        for slot in table.iter() {
-            if slot.0 == thread_idx {
-                found = (slot.1, slot.2);
-            }
-        }
-        found
-    };
-    if vspace.as_u64() == 0 {
-        return;
-    }
+/// `incumbent_generation` — `Some(gen)` when the sweep probed a
+/// dying+Inactive thread still owning the slot (the normal reap); `None`
+/// when the slot is already free or recycled to a live, non-dying
+/// occupant — a retained record re-driven destroy-only, never erasing a
+/// live slot (class3-r1-corr, R-CLASS3-1). `(vspace, vspace_gen)` is the
+/// record's own identity, captured by the sweep under the table lock.
+fn reap_exited_thread(
+    thread_idx: usize,
+    incumbent_generation: Option<u64>,
+    vspace: crate::mm::address::PhysAddr,
+    vspace_gen: u64,
+) {
+    // The record's root AND its bound incarnation arrive pinned by the
+    // sweep's own table read: the destroy targets exactly the recorded
+    // incarnation; a mismatched one (record stale for a re-issued phys)
+    // is refused rather than destroying an innocent table
+    // (F-MEM-REV-1-1). A consumed-in-between record costs one tombstone
+    // refusal and a keyed no-op consume — cheap and safe.
 
     // Try the VSpace destroy first. Retry later while it is still active.
     let destroy_result = crate::mm::vmm::destroy_vspace(vspace, vspace_gen);
@@ -4600,19 +4611,33 @@ fn reap_exited_thread(thread_idx: usize, thread_generation: u64) {
     // a-sch-corr (F-SCH-1-4): delete FIRST — a refused erase (a
     // deferred switch-out save still pending, or a TCB object still
     // bound) must leave the pending-exit record intact so a later reap
-    // can retry. `delete_thread` releases the record itself on success;
-    // the consume below is the belt for the success path. The old order
-    // consumed the record first and silently ignored the refusal — a
-    // zombie record is better than a zombie thread whose VSpace record
-    // is gone.
+    // can retry. `delete_thread`'s door-facing erase releases the
+    // record itself on success; the consume below is the belt for the
+    // reaping path (which no longer releases — R-CLASS3-1). The old
+    // order consumed the record first and silently ignored the refusal —
+    // a zombie record is better than a zombie thread whose VSpace
+    // record is gone.
     //
     // a-tcb-corr (F-TCB-1-5/-1-4): this is the COMMITTED record's own
     // erase — `delete_thread_reaping` is the sole exemption from the
     // door-facing committed-exit refusal, and the ready probe's
     // generation is re-validated inside so a re-issued index is never
     // reaped under a stale probe.
-    if delete_thread_reaping(thread_idx, Some(thread_generation)).is_err() {
-        return;
+    //
+    // class3-r1-corr (R-CLASS3-1): the erase runs ONLY when the sweep
+    // probed a dying+Inactive incumbent. A retained record re-driven
+    // with the slot already free (its erase landed on an earlier,
+    // partial-destroy pass) or recycled to a live, non-dying occupant
+    // runs just the destroy+consume legs — erasing here would either
+    // be a no-op or kill the recycled index's innocent owner.
+    // "thread not found" means a concurrent reap already erased the
+    // slot — equivalent to our own erase landing — so the resolved
+    // gate below still owns the record's fate.
+    if let Some(thread_generation) = incumbent_generation {
+        match delete_thread_reaping(thread_idx, Some(thread_generation)) {
+            Ok(()) | Err("thread not found") => {}
+            Err(_) => return,
+        }
     }
 
     // class3-corr (F-C3B-1): Consume the record only when the destroy
@@ -4635,9 +4660,13 @@ fn reap_exited_thread(thread_idx: usize, thread_generation: u64) {
         ),
     };
     if resolved {
+        // class3-r1-corr (R-CLASS3-4): the consume keys on the record's
+        // full (idx, vspace, generation) identity — a plain idx-scoped
+        // clear could drop a FRESH record minted for a recycled index's
+        // next occupant inside the delete→consume window.
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
-            if slot.0 == thread_idx {
+            if slot.0 == thread_idx && slot.1 == vspace && slot.2 == vspace_gen {
                 *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);
             }
         }
@@ -4760,36 +4789,50 @@ pub extern "C" fn clear_last_switched_out() {
     // dying + Inactive (permanently blocked). Runs in this (current)
     // context with no scheduler locks held; reap_exited_thread retries
     // while the recorded VSpace is still the active CR3 somewhere.
-    let due: [usize; 8] = {
+    let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {
         let table = PENDING_EXIT_VSPACES.lock();
-        let mut idxs = [usize::MAX; 8];
+        let mut recs = [(usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false); 8];
         let mut n = 0usize;
         for slot in table.iter() {
             if slot.0 != usize::MAX && n < 8 {
-                idxs[n] = slot.0;
+                recs[n] = *slot;
                 n += 1;
             }
         }
-        idxs
+        recs
     };
-    for idx in due.iter() {
+    for (idx, vspace, vspace_gen, committed) in due.iter() {
         if *idx == usize::MAX {
             continue;
         }
         // a-tcb-corr (F-TCB-1-4): the probe captures the incarnation
         // with the mark — the erase re-validates it, so an index
         // recycled between probe and use can never carry a stale reap.
-        let ready_gen = {
+        //
+        // class3-r1-corr (R-CLASS3-1): a record whose incumbent is
+        // already erased (slot reads `None` — its delete landed on an
+        // earlier, partial-destroy pass) is re-driven destroy-only so
+        // the retried destroy hits the committed tombstone, classifies
+        // resolved, and the record finally converges. A COMMITTED record
+        // naming a live, non-dying occupant is likewise stale — its own
+        // commit would have carried the dying mark — so the same
+        // destroy-only re-drive drains it instead of wedging the
+        // recycled index's future door deletes. A live occupant's own
+        // SPECULATIVE (uncommitted) record is never driven: its mark
+        // has not landed and the destroy would tear down a live VSpace.
+        let incumbent = {
             let thread = THREADS[*idx].lock();
             match thread.as_ref() {
                 Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive => {
-                    Some(entry.tcb.generation)
+                    Some(Some(entry.tcb.generation))
                 }
+                Some(entry) if !entry.tcb.dying && *committed => Some(None),
+                None => Some(None),
                 _ => None,
             }
         };
-        if let Some(incarnation) = ready_gen {
-            reap_exited_thread(*idx, incarnation);
+        if let Some(incarnation) = incumbent {
+            reap_exited_thread(*idx, incarnation, *vspace, *vspace_gen);
         }
     }
 }

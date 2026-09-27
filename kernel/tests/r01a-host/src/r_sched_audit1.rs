@@ -693,12 +693,16 @@ mod tests {
         let reap_start = sched
             .find("fnreap_exited_thread")
             .expect("reap_exited_thread gone");
-        let reap_body = &sched[reap_start..(reap_start + 2600).min(sched.len())];
+        let reap_body = &sched[reap_start..(reap_start + 4000).min(sched.len())];
         // Re-aim (a-sch-corr): F-SCH-1-4 resolved — delete runs FIRST;
         // a refusal returns early with the record intact (the sweep
         // can see it again); consume follows only on success.
+        // Re-aim (class3-r1-corr): the erase is conditional on the
+        // sweep's incumbent probe and "thread not found" counts as
+        // already-erased — the early-return-on-refusal arm survives
+        // as the match's `Err(_) => return` leg.
         let delete_at = reap_body
-            .find("ifdelete_thread_reaping(thread_idx,Some(thread_generation)).is_err(){return;}")
+            .find("matchdelete_thread_reaping(thread_idx,Some(thread_generation)){Ok(())|Err(\"threadnotfound\")=>{}Err(_)=>return,}")
             .expect("the delete-first gate moved");
         let consume_at = reap_body
             .find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")
@@ -720,10 +724,12 @@ mod tests {
         // The sweep is record-driven: `slot.0 != usize::MAX` over
         // the table (A-SCH-1-2 sentinel), THREADS consulted only for
         // `dying && Inactive`.
+        // Re-aim (class3-r1-corr): the sweep now collects full
+        // (idx, vspace, vspace_gen, committed) records, not idxs.
         let sweep_start = sched
-            .find("letmutidxs=[usize::MAX;8];")
+            .find("letmutrecs=[(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);8];")
             .expect("the due-scan sweep moved");
-        let sweep_body = &sched[sweep_start..(sweep_start + 900).min(sched.len())];
+        let sweep_body = &sched[sweep_start..(sweep_start + 1400).min(sched.len())];
         assert!(
             sweep_body.contains("slot.0!=usize::MAX"),
             "the sweep's table scan moved"

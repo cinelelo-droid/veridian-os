@@ -1,0 +1,70 @@
+TIMESTAMP: 2026-09-27 (UTC)
+RUNNER: Devin (lane class3-r1-corr)
+BASE: 7b45894b (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/class-3-r1
+COMMITS: class3-r1-corr: ×1
+SCOPE: REVIEW-CLASS3 (rev/class-3 @ ecebecc0, REVISE 0c/0M/1m/3n) —
+  R-CLASS3-1 pending-exit retention dead code (release gated to the
+  door path; conditional identity-scoped erase; destroy-only re-drive
+  of erased/stale-committed records), R-CLASS3-2 tmpfs CREATE-existing
+  extent scrub before truncate, R-CLASS3-3 checked int4 group count,
+  R-CLASS3-4 consume keyed on full (idx, vspace, vspace_gen).
+VERDICT: CORRECTIVE — all four findings closed at mechanism level.
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 5799 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.55s
+    (bootstrap run pre-sidecar: 5797 passed; 3 failed — sidecar_present +
+     my consume/r3 needle forms; recount re-derived 149_166 -> 149_165
+     (matches('\n') truth) and foreign pins re-aimed: r42_2 doc-cluster
+     table + EXPECT/LIVE_LOC, r_i_rev3 record-lookup arm, r_tcb_corr
+     reaper signature, r_sched_audit1/r_sch_corr/r_sch_rev1 delete-first
+     ordering needles + sweep recs cell, r_llm_audit1 microtensor
+     744->748/cluster 1_665->1_669, r_lo_audit1 + r_urt_audit1 tmpfs
+     721->728)
+
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.00s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.81s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.49s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.29s
+
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    veridian-shared  Finished in 10.73s
+    shell            Finished in 1.06s
+    userland_rt      Finished in 0.03s
+    assistant        Finished in 0.87s
+    init             Finished in 0.27s (14 warnings, pre-existing)
+    registry         Finished in 0.05s
+    bootcheck        Finished in 0.04s
+
+$ cd /tmp && cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+    test result: ok. 1191 passed; 0 failed (+1 doc/other)
+$ cd /tmp && cargo test --manifest-path crates/microtensor-core/Cargo.toml
+    test result: ok. 63 passed; 0 failed
+$ cd /tmp && cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+    test result: ok. 15 passed; 0 failed
+
+Re-derive notes:
+- kernel/src recount at lane tip: (246, 149_165, 574, 138) — +43 vs
+  pre-corrective 149_122 (scheduler.rs pending-exit restructure).
+- sched/ cluster in docs/ring0/R0_14_TCB_STATEMENT.md: 7,418 -> 7,461;
+  published total 149,122 -> 149,165.
+- tmpfs/src/main.rs: 721 -> 728 (+7 CREATE-existing extent scrub).
+- llm_agent/src/microtensor.rs: 744 -> 748 (+4 checked group-count add);
+  llm_agent cluster total 1_665 -> 1_669.
+- release call sites: release_pending_exit(thread_idx) census = 1
+  (door-only, `if !reaping`); PENDING_EXIT_VSPACES.lock() = 7;
+  was_dying||pending_exit_committed restores = 6 (unchanged).

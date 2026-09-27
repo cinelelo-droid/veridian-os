@@ -254,8 +254,11 @@ mod tests {
         assert!(reap.contains(
             "delete_thread_reaping(thread_idx,Some(thread_generation))"
         ));
+        // Re-aim (class3-r1-corr): the reaper now takes the sweep's
+        // incumbent probe (Option<u64>) plus the record's own
+        // (vspace, vspace_gen) identity.
         assert!(f.contains(
-            "fnreap_exited_thread(thread_idx:usize,thread_generation:u64)"
+            "fnreap_exited_thread(thread_idx:usize,incumbent_generation:Option<u64>,vspace:crate::mm::address::PhysAddr,vspace_gen:u64"
         ));
     }
 

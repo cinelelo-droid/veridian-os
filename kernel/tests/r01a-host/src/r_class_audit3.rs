@@ -431,9 +431,16 @@ mod tests {
         let idx = sched
             .find("fn reap_exited_thread")
             .expect("reap_exited_thread gone");
-        let body = &sched[idx..idx + 4200.min(sched.len() - idx)];
+        // Re-aim (class3-r1-corr): the delete leg is now the
+        // incumbent-gated `if let` + match form (wider window), but
+        // delete still precedes the resolved gate's consume.
+        let body = &sched[idx..idx + 5200.min(sched.len() - idx)];
+        let del = body
+            .find("delete_thread_reaping(thread_idx, Some(thread_generation))")
+            .expect("reap delete leg gone");
+        let res = body.find("let resolved =").expect("resolved gate gone");
         assert!(
-            body.contains("delete_thread_reaping(thread_idx, Some(thread_generation)).is_err()"),
+            del < res,
             "reap order changed — delete must precede the record consume"
         );
     }
@@ -633,7 +640,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_122, 574, 138), /* Re-aim (merge succ-table): verified at merged truth */ // Re-aim (merge wave-a-c1): +111 — class-2-r3's production edits (evicted-gated park, owner-verdict drain, queue bound) were not re-derived at their merge; measured at merged truth. // Re-aim (class3-corr): kernel/src recount re-derived at post-corrective truth (sched retained-record + timer-arm edits).            "kernel/src recount drifted — re-derive at merged truth"
+            (246, 149_165 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */, 574, 138), /* Re-aim (merge succ-table): verified at merged truth */ // Re-aim (merge wave-a-c1): +111 — class-2-r3's production edits (evicted-gated park, owner-verdict drain, queue bound) were not re-derived at their merge; measured at merged truth. // Re-aim (class3-corr): kernel/src recount re-derived at post-corrective truth (sched retained-record + timer-arm edits).            "kernel/src recount drifted — re-derive at merged truth"
         );
     }
 }

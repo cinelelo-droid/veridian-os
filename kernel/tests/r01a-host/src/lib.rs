@@ -10408,6 +10408,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class2_r2_rev1", /* Re-aim (class2-r2-rev-1): this lane's mod admitted at END */
         "r_class2_r3_corr", /* Re-aim (class2-r3-corr): this lane's mod admitted at END */
         "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r2-rev-1/r3 + class3 admits */
+        "r_class3_r1_corr", /* Re-aim (class3-r1-corr): this lane's mod admitted sorted */
         "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
@@ -10837,6 +10838,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class2-r2-rev-1 |", /* Re-aim (class2-r2-rev-1): this lane's ledger row admitted at END */
         "| class2-r3-corr |", /* Re-aim (class2-r3-corr): this lane's ledger row admitted at END */
         "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r3 + class3 admits */
+        "| class3-r1-corr |", /* Re-aim (class3-r1-corr): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
@@ -11027,8 +11029,8 @@ pub fn current_value(key: &str) -> &'static str {
         "help:census_row" => " edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname\"",
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
-        // kernel/src recount (246, 149_122, 574, 138).
-        "recount:kernel_loc" => "149_122", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3)
+        // kernel/src recount (246, 149_165, 574, 138).
+        "recount:kernel_loc" => "149_165", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits)
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
         "census:try_lock_files" => "8",
@@ -11454,3 +11456,14 @@ pub mod r_door1_corr;
 // Re-aim (merge wave-a-c2): END-append union.
 // Re-aim (wave-a-c2): the twin-payloads lane's pin module appends at END.
 pub mod r_wave_a_c2;
+// Re-aim (merge class3-r1-corr): END-append union.
+// Re-aim (class3-r1-corr): this lane's pin module appends at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+
+// `r_class3_r1_corr` — the REVIEW-CLASS3 corrective: pending-exit
+// release gated to the door path + conditional identity-scoped erase
+// + keyed consume + destroy-only re-drive of erased/stale-committed
+// records (R-CLASS3-1/-4), tmpfs CREATE-existing extent scrub
+// (R-CLASS3-2), checked int4 group count (R-CLASS3-3) —
+// docs/corr/CLASS3-R1-CORRECTIVE.md.
+pub mod r_class3_r1_corr;
