@@ -49,8 +49,8 @@ impl DispatchDecision {
 // `detect_runtime_platform_features()` runs a raw CPUID+XGETBV probe. The
 // contract requires the answer to be cached — one probe per process — and a
 // future kernel-provided feature proxy plugs into this same seam instead of
-// raw CPUID. `PlatformFeatures` is nine `bool`s, so the whole result packs
-// into a `u64`: bits 0..=8 hold the fields and bit 63 is the valid flag. The
+// raw CPUID. `PlatformFeatures` is ten `bool`s, so the whole result packs
+// into a `u64`: bits 0..=9 hold the fields and bit 63 is the valid flag. The
 // probe is benign-once — racing callers compute the identical host result, so
 // a plain `store` is sufficient (no CAS needed).
 

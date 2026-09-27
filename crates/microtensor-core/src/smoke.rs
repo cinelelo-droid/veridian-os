@@ -64,13 +64,17 @@ fn test_grouped_scales() -> Result<(), MicroTensorError> {
     let n = 1;
     let k = 5;
     let group_size = 2;
-    let groups = groups_per_row(k, group_size).unwrap();
+    let groups = groups_per_row(k, group_size)?;
     let x = [1.0f32, 2.0, 3.0, 4.0, 5.0];
     let mut packed_w = [0u8; 3];
     let scales = [1.0f32, 10.0, 100.0];
     let mut c = [0.0f32; 1];
 
-    assert_eq!(groups, 3);
+    if groups != 3 {
+        return Err(MicroTensorError::SelfTest {
+            name: "smoke:groups-per-row",
+        });
+    }
 
     set_i4(&mut packed_w, 0, 1)?;
     set_i4(&mut packed_w, 1, 2)?;
@@ -101,7 +105,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn smoke_test_passes() {
-        run_microtensor_core_smoke().unwrap();
+    fn smoke_test_passes() -> Result<(), MicroTensorError> {
+        run_microtensor_core_smoke()
     }
 }
