@@ -16,7 +16,7 @@
 //!     The 93d55d66 manifest =>P1 resolve dropped twelve BOOTCHECK_*
 //!     slot lines — restored verbatim by 1ae266d1's rebake.
 //!   * Census arithmetic verified: u64::MAX 1197 -> 1199 -> 1216 ->
-//!     1219; recount:kernel_loc 149_165 -> 149_448 -> 149_520.
+//!     1219; recount:kernel_loc 149_165 -> 149_448 -> 149_520 -> 149_582 (post-audit merge).
 //!   * Marker discipline: `Re-aim (merge <lane>)` throughout; two
 //!     compound markers recorded as nits (F-AM5-2). One convergent-
 //!     resolve nit on the F-AM4-1 pattern (F-AM5-1).
@@ -118,12 +118,15 @@ mod tests {
         ] {
             assert!(ca2.contains(needle), "u64::MAX hop {needle} missing");
         }
-        assert_eq!(crate::current_value("recount:kernel_loc"), "149_520");
+        // Re-aim (merge class3-r3-corr): class3-r3 landed +62 between audit
+        // base and merge — tip truth is 149_582.
+        assert_eq!(crate::current_value("recount:kernel_loc"), "149_582");
         let r14 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for needle in [
-            "**149,520**",
+            "**149,582**",
             "149,294 -> 149,448",
             "149,448 -> 149,520",
+            "149,520 -> 149,582",
         ] {
             assert!(r14.contains(needle), "R0_14 missing hop {needle}");
         }

@@ -245,7 +245,7 @@ mod tests {
         // merged-tip LoC via expected_count).
         // Re-aim (audit-merge-5): 60 -> 61 (r_audit_merge5 reads
         // recount:kernel_loc via current_value).
-        assert_eq!(users, 61, "central-table user census drifted"); // Re-aim (merge wave-a-c3): +1 r_wave_a_c3 user
+        assert_eq!(users, 62, "central-table user census drifted"); // Re-aim (merge audit-merge-5): +1 r_audit_merge5 itself reads current_value
 
     }
 
