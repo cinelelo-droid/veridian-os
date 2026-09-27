@@ -10488,6 +10488,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_kvcache_r1_corr",
         "r_kvcache_r1_rev",
         "r_kvcache_r2_corr",
+        // Re-aim (kvcache-r2-rev-1): review pin file admitted at END.
+        "r_kvcache_r2_rev1",
+        // Re-aim (kvcache-r3-corr): corrective pin file admitted at END.
+        "r_kvcache_r3_corr",
         "r_kvcache_rev1",
         "r_llm_audit1",
         "r_llm_corr",
@@ -10829,6 +10833,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| kvcache-r1-corr |",
         "| kvcache-r1-rev1 |",
         "| kvcache-r2-corr |",
+        // Re-aim (kvcache-r2-rev-1): review ledger row admitted at END.
+        "| kvcache-r2-rev-1 |",
+        // Re-aim (kvcache-r3-corr): corrective ledger row admitted at END.
+        "| kvcache-r3-corr |",
         "| kvcache-rev-1 |",
         "| llm-r1-corr |",
         "| llm-r1-rev |",
@@ -11034,3 +11042,17 @@ pub mod r_vfscore_r1_rev1;
 // the r_u36 re-aim strength is restored (exact census + literal
 // `| U36 |` member on all 16 listed files).
 pub mod r_vfscore_r2_corr;
+// Re-aim (merge kvcache-r3): the kvcache chain's two decls (r_kvcache_r2_rev1 carried by the reviewed corrective's base, r_kvcache_r3_corr) append after the mtcore/vfscore decls at END — every prior END-reaching reader carries the successor_admits hatch.
+
+// `r_kvcache_r2_rev1` — the kvcache-r2-rev-1 adversarial review of the
+// kvcache-r2-corr corrective (REVIEW-KVCACHE-R2, verdict REVISE
+// 0c/0M/2m/1n): wrap-craft evades the product bound, wrapping_add
+// mints the gen-0 sentinel at the horizon, share-leg MAX check is
+// per-entry — zero kernel/src bytes.
+pub mod r_kvcache_r2_rev1;
+
+// `r_kvcache_r3_corr` — the kvcache-r3-corr corrective closing
+// REVIEW-KVCACHE-R2's three findings: raw-entry bound inside l2p,
+// checked_add epoch mints priced before mutation, compositional
+// share-leg bound — crate edits only, zero kernel/src bytes.
+pub mod r_kvcache_r3_corr;

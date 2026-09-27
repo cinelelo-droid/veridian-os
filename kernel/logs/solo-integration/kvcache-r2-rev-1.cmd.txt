@@ -1,0 +1,78 @@
+TIMESTAMP: 2026-09-27T08:00Z
+RUNNER: kvcache-r2-rev-1 (adversarial REVIEW lane)
+LANE: kvcache-r2-rev-1
+SCOPE: crates/microtensor-kv-cache (review of corr/kvcache-r2 +
+       r01a-host pins/docs; read-only production code)
+BASE: 6388010f (hoplite/parion-f1e092d0 tip; corrective merge a0aba07c
+      brought corr/kvcache-r2 = e7662ed0 into 5697bb55 — diff under
+      review: 5697bb55..a0aba07c on the crate)
+BRANCH: rev/kvcache-r2
+COMMITS: (this lane's own commit — `kvcache-r2-rev-1: ×3`)
+VERDICT: REVISE — 0c/0M/2m/1n
+
+FINDINGS DISPOSITIONS:
+  - R-KVCACHE-R2-1 (minor): the restored bound consumes l2p's
+    wrapped product (`slot / block_size`), not the raw
+    `sequence_block_table` entry — wrap-crafted entries (p * bs ≥
+    2^64) panic the unchecked multiply at multi.rs:788 (debug) or
+    pass the bound and install/bump the wrong in-range block
+    (release); get_key/get_value alias. Verified in /tmp/kvscratch
+    via cfg(test) doors (release: ref_counts[0]=1 on a still-free
+    block; validate_invariants flags post-hoc).
+  - R-KVCACHE-R2-2 (minor): `.generation.wrapping_add(1)` at all
+    three sites (:312, :331-332, :565) mints epoch 0 at u64::MAX —
+    the sentinel wedges the just-minted slot (all verbs
+    InvalidSequence, start AlreadyActive, invariants blind); the
+    fork-target mint commits mutations for a dead handle; the
+    post-end epoch-0 bump collapses the InvalidSequence/
+    SequenceInactive split. Reach: 2^64 bumps or a host-written
+    generation consumed by a fresh constructor.
+  - R-KVCACHE-R2-3 (note): share-leg `ref_counts[p_block] ==
+    u16::MAX` is per-entry — duplicate table entries at ref MAX-1
+    pass, then the mutation leg bumps MAX→0 (release) / panics
+    mid-leg (debug). Two-corruption envelope.
+
+  Verified holding: gen-0 → InvalidSequence on all nine resolved
+  verbs; post-end-epoch fab → SequenceInactive; stale →
+  InvalidSequence; unaligned-full copy serves the logical prefix
+  ({T1,T2}); dry-pool OutOfPhysicalBlocks before mint; aligned-share
+  COW unshare (refs 2→1); resolve gate order + arm census 7; bound
+  before every ref_counts index + probes before `// Mutation pass.` +
+  mint last; ring/paged untouched; alphabet closed; kernel/src
+  recount 246/148,753/574/138.
+
+NOTES:
+  - Host-run corruption is unobservable post-borrow (the cache holds
+    `&mut` on the host slices and `corrupt_state_for_testing` is
+    cfg(test)-only); defect evidence ran in the scratch copy at
+    /tmp/kvscratch with three added doors (table/generation/
+    refcount writes) — debug + release probe suites green.
+  - The host pins therefore bind source structure + live-API truth;
+    the wrap/horizon mechanics are documented with exact lines and
+    reproduced empirically off-tree.
+
+GATES:
+  1. host suite (neutral cwd): cd /tmp && RUST_MIN_STACK=16777216 \
+       cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. kv-cache crate tests (neutral cwd — the root
+     .cargo/config.toml -Zbuild-std collides, E0152):
+       cd /tmp && cargo test -p microtensor-kv-cache \
+         --manifest-path ~/repos/veridian-os/Cargo.toml
+  3. bash tools/check-abi-freeze.sh
+  4. cargo check -p veridian-kernel
+
+GATE TAILS (verbatim)
+
+  1. test result: ok. 5522 passed; 0 failed; 19 ignored; 0 measured;
+     0 filtered out; finished in 6.28s
+  2. running 9 tests ... test result: ok. 9 passed; 0 failed;
+     0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  3. PASS: no manifest-touching commits since latest gated manifest
+     commit c09a3912b8d2 — provenance walk empty
+     PASS: frozen surface identical to committed manifest
+     (regen provenance verified)
+  4. warning: `veridian-kernel` (bin "veridian-kernel") generated
+     537 warnings (run `cargo fix --bin "veridian-kernel" -p
+     veridian-kernel` to apply 44 suggestions)
+         Finished `dev` profile [unoptimized + debuginfo] target(s)
+         in 5.68s

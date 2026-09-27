@@ -278,9 +278,10 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         if sid >= self.config.max_sequences {
             return Err(KvCacheError::InvalidSequence);
         }
-        // Generation 0 is the never-minted sentinel — the first mint
-        // bumps the slot to 1 — so a gen-0 handle is always a
-        // fabrication on a slot that was never activated; it refuses
+        // Generation 0 is the never-minted sentinel — every mint is a
+        // `checked_add` that refuses the u64::MAX horizon rather than
+        // wrapping to 0 (R-KVCACHE-R2-2), so a gen-0 handle is always
+        // a fabrication on a slot that was never activated; it refuses
         // `InvalidSequence` rather than resolving to an inactive slot.
         if sequence_id.generation == 0 {
             return Err(KvCacheError::InvalidSequence);
@@ -309,7 +310,14 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
             return Err(KvCacheError::SequenceAlreadyActive);
         }
 
-        let generation = self.sequence_states[slot].generation.wrapping_add(1);
+        // Never wrap to the never-minted sentinel: at the u64::MAX
+        // horizon the slot refuses typed instead of minting a dead
+        // epoch 0 (R-KVCACHE-R2-2). The slot stays inactive — the
+        // refusal precedes every write below.
+        let generation = self.sequence_states[slot]
+            .generation
+            .checked_add(1)
+            .ok_or(KvCacheError::InvariantViolation)?;
         self.sequence_states[slot] = SequenceState {
             active: true,
             len_tokens: 0,
@@ -323,13 +331,21 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     }
 
     pub fn end_sequence(&mut self, sequence_id: SequenceId) -> Result<(), KvCacheError> {
+        // Price the retiring bump before `clear_sequence` moves a
+        // single byte — at the u64::MAX horizon the refusal is dry,
+        // never a wrap into the never-minted sentinel (R-KVCACHE-R2-2).
+        let sid = self.resolve(sequence_id)?;
+        if self.sequence_states[sid].generation == u64::MAX {
+            return Err(KvCacheError::InvariantViolation);
+        }
         self.clear_sequence(sequence_id)?;
-        let sid = sequence_id.slot;
         self.sequence_states[sid].active = false;
         // Retire the handle's epoch: it stops resolving immediately,
         // before the slot is ever re-minted (F-KVCACHE-1-3).
-        self.sequence_states[sid].generation =
-            self.sequence_states[sid].generation.wrapping_add(1);
+        self.sequence_states[sid].generation = self.sequence_states[sid]
+            .generation
+            .checked_add(1)
+            .ok_or(KvCacheError::InvariantViolation)?;
         Ok(())
     }
 
@@ -402,7 +418,13 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     /// popped — is bounded against the physical pool before any
     /// mutation runs: a corrupt entry answers `InvariantViolation`,
     /// never an unchecked `ref_counts` index or a half-written mint
-    /// (R-KVCACHE-R1-2/-3).
+    /// (R-KVCACHE-R1-2/-3). The bound lives inside the translation
+    /// itself — the raw entry is checked before its product is formed
+    /// (R-KVCACHE-R2-1) — the share leg's refcount pressure is counted
+    /// for the whole set, duplicates included (R-KVCACHE-R2-3), and
+    /// the target's mint epoch is priced before the mutation pass so
+    /// a u64::MAX-horizon refusal never wraps to the sentinel
+    /// (R-KVCACHE-R2-2).
     pub fn fork_sequence_prefix(
         &mut self,
         source: SequenceId,
@@ -480,7 +502,23 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
             }
             if share_whole_blocks {
                 if let Some(ref ref_counts) = self.block_ref_counts {
-                    if ref_counts[p_block] == u16::MAX {
+                    // Compositional bound: the mutation leg bumps this
+                    // cell once per occurrence in the share set — count
+                    // the whole-leg increment so duplicate table
+                    // entries naming one block refuse dry instead of
+                    // wrapping the cell mid-leg (R-KVCACHE-R2-3).
+                    let mut incoming = 0usize;
+                    for j in 0..blocks_to_share {
+                        let peer = self
+                            .logical_to_physical_token_slot(source, j * self.config.block_size)?
+                            / self.config.block_size;
+                        if peer == p_block {
+                            incoming += 1;
+                        }
+                    }
+                    let incoming = u16::try_from(incoming)
+                        .map_err(|_| KvCacheError::RefCountOverflow)?;
+                    if ref_counts[p_block].checked_add(incoming).is_none() {
                         return Err(KvCacheError::RefCountOverflow);
                     }
                 }
@@ -514,6 +552,15 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
                 }
             }
         }
+
+        // The target mint's epoch is priced before the mutation pass —
+        // at the u64::MAX horizon the refusal is dry, never a wrap to
+        // the never-minted sentinel for a handle that could never
+        // resolve (R-KVCACHE-R2-2).
+        let target_generation = self.sequence_states[tid]
+            .generation
+            .checked_add(1)
+            .ok_or(KvCacheError::InvariantViolation)?;
 
         // Mutation pass. Every table/stack index and arena range below
         // was covered by the validation pass, so no `?` in either leg
@@ -562,7 +609,6 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
             }
         }
 
-        let target_generation = self.sequence_states[tid].generation.wrapping_add(1);
         self.sequence_states[tid] = SequenceState {
             active: true,
             len_tokens: prefix_tokens,
@@ -783,6 +829,17 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
 
         if physical_block_index == usize::MAX {
             return Err(KvCacheError::BlockOutOfRange);
+        }
+
+        // Bound the RAW table entry, not the wrapped product: once the
+        // entry is below the pool size, `* block_size + offset` cannot
+        // overflow (`total * block_size` was `checked_mul`-validated at
+        // construction). A corrupt entry answers `InvariantViolation`
+        // here — no panic in debug, no aliased slot in release — for
+        // the fork probes/mutations and the read verbs alike
+        // (R-KVCACHE-R2-1).
+        if physical_block_index >= self.config.total_physical_blocks {
+            return Err(KvCacheError::InvariantViolation);
         }
 
         Ok(physical_block_index * self.config.block_size + offset_inside_block)
@@ -1072,6 +1129,59 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
                 if self.free_block_count > 0 {
                     self.free_block_stack[self.free_block_count - 1] =
                         self.config.total_physical_blocks + 100;
+                }
+            }
+            14 => {
+                // wrap-crafted table entry — `entry * block_size`
+                // overflows usize, so the translated slot folds back
+                // into range instead of sitting above the pool
+                if self.sequence_states[0].active && self.config.block_size >= 2 {
+                    for i in 0..self.config.max_blocks_per_sequence {
+                        if self.sequence_block_table[i] != usize::MAX {
+                            self.sequence_block_table[i] =
+                                usize::MAX / self.config.block_size + 1;
+                            break;
+                        }
+                    }
+                }
+            }
+            15 => {
+                // generation at the u64::MAX wrap horizon on every
+                // inactive slot — mints must refuse, never wrap to 0
+                for i in 0..self.config.max_sequences {
+                    if !self.sequence_states[i].active {
+                        self.sequence_states[i].generation = u64::MAX;
+                    }
+                }
+            }
+            16 => {
+                // duplicate the sequence's first block into its second
+                // table slot — a share set that bumps one cell twice
+                if self.sequence_states[0].active
+                    && self.config.max_blocks_per_sequence >= 2
+                    && self.sequence_block_table[0] != usize::MAX
+                {
+                    self.sequence_block_table[1] = self.sequence_block_table[0];
+                }
+            }
+            17 => {
+                // near-MAX refcount on every used block — two shared
+                // bumps short of overflow
+                if let Some(ref mut ref_counts) = self.block_ref_counts {
+                    for i in 0..self.config.total_physical_blocks {
+                        if ref_counts[i] > 0 {
+                            ref_counts[i] = u16::MAX - 1;
+                        }
+                    }
+                }
+            }
+            18 => {
+                // generation at the u64::MAX wrap horizon on the
+                // ACTIVE slot 0 — the minted handle goes stale and a
+                // fabricated MAX-epoch handle resolves; the retiring
+                // bump must refuse before `clear_sequence` mutates
+                if self.sequence_states[0].active {
+                    self.sequence_states[0].generation = u64::MAX;
                 }
             }
             _ => {}
