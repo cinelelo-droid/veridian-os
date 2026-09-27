@@ -39,11 +39,9 @@ pub(crate) const CPTR_ECHO_CSPACE_ROOT: u64 = 34;
 pub(crate) const CPTR_ECHO_CODE_FRAME_BASE: u64 = 35;
 pub(crate) const ECHO_CODE_MAX_PAGES: usize = 8;
 pub(crate) const ECHO_LABEL: u64 = 0xEC_0000;
-pub(crate) const ECHO_NEG_LABEL: u64 = 0xEC_0001;
 pub(crate) const ECHO_MAGIC: u64 = 0xEC_CAFE_BABE;
 pub(crate) const ECHO_SERVICE_ENDPOINT_SLOT: u64 = 2; // Was 1, now 2 because 1 is Registry
 pub(crate) const ECHO_SENDONLY_ENDPOINT_SLOT: u64 = 3;
-pub(crate) const ECHO_SERVICE_NEGATIVE_PROBE_CPTR: u64 = CPTR_FAULT_ENDPOINT;
 
 // Phase 5 Registry Service slots
 pub(crate) const CPTR_REGISTRY_ENDPOINT: u64 = 51;

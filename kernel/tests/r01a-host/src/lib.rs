@@ -10638,6 +10638,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave4_rev",
         "r_wave5_rev",
         "r_wave_a_c1", /* Re-aim (wave-a-c1): this lane's mod admitted sorted */
+        "r_wave_a_c2", /* Re-aim (wave-a-c2): this lane's mod admitted sorted */
         "rsdp {",
         "sched {",
         "sched_gate",
@@ -10937,6 +10938,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| vfscore-r2-corr |", /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
+        "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
         "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
@@ -11031,6 +11033,10 @@ pub fn expected_count(path: &str) -> usize {
     match path {
         "shared/src/assist_toolcall.rs" => 3_660, // Re-aim (merge succ-table)
         "userland_rt/src/toolcall.rs" => 3_948, // Re-aim (merge succ-table)
+        // Re-aim (wave-a-c2): init/src/main.rs 6156 -> 4514 — the
+        // echo/shmem/console/shell payload twins + shared shmem/asm
+        // helpers moved into the bootcheck crate (payload_* modules).
+        "init/src/main.rs" => 4_514,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -11406,4 +11412,7 @@ pub mod r_audit_door1;
 // disjuncts only). Non-vacuity proven in throwaway worktree /tmp/nv —
 // 6 historical reverts, 60 pin failures across categories.
 pub mod r_succ_table_corr;
+
+// Re-aim (wave-a-c2): the twin-payloads lane's pin module appends at END.
+pub mod r_wave_a_c2;
 

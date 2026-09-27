@@ -36,3 +36,6 @@ ptgpu = ["pt"]
 [dependencies]
 veridian-shared = { path = "../shared" }
 libveridian = { path = "../libveridian" }
+# In-image test twin payloads (echo/shmem/console/shell) — staged into
+# managed threads' vspaces by init's own copy path (wave-a-c2).
+bootcheck = { path = "../bootcheck", features = ["payloads"] }
