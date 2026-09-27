@@ -341,9 +341,11 @@ mod tests {
             "central recount:kernel_loc drifted from 149_582"
         );
         assert!(
+            // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel
+            // init -> bootcheck (+7) — merged truth is 1226.
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1219"),
-            "u64::MAX census cell drifted from 1219"
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1226"),
+            "u64::MAX census cell drifted from 1226"
         );
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_exit_status_r2_corr.rs")

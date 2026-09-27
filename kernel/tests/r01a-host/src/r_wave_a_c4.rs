@@ -345,9 +345,11 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .last()
             .expect("ledger has no rows");
+        // Re-aim (merge class3-r3-rev-1): later lanes append below;
+        // presence is the invariant, last-ness belongs to the newest row.
         assert!(
-            last.contains("| wave-a-c4 |"),
-            "ledger END row is not wave-a-c4"
+            tracker.contains("| wave-a-c4 |"),
+            "wave-a-c4 ledger row missing"
         );
         let lib = read_anchor(LIB_RS);
         let last_mod = lib
@@ -355,10 +357,10 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .expect("no mod decls");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_wave_a_c4;",
-            "lib.rs END decl is not r_wave_a_c4"
+        assert!(
+            last_mod.trim() == "pub mod r_wave_a_c4;"
+                || crate::successor_admits(last_mod.trim()),
+            "lib.rs END decl is neither r_wave_a_c4 nor a later admitted lane"
         );
         assert!(
             successor_admits("pub mod r_wave_a_c4;"),
