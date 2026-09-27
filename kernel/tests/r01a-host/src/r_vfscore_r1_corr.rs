@@ -38,7 +38,9 @@ mod tests {
 
     /// `Re-aim (a-vfscore-r1-corr)` markers on disk post-campaign.
     /// Re-derived after the suite settles — see re_aim_admits_marked.
-    const REAIM_COUNT: usize = 21; // Re-aim (merge u40): +2 admits at merged tip
+    // Re-aim (vfscore-r2-corr): 21 -> 19 — the census rewrite dropped
+    // two of this lane's own marker comments; count re-derived.
+    const REAIM_COUNT: usize = 19; // Re-aim (merge u40): +2 admits at merged tip
     const REPORT_MD: &str = "docs/reviews/REVIEW-VFSCORE-1-2026-09-26.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/a_vfscore_r1_corr.cmd.txt";
@@ -102,8 +104,13 @@ mod tests {
         let mint_guard = body
             .find("checked_add(1)")
             .expect("open lost the next_handle mint check");
+        // Re-aim (vfscore-r2-corr): open_node is now the FIRST
+        // mutation (preceded by every admission check AND every
+        // fallible pure-read), and truncate rides a rollback arm —
+        // bind the new ordering, strictly stronger than the old
+        // "mutations precede open_node" shape.
         let trunc = body
-            .find("fs.truncate(id)?")
+            .find("fs.truncate(node_id)")
             .expect("open no longer truncates in-place");
         let create = body
             .find("fs.create_file(")
@@ -114,20 +121,29 @@ mod tests {
         let install = body
             .find("self.handles[idx]=Some(")
             .expect("open lost the slot install");
+        let file_size = body
+            .find("fs.file_size(node_id)?")
+            .expect("open lost the hoisted file_size probe");
 
-        let first_mutation = trunc.min(create);
+        let first_mutation = trunc.min(create).min(open_node);
 
-        // Post-fix shape: ALL admission checks precede BOTH mutation
-        // legs; mutations precede open_node; install last.
+        // Post-fix shape: ALL admission checks AND the fallible
+        // pure-reads precede the FIRST mutation; install last.
         assert!(
             dead_ctr < first_mutation
                 && slot_full < first_mutation
-                && mint_guard < first_mutation,
-            "R-1 regression: an admission check moved after a mutation"
+                && mint_guard < first_mutation
+                && file_size < first_mutation,
+            "R-1 regression: an admission check or fallible read trails a mutation"
         );
         assert!(
-            first_mutation < open_node && open_node < install,
-            "F-5 ordering regressed: mutation/open_node/install chain broken"
+            open_node < trunc && open_node < install,
+            "F-5 ordering regressed: open_node is no longer the first mutation"
+        );
+        // The truncate arm carries its rollback.
+        assert!(
+            body.contains("ifletErr(e)=fs.truncate(node_id){let_=fs.close_node(node_id);returnErr(e);}"),
+            "truncate lost its close_node rollback"
         );
     }
 
@@ -140,12 +156,14 @@ mod tests {
         let srv = read_anchor(SERVER);
 
         // The three production mint sites share the admission block.
+        // Re-aim (vfscore-r2-corr): open's first mutation is
+        // fs.open_node (truncate now rides a rollback arm behind it).
         for (name, from, to, mutation) in [
             (
                 "open",
                 "pub fn open(",
                 "pub fn close(&mut self, handle: DriverHandle",
-                "fs.truncate(id)?",
+                "fs.open_node(node_id)",
             ),
             ("create", "fn create(", "fn mkdir(", "fs.create_file("),
             (
@@ -301,40 +319,164 @@ mod tests {
     // exactly once in lib.rs (the review-mandated census); the two
     // recovered files are declared at END.
     // ---------------------------------------------------------------
+    /// Re-aim (vfscore-r2-corr) — R-VFSCORE-R1-1: the census is now
+    /// RECURSIVE. It resolves the module tree from `lib.rs` through
+    /// conventional `mod`/`pub mod`/`pub(..) mod` decls (both the
+    /// `foo.rs`↔`foo/` and `dir/mod.rs` shapes) AND `#[path = "..."]`
+    /// mounts (resolved relative to the declaring file's directory).
+    /// Every `.rs` under this tree must be reached by exactly one
+    /// declaration; a dead file at ANY depth trips the census.
+    /// Genuinely dead files are declared (when they compile and
+    /// assert something non-vacuous) or listed in `ALLOWLIST` with a
+    /// reason — never silently skipped.
     #[test]
     fn r4_every_pin_file_declared_once() {
-        let lib = read_anchor(LIB_RS);
-        let dir = repo_root().join("kernel/tests/r01a-host/src");
+        use std::collections::BTreeMap;
+        use std::path::{Component, Path, PathBuf};
+
+        let src_root = repo_root().join("kernel/tests/r01a-host/src");
+
+        /// `(relative path under src/, reason)` for files intentionally
+        /// left undeclared. Empty — nothing is allowed to be dead.
+        const ALLOWLIST: &[(&str, &str)] = &[];
+
+        /// Parse `mod`/`#[path]` declarations out of `file` and resolve
+        /// each to an in-tree target (returns nothing for `#[path]`
+        /// mounts that land outside `src_root`, e.g. production code).
+        fn decl_targets(src: &str, file: &Path, src_root: &Path) -> Vec<PathBuf> {
+            let fdir = file.parent().unwrap().to_path_buf();
+            let stem = file.file_stem().unwrap().to_str().unwrap();
+            let base = file.file_name().unwrap().to_str().unwrap();
+            // Conventional decls resolve inside the module's submodule
+            // dir: mod.rs/lib.rs own their directory; `foo.rs` owns `foo/`.
+            let subdir = if base == "mod.rs" || base == "lib.rs" {
+                fdir.clone()
+            } else {
+                fdir.join(stem)
+            };
+            let mut out = Vec::new();
+            let mut pending_path: Option<String> = None;
+            for line in src.lines() {
+                let t = line.trim_start();
+                if t.starts_with("//") {
+                    continue;
+                }
+                if let Some(rest) = t.strip_prefix("#[path") {
+                    if let Some(q1) = rest.find('"') {
+                        if let Some(q2) = rest[q1 + 1..].find('"') {
+                            pending_path =
+                                Some(rest[q1 + 1..q1 + 1 + q2].to_string());
+                        }
+                    }
+                    continue;
+                }
+                let t2 = t
+                    .strip_prefix("pub(crate) ")
+                    .or_else(|| t.strip_prefix("pub "))
+                    .unwrap_or(t);
+                let Some(rest) = t2.strip_prefix("mod ") else {
+                    continue;
+                };
+                // A file decl ends at `;` — trailing `//` / `/* */`
+                // markers ride on the same line. An inline `mod name {`
+                // is not a file decl.
+                let name = rest.split(';').next().unwrap_or("").trim();
+                if name.is_empty() || name.contains('{') {
+                    continue;
+                }
+                let tgt = if let Some(p) = pending_path.take() {
+                    // `#[path]` resolves relative to the declaring
+                    // file's own directory (e.g. `support/mod.rs` in
+                    // `queue/vio7a_r2_format_event_debug.rs` lands in
+                    // `queue/support/mod.rs`).
+                    fdir.join(p)
+                } else {
+                    let a = subdir.join(format!("{name}.rs"));
+                    if a.exists() {
+                        a
+                    } else {
+                        subdir.join(name).join("mod.rs")
+                    }
+                };
+                // Normalize `.`/`..` lexically (no canonicalize —
+                // paths may not exist yet on a broken tree).
+                let mut parts: Vec<std::ffi::OsString> = Vec::new();
+                for c in tgt.components() {
+                    match c {
+                        Component::ParentDir => {
+                            parts.pop();
+                        }
+                        Component::CurDir => {}
+                        other => parts.push(other.as_os_str().to_owned()),
+                    }
+                }
+                let tgt: PathBuf = parts.iter().collect();
+                if tgt.starts_with(src_root) {
+                    out.push(tgt);
+                }
+            }
+            out
+        }
+
+        // Walk the module tree from lib.rs and count declarations per
+        // in-tree file.
+        let mut decls: BTreeMap<PathBuf, usize> = BTreeMap::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut stack = vec![src_root.join("lib.rs")];
+        while let Some(f) = stack.pop() {
+            if !seen.insert(f.clone()) || !f.exists() {
+                continue;
+            }
+            let src = std::fs::read_to_string(&f).expect("decl file unreadable");
+            for t in decl_targets(&src, &f, &src_root) {
+                *decls.entry(t.clone()).or_insert(0) += 1;
+                stack.push(t);
+            }
+        }
+
+        // Every `.rs` file under the tree (any depth) is declared
+        // exactly once — except lib.rs itself and the allowlist.
         let mut files = 0usize;
-        for entry in std::fs::read_dir(&dir).expect("pin dir missing") {
-            let p = entry.unwrap().path();
-            if p.extension().and_then(|e| e.to_str()) != Some("rs") {
-                continue;
+        let mut dirs = vec![src_root.clone()];
+        while let Some(d) = dirs.pop() {
+            for entry in std::fs::read_dir(&d).expect("pin dir unreadable") {
+                let p = entry.unwrap().path();
+                if p.is_dir() {
+                    dirs.push(p);
+                    continue;
+                }
+                if p.extension().and_then(|e| e.to_str()) != Some("rs") {
+                    continue;
+                }
+                files += 1;
+                if p == src_root.join("lib.rs") {
+                    continue;
+                }
+                if ALLOWLIST
+                    .iter()
+                    .any(|(rel, _)| p.ends_with(rel))
+                {
+                    continue;
+                }
+                let n = decls.get(&p).copied().unwrap_or(0);
+                assert_eq!(
+                    n, 1,
+                    "{} is not declared exactly once (dead-pins hole)",
+                    p.display()
+                );
             }
-            if p.is_dir() {
-                continue;
-            }
-            let stem = p.file_stem().unwrap().to_str().unwrap().to_owned();
-            if stem == "lib" {
-                continue;
-            }
-            files += 1;
-            let decl = format!("pub mod {stem};");
-            // Decl-LINES only — a comment quoting the decl (e.g.
-            // "`pub mod r_urt_rev1;` LAST") is not a declaration.
-            let decls = lib
-                .lines()
-                .filter(|l| l.trim_start().starts_with(&decl))
-                .count();
+        }
+        for (f, n) in &decls {
             assert_eq!(
-                decls,
-                1,
-                "{stem}.rs is not declared exactly once in lib.rs (dead-pins hole)"
+                *n, 1,
+                "{} declared {n} times — a double-declared pin file",
+                f.display()
             );
         }
-        assert!(files > 100, "census saw {files} files — dir moved?");
+        assert!(files > 400, "census saw {files} files — dir moved?");
 
         // The two recovered files, explicitly.
+        let lib = read_anchor(LIB_RS);
         for stem in ["r_mtcore_audit1", "r_u36"] {
             let decl = format!("pub mod {stem};");
             let decls = lib

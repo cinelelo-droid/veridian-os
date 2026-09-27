@@ -261,6 +261,19 @@ impl DataSlot {
 pub struct InMemoryMockFs {
     nodes: [Option<MockFsNode>; VFS_MOCK_MAX_NODES],
     data_slots: [Option<DataSlot>; VFS_MOCK_MAX_FILE_DATA],
+    /// Test-only fault injection: the next `open_node` call fails
+    /// once. Lets host tests prove `open`/`create` stay
+    /// side-effect-free when a post-mutation step fails
+    /// (R-VFSCORE-R1-2).
+    #[cfg(test)]
+    pub(crate) fail_open_node_once: core::cell::Cell<bool>,
+    /// Same one-shot failure injection for `truncate`.
+    #[cfg(test)]
+    pub(crate) fail_truncate_once: core::cell::Cell<bool>,
+    /// Same one-shot failure injection for `add_child` (the link
+    /// step inside `create_file`/`create_dir`).
+    #[cfg(test)]
+    pub(crate) fail_add_child_once: core::cell::Cell<bool>,
 }
 
 impl InMemoryMockFs {
@@ -269,6 +282,12 @@ impl InMemoryMockFs {
         let mut fs = Self {
             nodes: [None; VFS_MOCK_MAX_NODES],
             data_slots: [None; VFS_MOCK_MAX_FILE_DATA],
+            #[cfg(test)]
+            fail_open_node_once: core::cell::Cell::new(false),
+            #[cfg(test)]
+            fail_truncate_once: core::cell::Cell::new(false),
+            #[cfg(test)]
+            fail_add_child_once: core::cell::Cell::new(false),
         };
         fs.nodes[1] = Some(MockFsNode::make_root());
         fs
@@ -442,7 +461,12 @@ impl InMemoryMockFs {
         let mut node = MockFsNode::make_dir(parent_id, name, mode, owner, group);
         node.id = id;
         self.nodes[id.0 as usize] = Some(node);
-        self.add_child(parent_id, id)?;
+        // Unwind the mint on a failed link so a refused create_dir
+        // leaves no orphan node behind.
+        if let Err(e) = self.add_child(parent_id, id) {
+            self.nodes[id.0 as usize] = None;
+            return Err(e);
+        }
         Ok(id)
     }
 
@@ -480,8 +504,17 @@ impl InMemoryMockFs {
             }
             node.size = initial_data.len() as u32;
         }
+        let data_idx = node.data_idx;
         self.nodes[id.0 as usize] = Some(node);
-        self.add_child(parent_id, id)?;
+        // Unwind the mint on a failed link so a refused create_file
+        // leaves no orphan node or data slot behind.
+        if let Err(e) = self.add_child(parent_id, id) {
+            if data_idx < NO_DATA_SLOT {
+                self.data_slots[data_idx as usize] = None;
+            }
+            self.nodes[id.0 as usize] = None;
+            return Err(e);
+        }
         Ok(id)
     }
 
@@ -508,6 +541,10 @@ impl InMemoryMockFs {
 
     /// Truncate the file at `id` to zero length.
     pub fn truncate(&mut self, id: MockNodeId) -> VfsResult<()> {
+        #[cfg(test)]
+        if self.fail_truncate_once.replace(false) {
+            return Err(VfsError::InternalError);
+        }
         let data_idx = {
             let node = self.get_node(id)?;
             if !node.is_file() {
@@ -859,6 +896,10 @@ impl InMemoryMockFs {
     }
 
     fn add_child(&mut self, parent_id: MockNodeId, child_id: MockNodeId) -> VfsResult<()> {
+        #[cfg(test)]
+        if self.fail_add_child_once.replace(false) {
+            return Err(VfsError::InternalError);
+        }
         let parent = self.get_node_mut(parent_id)?;
         for slot in parent.children.iter_mut() {
             if slot.is_none() {
@@ -930,6 +971,10 @@ impl InMemoryMockFs {
 
     /// Increment open_count on a node.
     pub fn open_node(&mut self, id: MockNodeId) -> VfsResult<()> {
+        #[cfg(test)]
+        if self.fail_open_node_once.replace(false) {
+            return Err(VfsError::InternalError);
+        }
         let node = self.get_node_mut(id)?;
         node.open_count = node.open_count.saturating_add(1);
         Ok(())

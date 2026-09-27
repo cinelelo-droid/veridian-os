@@ -940,7 +940,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 72] = [
+        const FAMILIES: [&str; 73] /* Re-aim (vfscore-r2-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1016,7 +1016,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (g24): the vars lane lands at END.
             "| G25 |",  /* Re-aim (g25) */
 
-    "| U37 |", "| U38 |", /* Re-aim (u38) */ "pub mod r_u38;", /* Re-aim (u38) */    "| U39 |", /* Re-aim (u39) */
+    "| U36 |", /* Re-aim (vfscore-r2-corr): literal member restored */ "| U37 |", "| U38 |", /* Re-aim (u38) */ "pub mod r_u38;", /* Re-aim (u38) */    "| U39 |", /* Re-aim (u39) */
     "| U40 |", /* Re-aim (u40) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
 

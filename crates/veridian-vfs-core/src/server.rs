@@ -477,9 +477,13 @@ impl MockFsDriver {
             .ok_or(VfsError::InternalError)?;
         let handle = DriverHandle::new(self.next_handle);
 
-        let node_id = if fs.exists(path) {
-            let id = fs.lookup(path)?;
-            let node = fs.get_node(id)?;
+        // A refused `open` is side-effect-free BY CONSTRUCTION: every
+        // fallible pure-read (lookup/get_node/file_size) runs before
+        // the first mutation, and each later fallible arm either
+        // precedes its own writes or carries an explicit rollback.
+        let (node_id, is_dir, initial_offset) = if fs.exists(path) {
+            let node_id = fs.lookup(path)?;
+            let node = fs.get_node(node_id)?;
             let is_dir = node.is_directory();
             if flags.is_directory() && !is_dir {
                 return Err(VfsError::NotDirectory);
@@ -487,32 +491,44 @@ impl MockFsDriver {
             if !flags.is_directory() && is_dir {
                 return Err(VfsError::IsDirectory);
             }
+            // Pure read, hoisted above all mutations. A TRUNC open
+            // reads the post-truncate size (provably 0), so the call
+            // is skipped rather than moved past the truncation.
+            let initial_offset = if flags.is_append()
+                && !is_dir
+                && !(flags.is_truncate() && flags.can_write())
+            {
+                fs.file_size(node_id)? as i64
+            } else {
+                0
+            };
+            // First mutation — a failure here has mutated nothing.
+            fs.open_node(node_id)?;
+            // Second mutation — a failed truncate rolls the
+            // open_count bump back so the refusal stays clean.
             if !is_dir && flags.is_truncate() && flags.can_write() {
-                fs.truncate(id)?;
+                if let Err(e) = fs.truncate(node_id) {
+                    let _ = fs.close_node(node_id);
+                    return Err(e);
+                }
             }
-            id
+            (node_id, is_dir, initial_offset)
         } else if flags.is_create() && !flags.is_directory() {
-            fs.create_file(path, mode, b"", owner, group)?
+            // create_file's internal arms fail pre-mutation or unwind
+            // the mint (see fs_mock); a failed open_node unwinds the
+            // link so no orphan node survives the refusal.
+            let node_id = fs.create_file(path, mode, b"", owner, group)?;
+            if let Err(e) = fs.open_node(node_id) {
+                let _ = fs.remove_node(node_id);
+                return Err(e);
+            }
+            (node_id, false, 0)
         } else if flags.is_create() && flags.is_directory() {
             return Err(VfsError::NotDirectory);
         } else {
             return Err(VfsError::NotFound);
         };
-
-        // Track open count on the node.
-        fs.open_node(node_id)?;
         self.next_handle = next_handle_after;
-
-        let is_dir = {
-            let node = fs.get_node(node_id)?;
-            node.is_directory()
-        };
-
-        let initial_offset = if flags.is_append() && !is_dir {
-            fs.file_size(node_id)? as i64
-        } else {
-            0
-        };
 
         let kind = if is_dir {
             HandleKind::Directory
@@ -761,7 +777,8 @@ impl MockFsDriver {
         // filesystem untouched, and `open_node` runs before the entry is
         // installed so the handle always refers to a node whose
         // `open_count` includes it — preventing stale-handle aliasing
-        // when unlink reclaims a zero-open node.
+        // when unlink reclaims a zero-open node. A failed open_node
+        // unwinds the mint so a refused create leaves no orphan node.
         if self.next_handle == 0 {
             return Err(VfsError::InternalError);
         }
@@ -776,7 +793,10 @@ impl MockFsDriver {
             .ok_or(VfsError::InternalError)?;
         let handle = DriverHandle::new(self.next_handle);
         let node_id = fs.create_file(path, mode, b"", owner, group)?;
-        fs.open_node(node_id)?;
+        if let Err(e) = fs.open_node(node_id) {
+            let _ = fs.remove_node(node_id);
+            return Err(e);
+        }
         self.next_handle = next_handle_after;
         self.handles[idx] = Some(DriverHandleState {
             handle,
@@ -6106,6 +6126,174 @@ mod tests {
         );
     }
 
+    // --- refused-open side-effect-free by construction (R-VFSCORE-R1-2)
+    //
+    // One-shot fault injection into the mock fs proves every fallible
+    // step in `open`/`create` either precedes the first mutation or
+    // rolls it back: a refused call leaves the tree byte-identical.
+
+    #[test]
+    fn test_driver_open_fail_open_node_leaves_fs_untouched() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        fs.create_file(
+            &np("/f"),
+            FileMode::new_regular(0o644),
+            b"abc",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        let before = fs.clone();
+        fs.fail_open_node_once.set(true);
+        // Existing-file leg: open_node is the FIRST mutation — a
+        // failure must leave even the would-be truncate undone.
+        assert_eq!(
+            drv.open(
+                &np("/f"),
+                OpenFlags::WRONLY | OpenFlags::TRUNC,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            ),
+            Err(VfsError::InternalError)
+        );
+        assert_eq!(fs, before, "refused open mutated the fs");
+        assert_eq!(drv.open_count(), 0);
+        // Next-handle counter never advanced either.
+        let h = drv
+            .open(
+                &np("/f"),
+                OpenFlags::RDONLY,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        assert_eq!(h, DriverHandle::new(1));
+    }
+
+    #[test]
+    fn test_driver_open_fail_truncate_rolls_back_open_count() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        let id = fs
+            .create_file(
+                &np("/f"),
+                FileMode::new_regular(0o644),
+                b"abc",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        fs.fail_truncate_once.set(true);
+        assert_eq!(
+            drv.open(
+                &np("/f"),
+                OpenFlags::WRONLY | OpenFlags::TRUNC,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            ),
+            Err(VfsError::InternalError)
+        );
+        // The open_count bump was rolled back — no leaked reference.
+        assert_eq!(fs.get_node(id).unwrap().open_count, 0);
+        // Truncate never ran: contents intact.
+        let mut buf = [0u8; 8];
+        let n = fs.read_data(id, 0, &mut buf).unwrap();
+        assert_eq!(&buf[..n as usize], b"abc");
+        assert_eq!(drv.open_count(), 0);
+    }
+
+    #[test]
+    fn test_driver_open_create_fail_open_node_unlinks_mint() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        fs.fail_open_node_once.set(true);
+        // Create leg: the mint succeeded but open_node failed — the
+        // fresh node must be unlinked+reclaimed, not orphaned.
+        assert_eq!(
+            drv.open(
+                &np("/new"),
+                OpenFlags::WRONLY | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            ),
+            Err(VfsError::InternalError)
+        );
+        assert!(!fs.exists(&np("/new")), "minted file survived refused open");
+        assert_eq!(fs.len(), 1, "orphan node leaked into the tree");
+        assert_eq!(drv.open_count(), 0);
+        // The node cell is reusable — a retry mints the same id.
+        let h = drv
+            .open(
+                &np("/new"),
+                OpenFlags::WRONLY | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        assert_eq!(drv.state(h).unwrap().node_id, MockNodeId::new(2));
+    }
+
+    #[test]
+    fn test_driver_create_fail_open_node_unlinks_mint() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        fs.fail_open_node_once.set(true);
+        assert_eq!(
+            drv.create(
+                &np("/new"),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            ),
+            Err(VfsError::InternalError)
+        );
+        assert!(!fs.exists(&np("/new")));
+        assert_eq!(fs.len(), 1);
+    }
+
+    #[test]
+    fn test_fs_create_file_fail_add_child_leaves_no_orphan() {
+        let mut fs = InMemoryMockFs::new();
+        fs.fail_add_child_once.set(true);
+        assert_eq!(
+            fs.create_file(
+                &np("/new"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            ),
+            Err(VfsError::InternalError)
+        );
+        assert_eq!(fs.len(), 1, "failed link left an orphan node cell");
+        // The freed cell is reusable — the next mint gets id 2 again.
+        let id = fs
+            .create_file(
+                &np("/other"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        assert_eq!(id, MockNodeId::new(2));
+    }
+
     #[test]
     fn test_driver_read_dir_entries() {
         let (mut drv, mut fs) = make_drv_and_fs();
@@ -11013,7 +11201,9 @@ mod tests {
         assert_eq!(core::mem::size_of::<OpenFileEntry>(), 96);
         assert_eq!(core::mem::size_of::<OpenFileTable>(), 24584);
         assert_eq!(core::mem::size_of::<CleanupReport>(), 12);
-        assert_eq!(core::mem::size_of::<VfsServer>(), 464688);
+        // Re-aim (vfscore-r2-corr): +64 B = 4 driver slots x the three
+        // cfg(test) fault-injection Cells on InMemoryMockFs.
+        assert_eq!(core::mem::size_of::<VfsServer>(), 464752);
     }
     // =======================================================================
     // Phase 4I-A2 - Server Structures

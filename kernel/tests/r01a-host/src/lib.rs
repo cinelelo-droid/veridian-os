@@ -10595,6 +10595,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vfscore_corr",
         "r_vfscore_r1_corr", /* Re-aim (a-vfscore-r1-corr): corrective mod admitted at END */
         "r_vfscore_r1_rev1", /* Re-aim (vfscore-r1-rev-1): review mod admitted at END */
+        "r_vfscore_r2_corr", /* Re-aim (vfscore-r2-corr): corrective mod admitted at END */
         "r_vfscore_rev1", /* Re-aim (merge vfscore-rev) */
         "r_virt_audit1",
         "r_virt_corr",
@@ -10876,6 +10877,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| vmm-rev-1 |",
         "| vfscore-rev-1 |", /* Re-aim (merge vfscore-rev) */
         "| vfscore-r1-rev-1 |", /* Re-aim (vfscore-r1-rev-1): review row admitted at END */
+        "| vfscore-r2-corr |", /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
         "| wave-4-rev |",
     ];
     let l = label.trim();
@@ -11009,3 +11011,12 @@ pub mod r_mtcore_r1_corr;
 // pin's non-recursive blind spot filed + dead-fail ordering residue
 // and r_u36 resurrection weakenings recorded.
 pub mod r_vfscore_r1_rev1;
+
+// `r_vfscore_r2_corr` — the vfscore-r2-corr corrective closing the
+// three vfscore-r1-rev-1 findings: the declaration census is now
+// recursive (mod + #[path] walk over the whole src tree), refused
+// open/create is side-effect-free by construction (fallible reads
+// hoisted above the first mutation, rollback arms behind it), and
+// the r_u36 re-aim strength is restored (exact census + literal
+// `| U36 |` member on all 16 listed files).
+pub mod r_vfscore_r2_corr;

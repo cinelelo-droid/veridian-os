@@ -240,10 +240,16 @@ mod tests {
             "MockFsDriver::create lost fs.create_file"
         );
         let cf = body.find("fs.create_file(").unwrap();
+        // Re-aim (vfscore-r2-corr): open_node now carries a
+        // remove_node rollback — still strictly after create_file.
         let on = body
-            .find("fs.open_node(node_id)?")
+            .find("fs.open_node(node_id)")
             .expect("MockFsDriver::create lost fs.open_node");
         assert!(cf < on, "create's open_node no longer follows create_file");
+        assert!(
+            body.contains("fs.remove_node(node_id)"),
+            "MockFsDriver::create lost the failed-open_node unwind"
+        );
 
         // Mint census: production DriverHandle::new sites all pair with
         // fs.open_node (open / dup / create). Bound at fill_for_test —
@@ -256,9 +262,12 @@ mod tests {
             3,
             "production DriverHandle mint census drifted"
         );
+        // Re-aim (vfscore-r2-corr): 3 -> 4 — open() gained a second
+        // fs.open_node call site (the create-branch rollback arm); the
+        // pairing invariant is unchanged (every mint still opens).
         assert_eq!(
             count(prod, "fs.open_node("),
-            3,
+            4,
             "fs.open_node census drifted"
         );
     }
@@ -380,8 +389,10 @@ mod tests {
             "pub fn close(&mut self, handle: DriverHandle",
         ));
 
+        // Re-aim (vfscore-r2-corr): open_node is now the first
+        // mutation; truncate rides a close_node rollback arm.
         let trunc = body
-            .find("fs.truncate(id)?")
+            .find("fs.truncate(node_id)")
             .expect("open no longer truncates in-place");
         let create = body
             .find("fs.create_file(")

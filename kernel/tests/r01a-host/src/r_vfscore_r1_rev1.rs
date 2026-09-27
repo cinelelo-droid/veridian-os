@@ -117,8 +117,11 @@ mod tests {
         let mint_guard = body
             .find("checked_add(1)")
             .expect("open lost the next_handle mint check");
+        // Re-aim (vfscore-r2-corr): open_node is now the first
+        // mutation; truncate rides a close_node rollback arm; the
+        // fallible file_size read is hoisted above all mutations.
         let trunc = body
-            .find("fs.truncate(id)?")
+            .find("fs.truncate(node_id)")
             .expect("open no longer truncates in-place");
         let create = body
             .find("fs.create_file(")
@@ -129,16 +132,20 @@ mod tests {
         let install = body
             .find("self.handles[idx]=Some(")
             .expect("open lost the slot install");
+        let file_size = body
+            .find("fs.file_size(node_id)?")
+            .expect("open lost the hoisted file_size probe");
 
-        let first_mutation = trunc.min(create);
+        let first_mutation = trunc.min(create).min(open_node);
         assert!(
             dead_ctr < first_mutation
                 && slot_full < first_mutation
-                && mint_guard < first_mutation,
-            "R-1 regression: an admission check trails a mutation leg"
+                && mint_guard < first_mutation
+                && file_size < first_mutation,
+            "R-1 regression: an admission check or fallible read trails a mutation"
         );
         assert!(
-            first_mutation < open_node && open_node < install,
+            open_node < trunc && open_node < install,
             "mutation/open_node/install chain broken"
         );
     }
@@ -151,8 +158,10 @@ mod tests {
     #[test]
     fn closed_r1_mock_census_check_then_act() {
         let srv = read_anchor(SERVER);
+        // Re-aim (vfscore-r2-corr): open's first mutation is
+        // fs.open_node now.
         for (name, from, to, mutation) in [
-            ("open", "pub fn open(", "pub fn close(", "fs.truncate(id)?"),
+            ("open", "pub fn open(", "pub fn close(", "fs.open_node(node_id)"),
             ("create", "fn create(", "fn mkdir(", "fs.create_file("),
             (
                 "duplicate_handle",
@@ -280,43 +289,55 @@ mod tests {
     }
 
     // ---------------------------------------------------------------
-    // R-VFSCORE-R1-1 (minor) — the corrective's census pin is
-    // NON-RECURSIVE: it skips directories, so the dead-pin hole it
-    // closed at depth 0 survives at depth >=1. These asserts bind the
-    // CURRENT blind spot — a recursive census trips them.
+    // R-VFSCORE-R1-1 (minor) — CLOSED by vfscore-r2-corr. Closure
+    // pin: the corrective's census is now RECURSIVE — it walks the
+    // module tree via stack/queue, resolves `#[path]` mounts, and
+    // carries an explicit ALLOWLIST instead of the `is_dir` skip.
+    // A flat reversion trips these.
     // ---------------------------------------------------------------
     #[test]
-    fn f1_declaration_census_is_flat_only() {
+    fn closed_r1f1_census_is_recursive() {
         let corr = read_anchor(CORR_PIN);
         let body = flat(between(
             &corr,
             "fn r4_every_pin_file_declared_once()",
             "fn successor_admits_covers_this_lane()",
         ));
-        // The census reads the top-level dir and skips directories.
+        // The census walks the module tree: dirs are pushed, not skipped.
         assert!(
-            body.contains("read_dir(&dir)"),
-            "census no longer does a flat read_dir"
+            body.contains("dirs.push(p)"),
+            "census lost the directory recursion — flat read_dir is back"
+        );
+        // It carries a declaration-resolution pass (mod/#[path] walk).
+        assert!(
+            body.contains("decl_targets"),
+            "census lost the mod/#[path] resolution pass"
         );
         assert!(
-            body.contains("p.is_dir()"),
-            "census lost the is_dir skip — recursion landed? re-bind"
+            body.contains("pending_path"),
+            "census lost #[path] handling — depth>=1 decls invisible again"
         );
+        // The dead-file escape is explicit, not a silent `continue`.
         assert!(
-            !body.contains("stack.push") && !body.contains("visit_dirs"),
-            "census went recursive — re-aim this pin"
+            body.contains("ALLOWLIST"),
+            "census lost the explicit dead-file allow-list"
+        );
+        // The non-recursive shape is gone.
+        assert!(
+            !body.contains("ifp.is_dir(){continue;}"),
+            "the is_dir skip is back — dead-pin hole reopened"
         );
 
-        // And the uncovered tier is non-empty on disk right now.
+        // The covered tier is non-empty: nested .rs files exist.
         let src_dir = repo_root().join("kernel/tests/r01a-host/src");
         let nested = nested_rs_count(&src_dir);
         assert!(
             nested > 0,
-            "no nested .rs files — the blind spot is vacuous; re-aim"
+            "no nested .rs files — the recursion pin is vacuous; re-aim"
         );
 
-        // `#[path]` decls exist too (e.g. queue/support/mod.rs) — a
-        // second uncensused declaration mechanism.
+        // `#[path]` decls exist (e.g. queue/support/mod.rs) — still
+        // handled by the walk, not skipped.
         let probe = read_anchor(
             "kernel/tests/r01a-host/src/virtio_tests/queue/vio7a_r2_format_event_debug.rs",
         );
@@ -327,79 +348,126 @@ mod tests {
     }
 
     // ---------------------------------------------------------------
-    // R-VFSCORE-R1-2 (note) — mutations still precede the trailing `?`
-    // arms in `open`/`create`; side-effect-free refusal is held by
-    // dead-fail (saturating_add open_count, freshly-resolved id), not
-    // by construction. If `open_node` becomes fallible the R-1 class
-    // reopens — this pin binds that justification.
+    // R-VFSCORE-R1-2 (note) — CLOSED by vfscore-r2-corr. Closure
+    // pin: refused open/create is side-effect-free BY CONSTRUCTION —
+    // every fallible pure-read precedes the first mutation and each
+    // post-mutation arm carries a rollback. A reversion to bare `?`
+    // propagation trips these.
     // ---------------------------------------------------------------
     #[test]
-    fn f2_post_mutation_arms_are_dead_fail() {
+    fn closed_r1f2_refused_open_side_effect_free() {
         let srv = read_anchor(SERVER);
-        // In `open`: mutations precede open_node (necessarily — it
-        // needs node_id); open_node precedes the get_node/file_size
-        // probes; install last.
+        // In `open`: every fallible read (lookup/get_node/file_size)
+        // precedes open_node — the first mutation; truncate rides a
+        // close_node rollback arm; install last.
         let body = flat(between(&srv, "pub fn open(", "pub fn close("));
-        let trunc = body.find("fs.truncate(id)?").unwrap();
-        let create = body.find("fs.create_file(").unwrap();
+        let trunc = body
+            .find("fs.truncate(node_id)")
+            .expect("open lost the truncate arm");
+        let _create = body.find("fs.create_file(").unwrap();
         let open_node = body.find("fs.open_node(node_id)?").unwrap();
         let get_node = body
-            .rfind("fs.get_node(node_id)?")
-            .expect("open lost the post-open get_node probe");
-        assert!(trunc.min(create) < open_node && open_node < get_node);
-        // In `create`: create_file precedes open_node.
+            .find("fs.get_node(node_id)?")
+            .expect("open lost the get_node probe");
+        let file_size = body
+            .find("fs.file_size(node_id)?")
+            .expect("open lost the hoisted file_size probe");
+        assert!(
+            get_node < open_node && file_size < open_node,
+            "a fallible read trails the first mutation — dead-fail is back"
+        );
+        assert!(open_node < trunc && trunc < body.find("self.handles[idx]=Some(").unwrap());
+        assert!(
+            body.contains("ifletErr(e)=fs.truncate(node_id){let_=fs.close_node(node_id);returnErr(e);}"),
+            "truncate lost its close_node rollback"
+        );
+        // In `create`/`open`'s create-branch: open_node carries a
+        // remove_node unwind.
         let cbody = flat(between(&srv, "fn create(", "fn mkdir("));
         assert!(
-            cbody.find("fs.create_file(").unwrap() < cbody.find("fs.open_node(node_id)?").unwrap(),
+            cbody.find("fs.create_file(").unwrap() < cbody.find("fs.open_node(node_id)").unwrap(),
             "create ordering changed"
         );
-        // The justification: open_node's count bump is saturating —
-        // it can only fail via get_node_mut on a just-resolved id.
-        let mock = read_anchor(FS_MOCK);
-        let on = flat(between(&mock, "pub fn open_node(", "pub fn close_node("));
         assert!(
-            on.contains("saturating_add(1)"),
-            "open_node gained a fallible count — R-1 class reopens"
+            cbody.contains("fs.remove_node(node_id)"),
+            "create lost the failed-open_node unwind"
         );
-        // And create_file's trailing `add_child` `?` rides on a
-        // just-proven dir-room check — same dead-fail shape.
+        // Fault-injection knobs exist on the mock — the by-construction
+        // proof is exercised by host tests.
+        let mock = read_anchor(FS_MOCK);
+        for knob in [
+            "fail_open_node_once",
+            "fail_truncate_once",
+            "fail_add_child_once",
+        ] {
+            assert!(mock.contains(knob), "mock lost fault knob `{knob}`");
+        }
+        // And create_file's trailing add_child arm now unwinds the
+        // minted node + data slot instead of propagating a bare `?`.
         let cf = flat(between(&mock, "pub fn create_file(", "pub fn remove_node("));
         assert!(
-            cf.find("check_dir_has_room(parent_id)?").unwrap()
-                < cf.find("add_child(parent_id,id)?").unwrap()
+            cf.contains("ifletErr(e)=self.add_child(parent_id,id)"),
+            "create_file's add_child lost its unwind arm"
         );
+        assert!(
+            cf.contains("self.data_slots[data_idxasusize]=None;"),
+            "create_file no longer frees the data slot on unwind"
+        );
+        let cd = flat(between(&mock, "pub fn create_dir(", "pub fn create_file("));
+        assert!(
+            cd.contains("ifletErr(e)=self.add_child(parent_id,id)"),
+            "create_dir's add_child lost its unwind arm"
+        );
+        // The host tests exercising the knobs exist.
+        for t in [
+            "fn test_driver_open_fail_open_node_leaves_fs_untouched()",
+            "fn test_driver_open_fail_truncate_rolls_back_open_count()",
+            "fn test_driver_open_create_fail_open_node_unlinks_mint()",
+            "fn test_driver_create_fail_open_node_unlinks_mint()",
+            "fn test_fs_create_file_fail_add_child_leaves_no_orphan()",
+        ] {
+            assert!(srv.contains(t), "missing fault-injection test `{t}`");
+        }
     }
 
     // ---------------------------------------------------------------
-    // R-VFSCORE-R1-3 (note) — the r_u36 resurrection edits weakened
-    // two asserts relative to their (never-compiled) text: the re-aim
-    // wave floor and the FAMILIES literal member check. Bind the
-    // current weakened shapes — a re-tightening trips.
+    // R-VFSCORE-R1-3 (note) — CLOSED by vfscore-r2-corr. Closure
+    // pin: the r_u36 asserts are re-strengthened past both weakened
+    // shapes — the census asserts the EXACT measured count (recursive
+    // walk), and FAMILIES requires the literal member on every listed
+    // file (the umbrella admit is gone).
     // ---------------------------------------------------------------
     #[test]
-    fn f3_u36_resurrection_weakened_asserts() {
+    fn closed_r1f3_u36_strength_restored() {
         let u36 = read_anchor(U36_PIN);
-        // Floor re-derived to the measured census (126 on disk).
+        // Exact measured census — stronger than either floor.
         assert!(
-            u36.contains("marked >= 126"),
-            "u36 wave floor moved — re-derive this pin"
+            u36.contains("marked, 126") || u36.contains("marked,126"),
+            "u36 wave census is not the exact count"
         );
         assert!(
-            !u36.contains("marked >= 140"),
-            "the original 140 floor is back"
+            !u36.contains("marked >= 126") && !u36.contains("marked >= 140"),
+            "a weakened floor assert is back"
         );
-        // FAMILIES member check admits the `"| U"` umbrella (the
-        // corrective's own comment names it).
         assert!(
-            u36.contains("umbrella"),
-            "u36 umbrella admit gone — literal member restored? re-derive"
+            u36.contains("dirs.push(p)"),
+            "u36 census lost the recursive walk"
         );
-        // Measured truth: the umbrella really is required — at least
-        // one listed file lacks the literal member.
+        // FAMILIES member check requires the literal — no umbrella
+        // (the umbrella admit's assert text is gone from r_u36).
+        assert!(
+            u36.contains("missing the lane row member"),
+            "u36 FAMILIES member check gone"
+        );
+        assert!(
+            !u36.contains("\"| U\","),
+            "the umbrella admit is back"
+        );
+        // Measured truth: every listed file now carries the literal.
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_rev1.rs");
         assert!(
-            !urt.contains("\"| U36 |\",") && urt.contains("\"| U\","),
-            "r_urt_rev1 gained the literal member — umbrella admit rebindable"
+            urt.contains("\"| U36 |\","),
+            "r_urt_rev1 still lacks the literal `| U36 |` member"
         );
     }
 

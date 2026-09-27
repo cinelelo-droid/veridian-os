@@ -284,7 +284,10 @@ mod tests {
         let srv = read_anchor(SERVER);
         let create_body = between(&srv, "pub fn create(", "/// Create a new directory.");
         assert!(create_body.contains("fs.create_file(path, mode, b\"\", owner, group)?"));
-        assert!(create_body.contains("fs.open_node(node_id)?;"));
+        // Re-aim (vfscore-r2-corr): open_node now rides a remove_node
+        // rollback arm — strictly stronger than a bare `?`.
+        assert!(create_body.contains("fs.open_node(node_id)"));
+        assert!(create_body.contains("fs.remove_node(node_id)"));
         // Siblings that DO call it — the divergence pins.
         let open_body = between(&srv, "pub fn open(", "/// Close a handle.");
         assert!(open_body.contains("fs.open_node(node_id)?;"));

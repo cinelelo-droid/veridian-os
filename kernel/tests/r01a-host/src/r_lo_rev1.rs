@@ -507,7 +507,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 71] = [
+        const FAMILIES: [&str; 72] /* Re-aim (vfscore-r2-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -582,7 +582,7 @@ mod tests {
     // Re-aim (g24): the vars lane lands at END.
     "| G25 |",  /* Re-aim (g25) */
 
-    "| U37 |", "| U38 |", /* Re-aim (u38) */ "pub mod r_u38;", /* Re-aim (u38) */    "| U39 |", /* Re-aim (u39) */
+    "| U36 |", /* Re-aim (vfscore-r2-corr): literal member restored */ "| U37 |", "| U38 |", /* Re-aim (u38) */ "pub mod r_u38;", /* Re-aim (u38) */    "| U39 |", /* Re-aim (u39) */
     "| U40 |", /* Re-aim (u40) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
 

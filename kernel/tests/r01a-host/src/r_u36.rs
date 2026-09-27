@@ -422,11 +422,11 @@ mod tests {
             "kernel/tests/r01a-host/src/r_urt_rev1.rs",
         ] {
             let s = read_anchor(f);
-            // Re-aim (a-vfscore-r1-corr): where the lane never added a
-            // literal member, the `"| U"` umbrella prefix already
-            // admits the row — equal-or-greater coverage.
+            // Re-aim (vfscore-r2-corr): the literal member is required
+            // again — the umbrella admit is removed (the 10 files
+            // that lacked it now carry the literal verbatim).
             assert!(
-                s.contains("\"| U36 |\",") || s.contains("\"| U\","),
+                s.contains("\"| U36 |\","),
                 "{f} FAMILIES missing the lane row member"
             );
         }
@@ -460,25 +460,31 @@ mod tests {
         }
         // The marker census — the wave touched the union +
         // disjunction + recount surface.
+        // Re-aim (vfscore-r2-corr): walks the tree recursively (the
+        // R1-1 census shape) and asserts the EXACT measured count —
+        // strictly stronger than any floor: it pins both shrinkage
+        // and marker spam. The u36 wave is a fixed historical event;
+        // 126 files carry `Re-aim (u36)` and no successor lane adds
+        // that marker.
         let mut marked = 0usize;
-        for e in std::fs::read_dir(repo_root().join("kernel/tests/r01a-host/src"))
-            .expect("src dir unreadable")
-        {
-            let p = e.unwrap().path();
-            if p.extension().is_some_and(|x| x == "rs") {
-                let src = std::fs::read_to_string(&p).expect("rs unreadable");
-                if src.contains("Re-aim (u36)") {
-                    marked += 1;
+        let mut dirs =
+            vec![repo_root().join("kernel/tests/r01a-host/src")];
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(&d).expect("src dir unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let src = std::fs::read_to_string(&p).expect("rs unreadable");
+                    if src.contains("Re-aim (u36)") {
+                        marked += 1;
+                    }
                 }
             }
         }
-        // Re-aim (a-vfscore-r1-corr): the 140 floor was written before
-        // this lane ever compiled (dead-pins hole) and was never
-        // verified — re-derived at the measured on-disk census (126);
-        // the wave remains broad.
-        assert!(
-            marked >= 126,
-            "the u36 re-aim wave touched too few files: {marked}"
+        assert_eq!(
+            marked, 126,
+            "the u36 re-aim wave file census drifted: {marked}"
         );
     }
 // Re-aim (rev class-rrc-rev-c)

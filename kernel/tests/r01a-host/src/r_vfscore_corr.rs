@@ -169,9 +169,15 @@ mod tests {
     fn f3_create_opens_the_node() {
         let srv = read_anchor(SERVER);
         let create_body = between(&srv, "pub fn create(", "/// Create a new directory.");
+        // Re-aim (vfscore-r2-corr): open_node now rides a rollback
+        // arm (remove_node) — strictly stronger than a bare `?`.
         assert!(
-            create_body.contains("fs.open_node(node_id)?;"),
+            create_body.contains("fs.open_node(node_id)"),
             "MockFsDriver::create no longer calls fs.open_node"
+        );
+        assert!(
+            create_body.contains("fs.remove_node(node_id)"),
+            "MockFsDriver::create lost the failed-open_node unwind"
         );
         assert!(
             create_body.contains("fs.create_file("),
@@ -179,7 +185,7 @@ mod tests {
         );
         // open_node AFTER create_file — a node must exist to open.
         let cf = create_body.find("fs.create_file(").unwrap();
-        let on = create_body.find("fs.open_node(node_id)?;").unwrap();
+        let on = create_body.find("fs.open_node(node_id)").unwrap();
         assert!(cf < on, "open_node runs before create_file");
     }
 
