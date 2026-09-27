@@ -158,7 +158,11 @@ fn clamp_i64_to_i32(value: i64) -> i32 {
     } else if value < i64::from(i32::MIN) {
         i32::MIN
     } else {
-        i32::try_from(value).unwrap_or(i32::MAX)
+        // Unreachable after the guards above; if one ever weakened, fail
+        // to the sign-correct bound rather than a fixed `i32::MAX`.
+        i32::try_from(value).unwrap_or_else(|_| {
+            if value < 0 { i32::MIN } else { i32::MAX }
+        })
     }
 }
 
@@ -196,7 +200,8 @@ pub fn dot_u8_i8_reference(x_u8: &[u8], w_i8: &[i8]) -> MicroTensorResult<i32> {
 /// Used for zero-point correction: `corrected = raw_dot - zero_point * sum_w`.
 /// Runs the same per-lane `dpbusds` machine as the dot reference — the
 /// `u8` activation side is all ones, so each lane quad is a sum of four
-/// weights — and is bit-for-bit identical to `sum_i8_vnni_unchecked`.
+/// weights — and is bit-for-bit identical to `dot_u8_i8_vnni_unchecked`
+/// evaluated with an all-ones activation vector.
 pub fn sum_i8_reference(w_i8: &[i8]) -> i32 {
     dpbusds_lane_fold(w_i8.len(), |i| i32::from(w_i8[i]))
 }
@@ -343,5 +348,28 @@ mod tests {
         // single-accumulator regime would answer -1 instead.
         let got = dot_u8_i8_zero_point_corrected_reference(&x, &w, 255).unwrap();
         assert_eq!(got, 20_399_999);
+    }
+
+    /// mtcore-r1-rev-1 R1R-2 probe: `clamp_i64_to_i32` saturates to the
+    /// sign-correct bound on both sides — positive overflow lands on
+    /// `i32::MAX`, negative on `i32::MIN`, boundary and in-range values
+    /// pass through exactly.
+    #[test]
+    fn clamp_i64_to_i32_saturates_by_sign() {
+        for (input, want) in [
+            (i64::MAX, i32::MAX),
+            (i64::from(i32::MAX) + 1, i32::MAX),
+            (i64::from(i32::MAX), i32::MAX),
+            (i64::MIN, i32::MIN),
+            (i64::from(i32::MIN) - 1, i32::MIN),
+            (i64::from(i32::MIN), i32::MIN),
+            (0i64, 0),
+            (1i64, 1),
+            (-1i64, -1),
+            (i64::from(i32::MAX) - 1, i32::MAX - 1),
+            (i64::from(i32::MIN) + 1, i32::MIN + 1),
+        ] {
+            assert_eq!(clamp_i64_to_i32(input), want, "clamp({input})");
+        }
     }
 }

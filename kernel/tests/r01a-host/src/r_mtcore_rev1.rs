@@ -463,9 +463,12 @@ mod tests {
         // vnni.rs per-lane machine + probes, smoke.rs typed refusals,
         // features.rs detector deleted, avx512_vnni.rs cache-routed
         // gate, dispatch.rs comment recount. 18 files, 3,460 LoC.
+        // Re-aim (mtcore-r2-corr): vnni.rs +28 (doc cite fix +
+        // sign-correct Err arm + both-signs clamp probe).
+        // 18 files, 3,488 LoC.
         assert_eq!(
             (files, loc),
-            (18, 3_460),
+            (18, 3_488),
             "microtensor-core recount drifted — re-derive if crates/ moved"
         );
     }
