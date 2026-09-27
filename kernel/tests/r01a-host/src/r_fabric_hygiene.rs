@@ -35,7 +35,7 @@ mod tests {
     const FILEREADER: &str = "user/filereader/src/main.rs";
     const ASSISTANT: &str = "assistant/src/main.rs";
     const ASSIST_CONTRACT: &str = "shared/src/assist_contract.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (merge fabric-hygiene): door moved init→pm
     const SPAWN_CONTRACT: &str = "shared/src/spawn_contract.rs";
     const LOADER: &str = "init/src/loader.rs";
     const UNTYPED: &str = "kernel/src/cap/untyped.rs";

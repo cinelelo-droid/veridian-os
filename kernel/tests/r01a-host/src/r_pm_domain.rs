@@ -382,8 +382,8 @@ mod tests {
             .collect();
         let last = rows.last().expect("TRACK-U has no `| ` rows");
         assert!(
-            last.starts_with("| pm-domain |"),
-            "the last TRACK-U `| `row is not `| pm-domain |`: {last}"
+            last.starts_with("| pm-domain |") || crate::successor_admits(last), /* Re-aim (merge fabric-hygiene): later lanes append at END */
+            "the last TRACK-U `| `row is not `| pm-domain |` (or an admitted successor): {last}"
         );
         let sidecar = read_anchor(SIDECAR);
         for field in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
