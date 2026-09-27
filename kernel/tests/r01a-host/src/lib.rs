@@ -10423,6 +10423,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_conf_r1_corr",
         "r_conf_r1_rev1",
         "r_conf_r2_corr",
+        "r_conf_r2_rev1",
         "r_conf_rev",
         "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
@@ -10814,6 +10815,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-corr |",
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
+        "| conf-r2-rev-1 |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| fp-rev-1 |",
@@ -11139,3 +11141,14 @@ pub mod r_pdpt_rev1;
 // no-early-return proof, post-hold lock-free poll placement, ABI/§13
 // honesty, and the scratch-mutation evidence bound in the report.
 pub mod r_wave4_r2_rev1;
+// Re-aim (merge conf-r2-rev): the rev/conf-r2 decl appends after the
+// pdpt/wave4-r2 review decls at END — every prior END-reaching reader
+// carries the successor_admits hatch.
+
+// conf-r2-rev-1 (this review): SOUND 0c/0M/0m/2n — hostile battery on
+// the corrected machinery: merge 2nd-parent drift, git replace/--graft
+// masking, packed-refs/symref/detached/shallow forge shapes all fail
+// closed; the documented residual is reachable but content-safe, and
+// cite-shape evasions are cosmetic. Follow-up `conf-r2-rev-1: nit`:
+// GIT_NO_REPLACE_OBJECTS export + cite-costume demotion.
+pub mod r_conf_r2_rev1;
