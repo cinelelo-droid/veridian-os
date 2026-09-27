@@ -976,7 +976,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_753, 574, 138),
+            (246, 148_868 /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */, 574, 138),
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }

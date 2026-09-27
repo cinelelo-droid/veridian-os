@@ -450,7 +450,7 @@ MSI_VECTOR_TOP: u16 = MSI_VECTOR_BASE + MSI_VECTOR_COUNT
 
 [structs kernel/src/syscall/abi.rs]
 BoundInterrupt {irq: u16; notification: crate::cap::capability::Capability; badge: u64; claim: Option<(crate::platform::device_tree::DeviceId, u32)>; msi: Option<MsiRoute>}
-MsiRoute {unit_index: usize; irte_index: u32; table_index: u16; table_base: u64; vector: u16}
+MsiRoute {unit_index: usize; irte_index: u32; table_index: u16; table_base: u64; vector: u16; irte_owner_tag: u64}
 SyscallFrame repr(C) {rax: u64; rdx: u64; rsi: u64; rdi: u64; rbx: u64; rbp: u64; r8: u64; r9: u64; r10: u64; r12: u64; r13: u64; r14: u64; r15: u64; user_rsp: u64; user_rflags: u64; user_rip: u64}
 RecvOutput (pub(crate)) repr(C) {sender_tid: u64 (pub(crate)); label: u64 (pub(crate)); length: u64 (pub(crate)); badge: u64 (pub(crate)); words: [u64; 8] (pub(crate)); extra_caps_count: u64 (pub(crate)); cap_slots: [u64; 3] (pub(crate))}
 
@@ -568,7 +568,7 @@ arm SYS_DEVICE_RESERVED_72 | SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79
 arm SYS_DEVICE_CLAIM
 arm SYS_INTERRUPT_MSI_BIND
 arm SYS_DEVICE_CFG
-body SYS_SEND sha256:08095297d5fd100e
+body SYS_SEND sha256:275c3d56f262acd4
 body SYS_RECV sha256:328fc2434c853305
 body SYS_RETYPE sha256:097cdba7095ee6e5
 body SYS_CNODE_COPY sha256:532caa7d6405bdd4
@@ -602,7 +602,7 @@ body SYS_VSPACE_CREATE sha256:121461396c7c0359
 body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
 body SYS_IOPORT_ENABLE sha256:78a1d064156d772a
 body SYS_INTERRUPT_BIND sha256:0571f101e205efd6
-body SYS_CALL sha256:444265f1ac440edd
+body SYS_CALL sha256:ed8d8892c3a996ef
 body SYS_REPLY_RECV sha256:9bd2d72f82f780f6
 body SYS_POLICY_INJECT sha256:2ee737e1e9f92aea
 body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
@@ -1421,6 +1421,7 @@ a-class-rrc-corr (R-CLASS-REV-CORR-1-1..5) | corr/class-rrc | kernel/src/syscall
 a-class-rrc-rev-corr (R-CLASS-RRC-REV-1-1..5) | corr/class-rrc-rev | kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_CNODE_MOVE takes the moved_ioport verdict from move_cap_between_slots' own in-hold return instead of a pre-move lookup_cap probe (R-CLASS-RRC-REV-1-3); SYS_IOPORT_ENABLE's cross-root arm computes the target-root coverage and writes the grant under ONE combined CAP_SPACE → THREADS[target] hold, revalidating the target's root identity in-hold (R-CLASS-RRC-REV-1-4) — plus the recompute_ioport_ranges helper body: the retry/exhaustion design is replaced by a single continuous CAP_SPACE hold spanning per-thread capture, compute and stamp (R-CLASS-RRC-REV-1-1/-1-2; the IOPORT_MUTATION_EPOCH machinery in kernel/src/cap/space.rs and its kernel/src/cap/cnode.rs call sites are gone — non-watched files) | record-class: semantic hardening under the class-rrc-rev-1 review corrective — every door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error); the in-hold moved_ioport flag and the fused coverage/write close the two TOCTOU windows without changing refusal semantics
 a-class-rrc-rev-c-corr (R-CLASS-RRC-REV-C-1/-2/-4/-5) | corr/class-rrc-rev-c | kernel/src/syscall/mod.rs — one dispatch arm body (dispatch body sha256 drift only): SYS_IOPORT_ENABLE's two-arm root split is replaced by ONE fused path — CAP_SPACE outer, THREADS[target] inner — that revalidates generation AND root identity and gates the grant on target-root coverage for the same-root case too (R-CLASS-RRC-REV-C-1); the grant_io_range/recompute_ioport_ranges helper bodies carry the capacity-refusal and deterministic-truncation documentation, and the write-only CAP_MUTATION_EPOCH machinery is gone from kernel/src/cap/space.rs + kernel/src/cap/cnode.rs (R-CLASS-RRC-REV-C-4 — non-watched files) | record-class: semantic hardening under the rev-class-rrc-rev-c findings — the door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error; the capacity refusal already returned u64::MAX, now guaranteed by the single path); no lock added, removed, or reordered
 a-conf-corr (F-CONF-1-1..11) | corr/conformance-1 | tools/check-abi-freeze.sh — the identical-manifest short-circuit no longer precedes the scope check: identical now runs the regen-provenance leg (the last manifest-touching commit's transition is replayed through the scope rules, git show-resolved corpora; shallow history FAILs) and any committed≠derived state FAILs as stale-manifest or uncovered drift (F-CONF-1-1/1-2); tools/check_abi_scope.py — where-needles are path-boundary-aware (syscall/mod.rs tails a path, bare mod/dispatch substrings removed), arm-family SYS_* rows run a per-member census with SYS_X_72/78/79 shorthand expansion (F-CONF-1-3/1-4), decision where binds to docs/ring0/decisions/ alone and its corpus ends at the next heading, capped (F-CONF-1-5/1-6); tools/freeze_manifest.py — --amend gated write (refuses uncovered drift) + latent deriver gaps closed (comma-less last field, {-next-line heads, lowercase const/static names, multi-line impl heads — all inert at HEAD); kernel/tests/r01a-host/src/lib.rs successor_admits ROWS drops the non-lane table shapes ( | --- | , | Item | , | README | , | CI | , …) and the eight admit-then-skip pin sites field-check their own row wherever it sits (F-CONF-1-7); tools/run-*.sh — xn fails closed, TOOL_SPLICED window close domain-anchored, fail-pattern hits gate overall_status, scan_chain empty-guard + post-prev occurrence binding (F-CONF-1-8/1-9); conformance/assist/src/cases.rs — the 13 link-free legs are named at the attestation boundary (F-CONF-1-10); .github/workflows/abi-freeze.yml — fetch-depth: 0 for the provenance leg; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment | §8 record-class — conformance/evidence-machinery hardening under the audit-conformance-1 corrective: the frozen surface's rows are unchanged (this row's own bake carries the u4 and a-wave4-corr markers to the manifest — F-CONF-1-2); every door's wire contract is unchanged (same args, same success/refusal shape)
+a-class2-corr (F-CLASS-2-2/2-4) | corr/class-2 | kernel/src/syscall/abi.rs — MsiRoute adjoins irte_owner_tag: u64 (kernel-internal bookkeeping only — the struct is never marshalled on the wire; the field names the IRTE band slot's mint-time generation so ISR-side quiesce_msi_route can prove ownership across the registry-drop→write window); kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_SEND and SYS_CALL serial-refusal strings derive crate::ipc::message::MAX_MSG_WORDS - 1 instead of baking 7 (F-CLASS-2-4 — same logged bound) | record-class: named-constant substitution + a kernel-internal generation field — every door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error); MsiRoute never leaves the kernel, so no marshalled wire layout moved
 
 [decisions docs/ring0/decisions]
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018

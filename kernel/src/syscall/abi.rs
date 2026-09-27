@@ -532,6 +532,14 @@ pub struct MsiRoute {
     pub table_base: u64,
     /// The reserved-band IDT vector this route delivers on.
     pub vector: u16,
+    /// a-class2-corr (F-CLASS-2-2): the IRTE band slot's mint-time
+    /// owner generation — stamped by `IrteBand::alloc_stamped` and
+    /// re-checked by `quiesce_msi_route` under SMOKE_MANAGER. The
+    /// vector alone cannot serve as the token: a claim teardown frees
+    /// the vector in the same registry-drop→write window the sweep
+    /// quiesces in, so a rebind can re-mint the same vector on the
+    /// same band slot — the generation cannot alias.
+    pub irte_owner_tag: u64,
 }
 
 /// A-36-2 / DQ-36-5(a): the reserved MSI/MSI-X IDT vector band — above

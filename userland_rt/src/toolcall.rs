@@ -2213,6 +2213,11 @@ fn exec_search(scope: &str, pat: &str, out: &mut [u8]) -> ExecOut {
 /// can't-know tail names it. `(staged, overflow)` — `overflow`
 /// marks a window carrying more lines than `DIFF_LINES_MAX`, the
 /// unexamined rows can't-know.
+// a-class2-corr (F-CLASS-2-7): the `as u16` offsets/lengths below are
+// sound only because every caller's window is `TOOL_WIN_MAX`-bounded —
+// tie that to the narrowing so a wider `TOOL_WIN_MAX` fails to compile
+// instead of silently truncating a line's position/extent.
+const _: () = assert!(TOOL_WIN_MAX <= u16::MAX as usize);
 fn stage_lines(
     win: &[u8],
     cut: bool,

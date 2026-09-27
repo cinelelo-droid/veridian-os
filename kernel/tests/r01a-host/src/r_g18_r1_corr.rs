@@ -820,7 +820,7 @@ mod tests {
 // Re-aim (g22-r3-corr)
         assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */ || a.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25): +105 sysinfo census/consts/arms */ || a.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || a.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */ || a.contains("(ASTOOL, 3543)") /* Re-aim (merge u40) */ || a.contains("(ASTOOL, 3643)") /* Re-aim (merge g27) */, "r_urt_audit1 census missing (ASTOOL, 3090)");
         assert!(
-            a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)") || a.contains("(TOOLCALL, 3158usize)") || a.contains("(TOOLCALL, 3403usize)") /* Re-aim (g25) */ || a.contains("(TOOLCALL, 3641usize)") /* Re-aim (g26) */ || a.contains("(TOOLCALL, 3666usize)") /* Re-aim (a-wave5-corr): bound guard + floor guards +25 */ || a.contains("(TOOLCALL, 3679usize)") /* Re-aim (merge shell-r3) */ || a.contains("(TOOLCALL, 3943usize)") /* Re-aim (merge g27) */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
+            a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)") || a.contains("(TOOLCALL, 3158usize)") || a.contains("(TOOLCALL, 3403usize)") /* Re-aim (g25) */ || a.contains("(TOOLCALL, 3641usize)") /* Re-aim (g26) */ || a.contains("(TOOLCALL, 3666usize)") /* Re-aim (a-wave5-corr): bound guard + floor guards +25 */ || a.contains("(TOOLCALL, 3679usize)") /* Re-aim (merge shell-r3) */ || a.contains("(TOOLCALL, 3943usize)") /* Re-aim (merge g27) */ || a.contains("(TOOLCALL, 3948usize)") /* Re-aim (a-class2-corr) */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
             "r_urt_audit1 census missing (TOOLCALL)"
         );
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -841,7 +841,7 @@ mod tests {
         assert!(l1.contains("shared/src/assist_toolcall.rs\"), 3_090") || l1.contains("shared/src/assist_toolcall.rs\"), 3_197") /* Re-aim (g25) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_322") /* Re-aim (g26) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_331") /* Re-aim (a-wave5-corr) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_537") /* Re-aim (merge shell-r3) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_543") /* Re-aim (merge u40) */ || l1.contains("assist_toolcall.rs\") == 3_543") /* Re-aim (merge u40): cell form */, "r_llm_audit1 census missing assist_toolcall cell");
         assert!(
             l1.contains("userland_rt/src/toolcall.rs\"), 3_122")
-                || l1.contains("userland_rt/src/toolcall.rs\"), 3_151") || l1.contains("userland_rt/src/toolcall.rs\"), 3_158") || l1.contains("userland_rt/src/toolcall.rs\"), 3_403") /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_641") /* Re-aim (g26) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_666") /* Re-aim (a-wave5-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_679") /* Re-aim (merge shell-r3) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_943") /* Re-aim (merge g27) */, // Re-aim (u5): +29
+                || l1.contains("userland_rt/src/toolcall.rs\"), 3_151") || l1.contains("userland_rt/src/toolcall.rs\"), 3_158") || l1.contains("userland_rt/src/toolcall.rs\"), 3_403") /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_641") /* Re-aim (g26) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_666") /* Re-aim (a-wave5-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_679") /* Re-aim (merge shell-r3) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_943") /* Re-aim (merge g27) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_948") /* Re-aim (a-class2-corr) */, // Re-aim (u5): +29
             "r_llm_audit1 census missing toolcall cell"
         );
     }
@@ -883,7 +883,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
 // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_868 /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
 // Re-aim (a-class-rrc-rev-corr)
         );
@@ -907,11 +907,11 @@ mod tests {
                 count("shared/src/assist_toolcall.rs") == 3_643 /* Re-aim (merge g27) */) /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105 /* Re-aim (merge shell-r3) */
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         // Re-aim (u5): +29 — drain_lapsed typed note + BAD_SID classify + stale-bound ABORT.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_943 /* Re-aim (merge g27) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec */); // Re-aim (g22): script arm // Re-aim (a-wave4-corr): +7 /* Re-aim (merge shell-r3) */
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_948 /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX u16 tie */ /* Re-aim (merge g27) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec */); // Re-aim (g22): script arm // Re-aim (a-wave4-corr): +7 /* Re-aim (merge shell-r3) */
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
         // Re-aim (u5): +6 — ask's typed session-lapsed print.
-        assert_eq!(count("shell/src/main.rs"), 16_616 /* Re-aim (merge u40): +957 — u40 verbs */ /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
+        assert_eq!(count("shell/src/main.rs"), 16_621 /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (merge u40): +957 — u40 verbs */ /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
         // Re-aim (g22): SCRIPT_CAP tee + exec_script /* Re-aim (merge shell-r3) */
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (u5): +21 — SLOT_EPOCH + direct-index find_sid + epoch mint.

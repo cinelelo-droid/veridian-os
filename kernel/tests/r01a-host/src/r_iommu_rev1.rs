@@ -502,7 +502,11 @@ mod tests {
         // try_lock (ISR-safe) and refuses out-of-band slots.
         let quiesce = top_fn_body(&modrs, "pub fn quiesce_msi_route(");
         assert!(quiesce.contains("try_lock"));
-        assert!(quiesce.contains("route.irte_index >= entries"));
+        /* Re-aim (a-class2-corr): F-CLASS-2-2 fused the bound read with
+         * the band's owner-generation check inside the same try_lock. */
+        assert!(quiesce.contains("route.irte_index >= still_owned.0"));
+        assert!(quiesce.contains("Some(route.irte_owner_tag)"));
+        assert!(quiesce.contains("is_allocated(route.irte_index)"));
         assert!(quiesce.contains("slots.add(route.irte_index as usize * 2)"));
         // The sibling validates the authored slot.
         let program = top_fn_body(&intel_vtd, "pub fn program_msi_irte(");
@@ -768,7 +772,7 @@ mod tests {
 // Re-aim (a-mm-corr)
 // Re-aim (a-plat-corr+pci-r1-corr merged)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 148_753 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+            (246, 148_868 /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
             "kernel/src recount drifted"
 // Re-aim (a-class-rrc-rev-corr)
         );

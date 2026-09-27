@@ -10396,6 +10396,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cap_corr",
         "r_cap_r1_corr",
         "r_cap_rev1",
+        "r_class2_corr",
         "r_class_audit1",
         "r_class_audit2",
         "r_class_rev1",
@@ -10706,6 +10707,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-mtcore-1 |", /* Re-aim (merge class-rrc): mtcore audit row unioned */
         "| a-mtcore-corr |", /* Re-aim (a-mtcore-corr): the corrective's ledger row admitted at END */
         "| a-class-rrc-rev-corr |",
+        "| a-class2-corr |",
         "| a-cnode-corr |",
         "| a-comp-corr |",
         "| a-conf-corr |", /* Re-aim (a-conf-corr): the conformance corrective's row admitted at END */
@@ -10989,3 +10991,11 @@ pub mod r_mtcore_rev1;
 // the af8f300f..5697bb55 delta. Verdict findings-filed 0c/0M/2m/5n
 // (docs/audit-class-2.md).
 pub mod r_class_audit2;
+// `r_class2_corr` — a-class2-corr, the corrective for F-CLASS-2-1..7:
+// spawn_agent staging hardened (checked phdr arithmetic + band bound +
+// agent_unwind on every failure edge), ISR quiesce gated on the IRTE
+// band's mint-time owner generation, checked usable-RAM region end,
+// refusal counts derived/pinned from the owning consts, the door MSI-X
+// walk on capchain::MAX_STANDARD_CAP_HOPS, name-based cites, and the
+// stage_lines u16 narrowing tied to TOOL_WIN_MAX (docs/a-class2-corr.md).
+pub mod r_class2_corr;

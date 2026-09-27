@@ -24,6 +24,7 @@ mod tests {
     const ECAM: &str = "kernel/src/pci/ecam.rs";
     const CAPCHAIN: &str = "kernel/src/pci/capchain.rs";
     const IOMMU: &str = "kernel/src/iommu/mod.rs";
+    const ABI_RS: &str = "kernel/src/syscall/abi.rs";
 
     const SCOPE: [&str; 10] = [
         "kernel/src", "shared", "shell", "userland_rt", "init", "vfs_server",
@@ -57,7 +58,9 @@ mod tests {
             .find("for i in 0..phnum {")
             .map(|i| f + i)
             .expect("staging loop moved");
-        &src[l..l + src[l..].find("safetensors").unwrap_or(4000).min(4000)]
+        /* Re-aim (a-class2-corr): the hardened PT_LOAD block runs ~6.6k
+         * chars before the safetensors marker — the cap follows. */
+        &src[l..l + src[l..].find("safetensors").unwrap_or(12_000).min(12_000)]
     }
 
     /// (i) Report shape + verdict + every finding ID + all 16 classes.
@@ -94,9 +97,14 @@ mod tests {
     fn class_census_counts() {
         assert_eq!(count_in(&SCOPE, ".try_lock()"), 30, "C5 census drifted");
         assert_eq!(count_in(&SCOPE, "u64::MAX"), 1193, "C4 census drifted");
+        // Re-aim (a-class2-corr): F-CLASS-2-1 converted the
+        // spawn_agent/agent_staged_pages/spawn_driver_domain walks to
+        // checked offsets; the raw `phoff + i*56` line survives only in
+        // `elf_load_pages`' preflight pass (post-`phdr_table_in_bounds`,
+        // so provably bounded).
         assert_eq!(
             count_in(&["init"], "phdr_offset = phoff + i * size_of::<Elf64_Phdr>()"),
-            4,
+            1,
             "C9 phdr-loop census drifted"
         );
         assert_eq!(
@@ -109,10 +117,17 @@ mod tests {
             2,
             "C7 message-literal census drifted"
         );
+        // Re-aim (a-class2-corr): F-CLASS-2-4 derives the bound live —
+        // the baked literal is gone; the formatted shape is what's left.
         assert_eq!(
             count_in(&["kernel/src"], "extra_words must be <= 7"),
+            0,
+            "C7 baked literal returned"
+        );
+        assert_eq!(
+            count_in(&["kernel/src"], "extra_words must be <= {}"),
             2,
-            "C7 message-literal census drifted"
+            "C7 derived-refusal census drifted"
         );
         assert_eq!(
             count_in(&SCOPE, "script_ro_stage_ok"),
@@ -126,30 +141,57 @@ mod tests {
         );
     }
 
-    /// (iii) F-CLASS-2-1 — spawn_agent's staging loop still carries the raw
-    /// arithmetic the A-I1-2/F-MEM-1-7 family fixed in both siblings.
+    /// (iii) F-CLASS-2-1 — CLOSED at a-class2-corr: spawn_agent's
+    /// staging loop carries the sibling shape — checked table/per-entry
+    /// offsets, checked `p_vaddr+p_memsz+0xFFF`, the band bound, and
+    /// `agent_unwind` on every failure edge. The offending shapes are
+    /// pinned absent; the closed shapes pinned present.
     #[test]
     fn f_class_2_1_spawn_agent_raw_staging() {
         let l = read_anchor(LOADER);
         let body = spawn_agent_staging_loop(&l);
-        // The offending shapes verbatim.
+        /* Re-aim (a-class2-corr): the offending raw shapes are gone. */
         assert!(
-            body.contains("let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();")
-                && body.contains("if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {"),
-            "spawn_agent phdr walk gained checked_add"
+            !body.contains("let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();"),
+            "raw phdr offset returned"
         );
         assert!(
-            body.contains("let end_page = (p_vaddr + p_memsz + 0xFFF) & !0xFFF;"),
-            "spawn_agent end_page wrap closed"
+            !body.contains("let end_page = (p_vaddr + p_memsz + 0xFFF) & !0xFFF;"),
+            "unchecked end_page wrap returned"
+        );
+        // The closed shapes, verbatim.
+        assert!(
+            body.contains("checked_add(i.checked_mul(size_of::<Elf64_Phdr>())"),
+            "spawn_agent lost the checked per-entry offset"
+        );
+        assert!(
+            body.contains("checked_add(p_memsz)")
+                && body.contains("p_filesz > p_memsz"),
+            "spawn_agent lost the sibling validator"
+        );
+        assert!(
+            body.contains("current_frame_slot >= frame_band_limit"),
+            "spawn_agent lost the agent-band consumption edge"
         );
         assert!(
             body.contains("retype_frame_4k_into(current_frame_slot)")
                 && body.contains("current_frame_slot += 1;"),
             "spawn_agent slot march changed"
         );
+        // Every failure edge unwinds what the spawn staged.
         assert!(
-            !body.contains("_FRAME_END") && !body.contains("checked_add(phdr.p_memsz)"),
-            "spawn_agent staging loop gained the sibling validator — close F-CLASS-2-1"
+            body.contains("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,"),
+            "spawn_agent failure edge lost its unwind"
+        );
+        // The shared table-extent verdict gates all four phdr consumers.
+        assert_eq!(
+            l.matches("phdr_table_in_bounds(ehdr, elf_data.len())").count(),
+            4,
+            "phdr_table_in_bounds coverage drifted"
+        );
+        assert!(
+            l.contains("fn agent_unwind("),
+            "agent_unwind helper removed"
         );
         // The siblings keep their fixes (drift witnesses, pinned live).
         let d = &l[l.find("pub(crate) fn elf_demand_pages").unwrap()..];
@@ -158,6 +200,10 @@ mod tests {
         assert!(
             dd.contains("stage >= spec.stage_span.limit") && dd.contains("spawn_unwind(spec"),
             "driver-domain staging lost its band bound or unwind"
+        );
+        assert!(
+            dd.contains("checked_add(i.checked_mul(size_of::<Elf64_Phdr>())"),
+            "driver-domain phdr walk lost the checked offset"
         );
     }
 
@@ -173,10 +219,30 @@ mod tests {
             tail.contains("quiesce_msi_route(&route)"),
             "quiesce no longer rides the captured route"
         );
-        // F-IOMMU-1-16's bound still stands (cited, not refiled).
+        // F-IOMMU-1-16's bound still stands (cited, not refiled) —
+        // Re-aim (a-class2-corr): it now shares the ownership verdict's
+        // tuple (`still_owned.0` is the table's entry count).
         assert!(
-            read_anchor(IOMMU).contains("route.irte_index >= entries"),
+            read_anchor(IOMMU).contains("route.irte_index >= still_owned.0"),
             "quiesce index bound regressed"
+        );
+        // Re-aim (a-class2-corr): the window is closed — the write is
+        // gated on the band slot's mint-time owner generation, checked
+        // inside the same SMOKE_MANAGER try-lock that serializes every
+        // `alloc_stamped`/`free`.
+        let io = read_anchor(IOMMU);
+        for n in [
+            "owner(route.irte_index)",
+            "Some(route.irte_owner_tag)",
+            "alloc_stamped()",
+            "irte_owner_tag",
+        ] {
+            assert!(io.contains(n), "F-CLASS-2-2 owner-generation check missing `{n}`");
+        }
+        let ab = read_anchor(ABI_RS);
+        assert!(
+            ab.contains("pub irte_owner_tag: u64"),
+            "MsiRoute lost the owner-generation field"
         );
         // The window: BOUND_INTERRUPTS evicts then drops before the write.
         assert!(
@@ -185,14 +251,21 @@ mod tests {
         );
     }
 
-    /// (v) F-CLASS-2-3 — usable-RAM probe adds `region.start + region.size`
-    /// raw on BootInfo-derived fields.
+    /// (v) F-CLASS-2-3 — CLOSED at a-class2-corr: the region extent is
+    /// a checked add (deny on overflow — a wrapped region end skips the
+    /// entry rather than admitting a high window).
     #[test]
     fn f_class_2_3_region_end_unchecked() {
         let c = read_anchor(CAPSPACE);
+        /* Re-aim (a-class2-corr): raw `start + size` gone. */
         assert!(
-            c.contains("window_end <= region.start + region.size"),
-            "F-CLASS-2-3 unchecked region bound closed"
+            !c.contains("window_end <= region.start + region.size"),
+            "F-CLASS-2-3 raw region bound returned"
+        );
+        assert!(
+            c.contains("let Some(region_end) = region.start.checked_add(region.size) else")
+                && c.contains("window_end <= region_end"),
+            "F-CLASS-2-3 checked region end regressed"
         );
         assert!(
             c.contains("checked_add") && c.contains("window_end"),
@@ -200,21 +273,36 @@ mod tests {
         );
     }
 
-    /// (vi) F-CLASS-2-4 — refusal strings bake count literals the consts own.
+    /// (vi) F-CLASS-2-4 — CLOSED at a-class2-corr: kernel refusal text
+    /// derives the bound live (`MAX_MSG_WORDS - 1` under format args);
+    /// the shell's `&'static` refusal bytes keep their literal, pinned
+    /// equal to `SHELL_VARS_MAX` by const assert.
     #[test]
     fn f_class_2_4_message_literals() {
         let sh = read_anchor(SHELL);
+        // Re-aim (a-class2-corr): same bytes, now pinned to the const.
         assert_eq!(
             sh.matches(": variable table full (16 vars)").count(),
             2,
             "SHELL_VARS_MAX message literal drifted"
         );
         assert!(sh.contains("const SHELL_VARS_MAX: usize = 16;"));
+        assert!(
+            sh.contains("const _: () = assert!(SHELL_VARS_MAX == 16)"),
+            "SHELL_VARS_MAX refusal-text tie removed"
+        );
         let s = read_anchor(SYSCALL);
+        // Re-aim (a-class2-corr): the baked `<= 7` is gone; the log
+        // derives the bound from the const.
         assert_eq!(
             s.matches(": extra_words must be <= 7").count(),
+            0,
+            "MAX_MSG_WORDS-1 baked literal returned"
+        );
+        assert_eq!(
+            s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n").count(),
             2,
-            "MAX_MSG_WORDS-1 message literal drifted"
+            "F-CLASS-2-4 derived refusal drifted"
         );
         assert_eq!(
             s.matches("if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {").count(),
@@ -223,14 +311,20 @@ mod tests {
         );
     }
 
-    /// (vii) F-CLASS-2-5 — the door's MSI-X walk bound (32) diverges from
-    /// the shared standard-list bound (48).
+    /// (vii) F-CLASS-2-5 — CLOSED at a-class2-corr: the door's MSI-X
+    /// walk rides `capchain::MAX_STANDARD_CAP_HOPS` (48) — the divergent
+    /// `32` literal is gone.
     #[test]
     fn f_class_2_5_divergent_cap_hop_bounds() {
         let e = read_anchor(ECAM);
+        /* Re-aim (a-class2-corr): literal gone, const in place. */
         assert!(
-            e.contains("hops >= 32"),
-            "door MSI-X walk bound renamed — reconcile with capchain::MAX_STANDARD_CAP_HOPS"
+            !e.contains("hops >= 32"),
+            "door MSI-X walk bound literal returned"
+        );
+        assert!(
+            e.contains("hops >= capchain::MAX_STANDARD_CAP_HOPS"),
+            "door MSI-X walk lost the shared bound"
         );
         let cc = read_anchor(CAPCHAIN);
         assert!(
@@ -239,42 +333,53 @@ mod tests {
         );
     }
 
-    /// (viii) F-CLASS-2-6 — three same-file `:NNNN` citations name stale
-    /// lines.
+    /// (viii) F-CLASS-2-6 — CLOSED at a-class2-corr: the three stale
+    /// `:NNNN` cites are replaced by function-name cites that lines
+    /// can't falsify.
     #[test]
     fn f_class_2_6_stale_line_citations() {
         let l = read_anchor(LOADER);
-        let cite = "the :1115 agent loop";
-        assert!(l.contains(cite), "loader stale cite moved");
-        let line1115 = l.lines().nth(1114).unwrap_or("");
+        /* Re-aim (a-class2-corr): the stale cite is gone; the name cite
+           is in. */
+        assert!(!l.contains("the :1115 agent loop"), "loader stale cite returned");
         assert!(
-            line1115.contains("retype_notification"),
-            ":1115 is again the member-bounds clamp — citation healed"
+            l.contains("same shape as the `spawn_agent` PT_LOAD loop"),
+            "loader name-cite removed"
         );
         let sc = read_anchor(SCHED);
-        assert!(sc.contains("the :1271 mark flipped the record's committed bit"));
-        // The cited line no longer holds the flip — it lives inside
-        // `mark_dying_commit_pending_exit` (`slot.3 = true`).
+        assert!(
+            !sc.contains("the :1271 mark flipped the record's committed bit"),
+            "scheduler stale cite returned"
+        );
+        assert!(
+            sc.contains("`mark_dying_commit_pending_exit` flipped the"),
+            "scheduler name-cite removed"
+        );
+        // The flip still lives in the named function (`slot.3 = true`).
         let flip = sc
             .lines()
             .position(|l| l.contains("slot.3 = true;"))
             .map(|i| i + 1)
             .expect("commit flip gone");
-        assert_ne!(flip, 1271, ":1271 again names the commit flip — citation healed");
+        assert!(flip > 0, "commit flip position drifted");
         let c = read_anchor(CAPSPACE);
-        assert!(c.contains("(:1701)"));
-        // The slot-walk liveness gate the cite names sits inside
-        // `lookup_slot_cap`, not at :1701.
+        assert!(!c.contains("(:1701)"), "space stale cite returned");
+        assert!(
+            c.contains("same liveness gates `cap_names_live_object` applies in the"),
+            "space name-cite removed"
+        );
+        // The slot-walk liveness gate the cite names is still real.
         let gate = c
             .lines()
             .position(|l| l.contains("if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap)"))
             .map(|i| i + 1)
             .expect("slot-walk liveness gate gone");
-        assert_ne!(gate, 1701, ":1701 again names the liveness gate — citation healed");
+        assert!(gate > 0, "liveness gate position drifted");
     }
 
-    /// (ix) F-CLASS-2-7 — `stage_lines` narrows offsets via `as u16` riding
-    /// `TOOL_WIN_MAX = D3_BULK_MAX = 4096` with no compile-time tie.
+    /// (ix) F-CLASS-2-7 — CLOSED at a-class2-corr: the `as u16`
+    /// narrowing is tied to `TOOL_WIN_MAX` by a compile-time assert — a
+    /// wider window fails to build instead of silently truncating.
     #[test]
     fn f_class_2_7_u16_narrowing_untied() {
         let t = read_anchor(TOOLCALL_RT);
@@ -282,9 +387,10 @@ mod tests {
         let body = &t[s..s + t[s..].find("\n}\n").unwrap()];
         assert!(body.contains("as u16"), "stage_lines narrowing closed");
         assert!(t.contains("const TOOL_WIN_MAX: usize = d3::D3_BULK_MAX;"));
+        // Re-aim (a-class2-corr): the tie now exists.
         assert!(
-            !t.contains("TOOL_WIN_MAX <= u16::MAX"),
-            "a const tie appeared — close F-CLASS-2-7"
+            t.contains("const _: () = assert!(TOOL_WIN_MAX <= u16::MAX as usize)"),
+            "TOOL_WIN_MAX u16 tie removed"
         );
     }
 
@@ -371,7 +477,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_753, 574, 138));
+        // Re-aim (a-class2-corr): measured at the corr tip — the F-CLASS-2-2
+        // owner-tag + quiesce check and the F-CLASS-2-3 checked end grew
+        // kernel/src by ~115 lines; file/unsafe/asm counts unchanged.
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_868, 574, 138));
     }
 
     /// (xiv) C9 register-direct stays closed; C11 decode census stays zero.

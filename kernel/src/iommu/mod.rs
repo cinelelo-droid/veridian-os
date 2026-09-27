@@ -950,9 +950,15 @@ impl IommuManager {
             .ok_or(IommuError::ProgramGuardFailed)?
             .base
             .as_u64();
-        let index = self.units[unit_index]
+        // a-class2-corr (F-CLASS-2-2): the band slot records a
+        // mint-time owner generation the returned route carries —
+        // the ISR-side quiesce re-checks it under SMOKE_MANAGER to
+        // prove the IRTE still belongs to the route it captured
+        // before writing P=0 (a teardown+rebind in the registry-drop
+        // window re-stamps the slot, so the stale tag never matches).
+        let (index, irte_owner_tag) = self.units[unit_index]
             .irte_band
-            .alloc()
+            .alloc_stamped()
             .ok_or(IommuError::CapacityFull)?;
         #[cfg(feature = "iommu-program")]
         if let Err(err) =
@@ -971,6 +977,7 @@ impl IommuManager {
             table_index,
             table_base,
             vector: u16::from(vector),
+            irte_owner_tag,
         })
     }
 
@@ -2375,6 +2382,17 @@ pub fn release_msi_route(route: &crate::syscall::MsiRoute) {
 /// the route's cached table base. Best-effort dampening — a stale IEC
 /// line may deliver once more into a now-unbound vector; the real
 /// teardown (IEC + band free) lands at claim teardown.
+///
+/// a-class2-corr (F-CLASS-2-2): the write is gated on the band slot's
+/// owner generation — checked inside a `SMOKE_MANAGER` *try*-lock, the
+/// same lock that serializes every band `alloc_stamped`/`free` (the
+/// slot's tag is stamped and cleared under it), so inside the hold the
+/// tag can never observe a half-freed or half-reminted slot. Lock
+/// order: this take adds no edge — SMOKE_MANAGER stays a leaf acquired
+/// bare (the ISR never holds another mutex), and the only existing
+/// cross-lock edge onto it is `BOUND_INTERRUPTS` → `SMOKE_MANAGER`
+/// (`reap_dead_bound_interrupts` releases routes inside its registry
+/// hold) — unchanged.
 #[cfg(feature = "iommu-program")]
 pub fn quiesce_msi_route(route: &crate::syscall::MsiRoute) {
     #[cfg(target_os = "none")]
@@ -2386,17 +2404,41 @@ pub fn quiesce_msi_route(route: &crate::syscall::MsiRoute) {
         // unit) skips the best-effort write, which is already the
         // documented semantics here; the real teardown (IEC + band
         // free) lands at claim teardown.
-        let entries = SMOKE_MANAGER
+        // a-class2-corr (F-CLASS-2-2): bound AND generation under the
+        // same SMOKE_MANAGER try-lock — the dead-notification sweep
+        // drops BOUND_INTERRUPTS before this write, so a claim
+        // teardown may have freed `irte_index` and a fresh bind
+        // re-minted it for a different route inside that window;
+        // without the owner check the present-bit write would
+        // clobber the live binding's IRTE. The band's `owner` tag is
+        // the mint's generation — stamped at `alloc_stamped` and
+        // cleared at `free`, both under this same SMOKE_MANAGER hold
+        // — so a re-minted slot always carries a different tag and
+        // the stale route's write is skipped. A vector-keyed tag
+        // would not suffice: teardown frees the vector in the same
+        // window, so a rebind can legitimately re-mint it here.
+        // A contended lock, a freed index, or a foreign tag all skip
+        // the best-effort write — already the documented semantics
+        // here (the real teardown lands at claim teardown).
+        let still_owned = SMOKE_MANAGER
             .try_lock()
             .and_then(|manager| {
                 manager
                     .units
                     .get(route.unit_index)
-                    .and_then(|unit| unit.tables.intel_ir)
-                    .map(|table| table.entries())
+                    .map(|unit| {
+                        let entries = unit
+                            .tables
+                            .intel_ir
+                            .map_or(0, |table| table.entries());
+                        let owned = unit.irte_band.is_allocated(route.irte_index)
+                            && unit.irte_band.owner(route.irte_index)
+                                == Some(route.irte_owner_tag);
+                        (entries, owned)
+                    })
             })
-            .unwrap_or(0);
-        if route.irte_index >= entries {
+            .unwrap_or((0, false));
+        if !still_owned.1 || route.irte_index >= still_owned.0 {
             return;
         }
         let slots = (route.table_base + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u64;

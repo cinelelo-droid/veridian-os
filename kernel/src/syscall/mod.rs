@@ -219,7 +219,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let extra_words = frame.r10 as usize;
             if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
-                crate::serial_println!("[SYSCALL] SYS_SEND: extra_words must be <= 7");
+                crate::serial_println!(
+                    "[SYSCALL] SYS_SEND: extra_words must be <= {}",
+                    crate::ipc::message::MAX_MSG_WORDS - 1
+                );
                 return u64::MAX;
             }
 
@@ -3438,7 +3441,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let extra_words = frame.r10 as usize;
             if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
-                crate::serial_println!("[SYSCALL] SYS_CALL: extra_words must be <= 7");
+                crate::serial_println!(
+                    "[SYSCALL] SYS_CALL: extra_words must be <= {}",
+                    crate::ipc::message::MAX_MSG_WORDS - 1
+                );
                 return u64::MAX;
             }
 

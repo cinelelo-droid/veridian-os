@@ -784,11 +784,16 @@ fn agent_staged_pages(
         return None;
     }
     let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
-    let phoff = ehdr.e_phoff as usize;
+    // a-class2-corr (F-CLASS-2-1): the same checked table-extent
+    // verdict the staging loop applies — the demand pass and the
+    // consumer must agree on what is a table (C1 parity).
+    if !phdr_table_in_bounds(ehdr, elf_data.len()) {
+        return None;
+    }
     let phnum = ehdr.e_phnum as usize;
     let mut pages = 0u64;
     for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
+        let phdr_offset = ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>();
         if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
             continue; // malformed phdr — the staging loop refuses it
         }
@@ -872,6 +877,93 @@ fn agent_frame_budget(agent_idx: u64, agent_kind: AgentKind) -> u64 {
     limit.saturating_sub(base)
 }
 
+/// a-class2-corr (F-CLASS-2-1): the program-header table is one
+/// in-member extent — `e_phoff + e_phnum * size_of::<Elf64_Phdr>()`
+/// must hold inside the byte slice under checked arithmetic. Without
+/// it an `e_phoff` near `usize::MAX` wraps the per-entry offset small,
+/// the `> len` guard passes, and the walk stages arbitrary in-buffer
+/// bytes as phdrs — which the per-segment validators then admit as
+/// legitimate PT_LOADs. Shared by the demand passes and both staging
+/// loops so the verdict is identical everywhere (C1 parity).
+fn phdr_table_in_bounds(ehdr: &Elf64_Ehdr, elf_len: usize) -> bool {
+    let Some(table_bytes) = (ehdr.e_phnum as usize).checked_mul(size_of::<Elf64_Phdr>()) else {
+        return false;
+    };
+    match (ehdr.e_phoff as usize).checked_add(table_bytes) {
+        Some(table_end) => table_end <= elf_len,
+        None => false,
+    }
+}
+
+/// a-class2-corr (F-CLASS-2-1): `spawn_agent`'s abort path — revokes
+/// every init-root slot the spawn may have minted, so a refused spawn
+/// leaves zero residue instead of a partial install. Every revoke is
+/// idempotent (`cnode_revoke` on a free slot is a harmless typed Err),
+/// so the abort runs unconditionally past the first mint — the same
+/// `spawn_unwind` shape the sibling keeps: parked-heap stores first
+/// (their cascade unmaps the provisioned translations), then the
+/// staged frame band, the kind bands minted before staging, the
+/// TCB (delete first once `tcb_create` bound a thread), and the child
+/// CNode root last — its revoke cascades every minted child cap.
+///
+/// The phys-addressed VSpace remains the documented residual (no cap
+/// names it; only the TCB_DELETE last-binder reclaims it) and the
+/// `AGENT_MEM_NEXT_SRC` untyped watermark is spend-once by ruling —
+/// identical bounds to the domain-spawn unwind. `LLM_BANDS_POPULATED`
+/// stays set after an unwind: a set bit over a freed band is the
+/// conservative direction (the next budget under-admits the shared
+/// floor, never over-admits it).
+fn agent_unwind(
+    agent_idx: u64,
+    agent_kind: AgentKind,
+    frame_hi: u64,
+    store_floor: usize,
+    tcb_bound: bool,
+) {
+    // The provision-store cursor is global — revoke only the stores
+    // this spawn parked (earlier agents' heaps keep theirs).
+    for slot in store_floor..PROVISION_STORE_NEXT.load(Ordering::Relaxed) {
+        cnode_revoke(slot as u64);
+    }
+    cnode_revoke(AGENT_MEM_GRANT_SLOT);
+    let band_base = FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE;
+    for slot in band_base..frame_hi {
+        let _ = cnode_revoke(slot);
+    }
+    if agent_kind == AgentKind::Llm {
+        let tcb_base = LLM_WORKER_TCB_BASE + agent_idx * LLM_WORKER_BAND_STRIDE;
+        let notif_base = LLM_WORKER_NOTIF_BASE + agent_idx * LLM_WORKER_BAND_STRIDE;
+        // `0..=COUNT` covers the worker TCBs, the worker start-notifs,
+        // AND the done notif parked at `notif_base + COUNT`.
+        for w in 0..=libveridian::types::LLM_WORKER_COUNT as u64 {
+            let _ = cnode_revoke(tcb_base + w);
+            let _ = cnode_revoke(notif_base + w);
+        }
+    }
+    if agent_kind == AgentKind::VfsServer {
+        for slot in [
+            VFS_READY_NOTIF_SLOT,
+            VFS_MBX_FRAME_SLOT,
+            VFS_MBX_REQ_NOTIF,
+            VFS_MBX_RSP_NOTIF,
+        ] {
+            let _ = cnode_revoke(slot);
+        }
+    }
+    if agent_kind == AgentKind::Registry {
+        let _ = cnode_revoke(202 + agent_idx * 10);
+    }
+    let _ = cnode_revoke(300 + agent_idx * 10); // self endpoint
+    let _ = cnode_revoke(301 + agent_idx * 10); // scratch frame
+    let tcb_slot = 201 + agent_idx * 10;
+    let cnode_slot = 200 + agent_idx * 10;
+    if tcb_bound {
+        let _ = tcb_delete(tcb_slot);
+    }
+    let _ = cnode_revoke(tcb_slot);
+    let _ = cnode_revoke(cnode_slot);
+}
+
 pub fn spawn_agent(
     elf_data: &[u8],
     agent_kind: AgentKind,
@@ -898,6 +990,19 @@ pub fn spawn_agent(
         }
     }
 
+    // a-class2-corr (F-CLASS-2-1): the band's consumption edge and
+    // the unwind baseline, captured before the first mint. Preflight
+    // already proved the demand fits the budget; the staging loops
+    // enforce the same edge per page (`current_frame_slot >=
+    // frame_band_limit` — the belt `stage >= spec.stage_span.limit`
+    // keeps in the sibling), so a demand that shifts between passes
+    // can never mint past the declared band. `store_floor` snapshots
+    // the provision-store cursor so `agent_unwind` revokes only this
+    // spawn's stores.
+    let store_floor = PROVISION_STORE_NEXT.load(Ordering::Relaxed);
+    let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE;
+    let frame_band_limit = current_frame_slot + agent_frame_budget(agent_idx, agent_kind);
+
     let cnode_slot = 200 + agent_idx * 10;
     let tcb_slot = 201 + agent_idx * 10;
 
@@ -908,6 +1013,14 @@ pub fn spawn_agent(
     }
     let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
 
+    // a-class2-corr (F-CLASS-2-1): the phdr table is one checked
+    // in-member extent — refuse before any mint (same verdict the
+    // demand pass reached at `agent_staged_pages` → `None`).
+    if !phdr_table_in_bounds(ehdr, elf_data.len()) {
+        print("[loader] malformed program header table\n");
+        return;
+    }
+
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
         print("[loader] Failed to create VSpace\n");
@@ -916,12 +1029,14 @@ pub fn spawn_agent(
 
     if retype_tcb(tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
 
     if retype_cnode_into(cnode_slot, 12) == u64::MAX {
         // 12-bit radix = 4096 slots
         print("[loader] Failed to allocate CNode\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
 
@@ -938,6 +1053,7 @@ pub fn spawn_agent(
     ) == u64::MAX
     {
         print("[loader] Failed to inject TCB\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
     // 2. Registry endpoint
@@ -955,6 +1071,7 @@ pub fn spawn_agent(
     ) == u64::MAX
     {
         print("[loader] Failed to inject Registry Endpoint\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
 
@@ -962,6 +1079,7 @@ pub fn spawn_agent(
     let self_endpoint_slot = 300 + agent_idx * 10;
     if crate::runtime::retype_endpoint(self_endpoint_slot) == u64::MAX {
         print("[loader] Failed to allocate Self Endpoint\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
     if cnode_mint(
@@ -973,6 +1091,7 @@ pub fn spawn_agent(
     ) == u64::MAX
     {
         print("[loader] Failed to inject Self Endpoint\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
 
@@ -982,6 +1101,7 @@ pub fn spawn_agent(
     let scratch_frame_slot = 301 + agent_idx * 10;
     if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
         print("[loader] Failed to allocate Scratch Frame\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
     if cnode_mint(
@@ -993,6 +1113,7 @@ pub fn spawn_agent(
     ) == u64::MAX
     {
         print("[loader] Failed to inject Scratch Frame\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
 
@@ -1017,6 +1138,7 @@ pub fn spawn_agent(
             ) == u64::MAX
         {
             print("[loader] Failed to inject registry probe TCB\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
     }
@@ -1037,6 +1159,7 @@ pub fn spawn_agent(
             ) == u64::MAX
         {
             print("[loader] Failed to inject vfs ready notif\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         // The bridge mailbox frame (shared page) + request/reply
@@ -1058,6 +1181,7 @@ pub fn spawn_agent(
             ) == u64::MAX
         {
             print("[loader] Failed to inject vfs mailbox frame\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         if crate::runtime::retype_notification(VFS_MBX_REQ_NOTIF) == u64::MAX
@@ -1078,6 +1202,7 @@ pub fn spawn_agent(
             ) == u64::MAX
         {
             print("[loader] Failed to inject vfs mailbox doorbells\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
     }
@@ -1095,6 +1220,7 @@ pub fn spawn_agent(
             let child_tcb_slot = libveridian::types::CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker;
             if retype_tcb(root_tcb_slot) == u64::MAX {
                 print("[loader] Failed to allocate LLM worker TCB\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
             if cnode_mint(
@@ -1106,6 +1232,7 @@ pub fn spawn_agent(
             ) == u64::MAX
             {
                 print("[loader] Failed to inject LLM worker TCB\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
 
@@ -1114,6 +1241,7 @@ pub fn spawn_agent(
                 libveridian::types::CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker;
             if retype_notification(root_notif_slot) == u64::MAX {
                 print("[loader] Failed to allocate LLM worker notification\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
             if cnode_mint(
@@ -1125,6 +1253,7 @@ pub fn spawn_agent(
             ) == u64::MAX
             {
                 print("[loader] Failed to inject LLM worker notification\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
         }
@@ -1133,6 +1262,7 @@ pub fn spawn_agent(
             worker_notif_root_base + libveridian::types::LLM_WORKER_COUNT as u64;
         if retype_notification(done_notif_root_slot) == u64::MAX {
             print("[loader] Failed to allocate LLM done notification\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         if cnode_mint(
@@ -1144,20 +1274,35 @@ pub fn spawn_agent(
         ) == u64::MAX
         {
             print("[loader] Failed to inject LLM done notification\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
     }
 
-    let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
 
     let scratch_base = 0x7000_0000_0000;
-    let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE;
 
     for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+        // a-class2-corr (F-CLASS-2-1): checked table-entry arithmetic —
+        // `phdr_table_in_bounds` already proved the extent, this keeps
+        // the per-entry offset non-wrapping by construction (the
+        // F-MEM-1-7 shape both sibling loaders carry).
+        let Some(phdr_offset) = (ehdr.e_phoff as usize)
+            .checked_add(i.checked_mul(size_of::<Elf64_Phdr>()).unwrap_or(usize::MAX))
+        else {
             print("[loader] Invalid program header offset\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+            return;
+        };
+        let Some(phdr_end) = phdr_offset.checked_add(size_of::<Elf64_Phdr>()) else {
+            print("[loader] Invalid program header offset\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+            return;
+        };
+        if phdr_end > elf_data.len() {
+            print("[loader] Invalid program header offset\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
@@ -1169,15 +1314,54 @@ pub fn spawn_agent(
             let p_memsz = phdr.p_memsz;
             let p_offset = phdr.p_offset;
 
+            // a-class2-corr (F-CLASS-2-1): the sibling validator —
+            // `p_filesz <= p_memsz`, `p_offset + p_filesz` inside the
+            // member, `p_vaddr + p_memsz + 0xFFF` not wrapping. A
+            // malformed phdr refuses with the spawn fully unwound
+            // (the `agent_staged_pages` demand pass runs the identical
+            // checks upstream, so this is the belt).
+            if p_filesz > p_memsz {
+                print("[loader] malformed program header\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+                return;
+            }
+            match p_offset.checked_add(p_filesz) {
+                Some(copy_end) if copy_end <= elf_data.len() as u64 => {}
+                _ => {
+                    print("[loader] malformed program header\n");
+                    agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+                    return;
+                }
+            }
+            let Some(mem_end) = p_vaddr
+                .checked_add(p_memsz)
+                .and_then(|v| v.checked_add(0xFFF))
+            else {
+                print("[loader] malformed program header\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+                return;
+            };
+
             let start_page = p_vaddr & !0xFFF;
-            let end_page = (p_vaddr + p_memsz + 0xFFF) & !0xFFF;
+            let end_page = mem_end & !0xFFF;
             let pages = (end_page - start_page) / 4096;
 
             for p in 0..pages {
+                // a-class2-corr (F-CLASS-2-1): the band's consumption
+                // edge — preflight made it unreachable; refuse
+                // closed anyway rather than retype into the next
+                // agent's band (the sibling's `stage >=
+                // spec.stage_span.limit` shape).
+                if current_frame_slot >= frame_band_limit {
+                    print("[loader] agent frame band exhausted; spawn denied\n");
+                    agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+                    return;
+                }
                 let page_vaddr = start_page + p * 4096;
 
                 if retype_frame_4k_into(current_frame_slot) == u64::MAX {
                     print("[loader] failed to allocate frame\n");
+                    agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                     return;
                 }
 
@@ -1188,6 +1372,7 @@ pub fn spawn_agent(
                 ) == u64::MAX
                 {
                     print("[loader] failed to map scratch frame\n");
+                    agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                     return;
                 }
 
@@ -1223,6 +1408,7 @@ pub fn spawn_agent(
 
                 if frame_unmap(current_frame_slot) == u64::MAX {
                     print("[loader] failed to unmap scratch frame\n");
+                    agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                     return;
                 }
 
@@ -1237,6 +1423,7 @@ pub fn spawn_agent(
                 if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX
                 {
                     print("[loader] failed to map frame into child vspace\n");
+                    agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                     return;
                 }
 
@@ -1251,8 +1438,14 @@ pub fn spawn_agent(
         for p in 0..st_pages {
             let page_vaddr = st_base + (p as u64) * 4096;
 
+            if current_frame_slot >= frame_band_limit {
+                print("[loader] agent frame band exhausted; spawn denied\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+                return;
+            }
             if retype_frame_4k_into(current_frame_slot) == u64::MAX {
                 print("[loader] failed to allocate frame for safetensors\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
 
@@ -1263,6 +1456,7 @@ pub fn spawn_agent(
             ) == u64::MAX
             {
                 print("[loader] failed to map scratch frame for safetensors\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
 
@@ -1280,12 +1474,14 @@ pub fn spawn_agent(
 
             if frame_unmap(current_frame_slot) == u64::MAX {
                 print("[loader] failed to unmap scratch frame for safetensors\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
 
             let flags = veridian_shared::syscall_abi::FRAME_MAP_WRITE; // RW
             if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
                 print("[loader] failed to map safetensors frame into child vspace\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                 return;
             }
             current_frame_slot += 1;
@@ -1298,8 +1494,14 @@ pub fn spawn_agent(
     // (`staged_len == 0`), never a faulting read of a
     // contractually-optional mapping.
     if agent_kind == AgentKind::Llm {
+        if current_frame_slot >= frame_band_limit {
+            print("[loader] agent frame band exhausted; spawn denied\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+            return;
+        }
         if retype_frame_4k_into(current_frame_slot) == u64::MAX {
             print("[loader] failed to allocate weights-info frame\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         if frame_map(
@@ -1309,6 +1511,7 @@ pub fn spawn_agent(
         ) == u64::MAX
         {
             print("[loader] failed to map scratch frame for weights-info\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         let staged_len = safetensors_data.map_or(0u64, |s| s.len() as u64);
@@ -1320,6 +1523,7 @@ pub fn spawn_agent(
         }
         if frame_unmap(current_frame_slot) == u64::MAX {
             print("[loader] failed to unmap scratch frame\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         if vspace_map_frame(
@@ -1330,6 +1534,7 @@ pub fn spawn_agent(
         ) == u64::MAX
         {
             print("[loader] failed to map weights-info frame into child vspace\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         current_frame_slot += 1;
@@ -1342,13 +1547,20 @@ pub fn spawn_agent(
 
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
+        if current_frame_slot >= frame_band_limit {
+            print("[loader] agent frame band exhausted; spawn denied\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+            return;
+        }
         if retype_frame_4k_into(current_frame_slot) == u64::MAX {
             print("[loader] failed to allocate stack frame\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         let flags = veridian_shared::syscall_abi::FRAME_MAP_WRITE;
         if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
             print("[loader] failed to map stack frame\n");
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         current_frame_slot += 1;
@@ -1368,6 +1580,7 @@ pub fn spawn_agent(
             heap_size,
             AGENT_MEM_GRANT_SLOT,
         ) {
+            agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
         }
         if agent_idx == 1 {
@@ -1379,6 +1592,7 @@ pub fn spawn_agent(
                     libveridian::types::LLM_WORKER_STACK_SIZE,
                     AGENT_MEM_GRANT_SLOT,
                 ) {
+                    agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
                     return;
                 }
             }
@@ -1388,22 +1602,28 @@ pub fn spawn_agent(
     // Bind thread
     if tcb_create(tcb_slot, agent_idx) == u64::MAX {
         print("[loader] failed to create TCB thread\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
     }
 
-    // Configure and start TCB
+    // Configure and start TCB — past `tcb_create` the thread is bound,
+    // so the unwind deletes it before the cap revoke (the sibling's
+    // `tcb_created` arm).
     if tcb_configure(tcb_slot, ehdr.e_entry, stack_top, vspace_phys, cnode_slot) == u64::MAX {
         print("[loader] failed to configure TCB\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true);
         return;
     }
 
     if tcb_set_priority(tcb_slot, 128) == u64::MAX {
         print("[loader] failed to set priority\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true);
         return;
     }
 
     if tcb_start(tcb_slot) == u64::MAX {
         print("[loader] failed to start TCB\n");
+        agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true);
         return;
     }
 
@@ -1689,6 +1909,12 @@ const PLATFORM_CLAIM_SLOTS: u64 = 2;
 /// malformed program-header run — the same refusal the staging loop
 /// would hit mid-stream, moved left so it lands before any mint.
 fn elf_load_pages(ehdr: &Elf64_Ehdr, elf_data: &[u8]) -> Option<u64> {
+    // a-class2-corr (F-CLASS-2-1): the checked table-extent verdict —
+    // `None` on a wrapping/oversized `e_phoff + e_phnum` run, the same
+    // refusal every consumer of this table applies.
+    if !phdr_table_in_bounds(ehdr, elf_data.len()) {
+        return None;
+    }
     let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
     let mut pages = 0u64;
@@ -2919,11 +3145,33 @@ pub fn spawn_driver_domain(
     //    revoking it would reclaim the frame and unmap the child page.
     const SCRATCH: u64 = 0x7000_0000_0000;
     let mut stage = spec.stage_span.base;
-    let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
+    // a-class2-corr (F-CLASS-2-1): the checked table-extent verdict —
+    // `elf_load_pages`' upstream demand pass refuses the same shape,
+    // so this is the belt at consumption (before any staging mint).
+    if !phdr_table_in_bounds(ehdr, elf_data.len()) {
+        print("[loader] malformed program header table\n");
+        spawn_unwind(spec, spec.stage_span.base, 0, true);
+        return false;
+    }
     for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+        // a-class2-corr (F-CLASS-2-1): the checked per-entry offset —
+        // `phdr_table_in_bounds` makes it provably non-wrapping; the
+        // checked form keeps that true by construction (the F-MEM-1-7
+        // shape both sibling loaders carry).
+        let Some(phdr_offset) = (ehdr.e_phoff as usize)
+            .checked_add(i.checked_mul(size_of::<Elf64_Phdr>()).unwrap_or(usize::MAX))
+        else {
+            print("[loader] Invalid program header offset\n");
+            spawn_unwind(spec, stage, 0, true);
+            return false;
+        };
+        let Some(phdr_end) = phdr_offset.checked_add(size_of::<Elf64_Phdr>()) else {
+            print("[loader] Invalid program header offset\n");
+            spawn_unwind(spec, stage, 0, true);
+            return false;
+        };
+        if phdr_end > elf_data.len() {
             print("[loader] Invalid program header offset\n");
             spawn_unwind(spec, stage, 0, true);
             return false;
@@ -2985,10 +3233,10 @@ pub fn spawn_driver_domain(
                 for byte in 0..4096usize {
                     let file_pos = file_off_base + byte as u64;
                     // a-i1-corr/A-I1-2 belt: the member-bounds clamp
-                    // (same shape as the :1115 agent loop) — the phdr
-                    // validator above makes the second conjunct
-                    // unreachable; a still-bound read never escapes
-                    // `elf_data` regardless.
+                    // (same shape as the `spawn_agent` PT_LOAD loop) —
+                    // the phdr validator above makes the second
+                    // conjunct unreachable; a still-bound read never
+                    // escapes `elf_data` regardless.
                     if file_pos < copy_file_end && file_pos < elf_data.len() as u64 {
                         core::ptr::copy_nonoverlapping(
                             elf_data.as_ptr().add(file_pos as usize),
