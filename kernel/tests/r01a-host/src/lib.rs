@@ -10541,6 +10541,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_rev1",
         "r_shell_ro_gate_rev1", /* Re-aim (merge shell-r3) */
+        // Re-aim (shellverbs-rev-1): review pin file admitted at END.
+        "r_shellverbs_rev1",
         "r_sys_audit1",
         "r_sys_corr1",
         "r_sys_r1_corr",
@@ -10873,6 +10875,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-rev-1 |",
         "| shell-ro-gate-rev-1 |", /* Re-aim (merge shell-r3) */
+        // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
+        "| shellverbs-rev-1 |",
         "| sys-r1-corr |",
         "| sys-rev-1 |",
         "| tcb-r1-corr |",
@@ -11056,3 +11060,10 @@ pub mod r_kvcache_r2_rev1;
 // checked_add epoch mints priced before mutation, compositional
 // share-leg bound — crate edits only, zero kernel/src bytes.
 pub mod r_kvcache_r3_corr;
+
+// `r_shellverbs_rev1` — the shellverbs-rev-1 adversarial review of the
+// eight un-reviewed verb lanes (REVIEW-SHELLVERBS-1, verdict REVISE
+// 0c/0M/2m/1n): RO dispatch gate verified fail-closed, two unchecked-
+// arithmetic defects pinned verbatim (mktemp shift, split div-ceil)
+// — zero kernel/src bytes.
+pub mod r_shellverbs_rev1;
