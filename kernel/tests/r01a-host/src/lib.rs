@@ -10397,6 +10397,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cap_r1_corr",
         "r_cap_rev1",
         "r_class2_corr",
+        "r_class2_corr_rev1", /* Re-aim (class2-corr-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
         "r_class_rev1",
@@ -10787,6 +10788,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| cap-rev-1 |",
         "| class-rev-corr-rev-1 |",
         "| class-rrc-rev-1 |", /* Re-aim (class-rrc-rev-1) */
+        "| class2-corr-rev-1 |", /* Re-aim (class2-corr-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -10999,3 +11001,9 @@ pub mod r_class_audit2;
 // walk on capchain::MAX_STANDARD_CAP_HOPS, name-based cites, and the
 // stage_lines u16 narrowing tied to TOOL_WIN_MAX (docs/a-class2-corr.md).
 pub mod r_class2_corr;
+
+// `r_class2_corr_rev1` — the class2-corr-rev-1 adversarial review of
+// a-class2-corr (01e18398): REVISE 0c/0M/2m/2n — quiesce write-after-
+// guard-drop residual + dead-notif route leak findings filed
+// (docs/reviews/REVIEW-CLASS2-CORR.md).
+pub mod r_class2_corr_rev1;
