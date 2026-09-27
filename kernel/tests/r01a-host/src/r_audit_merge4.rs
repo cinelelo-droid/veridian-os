@@ -77,7 +77,9 @@ mod tests {
     /// fails here.
     #[test]
     fn central_table_at_merged_truth() {
-        assert_eq!(crate::current_value("recount:kernel_loc"), "149_122");
+        // Re-aim (merge audit-merge-4): 149_122 -> 149_165 (class3-r1-corr
+        // landed +43 pending-exit lines between branch base and merge).
+        assert_eq!(crate::current_value("recount:kernel_loc"), "149_165");
         assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 16640)");
         assert_eq!(crate::current_value("census:SHELL_k"), "16_640");
         assert_eq!(crate::current_value("census:ASTOOL"), "(ASTOOL, 3660)");
@@ -135,7 +137,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_122, 574, 138),
+            (246, 149_165, 574, 138), // Re-aim (merge audit-merge-4)
             "kernel/src recount tuple drifted from merged truth"
         );
     }
@@ -233,7 +235,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!(users, 53, "central-table user census drifted");
+        // Re-aim (merge audit-merge-4): 53 -> 57 (door1-corr, wave-a-c2,
+        // class3-r1-corr re-aims adopted the central table post-branch).
+        assert_eq!(users, 57, "central-table user census drifted");
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and
