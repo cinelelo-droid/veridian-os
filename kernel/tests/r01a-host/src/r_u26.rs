@@ -348,7 +348,7 @@ mod tests {
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
             // Re-aim (u30): the case verb tail.
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoin\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoinpastesplitfmtseqyesmktemptimeuname\"", // Re-aim (u40): the pipeutils tail
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }

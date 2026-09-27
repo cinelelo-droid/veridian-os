@@ -1469,7 +1469,7 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_331 /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_337 /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */ /* Re-aim (u40): +6 Mutating arms */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         // Re-aim (u5): +29 — drain_lapsed note + BAD_SID mid-drain classify.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_666 /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr): +7 toolcall.rs LoC */ /* Re-aim (g25) */); // Re-aim (g22): script arm
@@ -1780,7 +1780,7 @@ mod tests {
         }
         // END position: only successor-family rows may follow.
 
-        const FAMILIES: [&str; 59] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
+        const FAMILIES: [&str; 60] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1850,6 +1850,7 @@ mod tests {
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
     "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
+    "| U40 |", /* Re-aim (u40) */
         
             "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
         ];
@@ -2011,7 +2012,7 @@ mod tests {
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
         // Re-aim (g25): +1 member — the sysinfo lane lands at END.
-        const LAST_OK: [&str; 67] = [
+        const LAST_OK: [&str; 68] = [ /* Re-aim (u40): +r_u40 */
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2117,7 +2118,7 @@ mod tests {
             "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
             "pub mod r_mm_corr1;",  /* Re-aim (a-mm-corr) */
               /* Re-aim (g24) */
-            "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", "pub mod r_g26;", /* Re-aim (g26) */ /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
+            "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", "pub mod r_g26;", /* Re-aim (g26) */ /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */ "pub mod r_u40;", /* Re-aim (u40) */
         
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
         ];

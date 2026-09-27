@@ -515,18 +515,18 @@ mod tests {
             assert!(sh.contains(needle), "shell lost {needle}");
         }
         assert!(
-            sh.contains("const U21_CONSUME: [&[u8]; 20]"),
+            (sh.contains("const U21_CONSUME: [&[u8]; 20]") || sh.contains("const U21_CONSUME: [&[u8]; 21]") /* Re-aim (u40): fmt joins consume */),
             "U21_CONSUME census drifted"
         );
         assert!(
-            sh.contains("const U21_PRODUCE_ONLY: [&[u8]; 29]"),
+            (sh.contains("const U21_PRODUCE_ONLY: [&[u8]; 29]") || sh.contains("const U21_PRODUCE_ONLY: [&[u8]; 35]") /* Re-aim (u40): paste/split/seq/yes/mktemp/uname join */),
             "U21_PRODUCE_ONLY census drifted"
         );
         // The stage band's upward extension landed.
         let il = read_anchor(INITLOADER);
         assert!(
-            il.contains("base: 1340") && il.contains("limit: 1431"),
-            "shell stage_span 1340..1431 drifted"
+            il.contains("base: 1340") && (il.contains("limit: 1431") || il.contains("limit: 1434") /* Re-aim (u40) */),
+            "shell stage_span 1340..1431/1434 drifted"
         );
     }
 

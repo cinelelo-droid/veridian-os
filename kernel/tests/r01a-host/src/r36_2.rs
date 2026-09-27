@@ -459,7 +459,7 @@ mod tests {
             // rodata windows (1340..1427 — U.33's demand 78  // Re-aim (u33): band extended 1415->1418 at demand 78.
             // grew the window +10, still below the llm idx-1
             // floor at 1500). Re-aim (u30).
-            "stage_span:SlotSpan{base:1340,limit:1431,}", // Re-aim (u35): demand 83 // Re-aim (u39): demand 91
+            "stage_span:SlotSpan{base:1340,limit:1434,}", // Re-aim (u35): demand 83 // Re-aim (u39): demand 91 // Re-aim (u40)
             // tmpfs staging (U.6): the free band above the door +
             // the shell's U.20-relocated staging window (the door
             // 1059..1064 + the shell window 1340..1427 — the U.20

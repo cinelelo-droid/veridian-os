@@ -10551,6 +10551,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u37",
         "r_u38",
         "r_u39",
+        "r_u40", /* Re-aim (u40) */
         "r_u4",
         "r_u5",
         "r_ulib_audit1",
@@ -10683,6 +10684,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U37 |",
         "| U38 |",
         "| U39 |",
+        "| U40 |", /* Re-aim (u40) */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -10887,3 +10889,7 @@ pub mod r_u36;
 // teardown free-ordering, the set_len doc drift, and this lane-file
 // declaration hole (now census-pinned).
 pub mod r_vfscore_r1_corr;
+
+// U40: the small file/stream verbs — paste/split/fmt/seq/yes/mktemp/
+// time/uname pins (END placement per lane convention).
+pub mod r_u40;

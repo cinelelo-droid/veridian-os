@@ -5203,10 +5203,13 @@ const PIPE_SEGS_MAX: usize = 8;
 /// stdout rows stage onward like `grep`'s. U39's `nl`/`tac`/`rev`/
 /// `fold` join — the row-shapers read the staged rows when their
 /// `[name]` operand is absent, exactly like `sort` mid-pipe.
-const U21_CONSUME: [&[u8]; 20] = [
+/// U40's `fmt` joins — the paragraph reflow reads the staged rows
+/// when its `[name]` operand is absent (the `fold` shape verbatim)
+/// and its output stages onward like `grep` mid-pipe.
+const U21_CONSUME: [&[u8]; 21] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
     b"od", b"hexdump", b"xxd", b"strings", b"read", b"tee", b"xargs",
-    b"sed", b"nl", b"tac", b"rev", b"fold",
+    b"sed", b"nl", b"tac", b"rev", b"fold", b"fmt",
 ];
 /// The produce-only census — verbs whose con output is text rows
 /// (consumers produce too — `grep` mid-pipe is both). `true`/
@@ -5224,12 +5227,18 @@ const U21_CONSUME: [&[u8]; 20] = [
 /// `| getopts` stage both stay `pipe: err unsupported` census-side.
 /// U39's `comm`/`join` sit here — the two-operand compares emit
 /// rows and never read a capture (their inputs are always files).
-const U21_PRODUCE_ONLY: [&[u8]; 29] = [
+/// U40's `paste`/`split`/`seq`/`yes`/`mktemp`/`uname` join —
+/// `paste`/`split` read file operands, `seq`/`yes`/`uname` emit
+/// bounded rows from args alone, `mktemp` prints the minted name;
+/// none read `PIPE_IN`, so only the stage-0 seat fits them and
+/// `x | paste`-shaped legs stay `pipe: err unsupported`
+/// census-side. `time` stays unseated verbatim like `eval`.
+const U21_PRODUCE_ONLY: [&[u8]; 35] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
     b"history", b"expr", b"read", b"printf", b"trap", b"comm",
-    b"join",
+    b"join", b"paste", b"split", b"seq", b"yes", b"mktemp", b"uname",
 ];
 
 /// Producer-capture flag — set while a non-last stage dispatches.
@@ -10800,6 +10809,937 @@ fn cmd_join(con: u64, arg: Option<&str>) {
     print("\n");
 }
 
+// ── U40: the small file/stream verbs — `paste`/`split`/`fmt`/`seq`/
+// `yes`/`mktemp`/`time`/`uname` ──────────────────────────────────
+//
+// The remaining POSIX file/stream tail, all client-side over the
+// existing legs: `paste`/`split`/`fmt` ride the u17 read arm
+// (STAT+OPEN+bounded scan) exactly like `comm`/`join`/`fold`;
+// `seq`/`yes`/`uname` emit staged rows with no file leg at all;
+// `mktemp` writes through the tmpfs write discipline `write`/
+// `mkdir` carry (gate + STAT + CREATE); `time` re-enters
+// `dispatch_line` like `eval` and reads the kernel telemetry
+// page's `cpu_ticks` — the RO page every domain's vspace maps
+// (`TELEMETRY_USER_VA`, kernel/src/loader/mod.rs).
+//
+// Every bound is a reused constant and every refusal is the U37
+// typed shape (`<verb>: flag`, `usage:`, `<verb>: <class>`):
+//   * `paste [-d LIST] <a> <b>` — side-by-side merge, TAB default
+//     delimiter, the `-d` byte list cycles per junction (`\t`,
+//     `\n`, `\\`, `\0`=empty escapes). Exactly two operands — the
+//     staged halves bound it (a third is `paste: too many
+//     operands`); a missing file is the shared `err <tag>`.
+//   * `split [-l N] <file> [prefix]` — N-line chunks (default
+//     1000) into `tmp:<prefix>aa..`. The whole chunk plan
+//     preflights BEFORE the first CREATE: chunk count over the
+//     tmpfs slot cap (8) or a malformed name refuses typed with
+//     zero writes; a mid-write ERR deletes the partial chunk
+//     (the `fs_copy` posture) but earlier chunks stay — named in
+//     the report, POSIX's own partial-write shape.
+//   * `fmt [-w N] [name]` — greedy word reflow at width N
+//     (default 75, bound `DIFF_LINE_LEN` like `fold`); blank
+//     rows break the paragraph verbatim; `-x` outside `-w`/`--`
+//     is `fmt: flag` (POSIX's `-s`/`other` included — unsupported
+//     is refused, never ignored).
+//   * `seq [FIRST [INC]] LAST` — i64 rows; `inc=0` is
+//     `seq: zero increment`, a non-numeric operand `seq: bad
+//     number`, a `-x` that fails the i64 parse `seq: flag`
+//     (negative operands stay reachable — `-5` IS a number).
+//     Rows cap at `U40_ROW_MAX` with the `+<N> more` tail.
+//   * `yes [STR]` — repeats the raw arg tail (default `y`) until
+//     `U40_ROW_MAX` rows stage, then `+? more` — an infinite
+//     stream's honest cap (never a hang; `yes` takes no flags —
+//     a `-x` arg IS the repeated text, the POSIX/GNU shape).
+//   * `mktemp [TEMPLATE]` — the trailing `X` run fills with hex
+//     digits of a per-shell counter (`U40_MKTEMP_CTR` — the shell
+//     holds no RNG; uniqueness comes from the bounded
+//     STAT-not-found + CREATE retry loop ≤`MKTEMP_TRIES`, the
+//     digits just pick candidates). `tmp:`-prefix strips; a
+//     `blk:`/`/` template or a name over the wire bound refuses
+//     `mktemp: bad template`.
+//   * `time <cmd...>` — `cpu_ticks` before/after the inner line's
+//     `dispatch_line`, then `real <delta>` on the console; the
+//     inner verdict propagates like `eval`'s (a `quit` inside
+//     exits the REPL) and the shared `EVAL_DEPTH` bound still
+//     holds (`time` spending it is the same re-entry the
+//     guard exists for).
+//   * `uname [-a]` — `veridian`; `-a` adds the fixed
+//     `<release> x86_64` identity row; other `-x` flags are
+//     `uname: flag`.
+//
+// Pipe census: `fmt` joins `U21_CONSUME` (file-or-pipe like
+// `fold`); `paste`/`split`/`seq`/`yes`/`mktemp`/`uname` join
+// `U21_PRODUCE_ONLY` (file/arg operands only — `paste`'s and
+// `split`'s inputs are always files, `mktemp`'s a name mint,
+// and none ever read `PIPE_IN`, so only the stage-0 seat fits);
+// `time` stays unseated verbatim like `eval` — it re-dispatches
+// the inner line itself.
+// Script census: `split`/`mktemp`/`time` join `script_head_class`'s
+// Mutating arm (the `eval`/`source` precedent — `time` mints an
+// uncensused re-dispatch like `eval`); the rest ride ReadOnly.
+
+/// U40: the staged-input line bound — `DIFF_MAX_LINES` verbatim.
+const U40_MAX_LINES: usize = DIFF_MAX_LINES;
+/// U40: the operand byte cap — `DIFF_MAX_BYTES` verbatim.
+const U40_MAX_BYTES: u64 = DIFF_MAX_BYTES;
+/// U40: the emitted-row bound for `seq`/`yes` — the same
+/// `DIFF_MAX_LINES` budget a row-shaper already stages.
+const U40_ROW_MAX: usize = DIFF_MAX_LINES;
+/// `fmt`'s default width — the POSIX 75 columns.
+const FMT_W_DEFAULT: u64 = 75;
+/// `fmt`'s max width — a `-w` past `DIFF_LINE_LEN` can never
+/// reflow a staged row, so it refuses `bad width` rather than
+/// parsing as a no-op (`FOLD_W_MAX`'s rule verbatim).
+const FMT_W_MAX: u64 = DIFF_LINE_LEN as u64;
+/// `split`'s default lines-per-chunk — the POSIX 1000 (staged
+/// input can never reach it; the operand parses for shape and
+/// the stage carries the real bound).
+const SPLIT_L_DEFAULT: u64 = 1000;
+/// `split`'s chunk-plan bound — tmpfs's own file cap
+/// (`TMPFS_MAX_FILES`, mirrored at `DF_TMPFS_SLOTS`): a plan
+/// needing more chunks refuses before a single write mints.
+const U40_TMPFS_SLOTS: u64 = DF_TMPFS_SLOTS;
+/// `mktemp`'s candidate-retry bound — a census that can't find a
+/// fresh name in `MKTEMP_TRIES` refuses `mktemp: too many tries`.
+const MKTEMP_TRIES: u64 = 32;
+/// The `mktemp` candidate base — one monotonic counter inside the
+/// shell, the documented fallback (a census finds no RNG surface
+/// in shell.elf: uniqueness is enforced by the bounded
+/// STAT-not-found retry, never by the digits' spread).
+static mut U40_MKTEMP_CTR: u64 = 0;
+/// The release field `uname` prints — the kernel banner's own
+/// version (`VeridianOS Microkernel v0.1.0`, kernel/src/main.rs).
+const UNAME_RELEASE: &str = "0.1.0";
+/// The shared telemetry page — `TELEMETRY_USER_VA`
+/// (kernel/src/loader/mod.rs `0x7FFF_FF00_0000`), RO-mapped into
+/// every spawned domain's vspace; `cpu_ticks` is byte offset 24
+/// in the frozen `repr(C) TelemetryData` (the fourth AtomicU64).
+const U40_TELEMETRY_VA: u64 = 0x7FFF_FF00_0000;
+const U40_TICKS_OFF: u64 = 24;
+
+/// One `cpu_ticks` read off the RO telemetry page — a volatile
+/// u64, no syscall (the page is a published read-only mapping).
+fn u40_ticks() -> u64 {
+    unsafe {
+        core::ptr::read_volatile(
+            (U40_TELEMETRY_VA + U40_TICKS_OFF) as *const u64,
+        )
+    }
+}
+
+/// `paste [-d LIST] <a> <b>` — the side-by-side merge: row `i` of
+/// `a`, the cycled delimiter byte, row `i` of `b`; a short side
+/// emits empty rows so the delimiter shape holds (the GNU shape —
+/// `a<TAB>` for an exhausted `b`). `-d LIST`/`-dLIST` carry the
+/// delim bytes (`\t`→TAB, `\n`→LF, `\\`→`\`, a `\x` emits `x`,
+/// `\0` emits nothing — an all-`\0` list abuts columns); other
+/// `-x` tokens are `paste: flag`, `--` ends flags. Exactly two
+/// operands — the `SORT_LINES` halves bound the stage (a third
+/// operand is `paste: too many operands`); each side rides
+/// `U40_MAX_LINES`/`U40_MAX_BYTES`.
+#[inline(never)]
+fn cmd_paste(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut dlist = [0u8; 32];
+    let mut nd: usize = 0;
+    let mut dset = false;
+    let mut ops: [&str; 2] = ["", ""];
+    let mut nops = 0usize;
+    let mut done = false;
+    let mut toks = arg.split(' ').filter(|t| !t.is_empty());
+    while let Some(tok) = toks.next() {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && (tok == "-d" || (tok.len() > 2 && tok.starts_with("-d"))) {
+            // `-d LIST` two-token and `-dLIST` fused both parse —
+            // the list text feeds the escape walk below.
+            let list = if tok == "-d" {
+                match toks.next() {
+                    Some(t) => t,
+                    None => {
+                        refuse_line(con, "usage: paste [-d LIST] <a> <b>");
+                        return;
+                    }
+                }
+            } else {
+                &tok[2..]
+            };
+            if dset {
+                refuse_line(con, "paste: bad delimiters");
+                return;
+            }
+            dset = true;
+            let lb = list.as_bytes();
+            let mut i = 0usize;
+            while i < lb.len() {
+                if lb[i] == b'\\' && i + 1 < lb.len() {
+                    let d = match lb[i + 1] {
+                        b't' => b'\t',
+                        b'n' => b'\n',
+                        b'0' => 0,
+                        c => c,
+                    };
+                    if nd < dlist.len() {
+                        dlist[nd] = d;
+                        nd += 1;
+                    } else {
+                        refuse_line(con, "paste: bad delimiters");
+                        return;
+                    }
+                    i += 2;
+                } else {
+                    if nd < dlist.len() {
+                        dlist[nd] = lb[i];
+                        nd += 1;
+                    } else {
+                        refuse_line(con, "paste: bad delimiters");
+                        return;
+                    }
+                    i += 1;
+                }
+            }
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"paste");
+            refuse_line(con, ": flag");
+            return;
+        } else if nops < ops.len() {
+            ops[nops] = tok;
+            nops += 1;
+        } else {
+            refuse_line(con, "paste: too many operands");
+            return;
+        }
+    }
+    if nops < 2 {
+        refuse_line(con, "usage: paste [-d LIST] <a> <b>");
+        return;
+    }
+    if !dset {
+        // The default delimiter is a single TAB — the POSIX shape.
+        dlist[0] = b'\t';
+        nd = 1;
+    }
+    let (svc_a, path_a) = resolve_ns(ops[0]);
+    let (svc_b, path_b) = resolve_ns(ops[1]);
+    if path_a.is_empty()
+        || path_a.len() > VFS_NAME_CAP
+        || path_b.is_empty()
+        || path_b.len() > VFS_NAME_CAP
+    {
+        refuse_line(con, "paste: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (rows_a, rows_b) = stage.split_at_mut(U40_MAX_LINES);
+    let (lens_a, lens_b) = lens.split_at_mut(U40_MAX_LINES);
+    let Some(na) = u17_stage_lines(
+        con, "paste", svc_a, path_a, U40_MAX_BYTES, rows_a, lens_a,
+    ) else {
+        return;
+    };
+    let Some(nb) = u17_stage_lines(
+        con, "paste", svc_b, path_b, U40_MAX_BYTES, rows_b, lens_b,
+    ) else {
+        return;
+    };
+    let n = na.max(nb);
+    for i in 0..n {
+        if i < na {
+            con_write_utf8(con, &rows_a[i][..lens_a[i] as usize]);
+        }
+        if nd > 0 {
+            let d = dlist[i % nd];
+            if d != 0 {
+                let _ = con_write(con, &[d]);
+            }
+        }
+        if i < nb {
+            con_write_utf8(con, &rows_b[i][..lens_b[i] as usize]);
+        }
+        con_write(con, b"\r\n");
+    }
+    print(" rows=");
+    print_dec(n as u64);
+    print("\n");
+}
+
+/// The chunk suffix — POSIX's `aa`..`zz` two-letter tail; callers
+/// bound `i` ≤ 8 (`U40_TMPFS_SLOTS`) so `ah` is the deepest real
+/// spelling, the general shape stays honest for any plan.
+fn u40_suffix(i: u64) -> [u8; 2] {
+    [b'a' + ((i / 26) % 26) as u8, b'a' + (i % 26) as u8]
+}
+
+/// `split [-l N] <file> [prefix]` — write the file as N-line chunks
+/// `tmp:<prefix>aa`, `tmp:<prefix>ab`, … (default `x`, `-l`
+/// default `SPLIT_L_DEFAULT` = 1000 — the staged 256-row bound is
+/// the real reach). `-l N`/`-lN`/`-l=N` parse; `0`/non-numeric is
+/// `split: bad count`; other `-x` is `split: flag`; `--` ends
+/// flags. Atomicity: the WHOLE plan is judged before the first
+/// CREATE — a chunk count over the tmpfs slot cap
+/// (`U40_TMPFS_SLOTS` = `TMPFS_MAX_FILES`) is `split: too many
+/// chunks` and a `/`/`:`/empty/over-bound prefix is `split: bad
+/// prefix`, both before a single write; a mid-write ERR deletes
+/// the partial chunk (the `fs_copy` posture) and a full-slot
+/// CREATE answers `err slots-full` with already-written chunks
+/// standing (POSIX's own partial shape, named in the report).
+#[inline(never)]
+fn cmd_split(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut per: u64 = SPLIT_L_DEFAULT;
+    let mut ops: [&str; 2] = ["", ""];
+    let mut nops = 0usize;
+    let mut done = false;
+    let mut toks = arg.split(' ').filter(|t| !t.is_empty());
+    while let Some(tok) = toks.next() {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok == "-l" {
+            match toks.next().and_then(|v| v.parse::<u64>().ok()) {
+                Some(v) if v >= 1 => {
+                    per = v;
+                }
+                _ => {
+                    refuse_line(con, "split: bad count");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 2 && tok.starts_with("-l") {
+            let v = tok[2..].strip_prefix('=').unwrap_or(&tok[2..]);
+            match v.parse::<u64>() {
+                Ok(v) if v >= 1 => {
+                    per = v;
+                }
+                _ => {
+                    refuse_line(con, "split: bad count");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"split");
+            refuse_line(con, ": flag");
+            return;
+        } else if nops < ops.len() {
+            ops[nops] = tok;
+            nops += 1;
+        } else {
+            refuse_line(con, "split: too many operands");
+            return;
+        }
+    }
+    if nops == 0 {
+        refuse_line(con, "usage: split [-l N] <file> [prefix]");
+        return;
+    }
+    let (svc, path) = resolve_ns(ops[0]);
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        refuse_line(con, "split: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let prefix = if nops == 2 { ops[1] } else { "x" };
+    // The prefix is a tmpfs name FRAGMENT — the verb synthesizes
+    // `tmp:<prefix><suffix>` itself, so `:`/`/` can never appear
+    // inside it (a `tmp:` operand already stripped to `path` is
+    // the read side; the write side's gate is the synthesized
+    // name's own bound).
+    if prefix.is_empty()
+        || prefix.len() + 2 > VFS_NAME_CAP
+        || prefix.contains('/')
+        || prefix.contains(':')
+    {
+        refuse_line(con, "split: bad prefix");
+        return;
+    }
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let Some(nl) = u17_stage_lines(
+        con,
+        "split",
+        svc,
+        path,
+        U40_MAX_BYTES,
+        &mut stage[..U40_MAX_LINES],
+        &mut lens[..U40_MAX_LINES],
+    ) else {
+        return;
+    };
+    // The chunk plan lands whole BEFORE the write epoch opens —
+    // count over the slot cap refuses with zero writes minted.
+    let chunks = if nl == 0 {
+        0u64
+    } else {
+        (nl as u64 + per - 1) / per
+    };
+    if chunks > U40_TMPFS_SLOTS {
+        refuse_line(con, "split: too many chunks");
+        print(" verdict=too-many-chunks chunks=");
+        print_dec(chunks);
+        print("\n");
+        return;
+    }
+    let Some(ep) = fs_open("tmpfs") else {
+        refuse_line(con, "split: tmpfs not registered");
+        return;
+    };
+    print("[SHELL] split chunks=");
+    print_dec(chunks);
+    print("\n");
+    let mut wrote = 0u64;
+    for i in 0..chunks {
+        let suf = u40_suffix(i);
+        let mut name = [0u8; VFS_NAME_CAP];
+        name[..prefix.len()].copy_from_slice(prefix.as_bytes());
+        name[prefix.len()..prefix.len() + 2].copy_from_slice(&suf);
+        let nlen = prefix.len() + 2;
+        let name = match core::str::from_utf8(&name[..nlen]) {
+            Ok(s) => s,
+            Err(_) => {
+                refuse_line(con, "split: bad prefix");
+                u17_release(ep, None);
+                return;
+            }
+        };
+        let start = (i * per) as usize;
+        let end = core::cmp::min(start + per as usize, nl);
+        let fd = match fs_create(ep, name) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u17_err(con, "split", d3_vfs_err_code(w));
+                u17_release(ep, None);
+                return;
+            }
+        };
+        let mut bad = false;
+        for j in start..end {
+            let row = &stage[j][..lens[j] as usize];
+            let mut line = [0u8; DIFF_LINE_LEN + 1];
+            line[..row.len()].copy_from_slice(row);
+            line[row.len()] = b'\n';
+            if let Err(w) = fs_write_all(ep, fd, &line[..row.len() + 1])
+            {
+                fs_close_fd(ep, fd);
+                let _ = fs_delete(ep, name);
+                print(" refused\n");
+                u17_err(con, "split", d3_vfs_err_code(w));
+                u17_release(ep, None);
+                bad = true;
+                break;
+            }
+        }
+        if bad {
+            return;
+        }
+        fs_close_fd(ep, fd);
+        wrote += 1;
+        print("[SHELL] split wrote=");
+        print(name);
+        print("\n");
+    }
+    u17_release(ep, None);
+    con_write(con, b"split: wrote ");
+    print_dec_sid(con, wrote as u32);
+    con_line(con, " chunks");
+}
+
+/// Emit one `fmt` output row — the accumulated word buffer plus
+/// CRLF; a no-op call on an empty buffer.
+fn u40_fmt_emit(con: u64, out: &[u8; DIFF_LINE_LEN], olen: usize) {
+    if olen > 0 {
+        con_write_utf8(con, &out[..olen]);
+        con_write(con, b"\r\n");
+    }
+}
+
+/// Feed one whitespace-split word into `fmt`'s greedy line —
+/// `w < width` always fits on a fresh line; `w >= width` emits
+/// the word alone on its own row (the POSIX over-width arm).
+fn u40_fmt_word(
+    con: u64,
+    out: &mut [u8; DIFF_LINE_LEN],
+    olen: &mut usize,
+    w: u64,
+    word: &[u8],
+) {
+    if word.is_empty() {
+        return;
+    }
+    if word.len() as u64 >= w {
+        u40_fmt_emit(con, out, *olen);
+        *olen = 0;
+        con_write_utf8(con, word);
+        con_write(con, b"\r\n");
+        return;
+    }
+    let need = *olen + (*olen > 0) as usize + word.len();
+    if need as u64 > w {
+        u40_fmt_emit(con, out, *olen);
+        *olen = 0;
+    }
+    if *olen > 0 {
+        out[*olen] = b' ';
+        *olen += 1;
+    }
+    out[*olen..*olen + word.len()].copy_from_slice(word);
+    *olen += word.len();
+}
+
+/// `fmt [-w N] [name]` — the greedy paragraph reflow at width N
+/// (default `FMT_W_DEFAULT` = 75, bound `FMT_W_MAX` =
+/// `DIFF_LINE_LEN`): consecutive non-blank rows' words rewrap
+/// greedily (each word joins if `len+1+word ≤ w` else flushes),
+/// blank rows flush the paragraph and emit verbatim. `-w N`/`-wN`/
+/// `-w=N` parse; `0`/non-decimal/over-bound is `fmt: bad width`;
+/// `-s` and every other `-x` is `fmt: flag`; a second operand is
+/// `fmt: too many operands`; an absent operand reads the armed
+/// pipe (the `fold` shape — file-arg-beats-stdin).
+#[inline(never)]
+fn cmd_fmt(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut w: u64 = FMT_W_DEFAULT;
+    let mut name: Option<&str> = None;
+    let mut done = false;
+    let mut toks = arg.split(' ').filter(|t| !t.is_empty());
+    while let Some(tok) = toks.next() {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok == "-w" {
+            match toks.next().and_then(|v| v.parse::<u64>().ok()) {
+                Some(v) if (1..=FMT_W_MAX).contains(&v) => {
+                    w = v;
+                }
+                _ => {
+                    refuse_line(con, "fmt: bad width");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 2 && tok.starts_with("-w") {
+            let v = tok[2..].strip_prefix('=').unwrap_or(&tok[2..]);
+            match v.parse::<u64>() {
+                Ok(v) if (1..=FMT_W_MAX).contains(&v) => {
+                    w = v;
+                }
+                _ => {
+                    refuse_line(con, "fmt: bad width");
+                    return;
+                }
+            }
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"fmt");
+            refuse_line(con, ": flag");
+            return;
+        } else if name.is_none() {
+            name = Some(tok);
+        } else {
+            refuse_line(con, "fmt: too many operands");
+            return;
+        }
+    }
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
+        refuse_line(con, "usage: fmt [-w N] [name]");
+        return;
+    }
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(con, "fmt: name exceeds the 32-byte wire bound");
+            return;
+        }
+        let Some(ep_) = u17_epoch(con, "fmt", svc, path) else {
+            return;
+        };
+        ep = ep_;
+        let Some((fd_, flen_)) =
+            u17_stat_open(con, "fmt", ep, path, U40_MAX_BYTES)
+        else {
+            u17_release(ep, None);
+            return;
+        };
+        fd = fd_;
+        flen = flen_;
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] fmt name=-\n");
+    }
+    let mut out = [0u8; DIFF_LINE_LEN];
+    let mut olen = 0usize;
+    let mut on_line = |line: &[u8]| {
+        if line.is_empty() {
+            // The blank-row paragraph break — flush, then the
+            // verbatim blank row.
+            u40_fmt_emit(con, &out, olen);
+            olen = 0;
+            con_write(con, b"\r\n");
+            return;
+        }
+        let mut i = 0usize;
+        while i < line.len() {
+            while i < line.len()
+                && (line[i] == b' ' || line[i] == b'\t')
+            {
+                i += 1;
+            }
+            let s = i;
+            while i < line.len()
+                && line[i] != b' '
+                && line[i] != b'\t'
+            {
+                i += 1;
+            }
+            u40_fmt_word(con, &mut out, &mut olen, w, &line[s..i]);
+        }
+    };
+    let verdict = match pipe {
+        Some(pb) => u21_pipe_lines(pb, U40_MAX_LINES, &mut on_line),
+        None => {
+            u17_scan_lines(ep, fd, flen, U40_MAX_LINES, &mut on_line)
+        }
+    };
+    match verdict {
+        LineScan::Done { lines } => {
+            // EOF flushes the open paragraph.
+            u40_fmt_emit(con, &out, olen);
+            print(" lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::TooLarge { lines } => {
+            refuse_line(con, "fmt: too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u17_err(con, "fmt", code);
+        }
+    }
+    if ep != u64::MAX {
+        u17_release(ep, Some(fd));
+    }
+}
+
+/// `seq [FIRST [INC]] LAST` — the i64 integer rows: defaults
+/// FIRST=1, INC=1; a negative INC counts down to LAST; `inc=0`
+/// is `seq: zero increment`; a non-numeric operand is
+/// `seq: bad number`; a `-x` token that fails the i64 parse is
+/// `seq: flag` (negative operands stay reachable — `-5` IS a
+/// number, `--` still ends the flag region); a fourth operand is
+/// `seq: too many operands`. Rows cap at `U40_ROW_MAX` with the
+/// `+<N> more` tail; i64 overflow ends the run honestly (the
+/// checked-add reaching no carry IS the sequence's end).
+#[inline(never)]
+fn cmd_seq(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut vals: [i64; 3] = [0, 0, 0];
+    let mut nops = 0usize;
+    let mut done = false;
+    for tok in arg.split(' ').filter(|t| !t.is_empty()) {
+        if !done && tok == "--" {
+            done = true;
+            continue;
+        }
+        match tok.parse::<i64>() {
+            Ok(v) => {
+                if nops < 3 {
+                    vals[nops] = v;
+                }
+                nops += 1;
+            }
+            Err(_) => {
+                if !done && tok.len() > 1 && tok.starts_with('-') {
+                    con_write(con, b"seq");
+                    refuse_line(con, ": flag");
+                } else {
+                    refuse_line(con, "seq: bad number");
+                }
+                return;
+            }
+        }
+    }
+    if nops == 0 {
+        refuse_line(con, "usage: seq [FIRST [INC]] LAST");
+        return;
+    }
+    if nops > 3 {
+        refuse_line(con, "seq: too many operands");
+        return;
+    }
+    let (first, inc, last) = match nops {
+        1 => (1i64, 1i64, vals[0]),
+        2 => (vals[0], 1i64, vals[1]),
+        _ => (vals[0], vals[1], vals[2]),
+    };
+    if inc == 0 {
+        refuse_line(con, "seq: zero increment");
+        return;
+    }
+    let mut cur = first;
+    let mut rows = 0usize;
+    let mut buf = [0u8; 24];
+    loop {
+        if (inc > 0 && cur > last) || (inc < 0 && cur < last) {
+            break;
+        }
+        if rows >= U40_ROW_MAX {
+            // The tail count — the rows that WOULD follow. Abs
+            // norms make the inc<0 shape the same formula (the
+            // loop guard already proved sign agreement), and i128
+            // keeps `seq MIN 1 MAX` from wrapping.
+            let rem = ((cur as i128 - last as i128).abs()
+                / (inc as i128).abs())
+                + 1;
+            let rem = if rem > u64::MAX as i128 {
+                u64::MAX
+            } else {
+                rem as u64
+            };
+            con_write(con, b"+");
+            let l = push_dec(&mut buf, 0, rem);
+            let _ = con_write(con, &buf[..l]);
+            con_line(con, " more");
+            print(" verdict=capped rows=");
+            print_dec(rows as u64);
+            print("\n");
+            return;
+        }
+        let l = u33_fmt_i64(cur, &mut buf);
+        let _ = con_write(con, &buf[..l]);
+        con_write(con, b"\r\n");
+        rows += 1;
+        match cur.checked_add(inc) {
+            Some(n) => cur = n,
+            None => break,
+        }
+    }
+    print(" rows=");
+    print_dec(rows as u64);
+    print("\n");
+}
+
+/// `yes [STR]` — repeat the arg tail verbatim (default `y`) until
+/// `U40_ROW_MAX` rows stage, then `+? more` — an infinite
+/// stream's honest cap: the verb is never a hang, the truncation
+/// is always named. No flags exist in `yes`'s grammar — a `-x`
+/// arg IS the repeated text (the POSIX/GNU literal-operand
+/// shape, documented).
+#[inline(never)]
+fn cmd_yes(con: u64, arg: Option<&str>) {
+    let s = arg.unwrap_or("").trim();
+    let s = if s.is_empty() { "y" } else { s };
+    for _ in 0..U40_ROW_MAX {
+        con_write_utf8(con, s.as_bytes());
+        con_write(con, b"\r\n");
+    }
+    con_line(con, "+? more");
+    print("[SHELL] yes capped rows=");
+    print_dec(U40_ROW_MAX as u64);
+    print("\n");
+}
+
+/// `mktemp [TEMPLATE]` — mint a fresh tmpfs name from the
+/// template's trailing `X` run (default `u40XXXXXX`), each `X`
+/// taking one hex digit of `U40_MKTEMP_CTR + try`. The shell
+/// holds no RNG surface (the census finding — inventing none):
+/// uniqueness rides the bounded STAT-not-found + CREATE retry —
+/// `MKTEMP_TRIES` candidates, a live name retries, a free one
+/// creates-and-prints `tmp:<name>`; a template without trailing
+/// `X`, or a `blk:`/`/`/`:`-bearing or over-bound result, is
+/// `mktemp: bad template`; the run that never lands a free name
+/// is `mktemp: too many tries`.
+#[inline(never)]
+fn cmd_mktemp(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut op: Option<&str> = None;
+    let mut done = false;
+    for tok in arg.split(' ').filter(|t| !t.is_empty()) {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            con_write(con, b"mktemp");
+            refuse_line(con, ": flag");
+            return;
+        } else if op.is_none() {
+            op = Some(tok);
+        } else {
+            refuse_line(con, "usage: mktemp [TEMPLATE]");
+            return;
+        }
+    }
+    let mut tpl = op.unwrap_or("u40XXXXXX");
+    // A `tmp:` prefix strips to the bare wire name — the mint is
+    // tmpfs-only either way (R-U-4's write grammar).
+    if let Some(rest) = tpl.strip_prefix("tmp:") {
+        tpl = rest;
+    }
+    if tpl.is_empty()
+        || tpl.len() > VFS_NAME_CAP
+        || tpl.contains('/')
+        || tpl.contains(':')
+    {
+        refuse_line(con, "mktemp: bad template");
+        return;
+    }
+    // The trailing X-run — POSIX's replacement span; a template
+    // ending elsewhere has no fill site.
+    let xrun = tpl.bytes().rev().take_while(|&b| b == b'X').count();
+    if xrun == 0 {
+        refuse_line(con, "mktemp: bad template");
+        return;
+    }
+    let Some(ep) = fs_open("tmpfs") else {
+        refuse_line(con, "mktemp: tmpfs not registered");
+        return;
+    };
+    print("[SHELL] mktemp tpl=");
+    print(tpl);
+    print("\n");
+    for t in 0..MKTEMP_TRIES {
+        let base = unsafe { *(&raw const U40_MKTEMP_CTR) }
+            .wrapping_add(t);
+        unsafe { U40_MKTEMP_CTR += 1; }
+        let mut name = [0u8; VFS_NAME_CAP];
+        let head = tpl.len() - xrun;
+        name[..head].copy_from_slice(&tpl.as_bytes()[..head]);
+        let mut k = 0usize;
+        while k < xrun {
+            let d = ((base >> (4 * (xrun - 1 - k) as u64)) & 0xf) as u8;
+            name[head + k] = if d < 10 { b'0' + d } else { b'a' + d - 10 };
+            k += 1;
+        }
+        let nlen = head + xrun;
+        let name = match core::str::from_utf8(&name[..nlen]) {
+            Ok(s) => s,
+            Err(_) => {
+                refuse_line(con, "mktemp: bad template");
+                u17_release(ep, None);
+                return;
+            }
+        };
+        match fs_stat_typed(ep, name) {
+            Ok(_) => {
+                // A live name — next candidate.
+                continue;
+            }
+            Err(w) => {
+                if d3_vfs_err_code(w)
+                    == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+                {
+                    match fs_create(ep, name) {
+                        Ok(fd) => {
+                            fs_close_fd(ep, fd);
+                            u17_release(ep, None);
+                            con_write(con, b"tmp:");
+                            con_line(con, name);
+                            print(" verdict=made\n");
+                            return;
+                        }
+                        Err(c) => {
+                            print(" refused\n");
+                            u17_err(con, "mktemp", d3_vfs_err_code(c));
+                            u17_release(ep, None);
+                            return;
+                        }
+                    }
+                } else {
+                    print(" refused\n");
+                    u17_err(con, "mktemp", d3_vfs_err_code(w));
+                    u17_release(ep, None);
+                    return;
+                }
+            }
+        }
+    }
+    u17_release(ep, None);
+    refuse_line(con, "mktemp: too many tries");
+}
+
+/// `time <cmd...>` — run the arg tail as one line through
+/// `dispatch_line` (the `eval` shape verbatim: chains, pipes,
+/// and the quit family inside all behave) and print
+/// `real <delta>` — the kernel telemetry page's `cpu_ticks`
+/// delta read before/after (`U40_TELEMETRY_VA`+24, the RO map
+/// every domain carries). A bare `time` is `usage:`; the inner
+/// verdict returns like `eval`'s (`quit` propagates) and
+/// `EVAL_DEPTH` still bounds the re-entry (`time` spending a
+/// level is the same recursion the guard exists for).
+#[inline(never)]
+fn cmd_time(con: u64, arg: Option<&str>) -> bool {
+    let Some(arg) = arg else {
+        refuse_line(con, "usage: time <cmd...>");
+        return true;
+    };
+    if arg.trim().is_empty() {
+        refuse_line(con, "usage: time <cmd...>");
+        return true;
+    }
+    if unsafe { EVAL_DEPTH } >= EVAL_DEPTH_MAX {
+        u26_refuse(con, "time", ": too deep");
+        return true;
+    }
+    print("[SHELL] time line=");
+    print(arg.trim());
+    print("\n");
+    let t0 = u40_ticks();
+    unsafe { EVAL_DEPTH += 1; }
+    let keep = dispatch_line(con, arg.trim().as_bytes());
+    unsafe { EVAL_DEPTH -= 1; }
+    let delta = u40_ticks().saturating_sub(t0);
+    con_write(con, b"real ");
+    let mut buf = [0u8; 24];
+    let l = push_dec(&mut buf, 0, delta);
+    let _ = con_write(con, &buf[..l]);
+    con_write(con, b" ticks");
+    con_write(con, b"\r\n");
+    print(" ticks=");
+    print_dec(delta);
+    print("\n");
+    keep
+}
+
+/// `uname [-a]` — the fixed identity row: bare prints `veridian`,
+/// `-a` prints `veridian <release> x86_64` (`UNAME_RELEASE` is
+/// the kernel banner's own version); any other `-x` is
+/// `uname: flag`, extra operands are `usage: uname [-a]`.
+#[inline(never)]
+fn cmd_uname(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let mut all = false;
+    let mut nops = 0usize;
+    let mut done = false;
+    for tok in arg.split(' ').filter(|t| !t.is_empty()) {
+        if !done && tok == "--" {
+            done = true;
+        } else if !done && tok.len() > 1 && tok.starts_with('-') {
+            if tok == "-a" && !all {
+                all = true;
+            } else {
+                con_write(con, b"uname");
+                refuse_line(con, ": flag");
+                return;
+            }
+        } else {
+            nops += 1;
+        }
+    }
+    if nops > 0 {
+        refuse_line(con, "usage: uname [-a]");
+        return;
+    }
+    if all {
+        con_write(con, b"veridian ");
+        con_write(con, UNAME_RELEASE.as_bytes());
+        con_line(con, " x86_64");
+    } else {
+        con_line(con, "veridian");
+    }
+}
+
 // ── assistant client legs (the G5-deferred second client) ─────────
 
 /// The shell's conversation sid — one persistent v2 session whose
@@ -12092,7 +13032,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -12112,12 +13052,15 @@ fn cmd_help(con: u64) {
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");
-    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold; <=8 stages)");
+    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)");
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)");
     con_line(con, "  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)");
     con_line(con, "  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin");
+    con_line(con, "  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)");
+    con_line(con, "  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)");
+    con_line(con, "  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
     con_line(con, "  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)");
@@ -12325,6 +13268,20 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "fold" => cmd_fold(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "comm" => cmd_comm(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "join" => cmd_join(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U40 file/stream verbs — `paste`/`fmt` stream the u17
+        // read arm (`fmt` also consumes the pipe), `split`/`mktemp`
+        // mint tmpfs names under the write gate, `seq`/`yes`/`uname`
+        // emit bounded rows, `time` re-dispatches like `eval` ───
+        "paste" => cmd_paste(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "split" => cmd_split(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "fmt" => cmd_fmt(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "seq" => cmd_seq(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "yes" => cmd_yes(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "mktemp" => cmd_mktemp(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "time" => {
+            return cmd_time(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
+        }
+        "uname" => cmd_uname(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         // ─── U19 variable verbs — one table; `set`/`export` twins,
         // `env`/bare-`set` list, `unset` removes ───
         "set" => cmd_set(con, arg.and_then(|r| core::str::from_utf8(r).ok())),

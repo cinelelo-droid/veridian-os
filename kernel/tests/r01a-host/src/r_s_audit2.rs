@@ -305,8 +305,8 @@ mod tests {
 // Re-aim (u33)
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
-            "constU21_CONSUME:[&[u8];20]",
-            "constU21_PRODUCE_ONLY:[&[u8];29]", // Re-aim (u33): expr joins the produce seat
+            "constU21_CONSUME:[&[u8];21]", // Re-aim (u40): consume seat [&[u8];20] -> [&[u8];21], produce seat [&[u8];29] -> [&[u8];35]
+            "constU21_PRODUCE_ONLY:[&[u8];35]", // Re-aim (u40): the pipeutils seat // Re-aim (u33): expr joins the produce seat
             "u21_err(con,\"pipe\",b\"unsupported\")",
             "u21_err(con,\"pipe\",b\"malformed\")",
             "u21_err(con,\"pipe\",b\"too-large\")",

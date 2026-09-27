@@ -257,8 +257,8 @@ mod tests {
         let u5 = read_anchor(U5_SPAWN_PINS);
 // Re-aim (u33)
 // Re-aim (u33)
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1431")); // Re-aim (u39) // Re-aim (u33): demand 78
-        assert!(u5.contains("1340..1431")); // Re-aim (u33) // Re-aim (u39)
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1434")); // Re-aim (u39) // Re-aim (u33): demand 78 // Re-aim (u40): demand 94
+        assert!(u5.contains("1340..1431") || u5.contains("1340..1434")); // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
         // window" — is gone; only historical "U8-vintage"/
@@ -289,7 +289,7 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1431,}").count(), // Re-aim (u33) // Re-aim (u39)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1434,}").count(), // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once"
         );
@@ -308,9 +308,9 @@ mod tests {
 // Re-aim (g22-r2-corr)
 // Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
 // Re-aim (u33)
-        let tail = &lsrc[chain..chain + 3300]; // Re-aim (u39): the u39 chain leg sits 194 past the u37 window — extended // Re-aim (g22-r2-corr): the g23+g22-r2 chain leg pushed the doc past the old window
+        let tail = &lsrc[chain..chain + 3600]; /* Re-aim (u40): the u40 chain leg pushed the doc past the u39 window */ // Re-aim (u39): the u39 chain leg sits 194 past the u37 window — extended // Re-aim (g22-r2-corr): the g23+g22-r2 chain leg pushed the doc past the old window
                 // Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
-for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431", "1340..1427" /* Re-aim (u39): window edge now 1431 */] { // Re-aim (u33): chain doc extended
+for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431", "1340..1427" /* Re-aim (u39): window edge now 1431 */, "1340..1434" /* Re-aim (u40): window edge now 1434 */] { // Re-aim (u33): chain doc extended
             assert!(tail.contains(tok), "chain doc missing {tok}");
         }
         // No silent re-occupation of the freed band: no stage_span
@@ -423,7 +423,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 59] = [
+        const FAMILIES: [&str; 60] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -494,6 +494,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
     "| U35 |",
     "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
+    "| U40 |", /* Re-aim (u40) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
 
             "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
@@ -532,7 +533,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 84] = [
+        const SUCCESSORS: [&str; 85] = [ /* Re-aim (u40): +r_u40 */
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 35+1.
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
@@ -657,6 +658,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
             "pub mod r_g25;",  /* Re-aim (g25) */ "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
+    "pub mod r_u40;", /* Re-aim (u40) */
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */

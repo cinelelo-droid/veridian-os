@@ -3003,7 +3003,10 @@ fn tail_dollar_sourced(tail: &[u8]) -> bool {
 /// text can mint ANY verb (`rm`, `source`, a `;`-chain, an
 /// echo-tail `>` splice) behind a head the consent display reads
 /// as `eval` — the same structural reason `source` sits in this
-/// class (R-G22-R2-REV-1-1); the `edit`/`ed`/`ask`/`tool`/
+/// class (R-G22-R2-REV-1-1); U40's `split`/`mktemp` mint tmpfs
+/// files (the write class wherever it sits, like `write`/`tee`)
+/// and `time` re-dispatches its arg tail through `dispatch_line`
+/// uncensused (the `eval` precedent verbatim); the `edit`/`ed`/`ask`/`tool`/
 /// `toolrep`/`toolseq` heads are interactive (the U20 REPL ban
 /// verbatim — refuse at parse, never gate or run); `quit`/`exit`
 /// stay ReadOnly — the exec's keep=false verdict owns them
@@ -3018,6 +3021,9 @@ pub fn script_head_class(head: &[u8]) -> ScriptClass {
         || head == b"source"
         || head == b"."
         || head == b"eval"
+        || head == b"split"
+        || head == b"mktemp"
+        || head == b"time"
     {
         return ScriptClass::Mutating;
     }

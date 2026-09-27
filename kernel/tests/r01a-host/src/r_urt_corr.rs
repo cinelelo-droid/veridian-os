@@ -542,7 +542,7 @@ mod tests {
         let src = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
 // Re-aim (u33)
-            src.matches("stage_span:SlotSpan{base:1340,limit:1431,}") // Re-aim (u33) // Re-aim (u39)
+            src.matches("stage_span:SlotSpan{base:1340,limit:1434,}") // Re-aim (u33) // Re-aim (u39) // Re-aim (u40)
                 .count(),
             1,
             "shell stage span must be [1340,1431) exactly once"

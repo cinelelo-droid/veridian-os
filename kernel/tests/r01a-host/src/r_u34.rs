@@ -242,13 +242,13 @@ mod tests {
             "read dispatch arm missing"
         );
         for needle in [
-            "constU21_CONSUME:[&[u8];20]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",b\"nl\",b\"tac\",b\"rev\",b\"fold\",];",
-            "constU21_PRODUCE_ONLY:[&[u8];29]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",b\"comm\",b\"join\",];",
+            "constU21_CONSUME:[&[u8];21]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",b\"sed\",b\"nl\",b\"tac\",b\"rev\",b\"fold\",b\"fmt\",];",
+            "constU21_PRODUCE_ONLY:[&[u8];35]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",b\"comm\",b\"join\",b\"paste\",b\"split\",b\"seq\",b\"yes\",b\"mktemp\",b\"uname\",];",
         ] {
             assert!(f.contains(needle), "census `{needle}` missing");
         }
         assert!(
-            f.contains("stringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoin\""),
+            f.contains("stringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoinpastesplitfmtseqyesmktemptimeuname\""), // Re-aim (u40): the pipeutils tail
             "HELP_TEXT census tail missing `read`"
         );
         assert!(
@@ -275,18 +275,18 @@ mod tests {
         );
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1431,").count(), // Re-aim (u39)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1434,").count(), // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once (demand 87)"
         );
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1427") || pool.contains("1340..1431") /* Re-aim (u39) */,
+            pool.contains("1340..1427") || pool.contains("1340..1431") /* Re-aim (u39) */ || pool.contains("1340..1434") /* Re-aim (u40) */,
             "spawn_pool band doc must carry the demand-79 window"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") /* Re-aim (u39) */,
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") /* Re-aim (u39) */ || u5.contains("SHELL_STAGE_LIMIT: u64 = 1434") /* Re-aim (u40) */,
             "u5_spawn band pin must be re-aimed at 1419"
         );
     }
@@ -414,12 +414,12 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 14213)") || urt.contains("(SHELL, 14219)") || urt.contains("(SHELL, 14644)") /* Re-aim (u37) */ || urt.contains("(SHELL, 15505)") /* Re-aim (u39) */ || urt.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */, // Re-aim (u5): +6 session-lapsed print
+            urt.contains("(SHELL, 14213)") || urt.contains("(SHELL, 14219)") || urt.contains("(SHELL, 14644)") /* Re-aim (u37) */ || urt.contains("(SHELL, 15505)") /* Re-aim (u39) */ || urt.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */ || urt.contains("(SHELL, 16473)") /* Re-aim (u40) */, // Re-aim (u5): +6 session-lapsed print
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("14_213") || g18r1.contains("14_219") || g18r1.contains("14_644") /* Re-aim (u37) */ || g18r1.contains("15_505") /* Re-aim (u39) */ || g18r1.contains("15_516") /* Re-aim (a-wave5-corr) */, // Re-aim (u5): SHELL 14_213 -> 14_219
+            g18r1.contains("14_213") || g18r1.contains("14_219") || g18r1.contains("14_644") /* Re-aim (u37) */ || g18r1.contains("15_505") /* Re-aim (u39) */ || g18r1.contains("15_516") /* Re-aim (a-wave5-corr) */ || g18r1.contains("16_473") /* Re-aim (u40) */, // Re-aim (u5): SHELL 14_213 -> 14_219
             "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
         );
         // The pw2r nine-file size census re-derived for u34 — the
@@ -427,7 +427,7 @@ mod tests {
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            (fprev.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (fprev.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1)
+            (fprev.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (fprev.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ || fprev.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),  // Re-aim (g22-r2-corr-rev-1)
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across
@@ -439,7 +439,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u29.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_u30.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", "Re-aim (u34)"),
-            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1431"), /* Re-aim (u39) */
+            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1434"), /* Re-aim (u39) */ /* Re-aim (u40) */
         ] {
             let src = read_anchor(file);
             assert!(src.contains(needle), "{file} missing `{needle}`");

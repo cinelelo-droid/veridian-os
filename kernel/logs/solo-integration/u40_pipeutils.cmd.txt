@@ -1,0 +1,236 @@
+timestamp_start=2026-09-27T00:28:17+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=3000
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u40_pipeutils.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u40_pipeutils.com1.in, guest TX drained from kernel/logs/solo-integration/u40_pipeutils.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (the END-list 'paste split fmt seq yes mktemp time uname' census); fixtures: printf|tee writes tmp:u40a (3 lines), tmp:u40b (2), tmp:u40s (5 — split leg), tmp:u40big (10 — too-many-chunks leg), tmp:u40w (long paragraph + blank + second — fmt leg) + cat round-trip; legs: paste tmp:u40a tmp:u40b / paste -d : ..., fmt -w 20 file + cat|fmt -w 20, seq 5 / seq 3 -2 -5 / seq 1 0 5, yes no, split -l 2 tmp:u40s part + cat tmp:partab, split -l 1 tmp:u40big (refused), mktemp / mktemp tmp:job.XXX, time seq 3, uname / uname -a; refusals: '<verb> -x' -> <verb>: flag x6, 'fmt -w 0' -> fmt: bad width, 'split -l 0' -> split: bad count, 'paste tmp:u40a tmp:no-such' -> paste: err not-found, 'split ... tmp:bad/pre' -> split: bad prefix, 'mktemp tmp:noXhere' -> mktemp: bad template, 'cat tmp:u40a | split' -> pipe: err unsupported, bare paste/split/fmt/seq/time + 'uname a b' -> usage rows; 'exit' -> cmd=exit + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 00:28:17 up 37 min,  0 users,  load average: 0.94, 0.36, 0.13
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u40_pipeutils.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u40-run/esp -drive file=/tmp/u40-run/disks/u40_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u40-run/ovmf/OVMF_VARS-u40.fd -display none
+note=TCG emulated-evidence for Track U.40 — the small file/stream verbs for the shell: paste [-d LIST] <a> <b> side-by-side merge (TAB default, list cycles), split [-l N] file [prefix] chunk fan to tmp: (pre-flight plan vs the 8-slot tmpfs cap — refuses before partial writes), fmt [-w N] [name] greedy reflow (default 75, bound FMT_W_MAX=DIFF_LINE_LEN), seq [FIRST [INC]] LAST bounded i64 (inc=0 refused), yes [STR] bounded to the row cap + '+? more', mktemp [TEMPLATE] via the U40_MKTEMP_CTR counter (bounded STAT+CREATE race loop, MKTEMP_TRIES=32), time cmd... re-dispatch through the eval path printing the telemetry-page cpu_ticks delta, uname [-a] fixed identity — all over the U17 staged arms (U40_MAX_LINES=DIFF_MAX_LINES=256 x DIFF_LINE_LEN=128, U40_MAX_BYTES=DIFF_MAX_BYTES); every over-bound and every unsupported form typed-refused (<verb>: flag per U37, fmt: bad width, split: bad count, seq: bad number, split: bad prefix, mktemp: bad template, seq: zero increment, split: too many chunks, <verb>: too many operands, <verb>: err <code>, usage rows); fmt consumes the U21 pipe seat (file-arg-beats-stdin), paste/split/seq/yes/mktemp/uname sit produce-only, time unseated like eval; one new static mut (U40_MKTEMP_CTR — census 45->46); class: paste/split/mktemp/time Mutating via script_head_class, rest ReadOnly — TOOL_RUN_VERBS stays 9; all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA_marker_missing=shell' plumbed
+iter1_chainA_marker_missing=[SPAWN] door thread armed
+iter1_chainA_marker_missing=[SPAWN] registered as pm
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV_marker_missing=[VFS] blk provider endpoint ok
+iter1_chainV_marker_missing=[D3] vfs server: mount ok
+iter1_chainV_marker_missing=[D3] vfs registered
+iter1_chainV_marker_missing=[VFS] serving
+iter1_chainV=broken
+iter1_chainG_marker_missing=[ASSIST] WGT_OPEN name=model.gguf
+iter1_chainG_marker_missing=[ASSIST] WGT_STAGED bytes=
+iter1_chainG_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG_marker_missing=[ASSIST] serving door=97
+iter1_chainG=broken
+iter1_chainC_marker_missing=[CONSOLE] provider ready
+iter1_chainC_marker_missing=[CONSOLE] console registered
+iter1_chainC_marker_missing=[CONSOLE] hello ack ver=1
+iter1_chainC_marker_missing=[CONSOLE] write ack bytes=8
+iter1_chainC_marker_missing=[CONSOLE] flush ack
+iter1_chainC_marker_missing=[CONSOLE] read byte=0x000000000000000a
+iter1_chainC_marker_missing=[CONSOLE] close ack
+iter1_chainC_marker_missing=[CONSOLE] serving door=97
+iter1_chainC=broken
+iter1_chainP_marker_missing=[CONSOLE] irq4 bound notif=102
+iter1_chainP_marker_missing=[CONSOLE] irq4 armed
+iter1_chainP=broken
+iter1_chainX_marker_missing=[CONSOLE] irq4 fired
+iter1_chainX_marker_missing=[CONSOLE] rx byte=0x000000000000000a
+iter1_chainX=broken
+iter1_chainT_marker_missing=[TMPFS] alive
+iter1_chainT_marker_missing=[TMPFS] TMPFS_DDENV_CORROBORATED devices=0
+iter1_chainT_marker_missing=[TMPFS] arena bytes=
+iter1_chainT_marker_missing=[TMPFS] tmpfs registered
+iter1_chainT_marker_missing=[TMPFS] serving door=97
+iter1_chainT=broken
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] tmpfs epoch bound
+iter1_chainS_marker_missing=[SHELL] rc name=rc
+iter1_chainS_marker_missing=[SHELL] rc: no file
+iter1_chainS_marker_missing=rc_lines=0 rc_err=0
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] tee name=u40a
+iter1_chainS_marker_missing=[SHELL] tee name=u40b
+iter1_chainS_marker_missing=[SHELL] tee name=u40s
+iter1_chainS_marker_missing=[SHELL] tee name=u40big
+iter1_chainS_marker_missing=[SHELL] tee name=u40w
+iter1_chainS_marker_missing=[SHELL] cmd=paste
+iter1_chainS_marker_missing=[SHELL] fmt name=-
+iter1_chainS_marker_missing=[SHELL] cmd=seq
+iter1_chainS_marker_missing=seq: zero increment
+iter1_chainS_marker_missing=[SHELL] yes capped rows=
+iter1_chainS_marker_missing=[SHELL] split chunks=
+iter1_chainS_marker_missing=split: too many chunks
+iter1_chainS_marker_missing=[SHELL] mktemp tpl=
+iter1_chainS_marker_missing=[SHELL] time line=
+iter1_chainS_marker_missing=veridian 0.1.0 x86_64
+iter1_chainS_marker_missing=paste: flag
+iter1_chainS_marker_missing=split: flag
+iter1_chainS_marker_missing=fmt: flag
+iter1_chainS_marker_missing=seq: flag
+iter1_chainS_marker_missing=mktemp: flag
+iter1_chainS_marker_missing=uname: flag
+iter1_chainS_marker_missing=fmt: bad width
+iter1_chainS_marker_missing=split: bad count
+iter1_chainS_marker_missing=[SHELL] paste err code=
+iter1_chainS_marker_missing=split: bad prefix
+iter1_chainS_marker_missing=mktemp: bad template
+iter1_chainS_marker_missing=pipe: err unsupported
+iter1_chainS_marker_missing=usage: paste [-d LIST] <a> <b>
+iter1_chainS_marker_missing=usage: split [-l N] <file> [prefix]
+iter1_chainS_marker_missing=usage: fmt [-w N] [name]
+iter1_chainS_marker_missing=usage: seq [FIRST [INC]] LAST
+iter1_chainS_marker_missing=usage: time <cmd...>
+iter1_chainS_marker_missing=usage: uname [-a]
+iter1_chainS_marker_missing=[SHELL] cmd=exit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_order_pair_unresolved=[CONSOLE] irq4 armed -> [CONSOLE] irq4 fired (a@missing b@missing)
+iter1_order_pair_unresolved=[CONSOLE] close ack -> [SHELL] console hello ack ver=1 (a@missing b@missing)
+iter1_order_pair_unresolved=[D3] blk provider registered -> [VFS] blk provider endpoint ok (a@476 b@missing)
+iter1_order_pair_unresolved=[D3] vfs registered -> [ASSIST] WGT_OPEN name=model.gguf (a@missing b@missing)
+iter1_order_pair_unresolved=[SPAWN] door thread armed -> [SPAWN] registered as pm (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] console hello ack ver=1 -> [SHELL] tmpfs epoch bound (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] tmpfs epoch bound -> [SHELL] rc name=rc (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] rc name=rc -> [SHELL] rc: no file (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] rc: no file -> rc_lines=0 rc_err=0 (a@missing b@missing)
+iter1_order_pair_unresolved=rc_lines=0 rc_err=0 -> [SHELL] prompt up (a@missing b@missing)
+iter1_order_pair_unresolved=[TMPFS] serving door=97 -> [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] prompt up -> [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=help -> [SHELL] tee name=u40a (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] tee name=u40w -> [SHELL] cmd=paste (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=paste -> [SHELL] fmt name=- (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] fmt name=- -> [SHELL] cmd=seq (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=seq -> seq: zero increment (a@missing b@missing)
+iter1_order_pair_unresolved=seq: zero increment -> [SHELL] yes capped rows= (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] yes capped rows= -> [SHELL] split chunks= (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] split chunks= -> split: too many chunks (a@missing b@missing)
+iter1_order_pair_unresolved=split: too many chunks -> [SHELL] mktemp tpl= (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] mktemp tpl= -> [SHELL] time line= (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] time line= -> veridian 0.1.0 x86_64 (a@missing b@missing)
+iter1_order_pair_unresolved=veridian 0.1.0 x86_64 -> paste: flag (a@missing b@missing)
+iter1_order_pair_unresolved=paste: flag -> split: flag (a@missing b@missing)
+iter1_order_pair_unresolved=split: flag -> fmt: flag (a@missing b@missing)
+iter1_order_pair_unresolved=fmt: flag -> seq: flag (a@missing b@missing)
+iter1_order_pair_unresolved=seq: flag -> mktemp: flag (a@missing b@missing)
+iter1_order_pair_unresolved=mktemp: flag -> uname: flag (a@missing b@missing)
+iter1_order_pair_unresolved=uname: flag -> fmt: bad width (a@missing b@missing)
+iter1_order_pair_unresolved=fmt: bad width -> split: bad count (a@missing b@missing)
+iter1_order_pair_unresolved=split: bad count -> [SHELL] paste err code= (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] paste err code= -> split: bad prefix (a@missing b@missing)
+iter1_order_pair_unresolved=split: bad prefix -> mktemp: bad template (a@missing b@missing)
+iter1_order_pair_unresolved=mktemp: bad template -> pipe: err unsupported (a@missing b@missing)
+iter1_order_pair_unresolved=pipe: err unsupported -> usage: paste [-d LIST] <a> <b> (a@missing b@missing)
+iter1_order_pair_unresolved=usage: paste [-d LIST] <a> <b> -> usage: split [-l N] <file> [prefix] (a@missing b@missing)
+iter1_order_pair_unresolved=usage: split [-l N] <file> [prefix] -> usage: fmt [-w N] [name] (a@missing b@missing)
+iter1_order_pair_unresolved=usage: fmt [-w N] [name] -> usage: seq [FIRST [INC]] LAST (a@missing b@missing)
+iter1_order_pair_unresolved=usage: seq [FIRST [INC]] LAST -> usage: time <cmd...> (a@missing b@missing)
+iter1_order_pair_unresolved=usage: time <cmd...> -> usage: uname [-a] (a@missing b@missing)
+iter1_order_pair_unresolved=usage: uname [-a] -> [SHELL] cmd=exit (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=exit -> [SHELL] parked (a@missing b@missing)
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_missing=[SHELL] rc: no file
+iter1_detail_missing=rc_lines=0 rc_err=0
+iter1_detail_missing=[SHELL] prompt up
+iter1_detail_missing=paste split fmt seq yes mktemp time uname
+iter1_detail_missing=[SHELL] tee name=u40a
+iter1_detail_found=one
+iter1_detail_missing=two
+iter1_detail_missing=three
+iter1_detail_missing=[SHELL] cmd=paste
+iter1_detail_missing=[SHELL] fmt name=-
+iter1_detail_missing=[SHELL] cmd=seq
+iter1_detail_missing=seq: zero increment
+iter1_detail_missing=[SHELL] yes capped rows=
+iter1_detail_missing=[SHELL] split chunks=
+iter1_detail_missing=[SHELL] split wrote=
+iter1_detail_missing=split: too many chunks
+iter1_detail_missing=[SHELL] mktemp tpl=
+iter1_detail_missing=verdict=made
+iter1_detail_missing=[SHELL] time line=
+iter1_detail_missing= ticks=
+iter1_detail_missing=veridian 0.1.0 x86_64
+iter1_detail_missing=paste: flag
+iter1_detail_missing=split: flag
+iter1_detail_missing=fmt: flag
+iter1_detail_missing=seq: flag
+iter1_detail_missing=mktemp: flag
+iter1_detail_missing=uname: flag
+iter1_detail_missing=fmt: bad width
+iter1_detail_missing=split: bad count
+iter1_detail_missing=[SHELL] paste err code=
+iter1_detail_missing=split: bad prefix
+iter1_detail_missing=mktemp: bad template
+iter1_detail_missing=pipe: err unsupported
+iter1_detail_missing=usage: paste [-d LIST] <a> <b>
+iter1_detail_missing=usage: split [-l N] <file> [prefix]
+iter1_detail_missing=usage: fmt [-w N] [name]
+iter1_detail_missing=usage: seq [FIRST [INC]] LAST
+iter1_detail_missing=usage: time <cmd...>
+iter1_detail_missing=usage: uname [-a]
+iter1_detail_missing=[SHELL] cmd=printf
+iter1_detail_missing=[SHELL] cmd=tee
+iter1_detail_missing=[SHELL] cmd=cat
+iter1_detail_missing=[SHELL] cmd=fmt
+iter1_detail_missing=[SHELL] cmd=yes
+iter1_detail_missing=[SHELL] cmd=split
+iter1_detail_missing=[SHELL] cmd=mktemp
+iter1_detail_missing=[SHELL] cmd=time
+iter1_detail_missing=[SHELL] cmd=uname
+iter1_detail_missing=[SHELL] cmd=help
+iter1_detail_missing=[SHELL] cmd=exit
+iter1_detail_missing=console epoch released
+iter1_detail_missing=[SHELL] parked
+iter1_detail_missing=epoch bound
+iter1_detail_missing=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_missing=irq4 fired
+iter1_detail_missing=rx drained n=
+iter1_detail_found=refused
+iter1_paste_cmd_count=0
+iter1_split_cmd_count=0
+iter1_fmt_cmd_count=0
+iter1_seq_cmd_count=0
+iter1_yes_cmd_count=0
+iter1_mktemp_cmd_count=0
+iter1_time_cmd_count=0
+iter1_uname_cmd_count=0
+iter1_printf_cmd_count=0
+iter1_tee_cmd_count=0
+iter1_cat_cmd_count=0
+iter1_help_cmd_count=0
+iter1_fmt_pipe_leg_count=0
+iter1_yes_capped_count=0
+iter1_flag_refusal_count=0
+iter1_too_many_chunks_count=0
+iter1_zero_increment_count=0
+iter1_ticks_count=0
+iter1_shell_cmd_count=0
+iter1_prompt_count=0
+iter1_rx_byte_count=0
+iter1_busy_err_count=0
+iter1_malformed_artifact_count=0
+iter1_tmpfs_serving_count=0
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=47baa9a936641f137e94fcc3dd6b8a22102ec2db765f1cc9018931bca3a6d20f
+u4_gate_bound=post-claim COM1 invisibility — U4's claimed-UART print gate (kernel/src/serial.rs write_str diverts to the 8192-byte overwrite-oldest UART_HELD ring while a live TCB's allowed_io_ranges intersects COM1) takes effect the moment the console provider's ioport_enable mints its 0x3F8..0x3FF grant: every SYS_PRINT thereafter — including every [SHELL]/[CONSOLE]/[TMPFS]/[SHELL] cmd= marker and every paste/split/fmt/seq/yes/mktemp/time/uname output row — diverts off the wire, so the runner's marker scan can never observe the legs. Only direct in-domain UART writes (the U3WIRE banner, rx echo) bypass it. Every post-u4 lane is host-pin-only for the same reason. The injection choreography + send gating in tools/run-u40-tcg.sh is correct for an observable channel — the guest's boot itself reached the console client READ poll (the injected LF's 'irq4 armed' wait anchor is itself a diverted marker)
+timestamp_end=2026-09-27T01:18:18+00:00
+exit_status=1
+VERDICT=FAIL exit_status=1

@@ -1032,7 +1032,7 @@ mod tests {
 // Re-aim (u28): the bang-expansion leg dispatches the
 // Re-aim (u31): cmd_eval re-enters dispatch_line for the
             shell.matches("dispatch_line(").count(),
-            8,
+            9, // Re-aim (u40): cmd_time re-enters dispatch_line — a 9th call site
             "dispatch_line call-site census moved — recount the minting paths"
         );
         let shell_flat = flat(&shell);
