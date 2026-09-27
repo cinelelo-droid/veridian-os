@@ -1,0 +1,60 @@
+TIMESTAMP: 2026-09-27 (UTC)
+RUNNER: Devin (lane class3-r1-rev-1)
+BASE: bbc9a93d (origin/hoplite/parion-f1e092d0)
+BRANCH: rev/class-3-r1
+COMMITS: class3-r1-rev-1: ×N
+SCOPE: hostile REVIEW of the merged class3-r1 corrective
+  (docs/corr/CLASS3-R1-CORRECTIVE.md vs docs/reviews/REVIEW-CLASS3.md,
+  REVISE 0c/0M/1m/3n). Claims probed: R-CLASS3-1 door-only release +
+  conditional identity-scoped erase + destroy-only re-drive;
+  R-CLASS3-2 tmpfs CREATE-existing extent scrub; R-CLASS3-3 checked
+  int4 group count; R-CLASS3-4 consume keyed on (idx, vspace, gen).
+  Attack surfaces (a)-(e) traced at source level.
+VERDICT: REVIEW — REVISE 0c/0M/1m/1n. All four closures verify at
+  mechanism level; NEW finding R-CLASS3-R1-1 (m): the sweep's
+  `None => Some(None)` erased-incumbent re-drive arm lacks a
+  `*committed` guard while delete_thread_impl frees the slot BEFORE
+  release_pending_exit (scheduler.rs:4188 vs :4231) — a racing
+  clear_last_switched_out destroy-drives a still-speculative record in
+  the erase→release gap (live-but-inactive shared VSpace teardown on
+  an abortable exit). R-CLASS3-R1-2 (n): the `!dying && *committed`
+  drain arm is self-defeated by the `was_dying || pending_exit_committed`
+  fail-closed restore (6 sites) on recycled occupants.
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (bootstrap run pre-sidecar: 5840 passed; 1 failed —
+     r_class3_r1_rev1::tests::deliverables_present on the missing
+     sidecar; re-run below after this file landed)
+    test result: ok. 5841 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.32s
+
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.92s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.38s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.44s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.14s
+
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.06s
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+    test result: ok. 1191 passed; 0 failed (+1 doc)
+    (first bare run without RUST_MIN_STACK aborts on
+     inprocess_transport::test_e2e_client_create stack overflow —
+     env per lane convention)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path crates/microtensor-core/Cargo.toml
+    test result: ok. 63 passed; 0 failed
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+    test result: ok. 15 passed; 0 failed
