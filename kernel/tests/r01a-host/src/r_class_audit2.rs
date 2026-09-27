@@ -111,7 +111,9 @@ mod tests {
         // bootcheck gained a verbatim runtime.rs copy — 1197 -> 1214.
         // Re-aim (merge wave-a-c3): + exit-status sentinels (1197 -> 1199
         // base side) -> 1216 merged.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1216, "C4 census drifted");
+        // Re-aim (merge door2-r1): +3 — sender_tid nondelivery sentinel
+        // + error-band cite -> 1219 merged.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1219, "C4 census drifted");
 
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
         // `phoff + i*56` line — `elf_load_pages`' preflight pass now

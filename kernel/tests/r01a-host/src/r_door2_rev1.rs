@@ -114,7 +114,8 @@ mod tests {
         ] {
             assert!(s.contains(needle), "shape/sweep conjunct missing: {needle}");
         }
-        assert_eq!(s.matches("VISION_RECV_BUDGET").count(), 3, "budget census");
+        // Re-aim (door2-r1-corr): +1 — nondeliveries shares the budget.
+        assert_eq!(s.matches("VISION_RECV_BUDGET").count(), 4, "budget census");
         assert_eq!(s.matches("cnode_revoke").count(), 3, "revoke census");
         let refuse_at = s.find("if !mapped").unwrap();
         let strike_at = s.find("strikes += 1").unwrap();
@@ -153,26 +154,46 @@ mod tests {
         );
     }
 
-    /// FINDING R-DOOR2-REV1-1 (m): shape ≠ sender authentication.
-    /// Registry `lookup` takes no caller/sender argument — the only
-    /// probe is owner-liveness (`probe_armed`) — and vision_agent
-    /// itself obtains the endpoint by an unauthenticated name LOOKUP.
-    /// Any domain that can reach the registry can mint the same
-    /// SEND cap and satisfy every conjunct. A corrective that binds
-    /// caller authz or a real sender identity flips this pin.
+    /// R-DOOR2-REV1-1 (m) — Re-aim (door2-r1-corr): CLOSED to the
+    /// reachable bound. The mint is now caller-class authenticated:
+    /// REGISTER's optional words[5] declares the row's resolve scope
+    /// and the OP_LOOKUP arm refuses the SEND mint to badged callers
+    /// (`out.badge` is kernel-written on delivery — spawned programs
+    /// always arrive badged and cannot remint it away without GRANT).
+    /// llm_agent registers `REGISTER_SCOPE_BOOT_CLASS`, so a spawned
+    /// program can no longer mint the cap a forged handshake needs.
+    /// Residual: the class is boot-image-wide — any badge-0 domain
+    /// still resolves; a tid-pinned per-name allowlist needs a
+    /// tid→name binding no in-band mechanism reaches (Wave C).
     #[test]
     fn r1_shape_is_not_authentication() {
         let reg = read_anchor(REGISTRY);
-        // The lookup signature carries no caller/sender argument and
-        // the OP_LOOKUP dispatch calls it with name + liveness probe
-        // only — no caller authz gate on the minted SEND cap.
         assert!(
             reg.contains("fn lookup(&mut self, name: &ServiceName, probe_armed: bool)"),
-            "registry lookup gained a caller argument — re-review R-DOOR2-REV1-1"
+            "registry lookup signature drifted — re-review R-DOOR2-REV1-1"
         );
         assert!(
             reg.contains("registry.lookup(&req.name, probe_armed)"),
-            "LOOKUP dispatch now passes caller identity — re-review R-DOOR2-REV1-1"
+            "LOOKUP dispatch moved — re-review R-DOOR2-REV1-1"
+        );
+        for needle in [
+            "services: [(ServiceName, u64, u64, bool); MAX_SERVICES]",
+            "msg.info.length >= 6 && msg.words[5] != 0",
+            "if !boot_class_only || out.badge == 0",
+        ] {
+            assert!(reg.contains(needle), "scope gate missing: {needle}");
+        }
+        let l = read_anchor(LLM);
+        for needle in [
+            "reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;",
+            "reg_msg.info.length = 6;",
+        ] {
+            assert!(l.contains(needle), "llm REGISTER scope claim missing: {needle}");
+        }
+        let i = read_anchor("libveridian/src/ipc.rs");
+        assert!(
+            i.contains("pub const REGISTER_SCOPE_BOOT_CLASS: u64 = 1;"),
+            "wire scope alphabet missing"
         );
         let v = read_anchor(VISION);
         assert!(
@@ -181,20 +202,30 @@ mod tests {
         );
     }
 
-    /// FINDING R-DOOR2-REV1-2 (n): `ipc_receive`'s return is ignored —
-    /// non-delivery returns (timeout / destroyed / cancelled /
-    /// copyout / resumed-without-pending / u64::MAX error paths in the
-    /// SYS_RECV arm) land as strikes on a stale `recv_out`. Bounded by
-    /// the budget and not attacker-reachable (cancel/timeout need
-    /// receiver-local TCB caps), but a corrective that distinguishes
-    /// kernel errors from hostile refusals flips this pin.
+    /// R-DOOR2-REV1-2 (n) — Re-aim (door2-r1-corr): CLOSED. The
+    /// receive loop distinguishes delivery classes through a
+    /// kernel-written discriminator: `sender_tid` is re-poisoned to
+    /// u64::MAX before every receive and only a real delivery clears
+    /// it — every non-delivery class (timeout / destroyed / cancelled
+    /// / copyout / preserved-rax resume) re-arms on `nondeliveries`,
+    /// not on the refusal `strikes`. (The raw return value alone
+    /// cannot classify: a delivered words[0] can carry the error
+    /// band.)
     #[test]
     fn r2_nondelivery_burns_strikes() {
         let s = read_anchor(LLM);
         assert!(
             s.contains("        ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut recv_out);"),
-            "ipc_receive return now consumed — re-review R-DOOR2-REV1-2"
+            "ipc_receive call site moved — re-review R-DOOR2-REV1-2"
         );
+        for needle in [
+            "recv_out.sender_tid = u64::MAX;",
+            "let mut nondeliveries: u32 = 0;",
+            "nondeliveries += 1;",
+            "nondeliveries >= VISION_RECV_BUDGET",
+        ] {
+            assert!(s.contains(needle), "nondelivery class missing: {needle}");
+        }
         let k = read_anchor(SYSCALL_MOD);
         for needle in [
             "SYS_ERR_IPC_TIMEOUT",

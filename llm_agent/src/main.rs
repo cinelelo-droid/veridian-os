@@ -8,10 +8,12 @@
 
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
-use libveridian::ipc::{OP_PROCESS, OP_REGISTER, RegisterRequest, ServiceName};
+use libveridian::ipc::{
+    OP_PROCESS, OP_REGISTER, REGISTER_SCOPE_BOOT_CLASS, RegisterRequest, ServiceName,
+};
 use libveridian::syscalls::{
-    cnode_revoke, ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create,
-    tcb_start, thread_arg0, thread_id, vspace_map_frame, wait, yield_now,
+    cnode_revoke, frame_unmap, ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure,
+    tcb_create, tcb_start, thread_arg0, thread_id, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
     CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
@@ -779,7 +781,13 @@ fn register_with_naming_server() {
     reg_msg.words[2] = req_words[1];
     reg_msg.words[3] = req_words[2];
     reg_msg.words[4] = req_words[3];
-    reg_msg.info.length = 5;
+    // Re-aim (door2-r1-corr / F-R-DOOR2-REV1-1): the optional scope
+    // word declares this row boot-class-scoped — the registry mints
+    // the endpoint's SEND cap on LOOKUP only to badge-0 callers, so
+    // a spawned program (badged client copy, kernel-assigned) can no
+    // longer mint the cap a forged vision handshake needs.
+    reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;
+    reg_msg.info.length = 6;
     reg_msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Endpoint,
         object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
@@ -832,8 +840,29 @@ fn wait_for_vision_agent() {
     let mut recv_out = RecvOutput::new();
     let self_tid = thread_id();
     let mut strikes: u32 = 0;
+    // Re-aim (door2-r1-corr / R-DOOR2-REV1-2): non-delivery is its
+    // own bounded class — a wakeup where the kernel wrote no frame
+    // (timeout / cancel / destroy / copyout fault / preserved-rax
+    // resume) is not a refusal and never spends a shape strike.
+    let mut nondeliveries: u32 = 0;
     loop {
+        // Re-poison `sender_tid` every round: the kernel writes it
+        // only when a frame lands, so a surviving sentinel marks a
+        // non-delivery return no sender-controlled field can forge
+        // (unlike the return value, a delivered words[0] CAN carry
+        // the u64::MAX error band). A stale delivered frame is
+        // cleared too — the struct is rebuilt, not patched.
+        recv_out = RecvOutput::new();
+        recv_out.sender_tid = u64::MAX;
         ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut recv_out);
+        if recv_out.sender_tid == u64::MAX {
+            nondeliveries += 1;
+            if nondeliveries >= VISION_RECV_BUDGET {
+                print("[llm_agent] vision handshake failed: nondelivery bound\n");
+                return;
+            }
+            continue;
+        }
 
         let shape_ok = recv_out.sender_tid != 0
             && recv_out.sender_tid != self_tid
@@ -876,8 +905,14 @@ fn wait_for_vision_agent() {
     } else {
         print("[llm_agent] Received invalid UTF-8!\n");
     }
-    // Consume order: read out of the mapped frame first, then release
+    // Consume order: read out of the mapped frame, unmap the
+    // SHARED_VADDR window (revoke is cap-level only — the mapping in
+    // this VSpace would outlive it, R-DOOR2-REV1-3), then release
     // the delivered cap copy — no deposit outlives the handshake.
+    // The delivered frame copy arrived verbatim (send-leg deposits
+    // are not narrowed) carrying vision's WRITE|REVOKE, and this
+    // domain is the mapper — frame_unmap's gate admits it.
+    let _ = frame_unmap(recv_out.cap_slots[0]);
     let _ = cnode_revoke(recv_out.cap_slots[0]);
 }
 

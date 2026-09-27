@@ -404,8 +404,9 @@ mod tests {
     fn axis5_registry_sweep_machinery() {
         let reg = read_anchor(REGISTRY);
         // owner_tid rows: 3-tuple (name, cap, owner_tid).
-        assert!(reg.contains("services: [(ServiceName, u64, u64); MAX_SERVICES]"));
-        assert!(reg.contains("(ServiceName([0; 32]), 0, 0)"));
+        // Re-aim (door2-r1-corr): +resolve-scope field (F-R-DOOR2-REV1-1).
+        assert!(reg.contains("services: [(ServiceName, u64, u64, bool); MAX_SERVICES]"));
+        assert!(reg.contains("(ServiceName([0; 32]), 0, 0, false)"));
         // Dead-holder sweep probes owner_tid via the probe slot.
         assert!(reg.contains("fn sweep_dead(&mut self)"));
         assert!(reg.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2)"));
