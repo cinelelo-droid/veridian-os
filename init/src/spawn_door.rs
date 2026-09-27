@@ -1117,11 +1117,6 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         // direction, sender-scoped like the pull's:
                         // a foreign sender's frame can never lapse,
                         // observe, or advance another holder's stage.
-                        if op != sc::SPAWN_OP_ARG {
-                            stage.lapse();
-                        }
-                        // The epoch's ops — a non-NEXT op lapses any
-                        // armed pull before dispatching.
                         // door9-corr: the inbound stage is epoch-scoped
                         // state like the pull — the non-ARG lapse runs
                         // HERE, past the no-hello/busy gate, so a
@@ -1132,6 +1127,8 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         if op != sc::SPAWN_OP_ARG {
                             stage.lapse();
                         }
+                        // The epoch's ops — a non-NEXT op lapses any
+                        // armed pull before dispatching.
                         match op {
                             // M-U2-3 caller-class gate: RUN/KILL/
                             // BUDGET are init-authority ops — a caller
@@ -1297,7 +1294,6 @@ extern "C" fn spawn_door_server_entry() -> ! {
             // forbidden) is effect-free and must not abort another
             // holder's armed stage.
             if owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {
-
                 stage.lapse();
             }
 

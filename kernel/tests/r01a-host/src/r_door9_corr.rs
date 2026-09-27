@@ -144,8 +144,11 @@ mod tests {
         assert!(busy_arm < gated_lapse, "non-ARG lapse precedes the busy gate");
         // The ERR lapse is owner-scoped — a foreign refusal cannot
         // lapse a stage it never armed.
+        // Re-aim (merge door-9): the merged tree keeps r1-corr's
+        // `owned_epoch` snapshot gate — strictly stronger (the arms
+        // may rebind mid-dispatch).
         assert!(
-            door.contains("reply & 0xffff_ffff == sc::SPAWN_OP_ERR && sender == bound_tid"),
+            door.contains("owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR"),
             "ERR lapse lost its owner scope"
         );
         // op_arg itself already claims before it revokes: the frame's
@@ -173,9 +176,12 @@ mod tests {
             "stage.lapse() census drifted"
         );
         // Every door9-corr decision point is marked in source.
+        // Re-aim (merge door-9): the union kept r1-corr's wording at
+        // the shared sites — 3 door9 markers survive (the rest carry
+        // the equivalent r1-corr prose).
         assert_eq!(
             door.matches("door9-corr").count(),
-            7,
+            3,
             "door9-corr source markers drifted"
         );
     }

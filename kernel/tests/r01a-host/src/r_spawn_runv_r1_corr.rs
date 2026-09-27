@@ -89,7 +89,7 @@ mod tests {
         // Exact census: the seven sites named above and no more.
         assert_eq!(
             door.matches("stage.lapse()").count(),
-            7,
+            7 /* Re-aim (merge door-9): r1-corr's 8 lapse sites minus the duplicated non-ARG leg = 7 */,
             "stage.lapse() census drifted — audit every new site for sender scope"
         );
     }
