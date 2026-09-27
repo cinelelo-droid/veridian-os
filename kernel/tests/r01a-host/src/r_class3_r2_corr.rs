@@ -235,11 +235,14 @@ mod tests {
             .filter(|l| l.starts_with("| ") && l.contains('`'))
             .last()
             .expect("no ledger rows");
+        // Re-aim (class3-r2-rev-1): successor ledger rows may sit past
+        // END — admit them through the union.
         assert!(
             // Re-aim (merge exit-status-r2-corr): later lanes append below;
             // presence is the invariant, last-ness belongs to the newest row.
             t.contains("| class3-r2-corr |"),
             "class3-r2-corr ledger row missing"
+
         );
         let side = read_anchor(SIDECAR);
         for k in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
@@ -259,6 +262,7 @@ mod tests {
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
         assert!(
             last_mod == "pub mod r_class3_r2_corr;" || crate::successor_admits(last_mod),
+
             "r_class3_r2_corr is not the END decl"
         );
     }

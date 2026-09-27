@@ -10438,6 +10438,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class3_r1_corr", /* Re-aim (class3-r1-corr): this lane's mod admitted sorted */
         "r_class3_r1_rev1", /* Re-aim (class3-r1-rev-1): this lane's mod admitted sorted */
         "r_class3_r2_corr", /* Re-aim (class3-r2-corr): this lane's mod admitted sorted */
+        "r_class3_r2_rev1", /* Re-aim (class3-r2-rev-1): this lane's mod admitted sorted */
         "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
@@ -10882,6 +10883,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class3-r1-corr |", /* Re-aim (class3-r1-corr): this lane's ledger row admitted sorted */
         "| class3-r1-rev-1 |", /* Re-aim (class3-r1-rev-1): this lane's ledger row admitted sorted */
         "| class3-r2-corr |", /* Re-aim (class3-r2-corr): this lane's ledger row admitted sorted */
+        "| class3-r2-rev-1 |", /* Re-aim (class3-r2-rev-1): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
@@ -11645,3 +11647,12 @@ pub mod r_wave_a_c3;
 // residuals (kernel copyout-after-commit orphans; silence parity with
 // the old one-shot) — docs/corr/DOOR2-R1-CORRECTIVE.md.
 pub mod r_door2_r1_corr;
+
+// Re-aim (merge class3-r2-rev-1): END-append union.
+// Re-aim (class3-r2-rev-1): END-append union.
+// class3-r2 hostile review: the committed gate verifies on both
+// claimed closures; the residual is the ungated `dying && Inactive`
+// sweep arm (a deleter mark + the victim's own tick-park manufactures
+// it over a still-speculative record inside the mark->erase span) —
+// docs/reviews/REVIEW-CLASS3-R2.md (REVISE 0c/0M/1m/2n).
+pub mod r_class3_r2_rev1;
