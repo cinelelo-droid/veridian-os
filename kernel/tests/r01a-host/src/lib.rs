@@ -10594,6 +10594,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vfscore_audit1",
         "r_vfscore_corr",
         "r_vfscore_r1_corr", /* Re-aim (a-vfscore-r1-corr): corrective mod admitted at END */
+        "r_vfscore_r1_rev1", /* Re-aim (vfscore-r1-rev-1): review mod admitted at END */
         "r_vfscore_rev1", /* Re-aim (merge vfscore-rev) */
         "r_virt_audit1",
         "r_virt_corr",
@@ -10874,6 +10875,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| virt-rev-1 |",
         "| vmm-rev-1 |",
         "| vfscore-rev-1 |", /* Re-aim (merge vfscore-rev) */
+        "| vfscore-r1-rev-1 |", /* Re-aim (vfscore-r1-rev-1): review row admitted at END */
         "| wave-4-rev |",
     ];
     let l = label.trim();
@@ -11000,3 +11002,10 @@ pub mod r_kvcache_r2_corr;
 // census, panic-free smoke, single cached detector, eight-site census,
 // checked WeightPlan — zero kernel/src bytes.
 pub mod r_mtcore_r1_corr;
+
+// `r_vfscore_r1_rev1` — the vfscore-r1-rev-1 adversarial review of
+// a-vfscore-r1-corr (8213169c): REVISE 0c/0M/1m/2n — all four
+// vfscore-rev-1 closures verified at mechanism level; the R-4 census
+// pin's non-recursive blind spot filed + dead-fail ordering residue
+// and r_u36 resurrection weakenings recorded.
+pub mod r_vfscore_r1_rev1;
