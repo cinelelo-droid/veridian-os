@@ -257,7 +257,9 @@ mod tests {
         // Re-aim (wave-a-c5): +1 r_wave_a_c5 reads expected_count -> 64.
         // Re-aim (merge wave-a-c5): +1 more — r_spawn_runv_r1_corr also
         // reads the central table -> 65.
-        assert_eq!(users, 65, "central-table user census drifted");
+        // Re-aim (spawn-runv-r1-rev): +1 r_rev_spawn_runv_r1 reads
+        // current_value for the corrupt-truth censuses -> 66.
+        assert_eq!(users, 66, "central-table user census drifted");
 
 
     }
