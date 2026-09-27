@@ -10391,6 +10391,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
+        "r_audit_merge4", /* Re-aim (audit-merge-4): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10808,6 +10809,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-1 |", /* Re-aim (audit-merge-1): merge-audit row admitted sorted */
         "| audit-merge-2 |", /* Re-aim (audit-merge-2): chain-merge audit row admitted sorted */
         "| audit-merge-3 |", /* Re-aim (audit-merge-3): tip-window merge-audit row admitted sorted */
+        "| audit-merge-4 |", /* Re-aim (audit-merge-4): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -11406,4 +11408,13 @@ pub mod r_audit_door1;
 // disjuncts only). Non-vacuity proven in throwaway worktree /tmp/nv —
 // 6 historical reverts, 60 pin failures across categories.
 pub mod r_succ_table_corr;
+
+// Re-aim (audit-merge-4): the audit-merge-4 decl appends at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+
+// `r_audit_merge4` — the audit-merge-4 first-parent merge-fidelity audit
+// of `11f7f9ac..7b45894b` (eight merges + the single-parent
+// audit-merge-3 fold + six chain-internal merges): all clean, one marked
+// convergent resolve nit — docs/audits/AUDIT-MERGE-4.md.
+pub mod r_audit_merge4;
 
