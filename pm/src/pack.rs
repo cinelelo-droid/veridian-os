@@ -10,6 +10,7 @@
 
 use core::sync::atomic::Ordering;
 
+use userland_rt::halt;
 use veridian_shared::pm_pack::*;
 
 use crate::proc_table;
@@ -19,15 +20,18 @@ use crate::spawn_door::{self};
 /// Probe `PM_PACK_FRAME_BASE` (a `cnode_copy` to a scratch slot —
 /// present iff init delegated), map the header, validate, map the
 /// remaining frames, replay the seed rows, and bind the tar region
-/// for `program_preflight`. A missing or malformed pack leaves the
-/// door serving with an empty program manifest (RUN resolves
-/// `no-such-program`), never a wedge.
+/// for `program_preflight`. C-pm-r1 (M-PM-1): every failure here is
+/// FATAL — pm halts rather than serve an empty census as if it were
+/// truth. Halting before `serve` means the door endpoint is never
+/// minted and "pm" never registers, so clients get a clean lookup
+/// refusal instead of a wedged door.
 pub(crate) fn mount() {
     // Ready sentinel — init mints `PM_REGISTRY_ENDPOINT_SLOT` LAST,
     // after every pack frame lands, so a present cap here means the
     // whole delegation is delivered (the bootcheck
-    // wait-for-provisioning idiom). Bounded spin: a permanently
-    // absent sentinel leaves the door serving with an empty manifest.
+    // wait-for-provisioning idiom). Bounded spin; C-pm-r1: timeout is
+    // a defined fail-fast (init withholds the sentinel when the pack
+    // build fails), never a silent empty manifest.
     const PROBE_SLOT: u64 = 6; // free scratch slot in pm's root
     let mut provisioned = false;
     for _ in 0..1_000_000u32 {
@@ -39,19 +43,19 @@ pub(crate) fn mount() {
         yield_now();
     }
     if !provisioned {
-        print("[SPAWN] delegation sentinel absent; door unprovisioned\n");
-        return;
+        print("[SPAWN] FATAL: delegation sentinel absent; pm unprovisioned — halting\n");
+        halt();
     }
 
     if cnode_copy(PM_PACK_FRAME_BASE, 0, PROBE_SLOT) == u64::MAX {
-        print("[SPAWN] delegation pack absent; program manifest empty\n");
-        return;
+        print("[SPAWN] FATAL: delegation pack absent after sentinel — halting\n");
+        halt();
     }
     let _ = cnode_revoke(PROBE_SLOT);
 
     if frame_map(PM_PACK_FRAME_BASE, PM_PACK_VADDR, 0) == u64::MAX {
-        print("[SPAWN] delegation pack header map failed\n");
-        return;
+        print("[SPAWN] FATAL: delegation pack header map failed — halting\n");
+        halt();
     }
     let hdr = PM_PACK_VADDR as *const u64;
     let magic = unsafe { *hdr.add(PM_PACK_W_MAGIC) };
@@ -69,15 +73,15 @@ pub(crate) fn mount() {
         || 8 + PM_PACK_SEED_WORDS * (n_proc + n_tids) > 512
         || tar_len > (frame_count - 1) * 0x1000
     {
-        print("[SPAWN] delegation pack malformed; program manifest empty\n");
-        return;
+        print("[SPAWN] FATAL: delegation pack malformed — halting\n");
+        halt();
     }
     for i in 1..frame_count {
         if frame_map(PM_PACK_FRAME_BASE + i as u64, PM_PACK_VADDR + i as u64 * 0x1000, 0)
             == u64::MAX
         {
-            print("[SPAWN] delegation pack frame map failed\n");
-            return;
+            print("[SPAWN] FATAL: delegation pack frame map failed — halting\n");
+            halt();
         }
     }
 

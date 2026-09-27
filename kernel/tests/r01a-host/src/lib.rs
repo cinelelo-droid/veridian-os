@@ -10610,6 +10610,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
         "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
+        "r_pm_domain_r1", /* Re-aim (pm-domain-r1-corr): this lane's mod admitted sorted */
         "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
@@ -11028,6 +11029,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-r1-corr |",
         "| plat-wire-rev-1 |",
         "| pm-domain |", /* Re-aim (pm-domain): this lane's ledger row admitted sorted */
+        "| pm-domain-r1-corr |", /* Re-aim (pm-domain-r1-corr): this lane's ledger row admitted sorted */
         // Re-aim (pm-domain-rev-1): review ledger row admitted sorted.
         "| pm-domain-rev-1 |",
 
@@ -11224,11 +11226,11 @@ pub fn expected_count(path: &str) -> usize {
         // final truth (Wave A terminal shape, measured at the c6 base).
         "init/src/loader.rs" => 4_018, // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
-        "init/src/pm_delegation.rs" => 406, // Re-aim (pm-domain): delegation-pack builder
+        "init/src/pm_delegation.rs" => 424, // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
         "init/src/runtime.rs" => 511,
-        "pm/src/spawn_door.rs" => 1_315, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph
+        "pm/src/spawn_door.rs" => 1_317, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         other => panic!("expected_count: unlisted path `{other}`"),
     }
@@ -11945,3 +11947,11 @@ pub mod r_rev_pm_domain;
 // terminal verdict + code and marks a nonzero/faulted/killed exit
 // `fail()` so `$?`/`&&` distinguish failure from clean.
 pub mod r_pm_wait;
+
+// corr/pm-domain-r1 — the REV-PM-DOMAIN corrective
+// (docs/audits/REV-PM-DOMAIN.md, verdict REVISE 2c/0M/1m/4n):
+// PM_PACK_SCRATCH_SLOT off bootcheck's cnode_slot (944 → 1062), the
+// registry sentinel minted WRITE|GRANT, the pack build loud-and-gated
+// (no `let _ =`), pm's mount fail-fast on absent provisioning, and
+// the four doc notes closed.
+pub mod r_pm_domain_r1;

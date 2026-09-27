@@ -54,9 +54,10 @@ pub const PM_PACK_FRAME_BASE: u64 = 64;
 
 /// Hard cap on pack size in frames (frame 0 header + tar frames).
 /// `user-*.elf` members are small (release ≈ 15 KiB each); 192
-/// frames ≈ 768 KiB covers ~10 programs with headroom. A member that
-/// would overflow the cap is skipped at pack build — `RUN` on it
-/// resolves `no-such-program`, never a truncated spawn.
+/// frames ≈ 768 KiB covers ~10 programs with headroom. An overflow
+/// denies the WHOLE pack — `frame_count > PM_PACK_MAX_FRAMES` fails
+/// the build outright, no sentinel is minted, and pm never
+/// provisions; there is no per-member skip.
 pub const PM_PACK_MAX_FRAMES: usize = 192;
 
 /// pm-side VSpace address the pack frames are self-mapped at,
@@ -64,10 +65,15 @@ pub const PM_PACK_MAX_FRAMES: usize = 192;
 pub const PM_PACK_VADDR: u64 = 0x0000_7500_0000_0000;
 
 /// init-root scratch slot the pack is built through — retype →
-/// scratch-map → fill → unmap → `cnode_move` into pm's root. Slot
-/// 944 is the freed `SPAWN_DOOR_PROBE_TCB_SLOT` territory (the probe
-/// moved to pm's root with the pool constants).
-pub const PM_PACK_SCRATCH_SLOT: u64 = 944;
+/// scratch-map → fill → unmap → `cnode_move` into pm's root. C-pm-r1
+/// (C-PM-1): 944 collided with bootcheck's `cnode_slot` — the build
+/// aborted on frame 0 on every bootcheck-staged profile. 1062 is the
+/// first free slot of the vacated door band: pm's own spawn consumed
+/// the ex-door EP/TCB/stack-head slots 1059..1061, and a survey of
+/// every init-root consumer (the `DRIVER_DOMAINS` specs, stage spans,
+/// sync pairs, grant stores, agent bands, frame bands) leaves
+/// 1062..1129 empty at pack-build time.
+pub const PM_PACK_SCRATCH_SLOT: u64 = 1062;
 
 /// init-side VSpace staging address for pack frames.
 pub const PM_PACK_SCRATCH_VADDR: u64 = 0x0000_7600_0000_0000;
