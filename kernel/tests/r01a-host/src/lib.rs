@@ -10628,6 +10628,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
         "r_rev_registry_lease_r1",
+        // Re-aim (registry-tidpin-rev-1): review pin file admitted sorted.
+        "r_rev_registry_tidpin",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
         "r_rev_spawn_runv",
         // Re-aim (spawn-runv-r1-rev): re-review pin file admitted sorted.
@@ -11055,6 +11057,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| registry-lease-rev-1 |",
         // Re-aim (registry-tidpin): this lane's ledger row admitted sorted.
         "| registry-tidpin |",
+        // Re-aim (registry-tidpin-rev-1): this lane's ledger row admitted sorted.
+        "| registry-tidpin-rev-1 |",
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
         "| rev-wave5 |",
@@ -12002,3 +12006,4 @@ pub mod r_door_8;
 // sync-parked drivers on unbounded I2D waits; the bootcheck
 // absent-doorbell skip prints too).
 pub mod r_slot_498;
+pub mod r_rev_registry_tidpin;
