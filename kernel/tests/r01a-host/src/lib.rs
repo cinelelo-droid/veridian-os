@@ -10625,6 +10625,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shellverbs_rev1",
         // Re-aim (spawn-runv): the RUNV/ARG pin file, sorted slot.
         "r_spawn_runv",
+        // Re-aim (spawn-runv-r1-corr): corrective pin file admitted sorted.
+        "r_spawn_runv_r1_corr",
         "r_succ_table_corr",
         "r_sys_audit1",
         "r_sys_corr1",
@@ -11010,6 +11012,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
         "| shellverbs-rev-1 |",
         "| spawn-runv |", // Re-aim (spawn-runv): lane ledger row admitted
+        // Re-aim (spawn-runv-r1-corr): this lane's ledger row admitted sorted.
+        "| spawn-runv-r1-corr |",
         // Re-aim (spawn-runv-rev-1): this lane's ledger row admitted sorted.
         "| spawn-runv-rev-1 |",
         "| succ-table-corr |",
@@ -11787,4 +11791,12 @@ pub mod r_rev_spawn_runv;
 // registry-lease: Track U wave C — the lease lane’s pin module appends
 // at END: OP_NOTIFY_EXIT janitor hint + tombstone semantics.
 pub mod r_registry_lease;
+// Re-aim (merge spawn-runv-r1-corr): END-append union.
+// `r_spawn_runv_r1_corr` — the corrective closing REV-SPAWN-RUNV:
+// the ArgStage lapse is bound-sender-scoped like the Pull's (foreign
+// ops are effect-free refusals; epoch ends lapse the stage),
+// decode_name refuses interior-NUL tails, the doc's zero-entry
+// commit claim is corrected to the wire's argc>=1 ruling —
+// docs/tracku/SPAWN-RUNV-R1-CORR.md.
+pub mod r_spawn_runv_r1_corr;
 

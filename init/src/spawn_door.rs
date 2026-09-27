@@ -70,7 +70,10 @@
 //! carry an inline argv block, and a CSpace-deposited frame would
 //! run a parallel trust path beside `revoke_deposits`' minted-pair
 //! revocation — the stage stays inside the session's own pull
-//! discipline (lapse-on-non-ARG, lapse-on-ERR, CLOSE drops it).
+//! discipline (lapse-on-non-ARG, lapse-on-ERR, CLOSE drops it), and
+//! under the pull's sender scope: only the bound holder's frames
+//! touch the stage — a foreign sender's op is a typed refusal with
+//! no state change (spawn-runv-r1-corr, R-RUNV-1).
 //! RUNV runs RUN's own arm-time preflight (name decode → member
 //! resolve → ELF demand bound) BEFORE the arm — a refused program
 //! never stages — and every malformed ARG (no stage, short wire,
@@ -308,8 +311,11 @@ impl Pull {
 /// pushes `argc + envc` bounded string entries through SPAWN_OP_ARG
 /// (one per call, `seq` in order, argv first then envp); the last
 /// push commits the spawn through RUN's own leg. Lapse rules mirror
-/// the pull's: any op that is not ARG abandons the stage, any ERR
-/// reply lapses it, CLOSE and epoch end close it.
+/// the pull's — and share its sender scope: the stage is bound-epoch
+/// state, so only the bound holder's ops touch it (a foreign sender's
+/// op is a typed refusal with no state change). For the holder, any
+/// op that is not ARG abandons the stage, any ERR reply to the holder
+/// lapses it, CLOSE and epoch end close it.
 struct ArgStage {
     /// The staged argv/envp in DDENV-wire shape — counts set at arm
     /// (RUNV's header is validated before the arm), fields filled
@@ -391,7 +397,11 @@ fn decode_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
         field[i * 8..i * 8 + 8].copy_from_slice(&w.to_le_bytes());
     }
     let len = field.iter().position(|&b| b == 0).unwrap_or(32);
-    if len == 0 || len > sc::SPAWN_MAX_NAME_BYTES {
+    // The post-NUL tail must be all-zero — an interior-NUL name
+    // (`fetch\0PAD`) refuses rather than truncating onto `fetch`, the
+    // same dirty-tail rule `d3_wire_name_ok` enforces on the identical
+    // 4-word name field.
+    if len == 0 || len > sc::SPAWN_MAX_NAME_BYTES || field[len..].iter().any(|&b| b != 0) {
         return None;
     }
     for &b in &field[..len] {
@@ -1024,14 +1034,10 @@ extern "C" fn spawn_door_server_entry() -> ! {
             revoke_deposits(&out);
             let op = out.words[0];
             let sender = out.sender_tid;
-
-            // Track-U B1: every op that is not ARG abandons the armed
-            // stage before dispatching — the pull lapse rule mirrored
-            // into the push direction (an op arriving mid-stage is a
-            // fresh request, never a stage entry).
-            if op != sc::SPAWN_OP_ARG {
-                stage.lapse();
-            }
+            // The message's sender was the bound holder on arrival —
+            // the stage's owner scope (the arms below may rebind or
+            // clear the epoch, so the snapshot precedes dispatch).
+            let owned_epoch = bound_tid != 0 && bound_tid == sender;
 
             // Session rules — HELLO/CLOSE handle their own lattice;
             // every other op needs the bound epoch.
@@ -1058,6 +1064,9 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             print("[SPAWN] pm epoch reclaimed dead-tid\n");
                             bound_tid = 0;
                             bound_name = None;
+                            // The dead holder's stage dies with its
+                            // epoch — never inherited by the reclaimer.
+                            stage.lapse();
                         }
                         if bound_tid != 0 && bound_tid != sender {
                             sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
@@ -1069,6 +1078,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             bound_name = domain_name_of(sender);
                             epoch_ver = ver as u64;
                             pull.lapse();
+                            stage.lapse();
                             sc::spawn_reply(sc::SPAWN_OP_ACK, ver as u64)
                         } else {
                             sc::spawn_reply(
@@ -1085,6 +1095,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         bound_tid = 0;
                         bound_name = None;
                         pull.lapse();
+                        stage.lapse();
                         sc::spawn_reply(sc::SPAWN_OP_ACK, 0)
                     }
                 }
@@ -1094,6 +1105,16 @@ extern "C" fn spawn_door_server_entry() -> ! {
                     } else if bound_tid != sender {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
                     } else {
+                        // Track-U B1: every op of the bound holder
+                        // that is not ARG abandons the armed stage
+                        // before dispatching — the pull's arm-local
+                        // lapse discipline mirrored into the push
+                        // direction, sender-scoped like the pull's:
+                        // a foreign sender's frame can never lapse,
+                        // observe, or advance another holder's stage.
+                        if op != sc::SPAWN_OP_ARG {
+                            stage.lapse();
+                        }
                         // The epoch's ops — a non-NEXT op lapses any
                         // armed pull before dispatching.
                         match op {
@@ -1254,9 +1275,13 @@ extern "C" fn spawn_door_server_entry() -> ! {
                 }
             };
 
-            // Track-U B1: any ERR reply lapses the stage — the pull's
-            // ERR-lapses rule applied to the inbound direction.
-            if reply & 0xffff_ffff == sc::SPAWN_OP_ERR {
+            // Track-U B1: any ERR reply TO THE BOUND HOLDER lapses
+            // the stage — the pull's ERR-lapses rule applied to the
+            // inbound direction, with the pull's sender scope: a
+            // foreign sender's typed refusal (busy / no-hello /
+            // forbidden) is effect-free and must not abort another
+            // holder's armed stage.
+            if owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {
                 stage.lapse();
             }
 

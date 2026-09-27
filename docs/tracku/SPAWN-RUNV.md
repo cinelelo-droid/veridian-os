@@ -18,8 +18,12 @@ ARG  := [0x7C, seq, str_w0..w3]                (6 words, ×(argc+envc))
 RUNV **arms** an inbound staged-entry sequence on the session: the
 caller then pushes `argc + envc` ARG requests, argv entries first
 (seq 0..argc−1), then envp (seq argc..argc+envc−1). The ARG carrying
-the final sequence number commits the spawn; `argc == envc == 0`
-commits immediately at RUNV.
+the final sequence number commits the spawn — since the wire rules
+`argc < 1` `malformed` (argv[0] is the program name, POSIX), every
+RUNV has at least one ARG push and there is no zero-entry commit path
+(spawn-runv-r1-corr, R-RUNV-2: the earlier draft's `argc == envc == 0`
+immediate-commit claim was doc drift — the `argc ≥ 1` refusal is the
+ruling).
 
 This is the reverse-direction mirror of the door's existing NEXT pull:
 NEXT pulls staged words server→client, ARG pushes staged words
