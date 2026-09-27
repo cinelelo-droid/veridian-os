@@ -134,14 +134,14 @@ mod tests {
     fn census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        assert_eq!(tc::TOOL_VERBS.len(), 22, "TOOL_VERBS drifted");
+        assert_eq!(tc::TOOL_VERBS.len(), 23 /* Re-aim (g27) */, "TOOL_VERBS drifted");
         assert!(
             tc::TOOL_VERBS.contains(&"search"),
             "search left the verb census"
         );
         assert_eq!(
             tc::TOOL_REPAIR_SNAP.len(),
-            24,
+            25 /* Re-aim (g27) */,
             "TOOL_REPAIR_SNAP drifted off the 21+2 alphabet"
         );
         for v in tc::TOOL_VERBS {
@@ -726,7 +726,7 @@ mod tests {
                  || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                              || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || last.starts_with("| G27 |") /* Re-aim (g27) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not | G26 |: {last}"
         );
         rows.push(last);
@@ -748,7 +748,7 @@ mod tests {
         }
         // Ledger history preserved — G24's row still there.
         assert!(
-            rows.iter().any(|r| r.starts_with("| G24 |") || r.starts_with("| G26 |")), /* Re-aim (g26) */ /* Re-aim (g24) */
+            rows.iter().any(|r| r.starts_with("| G24 |") || r.starts_with("| G26 |") || r.starts_with("| G27 |") /* Re-aim (g27) */ ), /* Re-aim (g26) */ /* Re-aim (g24) */
             "the g24 ledger row vanished — history must be preserved"
         );
         // The report exists with the sanctioned sections.
@@ -837,7 +837,7 @@ mod tests {
                 || last == Some("pub mod r_g24;") /* Re-aim (g26) */
                  || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ /* Re-aim (merge class-rev-1): r_class_rev1 lands last */ || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last == Some("pub mod r_wave5_corr;") || last == Some("pub mod r_vfscore_rev1;"),
+                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last == Some("pub mod r_wave5_corr;") || last == Some("pub mod r_vfscore_rev1;") || last == Some("pub mod r_g27;") /* Re-aim (g27) */ ,
             "neither r_g26 nor a prior END mod is the last pub mod of lib.rs"
         );
         let prior = lib

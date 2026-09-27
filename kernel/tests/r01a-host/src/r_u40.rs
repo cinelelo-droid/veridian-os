@@ -476,7 +476,7 @@ mod tests {
         // 15 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u40;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 77), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40): size re-derived at merged tip */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 78) /* Re-aim (merge g27): SUCCESSORS +1 */, /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40): size re-derived at merged tip */
             ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 95), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
             ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 88), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 86), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
@@ -490,7 +490,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u23.rs", 72), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 89), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
             ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 91), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 68), /* Re-aim (u40): size re-derived at merged tip */
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 69) /* Re-aim (merge g27): LAST_OK +1 (r_g27 row) */, /* Re-aim (u40): size re-derived at merged tip */
         ] {
             let s = read_anchor(f);
             assert!(
@@ -529,7 +529,7 @@ mod tests {
         }
         // LAST_OK grew to include `pub mod r_u40;`.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 68]") || llm.contains("\"pub mod r_u40;\""),
+        assert!(llm.contains("const LAST_OK: [&str; 68]") || llm.contains("const LAST_OK: [&str; 69]") /* Re-aim (merge g27) */ || llm.contains("\"pub mod r_u40;\""),
             "LAST_OK must carry the lane's member");
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.

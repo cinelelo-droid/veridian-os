@@ -1030,8 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 60] = [
-    let checks: [(&[u8], usize, tc::ToolParse); 65] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 78] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1475,6 +1474,56 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         (b"[[tool:search tmp: pie]]", 24, tc::ToolParse::Prose),
         (b"[[tool:search|tmp:]]", 20, tc::ToolParse::Prose),
         (b"[[tool:search||pie]]", 20, tc::ToolParse::Prose),
+        // The G.27 verify arm's two-scope shape — the FIRST `|`
+        // splits a from b verbatim; empty scope FIELDS parse to the
+        // call so the scope census types `refused bad-scope` at
+        // exec (n-G3-2 — grammar owns shape only).
+        (
+            b"[[tool:diff|tmp:a|tmp:b]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Diff {
+                a: "tmp:a",
+                b: "tmp:b",
+            }),
+        ),
+        (
+            b"pre [[tool:diff|tmp:a|tmp:b]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::Diff {
+                a: "tmp:a",
+                b: "tmp:b",
+            }),
+        ),
+        (
+            b"[[tool:diff|tmp:|tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Diff {
+                a: "tmp:",
+                b: "tmp:x",
+            }),
+        ),
+        (
+            b"[[tool:diff||tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Diff {
+                a: "",
+                b: "tmp:x",
+            }),
+        ),
+        (
+            b"[[tool:diff|blk:x|tmp:y]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Diff {
+                a: "blk:x",
+                b: "tmp:y",
+            }),
+        ),
+        // The malformed shapes stay prose — the bare verb, the
+        // space form, and the one-field spec (no second `|`) are
+        // the grammar's own refusals.
+        (b"[[tool:diff]]", 13, tc::ToolParse::Prose),
+        (b"[[tool:diff tmp:a tmp:b]]", 26, tc::ToolParse::Prose),
+        (b"[[tool:diff|tmp:a]]", 19, tc::ToolParse::Prose),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1648,6 +1697,19 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if &buf[..n] != b"search|tmp:x|likes pie" {
         return Err("canonical search echo is not the spec verbatim");
     }
+    // The G.27 arm's canonical echo is the two-scope spec verbatim
+    // — the spliced `t\n` turn records `diff|<a>|<b>` exactly as
+    // emitted.
+    let n = tc::canonical_call(
+        &tc::ToolCall::Diff {
+            a: "tmp:a",
+            b: "tmp:b",
+        },
+        &mut buf,
+    );
+    if &buf[..n] != b"diff|tmp:a|tmp:b" {
+        return Err("canonical diff echo is not the spec verbatim");
+    }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
     // verbatim: `next` carries the walk in order, prose between
@@ -1709,7 +1771,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let mut scratch = [0u8; 96];
     // Case-fold, trim, snap, and the end-rebalance each admit —
     // every landed call carries its `repaired` note.
-    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 11] = [
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 13] = [
         (
             b"[[tool:LS tmp:]]",
             tc::ToolCall::Ls(tc::NsSel::Tmpfs),
@@ -1798,6 +1860,19 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             },
             Some((b"seach", "search", false)),
         ),
+        // `diif` is distance-1 from `diff` — the snap mints the
+        // same verify call the verb's own tag carries (a READ
+        // verb — no gate consult rides the snap). (`dif`/`dff`
+        // are dist-1 too but TIE with `df` — the ladder's veto,
+        // pinned with the refusals below.)
+        (
+            b"[[tool:diif|tmp:a|tmp:b]]",
+            tc::ToolCall::Diff {
+                a: "tmp:a",
+                b: "tmp:b",
+            },
+            Some((b"diif", "diff", false)),
+        ),
     ];
     for (text, want_call, want_rep) in repairs {
         let tc::SeqRepair::Call {
@@ -1850,6 +1925,18 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         b"[[tool:serach]]",
         b"[[tool:seacrh]]",
         b"[[tool:saerch]]",
+        // G.27 — `dif`/`dff` sit at distance-1 from BOTH `df` and
+        // `diff`: the ladder's TIE veto — no repair ever picks
+        // (the `xs` posture verbatim). `dfif`/`idff`/`fdif`/`ddif`
+        // are adjacent TRANSPOSITIONS/`fd`-swapped shapes of
+        // `diff` — distance-2 under the ins/del/sub bound, so NO
+        // repair mints a diff call (the alphabet's honest reach).
+        b"[[tool:dif|tmp:a|tmp:b]]",
+        b"[[tool:dff|tmp:a|tmp:b]]",
+        b"[[tool:dfif|tmp:a|tmp:b]]",
+        b"[[tool:idff|tmp:a|tmp:b]]",
+        b"[[tool:fdif|tmp:a|tmp:b]]",
+        b"[[tool:ddif|tmp:a|tmp:b]]",
     ] {
         if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
             return Err("a non-repairable span left Bad");
@@ -1951,6 +2038,12 @@ fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static st
         b"[[tool:search tmp: pie]]",
         b"[[tool:search|tmp:]]",
         b"[[tool:search||pie]]",
+        // The G.27 arm's non-pipe shapes stay prose the same way —
+        // bare, space-formed, and the one-field spec never parse
+        // (the two-scope shape is the grammar).
+        b"[[tool:diff]]",
+        b"[[tool:diff tmp:a tmp:b]]",
+        b"[[tool:diff|tmp:a]]",
     ] {
         if tc::parse_emission(text).1 != tc::ToolParse::Prose {
             return Err("hostile or malformed tag parsed as a call");
@@ -2005,12 +2098,13 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Re-aim (g23): the history lane's verb joined (19).
     // Re-aim (g24): the vars lane's verb joined (20).
     // Re-aim (g25): the sysinfo lane's verb joined (21).
-    // Re-aim (g26): the search lane's verb joined (21).
+    // Re-aim (g26): the search lane's verb joined (22).
+    // Re-aim (g27): the diff lane's verb joined (23).
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
             "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-            "script", "history", "vars", "sysinfo", "search"
+            "script", "history", "vars", "sysinfo", "search", "diff"
         ]
     {
         return Err("the verb alphabet is not the permitted set");
@@ -2189,6 +2283,37 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         || tc::TOOL_RUN_VERBS.contains(&"search")
     {
         return Err("search left the read-only class");
+    }
+    // The G.27 verify arm's named bounds: `diff|` + `tmp:` + a
+    // maximal 32B name + `|` + `tmp:` + a maximal 32B name always
+    // fit the tag window by construction; the staged-line and
+    // resync bounds are cmd_diff's own consts verbatim; the result
+    // bound IS the recall arm's `SEARCH_RESULT_MAX` and the row
+    // bound `TOOL_ROW_MAX` (shared, not duplicated); the refusal
+    // texts are the house idioms (`refused ns` — the edit arm's
+    // R-U-4 boundary — and `refused bad-scope` — the scope
+    // census's own empty-field verdict). `diff` is a TOOL_VERBS
+    // member and never joins TOOL_RUN_VERBS (a read verb heads no
+    // `run` line), and it is a tool-tag verb — the run census
+    // exclusions refuse it like `search` (`run` line segments and
+    // `$(` inners alike).
+    if tc::TOOL_DIFF_PREFIX.len() + 4 + 32 + 1 + 4 + 32
+        > tc::TOOL_TAG_INNER_MAX
+    {
+        return Err("a maximal diff tag can exceed the tag window");
+    }
+    if tc::TOOL_DIFF_PREFIX != "diff|"
+        || tc::DIFF_LINES_MAX != 256
+        || tc::DIFF_SYNC_MAX != 16
+        || tc::TOOL_DIFF_NONE != b"no diff\n"
+        || tc::TOOL_REFUSED_BAD_SCOPE != b"refused bad-scope"
+    {
+        return Err("a diff arm constant drifted");
+    }
+    if !tc::TOOL_VERBS.contains(&"diff")
+        || tc::TOOL_RUN_VERBS.contains(&"diff")
+    {
+        return Err("diff left the read-only class");
     }
     if !tc::tool_turn_within_prompt() {
         return Err("the t\\n turn can overflow the prompt stage");

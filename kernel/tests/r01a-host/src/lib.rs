@@ -10447,6 +10447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_g24",
         "r_g25",
         "r_g26",
+        "r_g27",
         "r_g4_corr",
         "r_g_audit1",
         "r_g_corr3",
@@ -10644,6 +10645,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| G24 |",
         "| G25 |",
         "| G26 |",
+        "| G27 |",
         "| Item |",
         "| License/seals |",
         "| Limitations/honesty |",
@@ -10924,3 +10926,6 @@ pub mod r_u40;
 // `r_kvcache_audit1` — the 35th audit cycle: microtensor-kv-cache
 // (docs/audit-kvcache-1.md).
 pub mod r_kvcache_audit1;
+
+// g27-diff — [[tool:diff]] read-only tmpfs diff pins
+pub mod r_g27;

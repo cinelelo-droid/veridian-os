@@ -691,7 +691,7 @@ mod tests {
                 || last.trim() == "pub mod r_vfscore_audit1;"
                 || last.trim() == "pub mod r_wave5_rev;"
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;",
+                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
             "the last lib.rs mod is not r_vfscore_corr or a successor (found: {last})"
         );
         assert_eq!(

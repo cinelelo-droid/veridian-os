@@ -119,13 +119,13 @@ mod tests {
     fn census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        assert_eq!(tc::TOOL_VERBS.len(), 22 /* Re-aim (g26) */, "TOOL_VERBS drifted");
+        assert_eq!(tc::TOOL_VERBS.len(), 23 /* Re-aim (g27) */ /* Re-aim (g26) */, "TOOL_VERBS drifted");
         assert!(
             tc::TOOL_VERBS.contains(&"sysinfo"),
             "sysinfo left the verb census"
         );
         assert_eq!(
-            tc::TOOL_REPAIR_SNAP.len(), 24 /* Re-aim (g26) */,
+            tc::TOOL_REPAIR_SNAP.len(), 25 /* Re-aim (g27) */ /* Re-aim (g26) */,
             "TOOL_REPAIR_SNAP drifted off the 21+2 alphabet"
         );
         for v in tc::TOOL_VERBS {
@@ -589,7 +589,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| G25 |") /* Re-aim (g25): the sysinfo row lands at END */ || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
+            last.starts_with("| G25 |") /* Re-aim (g25): the sysinfo row lands at END */ || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
                 || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
             "the last U-ledger row is not | G25 | or a successor's: {last}"
@@ -686,9 +686,9 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */ || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") /* Re-aim (u38) */ /* Re-aim (u37) */ || last == Some("pub mod r_g26;") /* Re-aim (g26) */ || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
+            last == Some("pub mod r_g25;") /* Re-aim (g25): r_g25 is the last mod */ || last == Some("pub mod r_u37;") || last == Some("pub mod r_u38;") /* Re-aim (u38) */ /* Re-aim (u37) */ || last == Some("pub mod r_g26;") /* Re-aim (g26) */  || last == Some("pub mod r_g27;") /* Re-aim (g27) */ || last == Some("pub mod r_u39;") /* Re-aim (u39) */ || last == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || last == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last == Some("pub mod r_wave5_corr;") || last == Some("pub mod r_vfscore_rev1;"),
+                || last == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last == Some("pub mod r_wave5_corr;") || last == Some("pub mod r_vfscore_rev1;") || last == Some("pub mod r_g27;") /* Re-aim (g27) */ ,
             "r_g25 or a successor is not the last pub mod of lib.rs"
         );
         let prior = lib

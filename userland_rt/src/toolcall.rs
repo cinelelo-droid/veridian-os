@@ -2205,6 +2205,265 @@ fn exec_search(scope: &str, pat: &str, out: &mut [u8]) -> ExecOut {
     ExecOut::Ok(n)
 }
 
+/// Split a staged window into its (offset,len) line table —
+/// `\n`-bounded rows, each indexing the window verbatim (lines are
+/// borrowed, never copied). A `cut` window (the file outgrew it)
+/// drops its trailing un-newlined fragment — a window-cut line is
+/// unprobed content, never a diff row; the caller's `+? more`
+/// can't-know tail names it. `(staged, overflow)` — `overflow`
+/// marks a window carrying more lines than `DIFF_LINES_MAX`, the
+/// unexamined rows can't-know.
+fn stage_lines(
+    win: &[u8],
+    cut: bool,
+    off: &mut [u16; tc::DIFF_LINES_MAX],
+    len: &mut [u16; tc::DIFF_LINES_MAX],
+) -> (usize, bool) {
+    let mut n = 0usize;
+    let mut start = 0usize;
+    let mut over = false;
+    for (i, &b) in win.iter().enumerate() {
+        if b == b'\n' {
+            match off.get_mut(n) {
+                Some(o) => {
+                    *o = start as u16;
+                    len[n] = (i - start) as u16;
+                    n += 1;
+                }
+                None => over = true,
+            }
+            start = i + 1;
+        }
+    }
+    // The trailing fragment — a real last line only when the
+    // window staged the whole file (a `cut` tail is mid-line).
+    if start < win.len() && !cut {
+        match off.get_mut(n) {
+            Some(o) => {
+                *o = start as u16;
+                len[n] = (win.len() - start) as u16;
+                n += 1;
+            }
+            None => over = true,
+        }
+    }
+    (n, over)
+}
+
+/// One diff row — `<tag> <leading ≤SEARCH_LINE_MAX bytes>\n` —
+/// lands only inside the row + byte budgets the recall arm carries
+/// verbatim (`TOOL_ROW_MAX` via `starts`, `bound` via `n+want`); a
+/// suppressed row returns false so the caller counts `+N more`.
+fn diff_row(
+    out: &mut [u8],
+    n: &mut usize,
+    rows: &mut u32,
+    starts: &mut [usize; tc::TOOL_ROW_MAX as usize],
+    bound: usize,
+    tag: &[u8],
+    line: &[u8],
+) -> bool {
+    let take = line.len().min(tc::SEARCH_LINE_MAX);
+    let want = tag.len() + take + 1;
+    let Some(slot) = starts.get_mut(*rows as usize) else {
+        return false;
+    };
+    if *n + want > bound {
+        return false;
+    }
+    *slot = *n;
+    *rows += 1;
+    *n = push_str(out, *n, tag);
+    *n = push_str(out, *n, &line[..take]);
+    *n = push_str(out, *n, b"\n");
+    true
+}
+
+/// The table-indexed line slice — bounds-checked through the
+/// staged table (offsets/lens are window-relative `u16`s the
+/// splitter wrote).
+fn diff_line<'w>(
+    win: &'w [u8],
+    off: &[u16; tc::DIFF_LINES_MAX],
+    len: &[u16; tc::DIFF_LINES_MAX],
+    k: usize,
+) -> &'w [u8] {
+    let o = off[k] as usize;
+    &win[o..o + len[k] as usize]
+}
+
+/// `diff|<a-scope>|<b-scope>` — the G.27 verify arm: a read-only
+/// line-diff of two `tmp:` files — the `search`/`edit` loop's
+/// close. The scope census types every verdict BEFORE any probe —
+/// an empty scope field (or `tmp:` naming nothing) is `refused
+/// bad-scope`, a scope outside `tmp:` is `refused ns` (the `edit`
+/// R-U-4 boundary verbatim); a name's own verdicts (>32B) are the
+/// read arms' own (`refused code=1` before the door opens). Each
+/// side stages its leading `TOOL_WIN_MAX` window through the
+/// shared `read_window` leg (a file past the window diffs on the
+/// probed head, `+? more` names the tail). The matcher is the
+/// shell `cmd_diff`'s bounded greedy resync verbatim — equal-line
+/// advance, else the smallest `(di+dj) ≤ 2*DIFF_SYNC_MAX`
+/// equal-rows pair resyncs, stalemate drains both remainders as
+/// the closing hunk (the shell arm's SORT_LINES/epoch statics have
+/// no callable shared fn — same semantics re-implemented here,
+/// documented at `TOOL_DIFF_PREFIX`). Rows print `- `/`+ `/`= `
+/// bounded under the recall arm's own `SEARCH_RESULT_MAX`/
+/// `TOOL_ROW_MAX`/`SEARCH_LINE_MAX` budgets; `+N more` counts the
+/// suppressed tail; `no diff` is the explicit proven-equal empty
+/// read — emitted ONLY when both windows staged whole and zero
+/// hunks, never minted on a can't-know tail.
+fn exec_diff(a: &str, b: &str, out: &mut [u8]) -> ExecOut {
+    let mut n = 0usize;
+    // The scope census — every verdict types BEFORE any probe:
+    // an empty field is `bad-scope`, a non-`tmp:` scope is `ns`,
+    // and `tmp:` carrying no name is `bad-scope` (n-G3-2 — the
+    // exec layer owns the values the grammar admitted).
+    for s in [a, b] {
+        if s.is_empty() {
+            n = push_str(out, n, tc::TOOL_REFUSED_BAD_SCOPE);
+            n = push_str(out, n, b"\n");
+            return ExecOut::RefusedReason("bad-scope", n);
+        }
+        if !s.starts_with("tmp:") {
+            n = push_str(out, n, tc::TOOL_REFUSED_NS);
+            n = push_str(out, n, b"\n");
+            return ExecOut::RefusedReason("ns", n);
+        }
+        if s.len() == 4 {
+            n = push_str(out, n, tc::TOOL_REFUSED_BAD_SCOPE);
+            n = push_str(out, n, b"\n");
+            return ExecOut::RefusedReason("bad-scope", n);
+        }
+    }
+    let bound = out.len().min(tc::SEARCH_RESULT_MAX);
+    let mut rows = 0u32;
+    let mut more = 0u32;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+    let mut unknowable = false;
+    let mut wa = [0u8; TOOL_WIN_MAX];
+    let mut wb = [0u8; TOOL_WIN_MAX];
+    let aw = match read_window(a, false, &mut wa) {
+        Ok(w) => w,
+        Err(e) => return win_refuse(e, out, n),
+    };
+    let bw = match read_window(b, false, &mut wb) {
+        Ok(w) => w,
+        Err(e) => return win_refuse(e, out, n),
+    };
+    if aw.more_file || bw.more_file {
+        unknowable = true;
+    }
+    let mut a_off = [0u16; tc::DIFF_LINES_MAX];
+    let mut a_len = [0u16; tc::DIFF_LINES_MAX];
+    let mut b_off = [0u16; tc::DIFF_LINES_MAX];
+    let mut b_len = [0u16; tc::DIFF_LINES_MAX];
+    let (na, a_over) =
+        stage_lines(&wa[..aw.got], aw.more_file, &mut a_off, &mut a_len);
+    let (nb, b_over) =
+        stage_lines(&wb[..bw.got], bw.more_file, &mut b_off, &mut b_len);
+    unknowable |= a_over || b_over;
+    // The bounded greedy resync — cmd_diff's semantics verbatim:
+    // equal lines emit `=` context; a mismatch probes the smallest
+    // `(di+dj) ≤ 2*DIFF_SYNC_MAX` equal-rows pair and drains the
+    // skipped sides as `-`/`+`; stalemate drains both remainders as
+    // the closing hunk.
+    let mut i = 0usize;
+    let mut j = 0usize;
+    let mut differ = false;
+    while i < na || j < nb {
+        if i < na
+            && j < nb
+            && diff_line(&wa, &a_off, &a_len, i)
+                == diff_line(&wb, &b_off, &b_len, j)
+        {
+            if !diff_row(
+                out,
+                &mut n,
+                &mut rows,
+                &mut starts,
+                bound,
+                b"= ",
+                diff_line(&wa, &a_off, &a_len, i),
+            ) {
+                more += 1;
+            }
+            i += 1;
+            j += 1;
+            continue;
+        }
+        differ = true;
+        let mut sync = None;
+        let mut dsum = 1usize;
+        while dsum <= 2 * tc::DIFF_SYNC_MAX && sync.is_none() {
+            let mut di = 0usize;
+            while di <= tc::DIFF_SYNC_MAX && di <= dsum {
+                let dj = dsum - di;
+                if dj <= tc::DIFF_SYNC_MAX
+                    && i + di < na
+                    && j + dj < nb
+                    && diff_line(&wa, &a_off, &a_len, i + di)
+                        == diff_line(&wb, &b_off, &b_len, j + dj)
+                {
+                    sync = Some((di, dj));
+                    break;
+                }
+                di += 1;
+            }
+            dsum += 1;
+        }
+        let (di, dj) = sync.unwrap_or((na - i, nb - j));
+        for k in 0..di {
+            if !diff_row(
+                out,
+                &mut n,
+                &mut rows,
+                &mut starts,
+                bound,
+                b"- ",
+                diff_line(&wa, &a_off, &a_len, i + k),
+            ) {
+                more += 1;
+            }
+        }
+        for k in 0..dj {
+            if !diff_row(
+                out,
+                &mut n,
+                &mut rows,
+                &mut starts,
+                bound,
+                b"+ ",
+                diff_line(&wb, &b_off, &b_len, j + k),
+            ) {
+                more += 1;
+            }
+        }
+        i += di;
+        j += dj;
+    }
+    if !differ && !unknowable {
+        // Both windows staged whole and no hunk fired — proven
+        // equal: the explicit `no diff` empty read stands in for
+        // the context rows (the `no match` idiom's member here).
+        if tc::TOOL_DIFF_NONE.len() <= bound {
+            n = push_str(&mut out[..bound], 0, tc::TOOL_DIFF_NONE);
+            return ExecOut::Ok(n);
+        }
+        // A pathological <8B caller buffer — can't-know is the
+        // only honest tail left.
+        emit_more_unknowable(&mut out[..bound], &mut n, &mut rows, &starts);
+        return ExecOut::Ok(n);
+    }
+    // The suppression tails land whole inside the bound — counted
+    // `+N more` first, can't-know `+? more` after it.
+    emit_more_rows(&mut out[..bound], &mut n, &mut rows, &mut more, &starts);
+    if unknowable {
+        emit_more_unknowable(&mut out[..bound], &mut n, &mut rows, &starts);
+    }
+    ExecOut::Ok(n)
+}
+
 /// `stat <ns:name>` — D3_VFS_STAT's armed two-word pull rendered
 /// `<name> <len> <type>` (the metadata row `ls` prints per dirent).
 /// A mid-window sentinel is a proven collision (`refused
@@ -2768,6 +3027,11 @@ pub fn exec(call: &tc::ToolCall, sid: u32, out: &mut [u8]) -> ExecOut {
         // tmpfs-content recall mutates nothing — never a proposal,
         // never the `confirm-required` arm).
         tc::ToolCall::Search { scope, pat } => exec_search(scope, pat, out),
+        // G.27 — `diff` is a door verb like `search`: the
+        // `search`/`edit` loop's verification close mutates nothing
+        // (two read_window pulls only) — `exec` runs it ungated on
+        // BOTH gate postures, never a proposal.
+        tc::ToolCall::Diff { a, b } => exec_diff(a, b, out),
         // G.17/G.21/G.22/G.23 — the mutation family never reaches the
         // door arms: `tool_loop` intercepts `run`/`confirm:`/`edit`/
         // `script` at the confirm gate (`script`'s union census

@@ -388,7 +388,7 @@ mod tests {
     fn gate_surface_verified() {
         let at = read_anchor(ASTOOL);
         assert!(
-            at.contains("pub const TOOL_VERBS: [&str; 22]"),
+            (at.contains("pub const TOOL_VERBS: [&str; 22]") || at.contains("pub const TOOL_VERBS: [&str; 23]") /* Re-aim (g27): diff joined (23) */),
             "TOOL_VERBS census drifted"
         );
         let tv = at
@@ -573,7 +573,7 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_wave5_rev;" || last_mod.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;",
+                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
             "r_wave5_rev is not the last mod in lib.rs — got {last_mod:.60}"
         );
         let tracker = read_anchor(TRACKER);

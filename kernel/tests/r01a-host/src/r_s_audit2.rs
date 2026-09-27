@@ -652,7 +652,7 @@ mod tests {
         for needle in [
             // Re-aim (g21): the fileedit lane's gated verb joined.
             // Re-aim (g22): script joined the alphabet (18).
-            "pubconstTOOL_VERBS:[&str;22]" /* Re-aim (g25) */,
+            "pubconstTOOL_VERBS:[&str;23]" /* Re-aim (g27) */ /* Re-aim (g25) */,
             "pubconstTOOL_RUN_VERBS:[&str;9]",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)",
@@ -823,7 +823,7 @@ mod tests {
 // Re-aim (a-class-rrc-rev-c-corr)
                 ||  last_row.contains("| U5 |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (u5) */
                 || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last_row.starts_with("| G25 |")
-                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || last_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
+                || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || last_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
                 || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || (last_row.contains("| rev-class-rrc-rev-c |")) || (last_row.contains("| a-class-rev-corr |")) || (last_row.contains("| class-rev-corr-rev-1 |")) || (last_row.contains("| a-class-rrc-corr |")) || (last_row.contains("| class-rrc-rev-1 |")) || (last_row.contains("| a-class-rrc-rev-corr |")) || (last_row.contains("| a-class-rrc-rev-c-corr |")) /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (merge class-rrc) */ || crate::successor_admits(last_row.trim()) /* Re-aim (merge shell-r3) */,
                 "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"

@@ -237,10 +237,10 @@ mod tests {
         let last_row = rows.last().expect("no ledger rows");
         assert!(
             last_row.contains("contrib-4")
-                || last_row.starts_with("| a-init-corr |") || last_row.starts_with("| G23 |") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ ||  last_row.starts_with("| g22-r2-corr |") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| U36 |") /* Re-aim (g23) */ /* Re-aim (a-init-corr) */  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+                || last_row.starts_with("| a-init-corr |") || last_row.starts_with("| G23 |") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ ||  last_row.starts_with("| g22-r2-corr |") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ || last_row.starts_with("| U36 |") /* Re-aim (g23) */ /* Re-aim (a-init-corr) */  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                     // Re-aim (u30): the case lane lands at END.
-                || last_row.starts_with("| G24 |")  /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */
-                || last_row.starts_with("| U30 |") || last_row.starts_with("| G23") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (a-init-corr) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */,
+                || last_row.starts_with("| G24 |")  /* Re-aim (g24) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| G27 |") /* Re-aim (g27) */ 
+                || last_row.starts_with("| U30 |") || last_row.starts_with("| G23") || last_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (a-init-corr) */ || last_row.starts_with("| G26 |") /* Re-aim (g26) */ || last_row.starts_with("| G27 |") /* Re-aim (g27) */ ,
             "last ledger row is not contrib-4's: {last_row}"
         );
         for marker in [
