@@ -10427,6 +10427,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
         "r_audit_merge4", /* Re-aim (audit-merge-4): this lane's mod admitted sorted */
         "r_audit_merge5", /* Re-aim (audit-merge-5): this lane's mod admitted sorted */
+        "r_audit_merge6", /* Re-aim (audit-merge-6): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10889,6 +10890,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-3 |", /* Re-aim (audit-merge-3): tip-window merge-audit row admitted sorted */
         "| audit-merge-4 |", /* Re-aim (audit-merge-4): this lane's row admitted sorted */
         "| audit-merge-5 |", /* Re-aim (audit-merge-5): this lane's row admitted sorted */
+        "| audit-merge-6 |", /* Re-aim (audit-merge-6): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -11867,3 +11869,8 @@ pub mod r_wave_a_c6;
 // (band-tid unreachability, probe no-CSpace-root precision, domain
 // sweep ≤16×400ms stall bound).
 pub mod r_registry_lease_r1_corr;
+
+// Re-aim (audit-merge-6): the merge-fidelity sweep's pin module
+// appends at END — docs/audits/AUDIT-MERGE-6.md, verdict
+// 0c/0M/1m/1n over `c4b2beb3..851ab2b1` (thirteen merges).
+pub mod r_audit_merge6;
