@@ -4,6 +4,14 @@ use crate::types::MessageRegisters;
 pub const OP_REGISTER: u64 = 1;
 pub const OP_LOOKUP: u64 = 2;
 pub const OP_PROCESS: u64 = 3;
+/// registry-lease (Track U wave C): pm's death report to the
+/// registry — `words[1]` carries a tid the caller believes dead. The
+/// tid is a hint, never trusted: the registry re-proves death with
+/// its own liveness probe before any lease under it falls, so a
+/// live tid earns a typed refusal and a badged caller is refused
+/// like REGISTER's class gate. The op mutates only rows whose lease
+/// owner the probe independently proves dead.
+pub const OP_NOTIFY_EXIT: u64 = 4;
 
 /// door2-r1-corr (F-R-DOOR2-REV1-1): optional REGISTER extension
 /// word — `words[5]`, valid when the declared `info.length >= 6`,

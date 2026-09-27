@@ -244,10 +244,10 @@ mod tests {
         // Probe call-site census (per-site bind calls on the named
         // scratch slot) — unchanged by the corrective.
         for (path, slot, calls) in [
-            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 5usize),
+            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize), /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */
             (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 1),
             (VFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 1),
-            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 2),
+            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 3), /* Re-aim (registry-lease): +1 sweep_dead_domains */
         ] {
             let sf = flat(&read_anchor(path));
             assert_eq!(

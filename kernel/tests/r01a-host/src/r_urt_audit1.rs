@@ -269,7 +269,7 @@ mod tests {
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
             (TYPES, 193),
 // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
-            (IPC, 150), // Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS
+            (IPC, 158), // Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc // Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
             // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.

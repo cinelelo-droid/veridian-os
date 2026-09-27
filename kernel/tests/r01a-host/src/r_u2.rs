@@ -114,7 +114,9 @@ mod tests {
         for needle in [
             "whileprobes<SWEEP_BUDGET&&self.count>0{",
             "ifself.sweep_cursor>=self.count{self.sweep_cursor=0;}",
-            "self.release(self.sweep_cursor);",
+            // Re-aim (registry-lease): death tombstones in place,
+            // index-stable — the cursor advances past it.
+            "self.tombstone(self.sweep_cursor);",
             "self.sweep_cursor+=1",
             "probes+=1",
         ] {
@@ -160,8 +162,8 @@ mod tests {
             .collect();
         assert_eq!(
             probe_calls.len(),
-            4,
-            "probe census drifted — expected the four dead-owner legs"
+            5, // Re-aim (registry-lease): +1 — the NOTIFY_EXIT verify probe
+            "probe census drifted — expected the five dead-owner legs"
         );
         for l in &probe_calls {
             assert!(
@@ -231,13 +233,15 @@ mod tests {
         let body = flat(&fn_body(&reg, "fn lookup(&mut self"));
         for needle in [
             "ifprobe_armed&&tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT,self.services[i].2).is_err(){",
-            "self.release(i);returnNone;",
+            // Re-aim (registry-lease): the consult tombstones — same
+            // miss, the scope word survives to bind the reclaim.
+            "self.tombstone(i);returnNone;",
             "returnSome((self.services[i].1,self.services[i].3));", // Re-aim (door2-r1-corr): lookup returns (cap, scope)
         ] {
             assert!(body.contains(needle), "lookup leg lost `{needle}`");
         }
         // Ordering: the release-and-miss leg precedes the serve.
-        let miss = body.find("self.release(i);returnNone;").unwrap();
+        let miss = body.find("self.tombstone(i);returnNone;").unwrap(); // Re-aim (registry-lease): tombstone, not release
         let serve = body.find("returnSome((self.services[i].1,self.services[i].3));").unwrap(); // Re-aim (door2-r1-corr): (cap, scope)
         assert!(miss < serve, "the dead-owner leg must precede the serve");
     }
@@ -258,7 +262,7 @@ mod tests {
         }
         assert_eq!(
             f.matches("pubconstOP_").count(),
-            3,
+            4, // Re-aim (registry-lease): +OP_NOTIFY_EXIT — the §13 amendment row covers it
             "a new wire op appeared on the registry alphabet"
         );
         // No withdrawal op — by name or alias — on the wire surface.

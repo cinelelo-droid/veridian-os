@@ -10598,8 +10598,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire2_rev",
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
+        "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
         "r_rev_spawn_runv",
+
+
         "r_s1_corr",
         "r_s_audit1",
         "r_s_audit2",
@@ -10991,6 +10994,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-2-rev |",
         "| plat-wire-r1-corr |",
         "| plat-wire-rev-1 |",
+        "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
         "| rev-wave5 |",
@@ -11149,9 +11153,9 @@ pub fn expected_count(path: &str) -> usize {
         // 1_040 cell wins (its own Re-aim comment trails below).
         "init/src/main.rs" => 1_044, // Re-aim (spawn-runv): +4 — spawn_driver_domain's args arg wraps the call
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
-        "registry/src/main.rs" => 396,
+        "registry/src/main.rs" => 531, /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */
         "llm_agent/src/main.rs" => 986,
-        "libveridian/src/ipc.rs" => 150,
+        "libveridian/src/ipc.rs" => 158, /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
 
 // Re-aim (merge wave-a-c4): END-append union.
         // Re-aim (wave-a-c4): 1035 -> 1040 — provision_bootcheck_authority
@@ -11777,4 +11781,10 @@ pub mod r_spawn_runv;
 // unconditional DDENV stamp on a zeroed frame, RO child map, strict
 // codec, wire closure, bounded consumer).
 pub mod r_rev_spawn_runv;
+
+// Re-aim (merge registry-lease): END-append union.
+// Re-aim (merge registry-lease): END-append union.
+// registry-lease: Track U wave C — the lease lane’s pin module appends
+// at END: OP_NOTIFY_EXIT janitor hint + tombstone semantics.
+pub mod r_registry_lease;
 

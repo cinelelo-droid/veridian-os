@@ -1618,7 +1618,11 @@ pub fn spawn_agent(
     }
 
     // Bind thread
-    if tcb_create(tcb_slot, agent_idx) == u64::MAX {
+    // registry-lease: keep the bound tid — a completed spawn records
+    // it under the agent's proc-table name in the door's tid→name
+    // map, so the lease sweep can prove its death like any domain.
+    let agent_tid = tcb_create(tcb_slot, agent_idx);
+    if agent_tid == u64::MAX {
         print("[loader] failed to create TCB thread\n");
         agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
         return;
@@ -1652,6 +1656,12 @@ pub fn spawn_agent(
         agent_kind.name(),
         FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE,
     );
+
+    // registry-lease: the agent's entry tid joins the door's
+    // tid→name map — the lease sweep can then prove its death and
+    // report it. Agent names were never pm-class members, so the
+    // authority gate is unchanged.
+    crate::spawn_door::record_boot_domain(agent_tid, agent_kind.name());
 
     print("[loader] LLM Agent spawned successfully!\n");
 }

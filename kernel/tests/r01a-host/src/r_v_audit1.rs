@@ -448,9 +448,14 @@ mod tests {
         );
         // `register()` itself still appends verbatim — one name check
         // total, upstream of the append call site.
+        // Re-aim (registry-lease): 1 -> 3 — the tombstone reclaim
+        // consult (`tombstone_index`'s name match) + `claim_tombstone`'s
+        // keep-name rewrite. The append path itself is unchanged: the
+        // consult runs only on a tombstoned name, and a standing
+        // live-name REGISTER refusal still takes the single lookup walk.
         assert_eq!(
             registry.matches("self.services[i].0").count(),
-            1,
+            3,
             "register() grew a second table walk — the posture changed"
         );
         // The op alphabet is REGISTER/LOOKUP only — no DELETE exists.

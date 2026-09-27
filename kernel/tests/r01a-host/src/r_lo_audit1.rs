@@ -192,7 +192,7 @@ mod tests {
 // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
             // Re-aim (u2): +78 — the U-2 lazy sweep leg (sweep_cursor,
             // sweep_bounded, SWEEP_BUDGET) + the file doc header.
-            (REGISTRY, 396), // Re-aim (door2-r1-corr): +33 scope field + badge gate
+            (REGISTRY, 531), // Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header // Re-aim (door2-r1-corr): +33 scope field + badge gate
         ] {
             assert_eq!(
                 read_anchor(path).lines().count(),

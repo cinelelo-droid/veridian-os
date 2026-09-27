@@ -457,6 +457,8 @@ change, then regenerates the committed manifest as its own bookkeeping.
 
 ---
 
+| registry-lease (Track U wave C — lease/death cleanup) | feat/registry-lease | `libveridian/src/ipc.rs` — `OP_NOTIFY_EXIT` `4` adjoined to the registry wire alphabet (janitor death hint: `words[1]` carries a caller-claimed dead tid the registry re-proves with its own scratch-TCB probe before any lease falls); `registry/src/main.rs` — tombstone lease lifecycle + the notify arm (unwatched internals); `init/src/spawn_door.rs` — `notify_registry_exit` deadline-armed report + `sweep_dead_domains` janitor pass (unwatched internals) | §8 additive userland wire surface — a new op adjoining the frozen REGISTER/LOOKUP/PROCESS set on the registry's own alphabet; no existing op's wire shape or status word changed — every refusal is a new typed status on the new op alone |
+
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),
 `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` (twins),
 `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` (contract),
