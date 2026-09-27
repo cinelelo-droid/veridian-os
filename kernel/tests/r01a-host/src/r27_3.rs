@@ -201,8 +201,8 @@ mod tests {
         );
         assert_eq!(
             table.matches("service:None").count(),
-            3,
-            "the other three specs opt out explicitly"
+            4,
+            "the other four specs opt out explicitly" /* Re-aim (wave-a-c1): bootcheck joins the opt-outs */
         );
     }
 

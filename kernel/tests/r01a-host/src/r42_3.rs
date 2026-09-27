@@ -82,6 +82,7 @@ mod tests {
             "tmpfs.elf",
             "console.elf",
             "shell.elf",
+            "bootcheck.elf",
             "assistant.elf",
             "user-hello.elf",
             "user-bye.elf",

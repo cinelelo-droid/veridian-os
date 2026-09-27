@@ -256,10 +256,18 @@ mod tests {
         );
         let last_decl = lib.rfind("pub mod r_class3_corr;").unwrap();
         let tail = &lib[last_decl + 1..];
-        assert!(
-            !tail.contains("pub mod r_"),
-            "r_class3_corr is not the END decl"
-        );
+        // Re-aim (wave-a-c1): successor decls may sit past END —
+        // every decl after r_class3_corr must be an admitted
+        // successor, which is equal-or-stronger than "none".
+        for decl in tail
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod r_"))
+        {
+            assert!(
+                successor_admits(decl.trim()),
+                "unadmitted decl past END: {decl}"
+            );
+        }
     }
 
     #[test]

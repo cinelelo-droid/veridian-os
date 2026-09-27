@@ -10633,6 +10633,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave4_r2_rev1", /* Re-aim (wave4-r2-rev-1): successor admits */
         "r_wave4_rev",
         "r_wave5_rev",
+        "r_wave_a_c1", /* Re-aim (wave-a-c1): this lane's mod admitted sorted */
         "rsdp {",
         "sched {",
         "sched_gate",
@@ -10927,6 +10928,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| vfscore-r1-rev-1 |", /* Re-aim (vfscore-r1-rev-1): review row admitted at END */
         "| vfscore-r2-corr |", /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
         "| wave-4-rev |",
+        "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
         "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
@@ -11242,3 +11244,6 @@ pub mod r_class_audit3;
 // (F-C3C-3), vestigial timer arm removed (F-C3D-1), tmpfs DELETE arena
 // erase (F-C3B-2) — docs/corr/CLASS3-CORRECTIVE.md.
 pub mod r_class3_corr;
+// Re-aim (wave-a-c1): the bootcheck-skeleton lane's pins — see
+// r_wave_a_c1.rs.
+pub mod r_wave_a_c1;
