@@ -10410,6 +10410,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class2_r3_corr", /* Re-aim (class2-r3-corr): this lane's mod admitted at END */
         "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r2-rev-1/r3 + class3 admits */
         "r_class3_r1_corr", /* Re-aim (class3-r1-corr): this lane's mod admitted sorted */
+        "r_class3_r1_rev1", /* Re-aim (class3-r1-rev-1): this lane's mod admitted sorted */
         "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
@@ -10841,6 +10842,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class2-r3-corr |", /* Re-aim (class2-r3-corr): this lane's ledger row admitted at END */
         "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r3 + class3 admits */
         "| class3-r1-corr |", /* Re-aim (class3-r1-corr): this lane's ledger row admitted sorted */
+        "| class3-r1-rev-1 |", /* Re-aim (class3-r1-rev-1): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
@@ -11479,3 +11481,17 @@ pub mod r_class3_r1_corr;
 // audit-merge-3 fold + six chain-internal merges): all clean, one marked
 // convergent resolve nit — docs/audits/AUDIT-MERGE-4.md.
 pub mod r_audit_merge4;
+
+// Re-aim (merge class3-r1-rev-1): END-append union.
+// Re-aim (class3-r1-rev-1): this lane's pin module appends at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+// `r_class3_r1_rev1` — the rev/class-3-r1 hostile REVIEW of the merged
+// class3-r1 corrective: all four claimed closures verified at
+// mechanism level; REVISE 0c/0M/1m/1n — R-CLASS3-R1-1 (m): the
+// erased-incumbent `None => Some(None)` re-drive arm lacks a
+// `*committed` guard while the door erase's release runs post-`None`,
+// so a racing sweep can destroy-drive a still-speculative record;
+// R-CLASS3-R1-2 (n): `was_dying || pending_exit_committed` restores
+// poison `dying` on recycled occupants, defeating the `!dying &&
+// committed` drain arm — docs/reviews/REVIEW-CLASS3-R1.md.
+pub mod r_class3_r1_rev1;
