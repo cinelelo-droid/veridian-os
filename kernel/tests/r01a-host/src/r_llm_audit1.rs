@@ -1482,11 +1482,12 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert!((count("shared/src/assist_toolcall.rs") == 3_537 || count("shared/src/assist_toolcall.rs") == 3_543 /* Re-aim (merge u40) */ ||
-                count("shared/src/assist_toolcall.rs") == 3_660 /* Re-aim (merge g27) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */) /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
+        assert!(count("shared/src/assist_toolcall.rs") == crate::expected_count("shared/src/assist_toolcall.rs") /* Re-aim (succ-table) */, "r_llm_audit1.rs assist_toolcall count drifted"); // markers preserved: /* Re-aim (merge u40) */ /* Re-aim (merge g27) */ /* Re-aim (merge shell-r3) */ // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
+ /* Re-aim (a-wave5-corr) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (merge succ-table) */
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         // Re-aim (u5): +29 — drain_lapsed note + BAD_SID mid-drain classify.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_948 /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX u16 tie */ /* Re-aim (merge g27) */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr): +7 toolcall.rs LoC */ /* Re-aim (g25) */); // Re-aim (g22): script arm
+        assert_eq!(count("userland_rt/src/toolcall.rs"), crate::expected_count("userland_rt/src/toolcall.rs") /* Re-aim (merge g27) */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr): +7 toolcall.rs LoC */ /* Re-aim (g25) */); // Re-aim (g22): script arm
+ /* Re-aim (a-class2-corr) */ /* Re-aim (merge succ-table) */
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
         assert!(

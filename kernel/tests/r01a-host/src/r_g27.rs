@@ -880,7 +880,7 @@ mod tests {
         // re-derived at this head VERBATIM.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g27): sizes re-derived at merged tip (frozen unions).
-        for n in [95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge g27): re-derived at merged tip */ {
+        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (merge g27): re-derived at merged tip */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table drifted off merged truth"
@@ -888,7 +888,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            c1.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78]") /* Re-aim (merge g27) */ || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73]"),
+            c1.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (merge g27) */,
             "r_llm_corr1 size table drifted off merged truth"
         );
         // The string size-table mirrors.
@@ -899,7 +899,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"") /* Re-aim (merge g27) */,
+                s.contains("crate::SUCCESSORS_SIZES") /* Re-aim (merge g27) */ /* Re-aim (succ-table): mechanism check */,
                 "{f} string size-table drifted off merged truth"
             );
         }

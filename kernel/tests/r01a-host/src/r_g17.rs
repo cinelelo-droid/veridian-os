@@ -281,7 +281,7 @@ mod tests {
         // The door arms stay behind the `_` arm — Run/Confirm never
         // reach `exec`'s dispatch.
         assert!(
-            f.contains("_=>exec(&call,res_buf),") || f.contains("_=>exec(&call,sid,res_buf),") /* Re-aim (g25): sid-carrying exec */,
+            f.contains(crate::current_value("verbs:exec_fallback")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g25) */,
             "the door dispatch lost its interception"
         );
     }

@@ -1,0 +1,39 @@
+TIMESTAMP: 2026-09-27 (UTC)
+RUNNER: Devin (lane succ-table-corr)
+BASE: 7880e4e3 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/succ-table
+COMMITS: succ-table-corr: ×1
+SCOPE: AUDIT-MERGE-2 F-AM2-2 — 62 historical-value admission disjuncts
+  (45 size-tuple, 11 LAST_OK, 4 verb-size, 2 recount) + 94 needle
+  alternates classified; centralized current-value mechanism in
+  kernel/tests/r01a-host/src/lib.rs; census re-pinned to 17.
+VERDICT: CORRECTIVE — zero production bytes; pin layer non-vacuous.
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5658 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.26s
+
+$ bash tools/check-abi-freeze.sh
+(recorded in merge gate run — see merge commit)
+
+NON-VACUITY (throwaway worktree /tmp/nv = base 7880e4e3 + pin layer, 6 reverts):
+$ CARGO_TARGET_DIR=~/repos/veridian-os/kernel/tests/r01a-host/target cargo test --manifest-path /tmp/nv/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 5598 passed; 60 failed; 19 ignored
+
+sampled panic messages:
+  r_pci_rev1.rs array size not re-derived to 86            (size-tuple 86->85)
+  kernel/tests/r01a-host/src/r_pci_rev1.rs: SUCCESSORS size drifted off 86
+  bound decl missing: constU21_CONSUME:[&[u8];21]          (verb-size 21->20)
+  U21_CONSUME census drifted off the twelve-seat bound
+  shell/src/main.rs lost `constU21_CONSUME:[&[u8];21]`
+  r_urt_audit1 census cells not re-derived ((ASTOOL, 3643) absent)   (cell ->3537)
+  r_urt_audit1 re-aim missing `(SHELL, 16616)`             (cell ->16615)
+  r_urt_audit1 SHELL census cell not at this tree's real count
+  audited base appears exactly once: stage_span:SlotSpan{base:1340,limit:1434,}   (limit 1434->1433)
+  shell stage span must be [1340,1434) exactly once
+  the shell stage window moved — re-audit staging bounds
+  shared/src/assist_toolcall.rs LoC drift                  (TOOL_VERBS 23->22 + member drop)
+  (E0277 compile-level rejection on the [22]/[23] assert_eq! — counted as caught)
+
+worktree removed after proof (git worktree remove --force /tmp/nv).

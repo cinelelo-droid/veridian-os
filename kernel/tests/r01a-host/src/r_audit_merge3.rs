@@ -100,13 +100,14 @@ mod tests {
     }
 
     /// The disjunct class did not grow or shrink: r_audit_merge2's
-    /// exact-census pin is present verbatim and still binds 173.
+    /// exact-census pin is present verbatim and binds the merged
+    /// exact count (succ-table-corr re-derived 173 -> 17).
     #[test]
     fn disjunct_census_unchanged() {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         for needle in [
             "fn disjunct_admission_census_exact()",
-            "total, 173",
+            "total, 17,", // Re-aim (merge succ-table): census re-derived at merged truth
             "disjunct-admission assert census drifted",
         ] {
             assert!(am2.contains(needle), "r_audit_merge2 census pin missing {needle}");

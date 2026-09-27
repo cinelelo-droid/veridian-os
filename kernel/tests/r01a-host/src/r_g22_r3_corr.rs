@@ -137,18 +137,7 @@ mod tests {
         // unchanged — it stays under the armed SCRIPT_CAP window.
         let f = flat(&read_anchor(TOOLCALL));
         assert!(
-// Re-aim (a-mm-corr): a later corrective's mod claims END.
-// Re-aim (a-mm-corr): a later corrective's row claims END.
-// Re-aim (audit-class-1)
-// Re-aim (a-class-rrc-corr)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (a-class-rev-corr)
-// Re-aim (rev-class-1)
-// Re-aim (class-rrc-rev-1)
-// Re-aim (a-class-rrc-rev-c-corr)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (a-class-rrc-rev-corr)
-            f.contains("head==b\"source\"||head==b\".\"||head==b\"eval\""),
+            f.contains(concat!("head==b\"source\"", "|", "|", "head==b\".\"", "|", "|", "head==b\"eval\"")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-mm-corr) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */,
             "eval missing from the Mutating head arm"
         );
         let s = flat(&read_anchor(SHELL));

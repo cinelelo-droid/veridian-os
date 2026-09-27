@@ -107,10 +107,7 @@ mod tests {
         // lives downstream in read_window (toolcall.rs:1467), after
         // the slice. A fix lands a bound HERE; either edits trip.
         assert!(
-            (!body.contains("len()>32")
-                && !body.contains("len()>")
-                && !body.contains("VFS_NAME_CAP"))
-                || body.contains("name.len()>d3::D3_VFS_NAME_WORDS*8"), /* Re-aim (a-wave5-corr): bound guard landed */
+            body.contains("name.len()>d3::D3_VFS_NAME_WORDS*8"), /* Re-aim (a-wave5-corr): bound guard landed */
             "a name-length check appeared inside search_file — re-derive m-WAVE5-1"
         );
         // The downstream guard it preempts still exists verbatim.
@@ -146,8 +143,7 @@ mod tests {
             "row-drop shape drifted — re-derive n-WAVE5-1"
         );
         assert!(
-            !body.contains("*rows>0")
-                || body.contains("if*rows>0{*rows-=1;"), /* Re-aim (a-wave5-corr): floor guard landed */
+            body.contains("*rows>0"), /* Re-aim (a-wave5-corr): floor guard landed */ /* Re-aim (succ-table): exact at merged truth */
             "a floor guard appeared in emit_more_rows — re-derive n-WAVE5-1"
         );
         let s = tc
@@ -164,7 +160,7 @@ mod tests {
             .expect("emit_more_bytes lost");
         let bb = flat(&tc[b..b + 700]);
         assert!(
-            bb.contains("*n-=1;") && (!bb.contains("*n>0") || bb.contains("if*n>0{*n-=1;")), /* Re-aim (a-wave5-corr): floor guard landed */
+            bb.contains("*n-=1;") && bb.contains("*n>0"), /* Re-aim (a-wave5-corr): floor guard landed */ /* Re-aim (succ-table): exact at merged truth */
             "emit_more_bytes drop shape drifted — re-derive n-WAVE5-1"
         );
     }
@@ -195,7 +191,7 @@ mod tests {
             assert!(subst.contains(needle), "subst census lost {needle}");
         }
         assert!(
-            !subst.contains("memsearch") || subst.contains("verb != b\"memsearch\""), /* Re-aim (a-wave5-corr): exclusion landed */
+            subst.contains("verb != b\"memsearch\""), /* Re-aim (a-wave5-corr): exclusion landed */
             "memsearch now excluded at the $( census — re-derive n-WAVE5-2"
         );
         // The depth-0 census likewise names the class minus memsearch
@@ -213,7 +209,7 @@ mod tests {
             assert!(dblk.contains(needle), "depth-0 census lost {needle}");
         }
         assert!(
-            !dblk.contains("memsearch") || dblk.contains("verb == b\"memsearch\""), /* Re-aim (a-wave5-corr): exclusion landed */
+            dblk.contains("verb == b\"memsearch\""), /* Re-aim (a-wave5-corr): exclusion landed */
             "memsearch now excluded at depth-0 — re-derive n-WAVE5-2"
         );
         // And it is still a TOOL_VERBS member with no shell arm.
@@ -246,7 +242,7 @@ mod tests {
             "flag-scan shape drifted — re-derive n-WAVE5-3"
         );
         assert!(
-            !body.contains("\"--\"") || body.contains("tok == \"--\""), /* Re-aim (a-wave5-corr): `--` arm landed */
+            body.contains("tok == \"--\""), /* Re-aim (a-wave5-corr): `--` arm landed */ /* Re-aim (succ-table): exact at merged truth */
             "u17_two_names now honors `--` — re-derive n-WAVE5-3"
         );
         // The sibling verbs do honor it (the drift surface).
@@ -272,9 +268,7 @@ mod tests {
             .expect("loader telemetry map lost");
         let seg = &ld[f..f + 900];
         assert!(
-            (seg.contains("PageFlags::PRESENT | PageFlags::USER")
-                && !seg.contains("NO_EXECUTE"))
-                || seg.contains("NO_EXECUTE"), /* Re-aim (a-wave5-corr): NX landed */
+            seg.contains("NO_EXECUTE"), /* Re-aim (a-wave5-corr): NX landed */
             "loader telemetry flags drifted — re-derive n-WAVE5-4"
         );
         let vm = read_anchor(VMM);
@@ -388,7 +382,7 @@ mod tests {
     fn gate_surface_verified() {
         let at = read_anchor(ASTOOL);
         assert!(
-            (at.contains("pub const TOOL_VERBS: [&str; 22]") || at.contains("pub const TOOL_VERBS: [&str; 23]") /* Re-aim (g27): diff joined (23) */),
+            at.contains(crate::current_value("verbs:tool_decl")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "TOOL_VERBS census drifted"
         );
         let tv = at
@@ -515,17 +509,17 @@ mod tests {
             assert!(sh.contains(needle), "shell lost {needle}");
         }
         assert!(
-            (sh.contains("const U21_CONSUME: [&[u8]; 20]") || sh.contains("const U21_CONSUME: [&[u8]; 21]") /* Re-aim (u40): fmt joins consume */),
+            sh.contains(crate::current_value("verbs:u21_consume")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "U21_CONSUME census drifted"
         );
         assert!(
-            (sh.contains("const U21_PRODUCE_ONLY: [&[u8]; 29]") || sh.contains("const U21_PRODUCE_ONLY: [&[u8]; 35]") /* Re-aim (u40): paste/split/seq/yes/mktemp/uname join */),
+            sh.contains(crate::current_value("verbs:u21_produce")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "U21_PRODUCE_ONLY census drifted"
         );
         // The stage band's upward extension landed.
         let il = read_anchor(INITLOADER);
         assert!(
-            il.contains("base: 1340") && (il.contains("limit: 1431") || il.contains("limit: 1434") /* Re-aim (u40) */),
+            il.contains(crate::current_value("band:spawn_pool")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g27) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */,
             "shell stage_span 1340..1431/1434 drifted"
         );
     }

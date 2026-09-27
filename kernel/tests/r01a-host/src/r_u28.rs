@@ -961,12 +961,10 @@ mod tests {
             // Re-aim (u29): r_u26's HELP needle carries the
             // dump/scan verbs.
             // Re-aim (u30): the case verb tail.
-            "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts",
-// Re-aim (u29): r_u26's HELP needle carries the
-// Re-aim (u30): the case verb tail.
         ] {
             assert!(u26.contains(needle), "r_u26 re-aim missing `{needle}`");
         }
+        assert!(u26.contains("help:census_row") /* Re-aim (succ-table): mechanism check */, "r_u26 HELP census row not re-aimed"); // Re-aim (u29): r_u26's HELP needle carries the dump/scan verbs; Re-aim (u30): the case verb tail.
         // r_u23's HELP needle re-aimed and r_u21's census re-pinned
         // at the twenty-four produce verbs (Re-aim (u33): `expr`
         // joined the produce seat).
@@ -975,7 +973,7 @@ mod tests {
         // dump/scan verbs.
         assert!(
             // Re-aim (u30): the case verb tail.
-            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts"),
+            u23.contains("crate::current_value(\"help:census_row\")") /* Re-aim (succ-table): mechanism check */,
 // Re-aim (u30): the case verb tail.
             "r_u23 HELP needle not re-aimed"
         );

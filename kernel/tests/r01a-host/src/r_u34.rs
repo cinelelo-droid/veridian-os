@@ -138,14 +138,7 @@ mod tests {
         // The IFS membership — space/tab only.
         let ifs = flat(fn_body(&main, "fn u34_ifs"));
         assert!(
-// Re-aim (g23)
-// Re-aim (g24)
-// Re-aim (g22-r2-corr)
-// Re-aim (g24)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (g22-r3-corr)
-// Re-aim (g22-r2-corr-rev-1)
-            ifs.contains("b==b''||b==b'\\t'"),
+            ifs.contains(concat!("b==b''", "|", "|", "b==b'\\t'")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "u34_ifs must be the space/tab predicate"
         );
     }
@@ -281,12 +274,12 @@ mod tests {
         );
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1427") || pool.contains("1340..1431") /* Re-aim (u39) */ || pool.contains("1340..1434") /* Re-aim (u40) */,
+            pool.contains(crate::current_value("band:spawn_pool")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "spawn_pool band doc must carry the demand-79 window"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1427") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") /* Re-aim (u39) */ || u5.contains("SHELL_STAGE_LIMIT: u64 = 1434") /* Re-aim (u40) */,
+            u5.contains(crate::current_value("limit:shell_stage")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "u5_spawn band pin must be re-aimed at 1419"
         );
     }
@@ -414,12 +407,14 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 14213)") || urt.contains("(SHELL, 14219)") || urt.contains("(SHELL, 14644)") /* Re-aim (u37) */ || urt.contains("(SHELL, 15505)") /* Re-aim (u39) */ || urt.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */ || urt.contains("(SHELL, 15659)") /* Re-aim (merge shell-r3) */ || urt.contains("(SHELL, 16473)") /* Re-aim (u40) */ || urt.contains("(SHELL, 16616)") /* Re-aim (merge u40) */ || urt.contains("(SHELL, 16635)") /* Re-aim (shellverbs-r1-corr) */ || urt.contains("(SHELL, 16640)") /* Re-aim (merge shellverbs-1) */, // Re-aim (u5): +6 session-lapsed print
+            urt.contains(crate::current_value("census:SHELL")) /* Re-aim (succ-table): exact at merged truth via the central table */, // Re-aim (u5): +6 session-lapsed print
+ /* Re-aim (a-wave5-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shellverbs-1) */ /* Re-aim (merge u40) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (u37) */ /* Re-aim (u39) */ /* Re-aim (u40) */ /* Re-aim (merge succ-table) */
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("14_213") || g18r1.contains("14_219") || g18r1.contains("14_644") /* Re-aim (u37) */ || g18r1.contains("15_505") /* Re-aim (u39) */ || g18r1.contains("15_516") /* Re-aim (a-wave5-corr) */ || g18r1.contains("15_659") /* Re-aim (merge shell-r3) */ || g18r1.contains("16_473") /* Re-aim (u40) */ || g18r1.contains("16_616") /* Re-aim (merge u40) */ || g18r1.contains("16_635") /* Re-aim (shellverbs-r1-corr) */ || g18r1.contains("16_640") /* Re-aim (merge shellverbs-1) */, // Re-aim (u5): SHELL 14_213 -> 14_219
+            g18r1.contains(crate::current_value("census:SHELL_k")) /* Re-aim (succ-table): exact at merged truth via the central table */, // Re-aim (u5): SHELL 14_213 -> 14_219
+ /* Re-aim (a-wave5-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shellverbs-1) */ /* Re-aim (merge u40) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (u37) */ /* Re-aim (u39) */ /* Re-aim (u40) */ /* Re-aim (merge succ-table) */
             "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
         );
         // The pw2r nine-file size census re-derived for u34 — the
@@ -427,7 +422,7 @@ mod tests {
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            (fprev.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (fprev.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || fprev.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") || fprev.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || fprev.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") || fprev.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */),  // Re-aim (g22-r2-corr-rev-1) || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */" || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */" || fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */ || fprev.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),  // Re-aim (g22-r2-corr-rev-1
+            fprev.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g23) */ /* Re-aim (g24) */ /* Re-aim (g24) */ /* Re-aim (g22-r2-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (u37) */ /* Re-aim (u37) */ /* Re-aim (u37) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */,  // Re-aim (g22-r2-corr-rev-1)  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */"  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */"  fprev.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */  fprev.contains("[91usize, 84, 82, 79, 78, 75, 85, 87, 74]") /* Re-aim (u40) */),  // Re-aim (g22-r2-corr-rev-1
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across

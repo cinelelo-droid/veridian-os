@@ -106,10 +106,11 @@ mod tests {
             "pub const COM1_PORT_FIRST: u16 = COM1_PORT;",
             "pub const COM1_PORT_LAST: u16 = 0x3FF;",
             "static UART_CLAIMED: AtomicBool = AtomicBool::new(false);",
-            "pub const fn ioport_range_covers_com1(start: u16, end: u16) -> bool {",
-            "start <= COM1_PORT_FIRST && end >= COM1_PORT_LAST",
+            "pub const fn ioport_range_intersects_com1(start: u16, end: u16) -> bool {",
+            "start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST",
         ] {
-            assert!(ser.contains(needle) || ser.contains("pub const fn ioport_range_intersects_com1(start: u16, end: u16) -> bool {") || ser.contains("start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST") /* Re-aim (a-wave4-corr): m-WAVE4-2 — the claim bound is INTERSECTION, not single-range superset */, "serial.rs missing: {needle}");
+            assert!(
+            ser.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */, "serial.rs missing: {needle}");
         }
     }
 
@@ -202,10 +203,11 @@ mod tests {
         for needle in [
             "foridxin0..crate::sched::scheduler::MAX_THREADS{",
             "with_tcb_mut(idx,|tcb|",
-            "tcb.allowed_io_ranges.iter().flatten().any(|&(start,end)|ioport_range_covers_com1(start,end))",
-            "holder=Some(idx);break;",
+            "tcb.allowed_io_ranges.iter().flatten().any(|&(start,end)|ioport_range_intersects_com1(start,end))",
+            "holder=Some(tid);break;",
         ] {
-            assert!(poll.contains(needle) || poll.contains("any(|&(start,end)|ioport_range_intersects_com1(start,end))") || poll.contains("holder=Some(tid);break;") /* Re-aim (a-wave4-corr): m-WAVE4-2 intersection bound + n-WAVE4-1 real-tid marker */, "poll scan drifted — {needle}");
+            assert!(
+            poll.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */, "poll scan drifted — {needle}");
         }
     }
 

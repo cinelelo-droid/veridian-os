@@ -539,12 +539,13 @@ mod tests {
         }
         // LAST_OK grew to include `pub mod r_u40;`.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 68]") || llm.contains("const LAST_OK: [&str; 69]") /* Re-aim (merge g27) */ || llm.contains("\"pub mod r_u40;\""),
+        assert!(
+            llm.contains(crate::current_value("last_ok:decl")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "LAST_OK must carry the lane's member");
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (u40): sizes re-derived at merged tip */ /* Re-aim (merge u40) */ {
+        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (u40): sizes re-derived at merged tip */ /* Re-aim (merge u40) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
@@ -558,7 +559,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"91\", \"84\", \"82\", \"79\", \"78\", \"75\", \"85\", \"87\", \"74\"") /* Re-aim (u40): merged-tip sizes */ || s.contains("\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"") /* Re-aim (merge u40) */,
+            s.contains("crate::SUCCESSORS_SIZES_STR") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge g27) */,
                 "{f} string size-table not re-derived"
             );
         }

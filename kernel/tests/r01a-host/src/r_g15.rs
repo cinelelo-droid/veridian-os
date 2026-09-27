@@ -66,10 +66,7 @@ mod tests {
     fn alphabet_wave2() {
         let f = flat(&read_anchor(TOOLCALL));
         assert!(
-            f.contains("TOOL_VERBS:[&str;22]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]")
-                || f.contains("TOOL_VERBS:[&str;22]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\"]") /* Re-aim (g22): script joined the alphabet (18) */
-                || f.contains("TOOL_VERBS:[&str;22]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\",\"search\"]") /* Re-aim (g25) */
-                || f.contains("TOOL_VERBS:[&str;23]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\",\"search\",\"diff\"]") /* Re-aim (g27) */,
+            f.contains(crate::current_value("verbs:tool_flat")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "TOOL_VERBS is not the 19-verb set verbatim (Re-aim g21)"
         );
         for m in [
@@ -298,14 +295,7 @@ mod tests {
         let f = flat(&read_anchor(CASES));
         // Re-aim (g21): the fileedit lane's gated verb joined (17).
         assert!(
-// Re-aim (g22): script joined the c_tool_bounds census (18).
-            f.contains( /* Re-aim (g22) */
-                // Re-aim (g22): script joined the c_tool_bounds census (18).
-                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\"]"
-            ) || f.contains("TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\"]")
-                // Re-aim (g25): sysinfo joined the census (21).
-                || f.contains("TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\",\"search\"]")
-                || f.contains("TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\",\"history\",\"vars\",\"sysinfo\",\"search\",\"diff\"]"),
+            f.contains(crate::current_value("verbs:tool_census")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g22) */ /* Re-aim (g22) */ /* Re-aim (g22) */ /* Re-aim (g22) */ /* Re-aim (g25) */ /* Re-aim (g25) */ /* Re-aim (g27) */,
             "c_tool_bounds did not re-derive the 19-verb alphabet (Re-aim g21)"
         );
         for m in [

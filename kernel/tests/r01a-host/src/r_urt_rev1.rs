@@ -353,14 +353,14 @@ mod tests {
         // re-aimed the literal to the merged band — resolved at
         // merge, not by a corrective. Pin the fixed cell.
         assert!(
-            (u5.contains("SHELL_STAGE_LIMIT: u64 = 1431") || u5.contains("SHELL_STAGE_LIMIT: u64 = 1434")), // Re-aim (u33): demand 78 // Re-aim (u39) // Re-aim (u40)
+            u5.contains(crate::current_value("limit:shell_stage")) /* Re-aim (succ-table): exact at merged truth via the central table */, // Re-aim (u33): demand 78 // Re-aim (u39) // Re-aim (u40)
             "u5_spawn's shell-stage literal drifted off the merged band"
         );
         // Merged prose: the limit literal + window text track the
         // band — U20's rewrite carried 1405/1340 (the stale 3700
         // window prose is gone).
         assert!(
-            (u5.contains("1340..1431") || u5.contains("1340..1434")), // Re-aim (u39): window edge 1431 // Re-aim (u31): the merged band grew to demand 80 // Re-aim (u40): window edge 1434
+            (u5.contains(crate::current_value("band:spawn_pool"))) /* Re-aim (succ-table): exact at merged truth via the central table */, // Re-aim (u39): window edge 1431 // Re-aim (u31): the merged band grew to demand 80 // Re-aim (u40): window edge 1434
             "u5_spawn's window prose drifted off the merged band"
         );
     }

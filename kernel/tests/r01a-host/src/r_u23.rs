@@ -509,10 +509,7 @@ mod tests {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
         }
         assert!(
-            // Re-aim (u29): the dump-verbs lane appended
-            // `od hexdump xxd strings` to the census row.
-            // Re-aim (u30): the case lane appended `case` to the census row.
-            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join\"") || shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname\""), // Re-aim (u40): the pipeutils tail
+            shell.contains(crate::current_value("help:census_row")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (u30) */ /* Re-aim (u29) */, // Re-aim (u40): the pipeutils tail
             "HELP_TEXT census row missing the control verbs (U29 appended the dump/scan verbs)"
         );
         for row in [

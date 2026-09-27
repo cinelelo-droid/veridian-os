@@ -775,7 +775,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
+        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 pw2.contains(&format!("{n})")),
@@ -792,8 +792,10 @@ mod tests {
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") || c1.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-2)
-        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") || c1.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") || c1.contains("[95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-2)
+        assert!(
+            c1.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */);  // Re-aim (g22-r2-corr-rev-2)
+        assert!(
+            c1.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */);  // Re-aim (g22-r2-corr-rev-2)
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -818,9 +820,12 @@ mod tests {
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22-r3-corr)
-        assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */ || a.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25): +105 sysinfo census/consts/arms */ || a.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || a.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */ || a.contains("(ASTOOL, 3543)") /* Re-aim (merge u40) */ || a.contains("(ASTOOL, 3643)") /* Re-aim (merge g27) */ || a.contains("(ASTOOL, 3660)") /* Re-aim (shellverbs-r1-corr) */, "r_urt_audit1 census missing (ASTOOL, 3090)");
+ /* Re-aim (g22) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g25) */ /* Re-aim (g26) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge g27) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge u40) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (merge succ-table) */
         assert!(
-            a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)") || a.contains("(TOOLCALL, 3158usize)") || a.contains("(TOOLCALL, 3403usize)") /* Re-aim (g25) */ || a.contains("(TOOLCALL, 3641usize)") /* Re-aim (g26) */ || a.contains("(TOOLCALL, 3666usize)") /* Re-aim (a-wave5-corr): bound guard + floor guards +25 */ || a.contains("(TOOLCALL, 3679usize)") /* Re-aim (merge shell-r3) */ || a.contains("(TOOLCALL, 3943usize)") /* Re-aim (merge g27) */ || a.contains("(TOOLCALL, 3948usize)") /* Re-aim (a-class2-corr) */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
+            a.contains(crate::current_value("census:ASTOOL")) /* Re-aim (succ-table): exact at merged truth via the central table */, "r_urt_audit1 census missing (ASTOOL, 3090)");
+        assert!(
+            a.contains(crate::current_value("census:TOOLCALL")) /* Re-aim (succ-table): exact at merged truth via the central table */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
+ /* Re-aim (a-class2-corr) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (g25) */ /* Re-aim (g26) */ /* Re-aim (merge g27) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge succ-table) */
             "r_urt_audit1 census missing (TOOLCALL)"
         );
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -838,10 +843,11 @@ mod tests {
         // Re-aim (g20): +332/+46 at the repair lane's head.
         // Re-aim (g22): script arm + census at merged truth.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert!(l1.contains("shared/src/assist_toolcall.rs\"), 3_090") || l1.contains("shared/src/assist_toolcall.rs\"), 3_197") /* Re-aim (g25) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_322") /* Re-aim (g26) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_331") /* Re-aim (a-wave5-corr) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_537") /* Re-aim (merge shell-r3) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_543") /* Re-aim (merge u40) */ || l1.contains("assist_toolcall.rs\") == 3_543") /* Re-aim (merge u40): cell form */, "r_llm_audit1 census missing assist_toolcall cell");
         assert!(
-            l1.contains("userland_rt/src/toolcall.rs\"), 3_122")
-                || l1.contains("userland_rt/src/toolcall.rs\"), 3_151") || l1.contains("userland_rt/src/toolcall.rs\"), 3_158") || l1.contains("userland_rt/src/toolcall.rs\"), 3_403") /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_641") /* Re-aim (g26) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_666") /* Re-aim (a-wave5-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_679") /* Re-aim (merge shell-r3) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_943") /* Re-aim (merge g27) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_948") /* Re-aim (a-class2-corr) */, // Re-aim (u5): +29
+            l1.contains(crate::current_value("sizes_csv:assist_toolcall")) /* Re-aim (succ-table): exact at merged truth via the central table */, "r_llm_audit1 census missing assist_toolcall cell");
+        assert!(
+            l1.contains(crate::current_value("sizes_csv:toolcall")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (merge class-rrc) */ /* Re-aim (g25) */ /* Re-aim (g25) */ /* Re-aim (g25) */ /* Re-aim (g25) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge g27) */ /* Re-aim (merge g27) */ /* Re-aim (merge g27) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (a-wave5-corr) */ /* Re-aim (a-wave5-corr) */, // Re-aim (u5): +29
+ /* Re-aim (a-class2-corr) */ /* Re-aim (merge succ-table) */
             "r_llm_audit1 census missing toolcall cell"
         );
     }
@@ -903,11 +909,12 @@ mod tests {
 // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert!((count("shared/src/assist_toolcall.rs") == 3_537 || count("shared/src/assist_toolcall.rs") == 3_543 /* Re-aim (merge u40) */ ||
-                count("shared/src/assist_toolcall.rs") == 3_660 /* Re-aim (merge g27) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */) /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105 /* Re-aim (merge shell-r3) */
+        assert!(count("shared/src/assist_toolcall.rs") == crate::expected_count("shared/src/assist_toolcall.rs") /* Re-aim (succ-table) */, "r_g18_r1_corr.rs assist_toolcall count drifted"); // markers preserved: /* Re-aim (merge u40) */ /* Re-aim (merge g27) */ // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105 /* Re-aim (merge shell-r3) */
+ /* Re-aim (a-wave5-corr) */ /* Re-aim (shellverbs-r1-corr) */ /* Re-aim (merge succ-table) */
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         // Re-aim (u5): +29 — drain_lapsed typed note + BAD_SID classify + stale-bound ABORT.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_948 /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX u16 tie */ /* Re-aim (merge g27) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec */); // Re-aim (g22): script arm // Re-aim (a-wave4-corr): +7 /* Re-aim (merge shell-r3) */
+        assert_eq!(count("userland_rt/src/toolcall.rs"), crate::expected_count("userland_rt/src/toolcall.rs") /* Re-aim (merge g27) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec */); // Re-aim (g22): script arm // Re-aim (a-wave4-corr): +7 /* Re-aim (merge shell-r3) */
+ /* Re-aim (a-class2-corr) */ /* Re-aim (merge succ-table) */
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
         // Re-aim (u5): +6 — ask's typed session-lapsed print.

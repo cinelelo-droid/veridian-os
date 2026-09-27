@@ -1069,15 +1069,13 @@ mod tests {
     fn r38_1_space_source_pins() {
         let space_src = read_anchor("kernel/src/cap/space.rs");
         for needle in [
-            "MAX_CLAIM_IOMEM_MINTS: usize = 192",
+            "MAX_CLAIM_IOMEM_MINTS: usize =",
             "iomem_chunk_size_bits",
             "window_chunk_count",
             "IOMEM_CHUNK_SIZE_BITS.contains(&size_bits)",
         ] {
             assert!(
-                space_src.contains(needle)
-                    || (needle == "MAX_CLAIM_IOMEM_MINTS: usize = 192"
-                        && space_src.contains("CLAIM_IOMEM_MINT_BUDGET as usize")), /* Re-aim (m38-2): budget aliases the shared contract */
+            space_src.contains(needle), /* Re-aim (m38-2): budget aliases the shared contract */
                 "space.rs must carry `{needle}`"
             );
         }

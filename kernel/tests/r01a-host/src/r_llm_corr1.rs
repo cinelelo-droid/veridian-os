@@ -948,7 +948,9 @@ mod tests {
 // Re-aim (a-class-rev-corr)
 // Re-aim (a-class-corr)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            assert!(g17.contains("149_122 /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */" /* Re-aim (a-class2-corr): kernel/src LoC 148,753 -> 148,868 */) /* Re-aim (merge mm-rrc) */ || g17.contains("(246, 148_238, 574, 138)") || g17.contains("(246, 148_480, 574, 138)") || g17.contains("(246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */") /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (u37) */, "recount cell not at merged truth");
+            assert!(
+            g17.contains(crate::current_value("recount:kernel_loc")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (u37) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (wave4-r2-corr) */ /* Re-aim (merge mm-rrc) */, "recount cell not at merged truth");
+ /* Re-aim (a-class2-corr) */ /* Re-aim (class2-r2-corr) */ /* Re-aim (class2-r3-corr) */ /* Re-aim (merge class-2) */ /* Re-aim (merge class-2-r3) */ /* Re-aim (merge succ-table) */
     }
 
     /// Successor-whitelist fallout: every union the lane lands
@@ -988,7 +990,7 @@ mod tests {
         ] {
             let src = read_anchor(path);
             assert!(
-                src.contains("\"| a-\"") || src.contains("| a-") || src.contains("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
+            src.contains("| a-"), /* Re-aim (g22-r3-corr) */
 // Re-aim (g22-r3-corr)
                 "{path}: the `| a-` family is not whitelisted"
             );
@@ -1046,7 +1048,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [95usize, 88, 86, 83, 82, 79, 89, 91, 78] /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
+        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 rev.contains(&format!("{n})")),

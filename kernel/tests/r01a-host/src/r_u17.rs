@@ -133,14 +133,12 @@ mod tests {
         }
         for tok in [
             "diff <a> <b> - line diff",
-            "cmp <a> <b> - byte compare",
+            "cmp [-s] <a> <b> - byte compare",
             "cut -d C -f N[,M..] <name>",
             "file <name> - empty|ASCII text|data",
         ] {
             assert!(
-            shell.contains(tok)
-                || (tok == "cmp <a> <b> - byte compare" &&
-                    shell.contains("cmp [-s] <a> <b> - byte compare")), /* Re-aim (u37) */
+            shell.contains(tok), /* Re-aim (u37) */
             "help row missing: {tok}"
         );
         }
