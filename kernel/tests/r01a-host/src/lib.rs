@@ -10638,6 +10638,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pm_domain_r1",
         // Re-aim (pm-failure-domain-rev-1): review pin file admitted sorted.
         "r_rev_pm_failure_domain",
+        // Re-aim (pm-failure-domain-r1-rev-1): re-review pin file admitted sorted.
+        "r_rev_pm_failure_domain_r1",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11068,6 +11070,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-failure-domain |", /* Re-aim (pm-failure-domain): this lane's ledger row admitted sorted */
         // Re-aim (pm-failure-domain-r1): r1 corrective ledger row admitted sorted.
         "| pm-failure-domain-r1 |",
+        // Re-aim (pm-failure-domain-r1-rev-1): re-review ledger row admitted sorted.
+        "| pm-failure-domain-r1-rev-1 |",
         // Re-aim (pm-failure-domain-rev-1): review ledger row admitted sorted.
         "| pm-failure-domain-rev-1 |",
 
@@ -12132,3 +12136,21 @@ pub mod r_rev_pm_failure_domain;
 // re-arm, belt-and-suspenders notify, FAULT_REPLY revival boundary,
 // best-effort vspace reclaim.
 pub mod r_pm_failure_domain_r1;
+
+// Re-aim (pm-failure-domain-r1-rev-1): rev/pm-failure-domain-r1-1 —
+// hostile re-review of corr/pm-failure-domain-r1 (docs/audits/
+// REV-PM-FAILURE-DOMAIN-R1.md, REVISE 0c/0M/1m/2n). Verified sound:
+// every tcb_delete refusal gate is transient for a Faulted park
+// (switch_out_pending/q.current clear on the parked switch's
+// completion; is_migrating/active_vcpu/pending_exit_committed
+// unreachable or converging; rendezvous/notification are purge-in-
+// erase, not gates); re-poll ordering is delete-ok → PM_DELETED →
+// notify → handled; once-per-yield is bounded — the watch IS init's
+// terminal loop. Filed: R-PFD-R1-1 (m) — no permanent-refusal class,
+// so a post-foreign-erase bound-probe refusal (KILLED: erase already
+// ran in-stamp; EXITED: reaper owns the erase) spins the refusal
+// print once per yield forever, PM_DELETED/notify/handled never
+// firing — latent while FAULTED is pm's only reachable class; the
+// doc's KILLED/EXITED "same" census rows overclaim. Nits: class-blind
+// refusal print; transience pin binds gate names, not convergence.
+pub mod r_rev_pm_failure_domain_r1;
