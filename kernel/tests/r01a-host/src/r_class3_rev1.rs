@@ -136,36 +136,50 @@ mod tests {
 
     // ── defect truth: pins bind the shapes the next corrective must flip ──
 
-    /// R-CLASS3-1 (minor): the F-C3B-1 retention arm is unreachable.
-    /// `delete_thread_impl`'s i1-corr2 release at :4221 is unconditional
-    /// (no `!reaping` guard) and runs INSIDE `delete_thread_reaping`
-    /// before the reaper's `resolved` gate — the record is already
-    /// erased when the gate is consulted, and the "RETAINED" print runs
-    /// on a dropped record. A fix (exempt the reaper's erase, or release
-    /// only uncommitted records there) flips this pin.
+    /// R-CLASS3-1 (minor): the F-C3B-1 retention arm was unreachable —
+    /// `delete_thread_impl`'s release was unconditional and ran before
+    /// the reaper's `resolved` gate. Re-aim (merge class3-r1-corr):
+    /// CLOSED — the release is `if !reaping`-gated, the erase is
+    /// incumbent-probed, the consume is (idx, vspace, vspace_gen)-keyed,
+    /// and the "RETAINED" print now runs on a live record.
     #[test]
     fn r_class3_1_retention_is_dead_code() {
         let s = read_anchor(SCHED);
-        // (a) the release inside delete_thread_impl is unconditional.
+        // (a) the release inside delete_thread_impl is door-facing only.
         let i = s.find("fn delete_thread_impl(").unwrap();
         let body = &s[i..(i + 20_000).min(s.len())];
         let rel = body.find("release_pending_exit(thread_idx)").unwrap();
         let window = &body[rel.saturating_sub(300)..rel];
+        // Re-aim (merge class3-r1-corr): the corrective gated the
+        // release — the door-facing erase drains leftovers, the
+        // reaper's own erase (`reaping`) must not release so the
+        // COMMITTED record survives to the `resolved` gate.
         assert!(
-            !window.contains("!reaping") && !window.contains("if reaping"),
-            "the delete-path release gained a reaping guard — re-review"
+            window.contains("if !reaping"),
+            "the delete-path release lost its reaping guard"
         );
         // (b) in reap_exited_thread, the delete (which releases) precedes
         // the `resolved` gate — so the gate can never see the record.
         let i = s.find("fn reap_exited_thread").unwrap();
         let reap = &s[i..(i + 5200).min(s.len())];
-        let del = reap.find("delete_thread_reaping").unwrap();
+        // Re-aim (merge class3-r1-corr): the erase is now conditional on
+        // the sweep's probed incumbent (`Some(thread_generation)`), so a
+        // retained record re-driven after a partial destroy isn't killed
+        // by its own erase leg.
+        let del = reap.find("delete_thread_reaping(thread_idx, Some(thread_generation))").unwrap();
         let gate = reap.find("if resolved {").unwrap();
         assert!(del < gate, "reap ordering changed — re-review");
-        // (c) the false log claim still ships.
+        // (c) the RETAINED log now runs on a record the gate actually owns.
         assert!(
             reap.contains("RETAINED — partial destroy, bounded"),
             "the RETAINED claim was removed/fixed — re-review"
+        );
+        // (d) the resolved consume keys on full (idx, vspace, vspace_gen)
+        // identity — R-CLASS3-4 closure (a recycled index's fresh record
+        // can't be cleared by a stale reap).
+        assert!(
+            reap.contains("slot.0 == thread_idx && slot.1 == vspace && slot.2 == vspace_gen"),
+            "the consume lost its full-identity key"
         );
     }
 
@@ -197,11 +211,13 @@ mod tests {
             .find("Existing name")
             .or_else(|| body.find("Some(f) => {"))
             .expect("CREATE existing-name arm gone");
-        let tail = &body[trunc..(trunc + 400).min(body.len())];
-        assert!(tail.contains("files[f].len = 0"), "CREATE no longer truncates in place");
+        let tail = &body[trunc..(trunc + 900).min(body.len())];
+        // Re-aim (merge class3-r1-corr): CREATE-existing now scrubs the
+        // resident extent before truncating (R-CLASS3-2 closed).
         assert!(
-            !tail.contains("fill(0)"),
-            "CREATE truncate gained a scrub — the R-2 residual is fixed"
+            tail.contains("arena[f][..files[f].len as usize].fill(0)")
+                && tail.contains("files[f].len = 0"),
+            "CREATE-existing must scrub the live extent before truncating"
         );
     }
 
@@ -212,9 +228,11 @@ mod tests {
     #[test]
     fn r_class3_3_unchecked_group_count() {
         let mt = read_anchor(MICROTENSOR);
+        // Re-aim (merge class3-r1-corr): the group count is checked
+        // (R-CLASS3-3 closed).
         assert!(
-            mt.contains("(k + group_size - 1) / group_size"),
-            "the group-count add went checked — the R-3 residual is fixed"
+            mt.contains("k.checked_add(group_size - 1)?"),
+            "the group-count add must stay checked"
         );
     }
 
