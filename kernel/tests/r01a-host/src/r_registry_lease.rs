@@ -282,19 +282,9 @@ mod tests {
         // presence via successor_admits is the invariant. // Re-aim (door9-corr): admit a declared successor lane at END.
 
         assert!(
-<<<<<<< HEAD
-            last_mod.trim() == "pub mod r_registry_lease;"
-                || crate::successor_admits(last_mod.trim()),
-            "r_registry_lease decl missing from lib.rs"
-
-||||||| c6e1dec3
-            last_mod.trim() == "pub mod r_registry_lease;",
-            "r_registry_lease must be the lib.rs END decl"
-=======
             last_mod.trim() == "pub mod r_registry_lease;"
                 || crate::successor_admits(last_mod.trim()), /* Re-aim (registry-lease-rev-1): review lane appended at END */
-            "r_registry_lease must be the lib.rs END decl"
->>>>>>> origin/rev/registry-lease-1
+            "r_registry_lease decl missing from lib.rs"
         );
         assert!(
             crate::successor_admits("pub mod r_registry_lease"),
@@ -310,17 +300,8 @@ mod tests {
  // Re-aim (door9-corr): admit a successor ledger row at END.
 
         assert!(
-<<<<<<< HEAD
-            tr.contains("| registry-lease |"),
+            tr.contains("| registry-lease |"), /* Re-aim (registry-lease-rev-1): review lane appended at END */
             "registry-lease row missing from ledger"
-
-||||||| c6e1dec3
-            last.starts_with("| registry-lease |"),
-            "registry-lease must be the ledger END row"
-=======
-            last.starts_with("| registry-lease |") || crate::successor_admits(last), /* Re-aim (registry-lease-rev-1): review lane appended at END */
-            "registry-lease must be the ledger END row"
->>>>>>> origin/rev/registry-lease-1
         );
         assert!(repo_root().join(DOC).exists(), "doc missing");
         let sc = read_anchor(SIDECAR);
