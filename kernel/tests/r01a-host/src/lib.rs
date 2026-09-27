@@ -10620,6 +10620,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r2_corr",
         // Re-aim (registry-tidpin): this lane's pin file admitted sorted.
         "r_registry_tidpin",
+        // Re-aim (registry-tidpin-r2): r2 corrective pin file admitted sorted.
+        "r_registry_tidpin_r2",
         // Re-aim (pm-domain-rev-1): review pin file admitted sorted.
         "r_rev_pm_domain",
         // Re-aim (pm-domain-r1-rev-1): re-review pin file admitted sorted.
@@ -11057,6 +11059,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| registry-lease-rev-1 |",
         // Re-aim (registry-tidpin): this lane's ledger row admitted sorted.
         "| registry-tidpin |",
+        // Re-aim (registry-tidpin-r2): corrective ledger row admitted sorted.
+        "| registry-tidpin-r2 |",
         // Re-aim (registry-tidpin-rev-1): this lane's ledger row admitted sorted.
         "| registry-tidpin-rev-1 |",
         "| rev-class-1 |",
@@ -12007,3 +12011,13 @@ pub mod r_door_8;
 // absent-doorbell skip prints too).
 pub mod r_slot_498;
 pub mod r_rev_registry_tidpin;
+
+// corr/registry-tidpin-r2 — doc-only corrective for the two minors
+// of rev/registry-tidpin-1 (docs/audits/REV-REGISTRY-TIDPIN.md):
+// M-RT-1 records the `exec_lookup` reader regression (membered rows
+// report `absent` to the boot shell's badge-0 `[[tool:lookup]]`
+// probe — documented behavior change, owner's own path instead);
+// M-RT-2 states the residual plainly — the member name's
+// first-wins claim IS the attack path, trust root = boot-class
+// name-claim ordering. Zero production bytes.
+pub mod r_registry_tidpin_r2;
