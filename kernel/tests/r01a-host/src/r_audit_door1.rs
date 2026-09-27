@@ -139,6 +139,14 @@ mod tests {
     /// arm; `UNKNOWN` stays 0 because the wire remains send-only (no
     /// typed refusal exists to send). The closure shape is pinned by
     /// `r_door1_corr`; this cell asserts the corrective landed.
+    ///
+    /// Re-aim (door2-corr): F-DOOR-4/-5 closed — tmpfs dead-slot reuse
+    /// is tombstone-gated at `u32::MAX` (the bump still saturates —
+    /// the `saturating_add` census is unchanged) and llm_agent bounds
+    /// the accepted sender by the vision contract's exact delivered
+    /// shape (no `tcb_bind_thread` — the agent CSpace holds no probe
+    /// cap — so the zero census below is preserved, not weakened). The
+    /// closure shapes are pinned by `r_door2_corr`.
     #[test]
     fn latent_mechanism_pins() {
         let legacy = read_anchor("init/src/registry_srv.rs");
@@ -208,7 +216,7 @@ mod tests {
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 363),
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
-            ("tmpfs/src/main.rs", 728),       /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */
+            ("tmpfs/src/main.rs", 743),       /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
             ("assistant/src/main.rs", 3527),
             ("userland_rt/src/lib.rs", 869),
@@ -218,7 +226,7 @@ mod tests {
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 477),
             ("shared/src/console_contract.rs", 334),
-            ("llm_agent/src/main.rs", 893), /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */
+            ("llm_agent/src/main.rs", 951), /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
             ("vision_agent/src/main.rs", 127),
             ("libveridian/src/ipc.rs", 137),
             ("libveridian/src/types.rs", 193),

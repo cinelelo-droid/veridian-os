@@ -1440,7 +1440,7 @@ mod tests {
         let llm_agent = [
             // Re-aim (a-llm-corr): +51 — claim epoch/counter +
             // retire_job_ptrs drain.
-            ("llm_agent/src/main.rs", 893), // Re-aim (class3-corr): +6 — Option-unwrap selftest call sites (F-C3C-3)
+            ("llm_agent/src/main.rs", 951), // Re-aim (class3-corr): +6 — Option-unwrap selftest call sites (F-C3C-3) // Re-aim (door2-corr): +58 — F-DOOR-5 accepted-sender shape + deposit release
 // Re-aim (a-llm-corr): +51 — claim epoch/counter +
             ("llm_agent/src/microtensor.rs", 748), // Re-aim (class3-r1-corr): +4 — checked group-count add (R-CLASS3-3) // Re-aim (class3-corr): +11 — Option-returning from_int4_parts (F-C3C-3)
             ("llm_agent/src/kv_cache_smoke.rs", 14),
@@ -1451,7 +1451,7 @@ mod tests {
             assert_eq!(count(f), n, "{f} line count drifted");
             total += n;
         }
-        assert_eq!(total, 1_669, "llm_agent cluster total drifted"); // Re-aim (class3-r1-corr): +4 — R-CLASS3-3 // Re-aim (class3-corr): +17 — F-C3C-3 Option conversion
+        assert_eq!(total, 1_727, "llm_agent cluster total drifted"); // Re-aim (class3-r1-corr): +4 — R-CLASS3-3 // Re-aim (class3-corr): +17 — F-C3C-3 Option conversion // Re-aim (door2-corr): +58 — F-DOOR-5 handshake hardening
 // Re-aim (a-llm-corr + ai-g18): the corr grew the grammar
 // Re-aim (g18-r1-corr): the honest-bound restatement +
 // Re-aim (llm-r1-corr): the `$(` close-scan twin +

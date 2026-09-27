@@ -10447,6 +10447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
+        "r_door2_corr", /* Re-aim (door2-corr): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
         "r_evid_r1_corr",
@@ -10854,6 +10855,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
+        "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-rev-1 |", /* Re-aim (exit-status-rev-1): this lane's ledger row admitted sorted */
@@ -11495,3 +11497,16 @@ pub mod r_audit_merge4;
 // poison `dying` on recycled occupants, defeating the `!dying &&
 // committed` drain arm — docs/reviews/REVIEW-CLASS3-R1.md.
 pub mod r_class3_r1_rev1;
+
+// Re-aim (merge door2-corr): END-append union.
+// Re-aim (door2-corr): the door2-corr decl appends at END — every prior
+// END-reaching reader carries the successor_admits hatch.
+
+// `r_door2_corr` — the corr/door-2 corrective closing AUDIT-DOOR-1's
+// two remaining door latents: F-DOOR-4 (tmpfs dead-slot reuse
+// tombstone-gated at the u32::MAX generation ceiling — two live fds
+// can never alias) and F-DOOR-5 (llm_agent's one-shot handshake now
+// bounds the accepted sender by the vision contract's exact delivered
+// shape, sweeps every refused deposit, and releases the accepted
+// frame cap after use) — docs/corr/DOOR2-CORRECTIVE.md.
+pub mod r_door2_corr;
