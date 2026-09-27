@@ -10,10 +10,10 @@
 //! TOMBSTONE: a proven-dead owner's deposit is revoked in place but
 //! the row keeps its name + scope, so the dead lease's scope word
 //! still binds the next claim of that name (scope only tightens
-//! across a death boundary, never loosens) while a full table evicts
-//! tombstones first — the bounded sweep table never leaks. R-U-7
-//! stands verbatim: a stale door fails typed on CALL anyway, so this
-//! is hygiene — correctness never depended on the sweep.
+//! across a death boundary, never loosens) while a full table's
+//! interleaved sweep drains every tombstone — never leaks (R-RL2-R2).
+//! R-U-7 stands verbatim: a stale door fails typed on CALL anyway,
+//! so this is hygiene — correctness never depended on the sweep.
 //!
 //! Sweep discipline — bounded and lazy; never an unbounded pass per
 //! op:
@@ -25,9 +25,10 @@
 //!   * **capacity leg** — `sweep_dead`'s full pass (≤ MAX_SERVICES
 //!     probes) fires only when admission finds the table still full
 //!     after the lazy leg AND the name carries no standing
-//!     tombstone to reclaim in place: standing tombstones evict
-//!     first (the row slot frees), then live rows probe — a full
-//!     table of live rows still refuses REGISTRY_FULL. The
+//!     tombstone to reclaim in place: one interleaved index walk —
+//!     a tombstone evicts (swap-remove re-checks the pulled row), a
+//!     live row probes — drains all tombstones; a full live table
+//!     still refuses REGISTRY_FULL. The
 //!     tombstone consult + its scope refusal run BEFORE this drain
 //!     (Re-aim (registry-lease-r1-corr) / R-RL-2): the drain evicts
 //!     every standing tombstone indiscriminately, so consulting

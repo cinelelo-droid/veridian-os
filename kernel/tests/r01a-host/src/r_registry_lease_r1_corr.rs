@@ -27,9 +27,11 @@
 //!     REGISTRY-LEASE.md.
 //!   * R-RL-5 (n) — `sweep_dead_domains` rides exactly the
 //!     RUN/KILL/STATUS dispatch arms (three sites); worst-case door
-//!     stall with a dead registry is ≤16 × 400,000 µs ≈ 6.4s —
-//!     bounded, never a wedge. Bound written into REGISTRY-LEASE.md
-//!     residuals.
+//!     stall with a dead registry — bound restated by
+//!     registry-lease-r2-corr / R-RL2-R1 (the original figure
+//!     counted the domain sweep only): ≤21 × 400,000 µs ≈ 8.4s on
+//!     KILL — bounded, never a wedge. Bound written into
+//!     REGISTRY-LEASE.md residuals.
 
 #[cfg(test)]
 mod tests {
@@ -173,8 +175,11 @@ mod tests {
 
     /// R-RL-5 — the domain sweep rides exactly RUN/KILL/STATUS (three
     /// call sites), the map is 16 entries, and the report is a 400ms
-    /// deadline-armed CALL: worst-case door stall ≤16×400ms ≈ 6.4s,
-    /// documented in the feature doc's residuals and the corr doc.
+    /// deadline-armed CALL. Re-aim (registry-lease-r2-corr) / R-RL2-R1:
+    /// the per-op stall bound is the restated one — worst case KILL =
+    /// 21 calls ≈ 8.4s (sweep ≤16 + band reap ≤4 + op_kill's own
+    /// report), documented in the feature doc's residuals and the
+    /// corr doc.
     #[test]
     fn rr5_domain_sweep_bound_pinned() {
         let door = flat(&read_anchor(DOOR));
@@ -193,14 +198,15 @@ mod tests {
             "notify must stay a 400ms deadline-armed CALL"
         );
         let doc = read_anchor(DOC);
+        // Re-aim (registry-lease-r2-corr) / R-RL2-R1: corrected bound.
         assert!(
-            doc.contains("6.4s") && doc.contains("R-RL-5"),
-            "feature doc residuals missing the documented stall bound"
+            doc.contains("8.4s") && doc.contains("R-RL-5"),
+            "feature doc residuals missing the corrected stall bound"
         );
         let corr = read_anchor(CORR_MD);
         assert!(
-            corr.contains("R-RL-5") && corr.contains("6.4s"),
-            "corr doc missing the R-RL-5 bound"
+            corr.contains("R-RL-5") && corr.contains("8.4s"),
+            "corr doc missing the corrected R-RL-5 bound"
         );
     }
 

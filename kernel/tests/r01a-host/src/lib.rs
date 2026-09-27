@@ -10602,6 +10602,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
         "r_registry_lease_r1_corr",
+        // Re-aim (registry-lease-r2-corr): r2 corrective pin file admitted sorted.
+        "r_registry_lease_r2_corr",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11013,6 +11015,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| registry-lease-r1-corr |",
         // Re-aim (registry-lease-r1-rev): re-review ledger row admitted sorted.
         "| registry-lease-r1-rev |",
+        // Re-aim (registry-lease-r2-corr): r2 corrective ledger row admitted sorted.
+        "| registry-lease-r2-corr |",
         // Re-aim (registry-lease-rev-1): review ledger row admitted sorted.
         "| registry-lease-rev-1 |",
         "| rev-class-1 |",
@@ -11187,7 +11191,7 @@ pub fn expected_count(path: &str) -> usize {
 
 
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
-        "registry/src/main.rs" => 560, /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision note */
+        "registry/src/main.rs" => 561, /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision note */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */
         "llm_agent/src/main.rs" => 986,
         "libveridian/src/ipc.rs" => 158, /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
 
@@ -11881,3 +11885,12 @@ pub mod r_registry_lease_r1_corr;
 // ≤16×400ms ≈ 6.4s stall bound omits the band-reap notifies + the
 // kill's own report on the same triggering ops (true worst ≈8.4s).
 pub mod r_rev_registry_lease_r1;
+
+// `r_registry_lease_r2_corr` — the doc-only corrective closing
+// REV-REGISTRY-LEASE-R1 (verdict REVISE 0c/0M/1m/1n): R-RL2-R1 stall
+// bound restated at ≤21×400ms ≈ 8.4s on KILL (sweep ≤16 + band reap
+// ≤4 + op_kill's own report; ARG's commit leg reaps ≤4 ≈ 1.6s),
+// R-RL2-R2 sweep_dead phrasing corrected to the index-interleaved
+// pass. No mechanism change; the r1-corr/r1-rev bound pins were
+// re-derived at the corrected arithmetic.
+pub mod r_registry_lease_r2_corr;
