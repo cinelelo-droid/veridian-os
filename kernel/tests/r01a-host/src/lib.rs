@@ -10412,6 +10412,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_comp_r1_corr",
         "r_comp_rev1",
         "r_conf_corr", /* Re-aim (a-conf-corr): the conformance corrective's mod admitted at END */
+        "r_conf_rev",
         "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
         "r_contrib2",
@@ -10784,6 +10785,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
         "| comp-rev-1 |",
+        "| conf-corr-rev-1 |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| fp-rev-1 |",
@@ -10960,3 +10962,7 @@ pub mod r_kvcache_r1_corr;
 // a-conf-corr — the audit-conformance-1 corrective: per-finding closure
 // pins over the conformance/evidence machinery (docs/corr/A-CONF-1-CORRECTIVE.md).
 pub mod r_conf_corr;
+
+// conf-corr-rev-1 — the adversarial review of the a-conf-corr corrective:
+// findings pins over the proof machinery (docs/reviews/REVIEW-CONF-CORR.md).
+pub mod r_conf_rev;

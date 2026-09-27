@@ -1,0 +1,418 @@
+//! Lane `conf-corr-rev-1` — the adversarial REVIEW of the
+//! a-conf-corr corrective (merged `516ccf44` on
+//! `hoplite/parion-f1e092d0`; diff `8574f48d^..516ccf44` covering
+//! `c09a3912`) on the PROOF MACHINERY itself — the ABI-freeze gate
+//! trio, `successor_admits`, the TCG runner fleet, the assist case
+//! table. Findings R-CONFC-1..7 are filed in
+//! `docs/reviews/REVIEW-CONF-CORR.md` — verdict REVISE, tally
+//! 0c/1M/3m/3n. Every attack ran live in scratch `git worktree`s;
+//! no conformance/tools source was touched by this lane.
+//!
+//! The ledger row this file asserts is `| conf-corr-rev-1 |`.
+//!
+//! What the pins bind — today's observable truth, so a follow-up
+//! corrective flips the defect pins:
+//!
+//!   * R-CONFC-1 (major, live-proven) — `--replay-last-regen` is
+//!     depth-1: `git log -n1 --format=%H -- MANIFEST_REL` replays
+//!     only the last manifest-touching commit, so drift+regen in C1
+//!     is laundered by a marker-only bake in C2 (gate PASS at C2
+//!     with the unamended drift baked). Source pin binds the `-n1`
+//!     single-touch shape — a real fix (per-commit replay over the
+//!     evaluated range, or merge-base anchoring) flips it;
+//!   * R-CONFC-2 (minor) — the `assert_chain` family (run-r29-4,
+//!     run-r30-1, run-r30-2, run-r30-6, run-r36-1) is outside the
+//!     F-8/9 sweep: `head -n 1` first-occurrence binding and the
+//!     `ok=1` empty-chain vacuity survive, and the fleet pin's
+//!     `for failpat in`/`prev_line=0` conditionals never see these
+//!     files;
+//!   * R-CONFC-3 (minor) — `key_hit`'s punctuation fallback is a raw
+//!     substring (`key.lower() in corpus.lower()`): `ADR-00030`
+//!     covers `ADR-0003` drift;
+//!   * R-CONFC-4 (minor) — pin honesty: `f2_manifest_freshness`'s
+//!     substring needles self-satisfy (the a-conf-corr manifest row
+//!     itself contains "u4"/"a-wave4-corr"), `"--replay-last-regen"`
+//!     is presence-level (positional-insensitive), `f8_f9` pins the
+//!     marker comment not per-file `overall_status=1`;
+//!   * R-CONFC-5 (note) — `evaluate()`'s added/removed are
+//!     membership tests: dispatch-arm reorder + regen passes with
+//!     zero markers (proven live);
+//!   * R-CONFC-6 (note) — §13 `cells[2]` corpus is uncapped and
+//!     marker citations are never cross-validated;
+//!   * R-CONFC-7 (note) — no-git environments fail OPEN (note+PASS)
+//!     vs shallow-history FAIL; a domain-less emit line degrades
+//!     `xn`'s close to an any-domain ` TOOL_SPLICED` substring;
+//!   * verified sound: stale-manifest FAIL, `--amend` refusal on
+//!     unnamed drift, all boundary/census probes, decision
+//!     where/cap fail-closed directions, ROWS pruning, the 8
+//!     own-row sites, failpat→`overall_status` consumption, `xn`
+//!     `seen>=nth` math (all 360 call sites are nth=1).
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REVIEW_MD: &str = "docs/reviews/REVIEW-CONF-CORR.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/conf_corr_rev1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const GATE_SH: &str = "tools/check-abi-freeze.sh";
+    const SCOPE_PY: &str = "tools/check_abi_scope.py";
+    const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
+    const RUN_G27: &str = "tools/run-g27-tcg.sh";
+    const CORR_PINS: &str = "kernel/tests/r01a-host/src/r_conf_corr.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn count(hay: &str, needle: &str) -> usize {
+        hay.matches(needle).count()
+    }
+
+    fn u_ledger() -> String {
+        let doc = read_anchor(TRACK_U);
+        let pos = doc
+            .lines()
+            .position(|l| l.trim() == "## U-ledger")
+            .expect("## U-ledger heading missing");
+        doc.lines().skip(pos + 1).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The review report exists, names the lane + verdict + tally,
+    /// and files all seven findings.
+    #[test]
+    fn report_present_with_findings() {
+        let r = read_anchor(REVIEW_MD);
+        for needle in [
+            "conf-corr-rev-1",
+            "rev/conf-corr",
+            "a-conf-corr",
+            "516ccf44",
+            "REVISE",
+            "0c/1M/3m/3n",
+            "R-CONFC-1",
+            "R-CONFC-2",
+            "R-CONFC-3",
+            "R-CONFC-4",
+            "R-CONFC-5",
+            "R-CONFC-6",
+            "R-CONFC-7",
+            "replay-last-regen",
+            "depth-1",
+        ] {
+            assert!(r.contains(needle), "report missing `{needle}`");
+        }
+    }
+
+    /// The `| conf-corr-rev-1 |` row lands at `## U-ledger` END (or a
+    /// successor row does) and its own row's cells hold wherever it
+    /// sits.
+    #[test]
+    fn ledger_row_at_end_with_cells() {
+        let ledger = u_ledger();
+        let last = ledger
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with('|'))
+            .expect("no ledger row");
+        assert!(
+            last.starts_with("| conf-corr-rev-1 |")
+                || crate::successor_admits(last),
+            "last U-ledger row is `{last}` — expected `| conf-corr-rev-1 |`"
+        );
+        let own = ledger
+            .lines()
+            .find(|l| l.starts_with("| conf-corr-rev-1 |"))
+            .expect("| conf-corr-rev-1 | ledger row missing");
+        for cell in [
+            "rev/conf-corr",
+            "conf-corr-rev-1:",
+            "docs/reviews/REVIEW-CONF-CORR.md",
+            "r_conf_rev",
+            "conf_corr_rev1.cmd.txt",
+        ] {
+            assert!(own.contains(cell), "| conf-corr-rev-1 | row missing `{cell}`");
+        }
+    }
+
+    /// `pub mod r_conf_rev;` is lib.rs's LAST mod decl (or a
+    /// successor's), declared exactly once.
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB_RS);
+        let last = lib
+            .lines()
+            .filter(|l| l.trim().starts_with("pub mod "))
+            .last()
+            .expect("no pub mod lines");
+        assert!(
+            last.trim() == "pub mod r_conf_rev;" || crate::successor_admits(last.trim()),
+            "the last lib.rs mod is not r_conf_rev or a successor (found: {last})"
+        );
+        assert_eq!(
+            lib.lines()
+                .filter(|l| l.trim() == "pub mod r_conf_rev;")
+                .count(),
+            1,
+            "r_conf_rev declared more than once"
+        );
+    }
+
+    /// The sidecar exists at the convention path and carries the run
+    /// fields the ledger row advertises.
+    #[test]
+    fn sidecar_present_with_fields() {
+        let sidecar_path = repo_root().join(SIDECAR);
+        assert!(sidecar_path.exists(), "sidecar missing at {SIDECAR}");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("read sidecar");
+        for needle in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE: 516ccf44",
+            "BRANCH: rev/conf-corr",
+            "COMMITS:",
+            "SCOPE:",
+            "VERDICT: REVISE",
+            "GATES:",
+        ] {
+            assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
+        }
+    }
+
+    /// The lane is registered in `successor_admits`: `"r_conf_rev"`
+    /// sits inside MODS sorted after `"r_conf_corr"`, and
+    /// `"| conf-corr-rev-1 |"` inside ROWS sorted after
+    /// `"| comp-rev-1 |"`.
+    #[test]
+    fn successor_admits_self_registered_sorted() {
+        let lib = flat(&read_anchor(LIB_RS));
+        let corr = lib.find("\"r_conf_corr\",").expect("MODS corr missing");
+        let mine = lib.find("\"r_conf_rev\",").expect("MODS rev missing");
+        let next = lib
+            .find("\"r_conformance_audit1\",")
+            .expect("MODS conformance missing");
+        assert!(
+            corr < mine && mine < next,
+            "MODS insert not sorted after r_conf_corr"
+        );
+        let prev_row = lib.find("\"|comp-rev-1|\",").expect("ROWS comp-rev missing");
+        let my_row = lib
+            .find("\"|conf-corr-rev-1|\",")
+            .expect("ROWS conf-corr-rev-1 missing");
+        let next_row = lib
+            .find("\"|evid-r1-corr|\",")
+            .expect("ROWS evid-r1 missing");
+        assert!(
+            prev_row < my_row && my_row < next_row,
+            "ROWS insert not sorted after | comp-rev-1 |"
+        );
+    }
+
+    /// R-CONFC-1 (major): the provenance replay is depth-1 — bound to
+    /// `git log -n1` on the manifest path. A corrective that replays
+    /// the range (or merge-bases) flips this pin.
+    #[test]
+    fn r_confc1_depth1_provenance_shape() {
+        let scope = read_anchor(SCOPE_PY);
+        // the last-toucher selection is the whole hole: one commit
+        assert!(
+            scope.contains("-n1") && scope.contains("--format=%H"),
+            "replay_last_regen no longer binds the single last manifest-toucher"
+        );
+        assert!(
+            scope.contains("def replay_last_regen(root, committed_secs):"),
+            "replay_last_regen moved"
+        );
+        let sh = read_anchor(GATE_SH);
+        assert!(
+            sh.contains("--replay-last-regen"),
+            "the identical leg lost its provenance call"
+        );
+    }
+
+    /// R-CONFC-2 (minor): the `assert_chain` family still carries
+    /// first-occurrence binding and vacuous empty chains — outside
+    /// the F-8/9 sweep and outside the corrective pin's conditionals.
+    /// Flips when the family is ported or deleted.
+    #[test]
+    fn r_confc2_assert_chain_family_unswept() {
+        for f in [
+            "tools/run-r29-4-tcg.sh",
+            "tools/run-r30-1-tcg.sh",
+            "tools/run-r30-2-tcg.sh",
+            "tools/run-r30-6-tcg.sh",
+            "tools/run-r36-1-tcg.sh",
+        ] {
+            let src = read_anchor(f);
+            assert!(src.contains("assert_chain"), "{f}: assert_chain gone");
+            assert!(
+                src.contains("head -n 1") || src.contains("head -n1"),
+                "{f}: first-occurrence binding gone"
+            );
+            assert!(
+                !src.contains("_empty_marker_list"),
+                "{f}: empty-chain guard landed — re-aim this pin"
+            );
+        }
+        // and the fleet pin never sees them
+        let pins = read_anchor(CORR_PINS);
+        assert!(
+            !pins.contains("assert_chain"),
+            "the fleet pin grew an assert_chain check — re-aim this pin"
+        );
+    }
+
+    /// R-CONFC-3 (minor): `key_hit`'s punctuation fallback is a raw
+    /// substring — decision stems like `ADR-0003` ride `ADR-00030`.
+    #[test]
+    fn r_confc3_key_hit_substring_fallback() {
+        let scope = read_anchor(SCOPE_PY);
+        assert!(
+            scope.contains("return key.lower() in corpus.lower()"),
+            "the punctuated-key substring fallback is gone — re-aim"
+        );
+        // decision keys still carry the bare stem
+        assert!(
+            scope.contains("name.removesuffix(\".md\")"),
+            "decision stem key changed — re-aim"
+        );
+    }
+
+    /// R-CONFC-4 (minor): the corrective's own freshness pin's
+    /// needles self-satisfy — the a-conf-corr manifest row contains
+    /// the "u4" and "a-wave4-corr" substrings it asserts.
+    #[test]
+    fn r_confc4_freshness_pin_self_satisfies() {
+        let manifest = read_anchor(MANIFEST);
+        let row = manifest
+            .lines()
+            .find(|l| l.starts_with("a-conf-corr "))
+            .expect("a-conf-corr manifest row missing");
+        for sub in ["u4", "a-wave4-corr", "a-conf-corr"] {
+            assert!(
+                row.contains(sub),
+                "a-conf-corr row no longer self-contains `{sub}` — re-aim"
+            );
+        }
+        let pins = read_anchor(CORR_PINS);
+        assert!(
+            pins.contains("manifest.contains(m)"),
+            "the freshness pin no longer uses bare substring contains — re-aim"
+        );
+    }
+
+    /// R-CONFC-5 (note): `evaluate()`'s set-membership added/removed
+    /// — order-blind, so a regen after arm reorder shows no drift.
+    #[test]
+    fn r_confc5_evaluate_order_blind() {
+        let scope = flat(&read_anchor(SCOPE_PY));
+        assert!(
+            scope.contains("added=[rforrindifrnotinc]"),
+            "added no longer a membership test — re-aim"
+        );
+        assert!(
+            scope.contains("removed=[rforrincifrnotind]"),
+            "removed no longer a membership test — re-aim"
+        );
+    }
+
+    /// R-CONFC-6 (note): the §13 amendment corpus is cells[2]
+    /// verbatim — no CORPUS_CAP symmetry with the decision corpus.
+    #[test]
+    fn r_confc6_amendment_corpus_uncapped() {
+        let scope = read_anchor(SCOPE_PY);
+        assert!(
+            scope.contains("return cells[2] if len(cells) >= 3 else \"\""),
+            "marker_surface_amendment no longer verbatim cells[2] — re-aim"
+        );
+        let fn_start = scope.find("def marker_surface_amendment").expect("fn missing");
+        let body = &scope[fn_start..fn_start + 700];
+        assert!(
+            !body.contains("CORPUS_CAP"),
+            "amendment corpus gained the cap — re-aim"
+        );
+    }
+
+    /// R-CONFC-7 (note): no-git environments skip provenance with a
+    /// PASS-shaped note; a domain-less emit degrades `xn`'s close to
+    /// an any-domain ` TOOL_SPLICED` substring.
+    #[test]
+    fn r_confc7_fail_soft_edges() {
+        let sh = read_anchor(GATE_SH);
+        assert!(
+            sh.contains("no git history — regen provenance check skipped"),
+            "the no-git skip note is gone — re-aim"
+        );
+        let g27 = read_anchor(RUN_G27);
+        assert!(
+            g27.contains("dom=\"\""),
+            "the domain-less emit fallback changed — re-aim"
+        );
+    }
+
+    /// Verified sound, pinned so a regression is loud: the
+    /// corrective's fleet fixes are present in the canonical file
+    /// and the `--amend` refusal + provenance call keep their shapes.
+    #[test]
+    fn verified_ships_hold() {
+        let g27 = read_anchor(RUN_G27);
+        for needle in [
+            "END {exit !(seen>=nth && !found)}",
+            "cap && index($0, dom \" TOOL_SPLICED\") {cap=0}",
+            "_empty_marker_list",
+            "overall_status=1",
+        ] {
+            assert!(g27.contains(needle), "run-g27 fixed shape drifted: `{needle}`");
+        }
+        let scope = read_anchor(SCOPE_PY);
+        for needle in [
+            "drifted rows are not named by any new amendment marker",
+            "committed amendment/decision record was removed or rewritten",
+            "CORPUS_CAP = 4096",
+            "(?<![A-Za-z0-9_/.])",
+            "all(key_hit(k, corpus) for k in what)",
+        ] {
+            assert!(scope.contains(needle), "verified fix drifted: `{needle}`");
+        }
+    }
+
+    /// Zero kernel/src bytes moved on this lane — the recount cells
+    /// freeze the merged truth.
+    #[test]
+    fn kernel_src_recount_unchanged() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 148_753, 574, 138),
+            "kernel/src recount drifted — this lane moves zero kernel/src bytes"
+        );
+    }
+
+    /// Finding census sanity: the report tables exactly R-CONFC-1..7.
+    #[test]
+    fn finding_census_exact() {
+        let r = read_anchor(REVIEW_MD);
+        assert_eq!(count(&r, "| R-CONFC-"), 7, "finding row census drifted");
+    }
+}
