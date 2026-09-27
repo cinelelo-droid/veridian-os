@@ -340,11 +340,15 @@ pub const TOOL_ROW_MAX: u32 = 16;
 /// engine verbatim), a READ verb `exec` runs ungated like `grep`,
 /// and a tool-tag verb with no dispatchable builtin (the
 /// `lookup`/`mem`/`edit`/`script`/`vars` exclusion class in both
-/// the `$(`-inner and depth-0 censuses).
-pub const TOOL_VERBS: [&str; 22] = [
+/// the `$(`-inner and depth-0 censuses). G.27's `diff` is the
+/// twenty-third: the verify arm closing the `search`/`edit` loop —
+/// a read-only line-diff of two `tmp:` files (`-`/`+`/`=` rows,
+/// `no diff` the proven-equal empty read), same READ-verb posture
+/// and the same exclusion class.
+pub const TOOL_VERBS: [&str; 23] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
     "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-    "script", "history", "vars", "sysinfo", "search"
+    "script", "history", "vars", "sysinfo", "search", "diff"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -754,6 +758,61 @@ pub const SEARCH_RESULT_MAX: usize = 384;
 /// `no-match`/`no memory match` idiom's member for this arm).
 pub const TOOL_SEARCH_NONE: &[u8] = b"no match\n";
 
+// ── The `diff` verify arm (G.27) ────────────────────────────────
+//
+// `diff|<a-scope>|<b-scope>` — a read-only line-diff of two tmpfs
+// files: the `search`/`edit` loop's close — the model writes or
+// edits a file, then diffs it against the expected side mid-turn.
+// Rows print `- <line>` / `+ <line>` for one-side-only lines and
+// `= <line>` for matched context, bounded under the recall arm's
+// own budgets (`SEARCH_RESULT_MAX` bytes, `TOOL_ROW_MAX` rows,
+// `SEARCH_LINE_MAX` per rendered line); `+N more` counts the
+// suppressed tail and `+? more` names a genuinely unprobed one —
+// each side stages only its leading `TOOL_WIN_MAX` window, so a
+// file outgrowing the window diffs on the probed head and marks
+// the rest can't-know. `no diff` is the explicit proven-equal
+// empty read (the `no match` idiom's member here), never a
+// refusal; a missing file is the search miss convention verbatim
+// (`refused absent` / `refused code=<n>` — the door's own codes).
+// The matcher is the shell `cmd_diff`'s bounded greedy resync
+// verbatim — equal-line advance, else the smallest
+// `(di+dj) ≤ 2*DIFF_SYNC_MAX` equal-rows pair resyncs, stalemate
+// drains both remainders as the closing hunk. The shell's arm is
+// console-coupled (SORT_LINES/SORT_LENS statics + the u17 epoch
+// arms), so no shared callable fn exists — the SAME bounded
+// semantics are re-implemented inside the exec, never a divergent
+// second algorithm (this doc names which). `tmp:<name>` is the
+// only scope shape — the `edit` R-U-4 boundary verbatim: a scope
+// outside `tmp:` refuses `refused ns` and an empty scope field
+// (or `tmp:` carrying no name) refuses `refused bad-scope` — both
+// typed at the scope census BEFORE any probe (n-G3-2 layering:
+// grammar owns the two-field shape, exec owns every value
+// verdict).
+/// `diff`'s inner prefix — `diff|<a-scope>|<b-scope>` rides the
+/// pipe shape `write|`/`search|` carry: the FIRST `|` splits the
+/// a-side from the b-side verbatim. A missing second `|` or an
+/// empty operand-list is prose (the grammar's own shape); empty
+/// scope FIELDS parse to the call so the scope census can type
+/// `refused bad-scope` — the exec layer owns the value verdict.
+pub const TOOL_DIFF_PREFIX: &str = "diff|";
+/// The staged-line bound per side — `cmd_diff`'s `DIFF_MAX_LINES`
+/// verbatim (the window's line table can't exceed it; a side past
+/// it marks its unexamined tail can't-know).
+pub const DIFF_LINES_MAX: usize = 256;
+/// The resync bound — `cmd_diff`'s `DIFF_SYNC_MAX` verbatim: the
+/// smallest `(di+dj) ≤ 2*`16 equal-rows pair resyncs a mismatch,
+/// else both remainders drain as the closing hunk.
+pub const DIFF_SYNC_MAX: usize = 16;
+/// The proven-equal row — the explicit empty read, never a refusal
+/// (the `no match`/`no memory match` idiom's member for this arm).
+/// Emitted only when both windows staged whole AND zero hunks — a
+/// can't-know tail never mints the equal claim.
+pub const TOOL_DIFF_NONE: &[u8] = b"no diff\n";
+/// The scope census's empty-scope refusal — `diff||…`, `diff|…|`,
+/// and `tmp:` carrying no name are scopes that name no file
+/// (typed at exec BEFORE any door resolves — n-G3-2).
+pub const TOOL_REFUSED_BAD_SCOPE: &[u8] = b"refused bad-scope";
+
 // ── The multi-call sequence (G.18) ────────────────────────────────
 
 /// Calls a single emission may carry — the bounded RUN of
@@ -987,6 +1046,15 @@ pub enum ToolCall<'a> {
     /// like `grep`, and every scope/pattern verdict lands there
     /// typed (`refused ns` / `refused bad-pattern`).
     Search { scope: &'a str, pat: &'a str },
+    /// `[[tool:diff|<a-scope>|<b-scope>]]` — the G.27 verify arm:
+    /// a read-only line-diff of two `tmp:` files (the `search`/
+    /// `edit` loop's close). `a`/`b` borrow the two `|` fields
+    /// verbatim — empty fields parse to the call so the scope
+    /// census types `refused bad-scope` (n-G3-2 — grammar owns
+    /// shape, exec owns values). A READ verb — `exec` runs it
+    /// ungated like `search`, every scope verdict typed there
+    /// (`refused ns` / `refused bad-scope` before any probe).
+    Diff { a: &'a str, b: &'a str },
 }
 
 /// The `edit` op's parsed spec — every field borrows the emission
@@ -1212,6 +1280,17 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
             Some((scope, pat)) if !scope.is_empty() => {
                 ToolParse::Call(ToolCall::Search { scope, pat })
             }
+            _ => ToolParse::Prose,
+        };
+    }
+    // The G.27 arm parses before the single-token rule the same
+    // way: `diff|<a-scope>|<b-scope>` — the FIRST `|` splits a
+    // from b; a missing separator is prose (the grammar's own
+    // shape), while empty scope FIELDS stay in the call so the
+    // exec's scope census types `refused bad-scope` (n-G3-2).
+    if let Some(rest) = inner.strip_prefix(TOOL_DIFF_PREFIX) {
+        return match rest.split_once('|') {
+            Some((a, b)) => ToolParse::Call(ToolCall::Diff { a, b }),
             _ => ToolParse::Prose,
         };
     }
@@ -1446,12 +1525,16 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 /// snapped edit still meets `proposed=`/keystroke). G.26's
 /// `search` joins the verb half (a `seach` snap mints the same
 /// ungated read — the transposed `serach` stays distance-2, the
-/// snap ladder's honest bound).
-pub const TOOL_REPAIR_SNAP: [&str; 24] = [
+/// snap ladder's honest bound). G.27's `diff` joins the verb half
+/// the same way: `diif` snaps dist-1 (`dif`/`dff` are dist-1 too
+/// but TIE with `df` — the ladder vetoes, never picks), and the
+/// transposed `dfif`/`idff`/`fdif` stay distance-2 — the honest
+/// bound, never repaired.
+pub const TOOL_REPAIR_SNAP: [&str; 25] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
     "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
     "edit", "script", "history", "vars", "sysinfo", "search",
-    "run", "confirm",
+    "diff", "run", "confirm",
 ];
 
 /// One step of the repair-aware sequence walk — `SeqStep`'s three
@@ -1914,6 +1997,14 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
             push(b"|");
             push(pat.as_bytes());
         }
+        // The G.27 arm's canonical echo is `diff|<a>|<b>` verbatim
+        // — the two scope fields exactly as emitted.
+        ToolCall::Diff { a, b } => {
+            push(b"diff|");
+            push(a.as_bytes());
+            push(b"|");
+            push(b.as_bytes());
+        }
     }
     n
 }
@@ -2175,6 +2266,10 @@ fn run_subst_verb_ok(verb: &[u8]) -> bool {
         // a-wave5-corr / n-WAVE5-2: `memsearch` closes the class —
         // a TOOL_VERBS member since G.19 with no dispatch arm.
         && verb != b"memsearch"
+        // G.27 — `diff` is a tool-tag verb too (its shell arm is
+        // console-coupled, never a `$(` inner) — the same
+        // exclusion class `search`/`vars` carry.
+        && verb != b"diff"
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -2443,7 +2538,12 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
                     || verb == b"search"
                     // a-wave5-corr / n-WAVE5-2: `memsearch` closes
                     // the class — tool-tag verb, no shell arm.
-                    || verb == b"memsearch")
+                    || verb == b"memsearch"
+                    // G.27 — `diff` is a tool-tag verb like
+                    // `search` (the shell's `cmd_diff` arm is
+                    // console-coupled — never a dispatchable
+                    // run stage).
+                    || verb == b"diff")
             {
                 return false;
             }

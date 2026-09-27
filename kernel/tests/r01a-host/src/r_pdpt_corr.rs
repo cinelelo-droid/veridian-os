@@ -431,7 +431,7 @@ mod tests {
             "r_pdpt_corr",
             "a_pdpt_corr.cmd.txt",
         ] {
-            assert!(last.contains(cell) || last.contains("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */,
+            assert!(last.contains(cell) || last.contains("| vfscore-rev-1 |") /* Re-aim (vfscore-rev) */ || last.contains("| G27 |") /* Re-aim (g27) */ ,
  "| a-pdpt-corr | row missing `{cell}`");
         }
     }
@@ -447,7 +447,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_pdpt_corr;" || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;",
+            last.trim() == "pub mod r_pdpt_corr;" || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
             "the last lib.rs mod is not r_pdpt_corr or a successor (found: {last})"
         );
         assert_eq!(

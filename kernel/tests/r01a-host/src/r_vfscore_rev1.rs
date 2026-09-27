@@ -536,7 +536,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("| "))
             .expect("no ledger rows");
         assert!(
-            last.starts_with("| vfscore-rev-1 |") || crate::successor_admits(last) /* Re-aim (merge opus-chains) */,
+            last.starts_with("| vfscore-rev-1 |") || last.starts_with("| G27 |") /* Re-aim (g27) */ || crate::successor_admits(last) /* Re-aim (merge opus-chains) */,
             "vfscore-rev-1 row not at U-ledger END (last: {last:.60})"
         );
         // Own-row cells: report name, pin file name, verdict count.
@@ -576,9 +576,10 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_vfscore_rev1;",
+        assert!(
+            last.trim() == "pub mod r_vfscore_rev1;"
+                || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */
+                || crate::successor_admits(last.trim()),
             "r_vfscore_rev1 not the last pub mod (last: {last})"
         );
         assert_eq!(

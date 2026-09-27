@@ -10447,6 +10447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_g24",
         "r_g25",
         "r_g26",
+        "r_g27",
         "r_g4_corr",
         "r_g_audit1",
         "r_g_corr3",
@@ -10636,6 +10637,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| G24 |",
         "| G25 |",
         "| G26 |",
+        "| G27 |",
         "| Item |",
         "| License/seals |",
         "| Limitations/honesty |",
@@ -10869,3 +10871,12 @@ pub mod r_mm_rrc_rev1;
 // a-vfscore-corr (593ca55e): REVISE 0c/0M/2m/2n — claims verified,
 // open mutation-before-admission + teardown free-ordering residuals.
 pub mod r_vfscore_rev1;
+
+// `r_g27` — G.27 `[[tool:diff]]` pins: the read-only line-diff verb
+// (census, grammar, refusals, run/subst exclusions, exec shape, ask
+// legs, conformance, runner+sidecar+report, ledger END row).
+pub mod r_g27;
+
+// `r_g27` — G.27 `[[tool:diff]]` pins: the read-only line-diff verb
+// (census, grammar, refusals, run/subst exclusions, exec shape, ask
+// legs, conformance, runner+sidecar+report, ledger END row).

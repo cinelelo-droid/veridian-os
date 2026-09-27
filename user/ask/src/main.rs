@@ -470,6 +470,61 @@ const SCRIPT_SEARCH_CHAIN: &[u8] = b"[[tool:run touch tmp:askpad ; search tmp: p
 /// `propose` is ever consulted).
 const SCRIPT_SEARCH_SUBST: &[u8] = b"[[tool:run touch tmp:askpad $(search tmp: pie)]]";
 
+// ── G.27's `diff` arm — the verify legs on NoConfirm — a DOOR
+// verb: `exec` runs REAL tmpfs window reads even console-less.
+// The `assist_mem_notes` file (t7's write: `beep likes pie`, one
+// line) vs `assist_mem_x` (t30's write: fourteen `a` lines) is
+// the hit fixture — a stalemate drain emits `- beep likes pie`
+// then the fourteen `+ a` rows.
+/// t84 — `diff|tmp:assist_mem_notes|tmp:assist_mem_x`: the hit
+/// leg — one `- <line>` then the fourteen `+ a` rows (the
+/// bounded-resync drain, every row ≤ `SEARCH_LINE_MAX` wide).
+const SCRIPT_DIFF_FILE: &[u8] =
+    b"[[tool:diff|tmp:assist_mem_notes|tmp:assist_mem_x]]";
+/// t85 — `diff|tmp:assist_mem_x|tmp:assist_mem_x`: the proven-equal
+/// leg — `no diff` is the explicit empty read, never a refusal
+/// (the `no match` idiom's member for this arm).
+const SCRIPT_DIFF_EQUAL: &[u8] =
+    b"[[tool:diff|tmp:assist_mem_x|tmp:assist_mem_x]]";
+/// t86 — `diff|tmp:assist_mem_notes|tmp:assist_mem_absent`: the
+/// missing-file leg — the b-side window's OPEN refusal splices the
+/// search miss convention verbatim (`refused absent` typed).
+const SCRIPT_DIFF_MISS: &[u8] =
+    b"[[tool:diff|tmp:assist_mem_notes|tmp:assist_mem_absent]]";
+/// t87 — `diff|blk:x|tmp:assist_mem_x`: the scope census's R-U-4
+/// boundary — a scope outside `tmp:` refuses `refused ns` typed
+/// BEFORE any probe (the `edit` refusal verbatim).
+const SCRIPT_DIFF_NS: &[u8] = b"[[tool:diff|blk:x|tmp:assist_mem_x]]";
+/// t88 — `diff|tmp:|tmp:assist_mem_x`: an empty scope name types
+/// `refused bad-scope` — `tmp:` carrying no name names no file
+/// (the scope census's own verdict, before any door resolves).
+const SCRIPT_DIFF_SCOPE: &[u8] = b"[[tool:diff|tmp:|tmp:assist_mem_x]]";
+/// t89 — `diif` is distance-1 from `diff` (a doubled `i`): the
+/// snap mints the same call — `repaired: diif→diff` then the same
+/// ungated exec (repair mints zero authority). (`dif`/`dff` are
+/// dist-1 too but TIE with `df` — the ladder's veto, so `diif`
+/// carries the snap leg.)
+const SCRIPT_DIFF_SNAP: &[u8] =
+    b"[[tool:diif|tmp:assist_mem_x|tmp:assist_mem_x]]";
+/// t90 — `dfif` is an adjacent TRANSPOSITION — distance-2 under
+/// the ladder's ins/del/sub bound, so NO repair mints: the span
+/// stays prose (`emitted=0`, no `tool` row) — the honest bound.
+const SCRIPT_DIFF_DIST2: &[u8] = b"[[tool:dfif|tmp:assist_mem_x|tmp:assist_mem_x]]";
+/// t91 — `run touch tmp:askpad ; diff tmp:assist_mem_x
+/// tmp:assist_mem_x`: a `diff` segment at depth-0 refuses
+/// `refused run: verb not allowed` — the dispatchability
+/// exclusion (a tool-tag verb, never a builtin — the shell's
+/// `cmd_diff` arm is console-coupled); the refusal types BEFORE
+/// any gate consult.
+const SCRIPT_DIFF_CHAIN: &[u8] =
+    b"[[tool:run touch tmp:askpad ; diff tmp:assist_mem_x tmp:assist_mem_x]]";
+/// t92 — `run touch tmp:askpad $(diff tmp:assist_mem_x
+/// tmp:assist_mem_x)`: a `diff` inner head inside `$(…)` refuses
+/// the same — the substitution census's own exclusion (`run: verb
+/// not allowed` typed before `propose` is ever consulted).
+const SCRIPT_DIFF_SUBST: &[u8] =
+    b"[[tool:run touch tmp:askpad $(diff tmp:assist_mem_x tmp:assist_mem_x)]]";
+
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
 /// word boundary is reassembled first: pending tail bytes join the
@@ -1082,6 +1137,53 @@ pub extern "C" fn rust_entry() -> ! {
     // substitution census's own exclusion.
     let n83 = tool_leg(ep, sid32, SCRIPT_SEARCH_SUBST,false,"t83", &mut emit, &mut res, &mut callb, &mut turn);
 
+    // ── G.27's `diff` legs — the verify arm on NoConfirm: a DOOR
+    // verb (two read_window pulls, never a proposal — NO
+    // `TOOL_CONFIRM` marker ever). `assist_mem_notes` (one line:
+    // `beep likes pie`) vs `assist_mem_x` (fourteen `a` lines) is
+    // the hit fixture.
+    // t84 — `diff|tmp:assist_mem_notes|tmp:assist_mem_x` → the
+    // stalemate-drain rows: `- beep likes pie` then fourteen `+ a`.
+    let n84 = tool_leg(ep, sid32, SCRIPT_DIFF_FILE,false,"t84", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t85 — `diff|tmp:assist_mem_x|tmp:assist_mem_x` → `no diff`
+    // (the proven-equal empty read, never a refusal).
+    let n85 = tool_leg(ep, sid32, SCRIPT_DIFF_EQUAL,false,"t85", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t86 — `diff|…|tmp:assist_mem_absent` → the b-side OPEN
+    // refusal splices `refused code=<n>` (the search miss
+    // convention verbatim).
+    let n86 = tool_leg(ep, sid32, SCRIPT_DIFF_MISS,false,"t86", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t87 — `diff|blk:x|…` → `refused ns` typed at the scope
+    // census — a non-tmpfs scope is never probed.
+    let n87 = tool_leg(ep, sid32, SCRIPT_DIFF_NS,false,"t87", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t88 — `diff|tmp:|…` → `refused bad-scope` typed — `tmp:`
+    // carrying no name names no file.
+    let n88 = tool_leg(ep, sid32, SCRIPT_DIFF_SCOPE,false,"t88", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t89 — `diif` snaps dist-1 → `repaired: diif→diff` then the
+    // same ungated exec (`no diff` on the equal leg — repair mints
+    // zero authority).
+    let n89 = tool_leg(ep, sid32, SCRIPT_DIFF_SNAP,false,"t89", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t90 — `dfif` is a transposition → distance-2 → NO repair:
+    // the span stays prose (emits nothing — the honest bound).
+    let n90 = tool_leg(ep, sid32, SCRIPT_DIFF_DIST2,false,"t90", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t91 — `run touch tmp:askpad ; diff tmp:assist_mem_x
+    // tmp:assist_mem_x` → a `diff` segment at depth-0 types
+    // `refused run: verb not allowed` BEFORE any gate consult (the
+    // dispatchability exclusion — a tool-tag verb, never a shell
+    // stage).
+    let n91 = tool_leg(ep, sid32, SCRIPT_DIFF_CHAIN,false,"t91", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // t92 — `run touch tmp:askpad $(diff tmp:assist_mem_x
+    // tmp:assist_mem_x)` → a `diff` inner head inside `$(…)` types
+    // the same refusal — the substitution census's own exclusion.
+    let n92 = tool_leg(ep, sid32, SCRIPT_DIFF_SUBST,false,"t92", &mut emit, &mut res, &mut callb, &mut turn);
+
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -1111,7 +1213,7 @@ pub extern "C" fn rust_entry() -> ! {
         n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57,
         n58, n59, n60, n61, n62, n63, n64, n65, n66, n67, n68, n69,
         n70, n71, n72, n73, n74, n75, n76, n77, n78, n79, n80, n81,
-        n82, n83,
+        n82, n83, n84, n85, n86, n87, n88, n89, n90, n91, n92,
     ]
     .contains(&u64::MAX)
     {
@@ -1126,7 +1228,8 @@ pub extern "C" fn rust_entry() -> ! {
                 + n47 + n48 + n49 + n50 + n51 + n52 + n53 + n54 + n55 + n56 + n57
                 + n58 + n59 + n60 + n61 + n62 + n63 + n64 + n65 + n66 + n67
                 + n68 + n69 + n70 + n71 + n72 + n73 + n74 + n75 + n76 + n77
-                + n78 + n79 + n80 + n81 + n82 + n83,
+                + n78 + n79 + n80 + n81 + n82 + n83 + n84 + n85
+                + n86 + n87 + n88 + n89 + n90 + n91 + n92,
         );
         print("\n");
     }

@@ -250,7 +250,7 @@ mod tests {
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
         assert!(
-            last_mod == Some("pub mod r_u36;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || crate::successor_admits(last_mod.unwrap_or("")) /* Re-aim (merge class-rrc) */,
+            last_mod == Some("pub mod r_u36;") || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */  || last_mod == Some("pub mod r_g27;") /* Re-aim (g27) */ || crate::successor_admits(last_mod.unwrap_or("")) /* Re-aim (merge class-rrc) */,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -261,7 +261,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U36 |") || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (g24) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,/* Re-aim (g24) */
+            last.starts_with("| U36 |") || last.starts_with("| G24 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (g24) */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,/* Re-aim (g24) */
             "the last U-ledger row is not | U36 |: {last}");
         for cell in [
             "u/36-trap-getopts",
@@ -365,7 +365,7 @@ mod tests {
 // Re-aim (class-rev-corr-rev-1)
 // Re-aim (rev class-rrc-rev-c)
 // Re-aim (class-rev-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_g17.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 73 /* Re-aim (g27): +1 at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
@@ -379,7 +379,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u23.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 67), /* Re-aim (merge class-rrc) */
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 68 /* Re-aim (g27): +1 at merged tip */), /* Re-aim (merge class-rrc) */
         ] {
             let s = read_anchor(f);
             assert!(
@@ -419,7 +419,7 @@ mod tests {
         // LAST_OK grew 53 -> 54 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
 // Re-aim (rev class-rrc-rev-c)
-        assert!(llm.contains("const LAST_OK: [&str; 60]") || llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (g26) */ /* Re-aim (a-wave4-corr) */);
+        assert!(llm.contains("const LAST_OK: [&str; 60]") || llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (g26) */ /* Re-aim (a-wave4-corr) */ || llm.contains("const LAST_OK: [&str; 68]") /* Re-aim (g27): +1 at merged tip */);
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
 // Re-aim (class-rev-corr-rev-1)

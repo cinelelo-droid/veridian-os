@@ -272,7 +272,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
-        assert!(last_mod == Some("pub mod r_u37;") || last_mod == Some("pub mod r_u38;") /* Re-aim (u38) */ || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || crate::successor_admits(last_mod.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last_mod == Some("pub mod r_wave5_rev;") || last_mod == Some("pub mod r_vfscore_corr;") || last_mod == Some("pub mod r_pdpt_corr;") || last_mod == Some("pub mod r_wave5_corr;") || last_mod == Some("pub mod r_vfscore_rev1;"),
+        assert!(last_mod == Some("pub mod r_u37;") || last_mod == Some("pub mod r_u38;") /* Re-aim (u38) */ || last_mod == Some("pub mod r_g26;") /* Re-aim (g26) */  || last_mod == Some("pub mod r_g27;") /* Re-aim (g27) */ || last_mod == Some("pub mod r_u39;") /* Re-aim (u39) */ || crate::successor_admits(last_mod.unwrap_or("")) /* Re-aim (merge class-rrc) */ || last_mod == Some("pub mod r_wave5_rev;") || last_mod == Some("pub mod r_vfscore_corr;") || last_mod == Some("pub mod r_pdpt_corr;") || last_mod == Some("pub mod r_wave5_corr;") || last_mod == Some("pub mod r_vfscore_rev1;") || last_mod == Some("pub mod r_g27;") /* Re-aim (g27) */ ,
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
@@ -283,7 +283,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U37 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ || last.starts_with("| G26 |") /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
+            last.starts_with("| U37 |") || last.starts_with("| U38 |") /* Re-aim (u38) */ || last.starts_with("| G26 |") /* Re-aim (g26) */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
                         "the last U-ledger row is not | U37 |: {last}");
         // Re-aim (u38): the row cells are verified only while
         // U37's own row is still last — a successor carries
@@ -387,7 +387,7 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u37;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 73 /* Re-aim (g27): +1 at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
@@ -401,7 +401,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u23.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */),
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 68 /* Re-aim (g27): +1 at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -440,7 +440,7 @@ mod tests {
         }
         // LAST_OK grew 60 -> 61 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (g26) */ || llm.contains("const LAST_OK: [&str; 64]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (u39) */);
+        assert!(llm.contains("const LAST_OK: [&str; 62]") || llm.contains("const LAST_OK: [&str; 63]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (g26) */ || llm.contains("const LAST_OK: [&str; 64]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ /* Re-aim (u39) */ || llm.contains("const LAST_OK: [&str; 68]") /* Re-aim (g27): +1 at merged tip */);
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");

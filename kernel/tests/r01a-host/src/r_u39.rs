@@ -407,7 +407,7 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u39;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 73 /* Re-aim (g27): +1 at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */
@@ -421,7 +421,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u23.rs", 67), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86), /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */),
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 68 /* Re-aim (g27): +1 at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -460,7 +460,7 @@ mod tests {
         }
         // LAST_OK grew 63 -> 64 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 64]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */);
+        assert!(llm.contains("const LAST_OK: [&str; 64]") || llm.contains("const LAST_OK: [&str; 67]") /* Re-aim (merge class-rrc): LAST_OK re-derived at merged tip */ || llm.contains("const LAST_OK: [&str; 68]") /* Re-aim (g27): +1 at merged tip */);
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
