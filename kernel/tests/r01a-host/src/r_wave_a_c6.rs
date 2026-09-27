@@ -104,7 +104,10 @@ mod tests {
         // Re-aim (pm-failure-domain): +157 — pm_delegation watch
         // machinery (+143), tcb_exit_status wrapper (+9), main tail
         // watch call (+5).
-        assert_eq!(total, 5_899, "init/src total LoC drifted ({total})");
+        // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield
+        // delete + PM_DELETED latch + doc-block nits in
+        // pm_delegation.rs.
+        assert_eq!(total, 5_938, "init/src total LoC drifted ({total})");
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"

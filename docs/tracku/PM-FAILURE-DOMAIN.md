@@ -29,9 +29,10 @@ the rest.
 
 Landed: **A, bounded**. init watches; on a terminal pm record it
 deletes pm's thread (the death-proof the registry's janitor arm
-needs) and reports the tid via `OP_NOTIFY_EXIT`; the `pm` row
-tombstones and every later LOOKUP answers NOT_FOUND. No respawn —
-justified below.
+needs — retried once per yield until the failable delete lands,
+with the handled marker and the notify gated on it) and reports
+the tid via `OP_NOTIFY_EXIT`; the `pm` row tombstones and every
+later LOOKUP answers NOT_FOUND. No respawn — justified below.
 
 ## The mechanism
 
@@ -54,16 +55,43 @@ terminal loop calls `pm_delegation::watch_pm()` (the former bare
    a faulted death — verified in `registry/src/main.rs`'s NOTIFY arm;
    erasing the thread is what makes the death provable. The delete
    also reclaims pm's vspace (a VSpace dies with its last bound
-   thread — DQ-28-4), so pm's page tables do not linger.
+   thread — DQ-28-4) *best-effort*: `destroy_vspace` can refuse and
+   retain (it logs "retained"); the call is correct because pm is
+   verified single-threaded — its entry thread is the last binder.
+   The delete itself is a failable door: `SYS_TCB_DELETE`
+   fail-closes while the target holds a core switch slot, is mid
+   switch-out, is migrating, is inside a vCPU run, or has a
+   committed pending exit — and `park_faulted` stamps the record
+   *before* the park's own switch completes, so under SMP a
+   remote-core poll can reach the delete inside that transient
+   window. The watch therefore re-polls the delete once per yield
+   until it lands (the yield gives the parked thread's core the
+   time to finish its save); a refusal prints distinctly and only a
+   confirmed delete fires the notify and the handled marker.
 3. **UNWEDGE.** `OP_NOTIFY_EXIT` on init's own badge-0 registry
    endpoint cap (`CPTR_REGISTRY_ENDPOINT`), deadline-armed at the
-   door's own 400 ms bound — a dead registry must not wedge the
-   watch. The registry re-proves death itself (the hint is never
-   trusted) and tombstones every row owned by pm's tid — `pm`
-   included. Subsequent LOOKUPs take the clean refusal pm's
-   fail-fast posture always promised.
-4. **Once.** `PM_LOST` latches; the loop then idles exactly as
-   before. `PM_TID == 0` (pm never spawned) keeps the watch inert.
+   door's own bound — 400 ms per blocking leg (r15 is re-armed at
+   each blocking point inside SYS_CALL, so a wedging registry costs
+   ~800 ms worst per fire, not one 400 ms) — a dead registry must
+   not wedge the watch. The registry re-proves death itself (the
+   hint is never trusted) and tombstones every row owned by pm's
+   tid — `pm` included. Subsequent LOOKUPs take the clean refusal
+   pm's fail-fast posture always promised. The notify is
+   belt-and-suspenders, not load-bearing: `lookup`'s per-hit consult
+   re-probes the owner and tombstones a dead-owner row in place, so
+   even a notify lost to its deadline leaves the next `pm` LOOKUP
+   self-tombstoning — the notify's real value is prompt teardown
+   (tombstone + deposit revoke of *all* pm-owned rows without
+   consult traffic).
+4. **Twice-latched.** `PM_LOST` latches the death report;
+   `PM_DELETED` latches only after the delete lands, and only then
+   do the notify and the handled marker fire. Afterwards the loop
+   idles exactly as before. `PM_TID == 0` (pm never spawned) keeps
+   the watch inert. Boundary: a terminal record is not irrevocable
+   — `SYS_TCB_FAULT_REPLY` can take a `Faulted` thread back to
+   `Ready`, so the latch assumes death-is-permanent; unreachable
+   today because init holds pm's only TCB cap (slot 1060) and never
+   fault-replies.
 
 Ordering note: the watch runs only after `signal_bootcheck_ready()`
 — the boot ordering (spawn → provision → sentinel → gauntlet) is
@@ -80,9 +108,10 @@ unchanged.
   program's band TCB/CNode caps held inside — a silent fleet kill,
   worse than the wedge it replaces.
 - Who watches the respawner resolves trivially: init is the
-  bootstrap authority; its own death is machine-fatal by
-  construction (the kernel spawns no init-reaper). One watch rung,
-  no tower.
+  bootstrap authority; its own death is silent and unrecoverable —
+  a faulted init thread parks `Faulted` like any domain thread, the
+  machine keeps running, and nothing reports it (the kernel spawns
+  no init-reaper). One watch rung, no tower.
 
 So the failure is made *loud* (`[init] PM LOST class=… code=0x…`
 on the serial log) and the name made *honest* (NOT_FOUND), while
@@ -113,7 +142,7 @@ own roots, not pm's.
 
 | pm terminal state | watch sees | watch does |
 |---|---|---|
-| panic / ring-3 fault | FAULTED record | marker → TCB_DELETE → NOTIFY_EXIT → tombstone |
+| panic / ring-3 fault | FAULTED record | marker → TCB_DELETE (retried per yield until it lands) → NOTIFY_EXIT → tombstone |
 | kernel teardown / kill | KILLED record | same |
 | clean exit | EXITED record | same (unreachable today) |
 | parked pre-serve (`park()`) | none — thread live | nothing (never registered; lookups already clean) |

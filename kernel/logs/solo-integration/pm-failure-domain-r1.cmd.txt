@@ -1,0 +1,58 @@
+LANE: corr/pm-failure-domain-r1 — corrective for rev/pm-failure-domain-1
+TIMESTAMP: 2026-09-27T23:30Z
+BASE: ffd964bd (hoplite/parion-f1e092d0 tip at branch)
+BRANCH: corr/pm-failure-domain-r1
+VERDICT: FIXED — R-PFD-1 (m) + R-PFD-2 (m) + 4 nits (R-PFD-3..6) closed
+DELIVERABLES: init/src/pm_delegation.rs (retry-per-yield delete +
+  PM_DELETED handled latch + distinct refusal print + doc block);
+  docs/tracku/PM-FAILURE-DOMAIN.md (honest init-death bound, per-leg
+  deadline, belt-and-suspenders notify, FAULT_REPLY boundary,
+  best-effort vspace reclaim); kernel/tests/r01a-host/src/
+  r_pm_failure_domain_r1.rs (7 tests); lib.rs MODS+ROWS+END+
+  expected_count; TRACK-U row | pm-failure-domain-r1 |; this sidecar.
+RE-AIMS (all marked Re-aim (pm-failure-domain-r1)):
+  r_rev_pm_failure_domain.rs ×3 — header note; R-PFD-1 defect pin
+  re-derived broken→fixed (no `let _ =` swallow; tested delete;
+  PM_DELETED → notify → handled ordering; distinct refusal print);
+  R-PFD-2 defect pin re-derived (machine-fatal absent, honest bound
+  present); watch-ordering pin unchanged (pop → latch → marker →
+  delete → notify still holds).
+  lib.rs — MODS "r_pm_failure_domain_r1" + ROWS
+  "| pm-failure-domain-r1 |" sorted inserts; END decl block;
+  expected_count init/src/pm_delegation.rs 567 → 606.
+  r_wave_a_c6.rs — init/src total 5_899 → 5_938.
+  r_class_audit2.rs — u64::MAX census 1252 → 1253 (+1 tested-delete
+  sentinel); r_class3_r3_rev1.rs chained cell re-derived.
+  Zero `||`-joined disjuncts added (census held at 17).
+
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail:
+     test result: ok. 6269 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+   (first run before the sidecar existed: 6268 passed / 1 failed —
+    r_pm_failure_domain_r1::deliverables_present on the missing
+    sidecar; green once the sidecar landed — see re-run tail below)
+
+2) bash tools/check-abi-freeze.sh
+   tail:
+     PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles)
+   + cargo check for veridian-shared, shell, userland_rt, assistant,
+     init, registry, bootcheck (+ pm, libveridian)
+   tail (each):
+     Finished `dev` profile [unoptimized + debuginfo] target(s) — kernel plain 0.10s, virtio 0.10s,
+     bringup-self-tests 0.12s, iommu-program 0.10s; userland set 11.25s; pm+libveridian 0.12s
+
+4) crate tests from /tmp (same env):
+     veridian-vfs-core:    test result: ok. 1191 passed; 0 failed
+     microtensor-core:     test result: ok. 63 passed; 0 failed
+     microtensor-kv-cache: test result: ok. 15 passed; 0 failed
+
+NO base merge — branch only. TCG evidence not required by this task
+(corrective is source-level; the R-PFD-1 reach is SMP-window-shaped and
+the TCG fixture pins -smp 1, so hardware evidence could not exercise it
+anyway — the host pins bind the fixed shape).

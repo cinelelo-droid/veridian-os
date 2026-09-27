@@ -10615,6 +10615,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
         "r_pm_domain_r1", /* Re-aim (pm-domain-r1-corr): this lane's mod admitted sorted */
         "r_pm_failure_domain", /* Re-aim (pm-failure-domain): this lane's mod admitted sorted */
+        // Re-aim (pm-failure-domain-r1): r1 corrective pin file admitted sorted.
+        "r_pm_failure_domain_r1",
         "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
@@ -11064,6 +11066,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (pm-domain-rev-1): review ledger row admitted sorted.
         "| pm-domain-rev-1 |",
         "| pm-failure-domain |", /* Re-aim (pm-failure-domain): this lane's ledger row admitted sorted */
+        // Re-aim (pm-failure-domain-r1): r1 corrective ledger row admitted sorted.
+        "| pm-failure-domain-r1 |",
         // Re-aim (pm-failure-domain-rev-1): review ledger row admitted sorted.
         "| pm-failure-domain-rev-1 |",
 
@@ -11269,7 +11273,7 @@ pub fn expected_count(path: &str) -> usize {
         // final truth (Wave A terminal shape, measured at the c6 base).
         "init/src/loader.rs" => 4_043, // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
-        "init/src/pm_delegation.rs" => 567, // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
+        "init/src/pm_delegation.rs" => 606, // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
         "init/src/runtime.rs" => 520, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper
@@ -12115,3 +12119,16 @@ pub mod r_rev_door_8_r1;
 // reachability, no-respawn cascade bound.
 // docs/audits/REV-PM-FAILURE-DOMAIN.md.
 pub mod r_rev_pm_failure_domain;
+
+// Re-aim (pm-failure-domain-r1): corr/pm-failure-domain-r1 —
+// corrective for rev/pm-failure-domain-1 (docs/audits/
+// REV-PM-FAILURE-DOMAIN.md, REVISE 0c/0M/2m/4n). R-PFD-1 (m): the
+// watch's tcb_delete was swallowed behind the PM_LOST latch and an
+// unconditional handled marker — now re-polled once per yield until
+// it lands, with PM_DELETED, the notify, and the handled marker all
+// gated on the confirmed delete; a refusal prints distinctly.
+// R-PFD-2 (m): "machine-fatal" dropped — init's death documented
+// silent-and-unrecoverable. Nits carried into the doc: per-leg r15
+// re-arm, belt-and-suspenders notify, FAULT_REPLY revival boundary,
+// best-effort vspace reclaim.
+pub mod r_pm_failure_domain_r1;
