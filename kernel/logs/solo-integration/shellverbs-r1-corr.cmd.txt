@@ -1,0 +1,76 @@
+TIMESTAMP: 2026-09-27
+RUNNER: devin (session devin-a295bbddef794b779b861c27f496ccf0)
+LANE: shellverbs-r1-corr — corrective closing REVIEW-SHELLVERBS-1 (verdict REVISE, 0c/0M/2m/1n)
+SCOPE: shell/src/main.rs + shared/src/assist_toolcall.rs (shell only; zero kernel/src bytes,
+zero frozen-wire bytes — d3_contract.rs untouched)
+BASE: 48a9015f (rev/shellverbs-1 tip — carries the review's pins; re-aimed where the fix
+flipped them)
+BRANCH: corr/shellverbs-1
+COMMITS: shellverbs-r1-corr: ×3
+VERDICT: 3/3 findings CLOSED by construction (F-SV1-1 mktemp X-run bound;
+F-SV1-2 split div_ceil; F-SV1-3 consent derived from the single RO table)
+
+FINDINGS DISPOSITIONS:
+- F-SV1-1 (minor) FIXED — `MKTEMP_X_MAX: usize = (u64::BITS / 4) as usize` (16) +
+  `xrun == 0 || xrun > MKTEMP_X_MAX` refuse arm (`mktemp: bad template` / `mktemp:
+  too many X`) before `base >> (4 * (xrun - 1 - k))`; shift ≤ 60 < 64 proven over
+  every admitted (xrun, k) pair — no debug panic, no release masked-shift names.
+- F-SV1-2 (minor) FIXED — `(nl as u64).div_ceil(per)` replaces `(nl + per - 1) / per`;
+  `-l` operand still `u64 ≥ 1`, `chunks > U40_TMPFS_SLOTS` refuses absurd counts
+  (`split -l u64::MAX` → `split: too many chunks`, not panic / `wrote 0 chunks`).
+- F-SV1-3 (note) FIXED — `script_head_class` ReadOnly = pure `SCRIPT_RO_VERBS`
+  membership projection; unlisted-head default removed. sed + 11 u39/u40 streams,
+  tool-tag verbs, quit/exit, dead `hist`, for/elif/fi/done/esac heads now consent
+  Mutating honestly. `script_ro_stage_ok` byte-identical (the security boundary);
+  consent ⇔ gate parity pinned.
+
+NUMERIC-ARG SWEEP (F-SV1-2 follow-through, every site listed in
+docs/corr/SHELLVERBS-1-CORRECTIVE.md): mktemp + split were the only defects;
+fold (1..=FOLD_W_MAX), fmt (1..=FMT_W_MAX), seq (i128 rem cap + checked_add +
+U40_ROW_MAX), join (u17_nth_field), sed (saturating_*), head/tail (-n bound),
+cmp (CMP_MAX_BYTES/DIFF_SYNC_MAX), cut (CUT_FIELDS_MAX + checked_mul),
+nl/comm/paste/tac/rev/uniq/sort/tr/yes/uname/sysinfo/search/memsearch/vars/mem/
+lookup/expr — no unchecked `+ - * <<` on parsed operands.
+
+NOTES: re-aims `Re-aim (shellverbs-r1-corr)` — review defect pins flipped to fixed
+shapes in r_shellverbs_rev1 (closed_f1/f2/f3); flipped consent verdicts re-asserted
+Mutating in r_u38/r_u39/r_u40/r_g24/r_g25/r_g26/r_g22/r_g22_rev1/r_g22_r1_corr/
+r_g22_r1_corr_rev1/r_g22_r3_corr/r_shell_r3cc_rev1/r_shell_ro_gate_rev1;
+`a\nb\nc…` Lines fixtures → nine `ls` rows (unlisted heads consent Mutating before
+the row bound); LoC cells SHELL 16616→16635 / ASTOOL·TOOLCALL 3643→3660 re-derived
+in r_urt_audit1 + 9 consumer files (two u40-era dead-comment unions corrected to
+real disjuncts). successor_admits MODS/ROWS sorted inserts.
+
+GATES:
+1. host suite — `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+   ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib`
+2. `bash tools/check-abi-freeze.sh` (repo root)
+3. `cargo check -p veridian-kernel` (repo root)
+4. `cargo check -p veridian-shared -p shell -p userland_rt -p assistant` (repo root)
+
+GATE TAILS (verbatim):
+=== gate 1: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+[merged tree, post-`git merge --no-ff origin/corr/shellverbs-1` onto origin/hoplite/parion-f1e092d0 @ 24e1a38b]
+test result: ok. 5719 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.33s
+
+=== gate 2: bash tools/check-abi-freeze.sh
+PASS (regen provenance @ 14630f958b8c) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+PASS: all 2 manifest-touching transition(s) since latest gated manifest commit 4e557065bc9c are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== gate 3: cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.25s
+(538 pre-existing warnings; zero errors)
+
+=== merge notes
+Base moved a214625a -> 24e1a38b (conf-r2-rev-1, pdpt-rev-1, class2 lanes landed first per dispatch note),
+then 24e1a38b -> 11f7f9ac during the push window (class2-r2-corr sidecar tails only — resolutions transplant
+verbatim onto the second merge; first merge commit aaea8f67 superseded).
+Conflicts hand-resolved in 8 files (TRACK-U row-append union, lib.rs END-decl union, and the SHELL/TOOLCALL/RUNTIME
+LoC triples in r_urt_audit1 / r_shell_r3_rev1 / r_shell_r3c_rev1 / r_shell_r3cc_rev1 / r_shell_ro_gate_rev1 /
+r_g18_r1_corr re-derived to merged truth SHELL=16640 TOOLCALL=3660 RUNTIME=3948). Post-merge re-aims inside the
+merge commit, all marked `Re-aim (merge shellverbs-1)`: r_u29/r_u31/r_u32 needle+union cells -> 16640, r_u34
+urt/g18r1 unions +16640/+16_640, r_class_audit2 C4 u64::MAX 1196->1197 + C16 script_ro_stage_ok 3->4 (my corr
+comment literals), r_shellverbs_rev1 kernel/src recount 148_753->148_993 (class-2 kernel work rode in).
+disjunct_admission_census_exact + r_audit_merge1 uart counts: intact (suite green).

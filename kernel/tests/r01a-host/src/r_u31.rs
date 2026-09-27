@@ -810,12 +810,12 @@ mod tests {
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22-r3-corr)
-        for needle in ["(ASTOOL, 3643)" /* Re-aim (merge u40): cell re-derived */, "(ASTOOL, 3643)", "(SHELL, 16616)" /* Re-aim (merge shell-r3) */ /* Re-aim (merge class-rrc): wave5-corr cell unioned */] {
+        for needle in ["(ASTOOL, 3660)" /* Re-aim (merge u40): cell re-derived */, "(ASTOOL, 3660)" /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */, "(SHELL, 16640)" /* Re-aim (merge shell-r3) */ /* Re-aim (merge class-rrc): wave5-corr cell unioned */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Re-aim (u5): the typed ask print moved SHELL +6.
         assert!(
-            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */ || ua.contains("(SHELL, 16616)") /* Re-aim (merge shell-r3) */ || ua.contains("(SHELL, 16473)") /* Re-aim (u40) */,
+            ua.contains("(SHELL, 14213)") || ua.contains("(SHELL, 14219)") || ua.contains("(SHELL, 14644)") /* Re-aim (u37) */ || ua.contains("(SHELL, 15505)") /* Re-aim (u39) */ || ua.contains("(SHELL, 15516)") /* Re-aim (a-wave5-corr) */ || ua.contains("(SHELL, 16616)") /* Re-aim (merge shell-r3) */ || ua.contains("(SHELL, 16473)") /* Re-aim (u40) */ || ua.contains("(SHELL, 16635)") /* Re-aim (shellverbs-r1-corr) */ || ua.contains("(SHELL, 16640)") /* Re-aim (merge shellverbs-1) */,
             "r_urt_audit1 re-aim missing `(SHELL)`"
         );
         // The live counts match the cells (equal-or-greater —

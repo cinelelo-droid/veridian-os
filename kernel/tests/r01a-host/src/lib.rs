@@ -10551,6 +10551,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_rev1",
         "r_shell_ro_gate_rev1", /* Re-aim (merge shell-r3) */
+        // Re-aim (shellverbs-r1-corr): corrective pin file admitted at END.
+        "r_shellverbs_r1_corr",
+        // Re-aim (shellverbs-rev-1): review pin file admitted at END.
+        "r_shellverbs_rev1",
         "r_sys_audit1",
         "r_sys_corr1",
         "r_sys_r1_corr",
@@ -10896,6 +10900,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-rev-1 |",
         "| shell-ro-gate-rev-1 |", /* Re-aim (merge shell-r3) */
+        // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
+        "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
+        "| shellverbs-rev-1 |",
         "| sys-r1-corr |",
         "| sys-rev-1 |",
         "| tcb-r1-corr |",
@@ -11189,3 +11196,18 @@ pub mod r_class2_corr_rev1;
 // 80-cycle churn pin), the ×7→×1 erratum (R-3), refuse-at-u64::MAX
 // (R-4) — docs/corr/CLASS2-R2-CORRECTIVE.md.
 pub mod r_class2_r2_corr;
+
+// Re-aim (merge shellverbs-1): the shellverbs chain's two decls (r_shellverbs_rev1 carried by the reviewed corrective's base, r_shellverbs_r1_corr) append after the class-2 decls at END — every prior END-reaching reader carries the successor_admits hatch.
+
+// `r_shellverbs_rev1` — the shellverbs-rev-1 adversarial review of the
+// eight un-reviewed verb lanes (REVIEW-SHELLVERBS-1, verdict REVISE
+// 0c/0M/2m/1n): RO dispatch gate verified fail-closed, two unchecked-
+// arithmetic defects pinned verbatim (mktemp shift, split div-ceil)
+// — zero kernel/src bytes.
+pub mod r_shellverbs_rev1;
+
+// `r_shellverbs_r1_corr` — the shellverbs-r1-corr corrective closing
+// REVIEW-SHELLVERBS-1's three findings: mktemp X-run bound
+// (MKTEMP_X_MAX = u64 nibble width), split div_ceil chunks, consent
+// derived from the single RO verb table.
+pub mod r_shellverbs_r1_corr;

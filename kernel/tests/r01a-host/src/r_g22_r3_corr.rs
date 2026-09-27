@@ -479,13 +479,25 @@ mod tests {
             ("ls tmp:", "bare read"),
             ("echo $$", "pid literal on echo"),
             ("echo $1", "positional — no live frame"),
-            ("elif x", "still a dead verb"),
-            ("until ls; do ls; done", "until is not a verb"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
                 tc::ScriptGate::ReadOnly,
                 "a sanctioned line drifted ({label})"
+            );
+        }
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — `elif`/`until`
+        // are not dispatch verbs; unlisted heads consent Mutating
+        // now (the consent can no longer promise read-only then
+        // refuse at the RO dispatch gate).
+        for (lines, label) in [
+            ("elif x", "elif — stray head, never dispatches RO"),
+            ("until ls; do ls; done", "until is not a verb"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "an unlisted-head line slipped back to read-only ({label})"
             );
         }
         assert_eq!(

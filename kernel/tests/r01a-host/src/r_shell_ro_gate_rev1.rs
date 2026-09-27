@@ -356,8 +356,12 @@ mod tests {
         let sh = read_anchor(SHELL);
         let tc_src = read_anchor(TOOLCALL);
 
-        // Consent-side: `for` rows class ReadOnly — the admitted
-        // shape today (re-aim on closure).
+        // Consent-side: `for` rows class Mutating.
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — `for`/`done` are not
+        // RO-table members, so the dispatch gate always refused
+        // these rows under RO; consenting them ReadOnly was the
+        // asymmetry this lane closed. ReadOnly now derives from
+        // the single table alone.
         for s in [
             "for f in a b; do :; done",
             "for f in a b; do ls; done",
@@ -366,8 +370,8 @@ mod tests {
         ] {
             assert_eq!(
                 tc::script_gate(s),
-                tc::ScriptGate::ReadOnly,
-                "for-row admission {s} drifted"
+                tc::ScriptGate::Mutating,
+                "for-row consent {s} drifted — Mutating is honest"
             );
         }
         // `for` is not a dispatch verb — the table has no seat for it
@@ -668,9 +672,10 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 16_621usize) /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
-            (TOOLCALL, 3_643usize) /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */,
-            (RUNTIME, 3_948usize) /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */,
+            (SHELL, 16_640usize) /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
+            (TOOLCALL, 3_660usize) /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */,
+            (RUNTIME, 3_948usize) /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */,
+
         ] {
             let src = read_anchor(f);
             assert_eq!(

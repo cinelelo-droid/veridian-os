@@ -110,12 +110,6 @@ mod tests {
             ("x=tmp:; ls $x", "var arg on non-scanning verb"),
             ("expr 1 + 2", "u33 expr — produce-only read"),
             ("case x", "case metadata only"),
-            ("elif x", "elif — stray/malformed at dispatch"),
-            ("until ls; do ls; done", "until — unknown at dispatch"),
-            ("select x in a; do ls; done", "select — unknown"),
-
-            ("quit", "quit — keep=false at dispatch"),
-            ("exit", "exit — keep=false at dispatch"),
             // `-c` variants that dispatch-side refuse (usage/dead)
             // stay ReadOnly — consistent both directions.
             ("history -cx", "suffixed flag"),
@@ -128,6 +122,23 @@ mod tests {
                 tc::script_gate(lines),
                 tc::ScriptGate::ReadOnly,
                 "a sanctioned line drifted ({label})"
+            );
+        }
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — `elif`/`until`/
+        // `select` are not dispatch verbs and `quit`/`exit` refuse
+        // under RO; unlisted heads consent Mutating now (the
+        // consent can no longer promise read-only then refuse).
+        for (lines, label) in [
+            ("elif x", "elif — stray head, never dispatches RO"),
+            ("until ls; do ls; done", "until — unknown at dispatch"),
+            ("select x in a; do ls; done", "select — unknown"),
+            ("quit", "quit refuses under RO — Mutating is honest"),
+            ("exit", "exit refuses under RO — Mutating is honest"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "an unlisted-head line slipped back to read-only ({label})"
             );
         }
     }
@@ -243,11 +254,15 @@ mod tests {
             );
         }
         // Dead variants consistent — dispatch usage-refuses.
+        // Re-aim (shellverbs-r1-corr): F-SV1-3 — `hist` is not a
+        // verb; its row consents Mutating now (unknown heads no
+        // longer take the ReadOnly default). The `history`
+        // dead-tail rows stay ReadOnly (`history` is a member and
+        // its gate refuses those tails — consent names them).
         for (lines, label) in [
             ("history -cx", "suffixed"),
             ("history -c x", "trailing arg"),
             ("history --clear", "long flag"),
-            ("hist -c", "alias that doesn't exist"),
             ("history -C", "capital"),
         ] {
             assert_eq!(
@@ -256,6 +271,11 @@ mod tests {
                 "dead history variant gated ({label})"
             );
         }
+        assert_eq!(
+            tc::script_gate("hist -c"),
+            tc::ScriptGate::Mutating,
+            "dead alias consented read-only"
+        );
         // The divergence at census: non-space whitespace lands
         // ReadOnly — the bad-byte arm refuses the row at exec
         // (`script: bad byte`), so nothing dispatches today; the

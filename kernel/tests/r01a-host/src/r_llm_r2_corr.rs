@@ -868,7 +868,7 @@ mod tests {
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22)
-        assert!((ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ || ua.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25) */ || ua.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || ua.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */ || ua.contains("(ASTOOL, 3337)") /* Re-aim (u40) */ || ua.contains("(ASTOOL, 3543)") /* Re-aim (merge u40) */) && ua.contains("Re-aim (llm-r2-corr)") || ua.contains("(ASTOOL, 3643)") /* Re-aim (merge g27) */,
+        assert!((ua.contains("(ASTOOL, 3090)") /* Re-aim (g22) */ || ua.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25) */ || ua.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || ua.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */ || ua.contains("(ASTOOL, 3337)") /* Re-aim (u40) */ || ua.contains("(ASTOOL, 3543)") /* Re-aim (merge u40) */) && ua.contains("Re-aim (llm-r2-corr)") || ua.contains("(ASTOOL, 3643)") /* Re-aim (merge g27) */ || ua.contains("(ASTOOL, 3660)") /* Re-aim (shellverbs-r1-corr) */,
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -941,7 +941,7 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
         assert!((count("shared/src/assist_toolcall.rs") == 3_537 || count("shared/src/assist_toolcall.rs") == 3_543 /* Re-aim (merge u40) */ ||
-                count("shared/src/assist_toolcall.rs") == 3_643 /* Re-aim (merge g27) */) /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms // Re-aim (g25): +105
+                count("shared/src/assist_toolcall.rs") == 3_660 /* Re-aim (merge g27) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */) /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms // Re-aim (g25): +105
     }
 }
 // Re-aim (init-r1-corr)

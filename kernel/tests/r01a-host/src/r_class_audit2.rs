@@ -99,7 +99,10 @@ mod tests {
         // Re-aim (class2-r2-corr): R-4's refuse-at-ceiling arm +
         // saturating wording added 3 `u64::MAX` in intel_ir.rs —
         // 1193 -> 1196.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1196, "C4 census drifted");
+        // Re-aim (merge shellverbs-1): shellverbs-r1-corr's split
+        // comment text added one literal `u64::MAX` in scope —
+        // 1196 -> 1197.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1197, "C4 census drifted");
         // Re-aim (a-class2-corr): F-CLASS-2-1 converted the
         // spawn_agent/agent_staged_pages/spawn_driver_domain walks to
         // checked offsets; the raw `phoff + i*56` line survives only in
@@ -132,9 +135,11 @@ mod tests {
             2,
             "C7 derived-refusal census drifted"
         );
+        // Re-aim (merge shellverbs-1): shellverbs-r1-corr's head_class
+        // comment names the gate helper — 3 -> 4.
         assert_eq!(
             count_in(&SCOPE, "script_ro_stage_ok"),
-            3,
+            4,
             "C16 helper census drifted"
         );
         assert_eq!(
