@@ -1,0 +1,53 @@
+TIMESTAMP: 2026-09-27T22:46:31Z
+BASE: origin/hoplite/parion-f1e092d0 @ 1580fe7c83508c32dd5d75a720e3f7744ff83c6f (merge of corr/door-8-r1, squash 8ace55d8)
+BRANCH: rev/door-8-r1-1
+VERDICT: SOUND — 0c/0M/0m/2n (docs/audits/REV-DOOR-8-R1.md; pins kernel/tests/r01a-host/src/r_rev_door_8_r1.rs, 9 tests)
+GATES: all run from the branch worktree /home/ubuntu/repos/veridian-os; host + crate tests from neutral cwd /tmp with RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+
+== gate 1: host pin tests ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+tail:
+test r_rev_door_8_r1::tests::doc_claims_match_code ... ok
+test r_rev_door_8_r1::tests::deliverables_present ... ok
+test r_rev_door_8_r1::tests::domains_never_export_sync_caps ... ok
+test r_rev_door_8_r1::tests::every_export_surface_gates_grant_on_source ... ok
+test r_rev_door_8_r1::tests::lifecycle_paths_survive_narrowing ... ok
+test r_rev_door_8_r1::tests::n_rdr1_1_reclaim_anchor_is_bootcheck_root ... ok
+test r_rev_door_8_r1::tests::n_rdr1_2_armed_but_unswept_state_exists ... ok
+test r_rev_door_8_r1::tests::notification_gates_only_read_write ... ok
+test r_rev_door_8_r1::tests::step75_mints_are_rw_and_not_all ... ok
+
+test result: ok. 6239 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.06s
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+tail:
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: cargo check, kernel 4 profiles + userland crates ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none [ / --features virtio / --features bringup-self-tests / --features iommu-program ]
+tail (all four):
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.87s   (no features)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.51s   (virtio)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.62s   (bringup-self-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.19s   (iommu-program)
+    (each profile notes the same core-crate future-incompat warning — preexisting)
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck -p pm
+tail:
+    Finished `dev` profile — veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck, pm all clean
+    (init: 1 preexisting warning; bootcheck: 2 preexisting warnings)
+
+== gate 4: crate tests from /tmp, same env ==
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+    test result: ok. 1191 passed; 0 failed (+ 1 doctest ok)
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+    test result: ok. 63 passed; 0 failed
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+    test result: ok. 15 passed; 0 failed
+
+FILES: docs/audits/REV-DOOR-8-R1.md (new); kernel/tests/r01a-host/src/r_rev_door_8_r1.rs (new);
+kernel/tests/r01a-host/src/lib.rs (MODS/ROWS sorted inserts + END decl, `Re-aim (door-8-r1-rev-1)` marked);
+TRACK-U-NATIVE-USERLAND.md (`| door-8-r1-rev-1 |` appended as LAST `| ` row). Zero production bytes.
+No `||` disjunct asserts added — disjunct census held at 17. No base merge.
