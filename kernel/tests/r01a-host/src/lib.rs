@@ -10418,6 +10418,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
         "r_audit_merge4", /* Re-aim (audit-merge-4): this lane's mod admitted sorted */
+        "r_audit_merge5", /* Re-aim (audit-merge-5): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10856,6 +10857,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-2 |", /* Re-aim (audit-merge-2): chain-merge audit row admitted sorted */
         "| audit-merge-3 |", /* Re-aim (audit-merge-3): tip-window merge-audit row admitted sorted */
         "| audit-merge-4 |", /* Re-aim (audit-merge-4): this lane's row admitted sorted */
+        "| audit-merge-5 |", /* Re-aim (audit-merge-5): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -11664,3 +11666,9 @@ pub mod r_class3_r2_rev1;
 // five-site census, `if !reaping` census 1) —
 // docs/reviews/REVIEW-EXIT-STATUS-R2.md.
 pub mod r_exit_status_r2_rev1;
+
+// Re-aim (audit-merge-5): END-append union.
+// `r_audit_merge5` — the audit-merge-5 first-parent merge-fidelity
+// audit over `7b45894b..e8d9427a` (sixteen merges + seven paired
+// re-aim commits; verdict 0c/0M/0m/2n) — docs/reviews/AUDIT-MERGE-5.md.
+pub mod r_audit_merge5;
