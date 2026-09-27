@@ -1,0 +1,38 @@
+TIMESTAMP: 2026-09-27T18:35Z
+BASE: c6e1dec347b512b9055afe5e3ac43dbce97e9d0 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/door-9
+VERDICT: SOUND — F-DOOR-9 (HELLO reserved w[3..8] → typed SPAWN_ERR_MALFORMED) + claim-then-revoke ordering closed (owner-scoped ArgStage lapse; cap deposits verified frame-scoped). Merge-mangle repair: base tip did not compile (unclosed program_preflight / duplicated op_run from the registry-lease×spawn-runv resolution) — restored to the ff205c3d shape.
+GATES: host pin suite + check-abi-freeze + cargo check ×4 kernel profiles + 7 userland crates + 3 crate test suites
+
+## Gate 1 — host pin suite
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6043 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+## Gate 2 — ABI freeze
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ fe206e9961b3): no surface drift (1 new marker(s) recorded)
+PASS: no manifest-touching commits since latest gated manifest commit fe206e9961b3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+## Gate 3 — cargo check (x86_64-unknown-none)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — 747 warnings (pre-existing)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished — warnings only (core future-incompat note, pre-existing)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished — warnings only
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished — warnings only
+$ cargo check -p {veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck} --target x86_64-unknown-none
+    Finished — warnings only (all 7 clean)
+
+## Gate 4 — crate tests (from /tmp, same env)
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed  (+1 doctest)
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed
+
+Notes: no TCG run (no KVM on this box; task requires none). No ABI
+amendment — comments only in shared/src/spawn_contract.rs.

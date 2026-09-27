@@ -139,8 +139,11 @@ mod tests {
         // same band acquire, record, and `ACK|pid` reply.
         assert!(door.contains("spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool)"));
         // The lapse rules mirror the pull's, in both directions.
-        assert!(door.contains("op != sc::SPAWN_OP_ARG {\n                stage.lapse();"));
-        assert!(door.contains("reply & 0xffff_ffff == sc::SPAWN_OP_ERR {\n                stage.lapse();"));
+        // Re-aim (door9-corr): the non-ARG lapse moved behind the
+        // no-hello/busy gate (the stage is epoch-scoped) and the ERR
+        // lapse is owner-scoped — foreign refusals can't drop a stage.
+        assert!(door.contains("op != sc::SPAWN_OP_ARG {\n                            stage.lapse();"));
+        assert!(door.contains("reply & 0xffff_ffff == sc::SPAWN_OP_ERR && sender == bound_tid {\n                stage.lapse();"));
         // The v3 pair gates under epoch negotiation.
         assert!(door.matches("epoch_ver < 3").count() >= 2);
         assert!(door.contains("sc::SPAWN_ERR_UNSUPPORTED_VERSION"));

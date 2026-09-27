@@ -278,8 +278,10 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
+        // Re-aim (door9-corr): admit a declared successor lane at END.
         assert!(
-            last_mod.trim() == "pub mod r_registry_lease;",
+            last_mod.trim() == "pub mod r_registry_lease;"
+                || crate::successor_admits(last_mod.trim()),
             "r_registry_lease must be the lib.rs END decl"
         );
         assert!(
@@ -292,8 +294,9 @@ mod tests {
         );
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
+        // Re-aim (door9-corr): admit a successor ledger row at END.
         assert!(
-            last.starts_with("| registry-lease |"),
+            last.starts_with("| registry-lease |") || crate::successor_admits(last),
             "registry-lease must be the ledger END row"
         );
         assert!(repo_root().join(DOC).exists(), "doc missing");

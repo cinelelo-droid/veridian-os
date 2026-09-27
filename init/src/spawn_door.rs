@@ -70,7 +70,10 @@
 //! carry an inline argv block, and a CSpace-deposited frame would
 //! run a parallel trust path beside `revoke_deposits`' minted-pair
 //! revocation — the stage stays inside the session's own pull
-//! discipline (lapse-on-non-ARG, lapse-on-ERR, CLOSE drops it).
+//! discipline, owner-scoped (door9-corr): lapse-on-non-ARG and
+//! lapse-on-ERR apply only to the bound owner's frames, CLOSE drops
+//! it, and a foreign `busy`/`no-hello` refusal can never drop a
+//! stage it never armed.
 //! RUNV runs RUN's own arm-time preflight (name decode → member
 //! resolve → ELF demand bound) BEFORE the arm — a refused program
 //! never stages — and every malformed ARG (no stage, short wire,
@@ -522,6 +525,44 @@ fn revoke_deposits(out: &RecvOutput) {
 /// program never arms a stage). `Err(code)` is the ERR payload
 /// verbatim; `Ok` carries the resolved member's bytes.
 fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {
+    // `user-<name>.elf` against the still-mapped initramfs — the
+    // declared program-manifest bound (M-U-1a): only `user-` members
+    // are spawnable; a service name decodes but resolves to an absent
+    // member, never a spawn.
+    let mut member = [0u8; 40];
+    member[..5].copy_from_slice(b"user-");
+    member[5..5 + name_len].copy_from_slice(&name[..name_len]);
+    member[5 + name_len..5 + name_len + 4].copy_from_slice(b".elf");
+    let member_str = match core::str::from_utf8(&member[..5 + name_len + 4]) {
+        Ok(s) => s,
+        Err(_) => return Err(sc::SPAWN_ERR_MALFORMED),
+    };
+
+    let initramfs_base = INITRAMFS_BASE.load(Ordering::Relaxed);
+    let initramfs_len = INITRAMFS_LEN.load(Ordering::Relaxed);
+    let elf_data: &'static [u8] = if initramfs_base == 0 {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(initramfs_base as *const u8, initramfs_len) }
+    };
+    let archive = TarArchive::new(elf_data.as_ptr(), elf_data.len());
+    let program = match archive.find_file(member_str) {
+        Some(d) => d,
+        None => return Err(sc::SPAWN_ERR_NO_SUCH_PROGRAM),
+    };
+
+    // Typed bound before the pool acquire: `demand + 4 stack + 1
+    // DDENV` must fit the band's 29-slot stage span — the same
+    // arithmetic the spawn path enforces.
+    let demand = match elf_demand_pages(program) {
+        Some(p) => p,
+        None => return Err(sc::SPAWN_ERR_MALFORMED),
+    };
+    if demand + 5 > spawn_pool::SPAWNED_STAGE_SLOTS {
+        return Err(sc::SPAWN_ERR_PROGRAM_TOO_LARGE);
+    }
+    Ok(program)
+}
 
 /// registry-lease: the door's death report to the registry — one
 /// `OP_NOTIFY_EXIT` CALL carrying the proven-dead tid as a hint
@@ -585,56 +626,6 @@ fn sweep_dead_domains(probe_tcb_armed: bool) {
             }
         }
     }
-}
-
-/// The RUN op — sweep → resolve → preflight → acquire → spawn → record.
-/// Runs entirely inside the door thread, which owns `pool`.
-fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
-    reap_dead_bands(pool);
-
-    let mut name = [0u8; 32];
-    let name_len = match decode_name(words, &mut name) {
-        Some(n) => n,
-        None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
-    };
-
-    // `user-<name>.elf` against the still-mapped initramfs — the
-    // declared program-manifest bound (M-U-1a): only `user-` members
-    // are spawnable; a service name decodes but resolves to an absent
-    // member, never a spawn.
-    let mut member = [0u8; 40];
-    member[..5].copy_from_slice(b"user-");
-    member[5..5 + name_len].copy_from_slice(&name[..name_len]);
-    member[5 + name_len..5 + name_len + 4].copy_from_slice(b".elf");
-    let member_str = match core::str::from_utf8(&member[..5 + name_len + 4]) {
-        Ok(s) => s,
-        Err(_) => return Err(sc::SPAWN_ERR_MALFORMED),
-    };
-
-    let initramfs_base = INITRAMFS_BASE.load(Ordering::Relaxed);
-    let initramfs_len = INITRAMFS_LEN.load(Ordering::Relaxed);
-    let elf_data: &'static [u8] = if initramfs_base == 0 {
-        &[]
-    } else {
-        unsafe { core::slice::from_raw_parts(initramfs_base as *const u8, initramfs_len) }
-    };
-    let archive = TarArchive::new(elf_data.as_ptr(), elf_data.len());
-    let program = match archive.find_file(member_str) {
-        Some(d) => d,
-        None => return Err(sc::SPAWN_ERR_NO_SUCH_PROGRAM),
-    };
-
-    // Typed bound before the pool acquire: `demand + 4 stack + 1
-    // DDENV` must fit the band's 29-slot stage span — the same
-    // arithmetic the spawn path enforces.
-    let demand = match elf_demand_pages(program) {
-        Some(p) => p,
-        None => return Err(sc::SPAWN_ERR_MALFORMED),
-    };
-    if demand + 5 > spawn_pool::SPAWNED_STAGE_SLOTS {
-        return Err(sc::SPAWN_ERR_PROGRAM_TOO_LARGE);
-    }
-    Ok(program)
 }
 
 /// The shared spawn leg — sweep → preflight → acquire → spawn →
@@ -1025,21 +1016,24 @@ extern "C" fn spawn_door_server_entry() -> ! {
             let op = out.words[0];
             let sender = out.sender_tid;
 
-            // Track-U B1: every op that is not ARG abandons the armed
-            // stage before dispatching — the pull lapse rule mirrored
-            // into the push direction (an op arriving mid-stage is a
-            // fresh request, never a stage entry).
-            if op != sc::SPAWN_OP_ARG {
-                stage.lapse();
-            }
-
             // Session rules — HELLO/CLOSE handle their own lattice;
             // every other op needs the bound epoch.
             let reply: u64 = match op {
                 sc::SPAWN_OP_HELLO => {
                     let ver_min = out.words[1] & 0xffff_ffff;
                     let ver_max = out.words[1] >> 32;
-                    if out.words[2] != 0 || out.length < 3 {
+                    // door9-corr/F-DOOR-9: `w[3..8]` are reserved-zero —
+                    // the assist door's strict `w[4..8]` shape mirrored.
+                    // A HELLO carrying garbage in the reserve is
+                    // `malformed`, never silently tolerated: a future
+                    // extension field must not inherit pre-validated
+                    // garbage.
+                    let reserved = out.words[3]
+                        | out.words[4]
+                        | out.words[5]
+                        | out.words[6]
+                        | out.words[7];
+                    if out.words[2] != 0 || out.length < 3 || reserved != 0 {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
                     } else {
                         // M-U2-1 dead-epoch reclaim: a HELLO colliding
@@ -1058,6 +1052,10 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             print("[SPAWN] pm epoch reclaimed dead-tid\n");
                             bound_tid = 0;
                             bound_name = None;
+                            // door9-corr: the dead holder's staged argv
+                            // dies with its epoch — a re-bound epoch
+                            // never inherits another owner's stage.
+                            stage.lapse();
                         }
                         if bound_tid != 0 && bound_tid != sender {
                             sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
@@ -1069,6 +1067,9 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             bound_name = domain_name_of(sender);
                             epoch_ver = ver as u64;
                             pull.lapse();
+                            // door9-corr: a re-HELLO resets the inbound
+                            // stage exactly as it lapses the pull.
+                            stage.lapse();
                             sc::spawn_reply(sc::SPAWN_OP_ACK, ver as u64)
                         } else {
                             sc::spawn_reply(
@@ -1085,6 +1086,10 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         bound_tid = 0;
                         bound_name = None;
                         pull.lapse();
+                        // door9-corr: epoch end closes the stage —
+                        // CLOSE carries its own lapse now that the
+                        // loop-level lapse is owner-scoped.
+                        stage.lapse();
                         sc::spawn_reply(sc::SPAWN_OP_ACK, 0)
                     }
                 }
@@ -1096,6 +1101,16 @@ extern "C" fn spawn_door_server_entry() -> ! {
                     } else {
                         // The epoch's ops — a non-NEXT op lapses any
                         // armed pull before dispatching.
+                        // door9-corr: the inbound stage is epoch-scoped
+                        // state like the pull — the non-ARG lapse runs
+                        // HERE, past the no-hello/busy gate, so a
+                        // foreign refused frame can never drop a stage
+                        // the bound owner still owns. Claim-then-revoke
+                        // per arm: a refusal revokes only what THIS
+                        // frame deposited — never a later ARG's stage.
+                        if op != sc::SPAWN_OP_ARG {
+                            stage.lapse();
+                        }
                         match op {
                             // M-U2-3 caller-class gate: RUN/KILL/
                             // BUDGET are init-authority ops — a caller
@@ -1254,9 +1269,12 @@ extern "C" fn spawn_door_server_entry() -> ! {
                 }
             };
 
-            // Track-U B1: any ERR reply lapses the stage — the pull's
-            // ERR-lapses rule applied to the inbound direction.
-            if reply & 0xffff_ffff == sc::SPAWN_OP_ERR {
+            // Track-U B1: any ERR reply to the bound owner lapses the
+            // stage — the pull's ERR-lapses rule applied to the
+            // inbound direction. door9-corr: owner-scoped — a foreign
+            // sender's `busy`/`no-hello` refusal must not lapse a
+            // stage it never armed.
+            if reply & 0xffff_ffff == sc::SPAWN_OP_ERR && sender == bound_tid {
                 stage.lapse();
             }
 

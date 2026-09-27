@@ -69,53 +69,65 @@ mod tests {
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/rev-spawn-runv.cmd.txt";
 
-    /// R-RUNV-1 — the defect shape at review HEAD: `stage.lapse()`
-    /// fires before ANY sender check, while `pull.lapse()` is
-    /// unreachable to a foreign sender; the post-dispatch ERR lapse
-    /// then makes the foreign ARG's own busy reply the abort vector.
-    /// A corrective that moves the stage lapse behind the binding
-    /// flips the ordering asserts.
+    /// R-RUNV-1 — CLOSED by door9-corr: at review HEAD
+    /// `stage.lapse()` fired before ANY sender check (a foreign
+    /// non-ARG frame dropped the bound owner's armed ArgStage) and
+    /// the unscoped post-dispatch ERR lapse made the foreign frame's
+    /// own busy reply a second abort vector. The corrective moved
+    /// the non-ARG lapse inside the bound-sender dispatch leg and
+    /// owner-scoped the ERR lapse (`sender == bound_tid`).
+    ///
+    /// Re-aim (door9-corr): re-derived at the fixed shape — the
+    /// defect's ordering asserts now pin the closed lattice.
     #[test]
     fn defect_foreign_sender_lapses_armed_stage() {
         let door = read_anchor(DOOR);
-        // Pre-dispatch lapse precedes the first sender-binding check.
-        let lapse = door
-            .find("if op != sc::SPAWN_OP_ARG {\n                stage.lapse();")
-            .expect("pre-dispatch stage lapse gone — corrective landed?");
-        let first_sender_check = door
-            .find("bound_tid != sender")
-            .expect("sender-binding check gone");
-        assert!(
-            lapse < first_sender_check,
-            "stage.lapse() still runs ahead of the sender check"
-        );
-        // The asymmetry: no pull.lapse() exists before the dispatch
-        // match — foreign ops can never reach a pull lapse.
+        // The pre-gate lapse is gone: between the sender-tid read and
+        // the dispatch match, nothing touches the stage.
+        let sender_line = door
+            .find("let sender = out.sender_tid;")
+            .expect("sender-tid read gone");
         let dispatch = door
             .find("let reply: u64 = match op {")
             .expect("dispatch match gone");
+        assert_eq!(
+            door[sender_line..dispatch].matches("stage.lapse()").count(),
+            0,
+            "a stage lapse escaped ahead of the sender-binding gate"
+        );
+        // The asymmetry closed: no pull.lapse() exists before the
+        // dispatch match either — foreign ops reach no lapse at all.
         assert_eq!(
             door[..dispatch].matches("pull.lapse()").count(),
             0,
             "pull lapse escaped its bound-sender arms"
         );
-        // The second channel: the foreign ARG's busy reply is ERR
-        // class, and the post-dispatch ERR arm lapses the stage.
+        // The owner-scoped non-ARG lapse lives behind the busy arm —
+        // a foreign refused frame can never drop a stage the bound
+        // owner still owns.
+        let busy_arm = door
+            .find("} else if bound_tid != sender {\n                        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)")
+            .expect("bound busy arm gone");
+        let gated_lapse = door
+            .find("if op != sc::SPAWN_OP_ARG {\n                            stage.lapse();")
+            .expect("owner-scoped non-ARG lapse gone");
+        assert!(
+            busy_arm < gated_lapse,
+            "the non-ARG stage lapse is not behind the busy gate"
+        );
+        // The ERR lapse is owner-scoped: a foreign `busy`/`no-hello`
+        // refusal cannot lapse a stage it never armed.
         assert_eq!(
             sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY) & 0xffff_ffff,
             sc::SPAWN_OP_ERR,
             "busy is not ERR class — ERR-lapse channel closed"
         );
-        let err_lapse = door
-            .find("reply & 0xffff_ffff == sc::SPAWN_OP_ERR {\n                stage.lapse();")
-            .expect("post-dispatch ERR lapse gone");
-        assert!(dispatch < err_lapse);
+        assert!(door.contains(
+            "reply & 0xffff_ffff == sc::SPAWN_OP_ERR && sender == bound_tid"
+        ));
         // Content integrity still holds: op_arg sits inside the
         // bound-sender `_` arm, after the busy check — a foreign ARG
-        // can abort but never write the stage.
-        let busy_arm = door
-            .find("} else if bound_tid != sender {\n                        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)")
-            .expect("bound busy arm gone");
+        // is refused busy and touches nothing.
         let arg_arm = door.find("sc::SPAWN_OP_ARG =>").expect("ARG dispatch arm gone");
         assert!(busy_arm < arg_arm, "op_arg is not behind the busy gate");
     }

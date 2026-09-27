@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn err_alphabet_census() {
         for (f, needle, want) in [
-            ("init/src/spawn_door.rs", "SPAWN_ERR_", 34usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 notify/deadline refusal */),
+            ("init/src/spawn_door.rs", "SPAWN_ERR_", 33usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 notify/deadline refusal */ /* Re-aim (door9-corr): 34 -> 33 — the mangled registry-lease merge resolution had duplicated one op_run arm's refusals; each refusal site is counted once at the repaired shape */),
             ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
             ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40), /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */
             ("assistant/src/main.rs", "ASSIST_ERR_", 70),
@@ -212,7 +212,7 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("init/src/spawn_door.rs", 1275usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */
+            ("init/src/spawn_door.rs", 1293usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */ /* Re-aim (door9-corr): 1275 -> 1293 — merge-mangle repair (program_preflight body restored, duplicate op_run dropped) + F-DOOR-9 reserved-word check + owner-scoped stage lapse */
 
             ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
             ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
@@ -225,7 +225,7 @@ mod tests {
             ("userland_rt/src/lib.rs", 889 /* Re-aim (spawn-runv): +20 ddenv_args */),
             ("userland_rt/src/toolcall.rs", 3948),
             ("shared/src/assist_toolcall.rs", 3660),
-            ("shared/src/spawn_contract.rs", 592 /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */),
+            ("shared/src/spawn_contract.rs", 598 /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */), /* Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments */
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 512 /* Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + ATTR_* consts + ERR_PERMISSION */),
             ("shared/src/console_contract.rs", 334),
