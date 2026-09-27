@@ -96,23 +96,24 @@ mod tests {
         for path in [
             "kernel/src/syscall/mod.rs",
             "kernel/src/sched/scheduler.rs",
-            "kernel/src/cap/space.rs",
         ] {
             let src = read_anchor(path);
+            // Re-aim (merge exit-status-1): presence pins — the
+            // reviewed surface is now merged truth.
             assert!(
-                !src.contains("record_exit_status"),
-                "{path}: record_exit_status present pre-merge?"
+                src.contains("record_exit_status"),
+                "{path}: record_exit_status missing post-merge?"
             );
         }
         let abi = read_anchor("kernel/src/syscall/abi.rs");
         assert!(
-            !abi.contains("SYS_TCB_EXIT_STATUS"),
-            "row 80 present on base?"
+            abi.contains("SYS_TCB_EXIT_STATUS"), // Re-aim (merge exit-status-1)
+            "row 80 missing post-merge?"
         );
         let space = read_anchor("kernel/src/cap/space.rs");
         assert!(
-            !space.contains("dead_thread"),
-            "dead_thread breadcrumb present on base?"
+            space.contains("dead_thread"), // Re-aim (merge exit-status-1)
+            "dead_thread breadcrumb missing post-merge?"
         );
     }
 

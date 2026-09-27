@@ -210,9 +210,9 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("init/src/spawn_door.rs", 882usize),
+            ("init/src/spawn_door.rs", 947usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */),
             ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
-            ("init/src/proc_table.rs", 199),
+            ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 363),
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
@@ -222,7 +222,7 @@ mod tests {
             ("userland_rt/src/lib.rs", 869),
             ("userland_rt/src/toolcall.rs", 3948),
             ("shared/src/assist_toolcall.rs", 3660),
-            ("shared/src/spawn_contract.rs", 414),
+            ("shared/src/spawn_contract.rs", 426 /* Re-aim (merge exit-status-1): +12 §8 amendment */),
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 477),
             ("shared/src/console_contract.rs", 334),

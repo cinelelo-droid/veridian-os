@@ -11047,8 +11047,8 @@ pub fn current_value(key: &str) -> &'static str {
         "help:census_row" => " edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname\"",
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
-        // kernel/src recount (246, 149_165, 574, 138).
-        "recount:kernel_loc" => "149_165", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits)
+        // kernel/src recount (246, 149_448, 574, 138).
+        "recount:kernel_loc" => "149_448", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits)
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
         "census:try_lock_files" => "8",

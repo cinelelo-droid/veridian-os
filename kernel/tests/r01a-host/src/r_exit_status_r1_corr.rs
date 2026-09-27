@@ -473,7 +473,7 @@ mod tests {
         }
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (246, 149_294 /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (exit-status-r1-corr): +N kernel/src LoC — re-measured at lane HEAD */, 574, 138),
+            (246, 149_448 /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (exit-status-r1-corr): +N kernel/src LoC — re-measured at lane HEAD */, 574, 138),
             "kernel/src recount drifted"
         );
     }

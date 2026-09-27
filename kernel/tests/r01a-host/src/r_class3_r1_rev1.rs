@@ -58,7 +58,10 @@ mod tests {
             1,
             "release_pending_exit call-site census drifted"
         );
-        assert_eq!(sched.matches("if !reaping {").count(), 1);
+        // Re-aim (merge exit-status-r1): the r1-corr added a second
+        // `if !reaping` gate — the non-reaper KILLED|reason stamp
+        // (F-ES1-2). The release gate census itself is unchanged.
+        assert_eq!(sched.matches("if !reaping {").count(), 2);
         let imp = sched.find("fn delete_thread_impl(").unwrap();
         let tail = &sched[imp..];
         let none_free = tail.find("*thread = None;").unwrap();
