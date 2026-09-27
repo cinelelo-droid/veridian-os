@@ -228,6 +228,9 @@ mod tests {
     /// R-CONFC-1 closed at mechanism level — the provenance replay is
     /// a bounded range walk; the gate wires the env knob; CI exports
     /// the event's base.
+    ///
+    /// Re-aim (conf-r2-corr): `_trusted_bound` gained a `names_cache`
+    /// parameter — bound candidates' own transitions are evaluated.
     #[test]
     fn confc1_provenance_range_walk() {
         let scope = read_anchor(SCOPE_PY);
@@ -235,7 +238,7 @@ mod tests {
             "def replay_last_regen(root, replay_since=None):",
             "\"--reverse\"",
             "rng, \"--\", MANIFEST_REL",
-            "def _trusted_bound(root):",
+            "def _trusted_bound(root, names_cache):",
             "def _merge_base(root, ref):",
             "ABI_FREEZE_REPLAY_BASE",
             "TRUSTED_REF_GLOBS",
@@ -293,6 +296,11 @@ mod tests {
     }
 
     /// R-CONFC-3 closed — punctuation keys are boundary-anchored.
+    ///
+    /// Re-aim (conf-r2-corr): the right boundary no longer blocks a
+    /// trailing `.`/`-` unconditionally — it blocks them only when
+    /// they lead another name char (sentence-final punctuation hits),
+    /// and the path is case-insensitive again.
     #[test]
     fn confc3_key_hit_punctuation_boundaries() {
         let scope = read_anchor(SCOPE_PY);
@@ -302,8 +310,12 @@ mod tests {
         );
         assert!(
             scope.contains("(?<![A-Za-z0-9_.-])")
-                && scope.contains("(?![A-Za-z0-9_.-])"),
+                && scope.contains(r#"(?![A-Za-z0-9_]|\.[A-Za-z0-9_.-]|-[A-Za-z0-9_.-])"#),
             "punctuation-key boundary anchoring missing"
+        );
+        assert!(
+            scope.contains("re.IGNORECASE"),
+            "key_hit lost case-insensitivity"
         );
     }
 

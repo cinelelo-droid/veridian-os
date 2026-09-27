@@ -391,6 +391,21 @@ mod tests {
                     "{name}: a recorded fail-pattern hit does not gate overall_status"
                 );
             }
+            // conf-r2-corr/R-CONFR1-4: an fp_hit-counter runner is not
+            // exempt — its consumption is pinned the same way: hits
+            // increment the counter in-loop and the counter gates
+            // overall_status after the loop.
+            if src.contains("fp_hit") {
+                assert!(
+                    src.contains("fp_hit=$((fp_hit + 1))"),
+                    "{name}: fp_hit hits are not counted"
+                );
+                assert!(
+                    src.contains("\"$fp_hit\" -eq 0")
+                        && src.contains("overall_status=1"),
+                    "{name}: fp_hit does not gate overall_status"
+                );
+            }
             assert!(
                 !src.contains("END {exit found}"),
                 "{name}: fail-open `xn` END returned"

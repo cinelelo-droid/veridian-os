@@ -55,9 +55,17 @@
 #     HEAD (CI: the PR base tip or the push's `before` SHA — commits
 #     at-or-below it were gated when they landed);
 #   * the newest manifest-touching commit already contained in a
-#     CI-gated integration ref (origin/main, origin/master,
-#     origin/solo-integration, origin/hoplite/*, origin/p40/* — the
-#     push-trigger set of .github/workflows/abi-freeze.yml);
+#     trusted ref — tier 1 is the fetched integration tips this
+#     checkout actually tracks (the current branch's upstream,
+#     origin/HEAD's target, origin/main|master); tier 2 is the
+#     push-trigger glob set (origin/hoplite/*, origin/p40/*) — only
+#     consulted when tier 1 yields no candidate at all. Containment
+#     alone is NOT proof a commit was gated (conf-r1-rev-1 /
+#     R-CONFR1-1, live-proven: a locally forged
+#     refs/remotes/origin/hoplite/* ref at the drift commit collapsed
+#     the bound and laundered it): every candidate must prove its own
+#     commit^->commit transition clean before it may bound the walk,
+#     else the next-older candidate is tried;
 #   * nothing trusted -> the walk runs to the manifest baseline-add
 #     commit (green by construction). A shallow clone that truncates
 #     the chain mid-range FAILs — provenance is never silently
@@ -101,9 +109,9 @@ CORPUS_CAP = 4096
 CITE_MD_RE = re.compile(r"(?<![A-Za-z0-9_/.-])([A-Za-z0-9_][A-Za-z0-9_./-]*\.md)\b")
 CITE_ADR_RE = re.compile(r"\bADR-(\d+)\b")
 CITE_ROW_RE = re.compile(r"\|\s*([a-z0-9][a-z0-9-]*[a-z0-9])\s*\|")
-# Integration refs a landed manifest state is trusted under — the
-# abi-freeze.yml push-trigger set; a manifest-touching commit already
-# contained in one was gated when it landed.
+# Push-trigger ref globs (the abi-freeze.yml set) — tier-2 bound
+# sources only (R-CONFR1-1): a pushed side branch may carry green
+# state, but containment in one never proved the state was gated.
 TRUSTED_REF_GLOBS = (
     "refs/remotes/origin/main",
     "refs/remotes/origin/master",
@@ -244,7 +252,12 @@ def key_hit(key, corpus):
     anchoring with `.`/`-` counted as name chars — `ADR-0003` does not
     ride `ADR-00030`, `xADR-0003`, or `ADR-0003-old.md`, but still tails
     a path (`…/ADR-0003.md`) and brackets (`(ADR-0003)`) — a filename
-    key never matches inside a longer filename (R-CONFC-3)."""
+    key never matches inside a longer filename (R-CONFC-3).
+    conf-r2-corr / R-CONFR1-3: the path is case-insensitive again (the
+    pre-boundary substring was) and a `.`/`-` blocks the match only
+    when it leads another name char — `per ADR-0003.` (sentence-final
+    period) and `per adr-0003` (lower cite) hit, `ADR-0003-old` and
+    `x.md.bak`-style dotted tails stay blocked."""
     if re.fullmatch(r"[A-Za-z0-9_§]+", key) or re.fullmatch(
         r"(?:§|section) \d+", key
     ):
@@ -253,8 +266,11 @@ def key_hit(key, corpus):
         ) is not None
     return (
         re.search(
-            r"(?<![A-Za-z0-9_.-])" + re.escape(key) + r"(?![A-Za-z0-9_.-])",
+            r"(?<![A-Za-z0-9_.-])"
+            + re.escape(key)
+            + r"(?![A-Za-z0-9_]|\.[A-Za-z0-9_.-]|-[A-Za-z0-9_.-])",
             corpus,
+            re.IGNORECASE,
         )
         is not None
     )
@@ -309,13 +325,35 @@ def marker_surface_decision(path):
     return marker_surface_decision_text(text)
 
 
+def row_cells(row):
+    """A §13 record row's cells — split on ` | ` but never inside a
+    backtick span: a cited `| label |` or any literal pipe is corpus
+    text, not a column break (conf-r2-corr / R-CONFR1-2 — a naive
+    `split(" | ")` truncated the surface cell at the first backticked
+    citation, so cites after the break escaped bad_citations)."""
+    cells, buf, intick, i = [], [], False, 0
+    while i < len(row):
+        c = row[i]
+        if c == "`":
+            intick = not intick
+        elif not intick and row.startswith(" | ", i):
+            cells.append("".join(buf))
+            buf = []
+            i += 3
+            continue
+        buf.append(c)
+        i += 1
+    cells.append("".join(buf))
+    return cells
+
+
 def marker_surface_amendment(row):
     """A §13 record row's 'Surface touched' cell — the manifest row is the
     row's cells joined ` | `; column index 2 is the named surface. A row
     with <3 cells is malformed: it names NOTHING — no silent widening
     to the whole row as corpus (F-EVID-REV-1-2, fail closed). The cell
     is length-capped like the decision corpus (R-CONFC-6)."""
-    cells = row.split(" | ")
+    cells = row_cells(row)
     return cells[2][:CORPUS_CAP] if len(cells) >= 3 else ""
 
 
@@ -360,13 +398,17 @@ def evaluate(
     label="",
     file_exists=None,
     decision_names=None,
+    decision_text=None,
 ):
     """The scope verdict on a committed->derived manifest transition.
     `decision_corpus(name)` resolves a new decision file's marker text,
-    `file_exists(rel)` answers repo-relative existence, and
-    `decision_names()` lists the decision-file names — all filesystem
-    in live mode, `git show`/`git ls-tree` at the replayed commit in
-    --replay-last-regen mode. Returns 0 covered / 1 violation.
+    `decision_text(name)` the file's whole text (the citation corpus —
+    R-CONFR1-2: cites anywhere in a marker must resolve, not just in
+    the coverage-scoped surface section), `file_exists(rel)` answers
+    repo-relative existence, and `decision_names()` lists the
+    decision-file names — all filesystem in live mode, `git show`/
+    `git ls-tree` at the replayed commit in --replay-last-regen mode.
+    Returns 0 covered / 1 violation.
 
     R-CONFC-5: positional drift counts — the shared rows' ORDER is part
     of the surface, so a pure reorder (identical row set) is drift that
@@ -382,7 +424,7 @@ def evaluate(
         if kind_of(h) != "amendments":
             continue
         for r in committed.get(h, []) + derived.get(h, []):
-            amend_labels.add(r.split(" | ", 1)[0].split(" ", 1)[0])
+            amend_labels.add(row_cells(r)[0].split(" ", 1)[0])
     for h in sorted(headers):
         c = committed.get(h, [])
         d = derived.get(h, [])
@@ -393,7 +435,13 @@ def evaluate(
             for name in sorted(set(c_files) - set(d_files)):
                 lost_markers.append(c_files[name])
             for name in sorted(set(d_files) - set(c_files)):
-                new_markers.append((f"decision {name}", decision_corpus(name)))
+                new_markers.append(
+                    (
+                        f"decision {name}",
+                        decision_corpus(name),
+                        (decision_text or decision_corpus)(name),
+                    )
+                )
             for name in sorted(set(c_files) & set(d_files)):
                 if c_files[name] != d_files[name]:
                     drift.append((h, "changed", d_files[name]))
@@ -409,7 +457,13 @@ def evaluate(
             for r in removed:
                 lost_markers.append(r)
             for r in added:
-                new_markers.append((f"§13 row `{r.split(' | ', 1)[0]}`", marker_surface_amendment(r)))
+                new_markers.append(
+                    (
+                        f"§13 row `{row_cells(r)[0]}`",
+                        marker_surface_amendment(r),
+                        r,
+                    )
+                )
         else:
             for r in removed:
                 drift.append((h, "removed", r))
@@ -451,12 +505,15 @@ def evaluate(
 
         valid = []
         bad_reports = []
-        for mlabel, corpus in new_markers:
-            bad = bad_citations(corpus, _exists, decision_names, amend_labels)
+        for mlabel, corpus, cite_corpus in new_markers:
+            # R-CONFR1-2: citations are validated on EVERY citation-
+            # bearing cell — the whole §13 row / the whole decision
+            # file — not just the coverage corpus (the surface cell).
+            bad = bad_citations(cite_corpus, _exists, decision_names, amend_labels)
             if bad:
                 bad_reports.append((mlabel, bad))
             else:
-                valid.append((mlabel, corpus))
+                valid.append((mlabel, corpus, cite_corpus))
         if bad_reports:
             print(f"FAIL{label}: amendment marker(s) cite evidence that does not resolve:")
             for mlabel, toks in bad_reports:
@@ -471,7 +528,7 @@ def evaluate(
         # — the filename is the `what` key and must not serve both.
         what, census = what_keys(kind_of(h), ref, row)
         covered = False
-        for _label, corpus in new_markers:
+        for _label, corpus, _cite in new_markers:
             if not all(any(where_hit(w, corpus) for w in group) for group in where):
                 continue
             corpus = expand_shorthand(corpus)
@@ -533,26 +590,182 @@ def _merge_base(root, ref):
     return mb if p.returncode == 0 and mb else None
 
 
-def _trusted_bound(root):
-    """The newest manifest-touching commit already contained in a
-    CI-gated integration ref — states below it were gated when they
-    landed. Newest first so the walk stays minimal."""
-    refs = []
-    for pat in TRUSTED_REF_GLOBS:
-        refs += _git_lines(root, ["for-each-ref", "--format=%(refname)", pat])
+def _eval_transition(root, commit, label, names_cache):
+    """One commit's manifest transition (commit^ -> commit) through the
+    scope rules, corpora resolved at that commit. Returns 0 clean /
+    1 violation / 2 unprovable (absent parent — shallow truncation)."""
+    tag = commit[:12]
+    parent = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "-q", "--verify", f"{commit}^"],
+        capture_output=True,
+        text=True,
+    )
+    if parent.returncode != 0 or not parent.stdout.strip():
+        print(
+            f"FAIL{label or f' (regen provenance @ {tag})'}:"
+            " parent commit absent —"
+        )
+        print("  shallow history cannot prove regen provenance; fetch with")
+        print("  full history (actions/checkout fetch-depth: 0).")
+        return 2
+    prev_text = git_show(root, f"{commit}^:{MANIFEST_REL}")
+    cur_text = git_show(root, f"{commit}:{MANIFEST_REL}")
+    cur_secs = {} if cur_text is None else parse_manifest_text(cur_text)
+    if prev_text is None:
+        # the manifest was ADDED by this commit — the baseline bake is
+        # the only manifest transition that needs no marker.
+        print(
+            f"  provenance @ {tag}: manifest baseline add — green by"
+            " construction"
+        )
+        return 0
+    prev_secs = parse_manifest_text(prev_text)
+
+    def corpus_at_commit(name, _c=commit):
+        text = git_show(root, f"{_c}:{DECISIONS_DIR}/{name}")
+        return marker_surface_decision_text(text) if text is not None else ""
+
+    def text_at_commit(name, _c=commit):
+        return git_show(root, f"{_c}:{DECISIONS_DIR}/{name}") or ""
+
+    def exists_at_commit(rel, _c=commit):
+        return (
+            subprocess.run(
+                ["git", "-C", str(root), "cat-file", "-e", f"{_c}:{rel}"],
+                capture_output=True,
+            ).returncode
+            == 0
+        )
+
+    def names_at_commit(_c=commit):
+        if _c not in names_cache:
+            names_cache[_c] = [
+                p[len(DECISIONS_DIR) + 1 :]
+                for p in _git_lines(
+                    root, ["ls-tree", "-r", "--name-only", _c, "--", DECISIONS_DIR]
+                )
+                if p.startswith(DECISIONS_DIR + "/")
+            ]
+        return names_cache[_c]
+
+    return evaluate(
+        prev_secs,
+        cur_secs,
+        corpus_at_commit,
+        label=label or f" (regen provenance @ {tag})",
+        file_exists=exists_at_commit,
+        decision_names=names_at_commit,
+        decision_text=text_at_commit,
+    )
+
+
+def _trusted_bound(root, names_cache):
+    """The newest manifest-touching commit on HEAD that is PROVEN gated
+    — contained in a trusted ref AND whose own commit^->commit
+    transition evaluates clean (R-CONFR1-1: containment alone asserted
+    'gated at landing' with nothing verifying it — a locally forged
+    refs/remotes/origin/hoplite/* ref at the drift commit collapsed
+    the bound and laundered it). Tier 1, consulted first — the fetched
+    integration tips this checkout actually tracks (HEAD's upstream,
+    origin/HEAD's target, origin/main|master): a bound drawn from
+    them anchors the integration line, not any pushed-or-forged side
+    ref. Tier 2 — the push-trigger globs — only once tier 1 yields
+    nothing. A dirty/unprovable candidate is rejected and the
+    next-older tried, so the walk lands below it and re-reports the
+    violation rather than skipping it."""
     touchers = _git_lines(
         root, ["log", "--format=%H", "HEAD", "--", MANIFEST_REL]
     )
-    for c in touchers:  # git log is newest-first
+    if not touchers:
+        return None
+    def _tip_integrated(r):
+        """A remote-tracking ref certifies provenance only for lines it
+        already integrated INTO this checkout — its tip must be an
+        ancestor of HEAD (R-CONFR1-1: an unmerged pushed-but-failed
+        branch, or a forged ref whose tip is not in HEAD's own
+        ancestry, cannot mint a bound)."""
+        tip = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "-q", r],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        return bool(tip) and (
+            subprocess.run(
+                ["git", "-C", str(root), "merge-base", "--is-ancestor", tip, "HEAD"],
+                capture_output=True,
+            ).returncode
+            == 0
+        )
+
+    tier1 = []
+
+    def _add(r):
+        if r and r not in tier1 and _tip_integrated(r):
+            tier1.append(r)
+
+    u = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--symbolic-full-name", "@{upstream}"],
+        capture_output=True,
+        text=True,
+    )
+    if u.returncode == 0:
+        _add(u.stdout.strip())
+    h = subprocess.run(
+        ["git", "-C", str(root), "symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
+        capture_output=True,
+        text=True,
+    )
+    if h.returncode == 0:
+        _add(h.stdout.strip())
+    for r in ("refs/remotes/origin/main", "refs/remotes/origin/master"):
+        _add(r)
+    tier2 = [
+        r
+        for pat in TRUSTED_REF_GLOBS
+        for r in _git_lines(root, ["for-each-ref", "--format=%(refname)", pat])
+        if r not in tier1 and _tip_integrated(r)
+    ]
+
+    def _tip(r):
+        return subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "-q", r],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def contained(c, refs):
+        # strictly below the ref tip: a ref certifies the states it
+        # integrated, but a candidate AT the tip itself is the state this
+        # run is checking — the tip's own leg belongs to the walk, not
+        # the bound (a forged ref pointed AT a clean-covered bake atop
+        # unamended drift otherwise mints it as the bound).
         for r in refs:
-            if (
+            tip = _tip(r)
+            if tip and c != tip and (
                 subprocess.run(
                     ["git", "-C", str(root), "merge-base", "--is-ancestor", c, r],
                     capture_output=True,
                 ).returncode
                 == 0
             ):
+                return True
+        return False
+
+    for tier in (tier1, tier2):
+        if not tier:
+            continue
+        for c in touchers:  # git log is newest-first
+            if not contained(c, tier):
+                continue
+            rc = _eval_transition(
+                root, c, f" (bound proof @ {c[:12]})", names_cache
+            )
+            if rc == 0:
                 return c
+            print(
+                f"  bound candidate {c[:12]} rejected — its own"
+                " transition is not proven clean"
+            )
     return None
 
 
@@ -571,6 +784,7 @@ def replay_last_regen(root, replay_since=None):
     else the baseline add — never a silent pass over an unverified gap:
     a commit whose parent is absent (shallow clone) FAILs."""
     bound = None
+    names_cache = {}
     since = replay_since or os.environ.get("ABI_FREEZE_REPLAY_BASE") or None
     if since:
         bound = _merge_base(root, since)
@@ -580,7 +794,7 @@ def replay_last_regen(root, replay_since=None):
             return 1
         bound_desc = f"{since} merge-base {bound[:12]}"
     if bound is None:
-        bound = _trusted_bound(root)
+        bound = _trusted_bound(root, names_cache)
         bound_desc = f"latest gated manifest commit {bound[:12]}" if bound else "manifest baseline"
     rng = f"{bound}..HEAD" if bound else "HEAD"
     commits = _git_lines(
@@ -598,69 +812,7 @@ def replay_last_regen(root, replay_since=None):
     )
     fails = 0
     for commit in commits:
-        tag = commit[:12]
-        parent = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "-q", "--verify", f"{commit}^"],
-            capture_output=True,
-            text=True,
-        )
-        if parent.returncode != 0 or not parent.stdout.strip():
-            print(f"FAIL (regen provenance @ {tag}): parent commit absent —")
-            print("  shallow history cannot prove regen provenance; fetch with")
-            print("  full history (actions/checkout fetch-depth: 0).")
-            fails += 1
-            continue
-        prev_text = git_show(root, f"{commit}^:{MANIFEST_REL}")
-        cur_text = git_show(root, f"{commit}:{MANIFEST_REL}")
-        if cur_text is None:
-            # manifest DELETED at this commit — drift to nothing, must
-            # still be named by an amendment marker.
-            cur_secs = {}
-        else:
-            cur_secs = parse_manifest_text(cur_text)
-        if prev_text is None:
-            # the manifest was ADDED by this commit — the baseline bake
-            # is the only manifest transition that needs no marker.
-            print(
-                f"  provenance @ {tag}: manifest baseline add — green by"
-                " construction"
-            )
-            continue
-        prev_secs = parse_manifest_text(prev_text)
-        names_cache = {}
-
-        def corpus_at_commit(name, _c=commit):
-            text = git_show(root, f"{_c}:{DECISIONS_DIR}/{name}")
-            return marker_surface_decision_text(text) if text is not None else ""
-
-        def exists_at_commit(rel, _c=commit):
-            return (
-                subprocess.run(
-                    ["git", "-C", str(root), "cat-file", "-e", f"{_c}:{rel}"],
-                    capture_output=True,
-                ).returncode
-                == 0
-            )
-
-        def names_at_commit(_c=commit):
-            if _c not in names_cache:
-                names_cache[_c] = [
-                    p[len(DECISIONS_DIR) + 1 :]
-                    for p in _git_lines(
-                        root, ["ls-tree", "-r", "--name-only", _c, "--", DECISIONS_DIR]
-                    )
-                    if p.startswith(DECISIONS_DIR + "/")
-                ]
-            return names_cache[_c]
-
-        rc = evaluate(
-            prev_secs,
-            cur_secs,
-            corpus_at_commit,
-            label=f" (regen provenance @ {tag})",
-            file_exists=exists_at_commit,
-            decision_names=names_at_commit,
-        )
+        rc = _eval_transition(root, commit, "", names_cache)
         if rc:
             fails += 1
     if fails:
@@ -724,6 +876,11 @@ def main():
         lambda name: marker_surface_decision(root / DECISIONS_DIR / name),
         file_exists=_live_exists,
         decision_names=_live_names,
+        decision_text=lambda name: (
+            (root / DECISIONS_DIR / name).read_text(encoding="utf-8")
+            if (root / DECISIONS_DIR / name).is_file()
+            else ""
+        ),
     )
     if rc == 0:
         # covered drift or marker-only diff — the committed manifest is

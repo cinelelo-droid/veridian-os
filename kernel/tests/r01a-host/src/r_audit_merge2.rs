@@ -128,8 +128,16 @@ mod tests {
     #[test]
     fn lane_bookkeeping() {
         let lib = read_anchor(LIB);
+        // Re-aim (merge conf-r2): successor decls may sit past END —
+        // admit them through the union.
+        let last_mod = lib
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with("pub mod "))
+            .expect("no pub mod in lib.rs");
         assert!(
-            lib.trim_end().ends_with("pub mod r_audit_merge2;"),
+            last_mod.trim() == "pub mod r_audit_merge2;"
+                || crate::successor_admits(last_mod.trim()),
             "r_audit_merge2 must be the lib.rs END decl"
         );
         for needle in ["\"r_audit_merge2\"", "\"| audit-merge-2 |\""] {
@@ -137,8 +145,10 @@ mod tests {
         }
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
+        // Re-aim (merge conf-r2): successor rows may sit past END —
+        // admit them through the union.
         assert!(
-            last.starts_with("| audit-merge-2 |"),
+            last.starts_with("| audit-merge-2 |") || crate::successor_admits(last),
             "audit-merge-2 must be the ledger END row"
         );
         let sc = read_anchor(SIDECAR);
