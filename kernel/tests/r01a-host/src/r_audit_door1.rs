@@ -130,21 +130,28 @@ mod tests {
     }
 
     /// The two latents pinned at mechanism level, exact: bootstrap
-    /// registry_srv never revokes a deposit (zero cnode_revok*) and
-    /// tmpfs file generations saturate rather than refuse.
+    /// registry_srv's deposit discipline and tmpfs file generations
+    /// saturating rather than refusing.
+    ///
+    /// Re-aim (door1-corr): F-DOOR-2/-3 closed — registry_srv now
+    /// carries a `registry_srv_cnode_revoke`/`registry_srv_revoke_deposits`
+    /// pair (2 `cnode_revok` occurrences) plus a revoke-only default
+    /// arm; `UNKNOWN` stays 0 because the wire remains send-only (no
+    /// typed refusal exists to send). The closure shape is pinned by
+    /// `r_door1_corr`; this cell asserts the corrective landed.
     #[test]
     fn latent_mechanism_pins() {
         let legacy = read_anchor("init/src/registry_srv.rs");
         assert_eq!(
             legacy.matches("cnode_revok").count(),
-            0,
-            "F-DOOR-2/F-DOOR-3: registry_srv gained a revoke — re-audit the latent"
+            2, // Re-aim (door1-corr): revoke helper def + revoke_deposits call
+            "F-DOOR-2/-3: registry_srv lost its revoke — re-audit the corrective"
         );
-        // No default arm: no UNKNOWN/unknown reply exists in the file.
+        // The default arm is revoke-only: still no reply alphabet.
         assert_eq!(
             legacy.matches("UNKNOWN").count(),
             0,
-            "registry_srv dispatch gained a default arm — re-audit F-DOOR-3"
+            "registry_srv gained a typed reply — the send-only wire contract changed"
         );
         assert_eq!(
             read_anchor("tmpfs/src/main.rs")
@@ -196,7 +203,7 @@ mod tests {
     fn scope_line_census_exact() {
         for (f, want) in [
             ("init/src/spawn_door.rs", 882usize),
-            ("init/src/registry_srv.rs", 344),
+            ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
             ("init/src/proc_table.rs", 199),
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 363),

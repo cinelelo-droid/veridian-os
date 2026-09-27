@@ -1,0 +1,35 @@
+lane=door1-corr
+TIMESTAMP: 2026-09-27T13:34Z
+BASE: origin/hoplite/parion-f1e092d0 @ 00121555 (task said tip 7b45894b; base moved +2 merges — branched off fetched tip)
+BRANCH: corr/door-1
+SCOPE: corrective for docs/audits/AUDIT-DOOR-1.md F-DOOR-2 + F-DOOR-3 on init/src/registry_srv.rs only. SYS_CNODE_REVOKE-backed deposit sweep (registry_srv_cnode_revoke + registry_srv_revoke_deposits, cap_slots[skip..min(extra_caps_count, IPC_MAX_EXTRA_CAPS)]) wired into: REGISTER refuse (missing cap / full table), REGISTER accept surplus (skip=1, cap_slots[0] kept), LOOKUP post-send tail, new default arm. Send-only wire unchanged (SYS_REPLY count stays 0; no reply arm added). Owner-liveness sweep deferred to Wave C — registry_srv CSpace carries no probe TCB (REGISTRY_PROBE_TCB_SLOT is minted only into the registry crate's domain, init/src/loader.rs) and table rows store no owner tid; both prerequisites cross the no-new-caps/single-file boundary.
+VERDICT: F-DOOR-2 + F-DOOR-3 CLOSED — deposits revoked on every path; unknown w0 hits a revoke-and-drop default arm. Report: docs/corr/DOOR1-CORRECTIVE.md. Pins: kernel/tests/r01a-host/src/r_door1_corr.rs (END decl). Re-aims marked Re-aim (door1-corr): r_audit_door1.rs cnode_revok 0→2 + line census 344→384; MODS/ROWS sorted inserts.
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5809 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (first run pre-sidecar: 5808 passed / 1 failed — r_door1_corr::lane_bookkeeping
+   on the not-yet-written sidecar anchor; R01A-HARNESS-ENV read error, not a pin violation)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.45s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.39s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.48s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.50s
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored
