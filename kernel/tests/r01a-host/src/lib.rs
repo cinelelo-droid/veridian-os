@@ -10452,6 +10452,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_evid_corr",
         "r_evid_r1_corr",
         "r_evid_rev1",
+        "r_exit_status_r1_rev1", /* Re-aim (exit-status-r1-rev-1): this lane's mod admitted sorted */
         "r_exit_status_rev1", /* Re-aim (exit-status-rev-1): this lane's mod admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
@@ -10863,6 +10864,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
+        "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
         "| exit-status-rev-1 |", /* Re-aim (exit-status-rev-1): this lane's ledger row admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
@@ -11534,3 +11536,12 @@ pub mod r_exit_status1;
 // corrections, KILLED→killed mapping, pop-on-READ authority) —
 // docs/corr/EXIT-STATUS-R1-CORRECTIVE.md.
 pub mod r_exit_status_r1_corr;
+
+// Re-aim (merge exit-status-r1-rev-1): END-append union.
+// Re-aim (exit-status-r1-rev-1): this lane's pin module appends at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+// `r_exit_status_r1_rev1` — the hostile RE-REVIEW of corr/exit-status-1-r1
+// (1c505ebb; the corrective closing REVIEW-EXIT-STATUS-1): REVISE —
+// 0c/0M/1m/2n — all six closures verified; F-ES1R1-1 erase→stamp race
+// still publishes exited(0) — docs/reviews/REVIEW-EXIT-STATUS-R1.md.
+pub mod r_exit_status_r1_rev1;
