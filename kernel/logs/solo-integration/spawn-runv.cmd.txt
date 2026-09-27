@@ -1,7 +1,10 @@
 # spawn-runv — verbatim gate tails
 #
 # TIMESTAMP: 2026-09-27T16:5xZ (gates run 2026-09-27 UTC)
-# BASE: hoplite/parion-f1e092d0 @ c4b2beb3
+# BASE: hoplite/parion-f1e092d0 @ 5ae44535 (rebased mid-lane over wave-a-c4
+#   + class3-r3-rev-1 merges; conflicts in TRACK-U/§13/manifest/lib.rs
+#   resolved union-style, r_class_audit2 u64::MAX re-derived to 1227,
+#   loader census re-derived to 4_018, init-main expected_count to 1_044)
 # BRANCH: feat/spawn-runv
 # VERDICT: SPAWN_OP_RUNV (0x7B) + SPAWN_OP_ARG (0x7C) landed — bounded
 #   argv/envp transport via the door's staged-word discipline; DDENV v3
