@@ -287,16 +287,20 @@ mod tests {
         // Re-aim (u38): the row cells are verified only while
         // U37's own row is still last — a successor carries
         // its own cells.
-        if last.starts_with("| U37 |") {
-            for cell in [
-                "u/37-diffcmp",
-                "u37:",
-                "docs/u37-diffcmp.md",
-                "r_u37.rs",
-                "u37_diffcmp.cmd.txt",
-            ] {
-                assert!(last.contains(cell), "| U37 | row missing `{cell}`");
-            }
+        // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
+        // it sits — the cell checks never admit-then-skip.
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| U37 |"))
+            .expect("| U37 | ledger row missing");
+        for cell in [
+            "u/37-diffcmp",
+            "u37:",
+            "docs/u37-diffcmp.md",
+            "r_u37.rs",
+            "u37_diffcmp.cmd.txt",
+        ] {
+            assert!(own.contains(cell), "| U37 | row missing `{cell}`");
         }
         // Ledger history preserved — the wave-4 review row stands.
         assert!(

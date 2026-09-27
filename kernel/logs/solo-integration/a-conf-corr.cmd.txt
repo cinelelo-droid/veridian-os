@@ -1,0 +1,66 @@
+TIMESTAMP: 2026-09-27T04:20Z
+RUNNER: devin (implementation lane session)
+BASE: 306c79d6 (hoplite/parion-f1e092d0 tip — merge carrying docs/audit-conformance-1.md)
+BRANCH: corr/conformance-1
+COMMITS: a-conf-corr: ×11 (single commit per corrective-lane convention)
+SCOPE: tools/{check-abi-freeze.sh,check_abi_scope.py,freeze_manifest.py} + tools/run-*.sh fleet (74 files) + conformance/{abi-freeze-1.0.manifest.txt (regen via --amend only),assist/src/cases.rs} + docs/ring0/ABI-FREEZE-1.0.md §13 + .github/workflows/abi-freeze.yml + kernel/tests/r01a-host/{lib.rs,r_conf_corr.rs,r_conformance_audit1.rs + 8 admit-then-skip files}; ZERO kernel/src bytes
+VERDICT: findings-closed — all 11 findings FIXED, no carries
+
+REGRESSION PROOF (verbatim, scratch worktree /tmp/confw carrying this
+lane's machinery; SYS_ERR_IPC_CANCELLED drifted u64::MAX - 19 -> -90,
+manifest regenerated, committed with NO §13/decision amendment — the
+proven bypass shape of F-CONF-1-1):
+
+$ git commit -qm 'scratch: drift SYS_ERR_IPC_CANCELLED + unamended regen (F-CONF-1-1 bypass shape)'
+c47815a3 scratch: drift SYS_ERR_IPC_CANCELLED + unamended regen (F-CONF-1-1 bypass shape)
+
+$ bash tools/check-abi-freeze.sh
+FAIL (regen provenance @ c47815a35c05): frozen surface drifted with NO amendment marker
+  An ABI amendment is required (ABI-FREEZE-1.0.md §8): add a row to the
+  §13 amendment record or a file under docs/ring0/decisions/ naming the
+  touched rows.
+$ echo $?
+1
+
+— the blame is persistent: every later identical-manifest state still
+FAILs at c47815a35c05 until the amendment lands.
+
+Stale committed manifest (older than the derived surface):
+
+$ git show 5a8cc78b:conformance/abi-freeze-1.0.manifest.txt > conformance/abi-freeze-1.0.manifest.txt
+$ bash tools/check-abi-freeze.sh
+  ... -SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
+  +SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 90
+  FAIL: committed manifest is stale or the surface drifted without an
+    amendment — bake landed markers through the gated regen path:
+    python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+$ echo $?
+1
+
+Legitimate-bake leg (the lane-machinery commit, markers baked via --amend):
+
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ 5a8cc78b9fbd): no surface drift (3 new marker(s) recorded)
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+$ echo $?
+0
+
+The proof surfaced and fixed one real gap: `[ -d .git ]` is false in a
+linked worktree (`.git` is a file), so the provenance leg would have
+silently skipped — the gate now asks git via `rev-parse
+--is-inside-work-tree`.
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  ... (10400+ lines; tail:)
+  test result: ok. 5393 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.22s
+  (5380 base + 13 r_conf_corr pins)
+
+$ bash tools/check-abi-freeze.sh
+  PASS (regen provenance @ 5034c8e990b8) (amendment-backed drift): 7 drifted row(s) covered by 4 new marker(s)
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.43s
+  (537 warnings — all pre-existing dead-code/unused/cfg lints; no errors)

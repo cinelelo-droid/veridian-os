@@ -10411,6 +10411,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_comp_corr",
         "r_comp_r1_corr",
         "r_comp_rev1",
+        "r_conf_corr", /* Re-aim (a-conf-corr): the conformance corrective's mod admitted at END */
         "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
         "r_contrib2",
@@ -10639,25 +10640,16 @@ pub fn successor_admits(label: &str) -> bool {
         "vmm_virtio",
         "x86_64 {",
     ];
+    // a-conf-corr/F-CONF-1-7: ROWS admits real lane-row prefixes only —
+    // the `| --- |`/`| Item |`/`| Need |`/`| Option |`/`| Step |`/
+    // `| README |`/`| CI |`/… table-shape admits that let any generic
+    // markdown table row satisfy a successor check are gone.
     const ROWS: &[&str] = &[
-        "| --- |",
-        "| ------ |",
-        "| CI |",
-        "| DQ |",
-        "| Examples/demos |",
-        "| Filesystem |",
         "| G23 |",
         "| G24 |",
         "| G25 |",
         "| G26 |",
         "| G27 |",
-        "| Item |",
-        "| License/seals |",
-        "| Limitations/honesty |",
-        "| Need |",
-        "| Option |",
-        "| Packaging |",
-        "| Quickstart |",
         "| R-U-1 |",
         "| R-U-2 |",
         "| R-U-3 |",
@@ -10665,8 +10657,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| R-U-5 |",
         "| R-U-6 |",
         "| R-U-7 |",
-        "| README |",
-        "| Step |",
         "| U1 |",
         "| U10 |",
         "| U15 |",
@@ -10714,6 +10704,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| a-class-rrc-rev-corr |",
         "| a-cnode-corr |",
         "| a-comp-corr |",
+        "| a-conf-corr |", /* Re-aim (a-conf-corr): the conformance corrective's row admitted at END */
         "| a-d3-corr |",
         "| a-evid-corr |",
         "| a-fp-corr |",
@@ -10965,3 +10956,7 @@ pub mod r_kvcache_rev1;
 // check ordering, dead-arm docs, F-11 claim).
 pub mod r_kvcache_r1_corr;
 
+
+// a-conf-corr — the audit-conformance-1 corrective: per-finding closure
+// pins over the conformance/evidence machinery (docs/corr/A-CONF-1-CORRECTIVE.md).
+pub mod r_conf_corr;

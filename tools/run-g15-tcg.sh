@@ -727,8 +727,16 @@ ORDER_PAIRS=(
 scan_chain() {
     local name="$1" iter="$2" log="$3"; shift 3
     local prev_line=0 chain_ok=1 m line
+    # a-conf-corr/F-CONF-1-9: an empty marker list fails closed (no
+    # vacuous attestation); each marker binds the first occurrence
+    # AFTER the previous marker's line — a stale pre-window copy
+    # cannot satisfy the chain.
+    if [[ "$#" -eq 0 ]]; then
+        echo "iter${iter}_chain${name}_empty_marker_list" >> "$cmd_side"
+        return 1
+    fi
     for m in "$@"; do
-        line="$(grep -anF "$m" "$log" | head -n1 | cut -d: -f1 || true)"
+        line="$(grep -anF "$m" "$log" | awk -F: -v p="$prev_line" '$1>p{print $1;exit}' || true)"
         if [[ -z "$line" ]]; then
             echo "iter${iter}_chain${name}_marker_missing=$m" >> "$cmd_side"
             chain_ok=0
@@ -754,10 +762,18 @@ scan_chain() {
 scan_nth_chain() {
     local name="$1" iter="$2" log="$3"; shift 3
     local prev_line=0 chain_ok=1 entry nth m line
+    # a-conf-corr/F-CONF-1-9: an empty entry list fails closed (no
+    # vacuous attestation); the nth occurrence binds AFTER the
+    # previous marker's line — a stale pre-window copy cannot
+    # satisfy the chain.
+    if [[ "$#" -eq 0 ]]; then
+        echo "iter${iter}_chain${name}_empty_marker_list" >> "$cmd_side"
+        return 1
+    fi
     for entry in "$@"; do
         nth="${entry%%|*}"
         m="${entry#*|}"
-        line="$(grep -anF "$m" "$log" | sed -n "${nth}p" | cut -d: -f1 || true)"
+        line="$(grep -anF "$m" "$log" | awk -F: -v p="$prev_line" -v n="$nth" '$1>p{c++; if (c==n) {print $1; exit}}' || true)"
         if [[ -z "$line" ]]; then
             echo "iter${iter}_chain${name}_marker_missing=${nth}x $m" >> "$cmd_side"
             chain_ok=0
@@ -992,8 +1008,8 @@ for ((i = 1; i <= repeat_n; i++)); do
     xc() { # <emit-substr> <nth> <want> — find <want> inside the
         # window from the nth EMIT match to the next TOOL_SPLICED.
         awk -v emit="$1" -v nth="$2" -v want="$3" '
-            index($0, emit) {seen++; if (seen==nth) cap=1}
-            cap && /TOOL_SPLICED/ {cap=0}
+            index($0, emit) {seen++; if (seen==nth) {cap=1; dom=""; if (match($0, /^\[[A-Z]+\]/)) dom=substr($0, 1, RLENGTH)}}
+            cap && index($0, dom " TOOL_SPLICED") {cap=0}
             cap && index($0, want) {found=1}
             END {exit !found}
         ' "$scan_log"
@@ -1044,14 +1060,24 @@ for ((i = 1; i <= repeat_n; i++)); do
     for failpat in "[ASSIST] FAIL" "[SHELL] FAIL" "[ASK] FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "ddenv-not-claims-free" "reason=assistant-absent" "reason=prompt-refused" "reason=pull-stale" "reason=hello-refused" "WGT_FAIL" "WGT_REFUSED" "door dead" "pool-exhausted" "not-a-domain-spawn" "spawn denied"; do
         hit="$(grep -anF "$failpat" "$iter_log" | while IFS=: read -r ln rest; do
             case "$rest" in *op=ffffffffffffffff*) continue ;; esac
-            if sed -n "$((ln + 1)),$((ln + 2))p" "$iter_log" | grep -aq "leg .*: PASS"; then
-                continue
-            fi
+            # a-conf-corr/F-CONF-1-8: a paired `leg ...: PASS` clears
+            # evidence-family patterns only — a fatal-family print is
+            # never whitelisted by the leg that lands after it.
+            case "$failpat" in
+                *FAIL*|*PANIC*|*panic*|*unhandled*|*MISMATCH*) ;;
+                *) if sed -n "$((ln + 1)),$((ln + 2))p" "$iter_log" | grep -aq "leg .*: PASS"; then
+                    continue
+                fi ;;
+            esac
             echo "$ln:$rest"
             break
         done | head -n1 || true)"
         if [[ -n "$hit" ]]; then
             echo "iter${i}_fail_pattern=${failpat}:${hit}" >> "$cmd_side"
+            # a-conf-corr/F-CONF-1-8: a recorded fail-pattern hit now
+            # gates the run — a PANIC/FAIL mid-iteration is a verdict,
+            # not a note.
+            [[ "$overall_status" -eq 0 ]] && overall_status=1
         fi
     done
 
