@@ -32,7 +32,9 @@ bootcheck.
 2. `deliver_bootcheck_choreo(spec.cnode_slot)` runs at the end of
    `provision_bootcheck_authority` — pre-READY, so bootcheck's first
    `SYS_WAIT` reads the latched program. It retypes a notification at
-   init slot `CHOREO_DOORBELL_SLOT = 498`, then per armed spec copies
+   init slot `CHOREO_DOORBELL_SLOT = 499` (moved off the grant-store
+   band by slot-498 / M-498-1 — 498 is `GRANT_STORE_CNODE_SLOTS[0]`),
+   then per armed spec copies
    the sync pair + the domain's root cnode into bootcheck's child
    root **at the same slot numbers** (one literal, two roots — the
    spec-mirror table names init-relative slots that must resolve
@@ -68,7 +70,7 @@ print from `bootcheck.elf` now, in the same order as in-image.
 (c3 literal-alias pattern, literal-equal to the `BOOTSTRAP_ROOT_*`
 masters): the tcg band 450..453, svc band 454..457, pt band 494..497,
 `BOOTCHECK_CHOREO_DOORBELL_SLOT = 50` (bootcheck-root slot — init
-keeps its own doorbell scratch at 498), and the arm/variant mask bits
+keeps its own doorbell scratch at 499), and the arm/variant mask bits
 `BOOTCHECK_CHOREO_{TCG,SVC,PT,PTVBLK,PTGPU}_BIT = 1<<0..1<<4`. A §13
 amendment row in `docs/ring0/ABI-FREEZE-1.0.md` names all 17; the
 manifest is rebaked (`tools/freeze_manifest.py --amend`).

@@ -3845,9 +3845,16 @@ const VFS_MBX_REQ_NOTIF: u64 = 492;
 const VFS_MBX_RSP_NOTIF: u64 = 493;
 
 /// Init-root staging for the choreo doorbell original — the copy lands
-/// at `BOOTCHECK_CHOREO_DOORBELL_SLOT` (50) in the bootcheck root; 498
-/// closes the choreo staging band (the last slot below the 500+ rows).
-const CHOREO_DOORBELL_SLOT: u64 = 498;
+/// at `BOOTCHECK_CHOREO_DOORBELL_SLOT` (50) in the bootcheck root; 499
+/// closes the choreo staging band (the last slot below the 500+ frame
+/// rows). slot-498 / M-498-1: moved off 498 — that slot is
+/// `GRANT_STORE_CNODE_SLOTS[0]`, live for the whole lifetime of any
+/// `mem_grant` spec (assistant.elf on the run-u5 profile), so the
+/// doorbell retype failed "destination slot already occupied" and the
+/// pending choreo program was silently dropped, wedging every
+/// sync-parked driver on its I2D wait. 499 is free by the full
+/// init-root census (r_slot_498 pins the band table).
+const CHOREO_DOORBELL_SLOT: u64 = 499;
 
 /// The accumulated choreo program — `BOOTCHECK_CHOREO_*_BIT` arm bits
 /// (one per sync-carrying spec whose hooks ran) plus the pt request
@@ -3963,7 +3970,11 @@ pub fn deliver_bootcheck_choreo(child_root_slot: u64) {
         return;
     }
     if crate::runtime::retype_notification(CHOREO_DOORBELL_SLOT) == u64::MAX {
-        print("[init-choreo] doorbell retype failed\n");
+        // slot-498 / M-498-1: LOUD — a pending program whose doorbell
+        // cannot be planted leaves every sync-parked driver waiting on
+        // I2D bits only this sweep signals (a permanent wedge). Report
+        // FATAL like pm's undeliverable-pack arms, not a bare return.
+        print("[init-choreo] FATAL: doorbell retype failed - pending choreo program undelivered; sync-parked drivers wedge\n");
         return;
     }
     for spec in DRIVER_DOMAINS.iter() {
@@ -4011,7 +4022,7 @@ pub fn deliver_bootcheck_choreo(child_root_slot: u64) {
         veridian_shared::slot_layout::BOOTCHECK_CHOREO_DOORBELL_SLOT,
     ) == u64::MAX
     {
-        print("[init-choreo] doorbell copy failed\n");
+        print("[init-choreo] FATAL: doorbell copy failed - choreo program undelivered; sync-parked drivers wedge\n");
         return;
     }
     sys_signal(CHOREO_DOORBELL_SLOT, mask);

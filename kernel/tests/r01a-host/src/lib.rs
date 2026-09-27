@@ -10651,6 +10651,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shellverbs_r1_corr",
         // Re-aim (shellverbs-rev-1): review pin file admitted at END.
         "r_shellverbs_rev1",
+        // Re-aim (slot-498): M-498-1 fix pin file, sorted slot.
+        "r_slot_498",
         // Re-aim (spawn-runv): the RUNV/ARG pin file, sorted slot.
         "r_spawn_runv",
         // Re-aim (spawn-runv-r1-corr): corrective pin file admitted sorted.
@@ -11061,6 +11063,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
         "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
         "| shellverbs-rev-1 |",
+        "| slot-498 |", // Re-aim (slot-498): M-498-1 fix lane row admitted
         "| spawn-runv |", // Re-aim (spawn-runv): lane ledger row admitted
         // Re-aim (spawn-runv-r1-corr): this lane's ledger row admitted sorted.
         "| spawn-runv-r1-corr |",
@@ -11228,7 +11231,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_018, // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_029, // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 424, // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
@@ -11968,3 +11971,12 @@ pub mod r_pm_domain_r1;
 // grant store and the choreo doorbell retype (choreo program silently
 // dropped on assistant-staging profiles).
 pub mod r_rev_pm_domain_r1;
+
+// `r_slot_498` — corr/slot-498, the M-498-1 fix lane (Re-aim
+// (slot-498)): the grant store's 498 claim verified live
+// (assistant.elf mem_grant), so CHOREO_DOORBELL_SLOT moved to 499 —
+// free by the full init-root census the pin file carries — and both
+// doorbell failure arms print FATAL (a dropped choreo program wedges
+// sync-parked drivers on unbounded I2D waits; the bootcheck
+// absent-doorbell skip prints too).
+pub mod r_slot_498;
