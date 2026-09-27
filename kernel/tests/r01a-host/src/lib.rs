@@ -10435,6 +10435,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge4", /* Re-aim (audit-merge-4): this lane's mod admitted sorted */
         "r_audit_merge5", /* Re-aim (audit-merge-5): this lane's mod admitted sorted */
         "r_audit_merge6", /* Re-aim (audit-merge-6): this lane's mod admitted sorted */
+        "r_audit_merge7", /* Re-aim (audit-merge-7): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10927,6 +10928,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-4 |", /* Re-aim (audit-merge-4): this lane's row admitted sorted */
         "| audit-merge-5 |", /* Re-aim (audit-merge-5): this lane's row admitted sorted */
         "| audit-merge-6 |", /* Re-aim (audit-merge-6): this lane's row admitted sorted */
+        "| audit-merge-7 |", /* Re-aim (audit-merge-7): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -12059,3 +12061,13 @@ pub mod r_rev_slot_498;
 // corrected; rev/slot-498-1's door-8-surface notes folded in (doc
 // 498→499, r_door_8 stale comments, r_slot_498 census +417/-496).
 pub mod r_door_8_r1;
+
+// Re-aim (audit-merge-7): audit/merge-7 — first-parent
+// merge-fidelity audit of 790eedee..1580fe7c (sixteen merges + two
+// paired repair commits 98e7aa38/3c4790fa): 0c/0M/2m/0n — all clean
+// on bytes. F-AM7-1 (m): 92b1b537 committed a contradictory users
+// double-assert + stale init/ expected_count keys, healed by
+// 98e7aa38. F-AM7-2 (m): 8b5bfd66 landed r_fabric_hygiene pinning the
+// dead init/src/spawn_door.rs path, healed by 3c4790fa. bc303061
+// re-derived the door-8 defect pin broken→repaired in place.
+pub mod r_audit_merge7;
