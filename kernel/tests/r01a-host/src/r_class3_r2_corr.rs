@@ -84,7 +84,9 @@ mod tests {
         assert_eq!(sched.matches("release_pending_exit(thread_idx);").count(), 1);
         // Re-aim (merge exit-status-r1): second `if !reaping` gate is the
         // r1 non-reaper KILLED stamp (F-ES1-2).
-        assert_eq!(sched.matches("if !reaping {").count(), 2);
+        // Re-aim (merge exit-status-r2-corr): stamp-then-erase turned the
+        // kill-stamp leg into a `match reaping` arm — back to one gate.
+        assert_eq!(sched.matches("if !reaping {").count(), 1);
     }
 
     /// R-CLASS3-R1-2 (fix truth): all six fail-closed restores are
@@ -234,8 +236,10 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last.contains("| class3-r2-corr |"),
-            "class3-r2-corr ledger row is not the last row"
+            // Re-aim (merge exit-status-r2-corr): later lanes append below;
+            // presence is the invariant, last-ness belongs to the newest row.
+            t.contains("| class3-r2-corr |"),
+            "class3-r2-corr ledger row missing"
         );
         let side = read_anchor(SIDECAR);
         for k in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
@@ -253,8 +257,8 @@ mod tests {
             "r_class3_r2_corr declared != 1 time"
         );
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert_eq!(
-            last_mod, "pub mod r_class3_r2_corr;",
+        assert!(
+            last_mod == "pub mod r_class3_r2_corr;" || crate::successor_admits(last_mod),
             "r_class3_r2_corr is not the END decl"
         );
     }
