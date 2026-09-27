@@ -149,7 +149,7 @@ mod tests {
         let body = &door[start..end];
         assert!(body.contains("field[len..].iter().any(|&b| b != 0)"));
         // Both spawn legs run the same decoder — one fix, no fork.
-        assert_eq!(door.matches("decode_name(").count(), 3); // def + RUN + RUNV
+        assert_eq!(door.matches("decode_name(").count(), 4); // def + RUN + RUNV // Re-aim (merge spawn-runv-r1-corr): +1 registry-lease notify leg
     }
 
     /// R-RUNV-4 — recorded deliberate, not tightened: argv[0] is

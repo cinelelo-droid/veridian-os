@@ -278,9 +278,12 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
+        // Re-aim (merge spawn-runv-r1-corr): later lanes append below;
+        // presence via successor_admits is the invariant.
         assert!(
-            last_mod.trim() == "pub mod r_registry_lease;",
-            "r_registry_lease must be the lib.rs END decl"
+            last_mod.trim() == "pub mod r_registry_lease;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_registry_lease decl missing from lib.rs"
         );
         assert!(
             crate::successor_admits("pub mod r_registry_lease"),
@@ -290,11 +293,12 @@ mod tests {
             crate::successor_admits("| registry-lease |"),
             "ROWS missing"
         );
+        // Re-aim (merge spawn-runv-r1-corr): later lanes append below;
+        // presence is the invariant.
         let tr = read_anchor(TRACKER);
-        let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| registry-lease |"),
-            "registry-lease must be the ledger END row"
+            tr.contains("| registry-lease |"),
+            "registry-lease row missing from ledger"
         );
         assert!(repo_root().join(DOC).exists(), "doc missing");
         let sc = read_anchor(SIDECAR);
