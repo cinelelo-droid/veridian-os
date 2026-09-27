@@ -20,26 +20,28 @@
 //!     punctuation `key_hit`, order-sensitive `evaluate()`,
 //!     `bad_citations` + `cells[2][:CORPUS_CAP]`, the no-git FAIL, and
 //!     the `badwin` emit poison in all 14 domain-emit runners.
-//!   * **R-CONFR1-1 (minor, filed)** — the trusted bound consults
-//!     ref CONTAINMENT only: `TRUSTED_REF_GLOBS` +
-//!     `merge-base --is-ancestor` with no gate-status check — a
-//!     forged `refs/remotes/origin/hoplite/*` ref (or a pushed
-//!     branch whose own `before=0000…` push-gate failed) collapses
-//!     the walk bound; live `FORGED_RC=0`. CI is immune (the env
-//!     bound always wins there); standalone/local runs are not.
-//!   * **R-CONFR1-2 (minor, filed)** — `bad_citations` sees only
-//!     `cells[2]`: ghost citations in the disposition cell (or past
-//!     an internal ` | ` break inside the surface cell) are never
-//!     validated — live `GHOST_DISP_RC=0` landed real wire drift
-//!     with fabricated `ADR-9999`/`ghost-file.md` authority.
-//!   * **R-CONFR1-3 (note, filed)** — the punctuation `key_hit`
-//!     path lost case-insensitivity vs the old `key.lower() in
-//!     corpus.lower()` and blocks sentence-final `.`/`-` neighbours
-//!     (`per ADR-0003.` misses) — fail-closed honest friction.
-//!   * **R-CONFR1-4 (note, filed)** — `run-u17-tcg.sh` is the only
-//!     `fp_hit` runner; its `fp_hit`→`overall_status` consumption is
-//!     honest but still exempted from the fleet pin
-//!     (`!src.contains("fp_hit")`).
+//!   * **R-CONFR1-1 (minor, filed → closed by conf-r2-corr)** —
+//!     the trusted bound consulted ref CONTAINMENT only: a forged
+//!     `refs/remotes/origin/hoplite/*` ref at the drift commit
+//!     collapsed the walk bound (live `FORGED_RC=0`). The fix proves
+//!     each bound candidate's own transition clean, admits only refs
+//!     whose tips are already ancestors of HEAD (integrated lines),
+//!     and never binds at a ref's own tip.
+//!   * **R-CONFR1-2 (minor, filed → closed by conf-r2-corr)** —
+//!     `bad_citations` saw only `cells[2]` and `split(" | ")`
+//!     truncated at a backticked `| label |` (live `GHOST_DISP_RC=0`
+//!     landed real drift with fabricated `ADR-9999`/`ghost-file.md`
+//!     authority). The fix scans every citation-bearing cell (whole
+//!     §13 row / whole decision file) via a backtick-aware splitter.
+//!   * **R-CONFR1-3 (note, filed → closed by conf-r2-corr)** — the
+//!     punctuation `key_hit` path lost case-insensitivity and blocked
+//!     sentence-final `.`/`-`/` (`per ADR-0003.` missed). Restored
+//!     `re.IGNORECASE`; `.`/`-` now block only before another name
+//!     char.
+//!   * **R-CONFR1-4 (note, filed → closed by conf-r2-corr)** —
+//!     `run-u17-tcg.sh`'s honest `fp_hit`→`overall_status`
+//!     consumption was exempted from the fleet pin. The exemption is
+//!     gone; the consumption is pinned instead.
 //!   * lane bookkeeping: `| conf-r1-rev-1 |` at `## U-ledger` END +
 //!     `pub mod r_conf_r1_rev1;` at lib.rs END + sidecar at the
 //!     convention path + zero kernel/src bytes (recount pin freezes
@@ -208,6 +210,9 @@ mod tests {
     /// bound chain (env merge-base → trusted ref → baseline) and
     /// absent-parent FAIL; the depth-1 single-toucher selection is
     /// still gone.
+    ///
+    /// Re-aim (conf-r2-corr): `_trusted_bound` gained a `names_cache`
+    /// parameter (bound candidates' own transitions are evaluated).
     #[test]
     fn confc1_range_walk_verified() {
         let scope = read_anchor(SCOPE_PY);
@@ -215,7 +220,7 @@ mod tests {
             "def replay_last_regen(root, replay_since=None):",
             "\"--reverse\"",
             "rng, \"--\", MANIFEST_REL",
-            "def _trusted_bound(root):",
+            "def _trusted_bound(root, names_cache):",
             "def _merge_base(root, ref):",
             "ABI_FREEZE_REPLAY_BASE",
             "TRUSTED_REF_GLOBS",
@@ -237,10 +242,12 @@ mod tests {
         );
     }
 
-    /// R-CONFR1-1 filed — the trusted bound consults CONTAINMENT
-    /// only (`--is-ancestor` against the `hoplite/*`/`p40/*` remote
-    /// globs) with no gate-status consult; the env var is the only
-    /// CI-wired bound. Pin the defect shape so a fix re-aims it.
+    /// R-CONFR1-1 closed by conf-r2-corr — containment alone no longer
+    /// certifies a bound: every candidate proves its own transition
+    /// clean (`bound proof @`), only refs whose tips are ancestors of
+    /// HEAD certify (integrated lines), and a candidate never binds
+    /// at a ref's own tip. Re-aim (conf-r2-corr): asserts the FIX
+    /// shape — equal-or-stronger (the defect shape is dead code now).
     #[test]
     fn confr1_1_trusted_bound_is_containment_only() {
         let scope = read_anchor(SCOPE_PY);
@@ -248,44 +255,56 @@ mod tests {
             "refs/remotes/origin/hoplite/*",
             "refs/remotes/origin/p40/*",
             "--is-ancestor",
-            "bound = _trusted_bound(root)",
+            "bound = _trusted_bound(root, names_cache)",
             "os.environ.get(\"ABI_FREEZE_REPLAY_BASE\")",
+            "@{upstream}",
+            "refs/remotes/origin/HEAD",
+            "_tip_integrated",
+            "bound proof @",
+            "rejected — its own",
+            "c != tip",
+            "_eval_transition(root, c",
         ] {
-            assert!(scope.contains(needle), "trusted-bound shape drifted: `{needle}`");
+            assert!(scope.contains(needle), "trusted-bound fix shape drifted: `{needle}`");
         }
         for absent in ["check-runs", "check_suites", "conclusion"] {
             assert!(
                 !scope.contains(absent),
-                "a gate-status consult appeared — re-aim this pin (the fix landed): `{absent}`"
+                "a gate-status consult appeared — re-aim this pin: `{absent}`"
             );
         }
     }
 
-    /// R-CONFR1-2 filed — the §13 marker corpus is `cells[2]` alone:
-    /// `row.split(" | ")` cell indexing (an internal ` | ` truncates
-    /// the checked corpus) and `bad_citations` is only ever fed that
-    /// one cell.
+    /// R-CONFR1-2 closed by conf-r2-corr — the coverage corpus is
+    /// still `cells[2]` (the surface cell is the naming contract), but
+    /// the citation corpus is the WHOLE row / whole decision file, and
+    /// `row_cells` never splits inside a backtick span. Re-aim
+    /// (conf-r2-corr): asserts the fix shape — equal-or-stronger.
     #[test]
     fn confr1_2_citations_scoped_to_surface_cell() {
         let scope = read_anchor(SCOPE_PY);
         for needle in [
-            "cells = row.split(\" | \")",
+            "def row_cells(row):",
+            "row.startswith(\" | \", i)",
+            "intick",
+            "cells = row_cells(row)",
             "cells[2][:CORPUS_CAP]",
             "marker_surface_amendment(r)",
+            "decision_text=None",
+            "bad_citations(cite_corpus",
         ] {
-            assert!(scope.contains(needle), "surface-cell corpus shape drifted: `{needle}`");
+            assert!(scope.contains(needle), "citation-scope fix drifted: `{needle}`");
         }
-        // the citation validator still exists (R-CONFC-6 closure holds
-        // for the surface cell itself) — the finding is its SCOPE
         for needle in ["def bad_citations(", "CITE_ROW_RE"] {
             assert!(scope.contains(needle), "citation check drifted: `{needle}`");
         }
     }
 
-    /// R-CONFR1-3 filed — the punctuation `key_hit` path is boundary-
-    /// anchored AND case-sensitive (no `IGNORECASE` inside the
-    /// function body), so `adr-0003` lowercase and `ADR-0003.`
-    /// sentence-final both miss.
+    /// R-CONFR1-3 closed by conf-r2-corr — the punctuation `key_hit`
+    /// path is boundary-anchored AND case-insensitive again, with
+    /// `.`/`-` blocking only before another name char (sentence-final
+    /// `.` hits; `ADR-0003-old`/`x.md.bak` stay blocked). Re-aim
+    /// (conf-r2-corr): asserts the fix shape — equal-or-stronger.
     #[test]
     fn confr1_3_key_hit_case_and_sentence_edges() {
         let scope = read_anchor(SCOPE_PY);
@@ -293,22 +312,28 @@ mod tests {
         let end = scope[at..].find("\ndef where_hit").map(|e| at + e).unwrap_or(scope.len());
         let body = &scope[at..end];
         assert!(
-            body.contains("(?<![A-Za-z0-9_.-])") && body.contains("(?![A-Za-z0-9_.-])"),
+            body.contains("(?<![A-Za-z0-9_.-])"),
             "punctuation boundary anchoring drifted"
+        );
+        assert!(
+            body.contains("IGNORECASE"),
+            "key_hit lost case-insensitivity again"
+        );
+        assert!(
+            body.contains(r#"(?![A-Za-z0-9_]|\.[A-Za-z0-9_.-]|-[A-Za-z0-9_.-])"#),
+            "the sentence-final punctuation boundary drifted"
         );
         assert!(
             !body.contains("key.lower() in corpus.lower()"),
             "the raw substring fallback returned"
         );
-        assert!(
-            !body.contains("IGNORECASE"),
-            "key_hit regained case-insensitivity — re-aim this pin"
-        );
     }
 
-    /// R-CONFR1-4 filed — `run-u17-tcg.sh` keeps honest `fp_hit`
-    /// consumption while the fleet pin still exempts `fp_hit`
-    /// files entirely.
+    /// R-CONFR1-4 closed by conf-r2-corr — `run-u17-tcg.sh` keeps
+    /// honest `fp_hit` consumption and the fleet pin now asserts it
+    /// instead of exempting it. Re-aim (conf-r2-corr): the exemption
+    /// is gone; the consumption pin asserts the increment and the
+    /// `overall_status` gate.
     #[test]
     fn confr1_4_fp_hit_consumption_unpinned() {
         let u17 = read_anchor(U17);
@@ -316,9 +341,14 @@ mod tests {
             assert!(u17.contains(needle), "u17 fp_hit consumption drifted: `{needle}`");
         }
         let pins = read_anchor(CORR_PINS);
+        // the `!src.contains("fp_hit")` clause survives only as the
+        // `for failpat in` branch discriminator; the exemption itself
+        // is gone — an fp_hit runner gets its own consumption asserts.
         assert!(
-            pins.contains("!src.contains(\"fp_hit\")"),
-            "the fp_hit exemption left the fleet pin — re-aim this pin"
+            pins.contains("if src.contains(\"fp_hit\")")
+                && pins.contains("fp_hit=$((fp_hit + 1))")
+                && pins.contains("\\\"$fp_hit\\\" -eq 0"),
+            "the fp_hit consumption pin is missing"
         );
     }
 

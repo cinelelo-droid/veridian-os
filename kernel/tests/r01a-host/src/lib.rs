@@ -10418,6 +10418,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_conf_corr", /* Re-aim (a-conf-corr): the conformance corrective's mod admitted at END */
         "r_conf_r1_corr",
         "r_conf_r1_rev1",
+        "r_conf_r2_corr",
         "r_conf_rev",
         "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
@@ -10796,6 +10797,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-corr-rev-1 |",
         "| conf-r1-corr |",
         "| conf-r1-rev-1 |",
+        "| conf-r2-corr |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| fp-rev-1 |",
@@ -11013,3 +11015,11 @@ pub mod r_mtcore_r1_corr;
 // end-to-end), key_hit case/sentence-final regressions, and the u17
 // fp_hit consumption pin hole.
 pub mod r_conf_r1_rev1;
+
+// conf-r2-corr (this corrective): closes conf-r1-rev-1's four findings
+// — bound candidates self-prove (own transition clean + integrated-line
+// tips only + never at a ref's tip), citations scan every cell/file via
+// a backtick-aware row split, key_hit is case-insensitive and
+// sentence-final-punctuation tolerant again, and the u17 fp_hit
+// consumption is pinned instead of exempted.
+pub mod r_conf_r2_corr;
