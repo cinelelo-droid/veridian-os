@@ -465,7 +465,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 60] = [
+        const FAMILIES: [&str; 61] /* Re-aim (vfscore-r2-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -534,7 +534,7 @@ mod tests {
     "| init-r1-corr |",
     "| U34 |",
     "| U35 |",
-    "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
+    "| U36 |", /* Re-aim (vfscore-r2-corr): literal member restored */ "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
     "| U40 |", /* Re-aim (u40) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */

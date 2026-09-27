@@ -739,7 +739,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 62] = [
+        const FAMILIES: [&str; 63] /* Re-aim (vfscore-r2-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -812,7 +812,7 @@ mod tests {
             // Re-aim (g24): the vars lane lands at END.
             "| G25 |",  /* Re-aim (g25) */
 
-    "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
+    "| U36 |", /* Re-aim (vfscore-r2-corr): literal member restored */ "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
     "| U40 |", /* Re-aim (u40) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */

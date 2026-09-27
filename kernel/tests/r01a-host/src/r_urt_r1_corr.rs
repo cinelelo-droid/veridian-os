@@ -423,7 +423,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 60] = [
+        const FAMILIES: [&str; 61] /* Re-aim (vfscore-r2-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -492,7 +492,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1431"
     "| init-r1-corr |",
     "| U34 |",
     "| U35 |",
-    "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
+    "| U36 |", /* Re-aim (vfscore-r2-corr): literal member restored */ "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
     "| U40 |", /* Re-aim (u40) */
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */

@@ -1794,7 +1794,7 @@ mod tests {
         }
         // END position: only successor-family rows may follow.
 
-        const FAMILIES: [&str; 60] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
+        const FAMILIES: [&str; 61] /* Re-aim (vfscore-r2-corr): +1 member (literal | U36 |) */ /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1862,7 +1862,7 @@ mod tests {
 
     "| rev-class-1 |",  // Re-aim (rev-class-1): review lane row admitted at END
     "| a-class-rev-corr |",  // Re-aim (a-class-rev-corr): corrective lane row admitted at END
-    "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
+    "| U36 |", /* Re-aim (vfscore-r2-corr): literal member restored */ "| U37 |", "| U38 |", /* Re-aim (u38) */  // Re-aim (u37)
     "| U39 |", /* Re-aim (u39) */
     "| U40 |", /* Re-aim (u40) */
         
