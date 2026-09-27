@@ -10389,6 +10389,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_arch_audit1",
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
+        "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10797,6 +10798,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-mem-1 |",
         "| audit-merge-1 |", /* Re-aim (audit-merge-1): merge-audit row admitted sorted */
         "| audit-merge-2 |", /* Re-aim (audit-merge-2): chain-merge audit row admitted sorted */
+        "| audit-merge-3 |", /* Re-aim (audit-merge-3): tip-window merge-audit row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -11211,3 +11213,8 @@ pub mod r_shellverbs_rev1;
 // (MKTEMP_X_MAX = u64 nibble width), split div_ceil chunks, consent
 // derived from the single RO verb table.
 pub mod r_shellverbs_r1_corr;
+
+// Re-aim (merge audit-merge-3): the audit-merge-3 decl appends after
+// the shellverbs chain's decls at END — every prior END-reaching reader
+// carries the successor_admits hatch.
+pub mod r_audit_merge3;

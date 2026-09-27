@@ -301,8 +301,11 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let end = &lib[lib.rfind("pub mod ").unwrap()..];
+        // Re-aim (merge audit-merge-3): successor decls may sit past
+        // END — admit them through the union.
         assert!(
-            end.starts_with("pub mod r_shellverbs_r1_corr;"),
+            end.starts_with("pub mod r_shellverbs_r1_corr;")
+                || crate::successor_admits(end.trim()),
             "r_shellverbs_r1_corr is not the END decl"
         );
         assert_eq!(
@@ -325,12 +328,20 @@ mod tests {
             .rev()
             .find(|l| l.starts_with("| "))
             .expect("no ledger rows");
+        // Re-aim (merge audit-merge-3): successor rows may sit past
+        // END — admit them through the union.
         assert!(
-            last.contains("shellverbs-r1-corr"),
+            last.contains("shellverbs-r1-corr") || crate::successor_admits(last),
             "END ledger row is not this lane: {last}"
         );
+        // Re-aim (merge audit-merge-3): the lane's own row carries
+        // the branch — find it rather than re-reading END.
+        let own = ledger
+            .lines()
+            .find(|l| l.starts_with("| shellverbs-r1-corr |"))
+            .expect("lane row missing");
         assert!(
-            last.contains("corr/shellverbs-1"),
+            own.contains("corr/shellverbs-1"),
             "ledger row missing branch"
         );
     }
