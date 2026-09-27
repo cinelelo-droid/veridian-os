@@ -169,10 +169,11 @@ mod tests {
     /// slot arithmetic + retype, the revoke's per-page sweep.
     #[test]
     fn u22_window_bounds_mint_and_revoke() {
-        let main = read_anchor(INIT_MAIN);
         // Re-aim (wave-a-c3): the leg + its window-base const live in
         // bootcheck/src/gauntlet.rs now; the mint/copy helpers stay in
         // init with the parked multi-process arm.
+        // Re-aim (wave-a-c5): the parked multi-process arm left init —
+        // the mint/copy helpers + INIT_IMAGE_BASE live in the gauntlet.
         let gauntlet = read_anchor(GAUNTLET);
         assert_eq!(
             gauntlet
@@ -194,10 +195,10 @@ mod tests {
 // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
 // Re-aim (u25): r_plat_wire2/r_u25 appended after.
 // Re-aim (ai-g18): r_g18 appended after.
-            main.contains("INIT_IMAGE_BASE: u64 = 0x400000"),
+            gauntlet.contains("INIT_IMAGE_BASE: u64 = 0x400000"),
             "INIT_IMAGE_BASE missing"
         );
-        let count = fn_body(&main, "fn init_image_page_count()");
+        let count = fn_body(&gauntlet, "fn init_image_page_count()");
         let fc = flat(count);
         for tok in [
             "(image_end+0xfff)&!0xfff",
@@ -205,7 +206,7 @@ mod tests {
         ] {
             assert!(fc.contains(tok), "page-count formula lost {tok}");
         }
-        let mint = fn_body(&main, "fn map_init_image_into_vspace(");
+        let mint = fn_body(&gauntlet, "fn map_init_image_into_vspace(");
         let fm = flat(mint);
         for tok in [
             "letframe_slot=base_slot+page_idx;",
@@ -216,7 +217,7 @@ mod tests {
         ] {
             assert!(fm.contains(tok), "mint loop lost {tok}");
         }
-        let revoke = fn_body(&main, "fn revoke_init_image_frames(");
+        let revoke = fn_body(&gauntlet, "fn revoke_init_image_frames(");
         let fr = flat(revoke);
         for tok in [
             "forpage_idxin0..page_count",
@@ -438,7 +439,7 @@ mod tests {
         // the U8-era `VM Pager: failed to retype init image frame`
         // composition is `{prefix} + "failed to retype init image
         // frame"`.
-        let mint = fn_body(&main, "fn map_init_image_into_vspace(");
+        let mint = fn_body(&gauntlet, "fn map_init_image_into_vspace(");
         assert!(
             mint.contains("print(error_prefix);") && mint.contains("failed to retype init image frame"),
             "the mint's prefixed refusal composition is gone"
@@ -480,7 +481,8 @@ mod tests {
             ("fn map_init_image_into_vspace(", &["0x1000"][..]),
             ("fn revoke_init_image_frames(", &[][..]),
         ] {
-            let body = fn_body(&main, sig);
+            // Re-aim (wave-a-c5): the helpers live in the gauntlet.
+            let body = fn_body(&gauntlet, sig);
             let hexes: Vec<&str> = body
                 .split_whitespace()
                 .filter(|w| w.contains("0x"))

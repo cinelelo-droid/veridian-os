@@ -10698,6 +10698,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave_a_c2", /* Re-aim (wave-a-c2): this lane's mod admitted sorted */
         "r_wave_a_c3", /* Re-aim (wave-a-c3): this lane's mod admitted sorted */
         "r_wave_a_c4", /* Re-aim (wave-a-c4): this lane's mod admitted sorted */
+        "r_wave_a_c5", /* Re-aim (wave-a-c5): this lane's mod admitted sorted */
         "rsdp {",
         "sched {",
         "sched_gate",
@@ -11023,6 +11024,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
         "| wave-a-c3 |", /* Re-aim (wave-a-c3): this lane's row admitted sorted */
         "| wave-a-c4 |", /* Re-aim (wave-a-c4): this lane's row admitted sorted */
+        "| wave-a-c5 |", /* Re-aim (wave-a-c5): this lane's row admitted sorted */
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
         "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
@@ -11134,7 +11136,11 @@ pub fn expected_count(path: &str) -> usize {
         // block fused to registry_srv.
         // Re-aim (merge wave-a-c4): duplicate key union — the c4 arm's
         // 1_040 cell wins (its own Re-aim comment trails below).
-        "init/src/main.rs" => 1_040,
+        // Re-aim (wave-a-c5): 1_040 -> 448 — the parked multi-process
+        // block, the registry twin module, and the reg-doomed probe
+        // moved to bootcheck wholesale; init keeps _start's spawn
+        // spine + the bootcheck authority provisioning only.
+        "init/src/main.rs" => 448,
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
         "registry/src/main.rs" => 396,
         "llm_agent/src/main.rs" => 986,
@@ -11738,3 +11744,6 @@ pub mod r_wave_a_c4;
 // the snapshot-vs-live alias window —
 // docs/reviews/REVIEW-CLASS3-R3.md (SOUND 0c/0M/0m/2n).
 pub mod r_class3_r3_rev1;
+
+// Re-aim (wave-a-c5): the probe-move lane's pin module appends at END.
+pub mod r_wave_a_c5;

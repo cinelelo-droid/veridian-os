@@ -248,7 +248,8 @@ mod tests {
         // Re-aim (wave-a-c4): +1 r_wave_a_c4 user -> 62.
         // Re-aim (merge audit-merge-5): +1 r_audit_merge5 itself reads
         // current_value -> 63.
-        assert_eq!(users, 63, "central-table user census drifted");
+        // Re-aim (wave-a-c5): +1 r_wave_a_c5 reads expected_count -> 64.
+        assert_eq!(users, 64, "central-table user census drifted");
 
     }
 

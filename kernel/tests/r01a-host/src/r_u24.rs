@@ -287,7 +287,8 @@ mod tests {
     /// `failed to retype init image frame`).
     #[test]
     fn u24_marker_family_emitted() {
-        let main = read_anchor(INIT_MAIN);
+        // Re-aim (wave-a-c5): the parked multi-process arm left init —
+        // the mint helper lives in the gauntlet.
         let gauntlet = read_anchor(GAUNTLET);
         let leg = fn_body(&gauntlet, "fn validate_demand_paging()");
         assert_eq!(
@@ -327,7 +328,7 @@ mod tests {
         }
         // The mint's threaded prefix composes the refusal the U8
         // wedge rode — `failed to retype init image frame`.
-        let mint = fn_body(&main, "fn map_init_image_into_vspace(");
+        let mint = fn_body(&gauntlet, "fn map_init_image_into_vspace(");
         assert!(
             mint.contains("print(error_prefix);") && mint.contains("failed to retype init image frame"),
             "the mint's prefixed refusal composition is gone"

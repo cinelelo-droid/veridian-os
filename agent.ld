@@ -27,6 +27,18 @@ SECTIONS {
         __echo_srv_end = .;
     } :text
 
+    /* wave-a-c5: the registry twin payload moved to bootcheck wholesale
+       (the multi-process leg is now an unconditional bootcheck leg);
+       inert for every other agent — no input sections match. */
+    . = ALIGN(0x1000);
+    .registry_srv.text : {
+        __registry_srv_start = .;
+        KEEP(*(.registry_srv.text.start))
+        KEEP(*(.registry_srv.text .registry_srv.text.*))
+        KEEP(*(.registry_srv.text.end))
+        __registry_srv_end = .;
+    } :text
+
     . = ALIGN(0x1000);
     .shmem_srv.text : {
         __shmem_srv_start = .;

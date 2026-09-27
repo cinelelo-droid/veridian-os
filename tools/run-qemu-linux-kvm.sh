@@ -7,8 +7,6 @@ cd "$project_root"
 build_mode="debug"
 memory_mib=256
 mode=""
-disable_multiprocess=0
-enable_multiprocess=0
 probe_timeout_s=75
 run_timeout_s=0
 
@@ -23,8 +21,6 @@ Options:
   --release                     Build release artifacts
   --probe-timeout SECONDS       Probe timeout (default: 75)
   --run-timeout SECONDS         Stop final QEMU run after timeout; 0 means no timeout
-  --disable-multiprocess        Build init without default multiprocess feature
-  --enable-multiprocess         Explicitly enable init experimental-multiprocess feature
 USAGE
 }
 
@@ -69,14 +65,6 @@ while [[ $# -gt 0 ]]; do
             run_timeout_s="${2:?missing seconds}"
             shift 2
             ;;
-        --disable-multiprocess)
-            disable_multiprocess=1
-            shift
-            ;;
-        --enable-multiprocess)
-            enable_multiprocess=1
-            shift
-            ;;
         -h|--help)
             usage
             exit 0
@@ -88,7 +76,6 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$mode" ]] || die "missing mode"
-[[ "$disable_multiprocess" -eq 0 || "$enable_multiprocess" -eq 0 ]] || die "use either --disable-multiprocess or --enable-multiprocess"
 
 export PATH="$PATH:$HOME/.cargo/bin"
 require_cmd cargo
@@ -176,13 +163,10 @@ build_disk() {
     cargo "${kernel_args[@]}"
 
     log "[BUILD] Building init (${build_mode})"
+    # wave-a-c5: the experimental-multiprocess flag folded into the
+    # bootcheck domain (unconditional leg) — init builds featureless.
     local init_args=(build -p init --target x86_64-unknown-none)
     init_args+=("${release_args[@]}")
-    if [[ "$disable_multiprocess" -eq 1 ]]; then
-        init_args+=(--no-default-features)
-    elif [[ "$enable_multiprocess" -eq 1 ]]; then
-        init_args+=(--features experimental-multiprocess)
-    fi
     with_rustflags "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo "${init_args[@]}"
 
     log "[BUILD] Building registry (${build_mode})"
@@ -199,13 +183,9 @@ build_disk() {
 
     local target_dir="target/x86_64-unknown-none/${build_mode}"
     cp "${target_dir}/llm_agent" target/llm_agent.elf
-    if [[ "$disable_multiprocess" -eq 0 ]]; then
-        cp "${target_dir}/registry" target/registry.elf
-        cp "${target_dir}/vision_agent" target/vision_agent.elf
-        (cd target && tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
-    else
-        (cd target && tar --format=ustar -cf initramfs.tar llm_agent.elf dummy.safetensors)
-    fi
+    cp "${target_dir}/registry" target/registry.elf
+    cp "${target_dir}/vision_agent" target/vision_agent.elf
+    (cd target && tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
 
     local kernel_elf="${target_dir}/veridian-kernel"
     local kernel_bin="${target_dir}/veridian-kernel.bin"

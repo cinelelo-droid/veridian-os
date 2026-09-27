@@ -9,18 +9,22 @@
 //! constants (init mints its bootstrap masters into this root at the same
 //! slot numbers before the sentinel cap lands).
 //!
-//! Parked this step: the `validate_multi_process` leg — fused to the
-//! `registry_srv` in-image twin, which stays in init until the twin moves
-//! wholesale (map §7); the multi-process call arm in `sender_loop` is
-//! documented in `docs/tracku/WAVE-A-C3.md`.
+//! wave-a-c5: the parked `validate_multi_process` leg moved in together
+//! with the `registry_srv` in-image twin (now `bootcheck::payload_
+//! registry`), and the `[REG] reply-failure` doomed-probe block moved
+//! out of `_start` — the multi-process leg is unconditional (the
+//! `experimental-multiprocess` flag is gone; WAVE-A-C5.md documents
+//! the fold).
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use bootcheck::payload_common::*;
 use bootcheck::payload_console::*;
 use bootcheck::payload_echo::*;
+use bootcheck::payload_registry::*;
 use bootcheck::payload_shmem::*;
 use bootcheck::payload_shell::*;
+use libveridian::ipc::ServiceName;
 use libveridian::types::*;
 use veridian_shared::ddenv::DDENV_CLASS_GENERIC;
 use veridian_shared::inventory::{
@@ -1299,6 +1303,541 @@ pub(crate) fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
+// ── Track U wave-a-c5: the reg-doomed probe (from init `_start`) ─────
+//
+// 11.4 (C1): the doomed registry client's observation flag — set when
+// its CALL resumes with the typed IPC-timeout error, i.e. it provably
+// left reply-wait before the server answered.
+static REG_DOOMED_TIMED_OUT: AtomicBool = AtomicBool::new(false);
+
+/// 11.4 (C1): domain-CSpace slot of the doomed client's TCB cap — the
+/// thread shares bootcheck's CSpace, so it can also steer its own TCB.
+/// Same slot number the block used inside init's root.
+const REG_DOOMED_TCB_SLOT: u64 = 141;
+
+/// 11.4 (C1) fixture thread entry — a managed thread inside
+/// bootcheck's own VSpace/CSpace. The CALL carries extra words
+/// (r10 != 0), which keeps it off the arch fastpath: after delivery the
+/// thread sits in reply-wait with an armed IPC deadline (r15) while
+/// the caller starves the lowered-priority server — the deadline fires
+/// mid-call.
+#[inline(never)]
+fn reg_doomed_client_entry() -> ! {
+    // a-sch-corr: a-v1-corr's wire-name bound (is_wire_formed —
+    // nonempty/NUL-padded/UTF-8) makes the old all-zero name decode
+    // BAD_REQUEST instead of NOT_FOUND. Use a well-formed unregistered
+    // name so the lookup still misses (status 1) and the leg passes.
+    let name = ServiceName::from_str("no-such-svc").into_words();
+    let mut out = RecvOutput::new();
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
+            inout("rdx") 0u64 => _, // label
+            inout("r10") 4u64 => _, // extra words — keeps the CALL off the fastpath
+            inout("r8") name.as_ptr() as u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut RecvOutput as u64 => _,
+            inout("r15") 50_000u64 => _, // IPC deadline (us) — fires mid reply-wait
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    if word0 == SYS_ERR_IPC_TIMEOUT {
+        REG_DOOMED_TIMED_OUT.store(true, Ordering::Relaxed);
+        print("[reg-doomed] call timed out in reply-wait\n");
+    } else {
+        print("[reg-doomed] call returned before the deadline\n");
+    }
+    // Hand the CPU back: drop below the caller and suspend — bootcheck
+    // stays the only high-priority actor until the fixture completes.
+    let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_DOOMED_TCB_SLOT, 60, 0, 0, 0) };
+    let _ = unsafe { syscall(SYS_TCB_SUSPEND, REG_DOOMED_TCB_SLOT, 0, 0, 0, 0) };
+    loop {
+        yield_now();
+    }
+}
+
+/// 11.4 (C1): a normal OP_LOOKUP over SYS_CALL — returns the registry's
+/// reply word0 (its status), SYS_ERR_IPC_TIMEOUT when `timeout_us`
+/// elapsed first, or u64::MAX when the call itself failed. The bounded
+/// deadline keeps the fixture from hanging the boot if the server is
+/// unreachable.
+fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    // a-sch-corr: wire-formed unregistered name — see
+    // reg_doomed_client_entry.
+    let name = ServiceName::from_str("no-such-svc").into_words();
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
+            inout("rdx") 0u64 => _, // label
+            inout("r10") 4u64 => _, // extra words: the (empty) service name
+            inout("r8") name.as_ptr() as u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") timeout_us => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    word0
+}
+
+/// Phase 11.4 (C1): registry reply-failure hardening — verbatim lift
+/// of the `_start` inline block (wave-a-c5). A doomed client — a
+/// managed thread inside this domain's own VSpace/CSpace — CALLs the
+/// naming server carrying extra words, which keeps the CALL off the
+/// arch fastpath: after delivery the thread sits in reply-wait with an
+/// armed IPC deadline while this thread, outranking the
+/// temporarily-starved server, keeps it from replying until the
+/// deadline fires mid-call. The server's REPLY_RECV then gets
+/// u64::MAX; the C1 hardening logs the failure and re-arms its
+/// receive, and the post-death lookup below must still be served.
+///
+/// Registry authority arrives pre-READY: `provision_bootcheck_
+/// authority` copies init's registry endpoint (slot 51) and the
+/// registry agent's managed TCB (slot 201) into this root — the same
+/// numbers `CPTR_REGISTRY_ENDPOINT`/`REG_AGENT_TCB_SLOT` name here.
+pub(crate) fn validate_registry_reply_failure() -> bool {
+    macro_rules! fail {
+        ($msg:expr) => {{
+            print($msg);
+            return false;
+        }};
+    }
+
+    // loader: tcb_slot = 201 + agent_idx*10; the registry agent is
+    // idx 0.
+    const REG_AGENT_TCB_SLOT: u64 = 201;
+    let mut probe_out = RecvOutput::new();
+    // Probe: a benign lookup returns only if the server completed a
+    // full REPLY_RECV cycle — i.e. it is parked waiting for the next
+    // message now. The bounded deadline keeps a missing server from
+    // hanging the boot.
+    let probe = reg_lookup_call(&mut probe_out, 1_000_000);
+    if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
+        print("[REG] reply-failure tolerated: SKIP (registry unreachable)\n");
+    } else if retype_tcb(REG_DOOMED_TCB_SLOT) == u64::MAX
+        || tcb_create(REG_DOOMED_TCB_SLOT, 0) == u64::MAX
+        || tcb_set_priority(REG_DOOMED_TCB_SLOT, 200) == u64::MAX
+        || tcb_configure(
+            REG_DOOMED_TCB_SLOT,
+            reg_doomed_client_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+    {
+        print("[REG] reply-failure tolerated: SKIP (doomed spawn failed)\n");
+    } else if tcb_set_priority(REG_AGENT_TCB_SLOT, 60) == u64::MAX {
+        print("[REG] reply-failure tolerated: SKIP (priority control failed)\n");
+        let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+    } else {
+        let _ = tcb_start(REG_DOOMED_TCB_SLOT);
+        // The caller (128) outranks the starved server (60): these
+        // yields run bootcheck or the doomed thread, never the server,
+        // until the armed deadline has fired in reply-wait and the
+        // doomed thread has observed the typed timeout.
+        let mut spins = 0u64;
+        while !REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed) {
+            yield_now();
+            spins += 1;
+            if spins > 2_000_000 {
+                break;
+            }
+        }
+        let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed);
+        let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+        let _ = tcb_set_priority(REG_AGENT_TCB_SLOT, 128);
+        // The server now processes the dead client's message: the reply
+        // fails (u64::MAX), the hardened loop tolerates it and re-arms,
+        // and this normal lookup must still be served.
+        let mut post_out = RecvOutput::new();
+        let word0 = reg_lookup_call(&mut post_out, 2_000_000);
+        if doomed_timed_out && (word0 == 0 || word0 == 1) {
+            print("[REG] reply-failure tolerated: PASS\n");
+        } else {
+            fail!("[REG] reply-failure tolerated: FAIL\n");
+        }
+    }
+    true
+}
+
+// ── Track U wave-a-c5: the multi-process leg (was parked in init) ────
+//
+// Moved wholesale with the `registry_srv` in-image twin (map §7) — now
+// `bootcheck::payload_registry`, collected into `bootcheck.elf`'s
+// `.registry_srv.text` section by agent.ld. The `experimental-
+// multiprocess` feature flag is gone: the leg runs unconditionally at
+// the Phase-6 position (see WAVE-A-C5.md for the fold decision).
+
+fn cleanup_multi_process_resources(
+    has_tcb_thread: bool,
+    has_endpoint: bool,
+    has_cspace_root: bool,
+    code_pages: usize,
+) {
+    if has_tcb_thread {
+        let _ = tcb_suspend(CPTR_ECHO_TCB);
+        let _ = tcb_delete(CPTR_ECHO_TCB);
+    }
+
+    if has_endpoint {
+        let _ = cnode_revoke(CPTR_ECHO_ENDPOINT);
+    }
+
+    for page_idx in 0..code_pages {
+        let _ = cnode_revoke(CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64);
+    }
+
+    if has_cspace_root {
+        let _ = cnode_revoke(CPTR_ECHO_CSPACE_ROOT);
+    }
+}
+
+fn validate_multi_process() -> bool {
+    macro_rules! fail {
+        ($msg:expr) => {{
+            print($msg);
+            return false;
+        }};
+    }
+
+    print("[init-tx] --- Spawning Registry Service ---\n");
+    let reg_vspace = vspace_create();
+    if reg_vspace == u64::MAX {
+        fail!("[init-tx] reg vspace create failed\n");
+    }
+
+    let reg_start = registry_payload_start_addr();
+    let reg_end = registry_payload_end_inclusive_addr();
+    let reg_start_page = reg_start & !0xFFF;
+    let reg_end_page = ((reg_end + 1) + 0xFFF) & !0xFFF;
+    let reg_pages = ((reg_end_page - reg_start_page) / 0x1000) as usize;
+    if reg_pages > REGISTRY_CODE_MAX_PAGES {
+        fail!("[init-tx] reg code payload exceeds reserved slots\n");
+    }
+
+    if retype_endpoint(CPTR_TEST_REGISTRY_ENDPOINT) == u64::MAX {
+        fail!("[init-tx] reg ep retype failed\n");
+    }
+    if retype_endpoint(CPTR_TEST_REGISTRY_FAULT_ENDPOINT) == u64::MAX {
+        fail!("[init-tx] reg fault ep retype failed\n");
+    }
+    if retype_cnode_into(CPTR_TEST_REGISTRY_CSPACE_ROOT, 6) == u64::MAX {
+        fail!("[init-tx] reg cspace retype failed\n");
+    }
+    if cnode_copy(0, CPTR_TEST_REGISTRY_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
+        fail!("[init-tx] reg cspace self copy failed\n");
+    }
+
+    // Copy full endpoint to Slot 1 so Registry can receive
+    if cnode_copy(
+        CPTR_TEST_REGISTRY_ENDPOINT,
+        CPTR_TEST_REGISTRY_CSPACE_ROOT,
+        CHILD_CSPACE_REGISTRY_SLOT,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] reg ep copy failed\n");
+    }
+    if cnode_copy(
+        CPTR_TEST_REGISTRY_FAULT_ENDPOINT,
+        CPTR_TEST_REGISTRY_CSPACE_ROOT,
+        TEST_REGISTRY_PAGER_SLOT,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] reg pager ep copy failed\n");
+    }
+
+    for page_idx in 0..reg_pages {
+        let frame_slot = CPTR_TEST_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
+        if retype_frame_4k_into(frame_slot) == u64::MAX {
+            fail!("[init-tx] reg code frame retype failed\n");
+        }
+        let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
+        if frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX {
+            fail!("[init-tx] reg frame map failed\n");
+        }
+        unsafe {
+            copy_page(
+                local_map as *mut u8,
+                (reg_start_page + page_idx as u64 * 0x1000) as *const u8,
+            );
+        }
+        if frame_unmap(frame_slot) == u64::MAX {
+            fail!("[init-tx] reg frame unmap failed\n");
+        }
+        let target_vaddr = reg_start_page + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, reg_vspace, target_vaddr, FRAME_MAP_EXEC) == u64::MAX {
+            fail!("[init-tx] reg vspace map failed\n");
+        }
+    }
+
+    let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
+    let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
+    let rodata_start_page = rodata_start & !0xFFF;
+    let rodata_end_page = (rodata_end + 0xFFF) & !0xFFF;
+    let rodata_pages = ((rodata_end_page - rodata_start_page) / 0x1000) as usize;
+
+    for page_idx in 0..rodata_pages {
+        let frame_slot = CPTR_TEST_REGISTRY_RODATA_FRAME_BASE + page_idx as u64;
+        if retype_frame_4k_into(frame_slot) == u64::MAX {
+            fail!("[init-tx] reg rodata frame retype failed\n");
+        }
+        let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
+        if frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX {
+            fail!("[init-tx] reg rodata frame map failed\n");
+        }
+        unsafe {
+            copy_page(
+                local_map as *mut u8,
+                (rodata_start_page + page_idx as u64 * 0x1000) as *const u8,
+            );
+        }
+        if frame_unmap(frame_slot) == u64::MAX {
+            fail!("[init-tx] reg rodata frame unmap failed\n");
+        }
+        let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, reg_vspace, target_vaddr, 0) == u64::MAX {
+            fail!("[init-tx] reg rodata vspace map failed\n");
+        }
+    }
+
+    if retype_tcb(CPTR_TEST_REGISTRY_TCB) == u64::MAX {
+        fail!("[init-tx] reg tcb retype failed\n");
+    }
+    if tcb_create(CPTR_TEST_REGISTRY_TCB, 0) == u64::MAX {
+        fail!("[init-tx] reg tcb create failed\n");
+    }
+    if tcb_configure(
+        CPTR_TEST_REGISTRY_TCB,
+        registry_server_entry_addr(),
+        0,
+        reg_vspace,
+        CPTR_TEST_REGISTRY_CSPACE_ROOT,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] reg tcb config failed\n");
+    }
+    if tcb_set_fault_handler(CPTR_TEST_REGISTRY_TCB, CPTR_TEST_REGISTRY_FAULT_ENDPOINT) == u64::MAX
+    {
+        fail!("[init-tx] reg fault handler config failed\n");
+    }
+    if tcb_start(CPTR_TEST_REGISTRY_TCB) == u64::MAX {
+        fail!("[init-tx] reg tcb start failed\n");
+    }
+
+    // Mint Send-Only Registry Cap to CPTR_MINT_ENDPOINT
+    // Registry Endpoint minted directly into child CSpaces later
+
+    print("[init-tx] --- Spawning Echo Service ---\n");
+    let echo_vspace = vspace_create();
+    if echo_vspace == u64::MAX {
+        fail!("[init-tx] echo vspace create failed\n");
+    }
+
+    let echo_start = echo_payload_start_addr();
+    let echo_end = echo_payload_end_inclusive_addr();
+    let echo_start_page = echo_start & !0xFFF;
+    let echo_end_page = ((echo_end + 1) + 0xFFF) & !0xFFF;
+    let echo_pages = ((echo_end_page - echo_start_page) / 0x1000) as usize;
+    if echo_pages > ECHO_CODE_MAX_PAGES {
+        fail!("[init-tx] echo code payload exceeds reserved slots\n");
+    }
+
+    if retype_endpoint(CPTR_ECHO_ENDPOINT) == u64::MAX {
+        fail!("[init-tx] echo ep retype failed\n");
+    }
+    if retype_cnode_into(CPTR_ECHO_CSPACE_ROOT, 6) == u64::MAX {
+        fail!("[init-tx] echo cspace retype failed\n");
+    }
+    if cnode_copy(0, CPTR_ECHO_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
+        fail!("[init-tx] echo cspace self copy failed\n");
+    }
+
+    // Slot 1: Registry Send-Only
+    if cnode_mint(
+        CPTR_TEST_REGISTRY_ENDPOINT,
+        CPTR_ECHO_CSPACE_ROOT,
+        CHILD_CSPACE_REGISTRY_SLOT,
+        CAP_RIGHT_WRITE | CAP_RIGHT_GRANT,
+        0,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] echo reg ep mint failed\n");
+    }
+    // Slot 2: Echo Full Endpoint
+    if cnode_copy(
+        CPTR_ECHO_ENDPOINT,
+        CPTR_ECHO_CSPACE_ROOT,
+        ECHO_SERVICE_ENDPOINT_SLOT,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] echo full ep copy failed\n");
+    }
+
+    // Slot 3: Echo endpoint transferable to the Registry for lookup replies.
+    if cnode_mint(
+        CPTR_ECHO_ENDPOINT,
+        CPTR_ECHO_CSPACE_ROOT,
+        ECHO_SENDONLY_ENDPOINT_SLOT,
+        CAP_RIGHT_WRITE | CAP_RIGHT_GRANT,
+        0,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] echo mint send-only ep failed\n");
+    }
+
+    for page_idx in 0..echo_pages {
+        let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
+        if retype_frame_4k_into(frame_slot) == u64::MAX {
+            fail!("[init-tx] echo code frame retype failed\n");
+        }
+        let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
+        if frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX {
+            fail!("[init-tx] echo frame map failed\n");
+        }
+        unsafe {
+            copy_page(
+                local_map as *mut u8,
+                (echo_start_page + page_idx as u64 * 0x1000) as *const u8,
+            );
+        }
+        if frame_unmap(frame_slot) == u64::MAX {
+            fail!("[init-tx] echo frame unmap failed\n");
+        }
+        let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, echo_vspace, target_vaddr, FRAME_MAP_EXEC) == u64::MAX {
+            fail!("[init-tx] echo vspace map failed\n");
+        }
+    }
+
+    let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
+    let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
+    let rodata_start_page = rodata_start & !0xFFF;
+    let rodata_end_page = (rodata_end + 0xFFF) & !0xFFF;
+    let rodata_pages = ((rodata_end_page - rodata_start_page) / 0x1000) as usize;
+
+    for page_idx in 0..rodata_pages {
+        let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
+        if retype_frame_4k_into(frame_slot) == u64::MAX {
+            fail!("[init-tx] echo rodata frame retype failed\n");
+        }
+        let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
+        if frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX {
+            fail!("[init-tx] echo rodata frame map failed\n");
+        }
+        unsafe {
+            copy_page(
+                local_map as *mut u8,
+                (rodata_start_page + page_idx as u64 * 0x1000) as *const u8,
+            );
+        }
+        if frame_unmap(frame_slot) == u64::MAX {
+            fail!("[init-tx] echo rodata frame unmap failed\n");
+        }
+        let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, echo_vspace, target_vaddr, 0) == u64::MAX {
+            fail!("[init-tx] echo rodata vspace map failed\n");
+        }
+    }
+
+    if retype_tcb(CPTR_ECHO_TCB) == u64::MAX {
+        fail!("[init-tx] echo tcb retype failed\n");
+    }
+    if tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX {
+        fail!("[init-tx] echo tcb create failed\n");
+    }
+    if tcb_configure(
+        CPTR_ECHO_TCB,
+        echo_server_entry_addr(),
+        0,
+        echo_vspace,
+        CPTR_ECHO_CSPACE_ROOT,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] echo tcb config failed\n");
+    }
+    if tcb_start(CPTR_ECHO_TCB) == u64::MAX {
+        fail!("[init-tx] echo tcb start failed\n");
+    }
+
+    for _ in 0..10 {
+        yield_now();
+    }
+
+    print("[init-tx] --- Testing Registry Lookup ---\n");
+    let name_w0 = u64::from_le_bytes([b'e', b'c', b'h', b'o', 0, 0, 0, 0]);
+    let lookup_payload = [REGISTRY_CMD_LOOKUP, name_w0, 0, 0, 0];
+
+    // Send to Registry to create a pending reply channel (since we use Call? No, we use Send and provide a reply endpoint).
+    // Let's pass our dedicated reply endpoint.
+    if retype_endpoint(CPTR_TEST_REGISTRY_REPLY_ENDPOINT) == u64::MAX {
+        fail!("[init-tx] registry reply ep retype failed\n");
+    }
+    let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
+    if send_words_with_caps(CPTR_TEST_REGISTRY_ENDPOINT, 0, &lookup_payload, &caps) == u64::MAX {
+        fail!("[init-tx] registry lookup send failed\n");
+    }
+
+    // Wait for reply from registry on CPTR_TEST_REGISTRY_REPLY_ENDPOINT
+    let mut out = RecvOutput::new();
+    if recv_word(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out) == u64::MAX {
+        fail!("[init-tx] registry lookup recv failed\n");
+    }
+
+    if out.words[0] != 0 {
+        fail!("[init-tx] registry lookup returned failure\n");
+    }
+
+    if out.extra_caps_count == 0 {
+        fail!("[init-tx] registry did not return cap\n");
+    }
+
+    let echo_resolved_cptr = out.cap_slots[0];
+    print("[init-tx] Registry lookup OK, got endpoint cap\n");
+
+    // Security test: try to receive on the obtained capability
+    let mut dummy_out = RecvOutput::new();
+    if recv_word(echo_resolved_cptr, &mut dummy_out) != u64::MAX {
+        fail!("[init-tx] SECURITY FAULT: Received message on send-only capability!\n");
+    }
+    print("[init-tx] Security negative test (Send-Only cap recv) OK\n");
+
+    print("[init-tx] --- Testing IPC and Shared Memory with Echo ---\n");
+    let test_word = ECHO_MAGIC;
+    let echo_payload = [test_word];
+    if send_words(echo_resolved_cptr, ECHO_LABEL, &echo_payload) == u64::MAX {
+        fail!("[init-tx] echo send to resolved endpoint failed\n");
+    }
+
+    let mut out_echo = RecvOutput::new();
+    if recv_word(CPTR_ECHO_ENDPOINT, &mut out_echo) == u64::MAX {
+        fail!("[init-tx] echo direct recv failed (wait, echo replies to its own endpoint?)\n");
+    }
+
+    let expected = test_word ^ 0xFFFF_FFFF_FFFF_FFFF;
+    if out_echo.label != ECHO_LABEL + 1 || out_echo.length < 1 || out_echo.words[0] != expected {
+        fail!("[init-tx] echo response mismatch\n");
+    }
+
+    print("[init-tx] multi-process echo test OK\n");
+    true
+}
+
 pub(crate) fn sender_loop(endpoint_cptr: u64) -> ! {
     if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
         if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
@@ -1494,8 +2033,13 @@ pub(crate) fn sender_loop(endpoint_cptr: u64) -> ! {
     }
 
     // -- Phase 6: Multi-process Echo Server --
-    // A-c3: parked — the leg is fused to the `registry_srv` in-image twin,
-    // which stays in init until the twin moves wholesale (map §7, A-c5).
+    // A-c5: moved with the registry twin — unconditional (the
+    // `experimental-multiprocess` flag folded default-on here).
+    if !validate_multi_process() {
+        loop {
+            yield_now();
+        }
+    }
     if !validate_ioport_and_interrupts() {
         loop {
             yield_now();

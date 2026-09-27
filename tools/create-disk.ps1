@@ -9,9 +9,7 @@
 param(
     [string]$BuildMode = "debug",
     [string]$OutputImage = "disk.img",
-    [string]$KernelFeatures = "",
-    [switch]$EnableMultiProcess,
-    [switch]$DisableMultiProcess
+    [string]$KernelFeatures = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -73,15 +71,8 @@ $buildArgsInit = @("build", "-p", "init", "--target", "x86_64-unknown-none")
 if ($BuildMode -eq "release") {
     $buildArgsInit += "--release"
 }
-if ($DisableMultiProcess) {
-    Write-Host "[BUILD] Init multiprocess feature: disabled (explicit override)" -ForegroundColor DarkCyan
-    $buildArgsInit += "--no-default-features"
-} elseif ($EnableMultiProcess) {
-    Write-Host "[BUILD] Init multiprocess feature: enabled (explicit)" -ForegroundColor Cyan
-    $buildArgsInit += @("--features", "experimental-multiprocess")
-} else {
-    Write-Host "[BUILD] Init multiprocess feature: enabled (default)" -ForegroundColor Cyan
-}
+# wave-a-c5: the experimental-multiprocess flag folded into the
+# bootcheck domain (unconditional leg) — init builds featureless.
 if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "r01c2-smp-migration" }) {
     Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "r01c2-runtime")
@@ -173,18 +164,13 @@ if ($pythonCmd) {
 
 # First, collect all userland ELF files
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
-if (-not $DisableMultiProcess) {
-    Copy-Item $registryElf -Destination "target\registry.elf"
-    Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
-}
+Copy-Item $registryElf -Destination "target\registry.elf"
+Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
 
 # Create a tar archive with the agents
 Set-Location target
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "dummy.safetensors")
-if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")
-}
+$initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")
 tar --format=ustar -cf initramfs.tar $initramfsEntries
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Failed to create initramfs.tar!" -ForegroundColor Red

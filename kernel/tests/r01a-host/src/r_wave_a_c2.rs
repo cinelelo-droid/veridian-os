@@ -75,11 +75,13 @@ mod tests {
             !cargo.contains("[features]\ndefault"),
             "features must not be defaulted on"
         );
-        // init's dep edge is a plain path dep.
+        // Re-aim (wave-a-c5): the dep edge itself is gone — the
+        // parked multi-process leg + registry twin moved to bootcheck
+        // wholesale and init links no payload modules anymore.
         let init_cargo = read_anchor("init/Cargo.toml");
         assert!(
-            init_cargo.contains("bootcheck = { path = \"../bootcheck\" }"),
-            "init Cargo.toml missing the plain dep edge"
+            !init_cargo.contains("bootcheck"),
+            "init Cargo.toml still links the bootcheck lib"
         );
     }
 
@@ -156,37 +158,49 @@ mod tests {
         ] {
             assert!(!main.contains(gone), "init/src/main.rs still has gauntlet `{gone}`");
         }
-        // The payload_echo glob stays (the parked multi-process leg is
-        // fused to the registry twin until A-c5); the other four went
-        // with their staging legs.
-        assert!(
-            main.contains("use bootcheck::payload_echo::*;"),
-            "init/src/main.rs missing the payload_echo import"
-        );
+        // Re-aim (wave-a-c5): the payload_echo glob left too — the
+        // parked multi-process leg + registry twin moved wholesale;
+        // init/src/main.rs links nothing from the bootcheck crate, and
+        // the reg-doomed probe block is gone with them.
         for banned in [
+            "use bootcheck::payload_echo::*;",
             "use bootcheck::payload_common::*;",
             "use bootcheck::payload_console::*;",
             "use bootcheck::payload_shmem::*;",
             "use bootcheck::payload_shell::*;",
+            "use bootcheck::payload_registry::*;",
+            "mod registry_srv;",
+            ".registry_srv.text",
+            "fn validate_multi_process(",
+            "fn cleanup_multi_process_resources(",
+            "fn reg_doomed_client_entry(",
+            "fn reg_lookup_call(",
+            "REG_DOOMED_TIMED_OUT",
+            "REG_DOOMED_TCB_SLOT",
         ] {
             assert!(
                 !main.contains(banned),
-                "init/src/main.rs re-imported `{banned}`"
+                "init/src/main.rs kept `{banned}`"
             );
         }
         // Re-aim (wave-a-c4): +1 — `deliver_bootcheck_choreo` arms the
         // choreo doorbell at the end of the provision leg.
+        // Re-aim (wave-a-c5): +1 — the probe-delivery comment inside
+        // the registry-spawn branch names bootcheck once more.
         assert_eq!(
             main.matches("bootcheck").count(),
-            14,
-            "init/src/main.rs names bootcheck beyond the wave-a-c4 set"
+            15,
+            "init/src/main.rs names bootcheck beyond the wave-a-c5 set"
         );
     }
 
-    /// Staging door unchanged: init still owns the copy path.
     /// Re-aim (wave-a-c3): the staging spine's call sites moved with
-    /// the gauntlet to bootcheck/src/gauntlet.rs — init keeps only the
-    /// shared helpers the parked multi-process leg still uses.
+    /// the gauntlet to bootcheck/src/gauntlet.rs — init kept only the
+    /// shared helpers the parked multi-process leg still used.
+    /// Re-aim (wave-a-c5): the staging spine moved wholesale — init
+    /// carries none of it; the shared helpers and the echo-payload
+    /// address users all live in `bootcheck/src/gauntlet.rs` and the
+    /// registry twin in `bootcheck/src/payload_registry.rs`.
     #[test]
     fn staging_spine_untouched() {
         let main = read_anchor(INIT_MAIN);
@@ -195,18 +209,13 @@ mod tests {
             "fn init_image_page_count()",
             "fn map_init_image_into_vspace(",
             "fn revoke_init_image_frames(",
-            // The parked multi-process leg still names the echo payload
-            // addresses (fused to the registry twin until A-c5).
             "echo_payload_start_addr()",
             "echo_payload_end_inclusive_addr()",
-            // The registry twin stays in init this wave (not A-c2 scope)
-            // — its sections live in init/src/registry_srv.rs (pinned in
-            // registry_twin_untouched) and init still stages it.
             "mod registry_srv;",
         ] {
             assert!(
-                main.contains(needle),
-                "init/src/main.rs lost staging `{needle}`"
+                !main.contains(needle),
+                "init/src/main.rs kept staging `{needle}`"
             );
         }
         let gauntlet = read_anchor("bootcheck/src/gauntlet.rs");
@@ -362,23 +371,29 @@ mod tests {
         }
     }
 
-    /// The registry twin is NOT A-c2 scope — it stays inside init's
-    /// image and inside init/src verbatim this wave.
+    /// Re-aim (wave-a-c5): the registry twin moved wholesale — it is
+    /// `bootcheck/src/payload_registry.rs` now (same `.registry_srv.
+    /// text` section, collected by agent.ld for bootcheck.elf), and
+    /// init/src/registry_srv.rs is gone.
     #[test]
     fn registry_twin_untouched() {
-        let reg = read_anchor("init/src/registry_srv.rs");
+        let reg = read_anchor("bootcheck/src/payload_registry.rs");
         assert!(
             reg.contains(".registry_srv.text"),
-            "registry twin left init/src early"
+            "registry twin payload missing"
         );
-        let main = read_anchor(INIT_MAIN);
+        assert!(
+            !repo_root().join("init/src/registry_srv.rs").exists(),
+            "init/src/registry_srv.rs survived the wholesale move"
+        );
+        let gauntlet = read_anchor("bootcheck/src/gauntlet.rs");
         for needle in [
-            "registry_srv::registry_payload_start_addr()",
-            "registry_srv::registry_server_entry_addr()",
+            "registry_payload_start_addr()",
+            "registry_server_entry_addr()",
         ] {
             assert!(
-                main.contains(needle),
-                "init lost the registry staging `{needle}`"
+                gauntlet.contains(needle),
+                "bootcheck lost the registry staging `{needle}`"
             );
         }
     }

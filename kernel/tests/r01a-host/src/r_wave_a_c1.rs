@@ -192,9 +192,13 @@ mod tests {
                     // provisioning/sentinel fns, and their comments.
                     // Re-aim (wave-a-c4): +1 — the provision leg ends on
                     // `deliver_bootcheck_choreo` (the choreo doorbell).
+                    // Re-aim (wave-a-c5): the bootcheck lib edge dropped
+                    // with the parked leg — the import assert is gone;
+                    // +1 over the c4 count for the probe-delivery comment
+                    // inside the registry-spawn branch.
                     assert!(
-                        text.contains("use bootcheck::payload_echo::*;"),
-                        "init/src/main.rs missing the payload_echo import"
+                        !text.contains("use bootcheck::"),
+                        "init/src/main.rs still links the bootcheck lib"
                     );
                     assert!(
                         text.contains("spec.elf_name == \"bootcheck.elf\""),
@@ -202,8 +206,8 @@ mod tests {
                     );
                     assert_eq!(
                         text.matches("bootcheck").count(),
-                        14,
-                        "{rel} names bootcheck beyond the wave-a-c4 set"
+                        15,
+                        "{rel} names bootcheck beyond the wave-a-c5 set"
                     );
                     for banned in [
                         "use bootcheck::payload_common::*;",

@@ -265,10 +265,18 @@ build_disk() {
     fi
 
     local tar_entries=()
-    for member in virtio_blk_driver vfs_server console tmpfs shell; do
+    # wave-a-c5: the reg-doomed probe prints `[REG] reply-failure
+    # tolerated:` from `bootcheck.elf` — stage the domain so the REG
+    # chain keeps its gate.
+    for member in virtio_blk_driver vfs_server console tmpfs shell bootcheck; do
         crate="$member"
         feat_args=()
         [[ "$member" == "virtio_blk_driver" ]] && crate="virtio-blk-driver" && feat_args+=(--features storage-d1)
+        # r01c2-runtime lives in the bootcheck crate since wave-a-c3;
+        # forward it when passed via --init-features (init keeps the flag
+        # as a no-op for run-script parity).
+        [[ "$member" == "bootcheck" && ",$init_features," == *",r01c2-runtime,"* ]] \
+            && feat_args+=(--features r01c2-runtime)
         with_rustflags "$AGENT_RUSTFLAGS" \
             cargo build -p "$crate" --target x86_64-unknown-none --release "${feat_args[@]}"
         cp "$cargo_target/x86_64-unknown-none/release/$crate" "$stage/$member.elf"

@@ -149,7 +149,9 @@ mod tests {
     /// closure shapes are pinned by `r_door2_corr`.
     #[test]
     fn latent_mechanism_pins() {
-        let legacy = read_anchor("init/src/registry_srv.rs");
+        // Re-aim (wave-a-c5): the registry twin moved to
+        // bootcheck/src/payload_registry.rs wholesale.
+        let legacy = read_anchor("bootcheck/src/payload_registry.rs");
         assert_eq!(
             legacy.matches("cnode_revok").count(),
             2, // Re-aim (door1-corr): revoke helper def + revoke_deposits call
@@ -211,7 +213,7 @@ mod tests {
     fn scope_line_census_exact() {
         for (f, want) in [
             ("init/src/spawn_door.rs", 947usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */),
-            ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
+            ("bootcheck/src/payload_registry.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */ /* Re-aim (wave-a-c5): moved out of init/src */
             ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 396 /* Re-aim (door2-r1-corr): +33 scope field + badge gate */),

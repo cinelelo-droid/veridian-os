@@ -4,8 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [features]
-default = ["experimental-multiprocess"]
-experimental-multiprocess = []
 r01c2-runtime = []
 r22-df-gate = []
 # 29.2 (DQ-29-2a): the BLK-CONF profile stages conformance's client as
@@ -36,8 +34,6 @@ ptgpu = ["pt"]
 [dependencies]
 veridian-shared = { path = "../shared" }
 libveridian = { path = "../libveridian" }
-# In-image test twin payloads (echo/shmem/console/shell) — staged into
-# managed threads' vspaces by init's own copy path (wave-a-c2).
-# wave-a-c3: the edge stays only for the parked multi-process leg — the
-# payload modules are unconditional in the bootcheck lib now.
-bootcheck = { path = "../bootcheck" }
+# wave-a-c5: the twin payloads moved wholesale — init no longer links
+# the verifier lib (the multi-process leg + registry twin live in the
+# domain now).

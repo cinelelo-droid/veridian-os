@@ -118,7 +118,13 @@ mod tests {
         // Re-aim (merge wave-a-c4): +7 — moved choreo u64::MAX sites
         // travel init -> bootcheck (in-scope); deliver sweep (6) +
         // doorbell MAX-guard (1) -> 1226 merged.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1226, "C4 census drifted");
+        // Re-aim (wave-a-c5): the parked multi-process arm + registry
+        // twin moved init -> bootcheck (in-scope); -4 net — the
+        // init-side parked copy carried one extra `frame_unmap`
+        // guard over the merged gauntlet copy, and the doomed-probe
+        // block's retype/set_priority guards land reworded
+        // -> 1222 merged.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1222, "C4 census drifted");
 
 
         // Re-aim (class3-corr): F-C3C-1 removed the last raw

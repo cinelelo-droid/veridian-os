@@ -334,10 +334,11 @@ mod tests {
         // Re-aim (wave-a-c3): the window const moved to bootcheck's
         // gauntlet; the revoke helper stays in init with the parked
         // multi-process arm.
-        let main = read_anchor(INIT_MAIN);
+        // Re-aim (wave-a-c5): the parked arm left init — the helper
+        // lives in the gauntlet now.
         let gauntlet = read_anchor("bootcheck/src/gauntlet.rs");
         assert!(gauntlet.contains("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700"));
-        assert!(main.contains("revoke_init_image_frames"));
+        assert!(gauntlet.contains("revoke_init_image_frames"));
     }
 
     // ── REVISE residuals, pinned present for the corrective ──────

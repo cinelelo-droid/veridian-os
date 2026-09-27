@@ -58,7 +58,9 @@ struct Elf64_Phdr {
 }
 
 const AGENT_CNODE_SLOT: u64 = 200;
-const AGENT_TCB_SLOT: u64 = 201;
+/// wave-a-c5: also the provisioning source for the moved reg-doomed
+/// probe's starve target (`BOOTCHECK_REGISTRY_AGENT_TCB_SLOT`).
+pub(crate) const AGENT_TCB_SLOT: u64 = 201;
 const FRAME_ALLOC_START: u64 = 500;
 /// 29.5 (DQ-29-6a, F-28-2): fail-closed `agent_idx` bound. The agent
 /// frame band starts at `FRAME_ALLOC_START + idx*1000` and bumps one
