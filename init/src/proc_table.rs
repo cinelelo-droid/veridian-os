@@ -9,10 +9,13 @@
 //! domain's band TCB stops resolving (U-rev M-U-1b — a row's `live`
 //! is still optimistic between the exit and the next RUN that reaps
 //! the band). U8 adds `killed`: the KILL op's door-initiated record.
-//! The state word IS the exit status — `SYS_PROCESS_EXIT` carries
-//! no status word (the kernel's arm ignores message registers), so
-//! no exit code exists and none is fabricated (the limit is named
-//! verbatim in the v2 contract amendment).
+//! The state word carries the exit status — ADR-0013 amended
+//! `SYS_PROCESS_EXIT` to take a caller-supplied code, and the kernel
+//! records a `class<<32 | code` word the sweep reads via
+//! `SYS_TCB_EXIT_STATUS`. Word 1 of the row packs
+//! `state | exit_code<<32`: state stays the low-32 class (live /
+//! exited / killed / faulted), the code rides the high half — a
+//! pre-amendment reader still parses `state` exactly when code=0.
 //!
 //! The table is `static mut` with single-writer serialization: the
 //! boot path records every row before the door thread starts, and the
@@ -36,9 +39,16 @@ pub struct ProcRow {
     pub pid: u64,
     /// `SPAWN_STATE_LIVE` (1) while the domain runs;
     /// `SPAWN_STATE_EXITED` (2) once the pool sweep reaps its band;
-    /// `SPAWN_STATE_KILLED` (3) once KILL tears it down. The state
-    /// word is the whole exit-status record — no exit code exists.
+    /// `SPAWN_STATE_KILLED` (3) once KILL tears it down;
+    /// `SPAWN_STATE_FAULTED` (4) once the kernel records a faulted
+    /// status for the band's TCB.
     pub state: u64,
+    /// ADR-0013: the low-32 code of the kernel-carried exit-status
+    /// word — the `exit(code)` argument for EXITED rows, the
+    /// kernel-assigned reason for KILLED/FAULTED. 0 when the row is
+    /// live or the kernel record was already consumed/not recorded.
+    /// Published as `state | exit_status<<32` in row word 1.
+    pub exit_status: u64,
     /// Program name bytes (NUL-padded, `.elf` stripped at record).
     pub name: [u8; PROC_NAME_BYTES],
     /// The band/slot anchor the spawn consumed — the agent's frame
@@ -50,6 +60,7 @@ impl ProcRow {
     pub const EMPTY: Self = Self {
         pid: 0,
         state: 0,
+        exit_status: 0,
         name: [0; PROC_NAME_BYTES],
         band_base: 0,
     };
@@ -109,6 +120,7 @@ impl ProcTable {
         self.rows[self.len] = ProcRow {
             pid,
             state: 1,
+            exit_status: 0,
             name: field,
             band_base,
         };
@@ -118,12 +130,15 @@ impl ProcTable {
 
     /// One row's wire word `w` (`w < 6`): `[pid, state, name_w0..w3]`
     /// — the `ServiceName` little-endian-in-word layout the contract's
-    /// `SPAWN_ROW_WORDS` shape publishes.
+    /// `SPAWN_ROW_WORDS` shape publishes. ADR-0013: word 1 packs
+    /// `state | exit_code<<32` — the kernel-carried status's low-32
+    /// `code` rides the high half; live rows carry 0, so a
+    /// pre-amendment reader still sees `state` exactly.
     pub fn row_word(&self, index: usize, w: usize) -> u64 {
         let row = &self.rows[index];
         match w {
             0 => row.pid,
-            1 => row.state,
+            1 => row.state | (row.exit_status << 32),
             2..=5 => {
                 let start = (w - 2) * 8;
                 let mut buf = [0u8; 8];
@@ -168,26 +183,54 @@ pub(crate) fn find_pid(pid: u64) -> Option<usize> {
     (0..len()).find(|&i| row(i).pid == pid)
 }
 
-/// Mark the row anchored on `band_base` as `SPAWN_STATE_EXITED` —
-/// the pool sweep's only proc-side touch (a spawned program's row is
-/// recorded with `band_base = band.cnode_slot`). Rows stay append-only,
-/// so a re-used band carries one `exited` history row per prior life;
-/// the sweep targets the band's still-live row — at most one exists
-/// (reap marks before release; a failed spawn records no row).
-pub(crate) fn mark_exited(band_base: u64) {
+/// Mark the row anchored on `band_base` as dead from a sweep-observed
+/// terminal transition — the pool sweep's only proc-side touch (a
+/// spawned program's row is recorded with `band_base =
+/// band.cnode_slot`). `kernel_status` is the kernel-carried status
+/// word the sweep read via `tcb_exit_status`: `None` (no record /
+/// already reaped) degrades to plain `exited` — the pre-amendment
+/// record. Rows stay append-only, so a re-used band carries one dead
+/// history row per prior life; the sweep targets the band's
+/// still-live row — at most one exists (reap marks before release; a
+/// failed spawn records no row).
+pub(crate) fn mark_exited(band_base: u64, kernel_status: Option<u64>) {
+    use veridian_shared::spawn_contract as sc;
+    use veridian_shared::syscall_abi::{EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED};
     let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
+    let (state, code) = match kernel_status {
+        Some(word) => {
+            let class = word >> 32;
+            (
+                if class == EXIT_CLASS_FAULTED {
+                    sc::SPAWN_STATE_FAULTED
+                } else if class == EXIT_CLASS_EXITED {
+                    sc::SPAWN_STATE_EXITED
+                } else {
+                    // KILLED or an unknown class reaching the sweep —
+                    // surface honestly as faulted-with-code never;
+                    // `exited` is the conservative dead-state.
+                    sc::SPAWN_STATE_EXITED
+                },
+                word & 0xFFFF_FFFF,
+            )
+        }
+        None => (sc::SPAWN_STATE_EXITED, 0),
+    };
     if let Some(row) = table.rows[..table.len].iter_mut().find(|r| {
-        r.band_base == band_base
-            && r.state == veridian_shared::spawn_contract::SPAWN_STATE_LIVE
+        r.band_base == band_base && r.state == sc::SPAWN_STATE_LIVE
     }) {
-        row.state = veridian_shared::spawn_contract::SPAWN_STATE_EXITED;
+        row.state = state;
+        row.exit_status = code;
     }
 }
 
 /// Mark the band's still-live row `SPAWN_STATE_KILLED` — the KILL
 /// op's record: the death was door-initiated, not sweep-observed
-/// (`exited` stays the sweep's mark). Same at-most-one-live-row-per-
-/// band invariant as `mark_exited`.
+/// (`exited`/`faulted` stay the sweep's marks). The code is the
+/// kernel's own `EXIT_REASON_TCB_DELETE` — init authored the kill
+/// through SYS_TCB_DELETE, so publishing the kernel-assigned reason
+/// keeps the wire class uniform. Same at-most-one-live-row-per-band
+/// invariant as `mark_exited`.
 pub(crate) fn mark_killed(band_base: u64) {
     let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
     if let Some(row) = table.rows[..table.len].iter_mut().find(|r| {
@@ -195,5 +238,6 @@ pub(crate) fn mark_killed(band_base: u64) {
             && r.state == veridian_shared::spawn_contract::SPAWN_STATE_LIVE
     }) {
         row.state = veridian_shared::spawn_contract::SPAWN_STATE_KILLED;
+        row.exit_status = veridian_shared::syscall_abi::EXIT_REASON_TCB_DELETE;
     }
 }

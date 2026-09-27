@@ -23,13 +23,16 @@ mod tests {
         // Re-aim (a-shared-corr): F-SHARED-1-2 armed 72/78/79 —
         // the frozen membership is 80 members over 76 arms (74 +
         // the 67–69 alternation + the 72|78|79 alternation).
+        // Re-aim (exit-status-1): ADR-0013 adjoined row 80 — 81
+        // members over 77 arms (74 implemented + SYS_TCB_EXIT_STATUS
+        // + the 2 reserved alternations).
         assert!(
-            manifest.contains("members = 80"),
-            "manifest must carry the frozen dispatch membership (80 members)"
+            manifest.contains("members = 81"),
+            "manifest must carry the frozen dispatch membership (81 members)"
         );
         assert!(
-            manifest.contains("arms = 76"),
-            "manifest must carry the frozen arm count (76 arms: 74 + 2 reserved alternations)"
+            manifest.contains("arms = 77"),
+            "manifest must carry the frozen arm count (77 arms: 75 + 2 reserved alternations)"
         );
         let rows = manifest.lines().filter(|l| l.starts_with("row ")).count();
         assert_eq!(rows, 74, "manifest must enumerate the 74 implemented rows");

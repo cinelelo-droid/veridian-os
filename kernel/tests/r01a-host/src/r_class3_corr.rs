@@ -256,9 +256,13 @@ mod tests {
         );
         let last_decl = lib.rfind("pub mod r_class3_corr;").unwrap();
         let tail = &lib[last_decl + 1..];
+        // Re-aim (exit-status-1): successors may append after this
+        // decl — every later `pub mod` line must be an admitted lane.
         assert!(
-            !tail.contains("pub mod r_"),
-            "r_class3_corr is not the END decl"
+            tail.lines()
+                .filter(|l| l.trim_start().starts_with("pub mod "))
+                .all(|l| crate::successor_admits(l.trim())),
+            "r_class3_corr's tail must hold only admitted successor decls"
         );
     }
 
@@ -290,7 +294,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_011, 574, 138),
+            (246, 149_205 /* Re-aim (exit-status-1): +194 kernel/src LoC 149,011 -> 149,205 (EXIT_STATUS table, three recorders, SYS_TCB_EXIT_STATUS arm, dead_thread breadcrumb) */, 574, 138),
             "kernel/src recount drifted"
         );
     }

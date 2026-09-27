@@ -363,9 +363,14 @@ fn revoke_band(band: spawn_pool::ProgramBand) {
 /// band slot, the proc row to `exited`, the band back to the pool,
 /// and the marker.
 fn reap_dead_band(pool: &mut SpawnPool, index: usize, band: spawn_pool::ProgramBand) {
+    // ADR-0013: read-and-consume the kernel-carried exit status BEFORE
+    // tearing the band down — the TCB's dead breadcrumb still
+    // authenticates the cap post-reap; `None` means no record (the
+    // bounded table was full, or the death predates the amendment).
+    let status = libveridian::syscalls::tcb_exit_status(band.tcb_slot);
     let _ = tcb_delete(band.tcb_slot);
     revoke_band(band);
-    proc_table::mark_exited(band.cnode_slot);
+    proc_table::mark_exited(band.cnode_slot, status);
     pool.release(index);
     print("[SPAWN] reaped band ");
     let digit = [b'0' + index as u8];
@@ -557,8 +562,10 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
     if !pool.is_used(band_index) {
         // The row claims live on a band the pool doesn't hold — the
         // domain provably isn't running; correct the record and
-        // refuse the death that already happened.
-        proc_table::mark_exited(row.band_base);
+        // refuse the death that already happened. ADR-0013: consume
+        // the kernel-carried status if one was recorded.
+        let status = libveridian::syscalls::tcb_exit_status(band.tcb_slot);
+        proc_table::mark_exited(row.band_base, status);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
     }
     // The sweep's own probe, single-band: if the domain already died

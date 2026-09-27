@@ -10443,6 +10443,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_evid_corr",
         "r_evid_r1_corr",
         "r_evid_rev1",
+        "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -10836,6 +10837,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-rev-1 |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
+        "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -11242,3 +11244,9 @@ pub mod r_class_audit3;
 // (F-C3C-3), vestigial timer arm removed (F-C3D-1), tmpfs DELETE arena
 // erase (F-C3B-2) — docs/corr/CLASS3-CORRECTIVE.md.
 pub mod r_class3_corr;
+
+// `r_exit_status1` — the ADR-0013 kernel-carried exit status lane:
+// SYS_PROCESS_EXIT's new low-32 code arg + the cap-gated SYS_TCB_EXIT_STATUS
+// read + the bounded EXIT_STATUS table + the dead_thread breadcrumb
+// (docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md).
+pub mod r_exit_status1;

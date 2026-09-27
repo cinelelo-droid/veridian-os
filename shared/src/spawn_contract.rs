@@ -135,6 +135,11 @@ pub const SPAWN_NAME_WORDS: usize = 4;
 /// inside the `ServiceName` layout.
 pub const SPAWN_MAX_NAME_BYTES: usize = 28;
 /// One process-table row on the LIST/STATUS pull: `[pid, state, name_w0..w3]`.
+/// ADR-0013 (exit-status amendment): word 1 packs
+/// `state | exit_code<<32` — `state` keeps the low-32 class
+/// (LIVE/EXITED/KILLED/FAULTED), the kernel-carried status's `code`
+/// rides the high half. Live rows and zero-code deaths read exactly
+/// as before; a pre-amendment reader sees `state` unchanged.
 pub const SPAWN_ROW_WORDS: usize = 6;
 
 /// Process states v1 publishes. `live` is what init corroborates at
@@ -151,6 +156,11 @@ pub const SPAWN_STATE_EXITED: u64 = 2;
 /// distinct from the sweep-observed `exited` (the exit-status record
 /// is the state word — see the v2 amendment note).
 pub const SPAWN_STATE_KILLED: u64 = 3;
+/// ADR-0013: the row's domain faulted — the sweep read a
+/// `EXIT_CLASS_FAULTED` kernel status for the band's TCB before
+/// reap. Distinct from `exited`/`killed` so the fault is never
+/// misreported as an orderly teardown.
+pub const SPAWN_STATE_FAULTED: u64 = 4;
 
 /// The closed ERR payload space.
 pub const SPAWN_ERR_MALFORMED: u64 = 1;
@@ -280,11 +290,13 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // occupancy is the entire honest budget figure (R-U-6 stands; no
 // debug-syscall door exists).
 //
-// Exit status, verbatim: `SYS_PROCESS_EXIT` carries no status word —
-// the kernel's arm ignores message registers entirely, so no exit
-// code exists on the wire. The proc row's `state` field IS the
-// honest record: `exited` (sweep-observed, the 28.7 contract) or
-// `killed` (door-initiated, this amendment). No code is fabricated.
+// Exit status (ADR-0013): `SYS_PROCESS_EXIT` gained a status word —
+// RDI carries the caller's low-32 exit code; the kernel stamps the
+// class (`exited`/`killed`/`faulted`) in the status word's high 32
+// bits, kernel-assigned on each terminal transition so userland
+// cannot forge a kill or fault. The proc row's low-32 `state` stays
+// the class; the code rides `state | exit_code<<32` in word 1.
+// Kill/fault codes are kernel evidence, never caller-supplied.
 //
 // STATUS becomes a sweep entry point like RUN/KILL (the U-rev
 // read-only rule is amended here): a served row's `live` is fresh —

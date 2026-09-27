@@ -391,6 +391,13 @@ pub(crate) struct TcbObject {
     /// (thread idx, slot generation), not the index alone — a recycled
     /// index can never be mistaken for the bound thread at probe time.
     bound_thread: Option<(usize, u64)>,
+    /// ADR-0013: the last (idx, generation) this object was unbound
+    /// FROM — a dead breadcrumb written by `unbind_thread`, cleared by
+    /// `bind_thread`. Read-side only: `bound_thread()`/`bound_thread_idx()`
+    /// mutators never see it, so the A-I1-1 stale-binding defense is
+    /// untouched; `SYS_TCB_EXIT_STATUS` resolves it so a post-reap
+    /// binding still authenticates the holder.
+    dead_thread: Option<(usize, u64)>,
 }
 
 impl TcbObject {
@@ -423,10 +430,17 @@ impl TcbObject {
 
     pub(crate) fn bind_thread(&mut self, idx: usize, generation: u64) {
         self.bound_thread = Some((idx, generation));
+        self.dead_thread = None;
     }
 
     pub(crate) fn unbind_thread(&mut self) {
-        self.bound_thread = None;
+        self.dead_thread = self.bound_thread.take();
+    }
+
+    /// ADR-0013: the dead breadcrumb — the last (idx, generation) this
+    /// object was unbound from. `None` while bound or never bound.
+    pub(crate) fn dead_thread(&self) -> Option<(usize, u64)> {
+        self.dead_thread
     }
 }
 
@@ -2370,6 +2384,7 @@ impl CapabilitySpace {
                     priority: 128,
                     priority_configured: false,
                     bound_thread: None,
+                    dead_thread: None,
                 })?;
                 self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Tcb, created_rights, handle)

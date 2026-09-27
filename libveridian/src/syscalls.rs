@@ -1558,15 +1558,41 @@ pub fn tcb_migrate(policy_cptr: u64, target_tid: u64, target_cpu: u64) -> Result
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
-/// Exit the current process.  This syscall does not return on success.
+/// Exit the current process with status 0.  This syscall does not
+/// return on success.
 #[inline(always)]
 pub fn process_exit() -> ! {
+    exit(0)
+}
+
+/// ADR-0013: exit the current process carrying `code` — the kernel
+/// records `EXITED<<32 | code` as the thread's kernel-carried status,
+/// readable (once) by a holder of this thread's TCB cap via
+/// `tcb_exit_status`. Never returns on success.
+#[inline(always)]
+pub fn exit(code: i32) -> ! {
     unsafe {
-        syscall(SYS_PROCESS_EXIT, 0, 0, 0, 0, 0);
+        syscall(SYS_PROCESS_EXIT, code as u32 as u64, 0, 0, 0, 0);
     }
     // If the kernel unexpectedly returns, hang rather than running off
     // the end of a diverging function.
     loop {
         unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
+    }
+}
+
+/// ADR-0013: read-and-consume the kernel-carried exit-status word of
+/// the thread `tcb_cptr` is bound to (or was unbound from — a dead
+/// breadcrumb still authenticates the holder). `Some(word)` =
+/// `class<<32 | code` on the first read after the terminal
+/// transition; `None` for a live thread, an already-reaped record, or
+/// a cap with no binding.
+#[inline(always)]
+pub fn tcb_exit_status(tcb_cptr: u64) -> Option<u64> {
+    let ret = unsafe { syscall(SYS_TCB_EXIT_STATUS, tcb_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX {
+        None
+    } else {
+        Some(ret)
     }
 }

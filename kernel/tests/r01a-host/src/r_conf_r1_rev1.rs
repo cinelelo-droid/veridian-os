@@ -45,7 +45,7 @@
 //!   * lane bookkeeping: `| conf-r1-rev-1 |` at `## U-ledger` END +
 //!     `pub mod r_conf_r1_rev1;` at lib.rs END + sidecar at the
 //!     convention path + zero kernel/src bytes (recount pin freezes
-//!     (246, 149_011 /* Re-aim (merge class-2): recount at merged tip */, 574, 138)). /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
+//!     (246, 149_205 /* Re-aim (exit-status-1): +194 kernel/src LoC 149,011 -> 149,205 (EXIT_STATUS table, three recorders, SYS_TCB_EXIT_STATUS arm, dead_thread breadcrumb) */ /* Re-aim (merge class-2): recount at merged tip */, 574, 138)). /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
 //!
 //! No re-aims: this lane only ADDS — `successor_admits` MODS/ROWS
 //! sorted inserts admit the new END placements through the union.
@@ -424,7 +424,7 @@ mod tests {
         // (W4CR-1) moved the merged LoC count 148,753 -> 148,786.
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_011 /* Re-aim (merge class-2): recount at merged tip */, 574, 138), /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
+            (246, 149_205 /* Re-aim (exit-status-1): +194 kernel/src LoC 149,011 -> 149,205 (EXIT_STATUS table, three recorders, SYS_TCB_EXIT_STATUS arm, dead_thread breadcrumb) */ /* Re-aim (merge class-2): recount at merged tip */, 574, 138), /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }

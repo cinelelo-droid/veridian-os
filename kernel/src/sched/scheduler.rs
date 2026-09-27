@@ -4476,6 +4476,113 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, u64, bool); 8]> =
     Mutex::new([(usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false); 8]);
 
+/// ADR-0013 (exit-status channel): bounded per-thread exit-status
+/// records — `(thread_idx, generation, status word)`. Written at every
+/// terminal transition (SYS_PROCESS_EXIT after the pending-exit commit,
+/// `SYS_TCB_DELETE` after the delete settles, `park_faulted` on the
+/// parked-thread transition); read-and-popped by
+/// `SYS_TCB_EXIT_STATUS` (reap-once). Bounded like
+/// PENDING_EXIT_VSPACES — no allocation. A full table drops the new
+/// record: status is evidence, never a refusal — teardown bookkeeping
+/// never blocks on it, and a dropped record degrades to the
+/// pre-amendment state ("exited"/"killed" class without a code). A
+/// record whose generation is superseded by index reuse is replaced
+/// on the next write for that index, so the table cannot leak stale
+/// rows past thread-slot recycling.
+pub static EXIT_STATUS: Mutex<[(usize, u64, u64); 8]> =
+    Mutex::new([(usize::MAX, 0, 0); 8]);
+
+/// Record a terminal status for (thread_idx, generation). Refreshes an
+/// existing same-key record (idempotent writers), then takes a free
+/// slot, then evicts a superseded-generation record for the same index;
+/// a full table of fresh records drops the new one (bounded, honest).
+pub fn record_exit_status(thread_idx: usize, generation: u64, status_word: u64) {
+    let mut table = EXIT_STATUS.lock();
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx && slot.1 == generation {
+            slot.2 = status_word;
+            return;
+        }
+    }
+    for slot in table.iter_mut() {
+        if slot.0 == usize::MAX {
+            *slot = (thread_idx, generation, status_word);
+            return;
+        }
+    }
+    // Full — a record for a recycled index whose generation moved on
+    // can never be read again (stale-binding reads authenticate by the
+    // recorded generation); evict it for this index's fresh record.
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx && slot.1 != generation {
+            *slot = (thread_idx, generation, status_word);
+            return;
+        }
+    }
+    // Every record is fresh — drop the new one (advisory posture above).
+}
+
+/// Consume (read-and-pop) the status record for (thread_idx,
+/// generation). `None` when none exists — alive thread, already
+/// reaped, or a generation that no longer matches.
+pub fn take_exit_status(thread_idx: usize, generation: u64) -> Option<u64> {
+    let mut table = EXIT_STATUS.lock();
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx && slot.1 == generation {
+            let word = slot.2;
+            *slot = (usize::MAX, 0, 0);
+            return Some(word);
+        }
+    }
+    None
+}
+
+/// ADR-0013: bringup self-test for the exit-status table — write/pop
+/// (reap-once), same-key refresh, superseded-generation eviction, and
+/// the full-table drop posture. Uses reserved thread indexes past
+/// MAX_THREADS so real records are never touched, and leaves the table
+/// empty.
+#[cfg(feature = "bringup-self-tests")]
+pub fn exit_status_self_test() {
+    const T0: usize = MAX_THREADS + 100;
+    const T1: usize = MAX_THREADS + 101;
+    assert_eq!(take_exit_status(T0, 7), None);
+    record_exit_status(T0, 7, (1 << 32) | 42);
+    assert_eq!(take_exit_status(T0, 7), Some((1 << 32) | 42));
+    // reap-once: the popped record is gone.
+    assert_eq!(take_exit_status(T0, 7), None);
+    // same-key refresh: second writer overwrites, first read sees last.
+    record_exit_status(T0, 8, 1 << 32);
+    record_exit_status(T0, 8, (1 << 32) | 5);
+    assert_eq!(take_exit_status(T0, 8), Some((1 << 32) | 5));
+    // full-table drop: every record fresh and foreign-index — the new
+    // write is dropped, teardown is never refused.
+    {
+        let mut table = EXIT_STATUS.lock();
+        for (i, slot) in table.iter_mut().enumerate() {
+            *slot = (usize::MAX - 1 - i, 9, (2 << 32) | i as u64);
+        }
+    }
+    record_exit_status(T1, 3, 3 << 32);
+    assert_eq!(take_exit_status(T1, 3), None);
+    // same-index supersede eviction: the stale (T1, gen 3-generation)
+    // record is replaced by this index's new incarnation's record.
+    {
+        let mut table = EXIT_STATUS.lock();
+        table[0] = (T1, 9, 9 << 32);
+    }
+    record_exit_status(T1, 4, 4 << 32);
+    assert_eq!(take_exit_status(T1, 9), None);
+    assert_eq!(take_exit_status(T1, 4), Some(4 << 32));
+    {
+        let mut table = EXIT_STATUS.lock();
+        for slot in table.iter_mut() {
+            *slot = (usize::MAX, 0, 0);
+        }
+    }
+    crate::serial_println!("[B012] exit-status table: PASS (write/pop, refresh, evict, bound)");
+}
+
 /// Record an exiting process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).
 /// The record lands UNCOMMITTED: the exit can still abort (a

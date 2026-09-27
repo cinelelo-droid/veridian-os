@@ -85,7 +85,7 @@
 //! | `SYS_VIRTIO_DMA_UNMAP` | dev_cptr | iova | len | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
-//! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | noreturn / MAX |
+//! | `SYS_PROCESS_EXIT` | code†† | — | — | — | — | — | — | noreturn / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
 //! | `SYS_VCPU_RUN` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
@@ -115,6 +115,13 @@
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
 //! reserved-ignored. Reserved rows take no args: 67–69 and 72, 78–79
 //! return `SYS_ERR_DMA_UNSUPPORTED`.
+//!
+//! †† ADR-0013: `SYS_PROCESS_EXIT` RDI was reserved-ignored pre-freeze
+//! (the arm reads no argument register); it now carries the caller's
+//! exit code into the kernel-carried status word read by
+//! `SYS_TCB_EXIT_STATUS`. `SYS_TCB_EXIT_STATUS` takes row 80 — the
+//! first past the device/broker block (the `_` arm's domain) — as the
+//! §8 amendment's additive allocation.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -424,6 +431,30 @@ pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
+
+/// ADR-0013 (exit-status channel): read and consume a dead thread's
+/// kernel-carried exit-status word. RDI = the TCB CPtr (READ right)
+/// that stays bound to the thread's (index, generation) pair — the
+/// read resolves the pair by the recorded binding even after the
+/// thread entry is erased, so a post-reap binding still authenticates
+/// the holder. Returns the status word in RAX, or MAX when no record
+/// exists (alive thread, already reaped, foreign/unbound cap).
+pub const SYS_TCB_EXIT_STATUS: u64 = 80;
+
+/// Exit-status word encoding (ADR-0013): `class << 32 | code`.
+/// `class` is kernel-assigned at the terminal transition — a
+/// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
+/// userland cannot forge KILLED/FAULTED.
+pub const EXIT_CLASS_EXITED: u64 = 1;
+/// The thread's TCB was torn down by `SYS_TCB_DELETE`. `code` is
+/// `EXIT_REASON_TCB_DELETE` (0) — kill causes are kernel evidence,
+/// never caller-supplied.
+pub const EXIT_CLASS_KILLED: u64 = 2;
+/// The thread parked on `ThreadState::Faulted` (no live fault handler).
+/// `code` = `(error_code & 0xFFFFFF) << 8 | vector`.
+pub const EXIT_CLASS_FAULTED: u64 = 3;
+/// Kernel-assigned `code` for the KILLED class.
+pub const EXIT_REASON_TCB_DELETE: u64 = 0;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

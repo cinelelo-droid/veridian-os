@@ -115,26 +115,29 @@ mod tests {
 
     // ── exit status is the honest record ───────────────────────────
 
+    /// Re-aim (exit-status-1): ADR-0013 amended `SYS_PROCESS_EXIT` —
+    /// RDI now carries the caller's low-32 exit code and the kernel
+    /// stamps the class (`EXIT_CLASS_* << 32`). The pin's old claim
+    /// ("no status word on the wire") was TRUE pre-amendment and is
+    /// now the amendment's whole point; the check is re-aimed to the
+    /// new wire truth, equal-or-stronger: the call site masks the
+    /// code to 32 bits and the kernel-only classes stay unforgeable.
     #[test]
     fn u8_no_fabricated_exit_code() {
-        // The kernel's SYS_PROCESS_EXIT arm takes no status word —
-        // the syscall site passes all-zero message registers.
         let lib = include_str!("../../../../libveridian/src/syscalls.rs");
-        assert!(lib.contains("SYS_PROCESS_EXIT, 0, 0, 0, 0, 0"));
-        // And no exit-code field exists anywhere on the proc surface:
-        // the state word is the record, full stop.
-        for src in [
-            include_str!("../../../../init/src/spawn_door.rs"),
-            include_str!("../../../../init/src/proc_table.rs"),
-            include_str!("../../../../shared/src/spawn_contract.rs"),
-        ] {
-            assert!(!src.contains("exit_code"));
-            assert!(!src.contains("exit_status_code"));
-        }
-        // The contract names the limit verbatim — no code is
-        // fabricated because none exists on the wire.
+        // `exit(code)` narrows the arg to the low 32 bits before the
+        // door — the class bits cannot ride in from userland.
+        assert!(lib.contains("SYS_PROCESS_EXIT, code as u32 as u64"));
+        assert!(lib.contains("pub fn exit(code: i32) -> !"));
+        // `process_exit()` stays the zero-code caller it always was.
+        assert!(lib.contains("exit(0)"));
+        // The proc surface publishes `state | code<<32`, never a
+        // userland-writable class field.
         let contract = include_str!("../../../../shared/src/spawn_contract.rs");
-        assert!(contract.contains("carries no status word"));
+        assert!(contract.contains("SPAWN_STATE_FAULTED"));
+        assert!(contract.contains("exit_code<<32"));
+        let proc_table = include_str!("../../../../init/src/proc_table.rs");
+        assert!(proc_table.contains("row.exit_status << 32"));
     }
 
     // ── KILL's refusal lattice ─────────────────────────────────────
