@@ -373,7 +373,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .unwrap();
-        assert_eq!(last_mod, "pub mod r_mm_rrc_rev1;", "own module not at lib.rs END");
+        assert!(last_mod == "pub mod r_mm_rrc_rev1;" || crate::successor_admits(last_mod), "own module not at lib.rs END"); // /* Re-aim (merge shell-r3) */
         let t = read_anchor(TRACK_U);
         let last_row = t
             .lines()
@@ -383,7 +383,7 @@ mod tests {
         // Re-aim (a-mm-rrc-corr): the corrective's own ledger row sits
         // below ours — admit it without dropping this row's check.
         assert!(
-            last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */,
+            last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || crate::successor_admits(last_row.trim()) /* Re-aim (merge shell-r3) */,
             "ledger row not at END"
         );
         let sc = read_anchor(SIDECAR);

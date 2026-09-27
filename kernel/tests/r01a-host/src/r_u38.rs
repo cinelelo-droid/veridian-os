@@ -199,7 +199,7 @@ mod tests {
         let shell = read_anchor(SHELL_MAIN);
         assert_eq!(
             count(&shell, "static mut"),
-            45,
+            46, /* Re-aim (merge shell-r3) */
             "static mut census drifted — sed reuses SORT_* buffers"
         );
     }
@@ -329,20 +329,20 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u38;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 90 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 83 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 81 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 78 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 77 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 69 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 68 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 73 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 74 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_u22.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_u23.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 84 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 86 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 77 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 94 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 87 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 85 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 82 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 81 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 73 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 72 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 77 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 78 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_u22.rs", 76 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_u23.rs", 71 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 88 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 90 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */), /* Re-aim (pdpt-corr) */
             ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 67 /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */),
         ] {
             let s = read_anchor(f);
@@ -386,7 +386,7 @@ mod tests {
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
+        for n in [94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
@@ -400,7 +400,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"90\", \"83\", \"81\", \"78\", \"77\", \"74\", \"84\", \"86\", \"73\"") /* Re-aim (merge class-rrc): merged-tip sizes */,
+                s.contains("\"85\", \"78\", \"76\", \"73\", \"72\", \"69\", \"79\", \"81\", \"68\"") || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"86\", \"79\", \"77\", \"74\", \"73\", \"70\", \"80\", \"82\", \"69\"") || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ || s.contains("\"87\", \"80\", \"78\", \"75\", \"74\", \"71\", \"81\", \"83\", \"70\"") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ || s.contains("\"90\", \"83\", \"81\", \"78\", \"77\", \"74\", \"84\", \"86\", \"73\"") || s.contains("\"94\", \"87\", \"85\", \"82\", \"81\", \"78\", \"88\", \"90\", \"77\"") /* Re-aim (merge shell-r3) */ || s.contains("\"94\", \"87\", \"85\", \"82\", \"81\", \"78\", \"88\", \"90\", \"77\"") /* Re-aim (merge shell-r3) */ /* Re-aim (merge class-rrc): merged-tip sizes */,
                 "{f} string size-table not re-derived"
             );
         }

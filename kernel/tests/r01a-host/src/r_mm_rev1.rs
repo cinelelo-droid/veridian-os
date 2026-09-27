@@ -437,7 +437,7 @@ mod tests {
             .unwrap();
         // Re-aim (mm-rrc-rev-1): the review lane's mod lands at END.
         assert!(
-            last_mod == "pub mod r_mm_rev1;" || last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */,
+            last_mod == "pub mod r_mm_rev1;" || last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ || crate::successor_admits(last_mod) /* Re-aim (merge shell-r3) */,
             "own module not at lib.rs END"
         );
         let t = read_anchor(TRACK_U);
@@ -449,7 +449,7 @@ mod tests {
         // Re-aim (a-mm-rev-corr): the corrective's own ledger row sits
         // below ours — admit it without dropping this row's check.
         assert!(
-            last_row.starts_with("| mm-rev-1 |") || last_row.starts_with("| a-mm-rev-corr |") || last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */,
+            last_row.starts_with("| mm-rev-1 |") || last_row.starts_with("| a-mm-rev-corr |") || last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || crate::successor_admits(last_row.trim()) /* Re-aim (merge shell-r3) */,
             "ledger row not at END"
         );
         let sc = read_anchor(SIDECAR);

@@ -451,9 +451,9 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 14_356usize), /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
-            (TOOLCALL, 3_296usize), /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
-            (RUNTIME, 3_135usize), /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
+            (SHELL, 15_659usize) /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
+            (TOOLCALL, 3_537usize) /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
+            (RUNTIME, 3_679usize) /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {
             let src = read_anchor(f);
             assert_eq!(

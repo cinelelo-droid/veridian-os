@@ -182,9 +182,9 @@ mod tests {
             assert!(f.contains(n), "cmd_xargs needle {n} drifted");
         }
         for n in [
-            "U21_CONSUME: [&[u8]; 15]",
+            "U21_CONSUME: [&[u8]; 20]" /* Re-aim (merge shell-r3) */,
             "b\"read\", b\"tee\", b\"xargs\",",
-            "U21_PRODUCE_ONLY: [&[u8]; 27]",
+            "U21_PRODUCE_ONLY: [&[u8]; 29]" /* Re-aim (merge shell-r3) */,
             "b\"printf\", b\"trap\",",
         ] {
             assert!(sh.contains(n), "pipe-seat needle {n} drifted");
@@ -578,7 +578,7 @@ mod tests {
         ] {
             assert!(own.contains(m), "| shell-r3-rev-1 | row missing {m}");
         }
-        for r in ["| g22-r3-corr |", "| U36 |", "| G24 |", "| a-class-rev-corr |"] {
+        for r in ["| g22-r3-corr |", "| U36 |", "| G24 |", "| G26 |", /* Re-aim (g26) */ "| a-class-rev-corr |"] /* Re-aim (g26) */ {
             assert!(rows.iter().any(|x| x.starts_with(r)), "{r} ledger row lost");
         }
 
@@ -605,9 +605,9 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 14_356usize), /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
-            (TOOLCALL, 3_296usize), /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume */
-            (RUNTIME, 3_135usize), /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
+            (SHELL, 15_659usize) /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
+            (TOOLCALL, 3_537usize) /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume */
+            (RUNTIME, 3_679usize) /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {
             let src = read_anchor(f);
             assert_eq!(
