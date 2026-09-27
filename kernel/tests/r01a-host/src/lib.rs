@@ -10476,6 +10476,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
         "r_door2_corr", /* Re-aim (door2-corr): this lane's pin mod admitted sorted */
         "r_door2_r1_corr", /* Re-aim (door2-r1-corr): this lane's pin mod admitted sorted */
+        "r_door2_r1_rev1", /* Re-aim (door2-r1-rev-1): this lane's pin mod admitted sorted */
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
@@ -10895,6 +10896,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
         "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
         "| door2-r1-corr |", /* Re-aim (door2-r1-corr): this lane's ledger row admitted sorted */
+        "| door2-r1-rev-1 |", /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
         "| door2-rev-1 |", /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
@@ -11111,6 +11113,10 @@ pub fn expected_count(path: &str) -> usize {
         // init keeps _start's spawn spine + the parked multi-process
         // block fused to registry_srv.
         "init/src/main.rs" => 1_035,
+        // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
+        "registry/src/main.rs" => 396,
+        "llm_agent/src/main.rs" => 986,
+        "libveridian/src/ipc.rs" => 150,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -11645,3 +11651,17 @@ pub mod r_wave_a_c3;
 // residuals (kernel copyout-after-commit orphans; silence parity with
 // the old one-shot) — docs/corr/DOOR2-R1-CORRECTIVE.md.
 pub mod r_door2_r1_corr;
+
+// Re-aim (door2-r1-rev-1): this lane's pin module appends at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+
+// `r_door2_r1_rev1` — the rev/door2-r1 hostile review of
+// corr/door2-r1 (merged at 980f3c9f): verdict SOUND 0c/0M/0m/4n —
+// badge provenance kernel-written end-to-end, scope-word decode
+// bounds-safe under the kernel-stamped length, REGISTER badge gate
+// precedes the scope decode (no write-side poisoning), the
+// sender_tid sentinel split is sound on every kernel exit arm, and
+// frame_unmap precedes revoke on the only map-success path; the
+// deferred boot-class residual enumerated to ~11 badge-0 holders
+// (incl. shell) — docs/reviews/REVIEW-DOOR2-R1.md.
+pub mod r_door2_r1_rev1;
