@@ -10481,6 +10481,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_evid_r1_corr",
         "r_evid_rev1",
         "r_exit_status_r1_rev1", /* Re-aim (exit-status-r1-rev-1): this lane's mod admitted sorted */
+        "r_exit_status_r2_corr", /* Re-aim (exit-status-r2-corr): this lane's mod admitted sorted */
         "r_exit_status_rev1", /* Re-aim (exit-status-rev-1): this lane's mod admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
@@ -10895,6 +10896,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
+        "| exit-status-r2-corr |", /* Re-aim (exit-status-r2-corr): this lane's ledger row admitted sorted */
         "| exit-status-rev-1 |", /* Re-aim (exit-status-rev-1): this lane's ledger row admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
@@ -11607,3 +11609,11 @@ pub mod r_door2_rev1;
 // vspace_generation)) so a stale record cannot poison a recycled
 // occupant — docs/corr/CLASS3-R2-CORRECTIVE.md.
 pub mod r_class3_r2_corr;
+
+// Re-aim (merge exit-status-r2-corr): END-append union.
+// `r_exit_status_r2_corr` — the exit-status-r2-corr corrective closing
+// REVIEW-EXIT-STATUS-R1's F-ES1R1-1..3 (stamp-then-erase inside the
+// erase's CQ+THREADS hold; the five-site write enumeration; the orphan
+// + bound-terminal residual classes admitted in ADR-0013) —
+// docs/corr/EXIT-STATUS-R2-CORRECTIVE.md.
+pub mod r_exit_status_r2_corr;

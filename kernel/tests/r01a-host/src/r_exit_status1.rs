@@ -148,9 +148,10 @@ mod tests {
             "PROCESS_EXIT must mask rdi to low-32 before the class OR"
         );
         // Kernel-wide census: KILLED writers = TCB_DELETE arm +
-        // delete_thread_impl erase tail + fault-reply park (all
+        // delete_thread_impl in-erase stamp + fault-reply park (all
         // class-3 F-ES1-2 sites) = 3; FAULTED writer = park_faulted
-        // = 1. (Re-aim (exit-status-r1-corr): 1 -> 3.)
+        // = 1. (Re-aim (exit-status-r1-corr): 1 -> 3;
+        // Re-aim (exit-status-r2-corr): erase tail -> in-erase hold.)
         let mut killed_sites = 0usize;
         let mut faulted_sites = 0usize;
         let mut stack = vec![anchor_path(SRC_DIR)];
@@ -169,7 +170,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(killed_sites, 3 /* Re-aim (exit-status-r1-corr): TCB_DELETE arm + erase tail + fault-reply park */, "KILLED<<32 write sites drifted");
+        assert_eq!(killed_sites, 3 /* Re-aim (exit-status-r1-corr): TCB_DELETE arm + erase tail + fault-reply park; Re-aim (exit-status-r2-corr): tail -> in-erase hold */, "KILLED<<32 write sites drifted");
         assert_eq!(faulted_sites, 1, "FAULTED<<32 write sites drifted");
     }
 

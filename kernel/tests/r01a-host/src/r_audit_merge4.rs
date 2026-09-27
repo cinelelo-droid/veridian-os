@@ -239,7 +239,9 @@ mod tests {
         // class3-r1-corr re-aims adopted the central table post-branch).
         // Re-aim (exit-status-r1-rev-1): 57 -> 58 (r_exit_status_r1_rev1
         // reads recount:kernel_loc via current_value).
-        assert_eq!(users, 58, "central-table user census drifted");
+        // Re-aim (exit-status-r2-corr): 58 -> 59 (r_exit_status_r2_corr
+        // reads recount:kernel_loc via current_value).
+        assert_eq!(users, 59, "central-table user census drifted");
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and

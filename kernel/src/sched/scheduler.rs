@@ -3945,10 +3945,10 @@ pub fn fault_reply_thread(
 /// re-check it, so an erase+recycle between probe and use can never
 /// delete the slot's next occupant. Internal callers pass `None`.
 ///
-/// exit-status-r1-corr (F-ES1-2): a successful internal delete is a
-/// terminal KILLED transition — the impl's erase tail records
-/// `KILLED | EXIT_REASON_KERNEL_TEARDOWN` so the reaping surface
-/// observes the real class instead of a silent `exited(0)`.
+/// exit-status-r1-corr (F-ES1-2) + r2-corr (F-ES1R1-1): a successful
+/// internal delete is a terminal KILLED transition — the impl stamps
+/// `KILLED | EXIT_REASON_KERNEL_TEARDOWN` inside the erase hold so the
+/// reaping surface observes the real class instead of `exited(0)`.
 pub fn delete_thread(
     thread_idx: usize,
     expected_generation: Option<u64>,
@@ -3962,7 +3962,7 @@ pub fn delete_thread(
 }
 
 /// The SYS_TCB_DELETE door's delete — identical gates to
-/// `delete_thread`, but the erase-tail record carries
+/// `delete_thread`, but the in-erase stamp carries
 /// `EXIT_REASON_TCB_DELETE` (the caller authored the kill through the
 /// capability door). The arm's own post-delete `record_exit_status`
 /// is the same-word same-key write — a no-op under
@@ -3982,8 +3982,8 @@ pub fn delete_thread_door(
 /// The pending-exit reaper's own erase. Its COMMITTED record is the
 /// reaper's to consume, so the door-facing committed-exit refusal
 /// (F-TCB-1-5) must not refuse it — every other gate (incarnation,
-/// migration, switch slot, vCPU) still stands. The erase tail writes
-/// NO exit-status record: the thread's EXITED/FAULTED record was
+/// migration, switch slot, vCPU) still stands. The in-erase stamp
+/// writes NO exit-status record: the thread's EXITED/FAULTED record was
 /// already written at the terminal transition and is the reaper's to
 /// consume — stamping KILLED here would misreport the death
 /// (F-ES1-2); first-terminal-wins would block it anyway, the flag
@@ -3996,7 +3996,7 @@ fn delete_thread_reaping(
 }
 
 /// `kill_reason` (exit-status-r1-corr / F-ES1-2): the KILLED-class
-/// `code` stamped by the erase tail — ignored when `reaping` (the
+/// `code` stamped inside the erase hold — ignored when `reaping` (the
 /// reaper never authors a kill record).
 fn delete_thread_impl(
     thread_idx: usize,
@@ -4272,6 +4272,21 @@ fn delete_thread_impl(
         // edit: unmap_page takes the page-table edit lock and the TLB
         // coordinator, and holding THREADS/CORE_QUEUES across that edit
         // closes an AB-BA cycle with the shootdown completion path.
+        // exit-status-r2-corr (F-ES1R1-1): stamp-then-erase — the
+        // non-reaper erase's `KILLED | kill_reason` record lands inside
+        // THIS CQ+THREADS hold ahead of the slot clear (EXIT_STATUS is
+        // leaf-ordered — the fault-reply park already takes it under
+        // CQ+THREADS), past every fail point, so no observer can see
+        // the index erased with its record absent; the reaper stamps
+        // nothing — its own EXITED/FAULTED record stands (F-ES1-2).
+        match reaping {
+            true => {}
+            false => record_exit_status(
+                thread_idx,
+                dead_generation,
+                (crate::syscall::EXIT_CLASS_KILLED << 32) | kill_reason,
+            ),
+        }
         *thread = None;
         drop(thread);
         drop(q);
@@ -4329,21 +4344,6 @@ fn delete_thread_impl(
             thread_idx,
             dead_generation,
         );
-
-        // ADR-0013 / exit-status-r1-corr (F-ES1-2): a non-reaper erase
-        // IS the terminal transition — record `KILLED | kill_reason`
-        // after the dead_thread breadcrumbs are in place so the first
-        // authenticated read already sees the evidence. The reaper's
-        // own erase skips this: its EXITED/FAULTED record stands.
-        // First-terminal-wins keeps an earlier record (e.g. a raced
-        // FAULTED word) authoritative over this stamp.
-        if !reaping {
-            record_exit_status(
-                thread_idx,
-                dead_generation,
-                (crate::syscall::EXIT_CLASS_KILLED << 32) | kill_reason,
-            );
-        }
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.
@@ -4592,7 +4592,7 @@ pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, u6
 /// ADR-0013 (exit-status channel): bounded per-thread exit-status
 /// records — `(thread_idx, generation, status word)`. Written at every
 /// terminal transition (SYS_PROCESS_EXIT after the pending-exit commit,
-/// every non-reaper `delete_thread_impl` at the erase tail — the
+/// every non-reaper `delete_thread_impl` inside the erase hold — the
 /// SYS_TCB_DELETE door carrying `EXIT_REASON_TCB_DELETE`, internal kills
 /// `EXIT_REASON_KERNEL_TEARDOWN`, the fault-reply park
 /// `EXIT_REASON_FAULT_REPLY_PARK` — and `park_faulted` on the

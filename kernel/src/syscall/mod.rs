@@ -1480,15 +1480,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // ADR-0013 / exit-status-r1-corr (F-ES1-2/F-ES1-4):
             // kernel-assigned KILLED status for the deleted thread —
-            // the erase tail already stamped `KILLED |
-            // EXIT_REASON_TCB_DELETE`, so this same-word same-key
-            // refresh is a no-op under first-terminal-wins; it is kept
-            // as the arm's explicit evidence record. The deleting cap
-            // is NOT consumed — `unbind_thread` leaves it dead-bound
-            // (`dead_thread` breadcrumb), so the killer itself — and
-            // any other TCB-cap READ holder — can still read-and-pop
-            // the record via SYS_TCB_EXIT_STATUS (pop-on-READ:
-            // first reader consumes).
+            // the in-erase hold already stamped `KILLED |
+            // EXIT_REASON_TCB_DELETE` (r2-corr stamp-then-erase), so
+            // this same-word same-key refresh is a no-op under
+            // first-terminal-wins; it is kept as the arm's explicit
+            // evidence record. The deleting cap is NOT consumed —
+            // `unbind_thread` leaves it dead-bound (`dead_thread`
+            // breadcrumb), so the killer itself — and any other
+            // TCB-cap READ holder — can still read-and-pop the record
+            // via SYS_TCB_EXIT_STATUS (pop-on-READ: first consumes).
             scheduler::record_exit_status(
                 target_idx,
                 target_gen,
