@@ -10,7 +10,11 @@ use crate::storage::KvElement;
 /// handle with `InvalidSequence`. Obtain handles from
 /// `start_sequence`/`fork_sequence_prefix`; `SequenceId` values
 /// fabricated by hand only ever work when the caller copied the live
-/// slot's generation out of `sequence_states` (host-owned memory).
+/// slot's generation out of `sequence_states` (host-owned memory) —
+/// a `generation: 0` fabrication hits `resolve()`'s never-minted
+/// sentinel and a copied post-end epoch answers `SequenceInactive`,
+/// so no hand-made handle observes a resolved-but-inactive slot
+/// (R-KVCACHE-R1-1).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SequenceId {
     pub slot: usize,
@@ -73,9 +77,14 @@ pub struct SequenceState {
     /// by `end_sequence()` immediately before its generation bump. The
     /// only flip therefore retires every live handle, so a handle that
     /// survives `resolve()` matched the live generation and always
-    /// observes `active == true`: the `SequenceInactive` arms in the
-    /// methods below are defense-in-depth, unreachable while that
-    /// invariant holds (R-KVCACHE-REV-1-3).
+    /// observes `active == true` — `resolve()` gates on the bit itself,
+    /// so the `SequenceInactive` arms in the methods below are
+    /// defense-in-depth, unreachable while that invariant holds
+    /// (R-KVCACHE-REV-1-3). The single exception that gate now covers:
+    /// a fabrication carrying a slot's CURRENT post-end epoch resolves
+    /// on generation and is refused `SequenceInactive` inside
+    /// `resolve()` — distinct from a never-minted `generation: 0`
+    /// fabrication's `InvalidSequence` (R-KVCACHE-R1-1).
     pub active: bool,
     pub len_tokens: usize,
     pub head_token: usize,
@@ -83,7 +92,9 @@ pub struct SequenceState {
     /// Mint epoch of the slot's current/latest activation
     /// (F-KVCACHE-1-3). Bumped with wrapping add on every
     /// `start_sequence`/`end_sequence`; `u64` wrap is a 2^64-recycle
-    /// horizon, unreachable on any real workload.
+    /// horizon, unreachable on any real workload. Generation 0 is the
+    /// never-minted sentinel — the first mint bumps the slot to 1, so
+    /// `resolve()` refuses a gen-0 handle outright (R-KVCACHE-R1-1).
     pub generation: u64,
     /// Absolute index the next completed token of this sequence gets
     /// — the eviction-safe position `len_tokens` cannot provide once
@@ -250,11 +261,16 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         self.sequence_states.iter().filter(|s| s.active).count()
     }
 
-    /// Resolve a handle to its slot: out-of-range slots and stale
-    /// generations both refuse `InvalidSequence` — a recycled slot
-    /// never answers for a previous activation's handle (F-KVCACHE-1-3).
-    /// Because the only `active = false` write rides a generation bump,
-    /// a resolved handle always observes `active == true` — every
+    /// Resolve a handle to its slot: out-of-range slots, stale
+    /// generations, and generation 0 — the never-minted sentinel — all
+    /// refuse `InvalidSequence` (a recycled slot never answers for a
+    /// previous activation's handle, F-KVCACHE-1-3), while a generation
+    /// match on an inactive slot refuses `SequenceInactive` — reachable
+    /// only by a fabrication carrying the slot's current post-end
+    /// epoch, so `resolve()` distinguishes never-minted from ended
+    /// fabrications (R-KVCACHE-R1-1): the only `active = false` write rides a generation bump,
+    /// and this gate re-checks the bit itself — so
+    /// a resolved handle always observes `active == true` — and every
     /// `SequenceInactive` arm past this gate is belt-and-suspenders
     /// (R-KVCACHE-REV-1-3).
     fn resolve(&self, sequence_id: SequenceId) -> Result<usize, KvCacheError> {
@@ -262,8 +278,22 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         if sid >= self.config.max_sequences {
             return Err(KvCacheError::InvalidSequence);
         }
+        // Generation 0 is the never-minted sentinel — the first mint
+        // bumps the slot to 1 — so a gen-0 handle is always a
+        // fabrication on a slot that was never activated; it refuses
+        // `InvalidSequence` rather than resolving to an inactive slot.
+        if sequence_id.generation == 0 {
+            return Err(KvCacheError::InvalidSequence);
+        }
         if sequence_id.generation != self.sequence_states[sid].generation {
             return Err(KvCacheError::InvalidSequence);
+        }
+        // The generation matched an inactive slot — only a fabrication
+        // carrying the slot's current post-end epoch lands here; it
+        // answers `SequenceInactive`, distinct from the never-minted
+        // sentinel's `InvalidSequence` (R-KVCACHE-R1-1).
+        if !self.sequence_states[sid].active {
+            return Err(KvCacheError::SequenceInactive);
         }
         Ok(sid)
     }
@@ -367,7 +397,12 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     /// prefix straddles physical block boundaries, so the fork copies it
     /// token-wise into fresh pool blocks instead of sharing a rotated
     /// window — `OutOfPhysicalBlocks` when the pool can't cover the
-    /// copy (R-KVCACHE-REV-1-2).
+    /// copy (R-KVCACHE-REV-1-2). Every source table entry the fork
+    /// consumes — and, for the copy leg, every block about to be
+    /// popped — is bounded against the physical pool before any
+    /// mutation runs: a corrupt entry answers `InvariantViolation`,
+    /// never an unchecked `ref_counts` index or a half-written mint
+    /// (R-KVCACHE-R1-2/-3).
     pub fn fork_sequence_prefix(
         &mut self,
         source: SequenceId,
@@ -431,12 +466,19 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         // Validation pass — the block set the target will name is
         // derived from the source's logical→physical translation (the
         // same mapping the read path uses), and a copy fork refuses
-        // dry before any mutation runs.
+        // dry before any mutation runs. Every translated slot is
+        // bounded against the physical pool up front: a corrupt table
+        // entry answers `InvariantViolation` here instead of reaching
+        // `ref_counts` unchecked (R-KVCACHE-R1-2), so the share leg's
+        // refcount bump below is never an out-of-range index.
         for i in 0..blocks_to_share {
             let slot =
                 self.logical_to_physical_token_slot(source, i * self.config.block_size)?;
+            let p_block = slot / self.config.block_size;
+            if p_block >= self.config.total_physical_blocks {
+                return Err(KvCacheError::InvariantViolation);
+            }
             if share_whole_blocks {
-                let p_block = slot / self.config.block_size;
                 if let Some(ref ref_counts) = self.block_ref_counts {
                     if ref_counts[p_block] == u16::MAX {
                         return Err(KvCacheError::RefCountOverflow);
@@ -447,8 +489,36 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         if !share_whole_blocks && self.free_block_count < blocks_to_share {
             return Err(KvCacheError::OutOfPhysicalBlocks);
         }
+        if !share_whole_blocks {
+            // An unaligned source head spreads the prefix across
+            // physical block boundaries the per-block probes above do
+            // not revisit — bound every token's translated slot before
+            // a single block pops, so a corrupt table entry refuses
+            // dry instead of escaping as a mid-copy `TokenOutOfRange`
+            // over popped blocks and a half-written unminted target
+            // (R-KVCACHE-R1-3). The blocks about to be popped are
+            // host memory too — bound the pop set so the copy leg's
+            // per-pop refcount write is never an unchecked index
+            // either.
+            for token in 0..prefix_tokens {
+                let slot = self.logical_to_physical_token_slot(source, token)?;
+                if slot / self.config.block_size >= self.config.total_physical_blocks {
+                    return Err(KvCacheError::InvariantViolation);
+                }
+            }
+            for i in 0..blocks_to_share {
+                if self.free_block_stack[self.free_block_count - 1 - i]
+                    >= self.config.total_physical_blocks
+                {
+                    return Err(KvCacheError::InvariantViolation);
+                }
+            }
+        }
 
-        // Mutation pass.
+        // Mutation pass. Every table/stack index and arena range below
+        // was covered by the validation pass, so no `?` in either leg
+        // can fire on the state this call observed — the copy leg is
+        // transactional (R-KVCACHE-R1-3).
         if share_whole_blocks {
             for i in 0..blocks_to_share {
                 let slot = self
@@ -471,6 +541,8 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
             // The target owns its prefix blocks outright: copy each
             // logical token out of the source's translated slot so the
             // target's own blocks hold tokens 0..prefix contiguously.
+            // Every slot/range below passed the validation pass above,
+            // so these `?`s cannot fire on the state this call observed.
             for token in 0..prefix_tokens {
                 let src_slot = self.logical_to_physical_token_slot(source, token)?;
                 let dst_block =
@@ -526,10 +598,12 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     }
 
     /// Live-handle probe: `resolve()` ⇒ `active`, so this answers
-    /// `Ok(true)` for a live handle and `Err(InvalidSequence)` for a
-    /// stale or out-of-range one — `Ok(false)` is contract surface,
+    /// `Ok(true)` for a live handle, `Err(InvalidSequence)` for a
+    /// stale, out-of-range, or never-minted gen-0 fabrication, and
+    /// `Err(SequenceInactive)` for a fabrication carrying an inactive
+    /// slot's current post-end epoch — `Ok(false)` is contract surface,
     /// unobservable while the `SequenceState::active` invariant holds
-    /// (R-KVCACHE-REV-1-3).
+    /// (R-KVCACHE-REV-1-3, R-KVCACHE-R1-1).
     pub fn sequence_is_active(&self, sequence_id: SequenceId) -> Result<bool, KvCacheError> {
         let sid = self.resolve(sequence_id)?;
         Ok(self.sequence_states[sid].active)
@@ -990,6 +1064,14 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
                             break;
                         }
                     }
+                }
+            }
+            13 => {
+                // out-of-range block in the free stack's pop tail —
+                // the entry the copy-fork leg pops first
+                if self.free_block_count > 0 {
+                    self.free_block_stack[self.free_block_count - 1] =
+                        self.config.total_physical_blocks + 100;
                 }
             }
             _ => {}

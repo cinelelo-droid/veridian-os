@@ -15,3 +15,5 @@ pub mod veridianos_ring3_kv_entry;
 
 #[cfg(test)]
 mod r1_regression_tests;
+#[cfg(test)]
+mod r2_regression_tests;
