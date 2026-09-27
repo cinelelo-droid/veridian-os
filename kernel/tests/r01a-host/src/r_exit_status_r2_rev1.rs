@@ -52,13 +52,16 @@ mod tests {
         let erase = body.find("*thread = None;").expect("erase gone");
         assert!(gate < erase, "stamp gate must precede the slot clear");
         let window = &body[gate..erase];
+        // Re-aim (merge class3-r3-corr): R-CLASS3-R2-3 closed — the
+        // reaper arm now stamps KILLED|KERNEL_TEARDOWN inside the same
+        // hold (a reaper-won erase is no longer evidence-silent).
         assert!(
-            window.contains("true => {}"),
-            "the reaper arm must stamp nothing"
+            window.contains("EXIT_REASON_KERNEL_TEARDOWN"),
+            "the reaper arm must stamp KILLED|KERNEL_TEARDOWN"
         );
         assert!(
-            window.contains("record_exit_status("),
-            "the non-reaper arm must stamp KILLED|kill_reason"
+            window.matches("record_exit_status(").count() == 2,
+            "both reaping arms must stamp inside the erase hold"
         );
         for banned in ["?", "return", "continue", "break", "loop"] {
             assert!(
@@ -185,8 +188,8 @@ mod tests {
             }
         }
         assert_eq!(files_with, 3, "a write site escaped the three files");
-        assert_eq!(total, 11, "record_exit_status census drifted");
-        for (path, n) in [(SCHED, 8usize), (MOD_RS, 2usize), (IRQ, 1usize)] {
+        assert_eq!(total, 12, "record_exit_status census drifted"); // Re-aim (merge class3-r3-corr): +1 reaper-arm stamp
+        for (path, n) in [(SCHED, 9usize), (MOD_RS, 2usize), (IRQ, 1usize)] {
             assert_eq!(
                 read_anchor(path).matches("record_exit_status(").count(),
                 n,
