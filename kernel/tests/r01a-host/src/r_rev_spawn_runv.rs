@@ -24,7 +24,9 @@
 //! `d3_wire_name_ok` on traversal shapes.
 //!
 //! Filed (pins bind the DEFECT truth at review HEAD so a corrective
-//! flips them):
+//! flips them — Re-aim (spawn-runv-r1-corr): R-RUNV-1/2/3 closed by
+//! `corr/spawn-runv-r1`; the defect tests below now assert the
+//! post-fix truth, marked in place):
 //! R-RUNV-1 (M): foreign-sender stage lapse — the pre-dispatch
 //!      `if op != SPAWN_OP_ARG { stage.lapse(); }` runs BEFORE the
 //!      sender-binding checks and the post-dispatch ERR lapse catches
@@ -69,76 +71,77 @@ mod tests {
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/rev-spawn-runv.cmd.txt";
 
-    /// R-RUNV-1 — the defect shape at review HEAD: `stage.lapse()`
-    /// fires before ANY sender check, while `pull.lapse()` is
-    /// unreachable to a foreign sender; the post-dispatch ERR lapse
-    /// then makes the foreign ARG's own busy reply the abort vector.
-    /// A corrective that moves the stage lapse behind the binding
-    /// flips the ordering asserts.
+    /// R-RUNV-1 — FIXED (Re-aim (spawn-runv-r1-corr)): the defect
+    /// pin now asserts the post-fix truth. The stage is bound-epoch
+    /// state sender-scoped like the pull: `stage.lapse()` is
+    /// unreachable between the deposit revoke and the dispatch match,
+    /// the non-ARG lapse lives inside the bound-sender `else` arm, and
+    /// the post-dispatch ERR lapse is gated on `owned_epoch` — a
+    /// foreign sender's busy/no-hello is an effect-free refusal.
     #[test]
     fn defect_foreign_sender_lapses_armed_stage() {
         let door = read_anchor(DOOR);
-        // Pre-dispatch lapse precedes the first sender-binding check.
-        let lapse = door
-            .find("if op != sc::SPAWN_OP_ARG {\n                stage.lapse();")
-            .expect("pre-dispatch stage lapse gone — corrective landed?");
-        let first_sender_check = door
-            .find("bound_tid != sender")
-            .expect("sender-binding check gone");
-        assert!(
-            lapse < first_sender_check,
-            "stage.lapse() still runs ahead of the sender check"
-        );
-        // The asymmetry: no pull.lapse() exists before the dispatch
-        // match — foreign ops can never reach a pull lapse.
+        // No stage mutation between the loop-top revoke and dispatch.
+        let loop_top = door
+            .find("revoke_deposits(&out);\n            let op = out.words[0];")
+            .expect("loop-top revoke gone");
         let dispatch = door
             .find("let reply: u64 = match op {")
             .expect("dispatch match gone");
+        assert!(loop_top < dispatch);
         assert_eq!(
-            door[..dispatch].matches("pull.lapse()").count(),
+            door[loop_top..dispatch].matches("stage.lapse()").count(),
             0,
-            "pull lapse escaped its bound-sender arms"
+            "a stage.lapse() escaped the sender scope"
         );
-        // The second channel: the foreign ARG's busy reply is ERR
-        // class, and the post-dispatch ERR arm lapses the stage.
-        assert_eq!(
-            sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY) & 0xffff_ffff,
-            sc::SPAWN_OP_ERR,
-            "busy is not ERR class — ERR-lapse channel closed"
-        );
-        let err_lapse = door
-            .find("reply & 0xffff_ffff == sc::SPAWN_OP_ERR {\n                stage.lapse();")
-            .expect("post-dispatch ERR lapse gone");
-        assert!(dispatch < err_lapse);
-        // Content integrity still holds: op_arg sits inside the
-        // bound-sender `_` arm, after the busy check — a foreign ARG
-        // can abort but never write the stage.
+        // The non-ARG lapse sits inside the bound-sender else arm —
+        // unreachable to a foreign sender.
         let busy_arm = door
             .find("} else if bound_tid != sender {\n                        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)")
             .expect("bound busy arm gone");
+        let lapse = door
+            .find("if op != sc::SPAWN_OP_ARG {\n                            stage.lapse();")
+            .expect("sender-scoped non-ARG lapse gone");
+        assert!(busy_arm < lapse, "non-ARG lapse is not behind the busy gate");
+        // The ERR lapse only fires on the bound holder's own reply.
+        let snap = door
+            .find("let owned_epoch = bound_tid != 0 && bound_tid == sender;")
+            .expect("owned_epoch snapshot gone");
+        assert!(snap < dispatch, "owned_epoch snapshot must precede dispatch");
+        let err_lapse = door
+            .find("if owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {")
+            .expect("owner-gated ERR lapse gone");
+        assert!(dispatch < err_lapse);
+        assert_eq!(
+            sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY) & 0xffff_ffff,
+            sc::SPAWN_OP_ERR,
+            "busy is not ERR class"
+        );
+        // Content integrity holds: op_arg sits inside the bound-sender
+        // `_` arm, after the busy check.
         let arg_arm = door.find("sc::SPAWN_OP_ARG =>").expect("ARG dispatch arm gone");
         assert!(busy_arm < arg_arm, "op_arg is not behind the busy gate");
     }
 
-    /// R-RUNV-2 — the doc's zero-entry commit path does not exist on
-    /// the wire: `argc < 1` is the typed malformed refusal.
+    /// R-RUNV-2 — FIXED (Re-aim (spawn-runv-r1-corr)): the wire
+    /// ruling won — `argc < 1` stays `malformed` (POSIX argv[0]) and
+    /// the doc no longer claims a zero-entry commit path.
     #[test]
     fn defect_doc_claims_zero_arg_commit() {
         let doc = read_anchor(DOC);
         assert!(
-            doc.contains("argc == envc == 0`\ncommits immediately at RUNV")
-                || doc.contains("commits immediately at RUNV"),
-            "doc claim changed"
+            !doc.contains("commits immediately at RUNV"),
+            "doc still claims a zero-entry RUNV commit"
         );
         let door = read_anchor(DOOR);
         assert!(
             door.contains("argc < 1\n        || argc > sc::SPAWN_ARGV_MAX as u64"),
-            "argc<1 malformed gate changed — doc may now be true"
+            "argc<1 malformed gate changed"
         );
     }
 
-    /// R-RUNV-3 — `decode_name` truncates at the first NUL without
-    /// checking the tail (`fetch\0PAD` → `fetch`); the identical
+    /// R-RUNV-3 — `decode_name` must refuse an interior-NUL name
+    /// (`fetch\0PAD`), never truncate to `fetch` — the identical
     /// 4-word name field at the vfs door refuses exactly this shape.
     #[test]
     fn defect_decode_name_accepts_dirty_tail() {
@@ -152,12 +155,13 @@ mod tests {
             .expect("decode_name has no following fn");
         let body = &door[start..end];
         assert!(body.contains("position(|&b| b == 0)"));
-        // One NUL-position scan and no tail scan — the dirty-tail
-        // check `field[len..].iter().all(|&b| b == 0)` does not exist.
+        // Re-aim (spawn-runv-r1-corr): FIXED — the decoder now carries
+        // the d3 dirty-tail rule: a non-zero byte past the first NUL
+        // refuses instead of truncating.
         assert_eq!(body.matches("position(|&b| b == 0)").count(), 1);
         assert!(
-            !body.contains("field[len..]"),
-            "decode_name gained a post-NUL tail check — R-RUNV-3 fixed"
+            body.contains("field[len..].iter().any(|&b| b != 0)"),
+            "decode_name lost the post-NUL tail check"
         );
         // The precedent the pm decoder diverges from.
         let d3 = read_anchor(D3);

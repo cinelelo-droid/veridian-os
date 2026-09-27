@@ -212,7 +212,7 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("init/src/spawn_door.rs", 1184usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */),
+            ("init/src/spawn_door.rs", 1209usize /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */ /* Re-aim (spawn-runv-r1-corr): +25 — owned_epoch snapshot, sender-scoped non-ARG lapse, epoch-end stage lapses, decode_name tail check */),
             ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
             ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("init/src/loader/spawn_pool.rs", 318),
