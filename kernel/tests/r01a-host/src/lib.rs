@@ -10123,6 +10123,8 @@ pub mod r_class_rev_corr_rev1;
 pub mod r_class_rrc_rev1; /* Re-aim (class-rrc-rev-1) */
 pub mod r_class_rrc_rev_c_rev1;
 
+pub mod r_conf_r1_corr;
+
 // Re-aim (merge class-rrc): single shared admit table — every pub mod
 // declared in this crate plus every `| lane |` ledger row label is a
 // legal successor for last-mod / last-row pins.
@@ -10413,6 +10415,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_comp_r1_corr",
         "r_comp_rev1",
         "r_conf_corr", /* Re-aim (a-conf-corr): the conformance corrective's mod admitted at END */
+        "r_conf_r1_corr",
         "r_conf_rev",
         "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
@@ -10789,6 +10792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| comp-r1-corr |",
         "| comp-rev-1 |",
         "| conf-corr-rev-1 |",
+        "| conf-r1-corr |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| fp-rev-1 |",

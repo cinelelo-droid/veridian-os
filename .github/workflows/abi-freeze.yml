@@ -24,10 +24,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           # a-conf-corr/F-CONF-1-1: the identical-manifest leg replays the
-          # last manifest-touching commit's transition — the provenance
-          # check needs the parent commit, not a shallow clone.
+          # manifest-touching transitions since the last verified-green
+          # point — the provenance check needs the parent commits, not a
+          # shallow clone.
           fetch-depth: 0
       - name: Check ABI freeze guard
+        env:
+          # conf-r1-corr/R-CONFC-1: bound the provenance walk at the
+          # state this event builds on — the PR base tip, or the push's
+          # `before` SHA; commits at-or-below it were gated when they
+          # landed. merge-base resolves it inside the scope check.
+          ABI_FREEZE_REPLAY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: tools/check-abi-freeze.sh
 
   abi-gates-pins:

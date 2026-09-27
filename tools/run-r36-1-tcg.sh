@@ -343,17 +343,21 @@ CHAIN_A=(
 assert_chain() {
     local name="$1"; shift
     local pos=-1 ok=1
+    # conf-r1-corr/R-CONFC-2 (same fix as a-conf-corr/F-CONF-1-9): an empty
+    # marker list fails closed (no vacuous attestation), and each marker
+    # binds the first occurrence AFTER the previous marker's byte offset —
+    # a stale pre-window copy cannot satisfy the chain.
+    if [[ "$#" -eq 0 ]]; then
+        log "[FAIL] $name: _empty_marker_list"
+        return 1
+    fi
     for marker in "$@"; do
         local found
-        found=$(grep -boF "$marker" "$log_path" 2>/dev/null | head -n 1 | cut -d: -f1 || true)
+        found=$(grep -boF "$marker" "$log_path" 2>/dev/null | awk -F: -v p="$pos" '$1>p{print $1;exit}' || true)
         if [[ -z "$found" ]]; then
             log "[MISS] $name: '$marker'"
             ok=0
             continue
-        fi
-        if [[ "$pos" -ge 0 && "$found" -le "$pos" ]]; then
-            log "[ORDER] $name: '$marker' at byte $found follows byte $pos — out of order"
-            ok=0
         fi
         pos="$found"
     done

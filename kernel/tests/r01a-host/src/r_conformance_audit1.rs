@@ -203,9 +203,12 @@ mod tests {
         let diff_at = sh.find("!cmp -s").unwrap_or(usize::MAX);
         assert_eq!(diff_at, usize::MAX, "a !cmp -s branch reappeared");
         let scope = read_anchor(SCOPE_PY);
+        // Re-aim (conf-r1-corr): R-CONFC-1 — the provenance leg is a
+        // bounded range walk now (`git log --reverse <bound>..HEAD`),
+        // not the depth-1 `-n1` last-toucher selection.
         for needle in [
-            "def replay_last_regen(root, committed_secs):",
-            "\"git\", \"-C\", str(root), \"log\", \"-n1\"",
+            "def replay_last_regen(root, replay_since=None):",
+            "\"--format=%H\", \"--reverse\"",
             "f\"{commit}^:{MANIFEST_REL}\"",
             "shallow history cannot prove regen provenance",
         ] {
@@ -403,13 +406,17 @@ mod tests {
     /// — the window must have opened AND the want stayed absent), and
     /// the splice close is anchored to the emit line's own domain.
     // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
+    // Re-aim (conf-r1-corr): R-CONFC-7 — a domain-less emit line no
+    // longer leaves `dom=""` to match any splice close; it poisons the
+    // window (`badwin`) and both END legs fail closed on it.
     #[test]
     fn f8_tcg_advisory_and_xn_failopen() {
         let run = read_anchor(RUN_G27);
         for needle in [
             "cap && index($0, dom \" TOOL_SPLICED\") {cap=0}",
-            "END {exit !(seen>=nth && !found)}",
-            "END {exit !found}",
+            "else badwin=1",
+            "END {exit !(seen>=nth && !found && !badwin)}",
+            "END {exit !(found && !badwin)}",
             "iter${i}_fail_pattern=${failpat}:${hit}\" >> \"$cmd_side\"",
             "overall_status=1",
         ] {

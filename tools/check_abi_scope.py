@@ -40,15 +40,34 @@
 #
 # --replay-last-regen (a-conf-corr / F-CONF-1-1): identical committed and
 # derived manifests do not self-attest legitimacy — a drift+regen commit
-# with no amendment lands identical too. This mode replays the last
-# manifest-touching commit's transition (parent manifest -> that
-# commit's manifest) through the scope rules with corpora resolved at
-# that commit (`git show`), so a bypass commit FAILs where it landed.
+# with no amendment lands identical too. This mode replays EVERY
+# manifest-touching transition since the last verified-green point —
+# not just the tip one: a depth-1 replay is laundered by a two-commit
+# sequence (ungated drift+regen at C1, then any marker-only bake at C2
+# exits green with the unamended drift baked — conf-corr-rev-1 /
+# R-CONFC-1, live-proven). Each commit's own transition (parent
+# manifest -> that commit's manifest) is evaluated through the scope
+# rules with corpora resolved at that commit (`git show`), so the
+# violating commit FAILs wherever it sits in the range.
+#
+# The walk bound (the verified-green point) is, in order:
+#   * --replay-since REF / $ABI_FREEZE_REPLAY_BASE — merge-base with
+#     HEAD (CI: the PR base tip or the push's `before` SHA — commits
+#     at-or-below it were gated when they landed);
+#   * the newest manifest-touching commit already contained in a
+#     CI-gated integration ref (origin/main, origin/master,
+#     origin/solo-integration, origin/hoplite/*, origin/p40/* — the
+#     push-trigger set of .github/workflows/abi-freeze.yml);
+#   * nothing trusted -> the walk runs to the manifest baseline-add
+#     commit (green by construction). A shallow clone that truncates
+#     the chain mid-range FAILs — provenance is never silently
+#     skipped over an unverified gap (R-CONFC-7).
 #
 # Usage: check_abi_scope.py --committed M --derived D --repo-root ROOT
 #        check_abi_scope.py --committed M --derived D --repo-root ROOT --replay-last-regen
 # Exit 0 = covered, 1 = violation. Standalone for adversarial proofs.
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -73,6 +92,24 @@ SHORTHAND_RE = re.compile(r"\b(SYS_[A-Z0-9_]*?)(\d+)((?:/\d+)+)")
 # heading (ATX `## …` or a bold-only `**Title**` pseudo-heading line)
 # and is length-capped — it never runs to EOF (F-CONF-1-6).
 CORPUS_CAP = 4096
+# R-CONFC-6: marker citations are cross-validated — a marker that cites
+# nonexistent evidence is invalid cover. Citation shapes: `*.md` files
+# (path-qualified resolves repo-relative; a bare name resolves under
+# docs/ring0/decisions/, docs/ring0/, or the repo root), bare `ADR-<n>`
+# refs (must match a real `ADR-<n>-*.md` decision row), and `| label |`
+# lane-row cites (must name a §13 row's leading label token).
+CITE_MD_RE = re.compile(r"(?<![A-Za-z0-9_/.-])([A-Za-z0-9_][A-Za-z0-9_./-]*\.md)\b")
+CITE_ADR_RE = re.compile(r"\bADR-(\d+)\b")
+CITE_ROW_RE = re.compile(r"\|\s*([a-z0-9][a-z0-9-]*[a-z0-9])\s*\|")
+# Integration refs a landed manifest state is trusted under — the
+# abi-freeze.yml push-trigger set; a manifest-touching commit already
+# contained in one was gated when it landed.
+TRUSTED_REF_GLOBS = (
+    "refs/remotes/origin/main",
+    "refs/remotes/origin/master",
+    "refs/remotes/origin/hoplite/*",
+    "refs/remotes/origin/p40/*",
+)
 
 
 def parse_manifest(path):
@@ -202,15 +239,25 @@ def what_keys(kind, ref, row):
 def key_hit(key, corpus):
     """Word-boundary hit for identifier/number keys (D3_OP_HELLO does not
     ride on D3_OP_HELLO_EXTENDED; `74` does not ride on `740`; `§8` /
-    `section 8` do not ride on `§80` / `section 80`); substring for
-    keys carrying punctuation (filenames, ranges)."""
+    `section 8` do not ride on `§80` / `section 80`). Punctuation-
+    carrying keys (filenames, ADR stems, ranges) get the same boundary
+    anchoring with `.`/`-` counted as name chars — `ADR-0003` does not
+    ride `ADR-00030`, `xADR-0003`, or `ADR-0003-old.md`, but still tails
+    a path (`…/ADR-0003.md`) and brackets (`(ADR-0003)`) — a filename
+    key never matches inside a longer filename (R-CONFC-3)."""
     if re.fullmatch(r"[A-Za-z0-9_§]+", key) or re.fullmatch(
         r"(?:§|section) \d+", key
     ):
         return re.search(
             r"(?<![A-Za-z0-9_])" + re.escape(key) + r"(?![A-Za-z0-9_])", corpus
         ) is not None
-    return key.lower() in corpus.lower()
+    return (
+        re.search(
+            r"(?<![A-Za-z0-9_.-])" + re.escape(key) + r"(?![A-Za-z0-9_.-])",
+            corpus,
+        )
+        is not None
+    )
 
 
 def where_hit(alt, corpus):
@@ -266,20 +313,76 @@ def marker_surface_amendment(row):
     """A §13 record row's 'Surface touched' cell — the manifest row is the
     row's cells joined ` | `; column index 2 is the named surface. A row
     with <3 cells is malformed: it names NOTHING — no silent widening
-    to the whole row as corpus (F-EVID-REV-1-2, fail closed)."""
+    to the whole row as corpus (F-EVID-REV-1-2, fail closed). The cell
+    is length-capped like the decision corpus (R-CONFC-6)."""
     cells = row.split(" | ")
-    return cells[2] if len(cells) >= 3 else ""
+    return cells[2][:CORPUS_CAP] if len(cells) >= 3 else ""
 
 
-def evaluate(committed, derived, decision_corpus, label=""):
+def bad_citations(corpus, file_exists, decision_names, amend_labels):
+    """Citations a marker corpus makes that do not resolve — ghost
+    evidence is invalid cover (R-CONFC-6: "naming not truth").
+
+    * `X.md` path-qualified  -> the repo-relative file must exist;
+      bare `X.md`             -> decisions/, docs/ring0/, or repo root;
+    * bare `ADR-<n>`          -> a `ADR-<n>-*.md` decision row exists;
+    * `| label |`             -> a §13 row's leading label token. Only
+      dashed-lowercase lane-label shapes are validated — capitalized
+      table prose (`| Item |`, `| --- |`) is not a row citation.
+    """
+    bad = []
+    for tok in CITE_MD_RE.findall(corpus):
+        rels = (
+            [tok]
+            if "/" in tok
+            else [tok, f"{DECISIONS_DIR}/{tok}", f"docs/ring0/{tok}"]
+        )
+        if not any(file_exists(r) for r in rels):
+            bad.append(tok)
+    for num in CITE_ADR_RE.findall(corpus):
+        stem = f"ADR-{num}"
+        names = decision_names()
+        if not any(
+            n == f"{stem}.md" or n.startswith(f"{stem}-") or n == stem
+            for n in names
+        ):
+            bad.append(stem)
+    for label in CITE_ROW_RE.findall(corpus):
+        if label not in amend_labels:
+            bad.append(f"| {label} |")
+    return bad
+
+
+def evaluate(
+    committed,
+    derived,
+    decision_corpus,
+    label="",
+    file_exists=None,
+    decision_names=None,
+):
     """The scope verdict on a committed->derived manifest transition.
-    `decision_corpus(name)` resolves a new decision file's marker text
-    (filesystem in live mode, `git show` at the replayed commit in
-    --replay-last-regen mode). Returns 0 covered / 1 violation."""
+    `decision_corpus(name)` resolves a new decision file's marker text,
+    `file_exists(rel)` answers repo-relative existence, and
+    `decision_names()` lists the decision-file names — all filesystem
+    in live mode, `git show`/`git ls-tree` at the replayed commit in
+    --replay-last-regen mode. Returns 0 covered / 1 violation.
+
+    R-CONFC-5: positional drift counts — the shared rows' ORDER is part
+    of the surface, so a pure reorder (identical row set) is drift that
+    must be named like any other."""
     headers = set(committed) | set(derived)
     new_markers = []   # (label, corpus text)
     lost_markers = []  # row text
     drift = []         # (header, direction, row)
+    # The §13 label universe for citation checks — the leading token of
+    # every amendment row's first cell, both sides of the transition.
+    amend_labels = set()
+    for h in headers:
+        if kind_of(h) != "amendments":
+            continue
+        for r in committed.get(h, []) + derived.get(h, []):
+            amend_labels.add(r.split(" | ", 1)[0].split(" ", 1)[0])
     for h in sorted(headers):
         c = committed.get(h, [])
         d = derived.get(h, [])
@@ -297,16 +400,25 @@ def evaluate(committed, derived, decision_corpus, label=""):
             continue
         added = [r for r in d if r not in c]
         removed = [r for r in c if r not in d]
+        # A reorder leaves the added/removed sets empty while the
+        # surface changed — diff the shared rows' relative order
+        # (R-CONFC-5).
+        common_c = [r for r in c if r in d]
+        common_d = [r for r in d if r in c]
         if kind == "amendments":
             for r in removed:
                 lost_markers.append(r)
             for r in added:
                 new_markers.append((f"§13 row `{r.split(' | ', 1)[0]}`", marker_surface_amendment(r)))
-            continue
-        for r in removed:
-            drift.append((h, "removed", r))
-        for r in added:
-            drift.append((h, "added", r))
+        else:
+            for r in removed:
+                drift.append((h, "removed", r))
+            for r in added:
+                drift.append((h, "added", r))
+        if common_c != common_d:
+            for pos, (x, y) in enumerate(zip(common_c, common_d)):
+                if x != y:
+                    drift.append((h, "reordered", y))
 
     if lost_markers:
         print(f"FAIL{label}: committed amendment/decision record was removed or rewritten:")
@@ -324,6 +436,32 @@ def evaluate(committed, derived, decision_corpus, label=""):
         print("  §13 amendment record or a file under docs/ring0/decisions/ naming the")
         print("  touched rows.")
         return 1
+
+    # R-CONFC-6: a marker whose citations do not resolve is not valid
+    # cover — "naming is not truth". Only markers added by THIS
+    # transition are checked; a cited file may legitimately land in the
+    # same commit. ABI-FREEZE-1.0.md itself is always resolvable: it is
+    # the gate's own document, never ghost evidence.
+    if file_exists is not None and decision_names is not None:
+
+        def _exists(rel):
+            if rel in ("ABI-FREEZE-1.0.md", DOC):
+                return True
+            return file_exists(rel)
+
+        valid = []
+        bad_reports = []
+        for mlabel, corpus in new_markers:
+            bad = bad_citations(corpus, _exists, decision_names, amend_labels)
+            if bad:
+                bad_reports.append((mlabel, bad))
+            else:
+                valid.append((mlabel, corpus))
+        if bad_reports:
+            print(f"FAIL{label}: amendment marker(s) cite evidence that does not resolve:")
+            for mlabel, toks in bad_reports:
+                print(f"  {mlabel}: {', '.join(sorted(set(toks)))}")
+            new_markers = valid
 
     uncovered = []
     for h, direction, row in drift:
@@ -376,53 +514,166 @@ def git_show(root, spec):
     return p.stdout if p.returncode == 0 else None
 
 
-def replay_last_regen(root, committed_secs):
-    """F-CONF-1-1: identical committed/derived manifests cannot attest
-    their own provenance — a drift+regen commit with zero amendment
-    lands identical. Replay the last manifest-touching commit's
-    transition through the scope rules with decision corpora resolved at
-    that commit."""
-    log = subprocess.run(
-        ["git", "-C", str(root), "log", "-n1", "--format=%H", "--", MANIFEST_REL],
+def _git_lines(root, args):
+    p = subprocess.run(
+        ["git", "-C", str(root)] + args,
         capture_output=True,
         text=True,
     )
-    commit = log.stdout.strip()
-    if log.returncode != 0 or not commit:
-        print("FAIL: the committed manifest has no git history — cannot")
-        print("  prove regen provenance")
-        return 1
-    parent = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "-q", "--verify", f"{commit}^"],
+    return p.stdout.split() if p.returncode == 0 else []
+
+
+def _merge_base(root, ref):
+    p = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "HEAD", ref],
         capture_output=True,
         text=True,
     )
-    if parent.returncode != 0 or not parent.stdout.strip():
-        print(f"FAIL: manifest-touching commit {commit[:12]} has no parent in this")
-        print("  clone — shallow history cannot prove regen provenance; fetch")
-        print("  with full history (actions/checkout fetch-depth: 0).")
-        return 1
-    prev_text = git_show(root, f"{commit}^:{MANIFEST_REL}")
-    if prev_text is None:
-        # the manifest was ADDED by this commit — the baseline bake is
-        # the only manifest transition that needs no marker.
+    mb = p.stdout.strip()
+    return mb if p.returncode == 0 and mb else None
+
+
+def _trusted_bound(root):
+    """The newest manifest-touching commit already contained in a
+    CI-gated integration ref — states below it were gated when they
+    landed. Newest first so the walk stays minimal."""
+    refs = []
+    for pat in TRUSTED_REF_GLOBS:
+        refs += _git_lines(root, ["for-each-ref", "--format=%(refname)", pat])
+    touchers = _git_lines(
+        root, ["log", "--format=%H", "HEAD", "--", MANIFEST_REL]
+    )
+    for c in touchers:  # git log is newest-first
+        for r in refs:
+            if (
+                subprocess.run(
+                    ["git", "-C", str(root), "merge-base", "--is-ancestor", c, r],
+                    capture_output=True,
+                ).returncode
+                == 0
+            ):
+                return c
+    return None
+
+
+def replay_last_regen(root, replay_since=None):
+    """F-CONF-1-1 + R-CONFC-1: identical committed/derived manifests
+    cannot attest their own provenance, and replaying only the LAST
+    manifest-touching commit launders unamended drift behind a
+    marker-only bake commit. Replay EVERY manifest-touching transition
+    in (bound, HEAD] — each commit's parent manifest -> its own — with
+    corpora resolved at that commit; the violating commit fails
+    wherever it sits.
+
+    `bound` (the verified-green point): --replay-since /
+    $ABI_FREEZE_REPLAY_BASE merge-base with HEAD, else the newest
+    manifest-toucher already contained in a CI-gated integration ref,
+    else the baseline add — never a silent pass over an unverified gap:
+    a commit whose parent is absent (shallow clone) FAILs."""
+    bound = None
+    since = replay_since or os.environ.get("ABI_FREEZE_REPLAY_BASE") or None
+    if since:
+        bound = _merge_base(root, since)
+        if bound is None:
+            print(f"FAIL: replay base '{since}' has no merge-base with HEAD —")
+            print("  cannot bound the provenance walk")
+            return 1
+        bound_desc = f"{since} merge-base {bound[:12]}"
+    if bound is None:
+        bound = _trusted_bound(root)
+        bound_desc = f"latest gated manifest commit {bound[:12]}" if bound else "manifest baseline"
+    rng = f"{bound}..HEAD" if bound else "HEAD"
+    commits = _git_lines(
+        root, ["log", "--format=%H", "--reverse", rng, "--", MANIFEST_REL]
+    )
+    if not commits:
         print(
-            f"PASS: manifest baseline commit {commit[:12]} created the manifest — "
-            "no prior surface to cover"
+            f"PASS: no manifest-touching commits since {bound_desc} —"
+            " provenance walk empty"
         )
         return 0
-    prev_secs = parse_manifest_text(prev_text)
-
-    def corpus_at_commit(name):
-        text = git_show(root, f"{commit}:{DECISIONS_DIR}/{name}")
-        return marker_surface_decision_text(text) if text is not None else ""
-
-    return evaluate(
-        prev_secs,
-        committed_secs,
-        corpus_at_commit,
-        label=f" (regen provenance @ {commit[:12]})",
+    print(
+        f"provenance walk: {len(commits)} manifest-touching commit(s) "
+        f"since {bound_desc}"
     )
+    fails = 0
+    for commit in commits:
+        tag = commit[:12]
+        parent = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "-q", "--verify", f"{commit}^"],
+            capture_output=True,
+            text=True,
+        )
+        if parent.returncode != 0 or not parent.stdout.strip():
+            print(f"FAIL (regen provenance @ {tag}): parent commit absent —")
+            print("  shallow history cannot prove regen provenance; fetch with")
+            print("  full history (actions/checkout fetch-depth: 0).")
+            fails += 1
+            continue
+        prev_text = git_show(root, f"{commit}^:{MANIFEST_REL}")
+        cur_text = git_show(root, f"{commit}:{MANIFEST_REL}")
+        if cur_text is None:
+            # manifest DELETED at this commit — drift to nothing, must
+            # still be named by an amendment marker.
+            cur_secs = {}
+        else:
+            cur_secs = parse_manifest_text(cur_text)
+        if prev_text is None:
+            # the manifest was ADDED by this commit — the baseline bake
+            # is the only manifest transition that needs no marker.
+            print(
+                f"  provenance @ {tag}: manifest baseline add — green by"
+                " construction"
+            )
+            continue
+        prev_secs = parse_manifest_text(prev_text)
+        names_cache = {}
+
+        def corpus_at_commit(name, _c=commit):
+            text = git_show(root, f"{_c}:{DECISIONS_DIR}/{name}")
+            return marker_surface_decision_text(text) if text is not None else ""
+
+        def exists_at_commit(rel, _c=commit):
+            return (
+                subprocess.run(
+                    ["git", "-C", str(root), "cat-file", "-e", f"{_c}:{rel}"],
+                    capture_output=True,
+                ).returncode
+                == 0
+            )
+
+        def names_at_commit(_c=commit):
+            if _c not in names_cache:
+                names_cache[_c] = [
+                    p[len(DECISIONS_DIR) + 1 :]
+                    for p in _git_lines(
+                        root, ["ls-tree", "-r", "--name-only", _c, "--", DECISIONS_DIR]
+                    )
+                    if p.startswith(DECISIONS_DIR + "/")
+                ]
+            return names_cache[_c]
+
+        rc = evaluate(
+            prev_secs,
+            cur_secs,
+            corpus_at_commit,
+            label=f" (regen provenance @ {tag})",
+            file_exists=exists_at_commit,
+            decision_names=names_at_commit,
+        )
+        if rc:
+            fails += 1
+    if fails:
+        print(
+            f"FAIL: {fails} of {len(commits)} manifest-touching commit(s) "
+            "carry uncovered drift"
+        )
+        return 1
+    print(
+        f"PASS: all {len(commits)} manifest-touching transition(s) since "
+        f"{bound_desc} are amendment-covered"
+    )
+    return 0
 
 
 def main():
@@ -433,25 +684,46 @@ def main():
     ap.add_argument(
         "--replay-last-regen",
         action="store_true",
-        help="replay the last manifest-touching commit's transition "
-        "through the scope rules (identical-manifest provenance check)",
+        help="replay EVERY manifest-touching transition since the last "
+        "verified-green point (identical-manifest provenance check)",
+    )
+    ap.add_argument(
+        "--replay-since",
+        metavar="REF",
+        default=None,
+        help="bound the provenance walk at merge-base(HEAD, REF) "
+        "($ABI_FREEZE_REPLAY_BASE equivalent — CI: PR base tip or the "
+        "push's `before` SHA)",
     )
     a = ap.parse_args()
     committed = parse_manifest(a.committed)
     root = Path(a.repo_root)
 
     if a.replay_last_regen:
-        rc = replay_last_regen(root, committed)
+        rc = replay_last_regen(root, a.replay_since)
         if rc == 0:
             print("PASS: frozen surface identical to committed manifest "
                   "(regen provenance verified)")
         return rc
+
+    def _live_exists(rel):
+        return (root / rel).is_file()
+
+    def _live_names():
+        d = root / DECISIONS_DIR
+        return (
+            [str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()]
+            if d.is_dir()
+            else []
+        )
 
     derived = parse_manifest(a.derived)
     rc = evaluate(
         committed,
         derived,
         lambda name: marker_surface_decision(root / DECISIONS_DIR / name),
+        file_exists=_live_exists,
+        decision_names=_live_names,
     )
     if rc == 0:
         # covered drift or marker-only diff — the committed manifest is
