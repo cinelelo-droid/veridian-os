@@ -123,7 +123,8 @@ mod tests {
             ("kernel/src/mm/vmm.rs", 2),
             ("kernel/src/vm.rs", 2),
             ("kernel/src/cap/space.rs", 1),
-            ("kernel/src/arch/x86_64/timer.rs", 1),
+            // Re-aim (class3-corr): F-C3D-1 removed the vestigial
+            // timer.rs arm — the census dropped to 43 in 8 files.
         ];
         let mut total = 0usize;
         let mut seen = std::collections::BTreeMap::new();
@@ -145,7 +146,7 @@ mod tests {
             seen.is_empty(),
             "new try_lock file(s) outside the pinned set: {seen:?}"
         );
-        assert_eq!(total, 44, "kernel try_lock census drifted");
+        assert_eq!(total, 43, "kernel try_lock census drifted");
 
         // Non-kernel surface: zero try_lock anywhere else.
         for dir in [
@@ -228,18 +229,19 @@ mod tests {
         );
     }
 
-    /// (iii) F-C3D-1: the vestigial timer arm pinned verbatim — a future
-    /// uncomment makes the hot IRQ path touch a contended lock.
+    /// (iii) F-C3D-1 CLOSED (class3-corr): the vestigial timer arm is
+    /// gone — the hot IRQ path never takes a contended lock on
+    /// cores != 0. Assert absence.
     #[test]
     fn c3d_timer_dead_arm_shape() {
         let t = read_anchor(TIMER);
         assert!(
-            t.contains("cpu != 0 && tick % 100 == 0"),
-            "timer dead-debug arm moved"
+            !t.contains("cpu != 0 && tick % 100 == 0"),
+            "timer dead-debug arm returned — F-C3D-1 regressed"
         );
         assert!(
-            t.contains("let _ = q;"),
-            "timer dead-debug arm gained a live body — recheck the try_lock census"
+            !t.contains("let _ = q;"),
+            "timer dead-debug arm returned — F-C3D-1 regressed"
         );
     }
 
@@ -403,16 +405,26 @@ mod tests {
         );
     }
 
-    /// (vii) F-C3B-1: the pending-exit consume-on-refusal shape is
-    /// pinned verbatim — the day `destroy_vspace` gains a real refusal
-    /// (or a huge-leaf mint lands) this diff is visible here.
+    /// (vii) F-C3B-1 CLOSED (class3-corr): the record is consumed only
+    /// when destroy fully settled; a partial-destroy Err retains it in
+    /// the bounded 8-slot table instead of dropping it silently.
     #[test]
     fn c3b_pending_exit_lossy_consume_pinned() {
         let sched = read_anchor(SCHED);
         assert!(
             sched.contains("process exit: vspace destroy FAILED")
-                && sched.contains("(record dropped)"),
-            "reap_exited_thread's lossy consume changed — re-verify F-C3B-1"
+                && sched.contains("RETAINED — partial destroy, bounded"),
+            "F-C3B-1 regressed — the retained-record arm is gone"
+        );
+        assert!(
+            !sched.contains("(record dropped)"),
+            "F-C3B-1 regressed — lossy consume wording returned"
+        );
+        assert!(
+            sched.contains("vspace already destroyed")
+                && sched.contains("vspace incarnation superseded")
+                && sched.contains("vspace incarnation unknown"),
+            "F-C3B-1 settled-classification lost — recheck reap semantics"
         );
         // The record is consumed even when destroy refused for a
         // non-active reason — the logged-dropped arm exists.
@@ -436,21 +448,41 @@ mod tests {
     #[test]
     fn c3c_unchecked_elf_arithmetic_census() {
         let ld = read_anchor(LOADER);
+        // Re-aim (class3-corr): F-C3C-1 closed — every phdr-table
+        // consumer is gated by the shared `phdr_table_in_bounds` helper
+        // (5 call sites + the def itself = 6) and carries per-entry
+        // `checked_add(i.checked_mul(..))` arithmetic (5 sites). The
+        // unchecked forms must be ZERO, not just censused.
         assert_eq!(
-            ld.matches("phoff + i * size_of::<Elf64_Phdr>()").count(),
-            4,
-            "unchecked phdr-offset arithmetic census drifted"
+            ld.matches("phoff + i * size_of::<Elf64_Phdr>()").count()
+                + ld.matches("ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>()")
+                    .count(),
+            0,
+            "an unchecked phdr-offset site reappeared — F-C3C-1 regressed"
         );
         assert_eq!(
             ld.matches("phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len()")
                 .count(),
-            4,
-            "unchecked phdr-end bound census drifted"
+            0,
+            "an unchecked phdr-end bound site reappeared — F-C3C-1 regressed"
         );
         assert_eq!(
-            ld.matches("phoff.checked_add(i.checked_mul").count(),
-            1,
-            "the checked twin (F-MEM-1-7 arm at :289) was weakened or cloned"
+            ld.matches("checked_add(i.checked_mul").count(),
+            5,
+            "checked phdr-entry arithmetic census drifted (one per consumer)"
+        );
+        assert_eq!(
+            ld.matches("phdr_table_in_bounds(ehdr").count(),
+            6,
+            "shared phdr-table gate census drifted (5 consumers + 1 def)"
+        );
+        assert!(
+            ld.matches("frame_band_limit").count() >= 5,
+            "spawn_agent band bound weakened — F-C3C-1 staging leg regressed"
+        );
+        assert!(
+            ld.contains("p_filesz > p_memsz"),
+            "segment validator lost — F-C3C-1 staging leg regressed"
         );
         assert_eq!(
             ld.matches("p_vaddr + p_memsz + 0xFFF").count(),
@@ -485,10 +517,16 @@ mod tests {
             "tmpfs write extent cap loosened"
         );
         let vs = read_anchor(VFS_SERVER);
-        // F-C3C-2 site pinned verbatim (unchecked but unreachable today).
+        // Re-aim (class3-corr): F-C3C-2 closed — the wire-supplied
+        // count goes through checked_mul before any use.
         assert!(
-            vs.contains("count as usize * 512"),
-            "vfs provider stream-width arithmetic changed — re-derive F-C3C-2"
+            vs.contains("(count as usize).checked_mul(512)"),
+            "vfs provider stream-width lost its checked_mul — F-C3C-2 regressed"
+        );
+        assert_eq!(
+            vs.matches("count as usize * 512").count(),
+            0,
+            "unchecked stream-width arithmetic reappeared — F-C3C-2 regressed"
         );
         let rt = read_anchor(USERLAND_RT_TOOLCALL);
         assert!(
@@ -559,10 +597,11 @@ mod tests {
     /// `Re-aim (audit-class-3)` occurrences across the crate is exact.
     #[test]
     fn reaim_census() {
-        // lib.rs: decl-block comment + MODS insert comment + ROWS insert
-        // comment (3); this file: the doc line + the match needle + the
-        // assert message (3).
-        const REAIM_MARKERS: usize = 6;
+        // lib.rs: MODS insert comment + ROWS insert comment (2 — the
+        // decl-block marker became `Re-aim (class3-corr)` when the
+        // class-2 chain merged first); this file: the doc line + the
+        // match needle + the assert message (3).
+        const REAIM_MARKERS: usize = 5;
         let dir = repo_root().join("kernel/tests/r01a-host/src");
         let mut n = 0usize;
         for e in std::fs::read_dir(&dir).unwrap() {
@@ -576,8 +615,10 @@ mod tests {
         assert_eq!(n, REAIM_MARKERS, "Re-aim (audit-class-3) census drifted");
     }
 
-    /// (xiv) kernel/src recount — read-only lane: the tuple must be the
-    /// merged-tip truth (no kernel/src bytes changed here).
+    /// (xiv) kernel/src recount — Re-aim (class3-corr): re-derived at
+    /// the merged base + this corrective's scheduler/timer/net drift
+    /// (+226 vs the audit's cut — class-2 chain + wave4-r2/conf-r2
+    /// reviews landed on base between branch and merge).
     #[test]
     fn recount_cells_unchanged() {
         let (mut files, mut loc, mut unsafe_n, mut asm_n) =
@@ -592,8 +633,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_786, 574, 138),
-            "kernel/src recount drifted — this lane is read-only on production"
+            (246, 149_011, 574, 138), // Re-aim (class3-corr): kernel/src recount re-derived at post-corrective truth (sched retained-record + timer-arm edits).
+            "kernel/src recount drifted — re-derive at merged truth"
         );
     }
 }

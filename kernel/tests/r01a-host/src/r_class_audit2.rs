@@ -95,19 +95,17 @@ mod tests {
     /// (ii) Census cells — the measured truth at 5697bb55.
     #[test]
     fn class_census_counts() {
-        assert_eq!(count_in(&SCOPE, ".try_lock()"), 30, "C5 census drifted");
+        assert_eq!(count_in(&SCOPE, ".try_lock()"), 29 /* Re-aim (class3-corr): vestigial timer arm removed — 30 -> 29 */, "C5 census drifted");
         // Re-aim (class2-r2-corr): R-4's refuse-at-ceiling arm +
         // saturating wording added 3 `u64::MAX` in intel_ir.rs —
         // 1193 -> 1196.
         assert_eq!(count_in(&SCOPE, "u64::MAX"), 1196, "C4 census drifted");
-        // Re-aim (a-class2-corr): F-CLASS-2-1 converted the
-        // spawn_agent/agent_staged_pages/spawn_driver_domain walks to
-        // checked offsets; the raw `phoff + i*56` line survives only in
-        // `elf_load_pages`' preflight pass (post-`phdr_table_in_bounds`,
-        // so provably bounded).
+        // Re-aim (class3-corr): F-C3C-1 removed the last raw
+        // `phoff + i*56` line — `elf_load_pages`' preflight pass now
+        // also goes through `checked_add(i.checked_mul(..))`.
         assert_eq!(
             count_in(&["init"], "phdr_offset = phoff + i * size_of::<Elf64_Phdr>()"),
-            1,
+            0,
             "C9 phdr-loop census drifted"
         );
         assert_eq!(
@@ -189,7 +187,7 @@ mod tests {
         // The shared table-extent verdict gates all four phdr consumers.
         assert_eq!(
             l.matches("phdr_table_in_bounds(ehdr, elf_data.len())").count(),
-            4,
+            5, // Re-aim (class3-corr): F-C3C-1 shared the helper to the virtio twin — five consumers, one gate.
             "phdr_table_in_bounds coverage drifted"
         );
         assert!(
@@ -497,7 +495,7 @@ mod tests {
         // Re-aim (a-class2-corr): measured at the corr tip — the F-CLASS-2-2
         // owner-tag + quiesce check and the F-CLASS-2-3 checked end grew
         // kernel/src by ~115 lines; file/unsafe/asm counts unchanged.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_993 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */, 574, 138));
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 149_011 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */, 574, 138)); /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
     }
 
     /// (xiv) C9 register-direct stays closed; C11 decode census stays zero.

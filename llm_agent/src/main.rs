@@ -139,12 +139,15 @@ fn run_microtensor_validation() {
     // F-LLM-1-7: an asymmetric byte exercises the unified even→LOW
     // nibble convention (0x11 decodes identically under either order).
     let int4_bytes = alloc::vec![0x12u8; (elems + 1) / 2];
-    let qweights = microtensor::QuantizedTensor::from_int4_parts(
+    let Some(qweights) = microtensor::QuantizedTensor::from_int4_parts(
         shape.clone(),
         int4_bytes.as_slice(),
         microtensor::QuantScale::PerTensor(1.0),
         0,
-    );
+    ) else {
+        print("[llm_agent] int4 weights refused\n");
+        return;
+    };
     print("[llm_agent] int4 matmul start\n");
     let start = microtensor::rdtsc();
     let (int4_result, int4_backend) = local_tensor.matmul_int4_auto_with_backend(&qweights);
@@ -171,12 +174,15 @@ fn run_microtensor_validation() {
     }
     let smp_scalar = smp_a.matmul_scalar(&smp_b);
     let smp_int4_bytes = alloc::vec![0x11u8; (SMP_SMOKE_DIM * SMP_SMOKE_DIM + 1) / 2];
-    let smp_qweights = microtensor::QuantizedTensor::from_int4_parts(
+    let Some(smp_qweights) = microtensor::QuantizedTensor::from_int4_parts(
         smp_shape,
         smp_int4_bytes.as_slice(),
         microtensor::QuantScale::PerTensor(1.0),
         0,
-    );
+    ) else {
+        print("[llm_agent] SMP int4 weights refused\n");
+        return;
+    };
     print("[llm_agent] SMP INT4 scalar start\n");
     let smp_int4_scalar = smp_a.matmul_int4(&smp_qweights);
     print("[llm_agent] SMP INT4 scalar done\n");
@@ -611,12 +617,12 @@ fn build_quantized_job<'a>(
             scales,
         }
     };
-    Some(microtensor::QuantizedTensor::from_int4_parts(
+    microtensor::QuantizedTensor::from_int4_parts(
         alloc::vec![k, n],
         bytes,
         scales,
         zero_point,
-    ))
+    )
 }
 
 fn signal_workers(active: usize) {

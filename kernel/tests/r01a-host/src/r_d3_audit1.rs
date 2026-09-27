@@ -247,9 +247,15 @@ mod tests {
             vfs.contains("fndomain_read_range(ep:u64,lba:u64,count:u64,buf:&mut[u8])"),
             "domain_read_range moved"
         );
+        // Re-aim (class3-corr): F-C3C-2 hoisted the drain width to a
+        // checked mul before the retry loop.
         assert!(
-            vfs.contains("letstream=countasusize*512;"),
+            vfs.contains("(countasusize).checked_mul(512)"),
             "vfs's drain count math changed"
+        );
+        assert!(
+            !vfs.contains("letstream=countasusize*512;"),
+            "the unchecked drain width returned"
         );
     }
 

@@ -409,7 +409,7 @@ mod tests {
             "letcopy_file_end=phdr.p_offset+phdr.p_filesz",
             "iffile_pos<copy_file_end",
             "elf_data.as_ptr().add(file_posasusize)",
-            "phdr_offset+size_of::<Elf64_Phdr>()>elf_data.len()",
+            "phdr_offset.checked_add(size_of::<Elf64_Phdr>())", // Re-aim (class3-corr): the unchecked bound is gone; the checked `phdr_end` form is the live anchor
             "fnelf_load_pages(",
             "fnelf_demand_pages(",
         ] {
