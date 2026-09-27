@@ -515,9 +515,9 @@ carries +0 `unsafe` +0 `asm!`.
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,615 | **282** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,886 | 64 | 19 | `vmm` 24/10, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 | <!-- Re-aim (merge mm-rrc): cells re-derived at merged tip -->
-| `syscall/` | 5 | 9,086 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 | <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): LoC re-derived at merged tip (single-hold sweep + fused holds) --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 -->
+| `syscall/` | 5 | 9,115 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 | <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): LoC re-derived at merged tip (single-hold sweep + fused holds) --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 --> <!-- Re-aim (wave4-r2-corr): +29 mod LoC — W4CR-1 poll restoration -->
 | `iommu/` | 14 | 8,443 | 47 | 2 | `intel_vtd` 24, `amd_vi` 21, `mod` 2 |
-| `sched/` | 8 | 7,390 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 | <!-- Re-aim (a-class-rrc-corr): cells re-derived -->
+| `sched/` | 8 | 7,394 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 | <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (wave4-r2-corr): +4 mod LoC — probe set_cspace poll -->
 | `loader/` | 4 | 912 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 | <!-- Re-aim (merge class-rrc): wave5-corr +5 in loader/mod.rs -->
 | `acpi/` | 9 | 2,962 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,668 | 12 | 0 | `space` 12 | <!-- Re-aim (merge mm-rrc): cells re-derived at merged tip --> <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): LoC re-derived at merged tip (epoch machinery deleted) --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 -->
@@ -527,7 +527,7 @@ carries +0 `unsafe` +0 `asm!`.
 | `platform/` | 55 | 42,652 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,041 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots | <!-- Re-aim (a-class-rrc-corr): cells re-derived -->
 | top-level (`kernel/src/*.rs`) | 7 | 5,842 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **148,753** | **574** | **138** | sums re-derived in-pin | <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): cells re-derived — epoch machinery + probe deletion net −100 --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 -->
+| **total** | **246** | **148,786** | **574** | **138** | sums re-derived in-pin | <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): cells re-derived — epoch machinery + probe deletion net −100 --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 -->
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

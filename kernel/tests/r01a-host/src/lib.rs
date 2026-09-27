@@ -10606,6 +10606,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_rev1",
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
+        "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
         "r_wave4_rev",
         "r_wave5_rev",
         "rsdp {",
@@ -10881,6 +10882,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| vfscore-rev-1 |", /* Re-aim (merge vfscore-rev) */
         "| wave-4-rev |",
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
+        "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
     ];
     let l = label.trim();
     // `concat!` keeps this file free of the declaration prefix as a
@@ -11022,3 +11024,11 @@ pub mod r_mtcore_r2_corr;
 // level; one major filed (W4CR-1 — the class-rrc merge dropped every
 // mod.rs uart_claim_poll site, voiding the U-4 enforcement).
 pub mod r_wave4_corr_rev1;
+
+// `r_wave4_r2_corr` — the wave4-r2-corr corrective closing W4CR-1:
+// the merge-5034c8e9 loss of every mod.rs uart_claim_poll site is
+// restored (ENABLE arm post-hold + the recompute single post-hold
+// exit as chokepoint + both self-test sites + the sched/mod.rs
+// probe), and r_u4::hook_site_census now asserts writer->poll
+// reachability mechanically.
+pub mod r_wave4_r2_corr;

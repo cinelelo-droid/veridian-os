@@ -499,6 +499,10 @@ fn test_ipc_deposit_commit_atomicity() {
         tcb.set_cspace(own_root);
         tcb.state = ThreadState::BlockedOnReceive;
     }
+    // n-U-2 / wave4-r2-corr (W4CR-1): the probe's root swap is a
+    // live-thread IoPort-range write — re-poll the UART claim
+    // invariant post-hold (no THREADS slot lock held here).
+    crate::serial::uart_claim_poll();
 
     // A real, GRANT-bearing cap naming the live root CNode.
     let src = Capability::for_object(

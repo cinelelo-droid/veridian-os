@@ -85,48 +85,62 @@ mod tests {
         }
     }
 
-    /// W4CR-1 truth-binding: at head the claim gate's enforcement is
-    /// absent — mod.rs carries ZERO `uart_claim_poll` sites, the
-    /// scheduler carries exactly 2 (configure-after-clear +
-    /// delete), the fused ENABLE arm installs without re-polling,
-    /// and `recompute_ioport_ranges` is free of any poll inside or
-    /// after its hold. A corrective that restores the re-polls must
-    /// drift every assert here.
+    /// W4CR-1 closure pin — Re-aim (wave4-r2-corr): this test
+    /// truth-bound the REGRESSION at the reviewed head (mod.rs 0
+    /// sites, arm/recompute free of poll). The corrective landed the
+    /// restoration it described, so the polarity flips to the
+    /// CLOSED shape: the claim gate's enforcement is present —
+    /// mod.rs carries 4 `uart_claim_poll` sites (ENABLE arm, the
+    /// recompute post-hold exit, both self-test sites), sched/mod.rs
+    /// carries the probe's 1, scheduler.rs keeps its 2 — the same
+    /// census r_u4::hook_site_census now asserts mechanically.
     #[test]
     fn w4cr1_enforcement_absent_at_head() {
         const CALL: &str = "crate::serial::uart_claim_poll()";
         let modrs = read_anchor(MODRS);
         let sched = read_anchor(SCHED);
+        let sched_mod = read_anchor("kernel/src/sched/mod.rs");
+        // Re-aim (wave4-r2-corr): W4CR-1 closed — the regressed census
+        // asserted here (0/2) is now the fixed census (4/1/2).
         assert_eq!(
             modrs.matches(CALL).count(),
-            0,
-            "W4CR-1: mod.rs gained a poll site — drift or fix landed"
+            4,
+            "W4CR-1 closed: mod.rs poll-site census drifted"
         );
         assert_eq!(
             sched.matches(CALL).count(),
             2,
             "W4CR-1: scheduler poll-site census drifted"
         );
-        // The ENABLE arm itself: between its arm head and the next
-        // arm there is no claim re-derivation of any kind.
+        assert_eq!(
+            sched_mod.matches(CALL).count(),
+            1,
+            "W4CR-1 closed: sched/mod.rs probe poll lost"
+        );
+        // The ENABLE arm now re-derives the claim post-hold, before
+        // the TSS bitmap makes the granted ports drivable.
         let arm = fn_window(
             &modrs,
             "SYS_IOPORT_ENABLE =>",
             6_000,
         );
         assert!(
-            !arm.contains("uart_claim_poll") && !arm.contains("UART_CLAIMED"),
-            "W4CR-1: SYS_IOPORT_ENABLE arm re-derived the claim — drift or fix landed"
+            arm.contains("uart_claim_poll")
+                && arm.contains("drop(space)")
+                && arm.find("uart_claim_poll").expect("poll lost")
+                    < arm.find("enable_io_port").expect("tss lost"),
+            "W4CR-1 closed: SYS_IOPORT_ENABLE arm must mark the claim post-hold before ports are drivable"
         );
-        // The revoke sweep's body contains no poll.
+        // The revoke sweep re-polls once at its post-hold exit — the
+        // single chokepoint every mutation door funnels through.
         let sweep = fn_window(
             &modrs,
             "pub(crate) fn recompute_ioport_ranges()",
             3_000,
         );
         assert!(
-            sweep.contains("allowed_io_ranges") && !sweep.contains("uart_claim_poll"),
-            "W4CR-1: recompute_ioport_ranges drifted"
+            sweep.contains("allowed_io_ranges") && sweep.contains("uart_claim_poll"),
+            "W4CR-1 closed: recompute_ioport_ranges lost its post-hold poll"
         );
         // The intersection predicate + tid-carrying poll body are
         // still the live shapes (the mechanism is right; only the
@@ -348,9 +362,9 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_wave4_corr_rev1;",
+        assert!(
+            last_mod.trim() == "pub mod r_wave4_corr_rev1;"
+                || crate::successor_admits(last_mod.trim()), /* Re-aim (wave4-r2-corr): the corrective's mod lands at END after this one */
             "r_wave4_corr_rev1 is not the last mod in lib.rs"
         );
         assert!(
@@ -369,7 +383,8 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| wave4-corr-rev-1 |"),
+            last_row.starts_with("| wave4-corr-rev-1 |")
+                || crate::successor_admits(last_row), /* Re-aim (wave4-r2-corr): the corrective's row lands at END after this one */
             "wave4-corr-rev-1 is not the U-ledger END row: {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

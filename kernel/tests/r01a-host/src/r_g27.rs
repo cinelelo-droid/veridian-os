@@ -959,7 +959,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_753, 574, 138), /* Re-aim (g27): recount at this head — zero kernel/src drift */
+            (246, 148_786 /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */, 574, 138), /* Re-aim (g27): recount at this head — zero kernel/src drift */
             "kernel/src recount drifted off merged truth"
         );
     }
