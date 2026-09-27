@@ -787,9 +787,13 @@ fn setup_r01b3_echo_service() -> bool {
         fail!("[R01B3] echo payload exceeds reserved slots\n");
     }
 
+    // F-DOOR-8 (door-8): the self cap must name the CHILD's own root —
+    // `cnode_copy(0, ..)` would install OUR root's self cap, and radix
+    // descent through it reaches every cap in bootcheck's root
+    // (all seven choreo sync notifications included).
     if retype_endpoint(CPTR_ECHO_ENDPOINT) == u64::MAX
         || retype_cnode_into(CPTR_ECHO_CSPACE_ROOT, 6) == u64::MAX
-        || cnode_copy(0, CPTR_ECHO_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX
+        || cnode_copy(CPTR_ECHO_CSPACE_ROOT, CPTR_ECHO_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX
         || cnode_copy(
             CPTR_ECHO_ENDPOINT,
             CPTR_ECHO_CSPACE_ROOT,
@@ -1540,7 +1544,8 @@ fn validate_multi_process() -> bool {
     if retype_cnode_into(CPTR_TEST_REGISTRY_CSPACE_ROOT, 6) == u64::MAX {
         fail!("[init-tx] reg cspace retype failed\n");
     }
-    if cnode_copy(0, CPTR_TEST_REGISTRY_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
+    // F-DOOR-8 (door-8): self cap = the child's own root, not ours.
+    if cnode_copy(CPTR_TEST_REGISTRY_CSPACE_ROOT, CPTR_TEST_REGISTRY_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
         fail!("[init-tx] reg cspace self copy failed\n");
     }
 
@@ -1664,7 +1669,8 @@ fn validate_multi_process() -> bool {
     if retype_cnode_into(CPTR_ECHO_CSPACE_ROOT, 6) == u64::MAX {
         fail!("[init-tx] echo cspace retype failed\n");
     }
-    if cnode_copy(0, CPTR_ECHO_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
+    // F-DOOR-8 (door-8): self cap = the child's own root, not ours.
+    if cnode_copy(CPTR_ECHO_CSPACE_ROOT, CPTR_ECHO_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
         fail!("[init-tx] echo cspace self copy failed\n");
     }
 
@@ -3418,8 +3424,10 @@ fn validate_shared_memory_ipc() -> bool {
     }
     has_cspace = true;
 
-    // Copy child's own CSpace self-cap into slot 0
-    if cnode_copy(0, CPTR_SHMEM_CSPACE_ROOT, CSPACE_SELF_SLOT) == u64::MAX {
+    // Copy child's own CSpace self-cap into slot 0. F-DOOR-8 (door-8):
+    // sourcing `0` would hand the child OUR root's self cap — full
+    // reach into every bootcheck-root cap by radix descent.
+    if cnode_copy(CPTR_SHMEM_CSPACE_ROOT, CPTR_SHMEM_CSPACE_ROOT, CSPACE_SELF_SLOT) == u64::MAX {
         fail!("[init-tx] shmem child cspace self-copy failed\n");
     }
 

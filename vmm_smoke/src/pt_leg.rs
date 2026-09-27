@@ -247,8 +247,13 @@ const PT_CURATED_BARS: u32 = (1 << 1) | (1 << 3);
 /// The e1000's `STATUS` register offset inside BAR0 (82574-family).
 const E1000_STATUS_OFF: u64 = 0x08;
 
-/// IRQ-notification badge the ioapic legs bind with.
-const PT_IRQ_BADGE: u64 = 0x32;
+/// IRQ-notification badge the ioapic legs bind with. F-DOOR-8
+/// (door-8): the bound line is a second writer on the i2d word, so
+/// its badge must stay disjoint from the choreo protocol band
+/// (bits 0..7), the packed generation fields (8..39), and the MSI
+/// badges (40..44) — the pre-door-8 `0x32` collided with
+/// `PT_I2D_RECLAIMED` (bit 1) and could latch it early.
+const PT_IRQ_BADGE: u64 = 1 << 45;
 /// The INTx vector the leg's RTE programs (≥0x10, fixed delivery).
 const PT_IRQ_VECTOR: u8 = 0x50;
 

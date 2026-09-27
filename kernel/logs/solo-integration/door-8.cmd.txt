@@ -1,0 +1,56 @@
+TIMESTAMP: 2026-09-27T21:13Z
+BASE: origin/hoplite/parion-f1e092d0 @ 01ec6098174f (branch point)
+BRANCH: corr/door-8
+VERDICT: F-DOOR-8 CLOSED (corrective). Choreo sync threads (now
+  bootcheck/src/choreo.rs) consume `seen |= got` OR-accumulated
+  notification bits; SYS_WAIT returns the bare word — the wire
+  admits no sender discrimination, so discrimination is enforced on
+  the cap graph. Census (init/src/loader.rs): each of the six sync
+  notification objects carries exactly three caps — init's retype
+  original, the domain's spawn-time mint (ALL/badge-0), and
+  bootcheck's deliver-time copy — plus the doorbell pair (init 498 →
+  bootcheck 50). pm_loader refuses sync-carrying specs; no other
+  mint/copy/IPC path reaches those caps. One unintended holder found
+  and sealed: gauntlet fixtures cnode_copy(0, ..) installed
+  BOOTCHECK's root self cap into test-child slot 0 (multi-level cptr
+  descent → every bootcheck-root cap incl. all choreo notifs); all
+  four sites now install the child's OWN root cap. Second collision
+  fixed: PT_IRQ_BADGE 0x32 shared bit 1 with PT_I2D_RECLAIMED on the
+  pt i2d word — now 1<<45, disjoint from protocol (0..7), gens
+  (8..39) and MSI badges (40..44).
+GATES: all green — tails below (verbatim); each "test result:" line
+  is the cargo tail.
+
+=== GATE 1: cargo test r01a-host --lib ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6165 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.15s
+
+=== GATE 2: tools/check-abi-freeze.sh ===
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== GATE 3: cargo check matrix ===
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.97s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.52s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.58s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.09s
+$ cargo check -p {veridian-shared, shell, userland_rt, assistant,
+  init, registry, bootcheck, pm} --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — all 8 green
+
+=== GATE 4: crate tests (from /tmp, R01A_HOST_REPO_ROOT=<wt>) ===
+$ cargo test --manifest-path <wt>/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+$ cargo test --manifest-path <wt>/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo test --manifest-path <wt>/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
