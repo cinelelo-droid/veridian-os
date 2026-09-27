@@ -96,8 +96,10 @@ mod tests {
             "delete_thread's own mark anchor gone"
         );
         let f = flat(&s);
+        // Re-aim (class3-r2-corr): the conditional restore is now
+        // occupant-keyed (R-CLASS3-R1-2).
         assert_eq!(
-            s.matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
+            s.matches("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)")
                 .count(),
             6,
             "a fail-closed gate lacks the conditional restore — re-aim drifted"

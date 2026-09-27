@@ -353,10 +353,12 @@ mod tests {
         assert!(vmm.contains("pubfnvspace_is_registered(root:PhysAddr)->bool"));
 
         // The sched .dying restore discipline holds verbatim ×3.
+        // Re-aim (class3-r2-corr): the restore is occupant-keyed
+        // (R-CLASS3-R1-2).
         let sched = read_anchor(SCHED);
         assert_eq!(
             sched
-                .matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
+                .matches("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)")
                 .count(),
             6,
             "the conditional restore count drifted"

@@ -480,9 +480,12 @@ mod tests {
         assert!(read_anchor("kernel/src/virtio/core/status.rs").contains("pub const fn may_process_queues(&self) -> bool"));
         // `.dying =` writes only via the pending-exit gate.
         let sched = read_anchor(SCHED);
-        assert!(sched.contains("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);"));
+        // Re-aim (class3-r2-corr): the restore is occupant-keyed
+        // (R-CLASS3-R1-2); the idx-scoped reader keeps only the two
+        // refusal-gate call sites.
+        assert!(sched.contains("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)"));
         assert!(
-            sched.matches("pending_exit_committed(thread_idx)").count() >= 3,
+            sched.matches("pending_exit_committed(thread_idx)").count() == 2,
             "the .dying write gate weakened"
         );
     }

@@ -543,8 +543,10 @@ mod tests {
             !sched.contains("entry.tcb.dying=false;") || sched.contains("was_dying||pending_exit_committed"),
             "an unconditional .dying write survives"
         );
+        // Re-aim (class3-r2-corr): the conditional restore is now
+        // occupant-keyed (R-CLASS3-R1-2).
         assert!(
-            sched.contains("was_dying||pending_exit_committed(thread_idx)"),
+            sched.contains("dead_generation&&was_dying)||pending_exit_committed_for(thread_idx"),
             "the conditional .dying restore moved"
         );
     }

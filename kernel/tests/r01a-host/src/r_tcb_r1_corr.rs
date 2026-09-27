@@ -376,8 +376,10 @@ mod tests {
             2,
             "dying=true write census drifted"
         );
+        // Re-aim (class3-r2-corr): the conditional restore is now
+        // occupant-keyed (R-CLASS3-R1-2).
         assert_eq!(
-            f.matches("entry.tcb.dying=was_dying||pending_exit_committed(thread_idx);")
+            f.matches("entry.tcb.dying=(entry.tcb.generation==dead_generation&&was_dying)||pending_exit_committed_for(thread_idx,entry.tcb.vspace_root,entry.tcb.vspace_generation,);")
                 .count(),
             6,
             "conditional-restore census drifted"

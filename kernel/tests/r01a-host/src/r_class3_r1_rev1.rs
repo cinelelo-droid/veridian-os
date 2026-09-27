@@ -85,32 +85,31 @@ mod tests {
         );
     }
 
-    /// R-CLASS3-R1-1 (defect truth, half 2): the sweep's
-    /// erased-incumbent re-drive arm carries no `*committed` guard —
-    /// `None => Some(None)` matches speculative records too. A
-    /// corrective gating it (`None if *committed => Some(None)` or
-    /// equivalent) flips this pin.
+    /// R-CLASS3-R1-1 (defect truth, half 2) — REVISED at
+    /// class3-r2-corr: the sweep's erased-incumbent re-drive arm is
+    /// now `None if *committed => Some(None)` — gated on the record's
+    /// committed field, the same predicate as the `!dying &&
+    /// *committed` sibling. The bare arm was the defect; this pin now
+    /// binds the guarded shape.
     #[test]
     fn r1_rev_none_redrive_arm_unguarded() {
         let sched = read_anchor(SCHED);
         let sweep = sched.find("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {")
             .expect("sweep due-snapshot gone");
         let tail = &sched[sweep..];
+        // Re-aim (class3-r2-corr): the arm is committed-gated; the
+        // bare `None => Some(None)` form is the defect and is gone.
         assert!(
-            tail.contains("None => Some(None)"),
-            "erased-incumbent re-drive arm gone"
+            tail.contains("None if *committed => Some(None)"),
+            "erased-incumbent committed-gated re-drive arm gone"
+        );
+        assert!(
+            !tail.contains("None => Some(None)"),
+            "unguarded erased-incumbent arm resurfaced"
         );
         assert!(
             tail.contains("Some(entry) if !entry.tcb.dying && *committed => Some(None)"),
             "stale-committed re-drive arm gone"
-        );
-        assert!(
-            !tail.contains("None if *committed => Some(None)"),
-            "None arm gained a committed guard — defect fixed, re-derive"
-        );
-        assert!(
-            !tail.contains("None => if *committed"),
-            "None arm gained a committed guard — defect fixed, re-derive"
         );
         // Second-order: the commit loop still promotes EVERY record
         // naming the index — an uncommitted survivor gets promoted by
@@ -122,20 +121,32 @@ mod tests {
         assert!(loop_pos < set_pos && set_pos - loop_pos < 400);
     }
 
-    /// R-CLASS3-R1-2 (defect truth): the fail-closed restore is still
-    /// `was_dying || pending_exit_committed(thread_idx)` at every
-    /// refusal arm (census 6) — a refused door delete inside the
-    /// stale-committed window poisons `dying` on the innocent occupant,
-    /// which then fails the `!dying` drain probe.
+    /// R-CLASS3-R1-2 (defect truth) — REVISED at class3-r2-corr: the
+    /// fail-closed restore is now occupant-keyed at every refusal arm
+    /// (census 6): `entry.tcb.generation == dead_generation &&
+    /// was_dying` applies the saved flag only while the marked
+    /// incarnation still owns the slot, and `pending_exit_committed_for`
+    /// keys the committed consult to the occupant's (vspace,
+    /// vspace_generation) — a recycled occupant inherits a clean flag.
     #[test]
     fn r2_mark_restore_or_s_committed_bit() {
         let sched = read_anchor(SCHED);
+        // Re-aim (class3-r2-corr): re-derived onto the occupant-keyed
+        // restore; the idx-only `was_dying || pending_exit_committed`
+        // form was the defect and is gone.
+        assert_eq!(
+            sched
+                .matches("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)")
+                .count(),
+            6,
+            "conditional-restore census drifted"
+        );
         assert_eq!(
             sched
                 .matches("was_dying || pending_exit_committed(thread_idx)")
                 .count(),
-            6,
-            "was_dying||committed restore census drifted"
+            0,
+            "idx-only committed restore resurfaced"
         );
         let sweep = sched.find("for (idx, vspace, vspace_gen, committed) in due.iter()").unwrap();
         let tail = &sched[sweep..];

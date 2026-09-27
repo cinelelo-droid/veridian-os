@@ -508,7 +508,7 @@ mod tests {
         // Re-aim (a-class2-corr): measured at the corr tip — the F-CLASS-2-2
         // owner-tag + quiesce check and the F-CLASS-2-3 checked end grew
         // kernel/src by ~115 lines; file/unsafe/asm counts unchanged.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 149_165 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */, 574, 138));/* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 149_237 /* Re-aim (class3-r2-corr): +72 kernel/src LoC 149_165 -> 149_237 */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */, 574, 138));/* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
     }
 
     /// (xiv) C9 register-direct stays closed; C11 decode census stays zero.

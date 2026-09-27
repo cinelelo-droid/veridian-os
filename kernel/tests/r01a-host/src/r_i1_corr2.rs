@@ -94,8 +94,10 @@ mod tests {
             f.contains("was_dying=entry.tcb.dying;dead_generation=entry.tcb.generation;entry.tcb.dying=true;"),
             "the mark no longer captures the pre-mark flag"
         );
+        // Re-aim (class3-r2-corr): the conditional restore is now
+        // occupant-keyed (R-CLASS3-R1-2).
         assert_eq!(
-            s.matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
+            s.matches("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)")
                 .count(),
             6,
             "a fail-closed gate lacks the conditional restore — M-I1-1 arm (i) incomplete"

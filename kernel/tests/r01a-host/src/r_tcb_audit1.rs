@@ -184,7 +184,9 @@ mod tests {
         assert!(sched.contains("was_dying = entry.tcb.dying;"));
         let f = flat(&sched);
         let mut restores = 0usize;
-        let shape = "entry.tcb.dying=was_dying||pending_exit_committed(thread_idx);";
+        // Re-aim (class3-r2-corr): the restore is occupant-keyed
+        // (R-CLASS3-R1-2).
+        let shape = "entry.tcb.dying=(entry.tcb.generation==dead_generation&&was_dying)||pending_exit_committed_for(thread_idx,entry.tcb.vspace_root,entry.tcb.vspace_generation,);";
         let mut rest2 = f.as_str();
         while let Some(p) = rest2.find(shape) {
             restores += 1;

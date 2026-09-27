@@ -124,7 +124,17 @@ mod tests {
         let sched = read_anchor(SCHED);
         assert!(sched.contains("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {"));
         assert!(sched.contains("for (idx, vspace, vspace_gen, committed) in due.iter()"));
-        assert!(sched.contains("None => Some(None)"), "erased-incumbent re-drive arm gone");
+        // Re-aim (class3-r2-corr): R-CLASS3-R1-1 gated the
+        // erased-incumbent arm on `*committed` — the bare
+        // `None => Some(None)` form is the defect, gone on purpose.
+        assert!(
+            sched.contains("None if *committed => Some(None)"),
+            "erased-incumbent re-drive arm gone"
+        );
+        assert!(
+            !sched.contains("None => Some(None)"),
+            "unguarded erased-incumbent arm resurfaced"
+        );
         assert!(
             sched.contains("Some(entry) if !entry.tcb.dying && *committed => Some(None)"),
             "stale-committed re-drive arm gone"

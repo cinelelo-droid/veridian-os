@@ -4070,7 +4070,12 @@ fn delete_thread_impl(
         // unlinked, and the mark below restores on the innocent.
         if let Some(expected_gen) = expected_generation {
             if entry.tcb.generation != expected_gen {
-                entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+                entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
+                    || pending_exit_committed_for(
+                        thread_idx,
+                        entry.tcb.vspace_root,
+                        entry.tcb.vspace_generation,
+                    );
                 drop(thread);
                 drop(q);
                 return Err("thread incarnation changed since the capability probe");
@@ -4082,7 +4087,12 @@ fn delete_thread_impl(
         // VSpace. Refuse typed; the commit survives. The reaper's own
         // erase (reaping) is the sole exception.
         if !reaping && pending_exit_committed(thread_idx) {
-            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+            entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
+                || pending_exit_committed_for(
+                    thread_idx,
+                    entry.tcb.vspace_root,
+                    entry.tcb.vspace_generation,
+                );
             drop(thread);
             drop(q);
             return Err("thread has a committed pending exit — teardown is the reaper's");
@@ -4093,7 +4103,12 @@ fn delete_thread_impl(
         // is_migrating and would deliver the slot's NEXT occupant to a
         // stale destination. Refuse while the flight is live.
         if entry.tcb.is_migrating {
-            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+            entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
+                || pending_exit_committed_for(
+                    thread_idx,
+                    entry.tcb.vspace_root,
+                    entry.tcb.vspace_generation,
+                );
             drop(thread);
             drop(q);
             return Err("thread has a migration in flight");
@@ -4115,8 +4130,21 @@ fn delete_thread_impl(
         // mark standing). A speculative record reads false — a refusal
         // inside the record→destroy-fail→release window revokes only this
         // mark (M-I2-1's inverse stays closed).
+        // class3-r2-corr (R-CLASS3-R1-2): the restore is occupant-keyed —
+        // `was_dying` only applies while the MARKED incarnation still
+        // owns the slot (generation match), and a committed record keeps
+        // `dying` only when it names THIS occupant's (vspace,
+        // generation). A stale committed record a previous owner left
+        // standing can no longer poison a recycled occupant — which would
+        // defeat the sweep's `!dying && *committed` drain arm and wedge
+        // the live thread's re-enqueue.
         if entry.tcb.switch_out_pending.is_some() || q.current == Some(thread_idx) {
-            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+            entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
+                || pending_exit_committed_for(
+                    thread_idx,
+                    entry.tcb.vspace_root,
+                    entry.tcb.vspace_generation,
+                );
             drop(thread);
             drop(q);
             return Err("thread owns a core switch slot (current or mid switch-out)");
@@ -4126,7 +4154,12 @@ fn delete_thread_impl(
         // process of entering) a vCPU run.  Undo the T2 dying mark and refuse
         // so the runner can return and clear `active_vcpu` itself.
         if entry.tcb.active_vcpu.load(Ordering::Acquire) != 0 {
-            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+            entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
+                || pending_exit_committed_for(
+                    thread_idx,
+                    entry.tcb.vspace_root,
+                    entry.tcb.vspace_generation,
+                );
             drop(thread);
             drop(q);
             return Err("thread is inside a vCPU run (authoritative gate)");
@@ -4136,7 +4169,12 @@ fn delete_thread_impl(
             ThreadState::Running => {
                 // Unreachable while the gate above stands (a Running thread
                 // is always current on its core); kept as belt-and-braces.
-                entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+                entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
+                    || pending_exit_committed_for(
+                        thread_idx,
+                        entry.tcb.vspace_root,
+                        entry.tcb.vspace_generation,
+                    );
                 return Err("cannot delete running thread");
             }
             ThreadState::Ready => {
@@ -4553,13 +4591,36 @@ pub fn mark_dying_commit_pending_exit(thread_idx: usize) {
 /// inside the mark's own hold), so `dying` is irrevocable by any
 /// deleter's undo. A speculative (uncommitted) record reads false — a
 /// deleter refusing inside the record→destroy-fail→release window
-/// restores only `was_dying` and revokes its own mark, never installing
-/// `dying` on a live thread.
+/// revokes only its own mark, never installing `dying` on a live
+/// thread (the restore itself is occupant-keyed — see
+/// `pending_exit_committed_for`).
 fn pending_exit_committed(thread_idx: usize) -> bool {
     let table = PENDING_EXIT_VSPACES.lock();
     table
         .iter()
         .any(|(idx, _, _, committed)| *idx == thread_idx && *committed)
+}
+
+/// class3-r2-corr (R-CLASS3-R1-2): occupant-keyed committed check —
+/// does the table carry a COMMITTED record naming THIS occupant's
+/// (idx, vspace, vspace_generation) identity? The fail-closed restores
+/// use it so a stale committed record left by the slot's previous owner
+/// cannot keep `dying` installed on the recycled occupant: a record is
+/// irrevocable evidence only for the incarnation it was minted against.
+/// Same bare scoped take as `pending_exit_committed` — the table lock
+/// nests under THREADS with no inverse. Called only from the deleter's
+/// restore arms (the refusal gates stay idx-scoped: ANY committed record
+/// naming the index must refuse an erase+release that would strand its
+/// recorded VSpace).
+fn pending_exit_committed_for(
+    thread_idx: usize,
+    vspace: crate::mm::address::PhysAddr,
+    vspace_generation: u64,
+) -> bool {
+    let table = PENDING_EXIT_VSPACES.lock();
+    table.iter().any(|(idx, vs, r#gen, committed)| {
+        *idx == thread_idx && *vs == vspace && *r#gen == vspace_generation && *committed
+    })
 }
 
 /// A3 conservation baseline (bringup evidence only): captured before the
@@ -4820,6 +4881,17 @@ pub extern "C" fn clear_last_switched_out() {
         // recycled index's future door deletes. A live occupant's own
         // SPECULATIVE (uncommitted) record is never driven: its mark
         // has not landed and the destroy would tear down a live VSpace.
+        //
+        // class3-r2-corr (R-CLASS3-R1-1): the erased-incumbent arm now
+        // also requires `*committed`. The door erase frees the slot
+        // before `release_pending_exit` runs (uart poll + the per-core
+        // FPU sweep sit in the gap), so a `None` probe inside that
+        // window can pair with a still-SPECULATIVE record — the exit
+        // may yet abort (`destroy_cspace` failure → release → process
+        // intact). Driving its destroy here would tear down a live,
+        // contract-intact VSpace under blocked siblings; the door's
+        // own post-erase release is the correct drain for uncommitted
+        // leftovers, so the sweep skips them.
         let incumbent = {
             let thread = THREADS[*idx].lock();
             match thread.as_ref() {
@@ -4827,7 +4899,7 @@ pub extern "C" fn clear_last_switched_out() {
                     Some(Some(entry.tcb.generation))
                 }
                 Some(entry) if !entry.tcb.dying && *committed => Some(None),
-                None => Some(None),
+                None if *committed => Some(None),
                 _ => None,
             }
         };
