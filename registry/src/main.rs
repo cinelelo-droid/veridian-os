@@ -24,19 +24,30 @@
 //!     on a name consult or capacity pressure.
 //!   * **capacity leg** — `sweep_dead`'s full pass (≤ MAX_SERVICES
 //!     probes) fires only when admission finds the table still full
-//!     after the lazy leg: standing tombstones evict first (the row
-//!     slot frees), then live rows probe — a full table of live
-//!     rows still refuses REGISTRY_FULL.
+//!     after the lazy leg AND the name carries no standing
+//!     tombstone to reclaim in place: standing tombstones evict
+//!     first (the row slot frees), then live rows probe — a full
+//!     table of live rows still refuses REGISTRY_FULL. The
+//!     tombstone consult + its scope refusal run BEFORE this drain
+//!     (Re-aim (registry-lease-r1-corr) / R-RL-2): the drain evicts
+//!     every standing tombstone indiscriminately, so consulting
+//!     after it could never see the name's preserved scope — an
+//!     unscoped claim would reclaim a scoped tombstone's name with
+//!     TOMBSTONE_SCOPE never consulted.
 //!   * **per-hit consult** — `lookup` probes the matched row's owner
 //!     before serving: a stale row NEVER resolves live regardless of
 //!     sweep timing (NOT_FOUND, never a dead cap); a tombstone
 //!     answers NOT_FOUND in place — its scope word survives.
 //!   * **one proof** — every leg reuses the same liveness query
-//!     verbatim: `tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, tid)`
-//!     fails iff the tid has no live thread (the init-minted
-//!     WRITE|REVOKE scratch TCB). Unarmed → no sweep → the
-//!     append-only posture stands: nothing is reclaimed without
-//!     proof.
+//!     verbatim: `tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, tid)`.
+//!     Precisely (R-RL-4): the bind fails iff the tid has no live
+//!     thread OR the live thread has no CSpace root (a retyped but
+//!     never-configured thread — harmless to lease semantics since
+//!     such a thread never ran and can hold no registration). The
+//!     init-minted WRITE|REVOKE scratch TCB is never priority-
+//!     configured, so the probe is read-only on the owner. Unarmed
+//!     → no sweep → the append-only posture stands: nothing is
+//!     reclaimed without proof.
 #![no_std]
 #![no_main]
 
@@ -332,17 +343,14 @@ pub extern "C" fn _start() -> ! {
                         status = 6; // NAME_TAKEN
                     } else if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
-                        // F-LO-1-8: admission sweeps dead holders
-                        // before refusing (tmpfs's sessions-full
-                        // discipline) — a full table of dead rows
-                        // reclaims rather than refuses.
-                        if probe_armed && registry.count >= MAX_SERVICES {
-                            registry.sweep_dead();
-                        }
                         // Re-aim (door2-r1-corr / F-R-DOOR2-REV1-1):
                         // REGISTER's optional extension word claims the
                         // row's resolve scope; nonzero ⇒ boot-class
                         // scoped (REGISTER_SCOPE_BOOT_CLASS).
+                        // Re-aim (registry-lease-r1-corr) / R-RL-2:
+                        // the decode hoists ahead of the capacity leg
+                        // so the tombstone consult can bind the
+                        // preserved scope before any eviction runs.
                         let boot_class_only = msg.info.length >= 6 && msg.words[5] != 0;
                         // registry-lease: a tombstone holding this
                         // name binds the reclaim — the dead lease's
@@ -351,6 +359,18 @@ pub extern "C" fn _start() -> ! {
                         // required). A matched tombstone reclaims in
                         // place and the deposit stays on the kept
                         // path (same `status == 0` deposit hygiene).
+                        // Re-aim (registry-lease-r1-corr) / R-RL-2:
+                        // the consult + scope refusal now run BEFORE
+                        // the capacity leg — `sweep_dead` evicts every
+                        // standing tombstone indiscriminately, so a
+                        // consult placed after the drain could never
+                        // see this name's preserved scope (an
+                        // unscoped claim would reclaim a scoped
+                        // tombstone's name with TOMBSTONE_SCOPE never
+                        // consulted). An in-place reclaim consumes no
+                        // slot, so the drain only runs for a genuinely
+                        // fresh name — the bounded-sweep invariant is
+                        // unchanged.
                         if let Some(tomb) = registry.tombstone_index(&req.name) {
                             if registry.services[tomb].3 && !boot_class_only {
                                 status = 8; // TOMBSTONE_SCOPE
@@ -362,10 +382,19 @@ pub extern "C" fn _start() -> ! {
                                     boot_class_only,
                                 );
                             }
-                        } else if !registry
-                            .register(req.name, cap_cptr, out.sender_tid, boot_class_only)
-                        {
-                            status = 3; // REGISTRY_FULL
+                        } else {
+                            // F-LO-1-8: admission sweeps dead holders
+                            // before refusing (tmpfs's sessions-full
+                            // discipline) — a full table of dead rows
+                            // reclaims rather than refuses.
+                            if probe_armed && registry.count >= MAX_SERVICES {
+                                registry.sweep_dead();
+                            }
+                            if !registry
+                                .register(req.name, cap_cptr, out.sender_tid, boot_class_only)
+                            {
+                                status = 3; // REGISTRY_FULL
+                            }
                         }
                     } else {
                         status = 4; // MISSING_CAPABILITY

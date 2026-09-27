@@ -49,8 +49,11 @@ wire actually supports, and is what this lane lands:
   badge gate (`out.badge != 0` → `NOTIFY_DENIED`, mirroring REGISTER's
   class refusal) → tid validation (`0`/`TOMBSTONE_TID` → `BAD_REQUEST`)
   → **the registry's own scratch-TCB probe re-proves death**
-  (`tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, tid)` fails iff the tid has
-  no live thread — the one liveness proof every leg uses verbatim). A
+  (`tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, tid)` — precisely: the
+  bind fails iff the tid has no live thread OR the live thread has no
+  CSpace root, i.e. a retyped-but-never-configured thread; harmless to
+  lease semantics since such a thread never ran and can hold no
+  registration — the one liveness proof every leg uses verbatim). A
   live owner — or an unarmed probe, where no proof exists — earns the
   typed `LEASE_OWNER_LIVE` refusal: **a non-owner can never clear
   another's lease**, and a mistaken or malicious report kills nothing.
@@ -96,7 +99,11 @@ never-real owner — kernel tids start at 1 and never reuse):
   loosens** — and a matched claim rewrites the row in place.
 - Tombstones are bounded: the capacity leg's full pass evicts them
   first (before probing live rows), and the lazy leg steps over them
-  without spending a probe.
+  without spending a probe. The same-name tombstone consult — and
+  its scope refusal — run BEFORE that pass (registry-lease-r1-corr
+  / R-RL-2), so the drain can never drop a tombstone before its
+  scope bound the claim; an in-place reclaim consumes no slot, so
+  the drain fires only for a genuinely fresh name.
 - Every death-discovery path (per-hit consult, lazy leg, capacity leg,
   notify arm) tombstones uniformly — the scope-preservation guarantee
   does not depend on which leg saw the death first.
@@ -131,6 +138,14 @@ refused), `9` = NOTIFY_DENIED (badged caller has no janitor authority).
 - The tombstone table is the registry table itself (32 rows); a full
   table of tombstones drains through the capacity leg only — under
   sustained pressure the scope binding is bounded, not eternal.
+- Band-tid NOTIFY reports (`reap_dead_band`, `op_kill` legs) are
+  forward-proofing: spawned programs hold only badged lookup-scoped
+  registry caps and REGISTER's badge gate refuses them, so no band
+  tid can ever own a row today (R-RL-3).
+- `sweep_dead_domains` rides only RUN/KILL/STATUS dispatch —
+  RUNV/ARG/LIST/BUDGET/NEXT do not trigger it. Worst-case door
+  stall with a dead registry: ≤16 sequential deadline-armed CALLs
+  ≈ 6.4s per triggering op — bounded, never a wedge (R-RL-5).
 
 ## Wire surface
 

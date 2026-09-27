@@ -21,7 +21,9 @@
 //! deadline-armed `SYS_CALL` (r15 arm, `revoke_deposits` unconditional).
 //!
 //! Filed (pins bind the DEFECT truth at review HEAD so a corrective
-//! flips them):
+//! flips them — Re-aim (registry-lease-r1-corr): R-RL-2 closed by
+//! `corr/registry-lease-r1`; its defect pin now asserts the fixed
+//! consult-before-drain order):
 //! R-RL-1 (c): the merge broke `init` — `fn program_preflight`
 //!      (spawn_door.rs:524) never closes: the lane's notify block and a
 //!      stray `fn op_run` header (592, carrying preflight's body) are
@@ -195,22 +197,36 @@ mod tests {
         );
     }
 
-    /// R-RL-2 (m): pin the losing order — on a full table the capacity
-    /// leg's `sweep_dead` (which drains ALL tombstones) runs BEFORE the
-    /// reclaim consult, so the target name's scoped tombstone is evicted
-    /// before it can bind the claim.
+    /// R-RL-2 (m): pin the order — Re-aim (registry-lease-r1-corr):
+    /// FIXED. The reclaim consult now runs BEFORE the capacity leg's
+    /// `sweep_dead` (which drains ALL standing tombstones), so the
+    /// target name's preserved scope binds the claim before any
+    /// eviction can drop the row; the drain then fires only for a
+    /// genuinely fresh name (an in-place reclaim consumes no slot).
     #[test]
     fn same_op_scope_loss_pinned() {
         let reg = flat(&read_anchor(REGISTRY));
-        let drain = reg
-            .find("ifprobe_armed&&registry.count>=MAX_SERVICES{registry.sweep_dead();}")
-            .expect("capacity drain moved");
         let consult = reg
             .find("registry.tombstone_index(&req.name)")
             .expect("tombstone consult moved");
+        let drain = reg
+            .find("ifprobe_armed&&registry.count>=MAX_SERVICES{registry.sweep_dead();}")
+            .expect("capacity drain moved");
         assert!(
-            drain < consult,
-            "R-RL-2: capacity drain precedes the reclaim consult — the target's own tombstone can be evicted first"
+            consult < drain,
+            "R-RL-2 fixed: the reclaim consult must precede the capacity drain"
+        );
+        // The consult's scope refusal still precedes the claim, and
+        // the drain feeds only the fresh-name append path.
+        let scope_refusal = reg
+            .find("registry.services[tomb].3&&!boot_class_only{status=8;")
+            .expect("TOMBSTONE_SCOPE refusal moved");
+        let append = reg
+            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only)")
+            .expect("append path moved");
+        assert!(
+            consult < scope_refusal && scope_refusal < drain && drain < append,
+            "R-RL-2 fixed order: consult → scope refusal → drain → append"
         );
         // And the drain itself evicts tombstones indiscriminately.
         let sweep = reg.find("fnsweep_dead(&mutself){").unwrap();
