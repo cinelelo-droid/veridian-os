@@ -10,14 +10,14 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use libveridian::ipc::{OP_PROCESS, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
-    ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create, tcb_start,
-    thread_arg0, vspace_map_frame, wait, yield_now,
+    cnode_revoke, ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create,
+    tcb_start, thread_arg0, thread_id, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
     CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
     CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
     CHILD_CSPACE_SELF_ENDPOINT_SLOT, CapRights, CapType, Capability, LLM_WORKER_COUNT,
-    MessageRegisters, RecvOutput,
+    MAX_EXTRA_CAPS, MessageRegisters, RecvOutput,
 };
 
 extern crate alloc;
@@ -798,29 +798,87 @@ fn register_with_naming_server() {
     }
 }
 
+/// door2-corr (F-DOOR-5): the accepted-sender discipline on the
+/// one-shot vision handshake. The wire carries no name claim and no
+/// tid→name service reaches an agent domain — the registry's LOOKUP
+/// returns a SEND-minted cap, never an owner tid, the boot-domain tid
+/// table is init-internal, and this CSpace holds no probe TCB — so
+/// vision_agent has no stable identity a receiver can match here.
+/// The accepted sender is therefore bounded by the vision contract's
+/// exact delivered shape:
+///   * `sender_tid` — kernel-written on delivery, unforgeable; a real
+///     peer thread (nonzero, never this thread's own tid);
+///   * `label == 0`, `badge == 0` — vision_agent's endpoint copy is
+///     the registry's badge-0 SEND-only mint; a badged send did not
+///     arrive via the naming-service path;
+///   * `length == 1` with `words[0] == OP_PROCESS` and the seven
+///     remaining words zero (the kernel delivers the full 8-word
+///     block — `write_recv_output` copies the whole message whose
+///     undeclared words stay zero from `MessageRegisters::one_word`);
+///   * exactly one deposited cap, and that cap must map as a frame —
+///     `vspace_map_frame` type-checks it kernel-side, so a non-frame
+///     deposit fails typed and rejoins the refusal path.
+/// A non-conforming message no longer consumes the one-shot: its
+/// deposits are revoked, a strike is counted, and the receive
+/// re-arms. `VISION_RECV_BUDGET` bounds the refusal loop — the same
+/// bound class as vision_agent's own `LOOKUP_RETRIES`; on exhaustion
+/// the handshake fails closed with a marker instead of hanging. A
+/// conforming message's deposit is likewise revoked once the frame
+/// is mapped — the mapping lives in this VSpace, the delivered cap
+/// copy is a handle the door no longer needs.
+const VISION_RECV_BUDGET: u32 = 4096;
+
 fn wait_for_vision_agent() {
     let mut recv_out = RecvOutput::new();
-    ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut recv_out);
+    let self_tid = thread_id();
+    let mut strikes: u32 = 0;
+    loop {
+        ipc_receive(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut recv_out);
 
-    if recv_out.words[0] == OP_PROCESS && recv_out.extra_caps_count > 0 {
+        let shape_ok = recv_out.sender_tid != 0
+            && recv_out.sender_tid != self_tid
+            && recv_out.label == 0
+            && recv_out.badge == 0
+            && recv_out.length == 1
+            && recv_out.words[0] == OP_PROCESS
+            && recv_out.words[1..].iter().all(|&w| w == 0)
+            && recv_out.extra_caps_count == 1;
+        // A shape-conforming message still owes a real frame — the
+        // map type-checks the deposit kernel-side; a non-frame cap
+        // fails and is treated as a refusal like any other.
         let frame_cptr = recv_out.cap_slots[0];
-        let map_res = vspace_map_frame(frame_cptr, SHARED_VADDR, FRAME_MAP_WRITE);
-        if map_res != u64::MAX {
-            let shared_mem = unsafe { core::slice::from_raw_parts(SHARED_VADDR as *const u8, 32) };
-            let len = shared_mem.iter().position(|&c| c == 0).unwrap_or(32);
-            if let Ok(msg_str) = core::str::from_utf8(&shared_mem[..len]) {
-                print("[llm_agent] Recebido: ");
-                print(msg_str);
-                print("\n");
-            } else {
-                print("[llm_agent] Received invalid UTF-8!\n");
+        let mapped = shape_ok
+            && vspace_map_frame(frame_cptr, SHARED_VADDR, FRAME_MAP_WRITE) != u64::MAX;
+        if !mapped {
+            // Refusal leg: release every deposit the rejected message
+            // carried (clamped to the delivered window — a hostile
+            // count cannot read past the three-slot array), strike,
+            // and re-arm.
+            for i in 0..recv_out.extra_caps_count.min(MAX_EXTRA_CAPS as u64) {
+                let _ = cnode_revoke(recv_out.cap_slots[i as usize]);
             }
-        } else {
-            print("[llm_agent] Failed to map received frame!\n");
+            strikes += 1;
+            if strikes >= VISION_RECV_BUDGET {
+                print("[llm_agent] vision handshake refused: budget exhausted\n");
+                return;
+            }
+            continue;
         }
-    } else {
-        print("[llm_agent] Received unexpected message!\n");
+        break;
     }
+
+    let shared_mem = unsafe { core::slice::from_raw_parts(SHARED_VADDR as *const u8, 32) };
+    let len = shared_mem.iter().position(|&c| c == 0).unwrap_or(32);
+    if let Ok(msg_str) = core::str::from_utf8(&shared_mem[..len]) {
+        print("[llm_agent] Recebido: ");
+        print(msg_str);
+        print("\n");
+    } else {
+        print("[llm_agent] Received invalid UTF-8!\n");
+    }
+    // Consume order: read out of the mapped frame first, then release
+    // the delivered cap copy — no deposit outlives the handshake.
+    let _ = cnode_revoke(recv_out.cap_slots[0]);
 }
 
 fn log_backend_result(label: &str, backend: &str, cycles: u64, tensor: &microtensor::Tensor<'_>) {

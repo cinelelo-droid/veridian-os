@@ -458,7 +458,20 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                     files[f].len = 0;
                     f
                 }
-                None => match files.iter().position(|e| !e.used) {
+                // door2-corr (F-DOOR-4): a dead slot parked at
+                // `u32::MAX` is tombstoned — re-admitting it would pin
+                // the generation at the saturating ceiling across
+                // recreates, letting an fd minted on a `gen == MAX`
+                // file alias a later occupant of the same slot. The
+                // scan skips tombstones; when none are usable the
+                // answer is the same typed `too-many-files` the
+                // ordinary slot bound carries (the slot is spent — a
+                // permanently failed re-admission, not a new wire
+                // code: the D3 alphabet is freeze-gated).
+                None => match files
+                    .iter()
+                    .position(|e| !e.used && e.generation != u32::MAX)
+                {
                     Some(f) => {
                         files[f].used = true;
                         files[f].name = name;
@@ -468,7 +481,9 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                         // generation — fds bound to the previous
                         // occupant fail the generation check from now on.
                         // A-V1-4: saturating, never wrapping — a stale
-                        // snapshot can never re-occur on this slot.
+                        // snapshot can never re-occur on this slot;
+                        // F-DOOR-4 closes the ceiling: the bump only
+                        // runs on a slot proven below `u32::MAX`.
                         files[f].generation = files[f].generation.saturating_add(1);
                         f
                     }
