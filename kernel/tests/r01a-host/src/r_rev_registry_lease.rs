@@ -73,16 +73,16 @@ mod tests {
     #[test]
     fn merge_break_structure_pinned() {
         let f = flat(&read_anchor(SPAWN_DOOR));
-        // Two op_run definitions stand at review HEAD — a nested stray
-        // carrying the preflight body, plus the real RUN arm.
+        // Re-aim (merge registry-lease-rev-1): R-RL-1 repaired at
+        // f5e9d8e7's parent fix — the defect pins now bind the
+        // REPAIRED shape: exactly one `fn op_run`, and notify/sweep
+        // are top-level items BEFORE program_preflight (not nested).
         assert_eq!(
             f.matches("fnop_run(words:&[u64;8],pool:&mutSpawnPool)->u64{")
                 .count(),
-            2,
-            "R-RL-1: duplicate `fn op_run` — merge nested a stray inside program_preflight"
+            1,
+            "R-RL-1: exactly one `fn op_run` — the stray nested def is gone"
         );
-        // The lane's items sit BETWEEN program_preflight's header and
-        // its (stolen) body — i.e., nested inside an unclosed fn.
         let preflight = f.find("fnprogram_preflight(").expect("preflight moved");
         let notify = f
             .find("fnnotify_registry_exit(tid:u64)")
@@ -90,25 +90,18 @@ mod tests {
         let sweep = f
             .find("fnsweep_dead_domains(probe_tcb_armed:bool)")
             .expect("sweep moved");
-        let stray_op_run = f.find("fnop_run(words:&[u64;8]").expect("stray op_run moved");
+        let op_run = f.find("fnop_run(words:&[u64;8]").expect("op_run moved");
         let spawn_named = f.find("fnspawn_named(").expect("spawn_named moved");
-        let real_op_run = f
-            .rfind("fnop_run(words:&[u64;8]")
-            .expect("real op_run moved");
         assert!(
-            preflight < notify && notify < sweep && sweep < stray_op_run,
-            "R-RL-1: notify/sweep/stray-op_run must sit inside program_preflight's open body"
+            notify < sweep && sweep < preflight && preflight < spawn_named && spawn_named < op_run,
+            "R-RL-1: notify/sweep stand before program_preflight — no item nested inside it"
         );
+        // program_preflight's body legitimately ends in `Ok(program)`;
+        // the defect was that text living INSIDE an unclosed header.
+        let preflight_body = &f[preflight..spawn_named];
         assert!(
-            stray_op_run < spawn_named && spawn_named < real_op_run,
-            "R-RL-1: the real op_run must come after spawn_named"
-        );
-        // The stray header's body IS preflight's body — it ends in
-        // `Ok(program)` where a RUN arm would end in a reply.
-        let stray_body = &f[stray_op_run..spawn_named];
-        assert!(
-            stray_body.contains("Ok(program)"),
-            "R-RL-1: the nested op_run carries program_preflight's body"
+            preflight_body.contains("Ok(program)"),
+            "R-RL-1: program_preflight's own body intact"
         );
     }
 

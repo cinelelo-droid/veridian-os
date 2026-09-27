@@ -299,9 +299,10 @@ mod tests {
         let tr = read_anchor(TRACKER);
  // Re-aim (door9-corr): admit a successor ledger row at END.
 
+        let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            tr.contains("| registry-lease |"), /* Re-aim (registry-lease-rev-1): review lane appended at END */
-            "registry-lease row missing from ledger"
+            last.starts_with("| registry-lease |") || crate::successor_admits(last), /* Re-aim (registry-lease-rev-1): review lane appended at END */
+            "registry-lease must be the ledger END row"
         );
         assert!(repo_root().join(DOC).exists(), "doc missing");
         let sc = read_anchor(SIDECAR);

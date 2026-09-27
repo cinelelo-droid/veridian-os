@@ -226,7 +226,8 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door9_corr;",
+            last_mod.trim() == "pub mod r_door9_corr;"
+                || crate::successor_admits(last_mod.trim()), /* Re-aim (merge registry-lease-rev-1): later lanes append at END */
             "r_door9_corr must be the lib.rs END decl"
         );
         assert!(
@@ -240,7 +241,8 @@ mod tests {
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| door-9-corr |"),
+            last.starts_with("| door-9-corr |")
+                || crate::successor_admits(last), /* Re-aim (merge registry-lease-rev-1): later lanes append at END */
             "door-9-corr must be the ledger END row"
         );
         assert!(repo_root().join(DOC).exists(), "doc missing");
