@@ -31,23 +31,35 @@ move, or grant a view. The only delegation primitive that works is a
 
 1. **`spawn_pm(&archive)`** (init, `init/src/pm_delegation.rs`) spawns
    `pm.elf` claims-free via the normal `spawn_driver_domain` path —
-   `PM_DOMAIN_SPEC` sets `grant_untyped: true` (the delegated mint
-   chain: pm's bootstrap untyped, bounded by the same band-budget
-   machinery every domain gets) and `registry_door: false` (pm mints
-   its own registry copies from the delegated cap).
+   `PM_DOMAIN_SPEC` sets `grant_untyped: true` and
+   `registry_door: false` (pm mints its own registry copies from the
+   delegated cap). Honest bound note (pm-domain-r1-corr, N-PM-4):
+   pm's bootstrap untyped is a **shared-watermark ALL-rights mint of
+   init's root untyped**, the exact model every `grant_untyped`
+   domain gets — not a partitioned band with its own budget.
 2. **`build_delegation_pack`** streams a mini-ustar of every
    `user-*.elf` member plus a header page of proc/tid **seed rows**
    into fresh 4 KiB frames retyped off init's bootstrap untyped at the
    `PM_PACK_SCRATCH_SLOT` scratch, then `cnode_move`s each frame into
    pm's root at `PM_PACK_FRAME_BASE + i`. Moved (not copied) caps mean
-   the pack dies with pm — a pm restart gets a fresh pack.
-3. **The registry endpoint mint lands LAST** — an unbadged WRITE copy
-   of init's `CPTR_REGISTRY_ENDPOINT` at pm-root slot
-   `PM_REGISTRY_ENDPOINT_SLOT` (5). pm's entry thread spins on that
-   slot (`pack::mount`'s provisioning wait — the bootcheck idiom)
-   before touching the pack, so the sentinel mint is the
+   the pack dies with pm — a pm restart gets a fresh pack. Overflow
+   is whole-pack (N-PM-1): `frame_count > PM_PACK_MAX_FRAMES` fails
+   the build, there is no per-member skip. A build failure is FATAL
+   (pm-domain-r1-corr, C-PM-1): init prints the abort on the debug
+   channel and skips step 3 — no `let _ =` swallow on a fatal
+   bootstrap path.
+3. **The registry endpoint mint lands LAST** — an unbadged
+   WRITE|GRANT copy of init's `CPTR_REGISTRY_ENDPOINT` at pm-root
+   slot `PM_REGISTRY_ENDPOINT_SLOT` (5). pm's entry thread spins on
+   that slot (`pack::mount`'s provisioning wait — the bootcheck
+   idiom) before touching the pack, so the sentinel mint is the
    happens-before edge that publishes the whole delegation: seeds +
    tar + registry access, all delivered before pm's first pack read.
+   GRANT is load-bearing (pm-domain-r1-corr, C-PM-2): the kernel's
+   `resolve_source_grantable` gates both `SYS_CNODE_COPY` (pm's
+   sentinel probe) and `SYS_CNODE_MINT` (pm_loader's badged child
+   copies) on a GRANT-bearing source; minted rights intersect, so
+   children still receive WRITE-only.
 
 `shared/src/pm_pack.rs` is the single contract both sides agree on:
 frame band, header word layout, seed row shape, member-name filter
@@ -63,6 +75,19 @@ staged stack carries the spawn path's frame, and the door's endpoint +
 probe TCB are retyped by the serving thread in pm's root. The
 `[SPAWN] door thread armed` serial marker prints verbatim (the TCG
 evidence greps still find it).
+
+### Failure domain (pm-domain-r1-corr, N-PM-3 / M-PM-1)
+
+pm runs exactly one thread and there is no reaper or restart path.
+`pack::mount` is fail-fast: any provisioning absence (sentinel
+timeout, absent/malformed/unmappable pack) halts pm BEFORE `serve`
+runs — the door endpoint is never minted and "pm" never registers,
+so clients get a clean registry-lookup refusal, not an empty census
+and not a wedge. A fault after registration (panic → `[PM] PANIC` →
+`halt()`) leaves an extant-but-unserved endpoint: every `ipc_call`
+into the door wedges on it. Serving a half-provisioned census was
+the incoherent state; pm now either serves a complete delegation or
+is dead before the door exists.
 
 `pm/src/pm_loader.rs` is a claims-free `spawn_driver_domain`: same
 PT_LOAD staging → child CNode → DDENV v3 stamping → stack → vspace map
@@ -106,8 +131,8 @@ registry as before; only the endpoint's owner changed.
 | pm entry TCB | 1060 (ex door-TCB) | — |
 | pm anchor band | 1061 (ex door-stack) | — |
 | pm stage span | 3760..3888 (ex pool+stage) | — |
-| pack frames | scratch 944 → moved | 64..256 |
-| registry EP sentinel | `CPTR_REGISTRY_ENDPOINT` src | 5 |
+| pack frames | scratch 1062 → moved | 64..256 |
+| registry EP sentinel (WRITE\|GRANT) | `CPTR_REGISTRY_ENDPOINT` src | 5 |
 | door EP / probe TCB | — | 1059 / 944 (same numbers, pm root) |
 | pool bands | — | 3760+ (same numbers, pm root) |
 

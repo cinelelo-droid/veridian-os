@@ -1,9 +1,8 @@
 //! Track U.5 (R-U-3 init-only spawn): the `pm` door — init's spawn
-//! authority served as a bounded reply-bound IPC surface inside
-//! init's own VSpace/CSpace. A dedicated server thread owns the door
-//! (init's main thread never idles — since wave-a-c3 `sender_loop` lives
-//! in the evidence-check domain and init parks in its post-provisioning
-//! yield loop), the
+//! authority served as a bounded reply-bound IPC surface. C-pm moved
+//! it out of init: it now runs inside pm's own VSpace/CSpace and
+//! pm's entry thread owns the door (no dedicated door thread — the
+//! domain's staged stack carries the spawn path's frame). The
 //! endpoint lives at `spawn_pool::SPAWN_DOOR_EP_SLOT`, and the wire is
 //! `veridian_shared::spawn_contract`: the A-31-BLK session shape —
 //! HELLO-bound single-requester epoch, RUN/LIST/STATUS/NEXT pull, the
@@ -11,8 +10,11 @@
 //!
 //! ## What RUN does
 //!
-//! `RUN{name}` resolves `user-<name>.elf` in the still-mapped
-//! initramfs tar — the **in-image stage channel** of the plan text,
+//! `RUN{name}` resolves `user-<name>.elf` in the delegation-pack
+//! tar (C-pm: init copies the initramfs's `user-*.elf` members into
+//! pm-owned frames — pm holds no initramfs caps; `pack::mount` binds
+//! `PACK_BASE`/`PACK_LEN` before `serve` runs) — the **in-image
+//! stage channel** of the plan text,
 //! chosen over the vfs OPEN+READ path deliberately: vfs is a
 //! single-requester door and a lapsed READ mid-pull is unrecoverable
 //! (the orphaned reply advances the cursor — the U4 ledger's named
@@ -607,7 +609,7 @@ fn sweep_dead_domains(probe_tcb_armed: bool) {
 /// program never arms a stage). `Err(code)` is the ERR payload
 /// verbatim; `Ok` carries the resolved member's bytes.
 fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {
-    // `user-<name>.elf` against the still-mapped initramfs — the
+    // `user-<name>.elf` against the delegation pack — the
     // declared program-manifest bound (M-U-1a): only `user-` members
     // are spawnable; a service name decodes but resolves to an absent
     // member, never a spawn.

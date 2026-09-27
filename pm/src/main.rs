@@ -25,6 +25,15 @@
 //! the spawn path's frame). The wire (ops 0x70..0x7C incl.
 //! RUNV/ARG) and the registry name "pm" are byte-identical; the
 //! endpoint's OWNER changed, not the bytes.
+//!
+//! Failure domain (C-pm-r1, N-PM-3): there is exactly one thread and
+//! no reaper/restart path. A fault before `serve` runs (`pack::mount`
+//! fail-fast, or `[PM] PANIC` → `halt()`) means the door endpoint is
+//! never minted and "pm" never registers — clients get a clean
+//! registry-lookup refusal. A fault AFTER registration leaves an
+//! extant-but-unserved endpoint: every `ipc_call` into the door
+//! wedges on it forever. That asymmetry is deliberate — pm must
+//! never come up half-provisioned.
 
 #![no_std]
 #![no_main]

@@ -68,16 +68,22 @@ mod tests {
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const SIDECAR: &str = "kernel/logs/solo-integration/rev-pm-domain-1.cmd.txt";
 
-    /// C-PM-1 — the pack-build scratch slot is the bootcheck domain's
-    /// root-CNode slot in init's own root. Both facts plus the kernel
-    /// rejection bind current truth; a corrective moving either slot
-    /// flips this test.
+    /// C-PM-1 — FIXED (Re-aim (pm-domain-r1-corr)): the scratch slot
+    /// moved off bootcheck's `cnode_slot` to 1062 — the first slot of
+    /// the vacated door band (1062..1129 has no init-root consumer).
+    /// The kernel reject and the bootcheck spec stand verbatim; the
+    /// pin now binds the fixed truth, including that the `let _ =`
+    /// swallow is gone from the pack-build call.
     #[test]
     fn defect_pack_scratch_slot_collides_with_bootcheck_cnode() {
         let pack = read_anchor(PM_PACK);
         assert!(
-            pack.contains("pub const PM_PACK_SCRATCH_SLOT: u64 = 944;"),
-            "PM_PACK_SCRATCH_SLOT moved off 944 — C-PM-1 corrective landed"
+            pack.contains("pub const PM_PACK_SCRATCH_SLOT: u64 = 1062;"),
+            "PM_PACK_SCRATCH_SLOT drifted off the surveyed-free door band"
+        );
+        assert!(
+            !pack.contains("PM_PACK_SCRATCH_SLOT: u64 = 944"),
+            "C-PM-1 regressed — scratch slot is bootcheck's cnode_slot again"
         );
         let loader = read_anchor(LOADER);
         let bootcheck = loader
@@ -85,7 +91,7 @@ mod tests {
             .expect("bootcheck spec gone");
         assert!(
             loader[bootcheck..bootcheck + 400].contains("cnode_slot: 944"),
-            "bootcheck cnode_slot moved off 944 — C-PM-1 corrective landed"
+            "bootcheck cnode_slot moved — re-survey the scratch slot choice"
         );
         let deleg = read_anchor(DELEGATION);
         assert!(
@@ -99,18 +105,29 @@ mod tests {
         );
     }
 
-    /// C-PM-2a — the ready sentinel pm spins on is minted WRITE-only
-    /// while pm's probe is a `cnode_copy`, which the kernel requires
-    /// GRANT on the source for. The sentinel can never be observed.
+    /// C-PM-2a — the ready sentinel pm spins on was minted
+    /// WRITE-only while pm's probe is a `cnode_copy`, which the kernel
+    /// requires GRANT on the source for. The sentinel could never be
+    /// observed.
     #[test]
     fn defect_registry_sentinel_is_grantless_copy_probe() {
         let deleg = read_anchor(DELEGATION);
         let mint = deleg
             .find("cnode_mint(\n        CPTR_REGISTRY_ENDPOINT,\n        PM_CNODE_SLOT,\n        PM_REGISTRY_ENDPOINT_SLOT,")
             .expect("sentinel mint gone");
+        // Re-aim (pm-domain-r1-corr): FIXED — the sentinel carries
+        // WRITE|GRANT, the least-privilege pair: GRANT is what
+        // `resolve_source_grantable` gates pm's copy probe and the
+        // child mint on; minted rights intersect, so children still
+        // receive WRITE-only.
         assert!(
-            deleg[mint..].contains("CapRights::WRITE.0,"),
-            "sentinel mint gained GRANT — C-PM-2 corrective landed"
+            deleg[mint..]
+                .contains("CapRights::WRITE.0 | libveridian::types::CapRights::GRANT.0,"),
+            "sentinel mint lost GRANT — C-PM-2 regressed"
+        );
+        assert!(
+            !deleg[mint..].contains("CapRights::WRITE.0,"),
+            "sentinel mint is bare WRITE again — C-PM-2 regressed"
         );
         let mount = read_anchor(PM_MOUNT);
         assert!(
@@ -130,8 +147,10 @@ mod tests {
     }
 
     /// C-PM-2b — pm_loader mints each spawned child's badged registry
-    /// copy FROM pm's own delegated cap; a GRANT-less source makes the
-    /// mint fail and the spawn unwind. Independent of the probe.
+    /// copy FROM pm's own delegated cap. FIXED (Re-aim
+    /// (pm-domain-r1-corr)): the source is GRANT-bearing now — the
+    /// child's mint shape (badged WRITE copy, unwind on failure)
+    /// stands verbatim and is what the fix enables.
     #[test]
     fn defect_child_registry_mint_reads_grantless_source() {
         let loader = read_anchor(PM_LOADER);
@@ -152,8 +171,11 @@ mod tests {
         }
     }
 
-    /// M-PM-1 — the provisioning fence is one bounded spin; pm's TCB
-    /// starts before the pack exists and `serve()` never re-checks.
+    /// M-PM-1 — FIXED (Re-aim (pm-domain-r1-corr)): the bounded spin
+    /// stays as the provisioning fence, but its timeout arm is now a
+    /// defined loud fail-fast — pm halts before `serve` runs rather
+    /// than serving an empty census. Every other mount failure arm
+    /// halts the same way.
     #[test]
     fn defect_provisioning_fence_is_terminal_bounded_spin() {
         let mount = read_anchor(PM_MOUNT);
@@ -162,39 +184,51 @@ mod tests {
             "sentinel spin bound changed"
         );
         assert!(
-            mount.contains("delegation sentinel absent; door unprovisioned"),
-            "sentinel-absent terminal path removed"
+            mount.contains("FATAL: delegation sentinel absent; pm unprovisioned — halting"),
+            "sentinel-absent arm is not a loud fail-fast"
+        );
+        assert!(
+            !mount.contains("delegation sentinel absent; door unprovisioned"),
+            "the silent empty-census return survives"
         );
     }
 
-    /// N-PM-1 — doc drift: the pack header promises a per-member
-    /// overflow skip; the builder denies the whole pack.
+    /// N-PM-1 — FIXED (Re-aim (pm-domain-r1-corr)): doc drift closed
+    /// — the header now admits the whole-pack denial; the code arm
+    /// stands verbatim.
     #[test]
     fn note_pack_overflow_denies_whole_pack() {
         let pack = read_anchor(PM_PACK);
         assert!(
-            pack.contains("skipped at pack build"),
-            "pm_pack.rs overflow-skip doc corrected"
+            pack.contains("denies the WHOLE pack")
+                && !pack.contains("skipped at pack build"),
+            "pm_pack.rs overflow doc drifted back to a per-member skip claim"
         );
         let deleg = read_anchor(DELEGATION);
         assert!(
             deleg.contains("frame_count > PM_PACK_MAX_FRAMES")
                 && deleg.contains("delegation pack exceeds frame bound; pm spawn denied"),
-            "overflow now denies only the member, not the whole pack"
+            "overflow no longer denies the whole pack"
         );
     }
 
-    /// N-PM-2 — stale door-header text survived the move.
+    /// N-PM-2 — FIXED (Re-aim (pm-domain-r1-corr)): the door header
+    /// names pm's own VSpace/CSpace and the preflight comment reads
+    /// the delegation pack, not the initramfs.
     #[test]
     fn note_stale_door_header_text() {
         let door = read_anchor(PM_DOOR);
         assert!(
-            door.contains("init's own VSpace/CSpace"),
-            "door header re-pointed off init"
+            !door.contains("init's own VSpace/CSpace"),
+            "door header still claims init's address spaces"
         );
         assert!(
-            door.contains("still-mapped initramfs"),
-            "preflight comment re-pointed at the delegation pack"
+            door.contains("pm's own VSpace/CSpace"),
+            "door header does not name pm's address spaces"
+        );
+        assert!(
+            !door.contains("still-mapped initramfs"),
+            "preflight comment still reads the initramfs"
         );
     }
 
@@ -244,14 +278,24 @@ mod tests {
     }
 
     /// Verified sound — sentinel ordering is load-bearing in code
-    /// (pack build precedes the mint; failure swallowed fail-soft) and
-    /// the caller-class gate + grant_untyped lock are intact.
+    /// (the pack build precedes the mint and is now a gated,
+    /// loudly-reported call — Re-aim (pm-domain-r1-corr): no `let _ =`
+    /// swallow remains) and the caller-class gate + grant_untyped lock
+    /// are intact.
     #[test]
     fn verified_ordering_and_authority_locks() {
         let deleg = read_anchor(DELEGATION);
         let pack_pos = deleg
-            .find("let _ = build_delegation_pack(archive);")
+            .find("if !build_delegation_pack(archive) {")
             .expect("pack build call gone");
+        assert!(
+            deleg.contains("FATAL: delegation pack undeliverable; pm unprovisioned"),
+            "pack-build failure is not reported loudly"
+        );
+        assert!(
+            !deleg.contains("let _ = build_delegation_pack"),
+            "pack-build result still swallowed by let _"
+        );
         let mint_pos = deleg
             .find("CPTR_REGISTRY_ENDPOINT,\n        PM_CNODE_SLOT,\n        PM_REGISTRY_ENDPOINT_SLOT,")
             .expect("sentinel mint gone");

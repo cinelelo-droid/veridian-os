@@ -12,7 +12,9 @@
 //!    `spawn_driver_domain` with a claims-free spec that carries
 //!    `grant_untyped: true` (the delegated mint chain: pm's bootstrap
 //!    Untyped at its slot 1 is pm's retype authority for door, probe,
-//!    and pool objects — bounded by its own CNode bands).
+//!    and pool objects — a shared-watermark ALL-rights mint of init's
+//!    root untyped, the same model every `grant_untyped` domain gets,
+//!    not a partitioned band).
 //! 3. **The delegation pack** (`veridian_shared::pm_pack`) — init
 //!    holds no caps for the kernel-mapped initramfs (mapped by phys,
 //!    never minted), so the `user-*.elf` program bytes cannot be
@@ -21,13 +23,18 @@
 //!    0 is the header + seed rows; frames 1.. are a mini-ustar of the
 //!    user programs. Moved caps are pm-owned outright — a pm-cnode
 //!    revoke reclaims them.
-//! 4. **The delegated registry endpoint** — an unbadged WRITE copy of
-//!    `CPTR_REGISTRY_ENDPOINT` minted into pm's root at
+//! 4. **The delegated registry endpoint** — an unbadged WRITE|GRANT
+//!    copy of `CPTR_REGISTRY_ENDPOINT` minted into pm's root at
 //!    `PM_REGISTRY_ENDPOINT_SLOT`, delivered LAST: pm spins on that
 //!    slot before mounting the pack, so the pack is fully delivered
 //!    before pm's entry thread reads it (the provisioning-sentinel
 //!    wait-for-provisioning idiom — a ready sentinel, not a door
-//!    dance).
+//!    dance). WRITE is pm's own send surface (OP_REGISTER "pm",
+//!    OP_NOTIFY_EXIT); GRANT is mandatory because the kernel gates
+//!    BOTH `SYS_CNODE_COPY` (pm's sentinel probe) and
+//!    `SYS_CNODE_MINT` (the badged child copies `pm_loader` makes) on
+//!    a GRANT-bearing source — a WRITE-only sentinel makes the probe
+//!    unseeable and every child mint fail.
 
 use crate::loader::{spawn_driver_domain, DriverDomainSpec};
 use crate::runtime::*;
@@ -383,23 +390,34 @@ pub(crate) fn spawn_pm(archive: &TarArchive) {
     }
 
     // The delegation pack — pm's root CNode exists now, so the moved
-    // frames land. Failure here leaves pm serving with an empty
-    // program manifest (fail-soft; the door still answers LIST).
-    let _ = build_delegation_pack(archive);
+    // frames land. C-pm-r1 (C-PM-1): a failed build is FATAL, not
+    // fail-soft — report it unambiguously on the debug channel and
+    // withhold the sentinel mint, so pm's provisioning wait fails
+    // fast instead of the door serving an empty census forever.
+    if !build_delegation_pack(archive) {
+        print("[SPAWN] FATAL: delegation pack undeliverable; pm unprovisioned\n");
+        return;
+    }
 
     // The delegated registry endpoint — LAST, and the ready sentinel
-    // pm spins on. Unbadged WRITE: pm registers "pm" itself, issues
-    // OP_NOTIFY_EXIT lease reports, and mints badged client copies
-    // into spawned children (the same mint shape init used).
+    // pm spins on. Unbadged WRITE|GRANT (C-pm-r1, C-PM-2): WRITE is
+    // pm's own send surface (OP_REGISTER "pm", OP_NOTIFY_EXIT lease
+    // reports); GRANT is required because `resolve_source_grantable`
+    // gates BOTH `SYS_CNODE_COPY` (pm's sentinel probe) and
+    // `SYS_CNODE_MINT` (pm_loader's badged child copies) on a
+    // GRANT-bearing source. Minted rights intersect with the
+    // source's, so children still receive WRITE-only — this is the
+    // least-privilege pair the two call sites need, not a blanket
+    // ALL.
     if cnode_mint(
         CPTR_REGISTRY_ENDPOINT,
         PM_CNODE_SLOT,
         PM_REGISTRY_ENDPOINT_SLOT,
-        libveridian::types::CapRights::WRITE.0,
+        libveridian::types::CapRights::WRITE.0 | libveridian::types::CapRights::GRANT.0,
         0,
     ) == u64::MAX
     {
-        print("[SPAWN] pm registry delegation failed; door unprovisioned\n");
+        print("[SPAWN] FATAL: pm registry delegation failed; door unprovisioned\n");
         return;
     }
     print("[SPAWN] pm delegated (pack + registry endpoint)\n");
