@@ -15,10 +15,24 @@ pub enum MicroTensorError {
     InvalidGroupSize {
         group_size: usize,
     },
+    InvalidIndex {
+        name: &'static str,
+        index: usize,
+        extent: usize,
+    },
     InvalidTileShape {
         m: usize,
         n: usize,
         k: usize,
+    },
+    InvalidValue {
+        name: &'static str,
+        value: i64,
+        min: i64,
+        max: i64,
+    },
+    SelfTest {
+        name: &'static str,
     },
     UnsupportedKernel {
         name: &'static str,
@@ -44,11 +58,29 @@ impl fmt::Display for MicroTensorError {
             Self::InvalidGroupSize { group_size } => {
                 write!(f, "invalid group size: got {group_size}, expected non-zero")
             }
+            Self::InvalidIndex {
+                name,
+                index,
+                extent,
+            } => {
+                write!(f, "invalid {name} index: got {index}, extent {extent}")
+            }
             Self::InvalidTileShape { m, n, k } => {
                 write!(
                     f,
                     "invalid tile shape: m={m}, n={n}, k={k}; expected all dimensions to be non-zero"
                 )
+            }
+            Self::InvalidValue {
+                name,
+                value,
+                min,
+                max,
+            } => {
+                write!(f, "invalid {name} value: got {value}, expected [{min}, {max}]")
+            }
+            Self::SelfTest { name } => {
+                write!(f, "self-test failure: {name}")
             }
             Self::UnsupportedKernel { name } => {
                 write!(f, "unsupported kernel: {name}")

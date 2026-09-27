@@ -13,6 +13,10 @@ name = "microtensor_core"
 path = "src/lib.rs"
 
 [features]
+# `portable`, `int4`, `cache-tiling`, and `alloc` are compatibility label
+# features: they gate no code (every kernel/quant path is always compiled)
+# and exist only so consumers' feature lists keep resolving. `avx2` and
+# `avx512-vnni` are the only features that actually gate code paths.
 default = ["portable", "int4", "cache-tiling"]
 portable = []
 int4 = []

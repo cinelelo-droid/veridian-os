@@ -38,7 +38,13 @@
 //!     infallible `checked_packed_len` body + `.unwrap()` sites, the
 //!     README phantom exports + the manifest's unexecutable
 //!     "prefers AVX-512 VNNI" Auto claim, and the three decorative
-//!     `portable`/`int4`/`cache-tiling` features with zero cfg gates;
+//!     `portable`/`int4`/`cache-tiling` features with zero cfg gates.
+//!     Re-aimed (a-mtcore-corr): all ten findings resolved — the pins
+//!     below now stand on the FIXED shapes verbatim (typed refusals,
+//!     saturating accumulators, the AtomicU64 detection cache, real
+//!     range gates, groups_per_row-first ordering, honest signatures,
+//!     truthful docs, label-only features) so a regression flips them
+//!     back to RED;
 //!   * the `| audit-mtcore-1 |` row is the last row of `## U-ledger`,
 //!     the sidecar exists at the convention path, and
 //!     `pub mod r_mtcore_audit1;` is lib.rs's last decl.
@@ -184,24 +190,30 @@ mod tests {
     /// audited LoC counts (2,953 total).
     #[test]
     fn crate_source_census() {
+        // Re-aim (a-mtcore-corr): the corrective grew error.rs (+3 typed
+        // variants), dispatch.rs (AtomicU64 detection cache +
+        // Deterministic + regression tests), int4.rs (typed refusals +
+        // regression tests), vnni.rs (i64 saturating refs + long-row
+        // tests) / avx2.rs / avx512_vnni.rs, and shrank lib.rs (dead
+        // `extern crate alloc` removed). 18 files, 3,369 LoC.
         let files: [(&str, usize); 18] = [
-            (MTC_LIB, 25),
-            ("crates/microtensor-core/src/error.rs", 131),
+            (MTC_LIB, 22),
+            ("crates/microtensor-core/src/error.rs", 163),
             ("crates/microtensor-core/src/api.rs", 108),
             ("crates/microtensor-core/src/features.rs", 156),
             ("crates/microtensor-core/src/kernel.rs", 197),
-            (DISPATCH, 234),
+            (DISPATCH, 344),
             (SMOKE, 107),
             ("crates/microtensor-core/src/kernels/mod.rs", 2),
             (SCALAR, 290),
             (TILED, 325),
             ("crates/microtensor-core/src/quant/mod.rs", 3),
             (GROUPS, 27),
-            (INT4, 313),
-            (VNNI, 188),
+            (INT4, 524),
+            (VNNI, 246),
             ("crates/microtensor-core/src/backends/mod.rs", 3),
-            (AVX2, 339),
-            (AVX512, 206),
+            (AVX2, 340),
+            (AVX512, 213),
             (X86, 299),
         ];
         let mut total = 0usize;
@@ -211,7 +223,7 @@ mod tests {
             assert_eq!(got, want, "{path} line count {got} != audited {want}");
             total += got;
         }
-        assert_eq!(total, 2953, "crate LoC census drifted: {total}");
+        assert_eq!(total, 3369, "crate LoC census drifted: {total}");
     }
 
     /// (v) Conformant anchors — the verified-SOUND machinery keeps its
@@ -268,63 +280,75 @@ mod tests {
     /// (vi) F-MTCORE-1-1 — the contract-sanctioned `quant::int4::*`
     /// family panics on length miscounts: `assert!`s plus raw indexing
     /// in `get_i4`/`set_i4`, vs the matmul door's typed errors.
+    /// Re-aimed (a-mtcore-corr): resolved — every public entry point
+    /// refuses miscounts with typed `InvalidLength`/`InvalidIndex`/
+    /// `InvalidValue` errors and no `assert!`/raw-indexing panic channel
+    /// remains on the production input path.
     #[test]
     fn f1_quant_int4_panic_surface() {
         let int4 = flat(&read_anchor(INT4));
-        // Panic-channel asserts on the caller-length checks.
+        // Typed refusals stand where the panic-channel asserts stood.
         for needle in [
-            "assert!(packed.len()>=required,",
-            "\"packedoutputtoosmallforINT4row\"",
-            "assert!(out.len()>=k,\"dequantizedoutputrowtoosmall\");",
-            "\"packedinputtoosmallforINT4row\"",
-            "assert!(scales.len()>=groups,",
+            "ifpacked.len()<required{returnErr(MicroTensorError::InvalidLength{name:\"packed\",",
+            "ifout.len()<k{returnErr(MicroTensorError::InvalidLength{name:\"out\",",
+            "ifscales.len()<groups{returnErr(MicroTensorError::InvalidLength{name:\"scales\",",
+            "pubfnquantize_row_symmetric_i4(row:&[f32],packed:&mut[u8])->MicroTensorResult<f32>{",
         ] {
-            assert!(int4.contains(needle), "F-1 assert anchor gone: `{needle}`");
+            assert!(int4.contains(needle), "F-1 closure anchor gone: `{needle}`");
         }
-        // >=2 pairs of the packed-assert (plain + grouped direction).
-        assert!(
-            count(&int4, "assert!(packed.len()>=required,") >= 2,
-            "F-1 grouped quantize assert missing"
-        );
-        // Raw unchecked indexing in the leaf accessors.
+        // The leaf accessors bounds-check via `get`/`get_mut` into
+        // `InvalidIndex` instead of raw `packed[i]` panics.
         for needle in [
-            "letbyte=packed[index/2];",
-            "letbyte=&mutpacked[byte_index];",
+            "letbyte=*packed.get(index/2).ok_or(MicroTensorError::InvalidIndex{",
+            "packed.get_mut(index/2).ok_or(MicroTensorError::InvalidIndex{",
         ] {
-            assert!(int4.contains(needle), "F-1 indexing anchor gone: `{needle}`");
+            assert!(int4.contains(needle), "F-1 checked-access anchor gone: `{needle}`");
         }
-        // The unbreakable-surface claim the panic channel contradicts.
+        // The unbreakable-surface claim the panic channel contradicted —
+        // it is now actually true.
         let contract = read_anchor(CONTRACT);
         assert!(
             contract.contains("quant::int4::*") && contract.contains("unbreakable"),
             "contract §2 unbreakable-surface anchor drifted"
         );
-        // The non-Result signature (panic is the only channel).
+        // No assert!/raw-index panic channel remains in production code.
+        let prod = int4.split("#[cfg(test)]").next().expect("int4 test module gone");
         assert!(
-            int4.contains("pubfnquantize_row_symmetric_i4(row:&[f32],packed:&mut[u8])->f32{"),
-            "F-1 quantize signature anchor gone"
+            !prod.contains("assert!("),
+            "F-1 reopened: assert! returned to the int4 input path"
         );
+        for needle in ["letbyte=packed[index/2];", "letbyte=&mutpacked[byte_index];"] {
+            assert!(
+                !prod.contains(needle),
+                "F-1 reopened: raw indexing back at `{needle}`"
+            );
+        }
     }
 
     /// (vii) F-MTCORE-1-2 — the VNNI reference accumulators run
     /// non-saturating `i32` adds while documenting `dpbusds` parity.
+    /// Re-aimed (a-mtcore-corr): resolved — the references accumulate in
+    /// saturating `i64` and clamp to `i32`, so the documented
+    /// `_mm512_dpbusds_epi32` parity holds on long rows.
     #[test]
     fn f2_vnni_reference_wrapping_i32() {
         let vnni = flat(&read_anchor(VNNI));
         for needle in [
-            "sum+=(x_valasi32)*(w_valasi32);",
-            "sum+=vasi32;",
-            "raw_dot-correction",
+            "letmutsum:i64=0;",
+            "sum=sum.saturating_add((x_valasi64)*(w_valasi64));",
+            "sum=sum.saturating_add(vasi64);",
+            "raw_dotasi64-correction",
             "_mm512_dpbusds_epi32",
         ] {
-            assert!(vnni.contains(needle), "F-2 anchor gone: `{needle}`");
+            assert!(vnni.contains(needle), "F-2 closure anchor gone: `{needle}`");
         }
-        // No saturating accumulate anywhere in the reference impls.
-        assert_eq!(
-            count(&vnni, "saturating_add"),
-            0,
-            "F-2 fixed? saturating_add appeared in vnni.rs"
-        );
+        // The wrapping i32 accumulators are gone.
+        for needle in ["sum+=(x_valasi32)*(w_valasi32);", "sum+=vasi32;"] {
+            assert!(
+                !vnni.contains(needle),
+                "F-2 reopened: wrapping accumulator back at `{needle}`"
+            );
+        }
         // The default-build fallback arm that reaches the reference.
         let avx512 = flat(&read_anchor(AVX512));
         assert!(
@@ -335,15 +359,25 @@ mod tests {
 
     /// (viii) F-MTCORE-1-3 — `dot_u8_i8_vnni_unchecked` mixes regimes:
     /// saturating lanes, wrapping reduce, non-saturating tail.
+    /// Re-aimed (a-mtcore-corr): resolved — the horizontal reduce is a
+    /// saturating manual lane fold and the scalar tail saturates, so the
+    /// whole function runs the dpbusds accumulate regime.
     #[test]
     fn f3_vnni_unchecked_mixed_saturation() {
         let avx512 = flat(&read_anchor(AVX512));
         for needle in [
             "_mm512_dpbusds_epi32(acc,x_vec,w_vec);",
-            "_mm512_reduce_add_epi32(acc)",
-            "result+=(x_u8[i]asi32)*(w_i8[i]asi32);",
+            "acc_lane.saturating_add(lane)",
+            "result=result.saturating_add((x_u8[i]asi32)*(w_i8[i]asi32));",
         ] {
-            assert!(avx512.contains(needle), "F-3 anchor gone: `{needle}`");
+            assert!(avx512.contains(needle), "F-3 closure anchor gone: `{needle}`");
+        }
+        // The wrapping reduce + non-saturating tail are gone.
+        for needle in ["_mm512_reduce_add_epi32(acc)", "result+=(x_u8[i]asi32)*(w_i8[i]asi32);"] {
+            assert!(
+                !avx512.contains(needle),
+                "F-3 reopened: mixed regime back at `{needle}`"
+            );
         }
     }
 
@@ -362,21 +396,30 @@ mod tests {
             assert!(x86.contains(needle), "F-4 detector anchor gone: `{needle}`");
         }
         let dispatch = flat(&read_anchor(DISPATCH));
-        // Both auto doors call the runtime detector per call.
+        // Re-aimed (a-mtcore-corr): the auto doors still route through
+        // `detect_runtime_platform_features()` — now backed by a
+        // benign-once AtomicU64 cache (one CPUID+XGETBV probe per
+        // process, Acquire/Release publication).
         assert!(
             count(&dispatch, "detect_runtime_platform_features()") >= 3,
             "F-4 auto-dispatch detector callsites drifted"
         );
-        assert!(
-            dispatch.contains("crate::backends::x86::detect_x86_runtime_features()"),
-            "F-4 raw-CPUID detector wiring gone"
-        );
-        // Contract §9.3's mandate + stale mechanism claim.
+        for needle in [
+            "staticDETECTED_PLATFORM_FEATURES:AtomicU64",
+            "FEATURES_VALID",
+            "Ordering::Acquire",
+            "crate::backends::x86::detect_x86_runtime_features()",
+        ] {
+            assert!(dispatch.contains(needle), "F-4 cache anchor gone: `{needle}`");
+        }
+        // Contract §9.3 now names the real mechanism honestly.
         let contract = flat(&read_anchor(CONTRACT));
         for needle in [
             "detect_runtime_platform_features()",
             "is_x86_feature_detected!",
-            "NeverexecutesrawCPUIDinRing3",
+            "cachedonceperprocess",
+            "AtomicU64",
+            "noper-callprobinginRing3",
         ] {
             assert!(contract.contains(needle), "F-4 contract anchor gone: `{needle}`");
         }
@@ -405,20 +448,39 @@ mod tests {
             scalar.contains("acc+=x_row[col_k]*w;"),
             "F-5 scalar sequential anchor gone"
         );
+        // Re-aimed (a-mtcore-corr): the silent order swap is now
+        // documented on the enum + README, and `Deterministic` pins the
+        // sequential scalar kernel explicitly.
+        assert!(
+            dispatch.contains("DispatchPolicy::Deterministic"),
+            "F-5 Deterministic policy variant gone"
+        );
+        let readme = flat(&read_anchor(README));
+        assert!(
+            readme.contains("bit-exact") && readme.contains("Deterministic"),
+            "F-5 README determinism disclosure gone"
+        );
     }
 
     /// (xi) F-MTCORE-1-6 — `encode_i4`/`set_i4` gate the range check
     /// behind `debug_assert!` and mask with `& 0x0f` in release.
+    /// Re-aimed (a-mtcore-corr): resolved — `encode_i4` refuses
+    /// out-of-range values with typed `InvalidValue` and no
+    /// `debug_assert!` gate remains in production code.
     #[test]
     fn f6_i4_range_gate_debug_only() {
         let int4 = flat(&read_anchor(INT4));
+        let prod = int4.split("#[cfg(test)]").next().expect("int4 test module gone");
+        for needle in [
+            "pubfnencode_i4(value:i8)->MicroTensorResult<u8>{",
+            "if!(INT4_MIN..=INT4_MAX).contains(&value){returnErr(MicroTensorError::InvalidValue{",
+            "Ok((valueasu8)&0x0f)",
+        ] {
+            assert!(prod.contains(needle), "F-6 closure anchor gone: `{needle}`");
+        }
         assert!(
-            count(&int4, "debug_assert!((INT4_MIN..=INT4_MAX).contains(&value));") >= 2,
-            "F-6 debug_assert gate gone or multiplied"
-        );
-        assert!(
-            int4.contains("(valueasu8)&0x0f"),
-            "F-6 nibble-mask anchor gone"
+            !prod.contains("debug_assert!"),
+            "F-6 reopened: debug_assert!-only gate returned"
         );
     }
 
@@ -434,51 +496,80 @@ mod tests {
             "pubfnquantize_row_symmetric_i4_grouped(",
             "pubfndequantize_row_i4_grouped(",
         );
-        let assert_pos = body
-            .find("assert!(packed.len()>=required,")
-            .expect("F-7 grouped assert gone");
+        // Re-aimed (a-mtcore-corr): resolved — the typed
+        // `groups_per_row` refusal runs FIRST in both grouped doors and
+        // no `assert!` remains in either body.
         let gpos = body
             .find("groups_per_row(row.len(),group_size)?;")
             .expect("F-7 groups_per_row callsite gone");
+        let len_pos = body
+            .find("ifpacked.len()<required{")
+            .expect("F-7 grouped length check gone");
         assert!(
-            assert_pos < gpos,
-            "F-7 ordering flipped — assert no longer precedes groups_per_row"
+            gpos < len_pos,
+            "F-7 reopened: buffer-length check shadows the group_size refusal"
         );
-        // In the grouped dequantize door: assert(out) precedes the
-        // typed groups_per_row.
+        assert!(
+            !body.contains("assert!("),
+            "F-7 reopened: assert! returned to grouped quantize"
+        );
+        // Same ordering in the grouped dequantize door.
         let dbody = between(&int4, "pubfndequantize_row_i4_grouped(", "#[cfg(test)]");
-        let dassert = dbody
-            .find("assert!(out.len()>=k,")
-            .expect("F-7 dequant assert gone");
         let dgpos = dbody
             .find("groups_per_row(k,group_size)?;")
             .expect("F-7 dequant groups_per_row gone");
-        assert!(dassert < dgpos, "F-7 dequant ordering flipped");
+        let dout = dbody
+            .find("ifout.len()<k{")
+            .expect("F-7 dequant length check gone");
+        assert!(
+            dgpos < dout,
+            "F-7 reopened: dequant buffer check shadows group_size refusal"
+        );
+        assert!(
+            !dbody.contains("assert!("),
+            "F-7 reopened: assert! returned to grouped dequantize"
+        );
     }
 
     /// (xiii) F-MTCORE-1-8 — `checked_packed_len` is infallible; dead
     /// `?`/`.unwrap()` at the callsites.
+    /// Re-aimed (a-mtcore-corr): resolved — the function is retired;
+    /// `packed_len` is an honest infallible `pub const fn` and every
+    /// caller uses it directly.
     #[test]
     fn f8_checked_packed_len_infallible() {
         let int4 = flat(&read_anchor(INT4));
         assert!(
-            int4.contains("pubfnchecked_packed_len(values:usize)->MicroTensorResult<usize>{Ok(packed_len(values))}"),
-            "F-8 infallible body gone"
+            int4.contains("pubconstfnpacked_len(values:usize)->usize{"),
+            "F-8 honest packed_len signature gone"
+        );
+        assert!(
+            !int4.contains("checked_packed_len"),
+            "F-8 reopened: infallible checked_packed_len returned"
         );
         let avx2 = flat(&read_anchor(AVX2));
         assert!(
-            count(&avx2, "checked_packed_len(k).unwrap()") >= 2,
-            "F-8 avx2 unwrap sites drifted"
+            count(&avx2, "packed_len(k)") >= 2,
+            "F-8 avx2 packed_len sites drifted"
         );
+        for src in [SCALAR, TILED] {
+            let body = flat(&read_anchor(src));
+            assert!(
+                !body.contains("checked_packed_len"),
+                "F-8 reopened: checked_packed_len back in {src}"
+            );
+        }
     }
 
     /// (xiv) F-MTCORE-1-9 — doc drift: README phantom exports + the
     /// manifest's unexecutable "Auto prefers AVX-512 VNNI" claim.
     #[test]
     fn f9_doc_drift_phantom_api_and_512_preference() {
+        // Re-aimed (a-mtcore-corr): resolved — the phantom API surface
+        // is gone from the README; the pins now forbid its return.
         let readme = flat(&read_anchor(README));
         for needle in ["TensorView", "TensorMut", "QuantizedInt4", "matmul_f32,", "matmul_int4"] {
-            assert!(readme.contains(needle), "F-9 README phantom anchor gone: `{needle}`");
+            assert!(!readme.contains(needle), "F-9 reopened: README phantom `{needle}` back");
         }
         let lib = flat(&read_anchor(MTC_LIB));
         assert!(
@@ -487,8 +578,12 @@ mod tests {
         );
         let manifest = flat(&read_anchor(MANIFEST));
         assert!(
-            manifest.contains("prefersAVX-512VNNIif:"),
-            "F-9 manifest 512-preference claim gone"
+            !manifest.contains("prefersAVX-512VNNIif:"),
+            "F-9 reopened: the unexecutable 512-preference claim returned"
+        );
+        assert!(
+            manifest.contains("NEVERselectsAVX-512VNNI"),
+            "F-9 manifest never-selects disclosure gone"
         );
         // Auto's selection set has no 512 arm.
         let dispatch = flat(&read_anchor(DISPATCH));
@@ -497,11 +592,15 @@ mod tests {
             !auto_arm.contains("AVX512"),
             "F-9 closed? Auto gained an AVX-512 selection"
         );
-        // smoke.rs mislabels self-test failures.
+        // smoke.rs self-test failures now carry their own variant.
         let smoke = flat(&read_anchor(SMOKE));
         assert!(
-            smoke.contains("MicroTensorError::UnsupportedKernel"),
-            "F-9 smoke UnsupportedKernel-misuse anchor gone"
+            smoke.contains("MicroTensorError::SelfTest"),
+            "F-9 smoke SelfTest variant gone"
+        );
+        assert!(
+            !smoke.contains("MicroTensorError::UnsupportedKernel"),
+            "F-9 reopened: UnsupportedKernel mislabel returned to smoke"
         );
     }
 
@@ -527,11 +626,16 @@ mod tests {
             gated += count(&read_anchor(path), "feature = \"cache-tiling\"");
         }
         assert_eq!(gated, 0, "F-10 closed? a decorative feature now gates code");
-        // The alloc extern is the feature's whole footprint.
+        // Re-aimed (a-mtcore-corr): resolved — the unused alloc extern is
+        // removed and Cargo.toml documents the labels as no-ops.
         let lib = flat(&read_anchor(MTC_LIB));
         assert!(
-            lib.contains("externcratealloc"),
-            "F-10 alloc extern gone"
+            !lib.contains("externcratealloc"),
+            "F-10 reopened: dead alloc extern returned"
+        );
+        assert!(
+            cargo.contains("compatibilitylabel"),
+            "F-10 Cargo.toml label-features disclosure gone"
         );
     }
 

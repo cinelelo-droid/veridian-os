@@ -2,7 +2,7 @@ use crate::error::{MicroTensorError, MicroTensorResult};
 use crate::kernels::scalar::{
     validate_matmul_f32_i4_rows, validate_matmul_f32_i4_rows_grouped_scales,
 };
-use crate::quant::int4::{checked_packed_len, get_i4};
+use crate::quant::int4::{get_i4, packed_len};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TileShape {
@@ -72,7 +72,7 @@ pub fn matmul_f32_i4_rows_tiled_with_shape_into(
         *out = 0.0;
     }
 
-    let packed_k = checked_packed_len(k)?;
+    let packed_k = packed_len(k);
 
     if k == 0 {
         return Ok(());
@@ -100,7 +100,7 @@ pub fn matmul_f32_i4_rows_tiled_with_shape_into(
                         let mut acc = c[row_m * n + row_n];
 
                         for col_k in k_start..k_end {
-                            let w = get_i4(w_row, col_k) as f32 * scale;
+                            let w = get_i4(w_row, col_k)? as f32 * scale;
                             acc += x_row[col_k] * w;
                         }
 
@@ -162,7 +162,7 @@ pub fn matmul_f32_i4_rows_grouped_scales_tiled_with_shape_into(
         *out = 0.0;
     }
 
-    let packed_k = checked_packed_len(k)?;
+    let packed_k = packed_len(k);
 
     if k == 0 {
         return Ok(());
@@ -191,7 +191,7 @@ pub fn matmul_f32_i4_rows_grouped_scales_tiled_with_shape_into(
 
                         for col_k in k_start..k_end {
                             let group = col_k / group_size;
-                            let w = get_i4(w_row, col_k) as f32 * scale_row[group];
+                            let w = get_i4(w_row, col_k)? as f32 * scale_row[group];
                             acc += x_row[col_k] * w;
                         }
 
@@ -245,13 +245,13 @@ mod tests {
         let mut expected = [0.0f32; 4];
         let mut got = [0.0f32; 4];
 
-        set_i4(&mut packed_w[0..2], 0, 1);
-        set_i4(&mut packed_w[0..2], 1, -2);
-        set_i4(&mut packed_w[0..2], 2, 3);
+        set_i4(&mut packed_w[0..2], 0, 1).unwrap();
+        set_i4(&mut packed_w[0..2], 1, -2).unwrap();
+        set_i4(&mut packed_w[0..2], 2, 3).unwrap();
 
-        set_i4(&mut packed_w[2..4], 0, -1);
-        set_i4(&mut packed_w[2..4], 1, 0);
-        set_i4(&mut packed_w[2..4], 2, 2);
+        set_i4(&mut packed_w[2..4], 0, -1).unwrap();
+        set_i4(&mut packed_w[2..4], 1, 0).unwrap();
+        set_i4(&mut packed_w[2..4], 2, 2).unwrap();
 
         matmul_f32_i4_rows_into(m, n, k, &x, &packed_w, &scales, &mut expected).unwrap();
         matmul_f32_i4_rows_tiled_with_shape_into(
@@ -284,11 +284,11 @@ mod tests {
 
         assert_eq!(groups, 3);
 
-        set_i4(&mut packed_w, 0, 1);
-        set_i4(&mut packed_w, 1, 2);
-        set_i4(&mut packed_w, 2, 3);
-        set_i4(&mut packed_w, 3, 4);
-        set_i4(&mut packed_w, 4, 5);
+        set_i4(&mut packed_w, 0, 1).unwrap();
+        set_i4(&mut packed_w, 1, 2).unwrap();
+        set_i4(&mut packed_w, 2, 3).unwrap();
+        set_i4(&mut packed_w, 3, 4).unwrap();
+        set_i4(&mut packed_w, 4, 5).unwrap();
 
         matmul_f32_i4_rows_grouped_scales_into(
             m,

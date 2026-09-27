@@ -15,12 +15,15 @@
 
 ## Feature Flags
 - **default**: ["portable", "int4", "cache-tiling"]
-- **portable**: [] — scalar reference + portable tiled matmul (always available)
-- **int4**: [] — INT4 weight-only quantization (pack/unpack, symmetric quantization, grouped scales)
-- **cache-tiling**: [] — cache-friendly tiled matmul (always available, no alloc)
+- **portable**: [] — compatibility label, gates NO code (scalar + tiled always compiled)
+- **int4**: [] — compatibility label, gates NO code (INT4 API always compiled)
+- **cache-tiling**: [] — compatibility label, gates NO code (tiled kernel always compiled)
 - **avx2**: [] — AVX2/FMA backend (x86_64 only, feature-gated, runtime-gated via CPUID + OSXSAVE + XCR0 YMM)
 - **avx512-vnni**: [] — AVX-512 VNNI backend (x86_64 only, feature-gated, disabled-by-default, experimental)
 - **std**: [] — enable std (for host feature detection, tests)
+- **alloc**: [] — compatibility label, gates NO code
+Only `avx2` and `avx512-vnni` gate code; the rest exist so consumer
+feature lists keep resolving.
 
 ## Backends
 | Backend | Available | Arch | Stability | Default Candidate | Runtime Gate |
@@ -33,14 +36,22 @@
 ## Dispatcher Policy
 - **Scalar is unconditional fallback**
 - **Auto dispatch** prefers AVX2 if: feature enabled + x86_64 + CPUID AVX2+FMA + OSXSAVE + XCR0 YMM
-- **Auto dispatch** prefers AVX-512 VNNI if: feature enabled + x86_64 + CPUID AVX512F/BW/VL/VNNI + OSXSAVE + XCR0 ZMM/opmask/hi16_zmm
+- **Auto dispatch NEVER selects AVX-512 VNNI** — `FutureX86Avx512VnniInt4`
+  is ReservedFuture and not dispatchable under any policy; the SIMD fn
+  `backends::avx512_vnni::dot_u8_i8_vnni_unchecked` is callable only
+  directly under the `avx512-vnni` feature.
+- **Auto is not bit-exact** across hosts (AVX2 lane-parallel vs scalar
+  sequential accumulation order); `DispatchPolicy::Deterministic` pins
+  the sequential scalar kernel for identical bits everywhere.
+- `detect_runtime_platform_features()` is a raw CPUID+XGETBV probe run
+  once per process and cached in an AtomicU64; later calls read the cache.
 - **If any check fails or is uncertain** → falls back to scalar/portable-tiled
 
 ## Public API Surface
 ### Core Types
 - `BackendKind` — Scalar, X86Avx2, FutureX86Avx512Vnni
 - `KernelKind` — ScalarReference, PortableTiled, X86Avx2Int4, FutureX86Avx512VnniInt4
-- `DispatchPolicy` — Auto, PortableTiled, ScalarReference, RequireAvx2
+- `DispatchPolicy` — Auto, Deterministic, PortableTiled, ScalarReference, RequireAvx2
 - `DispatchDecision` — selected kernel info
 - `PlatformFeatures` — runtime capability flags
 - `KernelInfo` — kernel metadata (stability, implementation status, feature req)
@@ -56,12 +67,17 @@
 - `select_kernel(policy, features)` → `DispatchDecision`
 
 ### Quantization (INT4)
-- `quant::int4::quantize_row_symmetric_i4(row, packed)` → scale
-- `quant::int4::dequantize_row_i4(packed, k, scale, out)`
-- `quant::int4::quantize_row_symmetric_i4_grouped(row, group_size, packed, scales)`
-- `quant::int4::dequantize_row_i4_grouped(packed, k, group_size, scales, out)`
-- `quant::int4::{packed_len, checked_packed_len, get_i4, set_i4, encode_i4, decode_i4_nibble}`
-- `quant::groups::groups_per_row(k, group_size)`
+All public functions refuse bad inputs with typed `MicroTensorError`
+(never panic on caller miscounts):
+- `quant::int4::quantize_row_symmetric_i4(row, packed)` → `MicroTensorResult<f32>` scale
+- `quant::int4::dequantize_row_i4(packed, k, scale, out)` → `MicroTensorResult<()>`
+- `quant::int4::quantize_row_symmetric_i4_grouped(row, group_size, packed, scales)` → `MicroTensorResult<()>`
+- `quant::int4::dequantize_row_i4_grouped(packed, k, group_size, scales, out)` → `MicroTensorResult<()>`
+- `quant::int4::{packed_len, get_i4, set_i4, encode_i4, decode_i4_nibble}`
+  — `packed_len` is an infallible `pub const fn`; `get_i4`/`set_i4`/`encode_i4`
+  return `MicroTensorResult` (`InvalidIndex`/`InvalidValue`); `decode_i4_nibble`
+  is total.
+- `quant::groups::groups_per_row(k, group_size)` → `MicroTensorResult<usize>`
 
 ### Quantization (VNNI prep)
 - `quant::vnni::expand_i4_row_to_i8(packed, k, out)`

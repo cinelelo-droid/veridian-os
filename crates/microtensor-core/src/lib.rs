@@ -3,9 +3,6 @@
 #[cfg(feature = "std")]
 extern crate std;
 
-#[cfg(feature = "alloc")]
-extern crate alloc;
-
 pub mod api;
 pub mod backends;
 pub mod dispatch;

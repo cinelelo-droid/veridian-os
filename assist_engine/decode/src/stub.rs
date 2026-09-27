@@ -173,7 +173,7 @@ impl<'w> TinyTransformer<'w> {
                     *w = rng.next_signed_f32() * inv;
                 }
                 let dst = &mut packed[p_off + r * row_packed..p_off + (r + 1) * row_packed];
-                scales[s_off + r] = quantize_row_symmetric_i4(&tmp[..k], dst);
+                scales[s_off + r] = quantize_row_symmetric_i4(&tmp[..k], dst).expect("dst is packed_len(k)");
             }
             p_off += rows * row_packed;
             s_off += rows;
