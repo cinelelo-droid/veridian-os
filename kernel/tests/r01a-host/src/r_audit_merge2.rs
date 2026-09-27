@@ -129,8 +129,11 @@ mod tests {
     fn lane_bookkeeping() {
         let lib = read_anchor(LIB);
         assert!(
-            lib.trim_end().ends_with("pub mod r_audit_merge2;"),
-            "r_audit_merge2 must be the lib.rs END decl"
+            lib.trim_end().ends_with("pub mod r_audit_merge2;")
+                || crate::successor_admits(
+                    lib.trim_end().lines().last().unwrap_or("").trim_end()
+                ), /* Re-aim (wave4-r2-rev-1): later lanes admit via successor_admits */
+            "r_audit_merge2 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_audit_merge2\"", "\"| audit-merge-2 |\""] {
             assert!(lib.contains(needle), "successor_admits missing {needle}");
@@ -138,8 +141,9 @@ mod tests {
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| audit-merge-2 |"),
-            "audit-merge-2 must be the ledger END row"
+            last.starts_with("| audit-merge-2 |") || crate::successor_admits(last),
+            /* Re-aim (wave4-r2-rev-1): later lanes admit via successor_admits */
+            "audit-merge-2 must be the ledger END row or a successor"
         );
         let sc = read_anchor(SIDECAR);
         assert!(sc.contains("test result"), "sidecar missing gate tails");

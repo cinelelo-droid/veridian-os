@@ -10615,6 +10615,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
+        "r_wave4_r2_rev1", /* Re-aim (wave4-r2-rev-1): successor admits */
         "r_wave4_rev",
         "r_wave5_rev",
         "rsdp {",
@@ -10899,6 +10900,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| wave-4-rev |",
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
+        "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
     ];
     let l = label.trim();
     // `concat!` keeps this file free of the declaration prefix as a
@@ -11093,3 +11095,14 @@ pub mod r_audit_merge1;
 // disjunct-admission census guarding F-AM1-2 from silent growth.
 // Re-aim (audit-merge-2)
 pub mod r_audit_merge2;
+
+// Re-aim (wave4-r2-rev-1): the wave4-r2 independent-review decl appends
+// after the audit-merge decls at END — every prior END-reaching reader
+// carries the successor_admits hatch.
+
+// `r_wave4_r2_rev1` — the read-only adversarial review of
+// corr/wave4-r2 (14630f95 as merged at c566dea3): kernel-wide writer
+// census closing W4R2R-1's file-confined blind spot, chokepoint
+// no-early-return proof, post-hold lock-free poll placement, ABI/§13
+// honesty, and the scratch-mutation evidence bound in the report.
+pub mod r_wave4_r2_rev1;
