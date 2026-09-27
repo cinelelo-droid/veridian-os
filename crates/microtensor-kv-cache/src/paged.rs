@@ -11,6 +11,13 @@ pub enum BlockEvictionPolicy {
 
 /// A block-based Key-Value cache that pre-allocates memory and maps tokens
 /// through a logical-to-physical block table.
+///
+/// `block_table` is currently a write-once identity map by design
+/// (F-KVCACHE-1-9): the host passes one arena covering exactly
+/// `capacity_tokens`, so logical block `i` is physical block `i` and
+/// no remap/relocate API exists. The indirection is kept — every read
+/// and write resolves through it — as the declared seam where a future
+/// remap lands without changing the lookup path.
 #[derive(Debug)]
 pub struct BlockKvCache<'a, T> {
     layout: KvLayout,
@@ -20,6 +27,12 @@ pub struct BlockKvCache<'a, T> {
     block_table: &'a mut [usize],
     len_tokens: usize,
     head_token: usize,
+    /// Absolute index the next completed token gets — the same
+    /// monotonic, eviction-safe position contract `RingKvCache`
+    /// carries for RoPE consumers (F-KVCACHE-1-6). Checked at the
+    /// usize::MAX horizon: the completing push refuses
+    /// `InvariantViolation` rather than wrapping.
+    pos_head: usize,
     eviction_policy: BlockEvictionPolicy,
 }
 
@@ -74,6 +87,7 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
             block_table,
             len_tokens: 0,
             head_token: 0,
+            pos_head: 0,
             eviction_policy,
         })
     }
@@ -94,8 +108,20 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
         self.capacity_tokens() / self.block_size
     }
 
+    /// Occupancy count — saturating: it stops at `capacity_tokens`
+    /// once the ring is full while `head_token` keeps wrapping. It is
+    /// NEVER an absolute sequence index: wrap-allowed callers must not
+    /// derive `pos` from this — the eviction-safe position is
+    /// [`Self::pos_head`].
     pub fn len_tokens(&self) -> usize {
         self.len_tokens
+    }
+
+    /// Absolute sequence index the next completed token gets — the
+    /// monotonic position `len_tokens` can't provide under wrap
+    /// (F-KVCACHE-1-6, same contract as `RingKvCache::pos_head`).
+    pub fn pos_head(&self) -> usize {
+        self.pos_head
     }
 
     pub fn is_empty(&self) -> bool {
@@ -163,11 +189,17 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
             }
         }
 
+        let next_pos = self
+            .pos_head
+            .checked_add(1)
+            .ok_or(KvCacheError::InvariantViolation)?;
+
         if self.len_tokens < self.capacity_tokens() {
             self.len_tokens += 1;
         }
 
         self.head_token = (self.head_token + 1) % self.capacity_tokens();
+        self.pos_head = next_pos;
 
         // Physical slot, matching the ring's return contract — under
         // wrap `len_tokens - 1` was a stored-count index, not the
@@ -206,6 +238,7 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
     pub fn clear(&mut self) {
         self.len_tokens = 0;
         self.head_token = 0;
+        self.pos_head = 0;
     }
 }
 

@@ -398,10 +398,18 @@ mod tests {
             ring.contains("pos_head:usize,") && ring.contains("pubfnpos_head(&self)->usize"),
             "the ring's pos_head contract addition moved"
         );
+        /* Re-aim (a-kvcache-corr): F-KVCACHE-1-11 made the bump
+           checked — the plain `self.pos_head += 1;` at both arms
+           became one `checked_add` inside `commit_token`. */
         assert_eq!(
             ring.matches("self.pos_head+=1;").count(),
-            2,
-            "a pos_head increment arm moved"
+            0,
+            "a plain pos_head add survived the F-KVCACHE-1-11 fix"
+        );
+        assert!(
+            ring.contains("self.pos_head.checked_add(1)")
+                && ring.contains("self.pos_head=next_pos;"),
+            "the checked pos_head increment moved"
         );
         assert!(
             ring.contains("self.pos_head=0;"),
@@ -1213,8 +1221,10 @@ mod tests {
         // pos_head is unbounded by design (the F-LLM-1-2 fix) —
         // the f32 ceiling sits on the wrap path the counter serves.
         let ring = flat(&read_anchor(RING));
+        /* Re-aim (a-kvcache-corr): F-KVCACHE-1-11 — the counter is
+           checked at usize::MAX (`checked_add`), not a plain add. */
         assert!(
-            ring.contains("pos_head:usize,") && ring.contains("self.pos_head+=1;"),
+            ring.contains("pos_head:usize,") && ring.contains("self.pos_head.checked_add(1)"),
             "the unbounded pos_head counter moved"
         );
         // Host model — adjacent positions alias at f32 resolution
