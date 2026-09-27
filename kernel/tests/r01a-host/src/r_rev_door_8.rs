@@ -20,9 +20,12 @@
 //!     stays at 2 caps), and the 498 failure leaves every armed pair
 //!     at 2 — pinned at truth.
 //!   * m-DOOR-8-2: the census is code-path, not authority — step-7.5
-//!     mints are `CapRights::ALL` (GRANT included) and IPC deposit
-//!     gates only on resident GRANT, so a domain CAN export its sync
-//!     caps; pinned: needed rights are R|W (binds gate WRITE only).
+//!     mints were `CapRights::ALL` (GRANT included) and IPC deposit
+//!     gates only on resident GRANT, so a domain could export its
+//!     sync caps; pinned: needed rights are R|W (binds gate WRITE
+//!     only). Re-aim (door-8-r1): the corrective narrowed the mints
+//!     to `CapRights::RW` — both export doors gate GRANT on the
+//!     resident cap, so this pin now binds the CLOSED shape.
 //!   * Verified sound: gauntlet fix complete (zero `cnode_copy(0,
 //!     <foreign>, …)` remain; `cnode_copy(X,X,0)` names the child's
 //!     own root), badge disjointness holds, pm refuses sync, producer
@@ -139,10 +142,13 @@ mod tests {
         assert!(loader.contains("sync.child_i2d_slot"));
     }
 
-    /// m-DOOR-8-2 pinned — domain sync mints carry ALL (incl GRANT) and
-    /// the IPC deposit path only requires GRANT on the resident cap:
-    /// the census closure is restraint, not rights. The domain's real
-    /// needs are R|W — both IRQ bind paths gate on WRITE only.
+    /// m-DOOR-8-2 — Re-aim (door-8-r1): the corrective narrowed the
+    /// step-7.5 mints from `CapRights::ALL` to `CapRights::RW`, so the
+    /// export surface the review filed is closed by rights, not
+    /// restraint — a domain's sync caps carry no GRANT, and both
+    /// delegation doors (intra-cspace mint/copy, IPC deposit) gate
+    /// GRANT on the resident cap. This pin binds the CLOSED shape;
+    /// R|W sufficiency evidence lives in r_door_8_r1.
     #[test]
     fn sync_mints_carry_grant_and_export_is_authority_real() {
         let loader = read_anchor(LOADER);
@@ -153,15 +159,25 @@ mod tests {
             .expect("step 7.5 arm gone");
         let window = &loader[step75..step75 + 1500];
         assert_eq!(
-            window.matches("libveridian::types::CapRights::ALL.0").count(),
+            window.matches("libveridian::types::CapRights::RW.0").count(),
             2,
-            "step-7.5 mints no longer request ALL"
+            "step-7.5 mints no longer request R|W"
         );
-        // Domain self-root cap is ALL too (intra-cspace mints unconstrained).
+        assert_eq!(
+            window.matches("libveridian::types::CapRights::ALL.0").count(),
+            0,
+            "step-7.5 mints carry GRANT again — the export door re-opened"
+        );
+        // The domain's own cspace cap is still minted ALL — harmless:
+        // the GRANT gate binds the SOURCE cap, so even unconstrained
+        // cspace authority cannot mint/copy/export an R|W sync cap.
         assert!(loader.contains("libveridian::types::CapRights::ALL.0"));
-        // IPC deposit gates on resident GRANT — present on these caps.
+        // Both delegation doors still gate GRANT on the resident cap:
+        // intra-cspace mint/copy via resolve_source_grantable, IPC
+        // deposit via the send-caps resolver.
         let space = read_anchor(CAP_SPACE);
         assert!(space.contains("source capability missing GRANT right"));
+        assert!(space.contains("IPC capability missing GRANT right"));
         // IRQ binds need only WRITE on the notification — R|W suffices.
         let sc = read_anchor(SYSCALL);
         assert!(sc.contains("CapRights::WRITE"));

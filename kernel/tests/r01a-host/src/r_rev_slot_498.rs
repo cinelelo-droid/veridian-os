@@ -249,39 +249,43 @@ mod tests {
         );
     }
 
-    /// N-498R-1 (n) — defect pin at CURRENT (stale) truth: DOOR-8.md
-    /// still maps the choreo doorbell at init-root 498 in both its
-    /// slot-map row and its delivery narrative. WAVE-A-C4.md was
-    /// re-derived; DOOR-8.md was missed. This pin MUST fail when a
-    /// lane corrects the doc — re-aim at that point.
+    /// N-498R-1 (n) — Re-aim (door-8-r1): the corrective fixed the
+    /// doc. This pin now binds the CORRECTED shape — the doorbell
+    /// reads 499 in both the slot-map row and the delivery
+    /// narrative, and no stale 498 claim survives.
     #[test]
     fn door8_doc_still_names_498() {
         let doc = read_anchor(DOOR_8_DOC);
         assert!(
-            doc.contains("choreo doorbell | 498 (`CHOREO_DOORBELL_SLOT`)"),
-            "DOOR-8.md slot-map row corrected — re-aim this pin"
+            doc.contains("choreo doorbell | 499 (`CHOREO_DOORBELL_SLOT`)"),
+            "DOOR-8.md slot-map row regressed — re-aim this pin"
         );
         assert!(
-            doc.contains("doorbell copied 498"),
-            "DOOR-8.md delivery narrative corrected — re-aim this pin"
+            doc.contains("doorbell copied 499"),
+            "DOOR-8.md delivery narrative regressed — re-aim this pin"
+        );
+        assert!(
+            !doc.contains("498 (`CHOREO_DOORBELL_SLOT`)")
+                && !doc.contains("doorbell copied 498"),
+            "a stale 498 doorbell claim is back in DOOR-8.md"
         );
     }
 
-    /// N-498R-3 (n) — defect pin at CURRENT truth: the G7 headroom
-    /// comment still claims grant stores 892..896 sit in a "free run
-    /// 890..999" — but console.elf's service band lives at 892..897
-    /// (endpoint/provider/client + req/rsp/irq notifs) with aux 898.
-    /// The latent retype-into-occupied collision (same class as
-    /// M-498-1) is unreachable at today's grant sizes (hugepage
-    /// minting keeps the 96 MiB grant at ~48 objects → store 0 only);
-    /// the pin binds the comment-vs-table contradiction until a lane
-    /// resolves it.
+    /// N-498R-3 (n) — Re-aim (door-8-r1): the corrective fixed the
+    /// stale comment. This pin now binds the CORRECTED shape — the
+    /// free-run claim is gone and the comment names the dormant
+    /// overlap honestly — while re-checking that console's service
+    /// band still occupies 892..897 (the dormancy condition).
     #[test]
     fn grant_store_overflow_band_claim_is_stale() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("892..896 sit in the free run 890..999"),
-            "the G7 free-run comment was corrected — re-aim this pin"
+            !loader.contains("892..896 sit in the free run 890..999"),
+            "the G7 free-run claim is back — re-aim this pin"
+        );
+        assert!(
+            loader.contains("892..896 are NOT a"),
+            "the corrected comment lost the overlap disclosure"
         );
         let console = loader
             .find("elf_name: \"console.elf\"")
@@ -293,6 +297,8 @@ mod tests {
                 "console's service band moved off {slot} — the overlap changed; re-audit"
             );
         }
+        // Dormancy still holds: the store index counts minted objects.
+        assert!(loader.contains("let store_idx = (parked >> 12) as usize;"));
     }
 
     /// Deliverables: audit doc + ledger row + sidecar + END decl.

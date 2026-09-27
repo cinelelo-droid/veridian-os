@@ -6,10 +6,14 @@
 //!     `SYS_WAIT` returns the bare word, so the wire carries no sender
 //!     identity and discrimination can only be enforced on the cap
 //!     graph.
-//!   * Census: each of the six sync notifications (i2d+d2i per
+//!   * Census: each ARMED sync notification (i2d+d2i per
 //!     tcg/svc/pt) has exactly three caps — init's retype original,
 //!     the domain's spawn mint, bootcheck's sweep copy — plus the
-//!     doorbell's two. Every producing path lives in
+//!     doorbell's two. Re-aim (door-8-r1): counts are
+//!     profile-conditional — under `blk-conf-profile` the svc arm is
+//!     suppressed before recording and that pair stays at two; the
+//!     domain mints are now `R|W`, not `ALL`. Every producing path
+//!     lives in
 //!     `init/src/loader.rs` (spawn step 7.5, `deliver_bootcheck_choreo`,
 //!     `spawn_unwind`); `pm_loader` refuses sync-carrying specs.
 //!   * The enumeration found the one unintended-holder path: the
@@ -225,7 +229,9 @@ mod tests {
         ] {
             assert!(deliver.contains(needle), "deliver lost {needle}");
         }
-        // Doorbell: retype + one copy 498 -> BOOTCHECK slot.
+        // Doorbell: retype + one copy 499 -> BOOTCHECK slot.
+        // (Re-aim (door-8-r1): slot-498 moved the init staging slot
+        // off the grant store — 498 -> 499.)
         assert!(deliver.contains("retype_notification(CHOREO_DOORBELL_SLOT)"));
         assert!(deliver.contains(
             "cnode_copy(CHOREO_DOORBELL_SLOT,child_root_slot,veridian_shared::slot_layout::BOOTCHECK_CHOREO_DOORBELL_SLOT"
@@ -256,7 +262,8 @@ mod tests {
 
     /// The slot map pins the census addresses: three sync pairs land
     /// at the same numbers in init's root AND bootcheck's root, the
-    /// doorbell at 498 → 50.
+    /// doorbell at 499 → 50 (Re-aim (door-8-r1): was 498 before
+    /// corr/slot-498).
     #[test]
     fn slot_layout_census() {
         let lay = read_anchor(SLOT_LAYOUT);

@@ -89,7 +89,7 @@ mod tests {
             (342, 400, "virtio_blk staging band 342..399"),
             (400, 401, "vmm anchor 400"),
             (408, 409, "tcg anchor 408"),
-            (416, 417, "vblk anchor 416"),
+            (416, 418, "vblk anchor 416 + re-claim 417"), // Re-aim (door-8-r1 / N-498R-2)
             (445, 446, "e1000 anchor 445"),
             (450, 452, "tcg sync pair 450/451"),
             (454, 456, "svc sync pair 454/455"),
@@ -98,7 +98,7 @@ mod tests {
             (465, 490, "tcg staging band 465..489"),
             (490, 491, "AGENT_MEM_GRANT_SLOT 490"),
             (491, 494, "VFS_MBX 491..493"),
-            (494, 497, "pt sync band 494..496"),
+            (494, 496, "pt sync pair 494/495"), // Re-aim (door-8-r1 / N-498R-2): 496 is bootcheck-root-only, init-root 496/497 free
             (498, 499, "GRANT_STORE_CNODE_SLOTS[0] 498"),
             (499, 500, "CHOREO_DOORBELL_SLOT 499 — this lane's claim"),
             (500, 501, "agent-0 frame band start (floor)"),
