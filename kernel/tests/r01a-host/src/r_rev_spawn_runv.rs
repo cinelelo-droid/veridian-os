@@ -77,7 +77,9 @@ mod tests {
     /// unreachable between the deposit revoke and the dispatch match,
     /// the non-ARG lapse lives inside the bound-sender `else` arm, and
     /// the post-dispatch ERR lapse is gated on `owned_epoch` — a
-    /// foreign sender's busy/no-hello is an effect-free refusal. /// R-RUNV-1 — CLOSED by door9-corr: at review HEAD /// Re-aim (door9-corr): re-derived at the fixed shape — the
+    /// foreign sender's busy/no-hello is an effect-free refusal.
+        /// R-RUNV-1 — CLOSED by door9-corr: at review HEAD
+        /// Re-aim (door9-corr): re-derived at the fixed shape — the
 
     #[test]
     fn defect_foreign_sender_lapses_armed_stage() {
