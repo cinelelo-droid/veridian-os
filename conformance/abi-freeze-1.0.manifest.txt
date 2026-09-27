@@ -1194,6 +1194,24 @@ BOOTCHECK_INV_SCRATCH_SLOT: u64 = 46
 BOOTCHECK_PROBE_SCRATCH_SLOT: u64 = 47
 BOOTCHECK_READY_SLOT: u64 = 48
 BOOTCHECK_R01B3_MODE_SLOT: u64 = 49
+BOOTCHECK_TCG_I2D_SLOT: u64 = 450
+BOOTCHECK_TCG_D2I_SLOT: u64 = 451
+BOOTCHECK_TCG_CHOREO_TCB_SLOT: u64 = 452
+BOOTCHECK_TCG_UART_IOPORT_SLOT: u64 = 453
+BOOTCHECK_SVC_I2D_SLOT: u64 = 454
+BOOTCHECK_SVC_D2I_SLOT: u64 = 455
+BOOTCHECK_SVC_CHOREO_TCB_SLOT: u64 = 456
+BOOTCHECK_SVC_DRAIN_SLOT: u64 = 457
+BOOTCHECK_PT_I2D_SLOT: u64 = 494
+BOOTCHECK_PT_D2I_SLOT: u64 = 495
+BOOTCHECK_PT_CHOREO_TCB_SLOT: u64 = 496
+BOOTCHECK_PT_DRAIN_SLOT: u64 = 497
+BOOTCHECK_CHOREO_DOORBELL_SLOT: u64 = 50
+BOOTCHECK_CHOREO_TCG_BIT: u64 = 1 << 0
+BOOTCHECK_CHOREO_SVC_BIT: u64 = 1 << 1
+BOOTCHECK_CHOREO_PT_BIT: u64 = 1 << 2
+BOOTCHECK_CHOREO_PTVBLK_BIT: u64 = 1 << 3
+BOOTCHECK_CHOREO_PTGPU_BIT: u64 = 1 << 4
 SlotSpan::EMPTY: Self = Self { base: 0, limit: 0 }
 
 [types shared/src/slot_layout.rs]
@@ -1465,6 +1483,7 @@ exit-status-r2-corr (REVIEW-EXIT-STATUS-R1 corrective, F-ES1R1-1..3) | corr/exit
 ee1cbf3a
 wave-a-c3 (Track U Wave A step 3) | feat/wave-a-c3 | shared/src/slot_layout.rs — eleven pub const rows adjoined: BOOTCHECK_IOPORT_SLOT/BOOTCHECK_INTERRUPT_SLOT/BOOTCHECK_MMIO_RESERVED_SLOT/BOOTCHECK_FRAME_UNTYPED_SLOT/BOOTCHECK_POLICY_SLOT (literal-equal aliases of the BOOTSTRAP_ROOT_* masters so the moved legs resolve unchanged), BOOTCHECK_RX_TWIN_TCB_SLOT 44, BOOTCHECK_WORKER_TWIN_TCB_SLOT 45, BOOTCHECK_INV_SCRATCH_SLOT 46, BOOTCHECK_PROBE_SCRATCH_SLOT 47, BOOTCHECK_READY_SLOT 48, BOOTCHECK_R01B3_MODE_SLOT 49 | §8 additive contract-internal surface — userland-only slot numbers inside the bootcheck domain's own CSpace; no kernel door, no wire value, no existing row's shape changed
 class3-r3-corr (R-CLASS3-R2-1/-2/-3) | corr/class-3-r3 | kernel/src/syscall/mod.rs — the SYS_PROCESS_EXIT dispatch arm body: the rollback's release_pending_exit call is keyed on the occupant triple (self_idx, own_vspace, own_vspace_generation) instead of the bare index (dispatch body sha256 drift only). kernel/src/sched/scheduler.rs — the sweep's dying && Inactive reap arm is *committed-gated (R-CLASS3-R2-1); release_pending_exit clears rows matching (idx, vspace, vspace_generation) (R-CLASS3-R2-2); the match reaping true arm stamps KILLED | EXIT_REASON_KERNEL_TEARDOWN inside the erase hold (R-CLASS3-R2-3 — non-watched internals; the SYS_TCB_EXIT_STATUS row's wire shape is unchanged), plus the doc-hash row for this amendment | §8 record-class — no door's wire contract changed (same args, same success/refusal shapes): the keyed release is kernel-internal bookkeeping on the pending-exit table, and the stamped reasons live inside the KILLED class's already-amended low-32 code space
+wave-a-c4 (Track U Wave A step 4) | feat/wave-a-c4 | shared/src/slot_layout.rs — seventeen pub const rows adjoined: BOOTCHECK_TCG_I2D_SLOT 450 / BOOTCHECK_TCG_D2I_SLOT 451 / BOOTCHECK_TCG_CHOREO_TCB_SLOT 452 / BOOTCHECK_TCG_UART_IOPORT_SLOT 453, BOOTCHECK_SVC_I2D_SLOT 454 / BOOTCHECK_SVC_D2I_SLOT 455 / BOOTCHECK_SVC_CHOREO_TCB_SLOT 456 / BOOTCHECK_SVC_DRAIN_SLOT 457, BOOTCHECK_PT_I2D_SLOT 494 / BOOTCHECK_PT_D2I_SLOT 495 / BOOTCHECK_PT_CHOREO_TCB_SLOT 496 / BOOTCHECK_PT_DRAIN_SLOT 497, BOOTCHECK_CHOREO_DOORBELL_SLOT 50, and the doorbell mask bits BOOTCHECK_CHOREO_TCG_BIT 1<<0, BOOTCHECK_CHOREO_SVC_BIT 1<<1, BOOTCHECK_CHOREO_PT_BIT 1<<2, BOOTCHECK_CHOREO_PTVBLK_BIT 1<<3, BOOTCHECK_CHOREO_PTGPU_BIT 1<<4 — the numbers are literal-equal to the slots the moved choreo band already carried inside init's root | §8 additive contract-internal surface — userland-only slot numbers inside the bootcheck domain's own CSpace plus the doorbell's userland-local bit payload on an existing door (SYS_SIGNAL); no kernel door, no wire value, no existing row's shape changed
 
 [decisions docs/ring0/decisions]
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
