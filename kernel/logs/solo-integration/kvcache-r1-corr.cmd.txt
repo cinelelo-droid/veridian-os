@@ -1,0 +1,117 @@
+# kvcache-r1-corr — solo-integration run record
+
+TIMESTAMP: 2026-09-27T04:35:00Z
+RUNNER: lane session devin-aa80973afe7e4967bdedace36d5b9be6
+LANE: kvcache-r1-corr (corrective for kvcache-rev-1 findings, report merged at 3ab7a651)
+SCOPE: crates/microtensor-kv-cache + host pins + docs — zero kernel/src bytes
+BASE: 3ab7a651
+BRANCH: corr/kvcache-r1
+COMMITS: kvcache-r1-corr: ×4
+VERDICT: findings-closed (4/4 applied; no silent skips)
+
+FINDINGS DISPOSITIONS
+  R-KVCACHE-REV-1-2 (major): FIXED. fork_sequence_prefix no longer maps
+    the prefix through the raw `(src_head + i*bs) % cap` block-index
+    walk. Whole-block sharing now requires the source's logical prefix
+    to land on physical block boundaries (`share_whole_blocks =
+    !src_is_full || src_head % block_size == 0`): partial sources and
+    block-aligned full sources still share; a wrapped full source with
+    an unaligned head copies the logical prefix token-wise into fresh
+    pool blocks through `logical_to_physical_token_slot` — the same
+    translation the read path uses — and refuses `OutOfPhysicalBlocks`
+    before minting when the pool can't cover the copy.
+    cap=4/bs=2/head=1: fork(prefix=2) now serves {T1,T2}; a full fork
+    serves {T1,T2,T3,T4}. Regression tests pin the review's failing
+    shape in the crate suite AND in r_kvcache_r1_corr / re-aimed
+    r_kvcache_rev1 functional pins.
+  R-KVCACHE-REV-1-1 (minor): FIXED. `pos_head`'s `checked_add` is
+    computed before the first state mutation in all three flavours:
+    ring.rs pre-checks in BOTH push arms (`push_token` after the
+    PushOrderViolation gate, `push_full_token` after the
+    TokenShapeMismatch gate) and hands `next_pos` into a now-infallible
+    `commit_token(next_pos)`; paged.rs's check precedes `insert_slot`
+    and the write loop. multi.rs's order was already the sanctioned
+    shape — untouched. A refused push at the usize::MAX horizon now
+    leaves zero written cells and no wedged in-flight cursor —
+    verified by the new crate tests driving pos_head to usize::MAX.
+  R-KVCACHE-REV-1-3 (note): DISPOSITIONED — arms kept, invariant
+    documented (the review's explicitly-blessed option). The
+    `resolve() ⇒ active` invariant is now written on
+    `SequenceState::active` (the field a reader hunts), on `resolve()`
+    (the gate that establishes it), and on `sequence_is_active` (whose
+    `Ok(false)` arm is named unobservable contract surface). The six
+    arms stay — belt-and-suspenders against any future slackening of
+    resolve().
+  R-KVCACHE-REV-1-4 (note): FIXED. With R-1 landed the "computed
+    *before* any state moves" claim at docs/a-kvcache-corr.md F-11 now
+    holds for all three flavours; the bullet says so and names the
+    hoist (multi-only when first claimed → ring.rs + paged.rs hoisted
+    by this lane).
+
+RE-AIMS
+  r_kvcache_rev1.rs — both defect-binding pins flipped onto post-fix
+    truth (`Re-aim (kvcache-r1-corr)` markers):
+      * r2_fork_wrapped_unaligned_rotates_prefix_functional — now
+        asserts the logical-prefix order {T1,T2} / {T1,T2,T3,T4} and
+        the dry-pool OutOfPhysicalBlocks refusal.
+      * r1_pos_head_check_after_writes_ring_paged_source — now an
+        order census: checked_add precedes `let slot`/`let insert_slot`
+        in all three flavours; commit_token(next_pos) infallible.
+  r_kvcache_audit1.rs — three re-aims (`Re-aim (kvcache-r1-corr)`
+    markers): crate census re-derived at the corrected tree (12 files,
+    2,736 LoC incl. the new cfg(test) module r1_regression_tests.rs);
+    the two `commit_token` seam anchors (`self.commit_token()?;`,
+    `fn commit_token(&mut self) -> Result<...>`) retargeted to the
+    infallible `commit_token(next_pos)` signature.
+  lib.rs — `pub mod r_kvcache_r1_corr;` at END; "r_kvcache_r1_corr" in
+    successor_admits MODS (sorted between r_kvcache_corr and
+    r_kvcache_rev1); "| kvcache-r1-corr |" in ROWS (sorted between
+    | ipc-rev-1 | and | kvcache-rev-1 |).
+
+CARRIES
+  - The aligned-share path's semantic is unchanged: whole blocks are
+    shared with refcount bumps (COW-writable via F-7).
+  - SequenceInactive arms: kept + documented (see R-3 above).
+  - KvCacheError alphabet unchanged — no new variants; OutOfPhysicalBlocks
+    and InvariantViolation cover the two new refusal shapes.
+  - Crate stays `#![no_std]` + `#![forbid(unsafe_code)]`; zero `as`
+    casts, zero panic channel on production paths; the only panic-style
+    macros live in the new `#[cfg(test)]` module.
+
+GATES:
+  1. host suite (neutral cwd): cd /tmp && RUST_MIN_STACK=16777216 \
+       cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel
+  4. cargo test -p microtensor-kv-cache
+
+GATE TAILS (verbatim)
+
+  [1] cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+        --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: ok. 5407 passed; 0 failed; 19 ignored; 0 measured;
+        0 filtered out; finished in 6.03s
+      (baseline before lane: 5369 passed — +11 new r_kvcache_r1_corr pins
+       + re-aimed rev1/audit1 pins flipped onto post-fix truth)
+
+  [2] bash tools/check-abi-freeze.sh
+      PASS: no surface drift (2 new marker(s) recorded)
+
+  [3] cargo check -p veridian-kernel (neutral cwd, --manifest-path
+        ~/repos/veridian-os/kernel/Cargo.toml)
+      warning: `veridian-kernel` (bin "veridian-kernel") generated 536
+        warnings (run `cargo fix --bin "veridian-kernel" -p
+        veridian-kernel` to apply 43 suggestions)
+          Finished `dev` profile [unoptimized + debuginfo] target(s) in
+        2.51s
+
+  [4] cargo test -p microtensor-kv-cache (neutral cwd, --manifest-path
+        ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml)
+      running 5 tests
+      test r1_regression_tests::aligned_wrapped_source_fork_still_shares ... ok
+      test r1_regression_tests::paged_refuses_at_horizon_before_any_write ... ok
+      test r1_regression_tests::multi_refuses_at_horizon_before_any_write ... ok
+      test r1_regression_tests::ring_refuses_at_horizon_before_any_write ... ok
+      test r1_regression_tests::wrapped_unaligned_source_fork_serves_logical_prefix ... ok
+      test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured;
+        0 filtered out; finished in 0.00s

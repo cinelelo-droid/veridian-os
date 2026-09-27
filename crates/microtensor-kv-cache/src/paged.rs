@@ -169,6 +169,13 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
             return Err(KvCacheError::CacheFull);
         }
 
+        // The usize::MAX horizon refuses before any state moves — a
+        // refused push never leaves written cells behind.
+        let next_pos = self
+            .pos_head
+            .checked_add(1)
+            .ok_or(KvCacheError::InvariantViolation)?;
+
         let insert_slot = self.head_token;
         let logical_block_index = insert_slot / self.block_size;
         let offset_inside_block = insert_slot % self.block_size;
@@ -188,11 +195,6 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
                 self.values[dest_range].copy_from_slice(&values[input_range]);
             }
         }
-
-        let next_pos = self
-            .pos_head
-            .checked_add(1)
-            .ok_or(KvCacheError::InvariantViolation)?;
 
         if self.len_tokens < self.capacity_tokens() {
             self.len_tokens += 1;
@@ -239,6 +241,13 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
         self.len_tokens = 0;
         self.head_token = 0;
         self.pos_head = 0;
+    }
+
+    /// Drives `pos_head` to a chosen value so tests can exercise the
+    /// usize::MAX horizon refusal without 2^64 pushes.
+    #[cfg(test)]
+    pub fn force_pos_head_for_testing(&mut self, pos: usize) {
+        self.pos_head = pos;
     }
 }
 

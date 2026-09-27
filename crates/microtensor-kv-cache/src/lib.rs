@@ -12,3 +12,6 @@ pub mod storage;
 pub mod ring3_adapter;
 pub mod ring3_static_buffers_smoke;
 pub mod veridianos_ring3_kv_entry;
+
+#[cfg(test)]
+mod r1_regression_tests;

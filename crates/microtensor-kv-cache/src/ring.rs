@@ -164,6 +164,14 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
             return Err(KvCacheError::PushOrderViolation);
         }
 
+        // The usize::MAX horizon refuses before any state moves — a
+        // refused push never leaves written cells or a wedged
+        // in-flight cursor behind.
+        let next_pos = self
+            .pos_head
+            .checked_add(1)
+            .ok_or(KvCacheError::InvariantViolation)?;
+
         let slot = self.head_token;
         let range = self.layout.vector_range(layer, head, slot)?;
 
@@ -172,7 +180,7 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
 
         self.inflight_slices += 1;
         if self.inflight_slices == self.layout.shape.layers * kv_heads {
-            self.commit_token()?;
+            self.commit_token(next_pos);
         }
 
         Ok(slot)
@@ -190,6 +198,12 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
             return Err(KvCacheError::TokenShapeMismatch);
         }
 
+        // Same horizon refusal, before any state moves.
+        let next_pos = self
+            .pos_head
+            .checked_add(1)
+            .ok_or(KvCacheError::InvariantViolation)?;
+
         let slot = self.head_token;
         let shape = self.shape();
         let head_dim = shape.head_dim;
@@ -205,28 +219,24 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
             }
         }
 
-        self.commit_token()?;
+        self.commit_token(next_pos);
 
         Ok(slot)
     }
 
     /// Commit the token whose slices all landed: the committed count
     /// grows (saturating at capacity), the write head wraps, and the
-    /// absolute position counter advances (checked at the usize::MAX
-    /// horizon — F-KVCACHE-1-11). On a full ring this completes the
-    /// eviction the in-flight push already made visible.
-    fn commit_token(&mut self) -> Result<(), KvCacheError> {
-        let next_pos = self
-            .pos_head
-            .checked_add(1)
-            .ok_or(KvCacheError::InvariantViolation)?;
+    /// absolute position counter advances to `next_pos` — the value the
+    /// caller checked before any state moved, so commit itself is
+    /// infallible. On a full ring this completes the eviction the
+    /// in-flight push already made visible.
+    fn commit_token(&mut self, next_pos: usize) {
         if self.len_tokens < self.capacity_tokens() {
             self.len_tokens += 1;
         }
         self.head_token = (self.head_token + 1) % self.capacity_tokens();
         self.pos_head = next_pos;
         self.inflight_slices = 0;
-        Ok(())
     }
 
     fn logical_to_physical(
@@ -291,6 +301,13 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
         let slot = self.logical_to_physical(layer, head, logical_token_index)?;
         let range = self.layout.vector_range(layer, head, slot)?;
         Ok(&self.values[range])
+    }
+
+    /// Drives `pos_head` to a chosen value so tests can exercise the
+    /// usize::MAX horizon refusal without 2^64 pushes.
+    #[cfg(test)]
+    pub fn force_pos_head_for_testing(&mut self, pos: usize) {
+        self.pos_head = pos;
     }
 }
 

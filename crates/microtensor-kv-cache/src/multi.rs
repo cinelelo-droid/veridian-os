@@ -69,6 +69,13 @@ impl MultiSeqKvConfig {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub struct SequenceState {
+    /// Whether the sequence is currently usable — set at mint, cleared
+    /// by `end_sequence()` immediately before its generation bump. The
+    /// only flip therefore retires every live handle, so a handle that
+    /// survives `resolve()` matched the live generation and always
+    /// observes `active == true`: the `SequenceInactive` arms in the
+    /// methods below are defense-in-depth, unreachable while that
+    /// invariant holds (R-KVCACHE-REV-1-3).
     pub active: bool,
     pub len_tokens: usize,
     pub head_token: usize,
@@ -246,6 +253,10 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     /// Resolve a handle to its slot: out-of-range slots and stale
     /// generations both refuse `InvalidSequence` — a recycled slot
     /// never answers for a previous activation's handle (F-KVCACHE-1-3).
+    /// Because the only `active = false` write rides a generation bump,
+    /// a resolved handle always observes `active == true` — every
+    /// `SequenceInactive` arm past this gate is belt-and-suspenders
+    /// (R-KVCACHE-REV-1-3).
     fn resolve(&self, sequence_id: SequenceId) -> Result<usize, KvCacheError> {
         let sid = sequence_id.slot;
         if sid >= self.config.max_sequences {
@@ -346,11 +357,17 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         }
     }
 
-    /// Transactionally shares a block-aligned prefix from a `source` sequence
-    /// to an inactive `target` sequence without copying data. Returns the
-    /// target's minted handle. `prefix_tokens` must be nonzero and
-    /// block-aligned; a fully-shared sequence is writable — pushes that
-    /// wrap into shared blocks unshare them copy-on-write (F-KVCACHE-1-7).
+    /// Transactionally shares a block-aligned prefix from a `source`
+    /// sequence to an inactive `target` sequence. Returns the target's
+    /// minted handle.
+    /// `prefix_tokens` must be nonzero and block-aligned; a fully-shared
+    /// sequence is writable — pushes that wrap into shared blocks
+    /// unshare them copy-on-write (F-KVCACHE-1-7). When the source is
+    /// full and its wrapped head is not block-aligned, the logical
+    /// prefix straddles physical block boundaries, so the fork copies it
+    /// token-wise into fresh pool blocks instead of sharing a rotated
+    /// window — `OutOfPhysicalBlocks` when the pool can't cover the
+    /// copy (R-KVCACHE-REV-1-2).
     pub fn fork_sequence_prefix(
         &mut self,
         source: SequenceId,
@@ -396,47 +413,80 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         }
 
         let blocks_to_share = prefix_tokens / self.config.block_size;
-        let src_table_offset = sid * self.config.max_blocks_per_sequence;
         let tgt_table_offset = tid * self.config.max_blocks_per_sequence;
 
         let src_is_full = self.sequence_states[sid].len_tokens == self.config.shape.capacity_tokens;
         let src_head = self.sequence_states[sid].head_token;
 
-        // Validation pass
+        // Whole blocks can be shared only when the source's logical
+        // prefix lands on physical block boundaries — always true for
+        // a partial source (its blocks hold tokens 0..len in order),
+        // and for a full source only when its wrapped head is
+        // block-aligned. A wrapped source with an unaligned head holds
+        // its prefix straddling block boundaries, and sharing those
+        // blocks would install a rotated window — that shape copies
+        // the prefix token-wise into fresh pool blocks instead.
+        let share_whole_blocks = !src_is_full || src_head % self.config.block_size == 0;
+
+        // Validation pass — the block set the target will name is
+        // derived from the source's logical→physical translation (the
+        // same mapping the read path uses), and a copy fork refuses
+        // dry before any mutation runs.
         for i in 0..blocks_to_share {
-            let logical_token = i * self.config.block_size;
-            let absolute_token_src = if src_is_full {
-                (src_head + logical_token) % self.config.shape.capacity_tokens
-            } else {
-                logical_token
-            };
-            let logical_block_idx = absolute_token_src / self.config.block_size;
-            let p_block = self.sequence_block_table[src_table_offset + logical_block_idx];
-            if p_block >= self.config.total_physical_blocks {
-                return Err(KvCacheError::InvariantViolation);
-            }
-            if let Some(ref ref_counts) = self.block_ref_counts {
-                if ref_counts[p_block] == u16::MAX {
-                    return Err(KvCacheError::RefCountOverflow);
+            let slot =
+                self.logical_to_physical_token_slot(source, i * self.config.block_size)?;
+            if share_whole_blocks {
+                let p_block = slot / self.config.block_size;
+                if let Some(ref ref_counts) = self.block_ref_counts {
+                    if ref_counts[p_block] == u16::MAX {
+                        return Err(KvCacheError::RefCountOverflow);
+                    }
                 }
             }
         }
+        if !share_whole_blocks && self.free_block_count < blocks_to_share {
+            return Err(KvCacheError::OutOfPhysicalBlocks);
+        }
 
-        // Mutation pass
-        for i in 0..blocks_to_share {
-            let logical_token = i * self.config.block_size;
-            let absolute_token_src = if src_is_full {
-                (src_head + logical_token) % self.config.shape.capacity_tokens
-            } else {
-                logical_token
-            };
-            let logical_block_idx_src = absolute_token_src / self.config.block_size;
-            let logical_block_idx_tgt = i;
-            let p_block = self.sequence_block_table[src_table_offset + logical_block_idx_src];
-
-            self.sequence_block_table[tgt_table_offset + logical_block_idx_tgt] = p_block;
-            if let Some(ref mut ref_counts) = self.block_ref_counts {
-                ref_counts[p_block] += 1;
+        // Mutation pass.
+        if share_whole_blocks {
+            for i in 0..blocks_to_share {
+                let slot = self
+                    .logical_to_physical_token_slot(source, i * self.config.block_size)?;
+                let p_block = slot / self.config.block_size;
+                self.sequence_block_table[tgt_table_offset + i] = p_block;
+                if let Some(ref mut ref_counts) = self.block_ref_counts {
+                    ref_counts[p_block] += 1;
+                }
+            }
+        } else {
+            for i in 0..blocks_to_share {
+                let p_block = self.free_block_stack[self.free_block_count - 1];
+                self.free_block_count -= 1;
+                self.sequence_block_table[tgt_table_offset + i] = p_block;
+                if let Some(ref mut ref_counts) = self.block_ref_counts {
+                    ref_counts[p_block] = 1;
+                }
+            }
+            // The target owns its prefix blocks outright: copy each
+            // logical token out of the source's translated slot so the
+            // target's own blocks hold tokens 0..prefix contiguously.
+            for token in 0..prefix_tokens {
+                let src_slot = self.logical_to_physical_token_slot(source, token)?;
+                let dst_block =
+                    self.sequence_block_table[tgt_table_offset + token / self.config.block_size];
+                let dst_slot =
+                    dst_block * self.config.block_size + token % self.config.block_size;
+                for layer in 0..self.config.shape.layers {
+                    for kv_head in 0..self.config.shape.kv_heads {
+                        let src_range =
+                            self.layout.vector_range(layer, kv_head, src_slot)?;
+                        let dst_range =
+                            self.layout.vector_range(layer, kv_head, dst_slot)?;
+                        self.keys.copy_within(src_range.clone(), dst_range.start);
+                        self.values.copy_within(src_range, dst_range.start);
+                    }
+                }
             }
         }
 
@@ -475,6 +525,11 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         Ok(self.sequence_states[sid].pos_head)
     }
 
+    /// Live-handle probe: `resolve()` ⇒ `active`, so this answers
+    /// `Ok(true)` for a live handle and `Err(InvalidSequence)` for a
+    /// stale or out-of-range one — `Ok(false)` is contract surface,
+    /// unobservable while the `SequenceState::active` invariant holds
+    /// (R-KVCACHE-REV-1-3).
     pub fn sequence_is_active(&self, sequence_id: SequenceId) -> Result<bool, KvCacheError> {
         let sid = self.resolve(sequence_id)?;
         Ok(self.sequence_states[sid].active)
@@ -939,6 +994,13 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
             }
             _ => {}
         }
+    }
+
+    /// Drives a sequence's `pos_head` to a chosen value so tests can
+    /// exercise the usize::MAX horizon refusal without 2^64 pushes.
+    #[cfg(test)]
+    pub fn force_seq_pos_head_for_testing(&mut self, sid: usize, pos: usize) {
+        self.sequence_states[sid].pos_head = pos;
     }
 }
 

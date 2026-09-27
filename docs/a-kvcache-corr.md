@@ -105,9 +105,12 @@ re-aimed to the fixed shapes; bounds named below.
 - **F-KVCACHE-1-11 — `pos_head += 1` plain add: CLOSED.** All three flavours bump
   via `checked_add(1).ok_or(InvariantViolation)` computed *before* any
   state moves (a refused push leaves the cache untouched); the docs
-  name the `usize::MAX` horizon verbatim. Still unreachable in
-  practice — the refusal is the honest edge, not a claim anyone can
-  hit it.
+  name the `usize::MAX` horizon verbatim. The "before any state moves"
+  ordering was multi-only when this was first claimed — kvcache-r1-corr
+  hoisted the same check ahead of the writes in ring.rs and paged.rs,
+  so it now holds for all three flavours (REVIEW-KVCACHE-1 R-1/R-4).
+  Still unreachable in practice — the refusal is the honest edge, not
+  a claim anyone can hit it.
 
 ## Remaining honest bounds
 

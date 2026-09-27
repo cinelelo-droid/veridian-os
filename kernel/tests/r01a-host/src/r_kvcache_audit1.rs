@@ -64,6 +64,7 @@ mod tests {
     const KV_ADAPTER: &str = "crates/microtensor-kv-cache/src/ring3_adapter.rs";
     const KV_SMOKE: &str = "crates/microtensor-kv-cache/src/ring3_static_buffers_smoke.rs";
     const KV_ENTRY: &str = "crates/microtensor-kv-cache/src/veridianos_ring3_kv_entry.rs";
+    const KV_R1_TESTS: &str = "crates/microtensor-kv-cache/src/r1_regression_tests.rs";
 
     const GGUF_MODEL: &str = "assist_engine/decode/src/gguf_model.rs";
     const STUB_MODEL: &str = "assist_engine/decode/src/stub.rs";
@@ -186,25 +187,29 @@ mod tests {
         );
     }
 
-    /// (iv) Crate census — all 11 source files present. Re-aim
+    /// (iv) Crate census — all source files present. Re-aim
     /// (a-kvcache-corr): counts re-derived at the corrected tree
     /// (2,373 total — the fixes are bigger than the defects: typed
     /// refusals, the ordering cursor, per-slice read gating,
     /// generation handles, the COW unshare, the read surface).
+    /// Re-aim (kvcache-r1-corr): 12 files, 2,736 total — the R-1
+    /// hoists, the R-2 copy-fork path, the R-3 invariant docs, and
+    /// the new cfg(test) regression module `r1_regression_tests.rs`.
     #[test]
     fn crate_source_census() {
-        let files: [(&str, usize); 11] = [
-            (KV_LIB, 14),
+        let files: [(&str, usize); 12] = [
+            (KV_LIB, 17),
             (KV_ERROR, 42),
             (KV_LAYOUT, 117),
             (KV_STORAGE, 83),
             (KV_PLANNER, 289),
-            (KV_RING, 305),
-            (KV_PAGED, 253),
-            (KV_MULTI, 953),
+            (KV_RING, 322),
+            (KV_PAGED, 262),
+            (KV_MULTI, 1015),
             (KV_ADAPTER, 179),
             (KV_SMOKE, 124),
             (KV_ENTRY, 14),
+            (KV_R1_TESTS, 272),
         ];
         let mut total = 0usize;
         for (path, want) in files {
@@ -213,7 +218,7 @@ mod tests {
             assert_eq!(got, want, "{path} line count {got} != pinned {want}");
             total += got;
         }
-        assert_eq!(total, 2373, "crate LoC census drifted: {total}");
+        assert_eq!(total, 2736, "crate LoC census drifted: {total}");
     }
 
     /// (v) Conformant anchors — the verified-SOUND machinery keeps its
@@ -289,10 +294,13 @@ mod tests {
             !ring.contains("iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1"),
             "F-1 closed? the (L-1,H-1) commit gate is back"
         );
+        /* Re-aim (kvcache-r1-corr): R-1 made commit infallible — it
+           receives the pre-checked `next_pos`, so the call sites lost
+           their `?`. */
         assert!(
             ring.contains("inflight_slices:usize,")
                 && ring.contains("self.inflight_slices+=1;")
-                && ring.contains("self.commit_token()?;"),
+                && ring.contains("self.commit_token(next_pos);"),
             "F-1 in-flight cursor anchor gone"
         );
         // Reads bound on the accessor (committed + in-flight), and a
@@ -363,8 +371,11 @@ mod tests {
             ring.contains("pubfnpush_full_token(&mutself,keys:&[T],values:&[T])->Result<usize,KvCacheError>{"),
             "F-2 atomic-push anchor gone"
         );
+        /* Re-aim (kvcache-r1-corr): R-1 hoisted the `checked_add`
+           into both push arms — `commit_token` now takes the
+           pre-checked `next_pos` and returns `()`. */
         assert!(
-            ring.contains("fncommit_token(&mutself)->Result<(),KvCacheError>{"),
+            ring.contains("fncommit_token(&mutself,next_pos:usize){"),
             "F-2 shared commit seam gone"
         );
     }
