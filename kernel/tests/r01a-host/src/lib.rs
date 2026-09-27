@@ -10601,6 +10601,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
         "r_rev_spawn_runv",
+        // Re-aim (spawn-runv-r1-rev): re-review pin file admitted sorted.
+        "r_rev_spawn_runv_r1",
 
 
         "r_s1_corr",
@@ -11015,6 +11017,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| spawn-runv |", // Re-aim (spawn-runv): lane ledger row admitted
         // Re-aim (spawn-runv-r1-corr): this lane's ledger row admitted sorted.
         "| spawn-runv-r1-corr |",
+        // Re-aim (spawn-runv-r1-rev): this lane's ledger row admitted sorted.
+        "| spawn-runv-r1-rev |",
         // Re-aim (spawn-runv-rev-1): this lane's ledger row admitted sorted.
         "| spawn-runv-rev-1 |",
         "| succ-table-corr |",
@@ -11138,6 +11142,12 @@ pub fn current_value(key: &str) -> &'static str {
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
         "census:try_lock_files" => "8",
+        // spawn-runv-r1-rev defect censuses at merged truth (REV-RUNV-R1-1/-2):
+        // `fn op_run` appears twice — the registry-lease merge spliced a dead
+        // duplicate inside the unclosed `program_preflight`; a sound file has 1.
+        "census:spawn_door_op_run_defs" => "2",
+        // `decode_name(` occurrences: def + dead dup + RUN + RUNV = 4 (repaired: 3).
+        "census:spawn_door_decode_name_refs" => "4",
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -11807,4 +11817,12 @@ pub mod r_spawn_runv_r1_corr;
 // Re-aim (merge wave-a-c5): END-append union.
 // Re-aim (wave-a-c5): the probe-move lane's pin module appends at END.
 pub mod r_wave_a_c5;
+
+// Re-aim (spawn-runv-r1-rev): END-append union.
+// `r_rev_spawn_runv_r1` — the hostile re-review of merged
+// spawn-runv-r1-corr (docs/audits/REV-SPAWN-RUNV-R1.md, verdict REVISE
+// 1c/0M/1m/2n): merged tree corrupt (unclosed program_preflight splice
+// from merge 807036ff — init unbuildable), decode_name census
+// misattributed, corrective semantics verified clean.
+pub mod r_rev_spawn_runv_r1;
 
