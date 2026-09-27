@@ -10387,6 +10387,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
+        "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10778,6 +10780,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-leftover-1 |",
         "| audit-llm-1 |",
         "| audit-mem-1 |",
+        "| audit-merge-1 |", /* Re-aim (audit-merge-1): merge-audit row admitted sorted */
+        "| audit-merge-2 |", /* Re-aim (audit-merge-2): chain-merge audit row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -11075,3 +11079,17 @@ pub mod r_wave4_corr_rev1;
 // probe), and r_u4::hook_site_census now asserts writer->poll
 // reachability mechanically.
 pub mod r_wave4_r2_corr;
+// Re-aim (merge audit-merge): the audit chain's two decls (r_audit_merge1, r_audit_merge2) append after the wave4 decls at END — every prior END-reaching reader carries the successor_admits hatch.
+
+// `r_audit_merge1` — the audit-merge-1 merge-fidelity audit over the
+// 41 first-parent merges of hoplite/parion-f1e092d0 (4dc3cb8c..
+// 7b645278): surviving-site pins for W4CR-1, the verified g/26 union,
+// the class-rrc replacement shape, and the report-table census.
+// Re-aim (audit-merge-1)
+pub mod r_audit_merge1;
+
+// `r_audit_merge2` — the audit-merge-2 non-first-parent audit closing
+// F-AM1-4: the 5034c8e9 carrier pinned at chain level, and the 173-count
+// disjunct-admission census guarding F-AM1-2 from silent growth.
+// Re-aim (audit-merge-2)
+pub mod r_audit_merge2;

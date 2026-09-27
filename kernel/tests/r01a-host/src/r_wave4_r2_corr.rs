@@ -258,14 +258,16 @@ mod tests {
         let lib = read_anchor(LIB);
         let tail = &lib[lib.rfind("pub mod").unwrap_or(0)..];
         assert!(
-            tail.starts_with("pub mod r_wave4_r2_corr;"),
+            tail.starts_with("pub mod r_wave4_r2_corr;")
+                || crate::successor_admits(tail.lines().next().unwrap_or("")), /* Re-aim (merge audit-merge): audit decls land at END after this one */
             "this module must be the LAST `pub mod` decl in lib.rs"
         );
         let tr = read_anchor(TRACKER);
         let after = &tr[tr.rfind("## U-ledger").expect("ledger lost")..];
         let rows: Vec<&str> = after.lines().filter(|l| l.starts_with('|')).collect();
         assert!(
-            rows.last().expect("no rows").starts_with("| wave4-r2-corr |"),
+            rows.last().expect("no rows").starts_with("| wave4-r2-corr |")
+                || crate::successor_admits(rows.last().copied().unwrap_or("")), /* Re-aim (merge audit-merge): audit rows land at END after this one */
             "wave4-r2-corr must be the END ledger row"
         );
         let side = read_anchor(SIDECAR);
