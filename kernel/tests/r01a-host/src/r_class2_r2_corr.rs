@@ -445,11 +445,12 @@ mod tests {
             park < quiesce,
             "quiesce ahead of park — the queue must see the route first"
         );
-        // The queue's capacity mirrors the registry's bound — an
-        // entry is orphaned at most once, so overflow is impossible.
+        // Re-aim (class2-r3-corr): the queue's capacity is now derived
+        // from the registry's bound by const — the depth ≥ slots
+        // invariant is structural, not a pair of literals.
         let ab = read_anchor("kernel/src/syscall/abi.rs");
-        assert!(ab.contains("Mutex<heapless::Vec<MsiRoute, 16>>"));
-        assert!(ab.contains("Mutex<[Option<BoundInterrupt>; 16]>"));
+        assert!(ab.contains("Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTES_MAX>>"));
+        assert!(ab.contains("Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]>"));
     }
 
     /// R-4 complement: `IrteBand` refuses at the generation ceiling —

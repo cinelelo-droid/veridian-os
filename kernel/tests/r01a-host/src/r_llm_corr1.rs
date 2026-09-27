@@ -948,7 +948,7 @@ mod tests {
 // Re-aim (a-class-rev-corr)
 // Re-aim (a-class-corr)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            assert!(g17.contains("149_011 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */" /* Re-aim (a-class2-corr): kernel/src LoC 148,753 -> 148,868 */) /* Re-aim (merge mm-rrc) */ || g17.contains("(246, 149_011, 574, 138)") || g17.contains("(246, 149_011, 574, 138)") || g17.contains("(246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */") /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (u37) */, "recount cell not at merged truth"); // Re-aim (class3-corr): recount re-derived again at post-corrective truth.
+            assert!(g17.contains("149_122 /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */" /* Re-aim (a-class2-corr): kernel/src LoC 148,753 -> 148,868 */) /* Re-aim (merge mm-rrc) */ || g17.contains("(246, 148_238, 574, 138)") || g17.contains("(246, 148_480, 574, 138)") || g17.contains("(246, 148_561 /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */") /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (u37) */, "recount cell not at merged truth");
     }
 
     /// Successor-whitelist fallout: every union the lane lands

@@ -7577,40 +7577,60 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 // SMOKE_MANAGER; the band/vector release lands at claim
                 // teardown).
                 let mut registry = BOUND_INTERRUPTS.lock();
+                let mut evicted = false;
                 for slot in registry.iter_mut() {
+                    // class2-r3 (R-CLASS2-R2-1-1): the match carries the
+                    // route too — a stale clone holds the PRE-release
+                    // route (old `irte_owner_tag`), while a cross-CPU
+                    // teardown+rebind re-minted the same vector under a
+                    // different tag. Without `msi` in the predicate the
+                    // sweep would evict the live re-minted entry (and
+                    // park the stale clone) — with it, a stale clone
+                    // matches nothing and parks nothing.
                     let same_entry = slot.as_ref().map_or(false, |entry| {
                         entry.irq == bound.irq
                             && entry.notification.cdt_node
                                 == bound.notification.cdt_node
                             && entry.notification.cdt_gen
                                 == bound.notification.cdt_gen
+                            && entry.msi == bound.msi
                     });
                     if same_entry {
                         *slot = None;
+                        evicted = true;
                     }
                 }
                 drop(registry);
-                if let Some(route) = bound.msi {
-                    // class2-r2 (R-CLASS2-CORR-1-2): park the evicted
-                    // route for deferred release BEFORE the best-effort
-                    // quiesce — the ISR cannot take SMOKE_MANAGER, so
-                    // the band slot + authored IRTE + vector wait for
-                    // the next `drain_orphaned_msi_routes` pass
-                    // (unbind/reap). A try-lock-failed quiesce is no
-                    // longer final: the drain's unprogram clears P.
-                    #[cfg(any(feature = "iommu-program", test))]
-                    crate::syscall::orphan_msi_route(route);
-                    #[cfg(feature = "iommu-program")]
-                    crate::iommu::quiesce_msi_route(&route);
-                    #[cfg(not(any(feature = "iommu-program", test)))]
-                    let _ = route;
-                } else {
-                    let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+                // class2-r3 (R-CLASS2-R2-1-1): park/mask only when THIS
+                // sweep actually evicted. `bound` is a snapshot clone —
+                // inside the clone→evict window a cross-CPU
+                // unbind/reap can release the route and a rebind can
+                // re-mint slot + vector; an unconditional park would
+                // queue a stale route whose drain-time release frees
+                // the live re-minted binding (use-after-re-mint).
+                if evicted {
+                    if let Some(route) = bound.msi {
+                        // class2-r2 (R-CLASS2-CORR-1-2): park the evicted
+                        // route for deferred release BEFORE the best-effort
+                        // quiesce — the ISR cannot take SMOKE_MANAGER, so
+                        // the band slot + authored IRTE + vector wait for
+                        // the next `drain_orphaned_msi_routes` pass
+                        // (unbind/reap). A try-lock-failed quiesce is no
+                        // longer final: the drain's unprogram clears P.
+                        #[cfg(any(feature = "iommu-program", test))]
+                        crate::syscall::orphan_msi_route(route);
+                        #[cfg(feature = "iommu-program")]
+                        crate::iommu::quiesce_msi_route(&route);
+                        #[cfg(not(any(feature = "iommu-program", test)))]
+                        let _ = route;
+                    } else {
+                        let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+                    }
+                    crate::serial_println!(
+                        "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
+                        bound.irq
+                    );
                 }
-                crate::serial_println!(
-                    "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
-                    bound.irq
-                );
             }
         }
     }

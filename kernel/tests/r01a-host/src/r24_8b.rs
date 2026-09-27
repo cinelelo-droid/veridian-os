@@ -414,7 +414,8 @@ mod tests {
 
         // The registry stays 16 slots and exhaustion remains a typed
         // error, not a panic.
-        assert!(kernel_abi.contains("BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]>"));
+        // Re-aim (class2-r3-corr): the 16 is now the named const.
+        assert!(kernel_abi.contains("BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]>"));
         let bind_arm = dispatch_arm(&dispatch, "SYS_INTERRUPT_BIND", "SYS_CALL");
         assert!(bind_arm.contains("BOUND_INTERRUPTS registry full"));
         assert!(bind_arm.contains("return u64::MAX"));

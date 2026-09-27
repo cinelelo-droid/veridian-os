@@ -445,6 +445,7 @@ FRAME_OBJECT_SIZE_BITS_2M: u8 = 21 (pub(crate))
 MSI_VECTOR_BASE: u16 = 152
 MSI_VECTOR_COUNT: u16 = 16
 MSI_VECTOR_TOP: u16 = MSI_VECTOR_BASE + MSI_VECTOR_COUNT
+BOUND_INTERRUPTS_MAX: usize = 16 (pub(crate))
 
 [types kernel/src/syscall/abi.rs]
 
@@ -462,6 +463,7 @@ fn msi_vector_free(vector: u16) (pub(crate))
 fn msi_vector_allocated_count() -> u16 (pub(crate)) cfg(test)
 fn msi_vector_is_allocated(vector: u16) -> bool (pub(crate)) cfg(test)
 fn orphan_msi_route(route: MsiRoute) (pub(crate))
+fn orphaned_msi_routes_dropped() -> u64 (pub(crate)) cfg(test)
 fn drain_orphaned_msi_routes() cfg(any(feature = "iommu-program", test))
 fn orphaned_msi_route_count() -> usize (pub(crate)) cfg(test)
 fn unbind_irq_lines_for_claim(device: crate::platform::device_tree::DeviceId, claim_gen: u32,) -> heapless::Vec<u16, 16>
@@ -470,8 +472,8 @@ fn msi_rearm(vector: u16) -> bool
 fn irq_ack_allowed(bound: &BoundInterrupt, ack_cap: &crate::cap::capability::Capability,) -> bool
 
 [statics kernel/src/syscall/abi.rs]
-BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([const { None }; 16])
-ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, 16>> = Mutex::new(heapless::Vec::new())
+BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]> = Mutex::new([const { None }; BOUND_INTERRUPTS_MAX])
+ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTES_MAX>> = Mutex::new(heapless::Vec::new())
 
 [traits kernel/src/syscall/abi.rs]
 
@@ -1428,6 +1430,7 @@ a-conf-corr (F-CONF-1-1..11) | corr/conformance-1 | tools/check-abi-freeze.sh �
 wave4-r2-corr (W4CR-1) | corr/wave4-r2 | kernel/src/syscall/mod.rs — the SYS_IOPORT_ENABLE dispatch arm body: drop(space) before the match result plus one crate::serial::uart_claim_poll() call restored on the grant-success leg, positioned before the enable_io_port TSS loop (dispatch body sha256 drift only); recompute_ioport_ranges gains the same post-hold poll at its single exit — the chokepoint every range-stripping door (PROCESS_EXIT destroy, CNODE_MOVE, CNODE_REVOKE, both component-teardown callers) funnels through; kernel/src/sched/mod.rs ipc probe's set_cspace gains a post-hold poll; both CSpace-dispatcher self-test set_cspace sites poll post-hold — restoring the merge-5034c8e9 loss of all five pre-loss mod.rs sites and covering the two writers class-rrc added without polls (dispatch body sha256 drift on SYS_IOPORT_ENABLE only; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment) | §8 record-class — the door's wire contract is unchanged (same args, same success/refusal shape, same range-table effect); the hook re-publishes the claim edge the u4 amendment installed and the merge dropped — inert on doors that never grant COM1
 a-class2-corr (F-CLASS-2-2/2-4) | corr/class-2 | kernel/src/syscall/abi.rs — MsiRoute adjoins irte_owner_tag: u64 (kernel-internal bookkeeping only — the struct is never marshalled on the wire; the field names the IRTE band slot's mint-time generation so ISR-side quiesce_msi_route can prove ownership across the registry-drop→write window); kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_SEND and SYS_CALL serial-refusal strings derive crate::ipc::message::MAX_MSG_WORDS - 1 instead of baking 7 (F-CLASS-2-4 — same logged bound) | record-class: named-constant substitution + a kernel-internal generation field — every door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error); MsiRoute never leaves the kernel, so no marshalled wire layout moved
 class2-r2-corr (R-CLASS2-CORR-1-1/1-2) | corr/class-2-r2 | kernel/src/syscall/abi.rs — three new kernel-internal rows: fn orphan_msi_route(route: MsiRoute) (pub(crate)), fn drain_orphaned_msi_routes() cfg(any(feature = "iommu-program", test)), fn orphaned_msi_route_count() -> usize (pub(crate)) cfg(test), plus static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, 16>> — the bounded deferred-release queue the dead-notification ISR sweep parks evicted routes on (the sweep cannot take SMOKE_MANAGER under IRQ); both release paths (unbind_irq_lines_for_claim, reap_dead_bound_interrupts) drain it. kernel/src/iommu/mod.rs — quiesce_msi_route's body: the present-bit write_volatile moved inside the SMOKE_MANAGER try-lock closure (non-frozen body, no signature or wire change) | record-class: kernel-internal bookkeeping only — none of the new rows is reachable from a door; MsiRoute still never leaves the kernel, every door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error), and no dispatch body or match-sites row moved
+class2-r3-corr (R-CLASS2-R2-1-1/-2/-3) | corr/class-2-r3 | kernel/src/syscall/abi.rs — const BOUND_INTERRUPTS_MAX: usize = 16 (pub(crate)) and fn orphaned_msi_routes_dropped() -> u64 (pub(crate)) cfg(test) adjoined; the BOUND_INTERRUPTS/ORPHANED_MSI_ROUTES static rows re-spelled to the named capacity consts (literal-equal aliases — 16 both); kernel/src/iommu/mod.rs — release_msi_route gains the owner-verdict -> bool return in both the inherent and free forms (non-frozen signatures — iommu/mod.rs is not a watched file; fn rows enumerate abi.rs only) | record-class: kernel-internal bookkeeping only — the new rows are unreachable from a door, the static re-spellings carry identical literals, and every door's wire contract is unchanged (same args, same success/refusal shape, u64::MAX on error); no dispatch body or match-sites row moved
 
 [decisions docs/ring0/decisions]
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018

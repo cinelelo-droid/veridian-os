@@ -10404,7 +10404,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class2_corr",
         "r_class2_corr_rev1", /* Re-aim (class2-corr-rev-1): this lane's mod admitted at END */
         "r_class2_r2_corr", /* Re-aim (class2-r2-corr): this lane's mod admitted at END */
-        "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */
+        "r_class2_r2_rev1", /* Re-aim (class2-r2-rev-1): this lane's mod admitted at END */
+        "r_class2_r3_corr", /* Re-aim (class2-r3-corr): this lane's mod admitted at END */
+        "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r2-rev-1/r3 + class3 admits */
         "r_class_audit1",
         "r_class_audit2",
         "r_class_audit3", /* Re-aim (audit-class-3): class audit mod admitted sorted */
@@ -10824,7 +10826,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| class-rrc-rev-1 |", /* Re-aim (class-rrc-rev-1) */
         "| class2-corr-rev-1 |", /* Re-aim (class2-corr-rev-1): this lane's ledger row admitted at END */
         "| class2-r2-corr |", /* Re-aim (class2-r2-corr): this lane's ledger row admitted at END */
-        "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */
+        "| class2-r2-rev-1 |", /* Re-aim (class2-r2-rev-1): this lane's ledger row admitted at END */
+        "| class2-r3-corr |", /* Re-aim (class2-r3-corr): this lane's ledger row admitted at END */
+        "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r3 + class3 admits */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -11202,8 +11206,7 @@ pub mod r_class2_corr_rev1;
 // 80-cycle churn pin), the ×7→×1 erratum (R-3), refuse-at-u64::MAX
 // (R-4) — docs/corr/CLASS2-R2-CORRECTIVE.md.
 pub mod r_class2_r2_corr;
-
-// Re-aim (merge shellverbs-1): the shellverbs chain's two decls (r_shellverbs_rev1 carried by the reviewed corrective's base, r_shellverbs_r1_corr) append after the class-2 decls at END — every prior END-reaching reader carries the successor_admits hatch.
+// Re-aim (merge class-2-r3): the shellverbs chain's two decls (r_shellverbs_rev1 carried by the reviewed corrective's base, r_shellverbs_r1_corr) landed on base first — keep base order, then this lane's decl at END.
 
 // `r_shellverbs_rev1` — the shellverbs-rev-1 adversarial review of the
 // eight un-reviewed verb lanes (REVIEW-SHELLVERBS-1, verdict REVISE
@@ -11217,6 +11220,7 @@ pub mod r_shellverbs_rev1;
 // (MKTEMP_X_MAX = u64 nibble width), split div_ceil chunks, consent
 // derived from the single RO verb table.
 pub mod r_shellverbs_r1_corr;
+
 
 // Re-aim (merge audit-merge-3): the audit-merge-3 decl appends after
 // the shellverbs chain's decls at END — every prior END-reaching reader
@@ -11242,3 +11246,19 @@ pub mod r_class_audit3;
 // (F-C3C-3), vestigial timer arm removed (F-C3D-1), tmpfs DELETE arena
 // erase (F-C3B-2) — docs/corr/CLASS3-CORRECTIVE.md.
 pub mod r_class3_corr;
+
+// Re-aim (merge class-2-r3): the class2-r2-rev-1 + class2-r3-corr decls
+// append after the audit-merge-3 / class-3 decls at END — every prior
+// END-reaching reader carries the successor_admits hatch.
+// `r_class2_r2_rev1` — the class2-r2-rev-1 adversarial review of the
+// class2-r2-corr corrective (merged at 24e1a38b): REVISE 0c/1M/0m/3n —
+// the unconditional ISR park + owner-unaware drain can clobber a
+// re-minted binding under an SMP teardown race
+// (docs/reviews/REVIEW-CLASS2-R2.md).
+pub mod r_class2_r2_rev1;
+
+// `r_class2_r3_corr` — the class2-r3-corr corrective closing
+// REVIEW-CLASS2-R2's REVISE set: evicted-gated park, owner-verdict
+// drain release, structural queue bound + counted overflow,
+// without_interrupts syscall-side take — docs/corr/CLASS2-R3-CORRECTIVE.md.
+pub mod r_class2_r3_corr;

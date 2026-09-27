@@ -218,13 +218,17 @@ mod tests {
     #[test]
     fn f_class_2_2_irq_sweep_quiesce_window() {
         let s = read_anchor(SYSCALL);
-        let drop_at = s.find("drop(registry);\n                if let Some(route) = bound.msi {")
-            .expect("IRQ sweep drop→quiesce sequence moved");
-        // Re-aim (class2-r2-corr): R-2's park + comment block lengthened
-        // the drop→quiesce span — the window widens (same order check).
-        let tail = &s[drop_at..drop_at + 900];
+        // Re-aim (class2-r3-corr): the sweep gates on `evicted` — order
+        // pinned positionally (drop → gate → route arm → quiesce).
+        let drop_at = s.find("drop(registry);").expect("sweep drop moved");
+        let gate_at = s[drop_at..].find("if evicted {").map(|i| drop_at + i)
+            .expect("evicted gate moved");
+        let route_at = s[gate_at..].find("if let Some(route) = bound.msi {").map(|i| gate_at + i)
+            .expect("route arm moved");
+        let q_at = s[route_at..].find("quiesce_msi_route(&route)").map(|i| route_at + i)
+            .expect("quiesce moved");
         assert!(
-            tail.contains("quiesce_msi_route(&route)"),
+            drop_at < gate_at && gate_at < route_at && route_at < q_at,
             "quiesce no longer rides the captured route"
         );
         // F-IOMMU-1-16's bound still stands (cited, not refiled) —
@@ -244,10 +248,10 @@ mod tests {
         // route on the bounded ORPHANED_MSI_ROUTES queue before the
         // quiesce, so release is deferred (not lost) and a try-lock
         // failure is superseded by the drain's unprogram.
+        let park_at = s[route_at..].find("orphan_msi_route(route)").map(|i| route_at + i)
+            .expect("sweep park moved");
         assert!(
-            tail.contains("orphan_msi_route(route)")
-                && tail.find("orphan_msi_route(route)").unwrap()
-                    < tail.find("quiesce_msi_route(&route)").unwrap(),
+            park_at < q_at,
             "sweep must park the route before quiescing"
         );
         let io = read_anchor(IOMMU);
@@ -500,7 +504,7 @@ mod tests {
         // Re-aim (a-class2-corr): measured at the corr tip — the F-CLASS-2-2
         // owner-tag + quiesce check and the F-CLASS-2-3 checked end grew
         // kernel/src by ~115 lines; file/unsafe/asm counts unchanged.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 149_011 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */, 574, 138)); /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 149_122 /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */, 574, 138));/* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
     }
 
     /// (xiv) C9 register-direct stays closed; C11 decode census stays zero.
