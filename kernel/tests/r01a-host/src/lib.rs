@@ -10547,6 +10547,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u33",
         "r_u34",
         "r_u35",
+        "r_u36", /* Re-aim (a-vfscore-r1-corr): second undeclared lane file unioned */
         "r_u37",
         "r_u38",
         "r_u39",
@@ -10571,6 +10572,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vfs_rev1",
         "r_vfscore_audit1",
         "r_vfscore_corr",
+        "r_vfscore_r1_corr", /* Re-aim (a-vfscore-r1-corr): corrective mod admitted at END */
         "r_vfscore_rev1", /* Re-aim (merge vfscore-rev) */
         "r_virt_audit1",
         "r_virt_corr",
@@ -10724,6 +10726,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| a-vfs2-corr |",
         "| a-vfs3-corr |",
         "| a-vfscore-corr |",
+        "| a-vfscore-r1-corr |", /* Re-aim (a-vfscore-r1-corr): corrective row admitted at END */
         "| a-virt-corr |",
         "| a-vmm-corr |",
         "| a-wave4-corr |",
@@ -10869,3 +10872,18 @@ pub mod r_mm_rrc_rev1;
 // a-vfscore-corr (593ca55e): REVISE 0c/0M/2m/2n — claims verified,
 // open mutation-before-admission + teardown free-ordering residuals.
 pub mod r_vfscore_rev1;
+
+// `r_mtcore_audit1` — the audit-mtcore-1 pin file (558 LoC, merged
+// `05b1ab31`) was never declared: its pins never compiled or ran.
+// Declaration restored per R-VFSCORE-REV-1-4.
+pub mod r_mtcore_audit1;
+
+// `r_u36` — the u/36-trap-getopts pin file: same undeclared-lane-file
+// hole as r_mtcore_audit1, surfaced by this lane's declaration census.
+pub mod r_u36;
+
+// `r_vfscore_r1_corr` — the a-vfscore-r1-corr corrective closing the
+// four vfscore-rev-1 findings: open admission-before-mutation,
+// teardown free-ordering, the set_len doc drift, and this lane-file
+// declaration hole (now census-pinned).
+pub mod r_vfscore_r1_corr;

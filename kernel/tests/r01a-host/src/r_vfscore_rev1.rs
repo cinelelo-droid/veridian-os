@@ -194,9 +194,17 @@ mod tests {
             flat(body).contains("self.slots[idx].take()"),
             "remove_namespace lost the view take"
         );
+        // Re-aim (a-vfscore-r1-corr): the sweep is now best-effort —
+        // every owned id is freed inside `if let Err(e) =
+        // registry.free(*mount_id)` and the first error reports after
+        // the drain; the mid-loop `?` abort is gone.
         assert!(
-            flat(body).contains("registry.free(*mount_id)?"),
-            "remove_namespace lost the free loop"
+            flat(body).contains("ifletErr(e)=registry.free(*mount_id)"),
+            "remove_namespace lost the best-effort free drain"
+        );
+        assert!(
+            !flat(body).contains("registry.free(*mount_id)?"),
+            "mid-loop `?` abort reappeared"
         );
         assert!(
             flat(body).contains("view.visible_mounts.iter().flatten()"),
@@ -390,11 +398,12 @@ mod tests {
             .find("fs.open_node(node_id)?")
             .expect("open lost fs.open_node");
 
-        // Residual shape: both mutation legs precede BOTH admission
-        // checks, which in turn precede open_node.
+        // Re-aim (a-vfscore-r1-corr): the residual is FIXED — the
+        // admission checks now precede BOTH mutation legs, which in
+        // turn still precede open_node.
         assert!(
-            mut_pos < slot_full && mut_pos < mint_guard,
-            "R-1 fixed: mutations moved after admission checks"
+            slot_full < mut_pos && mint_guard < mut_pos,
+            "R-1 regression: an admission check trails a mutation leg"
         );
         assert!(
             slot_full < open_node && mint_guard < open_node,
@@ -414,10 +423,19 @@ mod tests {
         // mid-loop `?` on free — a MountNotFound leaks the tail ids.
         let rn = flat(between(&ns, "fn remove_namespace(", "fn find_free_slot"));
         let take = rn.find("self.slots[idx].take()").unwrap();
-        let free = rn.find("registry.free(*mount_id)?").unwrap();
+        // Re-aim (a-vfscore-r1-corr): FIXED — the propagating mid-loop
+        // `?` is dead; frees drain every id best-effort and the first
+        // error reports after the sweep.
+        let free = rn
+            .find("ifletErr(e)=registry.free(*mount_id)")
+            .expect("remove_namespace lost the best-effort free drain");
         assert!(
             take < free,
-            "R-2a reordered: free loop now runs before/alongside take"
+            "take() no longer precedes the free drain"
+        );
+        assert!(
+            !rn.contains("registry.free(*mount_id)?"),
+            "mid-loop `?` abort reappeared — tail leak back"
         );
 
         // unmount: visibility cleared BEFORE free — a failed free leaves
@@ -429,9 +447,12 @@ mod tests {
         let free_u = um
             .find("registry.free(mount_id)")
             .expect("unmount lost the registry free");
+        // Re-aim (a-vfscore-r1-corr): FIXED — free precedes clear, so
+        // a failed free can no longer leave an allocated-but-invisible
+        // MountId.
         assert!(
-            clear < free_u,
-            "R-2b fixed: unmount frees before clearing visibility"
+            free_u < clear,
+            "R-2b regression: unmount clears visibility before freeing"
         );
 
         // MountRegistry::free stays a comment-contracted pub surface.
@@ -485,9 +506,11 @@ mod tests {
             "r_mtcore_audit1.rs removed from disk"
         );
         let lib = read_anchor(LIB_RS);
+        // Re-aim (a-vfscore-r1-corr): FIXED — the declaration landed at
+        // lib.rs END and the file's pins now compile and run.
         assert!(
-            !lib.contains("pub mod r_mtcore_audit1;"),
-            "r_mtcore_audit1 declared — the hole is closed"
+            lib.contains("pub mod r_mtcore_audit1;"),
+            "r_mtcore_audit1 still undeclared — the dead-pins hole persists"
         );
         // Self-declaration stays healthy (this file is compiled).
         assert!(
@@ -576,9 +599,11 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_vfscore_rev1;",
+        // Re-aim (a-vfscore-r1-corr): corrective mods land at END —
+        // admit through the successor union instead of `||` chains.
+        assert!(
+            last.trim() == "pub mod r_vfscore_rev1;"
+                || crate::successor_admits(last.trim()),
             "r_vfscore_rev1 not the last pub mod (last: {last})"
         );
         assert_eq!(

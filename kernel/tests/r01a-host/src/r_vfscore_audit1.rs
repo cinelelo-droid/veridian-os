@@ -262,7 +262,10 @@ mod tests {
         let body = between(&ns, "pub fn remove_namespace(", "/// Find the first free slot index.");
         assert!(body.contains("self.slots[idx].take()"));
         assert!(body.contains("view.visible_mounts"));
-        assert!(body.contains("registry.free(*mount_id)?"));
+        // Re-aim (a-vfscore-r1-corr): best-effort drain — every id is
+        // freed even when one `free` errors; the `?`-abort is gone.
+        assert!(body.contains("if let Err(e) = registry.free(*mount_id)"));
+        assert!(!body.contains("registry.free(*mount_id)?"));
         // F-20: silent non-bump on id wrap (policy divergence) is gone.
         assert!(!ns.contains(".unwrap_or(self.next_namespace_id)"));
         assert!(ns.contains("checked_add(1)"));
