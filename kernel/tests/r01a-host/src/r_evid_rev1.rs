@@ -462,7 +462,7 @@ mod tests {
 // Re-aim (g22-r3-corr)
 // Re-aim (g22-r2-corr-rev-1)
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
+        for n in [94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pw2.contains(&format!("{n})"))
                     // Re-aim (evid-r1-corr): unions grew +1 again — sizes

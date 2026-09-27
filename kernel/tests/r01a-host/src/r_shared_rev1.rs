@@ -831,7 +831,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.last().copied().expect("no U-ledger rows");
         // Re-aim (merge): audit-vfs-1's row lands after this lane's.
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */ ||
             // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
             last.starts_with("| shared-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| vfs-rev-1") || last.starts_with("| G23") || last.starts_with("| audit-vfs-1 |") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
@@ -1018,7 +1018,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-                || last.trim() == "pub mod r_vfs_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.trim() == "pub mod r_vfs_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g22-r2-corr)
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
                 || last.trim() == "pub mod r_vfs_corr1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
@@ -1267,7 +1267,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
+        for n in [94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -1281,8 +1281,8 @@ mod tests {
 // Re-aim (g22-r2-corr-rev-1)
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
-        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
+        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
         // The corr lane's own re-aim pin asserts the re-derived table
         // (equal-or-greater: the table is still current truth).
         let corr = read_anchor("kernel/tests/r01a-host/src/r_shared_corr.rs");
@@ -1293,8 +1293,8 @@ mod tests {
 // Re-aim (g22-r2-corr-rev-1)
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!((corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || corr.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || corr.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
-        assert!((corr.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || corr.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || corr.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || corr.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || corr.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
+        assert!((corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || corr.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || corr.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-1)
+        assert!((corr.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (corr.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || corr.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || corr.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || corr.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || corr.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-1)*/
     }
 
     /// (xvii) kernel/src recount cell — this lane touches only

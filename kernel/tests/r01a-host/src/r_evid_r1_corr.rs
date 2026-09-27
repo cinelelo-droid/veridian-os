@@ -471,7 +471,7 @@ mod tests {
 // Re-aim (g22-r3-corr)
 // Re-aim (g22-r2-corr-rev-1)
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
+        for n in [94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
@@ -632,7 +632,7 @@ mod tests {
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
         // Re-aim (a-shell-corr): successors' mods may be last.
-        assert!( mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!( crate::successor_admits(mods.last().map(|l| l.trim()).unwrap_or("")) /* Re-aim (merge shell-r3) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_mm_rrc_rev1;") /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_evid_r1_corr;")
 // Re-aim (fp-rev-1): the fastpath review lane lands at END.

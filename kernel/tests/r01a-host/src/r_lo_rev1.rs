@@ -507,7 +507,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 66] = [
+        const FAMILIES: [&str; 70] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -586,7 +586,11 @@ mod tests {
             "| a-pdpt-corr |", /* Re-aim (pdpt-corr) */
 
             "| class-rev-corr-rev-1 |", "| a-class-rrc-corr |", "| class-rrc-rev-1", "| rev-class-rrc-rev-c |", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
-        ];
+            "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_ro_gate_rev1;", /* Re-aim (merge shell-r3) */
+            ]; /* Re-aim (merge shell-r3): recount */ /* Re-aim (merge shell-r3) */
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -624,7 +628,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 83] = [
+        const SUCCESSORS: [&str; 87] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 34+1.
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -751,7 +755,11 @@ mod tests {
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
-        ];
+            "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_ro_gate_rev1;", /* Re-aim (merge shell-r3) */
+            ]; /* Re-aim (merge shell-r3) */
 let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */).expect("r_lo_rev1 registered");
 // Re-aim (g22-r3-corr)
         for m in &mods[mine + 1..] {

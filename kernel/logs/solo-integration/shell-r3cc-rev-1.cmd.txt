@@ -1,0 +1,100 @@
+TIMESTAMP: 2026-09-26T13:22Z
+LANE: shell-r3cc-rev-1 — adversarial REVIEW of corrective a-shell-r3c-corr
+BASE: a81b6014 (corr/shell-r3c)
+BRANCH: rev/shell-r3cc
+SUBJECT: `corr shell-r3c: ×1` — the skipped-assign `$` hoist across all
+three skip legs (claim source docs/a-shell-r3c-corr.md, verdict
+closures-confirmed 1/1 +1 sweep instance)
+
+METHOD:
+- Re-derived every census/dispatch leg from source at review HEAD:
+  `script_gate`/`script_row_class`/`script_stage_class`/`stage_verb_rest`
+  (shared/src/assist_toolcall.rs), `exec_script`/`dispatch_line`/
+  `u23_census`/`u23_run_segment`/`u23_run_list`/`u19_expand`/
+  `u30_parse_case`/`u30_arm_head`/`u27_glob`/`u25_subst_close`/`dispatch`/
+  `cmd_xargs`/`cmd_history`/`u36_trap_deliver`/`u28_expand`
+  (shell/src/main.rs), `ScriptGate` match (userland_rt/src/toolcall.rs).
+- Behavioral verdicts probed on a scratch host module
+  (`tc::script_gate`), deleted before commit — not a deliverable.
+- Return-path table: every `return`/`continue`/`break` leg in the three
+  census fns enumerated with the fail-closed checks that ran before it.
+
+VERDICT: findings-filed — 0c/1M/0m/0n.
+
+R-SHELL-R3CC-REV-1-1 (major): `case`/`in`/`)` arm's
+`position(')')` on `rest` splits INSIDE the `case` WORD — `)` is a
+pattern boundary at census, an ordinary word byte at dispatch.
+Probe-verified ReadOnly while the arm list runs:
+  case a)b in a*) rm tmp:v;; esac        ReadOnly -> rm runs
+  case a)b in *) rm tmp:v;; esac         ReadOnly -> rm runs
+  case 'a)b' in *) rm tmp:v;; esac       ReadOnly
+  case a)b)c in a*b*c*) rm tmp:v;; esac  ReadOnly
+  case ()x in *) rm tmp:v;; esac         ReadOnly
+  case )a in *) rm tmp:v;; esac          ReadOnly
+  case a)b in *) history -c;; esac       ReadOnly
+  case a)b in *) trap ls EXIT;; esac     ReadOnly
+  case a)b in *) eval rm tmp:v;; esac    ReadOnly
+  case a)b in *) xargs rm tmp:v;; esac   ReadOnly
+  case a)b in *) source tmp:v;; esac     ReadOnly
+  case a)b in *) write tmp:v;; esac      ReadOnly
+  case a)b in *) kill x;; esac           ReadOnly
+  case a)b in *) run rm tmp:v;; esac     ReadOnly
+  case a)b in *) x=1 rm tmp:v;; esac     ReadOnly
+  ls && case a)b in *) rm tmp:v;; esac   ReadOnly
+Consistent controls:
+  case ab in a*) rm tmp:v;; esac         Mutating (no `)` in WORD)
+  case a)b; in *) rm tmp:v;; esac        Mutating (`in` next seg caught)
+  case a)b in a) rm tmp:v;; esac         ReadOnly (pat `a` no match)
+  case a)b in *) rm tmp:v; rm tmp:w;;    Mutating (second seg caught)
+  case a)b in *) ls;; esac               ReadOnly (consistent)
+  for f in a)b *) rm tmp:v; do ls; done  ReadOnly (items)
+  case a)b in missing *) rm;;            ReadOnly (missing-in refuse)
+Closure: (a) consume WORD/`in` before the `)`-hunt (mirror
+u30_parse_case) or fail closed on mid-word `)`; (b) SCRIPT_RO flag on
+the ungated ReadOnly leg refusing Mutating heads at dispatch —
+dispatch re-gates Interactive under SCRIPT_CAP (:10978), never
+Mutating; the gate kills the C2/C3 class regardless of census misses.
+
+Structural verdict: a pre-expansion byte census CAN be sound as a
+conservative over-approximation, but three consecutive C2/C3 admits
+(xargs re-head, skipped-assign `$`, `)`-word) all come from census-only
+skip/hunt logic with no dispatch twin; the `)`-hunt mirrors nothing in
+u30_arm_head. Sound-by-patching is asymptotic — the dispatch-side
+Mutating re-gate makes census completeness non-load-bearing.
+
+VERIFIED INTACT at review HEAD:
+- all three r3c `$` hoists (stage-loop assign skip :2587, `)`-arm
+  head/span :2633/:2638/:2653, xargs arm ordering)
+- consume seat `si > 0` ≡ PIPE_IN_ACTIVE; consume xargs Mutating
+- shared `stage_verb_rest`/`run_*_shape` parity; delegate pins
+- re-entry census 8 `dispatch_line(` / 4 `dispatch(` /
+  4 `u36_trap_deliver(` in shell/src/main.rs; 0 in shared/src
+- row-split `\n`/`\r`/`\r\n` parity; `script: bad byte` keeps
+  sentinels out of dispatched rows; nbuf can't saturate (79 < 86)
+- `!` REPL-only; `elif`/`until`/`{`/`}`/`command`/`builtin`/`<`/
+  here-docs refuse both sides; `for` rest items consistent;
+  `$(`-marker `$` trips every skipped-span check;
+  `u25_subst_close` ≡ `run_subst_close`; glob can't mint verbs/0x01
+
+GATES: (verbatim tails)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  --lib
+  test result: ok. 4989 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 3.79s
+
+$ bash tools/check-abi-freeze.sh
+  PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 535
+  warnings
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.68s
+
+$ cargo check -p veridian-shared
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+
+$ cargo check -p shell
+  Checking shell v0.1.0 (~/repos/veridian-os/shell)
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.80s

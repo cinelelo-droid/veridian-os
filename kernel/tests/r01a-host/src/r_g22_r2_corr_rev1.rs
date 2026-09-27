@@ -96,6 +96,10 @@ mod tests {
             ("$(echo rm) tmp:v", "subst-minted head"),
             ("x=eval; $x rm tmp:v", "var-minted eval — marker covers"),
             ("case a in a) rm tmp:v;; esac", "case-arm verb"),
+            // Re-aim (a-shell-r3c-corr): a `$`-bearing skipped
+            // assign fails closed (R-SHELL-R3C-REV-1-1).
+            ("x=$((1+2))", "arith capture into var — assign word"),
+            ("x=$(cat tmp:f)", "assign-only stage"),
         ] {
             assert_eq!(
 // Re-aim (g22-r3-corr): the class hole is closed — `eval`
@@ -136,11 +140,7 @@ mod tests {
             ("echo a$", "trailing literal $"),
             ("echo $", "bare literal $"),
             ("history $$", "pid-literal on history"),
-            ("x=$((1+2))", "arith capture into var — assign word"),
-            ("set X=1", "var-table sanction"),
-            ("x=$(cat tmp:f)", "assign-only stage"),
             ("x=tmp:; ls $x", "var arg on non-scanning verb"),
-            ("let x=1", "u33 let — var-table class"),
             ("expr 1 + 2", "u33 expr — produce-only"),
             ("history -cx", "suffixed flag — dead at dispatch"),
             ("history -c x", "extra arg — dead at dispatch"),
@@ -194,6 +194,11 @@ mod tests {
             ("if eval rm tmp:v; then ls; fi", "eval in if-condition"),
             ("while ls; do eval rm tmp:v; done", "eval in do-rest"),
             ("case a in a) eval rm tmp:v;; esac", "eval in case arm"),
+            // Re-aim (a-shell-r3cc-corr): the var-table sanction's
+            // install forms class Mutating; dispatch refuses them
+            // under SCRIPT_RO.
+            ("set X=1", "var-table sanction"),
+            ("let x=1", "u33 let — var-table class"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
@@ -442,7 +447,8 @@ mod tests {
             "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
             "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
             "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
-            "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
+            // Re-aim (a-shell-r3-corr): the consume flag joined the signature.
+            "fnscript_stage_class(head:&[u8],tail:&[u8],consume:bool)->ScriptClass{",
             "pubfnscript_head_class(head:&[u8])->ScriptClass{",
             "TOOL_RUN_VERBS.iter().any(|v|v.as_bytes()==head)",
             "head==b\"run\"||head==b\"kill\"",
@@ -454,8 +460,13 @@ mod tests {
             "matchscript_row_class(&row[open+2..close],depth+1)",
             "pubfnrun_line_ok(line:&str)->bool{run_line_gate(line.as_bytes(),0)}",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
-            "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
-            "breakscript_stage_class(head,&rest[head_end..]);",
+            "head==b\"case\"{",
+            // Re-aim (a-shell-r3cc-corr): the `)`-arm split — a
+            // `case` head consumes WORD/`in` first; `in`/`)`-heads
+            // keep the verbatim hunt.
+            "head==b\"in\"||head.contains(&b')'){",
+            // Re-aim (a-shell-r3-corr): the call carries the pipe seat.
+            "breakscript_stage_class(head,&rest[head_end..],si>0);",
             "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
             "pubconstSCRIPT_BYTES_MAX:usize=TOOL_RUN_LINE_MAX-TOOL_SCRIPT_PREFIX.len();",
             "pubconstTOOL_RUN_LINE_MAX:usize=TOOL_TAG_INNER_MAX-TOOL_CONFIRM_PREFIX.len();",
@@ -518,7 +529,7 @@ mod tests {
 // Re-aim (class-rrc-rev-1)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
-                // Re-aim (audit-mm-1): the mm audit's mod lands at END.
+ || crate::successor_admits(recv.unwrap_or("")) /* Re-aim (merge shell-r3) */                // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") || recv == Some("pub mod r_class_audit1;") || recv == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */
                     // Re-aim (g22-r3-corr): own mod admitted at END.
                     || recv == Some("pub mod r_g22_r3_corr;") || recv == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */

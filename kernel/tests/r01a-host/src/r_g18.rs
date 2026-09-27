@@ -370,7 +370,7 @@ mod tests {
             last.starts_with("| g18-multitool") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| llm-") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
 // Re-aim (g23)
 // Re-aim (g24)
-                || last.starts_with("| g18-") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.starts_with("| g18-") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
 // Re-aim (g24)
                 || last.starts_with("| U") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */
 // Re-aim (g24)
@@ -573,7 +573,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (g24)
 // Re-aim (llm-r1-corr): the corr lane lands at END.
-                || last == Some("pub mod r_g18_rev1;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
+ || crate::successor_admits(last.unwrap_or("")) /* Re-aim (merge shell-r3) */                || last == Some("pub mod r_g18_rev1;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  last == Some("pub mod r_g22_r2_corr;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)

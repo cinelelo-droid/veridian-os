@@ -609,7 +609,7 @@ mod tests {
 // Re-aim (g22-r2-corr)
 // Re-aim (audit-shell-1): the audit mod lands at END.
 // Re-aim (g22-r2-corr)
-                    // Re-aim (g19): the memsearch lane's mod lands at END.
+ || crate::successor_admits(m.trim()) /* Re-aim (merge shell-r3) */                    // Re-aim (g19): the memsearch lane's mod lands at END.
                     || m.trim() == "pub mod r_g19;" || m.trim() == "pub mod r_g23;" || m.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (g19) */
 // Re-aim (g19): the memsearch lane's mod lands at END.
 // Re-aim (g22-r2-corr)

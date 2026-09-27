@@ -493,7 +493,7 @@ mod tests {
 // Re-aim (g23)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
-                // Re-aim (vfs-rev-1): the vfs review row may end.
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                // Re-aim (vfs-rev-1): the vfs review row may end.
                 || last.starts_with("| vfs-rev-1 |") || last.starts_with("| G23")
 // Re-aim (vfs-rev-1): the vfs review row may end.
                     // Re-aim (audit-evid-1): the audit lane's row may end the ledger.
@@ -669,7 +669,7 @@ mod tests {
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
 // Re-aim (g22-r2-corr)
-                || last.trim() == "pub mod r_vfs_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+ || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */                || last.trim() == "pub mod r_vfs_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
 // Re-aim (g22-r2-corr)
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.

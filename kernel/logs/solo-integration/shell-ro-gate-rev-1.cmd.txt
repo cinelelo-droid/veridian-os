@@ -1,0 +1,78 @@
+TIMESTAMP: 2026-09-26T14:45Z
+LANE: shell-ro-gate-rev-1 — adversarial REVIEW of corrective a-shell-r3cc-corr
+BASE: 33628e0a (corr/shell-r3cc)
+BRANCH: rev/shell-ro-gate
+SUBJECT: `corr shell-r3cc: ×1` — the dispatch-side SCRIPT_RO redesign
+(claim source docs/a-shell-r3cc-corr.md, verdict closures-confirmed 1/1
+for R-SHELL-R3CC-REV-1-1; gate = ScriptRoGuard + SCRIPT_RO + shared
+SCRIPT_RO_VERBS[46] + script_ro_stage_ok + pre-install assign refuse)
+
+METHOD:
+- WIRING: enumerated every exec_script/exec_script_ro/dispatch reach
+  across shell/, userland_rt/, assistant/, llm_agent/ — ConfirmGate
+  impls are ShellConfirmGate + NoConfirm only; exec_script_ro is the
+  sole ReadOnly leg (toolcall.rs:2847); the ungated exec_script sits
+  behind Mutating propose→Approve→reparse→Confirm (:2914); door verbs
+  refuse confirm-required.
+- FLAG SCOPE: static SCRIPT_RO + ScriptRoGuard arm/Drop-restore on all
+  exits incl. `return false`; panic=abort; nesting unreachable
+  (interactive heads refuse under SCRIPT_CAP first); u36_trap_deliver
+  sites REPL-only (:14282/:14288) + ERR in-row suppressed under
+  SCRIPT_CAP (:11272); u28_record single REPL site (:14260); no
+  alias/function/cwd state exists.
+- TABLE: all 46 SCRIPT_RO_VERBS audited arg-form-exhaustive against
+  cmd_* bodies (fs_*/u19_*/TRAP_*/HISTORY_* write arms); bypass classes
+  re-derived — $(…) bodies → dispatch_line under both flags; xargs →
+  consume-seat + inner-head + composed re-dispatch; eval/source/. +
+  let/read/getopts/shift/unset + write-family + run/kill unlisted AND
+  Mutating (double-covered); `>`/quoted `>` → tail twin; history
+  `-c`/`>`-tail gated; trap non-`-p` gated; set/export operand gated;
+  xxd -r refused at cmd level; no command/builtin/alias/function/cd/
+  here-doc/`<` in the grammar.
+- DIFFERENTIAL: every persistent writer enumerated — SHELL_VAR via
+  u19_store (:6954 for-arm, :7460 dispatch assign), u19_unset (unset/
+  getopts — Mutating), HISTORY via u28_record + `history -c`
+  (Mutating), TRAP via cmd_trap (Mutating), positional frames via
+  u26_run_file (source — Mutating). Sole non-dispatch residual: the
+  for-arm u19_store.
+- Probes run through tc::script_gate + tc::script_ro_stage_ok inside
+  the committed pin module (behavioral battery ~57 rows).
+- MERGE: dispatch match-table heads diffed vs
+  origin/hoplite/parion-f1e092d0 (merge-base ef139f7c) — byte-identical
+  (u37 diff/cmp, u38 sed, g25 sysinfo, g26 search already landed);
+  unlisted heads fail closed by construction.
+
+VERDICT: findings-filed — 0c/0M/1m/1n. The enforcement design is
+structurally SOUND; one bounded residual + one granularity note.
+
+R-SHELL-RO-GATE-REV-1-1 (minor): `for f in a b; do :; done` under a
+ReadOnly consent installs `f=b` into SHELL_VAR persistently — the FOR
+executor's raw `u19_store(nm, …)` (shell/src/main.rs:6954) bypasses
+dispatch's assign-gate and runs no save/restore/`u19_unset` on loop
+exit; observable post-run via `echo $f`/[[tool:vars]], overwrites a
+same-name slot via u19_slot, values file-derived through
+`for f in $(cat tmp:x)`. Policy asymmetry: bare `f=b` refuses
+effectful at dispatch; `for f in b` installs silently. The
+corrective's "loop-internal binding" boundary claim is inaccurate —
+the binding persists post-loop (POSIX semantics, no restore here).
+Closure: save+restore/unset the loop var on every for-exit path, or
+class `for` rows Mutating in script_stage_class.
+
+R-SHELL-RO-GATE-REV-1-2 (nit): RO over-gate granularity — read-only
+`echo $x`/`echo $(…)` tails class Mutating at both levels; unlisted
+read-only heads (quit/exit/vars, stray keywords) admit at census and
+refuse `script: read-only` mid-run. Deliberate fail-closed; noted for
+consent-display granularity only.
+
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4998 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.76s
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+$ cargo check -p veridian-kernel -p veridian-shared -p shell
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.49s
+(535 warnings — pre-existing across kernel/src; zero errors)
+
+TCG legs not run — host-side review surface (pins + source re-derivation
+are the evidence class this lane produces).

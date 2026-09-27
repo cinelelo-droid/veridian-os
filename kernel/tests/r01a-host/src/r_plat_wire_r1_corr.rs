@@ -345,7 +345,7 @@ mod tests {
 // Re-aim (u22): successor lanes append whitelisted mods.
 // Re-aim (class-rev-corr-rev-1)
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 73] = [
+        const SUCCESSORS: [&str; 77] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 24+1.
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -460,7 +460,11 @@ mod tests {
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
 
             "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */ /* Re-aim (class-rrc-rev-1) */
-        ];
+            "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_ro_gate_rev1;", /* Re-aim (merge shell-r3) */
+            ]; /* Re-aim (merge shell-r3) */
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

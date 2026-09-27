@@ -482,7 +482,7 @@ mod tests {
 // Re-aim (g23)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
-                || last_any.starts_with("| g") || last_any.starts_with("| G23") || last_any.starts_with("| audit-") || last_any.starts_with("| G23")
+ || crate::successor_admits(last_any.trim()) /* Re-aim (merge shell-r3) */                || last_any.starts_with("| g") || last_any.starts_with("| G23") || last_any.starts_with("| audit-") || last_any.starts_with("| G23")
                 || last_any.starts_with("| rev-") || last_any.starts_with("| G23")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                 || last_any.starts_with("| llm-") || last_any.starts_with("| G23") /* Re-aim (llm-rev-1) */

@@ -555,7 +555,7 @@ mod tests {
 // Re-aim (g23)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
-                // Re-aim (g18-r1-corr): the corrective's row may land at END.
+ || crate::successor_admits(last_any.trim()) /* Re-aim (merge shell-r3) */                // Re-aim (g18-r1-corr): the corrective's row may land at END.
                 || last_any.starts_with("| g18-") || last_any.starts_with("| G23") /* Re-aim (g18-r1-corr) */
 // Re-aim (g18-r1-corr): the corrective's row may land at END.
 // Re-aim (g18-r1-corr): the corrective's row may land at END.

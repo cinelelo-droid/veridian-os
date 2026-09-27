@@ -483,7 +483,7 @@ mod tests {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
+                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(line.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
                     // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
@@ -775,7 +775,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
+        for n in [94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
         // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 pw2.contains(&format!("{n})")),
@@ -792,8 +792,8 @@ mod tests {
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-2)
-        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): re-derived at merged tip */") || c1.contains("[90usize, 83, 81, 78, 77, 74, 84, 86, 73] /* Re-aim (merge class-rrc): sizes re-derived at merged tip */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-2)
+        assert!((c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]" /* Re-aim (g22-r3-corr) */) || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */));  // Re-aim (g22-r2-corr-rev-2)
+        assert!((c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]" /* Re-aim (g22-r3-corr) */) || (c1.contains("[85usize, 78, 76, 73, 72, 69, 79, 81, 68]") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */) || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") || c1.contains("[94usize, 87, 85, 82, 81, 78, 88, 90, 77] /* Re-aim (merge shell-r3) */") /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37) */));  // Re-aim (g22-r2-corr-rev-2)
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -818,9 +818,9 @@ mod tests {
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22-r3-corr)
-        assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */ || a.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25): +105 sysinfo census/consts/arms */ || a.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */, "r_urt_audit1 census missing (ASTOOL, 3090)");
+        assert!(a.contains("(ASTOOL, 3090)") /* Re-aim (g22-r3-corr) */ /* Re-aim (g22): script arm + gate census */ || a.contains("(ASTOOL, 3322) /* Re-aim (g26) */") /* Re-aim (g25): +105 sysinfo census/consts/arms */ || a.contains("(ASTOOL, 3331)") /* Re-aim (merge class-rrc): wave5-corr cell unioned */ || a.contains("(ASTOOL, 3537)") /* Re-aim (merge shell-r3) */, "r_urt_audit1 census missing (ASTOOL, 3090)");
         assert!(
-            a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)") || a.contains("(TOOLCALL, 3158usize)") || a.contains("(TOOLCALL, 3403usize)") /* Re-aim (g25) */ || a.contains("(TOOLCALL, 3641usize)") /* Re-aim (g26) */ || a.contains("(TOOLCALL, 3666usize)") /* Re-aim (a-wave5-corr): bound guard + floor guards +25 */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
+            a.contains("(TOOLCALL, 3122usize)") || a.contains("(TOOLCALL, 3151usize)") || a.contains("(TOOLCALL, 3158usize)") || a.contains("(TOOLCALL, 3403usize)") /* Re-aim (g25) */ || a.contains("(TOOLCALL, 3641usize)") /* Re-aim (g26) */ || a.contains("(TOOLCALL, 3666usize)") /* Re-aim (a-wave5-corr): bound guard + floor guards +25 */ || a.contains("(TOOLCALL, 3679usize)") /* Re-aim (merge shell-r3) */, // Re-aim (a-wave4-corr): classify inside the gate +7 // Re-aim (u5): drain_lapsed +29
             "r_urt_audit1 census missing (TOOLCALL)"
         );
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -838,10 +838,10 @@ mod tests {
         // Re-aim (g20): +332/+46 at the repair lane's head.
         // Re-aim (g22): script arm + census at merged truth.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert!(l1.contains("shared/src/assist_toolcall.rs\"), 3_090") || l1.contains("shared/src/assist_toolcall.rs\"), 3_197") /* Re-aim (g25) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_322") /* Re-aim (g26) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_331") /* Re-aim (a-wave5-corr) */, "r_llm_audit1 census missing assist_toolcall cell");
+        assert!(l1.contains("shared/src/assist_toolcall.rs\"), 3_090") || l1.contains("shared/src/assist_toolcall.rs\"), 3_197") /* Re-aim (g25) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_322") /* Re-aim (g26) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_331") /* Re-aim (a-wave5-corr) */ || l1.contains("shared/src/assist_toolcall.rs\"), 3_537") /* Re-aim (merge shell-r3) */, "r_llm_audit1 census missing assist_toolcall cell");
         assert!(
             l1.contains("userland_rt/src/toolcall.rs\"), 3_122")
-                || l1.contains("userland_rt/src/toolcall.rs\"), 3_151") || l1.contains("userland_rt/src/toolcall.rs\"), 3_158") || l1.contains("userland_rt/src/toolcall.rs\"), 3_403") /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_641") /* Re-aim (g26) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_666") /* Re-aim (a-wave5-corr) */, // Re-aim (u5): +29,
+                || l1.contains("userland_rt/src/toolcall.rs\"), 3_151") || l1.contains("userland_rt/src/toolcall.rs\"), 3_158") || l1.contains("userland_rt/src/toolcall.rs\"), 3_403") /* Re-aim (g25): +245 */ /* Re-aim (a-wave4-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_641") /* Re-aim (g26) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_666") /* Re-aim (a-wave5-corr) */ || l1.contains("userland_rt/src/toolcall.rs\"), 3_679") /* Re-aim (merge shell-r3) */, // Re-aim (u5): +29,
             "r_llm_audit1 census missing toolcall cell"
         );
     }
@@ -903,15 +903,15 @@ mod tests {
 // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         // Re-aim (g22-r1-corr): derived-text census +88 -> 2_714.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_331 /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 3_537 /* Re-aim (a-wave5-corr): +9 — memsearch in both exclusion lists */); // Re-aim (g26): +125 TOOL_SEARCH parse/canonical arms // Re-aim (g22-r3-corr): +41 census arms: script census + verb // Re-aim (g25): +105 /* Re-aim (merge shell-r3) */
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         // Re-aim (u5): +29 — drain_lapsed typed note + BAD_SID classify + stale-bound ABORT.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_666 /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec */); // Re-aim (g22): script arm // Re-aim (a-wave4-corr): +7
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_679 /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26): +238 exec_search/search_file/search_hit */ /* Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec */); // Re-aim (g22): script arm // Re-aim (a-wave4-corr): +7 /* Re-aim (merge shell-r3) */
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
         // Re-aim (u31): +119 — eval builtin + the $\x03 status arm (merged truth after u33).
         // Re-aim (u5): +6 — ask's typed session-lapsed print.
-        assert_eq!(count("shell/src/main.rs"), 15_516 /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
-        // Re-aim (g22): SCRIPT_CAP tee + exec_script
+        assert_eq!(count("shell/src/main.rs"), 15_659 /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */); // Re-aim (u37): +37 flag scan + cmp -s prologue // Re-aim (u39): +861 six reshape verbs + census
+        // Re-aim (g22): SCRIPT_CAP tee + exec_script /* Re-aim (merge shell-r3) */
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (u5): +21 — SLOT_EPOCH + direct-index find_sid + epoch mint.
         assert_eq!(count("assistant/src/main.rs"), 3_527 /* Re-aim (a-wave4-corr): +1 assistant LoC */);

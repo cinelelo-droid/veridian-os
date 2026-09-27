@@ -1,0 +1,20 @@
+LANE: shell-r3c-rev-1 — adversarial REVIEW of corrective `a-shell-r3-corr` (rev lane, read-only on production code)
+TIMESTAMP: 2026-09-26T01:50Z
+RUNNER: devin-session devin-9a5ad6b3c4c343c4a6218fff1dbec09e (r01a-host sandbox)
+BASE: corr/shell-r3 @ 987a233f (review commit 135c3d1d, claim docs/a-shell-r3-corr.md = closures-confirmed 2/2)
+BRANCH: rev/shell-r3c (cut from origin/corr/shell-r3)
+COMMITS: rev shell-r3c: ×1 — docs/shell-r3c-rev-1.md + kernel/tests/r01a-host/src/r_shell_r3c_rev1.rs (+pub mod r_shell_r3c_rev1 at lib.rs END) + TRACK-U row `| shell-r3c-rev-1 |` at END + ~128 re-aimed pin modules (`/* Re-aim (shell-r3c-rev-1) */` disjunction admissions: 8/4/4-style last-row + last-mod + SUCCESSORS/LAST_OK unions + n+1/n+2 size meta-pins; zero kernel/src, zero production bytes)
+SCOPE: shared head-resolution (tc::stage_verb_rest + run_assign_shape/run_name_shape pub + u19_* delegation shape parity); consume-seated xargs `si > 0` completeness; re-entry census re-derived (8 dispatch_line / 4 dispatch / 4 u36_trap_deliver, non-vacuous); u32_pos checked_add + siblings (count/joined/index/shift/OPTIND); ABI freeze; ~46 re-aimed pins equal-or-greater; audit-class-1 (C1–C14) census over touched code
+METHOD: mechanism-level at review HEAD — every claim re-derived from source (assist_toolcall.rs :2411/:2551/:2580/:2634/:2693/:2719/:2729/:2736/:2850; main.rs :5539/:6519/:6527/:6596/:6702/:6758/:10917/:10924/:11580/:13529/:13572; toolcall.rs :2833) + tc::script_gate probes, never the lane's pin text. Finding R-SHELL-R3C-REV-1-1 major filed (skipped-assign `$` re-head hole in (a) the :2580 stage-loop skip and (b) the xargs arm's :2729 empty-head return ordered BEFORE the :2736 `$` check — `x=$(echo a rm tmp:v)`/`xargs X=$v` class ReadOnly and mint under UNGATED exec_script).
+GATES:
+  [1] cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      tail: `test result: ok. 4983 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.68s`  (final run after sidecar; pre-sidecar run was 4982/1 — the sidecar-missing self-pin)
+  [2] bash tools/check-abi-freeze.sh
+      tail: `PASS: frozen surface identical to committed manifest`
+  [3] cargo check -p veridian-kernel
+      tail: `Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.47s` (535 warnings, 0 errors)
+  [4] cargo check -p veridian-shared
+      tail: `Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s` (0 errors)
+  [5] cargo check -p shell
+      tail: `Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.79s` (0 errors)
+VERDICT: findings-filed — 0c/1M/0m/0n (see docs/shell-r3c-rev-1.md). TCG legs not run (host-side review surface).

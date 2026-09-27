@@ -10514,7 +10514,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shared_corr",
         "r_shared_rev1",
         "r_shell_corr",
+        "r_shell_r3_rev1", /* Re-aim (merge shell-r3) */
+        "r_shell_r3c_rev1", /* Re-aim (merge shell-r3) */
+        "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_rev1",
+        "r_shell_ro_gate_rev1", /* Re-aim (merge shell-r3) */
         "r_sys_audit1",
         "r_sys_corr1",
         "r_sys_r1_corr",
@@ -10714,6 +10718,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| a-sch-corr |",
         "| a-shared-corr |",
         "| a-shell-corr |",
+        "| a-shell-r3-corr |", /* Re-aim (merge shell-r3) */
+        "| a-shell-r3c-corr |", /* Re-aim (merge shell-r3) */
+        "| a-shell-r3cc-corr |", /* Re-aim (merge shell-r3) */
+        "| a-shell-ro-gate-corr |", /* Re-aim (merge shell-r3) */
         "| a-sys-corr |",
         "| a-tcb-corr |",
         "| a-ulib-corr |",
@@ -10821,7 +10829,11 @@ pub fn successor_admits(label: &str) -> bool {
         "| sch-r1-corr |",
         "| sch-rev-1 |",
         "| shared-rev-1 |",
+        "| shell-r3-rev-1 |", /* Re-aim (merge shell-r3) */
+        "| shell-r3c-rev-1 |", /* Re-aim (merge shell-r3) */
+        "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-rev-1 |",
+        "| shell-ro-gate-rev-1 |", /* Re-aim (merge shell-r3) */
         "| sys-r1-corr |",
         "| sys-rev-1 |",
         "| tcb-r1-corr |",
@@ -10862,3 +10874,17 @@ pub mod r_mm_rev1;
 // leaf gate, ambient serialization, EcamOverflow conflation, chunk-
 // granular rollback) pinned at mechanism level.
 pub mod r_mm_rrc_rev1;
+
+// shell-r3-rev-1 — adversarial REVIEW of corrective a-shell-r3-corr's
+// predecessor lane chain (docs/shell-r3-rev-1.md). /* Re-aim (merge shell-r3) */
+pub mod r_shell_r3_rev1;
+
+// shell-r3c-rev-1 — adversarial REVIEW of corrective a-shell-r3-corr. /* Re-aim (merge shell-r3) */
+pub mod r_shell_r3c_rev1;
+
+// shell-r3cc-rev-1 — adversarial REVIEW of corrective a-shell-r3c-corr. /* Re-aim (merge shell-r3) */
+pub mod r_shell_r3cc_rev1;
+
+// shell-ro-gate-rev-1 — adversarial REVIEW of corrective a-shell-r3cc-corr
+// (the dispatch-side SCRIPT_RO gate). /* Re-aim (merge shell-r3) */
+pub mod r_shell_ro_gate_rev1;

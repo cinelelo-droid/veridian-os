@@ -1,0 +1,108 @@
+# shell-r3-rev-1 — adversarial REVIEW of three merged shell/assistant
+# lanes never reviewed: g22-r3-corr (merge d9b6969f, the `eval`
+# Mutating reclass + echo/history `$`-refusal + run-side trim),
+# U36 (merge 821f83ce, `trap` TRAP_MAX=3 EXIT/ERR/INT + `getopts`),
+# G24 (merge 4dc3cb8c, `[[tool:vars]]` read verb).
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-25e0ffbffbfb4f4c955d421eb35c6e00)
+BASE: hoplite/parion-f1e092d0 @ ef139f7c
+BRANCH: rev/shell-r3
+COMMITS: rev shell-r3: ×2
+SCOPE: docs/shell-r3-rev-1.md (verdict REVISE / findings-filed —
+       0c/1M/1m/0n); kernel/tests/r01a-host/src/r_shell_r3_rev1.rs
+       (11 pins: census completeness, F1 xargs census hole,
+       F2 u32_pos wrap, trap-consent closures, getopts bounds,
+       vars staging, C10 non-vacuity, re-aim admission, own
+       artifacts, production zero-drift); `pub mod r_shell_r3_rev1;`
+       at END of lib.rs; one `| shell-r3-rev-1 |` row at END of
+       ## U-ledger in TRACK-U-NATIVE-USERLAND.md. Review lane:
+       production source untouched — findings filed, never fixed.
+METHOD: every claim re-derived at mechanism level against HEAD
+       (not the lane reports). C2/C3 axis: enumerated every
+       dispatch_line/dispatch re-entry in shell/src/main.rs —
+       8 `dispatch_line(` sites (def :5539 + calls :8581 :9681
+       :11184 :13130 :13733 :14172 :14177), 4 `dispatch(` sites
+       (def :10913 + :6619 :6709 :13561), 4 `u36_trap_deliver(`
+       sites. Each re-entry checked for whether the census grammar
+       (shared/src/assist_toolcall.rs script_stage_class /
+       cmd_stage_class) models the same verbs dispatch reaches.
+       getopts audited: OPTIND/OPTARG arithmetic + bounds at
+       main.rs:11582 (u32_pos `base + k - 1`), opt string walk,
+       `:`/`?` arms, u19_set/u19_unset interactions. vars audited:
+       row staging bounds, `+N more` tail arithmetic, SHELL_VAR
+       slot iteration vs nlens==0 skip and u19_unset compaction.
+PINS:  ×11 in kernel/tests/r01a-host/src/r_shell_r3_rev1.rs —
+       reentry_census_complete; f1_xargs_census_hole (major pin —
+       as-written `xargs X=1 rm tmp:v` classes ReadOnly via the
+       census arm missing dispatch's leading-assign skip;
+       staged `cat tmp:f | xargs history` classes ReadOnly while
+       dispatch re-heads to `history -c`; controls `xargs rm`,
+       `xargs eval rm`, `eval rm`, `trap rm tmp:x EXIT` all
+       Mutating); f2_u32_pos_wrap (minor — `base + k - 1` wraps
+       on usize::MAX from the saturating `${<~20 digits>}` parse,
+       in-bounds but out-of-frame read post-shift; unreachable
+       from getopts where i ≤ count ≤ 16); trap_consent_closures
+       (proof b — no trap arm runs under an unshown display:
+       u36_trap_deliver fires only inside exec paths that already
+       minted; action verbs are the 5 trap-grammar literals);
+       getopts_bounds_clean; vars_staging_clean; census counts
+       pinned verbatim; pin_non_vacuity_c10 (each reviewed module
+       calls the real grammar + carries machinery needles);
+       reaims_admit_successor; own_artifacts;
+       production_zero_drift.
+FINDINGS:
+  R-SHELL-R3-REV-1-1 (major, class C2) — the xargs census arm
+    (assist_toolcall.rs:2691 script_stage_class) judges the FIRST
+    tail word with no run_assign_shape skip: `xargs X=1 rm tmp:v`
+    classes ReadOnly while dispatch's leading-assign loop
+    (main.rs:10920) re-heads to `rm tmp:v` — a Mutating mint under
+    a ReadOnly verdict. Same arm is consume-seated (U21_CONSUME
+    :4819): `cat tmp:f | xargs echo`/`history`/`trap`/`X=1` stages
+    bytes the consent layer never saw — `xargs history` reaches
+    `history -c` ring-clear, `xargs X=1 <verb>` reaches any
+    non-Interactive verb, and `xargs trap` + staged `action sig`
+    arms an opaque EXIT trap — unshown deferred code (violates
+    proof (b) too). Run-side immune (xargs absent from the run
+    alphabet). Closure: assign-skip parity inside the xargs arm +
+    consume-position xargs → Mutating (or an arg-inert inner
+    whitelist).
+  R-SHELL-R3-REV-1-2 (minor) — main.rs:11582 `let idx = base + k
+    - 1` (u32_pos): k saturates to usize::MAX on a `~20`-digit
+    `${...}` operand so `base + MAX - 1` wraps in u32_pos —
+    in-bounds but out-of-frame read of a stale post-`shift` argv
+    slot. Unreachable from getopts (i ≤ count ≤ 16 there);
+    reachable through the shared helper's other caller path.
+    Closure: checked/saturating arithmetic or a `k <= count`
+    guard at the frame edge.
+GATES: host suite r01a-host (cargo test from /tmp,
+       RUST_MIN_STACK=16777216); tools/check-abi-freeze.sh;
+       cargo check -p veridian-kernel — all verbatim below.
+VERDICT: REVISE / findings-filed — 0c/1M/1m/0n.
+
+=== verbatim: tools/check-abi-freeze.sh ===
+PASS: frozen surface identical to committed manifest
+
+=== verbatim: cargo check -p veridian-kernel (tail) ===
+    |                  ^^^^^^^^^^^^
+...
+181 |     pub fn bind_iommu_did(&mut self, did: u16) -> Result<(), DmaDomainError> {
+    |            ^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.01s
+
+=== verbatim: host suite (r_shell_r3_rev1 tests + result) ===
+test r_shell_r3_rev1::tests::f2_u32_pos_wrap ... ok
+test r_shell_r3_rev1::tests::f1_xargs_census_hole ... ok
+test r_shell_r3_rev1::tests::pin_non_vacuity_c10 ... ok
+test r_shell_r3_rev1::tests::production_zero_drift ... ok
+test r_shell_r3_rev1::tests::getopts_bounds_clean ... ok
+test r_shell_r3_rev1::tests::own_artifacts ... ok
+test r_shell_r3_rev1::tests::reentry_census_complete ... ok
+test r_shell_r3_rev1::tests::report_present_with_verdict_and_findings ... ok
+test r_shell_r3_rev1::tests::vars_staging_clean ... ok
+test r_shell_r3_rev1::tests::trap_consent_closures ... ok
+test r_shell_r3_rev1::tests::reaims_admit_successor ... ok
+test result: ok. 4977 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.73s
