@@ -82,7 +82,7 @@ mod tests {
         }
         // spawn door + registry crate run ipc_reply_recv directly.
         assert_eq!(
-            read_anchor("init/src/spawn_door.rs")
+            read_anchor("pm/src/spawn_door.rs") /* Re-aim (pm-domain): init->pm move */
                 .matches("ipc_reply_recv")
                 .count(),
             3,
@@ -110,7 +110,7 @@ mod tests {
         // Scratch-TCB dead-tid reclaim probes per door.
         for (f, want) in [
             ("registry/src/main.rs", 8usize /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */),
-            ("init/src/spawn_door.rs", 4 /* Re-aim (registry-lease): +1 sweep_dead_domains domain probe */),
+            ("pm/src/spawn_door.rs", 4 /* Re-aim (registry-lease): +1 sweep_dead_domains domain probe */),
             ("vfs_server/src/main.rs", 2),
             ("tmpfs/src/main.rs", 2),
         ] {
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn err_alphabet_census() {
         for (f, needle, want) in [
-            ("init/src/spawn_door.rs", "SPAWN_ERR_", 33usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 */ /* Re-aim (merge fix): -1 stray op_run duplicate removed */), /* Re-aim (merge registry-lease): +1 notify/deadline refusal */ /* Re-aim (door9-corr): 34 -> 33 — the mangled registry-lease merge resolution had duplicated one op_run arm's refusals; each refusal site is counted once at the repaired shape */
+            ("pm/src/spawn_door.rs", "SPAWN_ERR_", 33usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 */ /* Re-aim (merge fix): -1 stray op_run duplicate removed */), /* Re-aim (merge registry-lease): +1 notify/deadline refusal */ /* Re-aim (door9-corr): 34 -> 33 — the mangled registry-lease merge resolution had duplicated one op_run arm's refusals; each refusal site is counted once at the repaired shape */
 
             ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
             ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40), /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */
@@ -215,14 +215,14 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("init/src/spawn_door.rs", 1314usize /* Re-aim (wave-a-c6): +2 — the door-doc's stale `sender_loop` claim re-derived (init parks in the post-sentinel yield loop) */ /* Re-aim (merge door-9): +28 HELLO reserved-word + owner-scoped lapse legs over the 1288 merge-fix tip */ /* Re-aim (merge fix): stray op_run block removed */ /* Re-aim (merge spawn-runv-r1-corr): +25 bound-sender scoping */ /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */ /* Re-aim (spawn-runv-r1-corr): +25 — owned_epoch snapshot, sender-scoped non-ARG lapse, epoch-end stage lapses, decode_name tail check */
+            ("pm/src/spawn_door.rs", 1297usize /* Re-aim (merge pm-domain): wave-a-c6 doc fix rides the rename */ /* Re-aim (pm-domain): -17 — arm_spawn_door/door-thread machinery out; entry thread serves */ /* Re-aim (merge door-9): +28 HELLO reserved-word + owner-scoped lapse legs over the 1288 merge-fix tip */ /* Re-aim (merge fix): stray op_run block removed */ /* Re-aim (merge spawn-runv-r1-corr): +25 bound-sender scoping */ /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */ /* Re-aim (spawn-runv-r1-corr): +25 — owned_epoch snapshot, sender-scoped non-ARG lapse, epoch-end stage lapses, decode_name tail check */
 
             ("bootcheck/src/payload_registry.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */ /* Re-aim (wave-a-c5): moved out of init/src */ /* Re-aim (door9-corr): 1275 -> 1293 — merge-mangle repair (program_preflight body restored, duplicate op_run dropped) + F-DOOR-9 reserved-word check + owner-scoped stage lapse */
 
 
-            ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
-            ("init/src/loader/spawn_pool.rs", 318),
-            ("registry/src/main.rs", 561 /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */), /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */
+            ("pm/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
+            ("pm/src/spawn_pool.rs", 318), /* Re-aim (pm-domain): init->pm move */
+            ("registry/src/main.rs", 561 /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */), /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
             ("tmpfs/src/main.rs", 806),       /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */ /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),

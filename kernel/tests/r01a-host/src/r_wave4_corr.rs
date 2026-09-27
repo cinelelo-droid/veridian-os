@@ -35,8 +35,8 @@ mod tests {
     const REGISTRY: &str = "registry/src/main.rs";
     const TMPFS: &str = "tmpfs/src/main.rs";
     const VFS: &str = "vfs_server/src/main.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const ASSISTANT: &str = "assistant/src/main.rs";
     const ASCONTRACT: &str = "shared/src/assist_contract.rs";
     const ASK: &str = "user/ask/src/main.rs";

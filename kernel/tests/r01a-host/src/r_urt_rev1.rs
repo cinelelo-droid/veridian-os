@@ -62,7 +62,7 @@ mod tests {
     const ASTOOL: &str = "shared/src/assist_toolcall.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
     const INIT_MAIN: &str = "init/src/main.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const U5_SPAWN_PINS: &str = "kernel/tests/r01a-host/src/u5_spawn.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const REPORT_MD: &str = "docs/reviews/REV-URT-1.md";

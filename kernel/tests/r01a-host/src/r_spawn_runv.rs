@@ -40,7 +40,7 @@ mod tests {
     use crate::source_pins::read_anchor;
     use crate::spawn_contract as sc;
 
-    const DOOR: &str = "init/src/spawn_door.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
     const MAIN: &str = "init/src/main.rs";
     const SYSCALLS: &str = "libveridian/src/syscalls.rs";

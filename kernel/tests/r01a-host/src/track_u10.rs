@@ -179,9 +179,10 @@ mod tests {
         let f = flat(&src) + &flat(&src_corr2) + &flat(&src_u12);
         let members = parse_manifest(&read_anchor(MANIFEST));
         // Re-aim (wave-a-c1): the bootcheck service member makes 19.
+        // Re-aim (pm-domain): the pm service member makes 20.
         assert_eq!(
             members.len(),
-            19,
+            20,
             "manifest roster changed — re-audit the milestone coverage"
         );
         let tokens: &[(&str, &[&str])] = &[
@@ -196,6 +197,10 @@ mod tests {
             // plumbed marker exists for it; the milestone runner's
             // CHAIN_BC binds the skeleton's `[bootcheck] up`.
             ("bootcheck", &["bootcheck", "[bootcheck]up"]),
+            // Re-aim (pm-domain): pm is service:None — the member-loop
+            // staging token (` pm;` inside every service loop) + the
+            // door's registration marker bind it.
+            ("pm", &["pm;do", "[SPAWN]registeredaspm"]),
             ("assistant", &["assistant.elf", "[ASSIST]", "'assistant'plumbed"]),
             ("hello", &["[HELLO]", "runhello"]),
             ("bye", &["[BYE]", "runbye"]),

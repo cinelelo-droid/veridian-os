@@ -48,9 +48,13 @@ mod tests {
             "unchecked phdr arithmetic reappeared"
         );
         // Every ehdr deref is preceded by the header-length gate.
+        // Re-aim (pm-domain): the demand-side gates live in pm's loader —
+        // elf_demand_pages moved with the door (init 4 + pm 2 = 6).
+        let pld = read_anchor("pm/src/pm_loader.rs");
         assert_eq!(
-            ld.matches("elf_data.len() < size_of::<Elf64_Ehdr>()").count(),
-            5,
+            ld.matches("elf_data.len() < size_of::<Elf64_Ehdr>()").count()
+                + pld.matches("elf_data.len() < size_of::<Elf64_Ehdr>()").count(),
+            6,
             "an ehdr deref lost its length gate"
         );
     }

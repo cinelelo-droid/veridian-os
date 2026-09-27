@@ -28,7 +28,7 @@ mod tests {
     const SCHED: &str = "kernel/src/sched/scheduler.rs";
     const MOD_RS: &str = "kernel/src/syscall/mod.rs";
     const IRQ: &str = "kernel/src/arch/x86_64/interrupts.rs";
-    const DOOR: &str = "init/src/spawn_door.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const ADR: &str = "docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/exit-status-r2-rev-1.cmd.txt";

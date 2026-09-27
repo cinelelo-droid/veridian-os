@@ -115,10 +115,10 @@ mod tests {
         for kept in [
             "fn provision_bootcheck_authority(",
             "fn signal_bootcheck_ready(",
-            "crate::spawn_door::arm_spawn_door(initramfs_ptr, initramfs_size)",
+            "pm_delegation::spawn_pm(&archive)", // Re-aim (pm-domain): pm spawn replaces the door arm
             "for spec in crate::loader::DRIVER_DOMAINS",
             "mod loader;",
-            "mod spawn_door;",
+            "mod pm_delegation;", // Re-aim (pm-domain)
         ] {
             assert!(
                 main.contains(kept),
@@ -196,16 +196,16 @@ mod tests {
             start,
             &[
                 "for spec in crate::loader::DRIVER_DOMAINS",
+                "pm_delegation::spawn_pm(&archive)", // Re-aim (pm-domain): pm spawns before bootcheck's authority lands
                 "provision_bootcheck_authority(arg0 == 3)",
-                "crate::spawn_door::arm_spawn_door(initramfs_ptr, initramfs_size)",
                 "signal_bootcheck_ready()",
                 "yield_now();",
             ],
         );
         // The sentinel mint is strictly post-door.
         let tail = start
-            .find("arm_spawn_door(initramfs_ptr, initramfs_size);")
-            .expect("arm_spawn_door call missing");
+            .find("pm_delegation::spawn_pm(&archive);")
+            .expect("spawn_pm call missing"); // Re-aim (pm-domain): the sentinel mint is strictly post-pm-spawn
         assert!(
             start[tail..].contains("signal_bootcheck_ready();"),
             "ready sentinel mint is not post-door"
@@ -310,7 +310,7 @@ mod tests {
         for runner in ["tools/run-u22-tcg.sh", "tools/run-u24-tcg.sh"] {
             let r = read_anchor(runner);
             assert!(
-                r.contains("shell fetch bootcheck; do"),
+                r.contains("shell fetch bootcheck pm; do"), // Re-aim (pm-domain): pm.elf stages in every member loop
                 "{runner} lost the bootcheck tar member"
             );
         }

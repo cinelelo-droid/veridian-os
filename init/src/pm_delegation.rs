@@ -1,0 +1,406 @@
+//! Track U Wave C (C-pm, rulings §4.4+§4.8): the pm bootstrap spawn +
+//! delegation pack. init's spawn authority moved to the `pm` domain —
+//! this module is init's whole remaining pm-facing surface:
+//!
+//! 1. **Seed collection** — the boot spawn paths (`spawn_agent`, the
+//!    `DRIVER_DOMAINS` loop) used to write the door's `proc_table` and
+//!    `BOOT_DOMAIN_TIDS` in place; both moved to pm, so init now
+//!    records SEED rows here and ships them in the pack. pm replays
+//!    them before serving — the caller-class gate and the boot census
+//!    are preserved bit-for-bit (record ORDER included).
+//! 2. **pm's own spawn** — one of init's bootstrap spawns, through
+//!    `spawn_driver_domain` with a claims-free spec that carries
+//!    `grant_untyped: true` (the delegated mint chain: pm's bootstrap
+//!    Untyped at its slot 1 is pm's retype authority for door, probe,
+//!    and pool objects — bounded by its own CNode bands).
+//! 3. **The delegation pack** (`veridian_shared::pm_pack`) — init
+//!    holds no caps for the kernel-mapped initramfs (mapped by phys,
+//!    never minted), so the `user-*.elf` program bytes cannot be
+//!    delegated; they are COPIED into frames init retypes, then
+//!    `cnode_move`d into pm's root at `PM_PACK_FRAME_BASE + i`. Frame
+//!    0 is the header + seed rows; frames 1.. are a mini-ustar of the
+//!    user programs. Moved caps are pm-owned outright — a pm-cnode
+//!    revoke reclaims them.
+//! 4. **The delegated registry endpoint** — an unbadged WRITE copy of
+//!    `CPTR_REGISTRY_ENDPOINT` minted into pm's root at
+//!    `PM_REGISTRY_ENDPOINT_SLOT`, delivered LAST: pm spins on that
+//!    slot before mounting the pack, so the pack is fully delivered
+//!    before pm's entry thread reads it (the provisioning-sentinel
+//!    wait-for-provisioning idiom — a ready sentinel, not a door
+//!    dance).
+
+use crate::loader::{spawn_driver_domain, DriverDomainSpec};
+use crate::runtime::*;
+use crate::tar::TarArchive;
+use veridian_shared::pm_pack::*;
+use veridian_shared::slot_layout::SlotSpan;
+use veridian_shared::syscall_abi::FRAME_MAP_WRITE;
+
+// ── pm's spec — init-root slots (all freed door/pool territory) ────
+
+/// pm's root-CNode cap in init's root — the vacated door EP slot.
+const PM_CNODE_SLOT: u64 = 1059;
+/// pm's bound-TCB cap in init's root — the vacated door TCB slot.
+const PM_TCB_SLOT: u64 = 1060;
+/// pm's claim-anchor base — claims-free, so never consumed; occupies
+/// the vacated door-stack band head for self-documentation.
+const PM_ANCHOR_BASE: u64 = 1061;
+/// pm's own staging span in init's root — the vacated spawn-pool
+/// band (the pool's slots are pm-root territory now, so init reuses
+/// the init-side numbers for pm's ELF/stack/DDENV staging frames).
+const PM_STAGE_SPAN: SlotSpan = SlotSpan {
+    base: 3760,
+    limit: 3888,
+};
+
+/// pm's spawn spec — claims-free, but `grant_untyped` ON: the whole
+/// point of the domain is delegated retype authority. `registry_door`
+/// OFF — pm mints its own registry copies from its delegated cap.
+const PM_DOMAIN_SPEC: DriverDomainSpec = DriverDomainSpec {
+    elf_name: "pm.elf",
+    cnode_slot: PM_CNODE_SLOT,
+    tcb_slot: PM_TCB_SLOT,
+    anchor_base: PM_ANCHOR_BASE,
+    stage_span: PM_STAGE_SPAN,
+    grant_untyped: true,
+    requests: &[],
+    claim_span: SlotSpan::EMPTY,
+    reserved_slot: None,
+    sync: None,
+    service: None,
+    mem_grant: None,
+    platform_claim: None,
+    aux_tcb: None,
+    registry_door: false,
+};
+
+// ── Boot-state seeds ───────────────────────────────────────────────
+
+/// A proc-table seed row: the moved `proc_table::record` args
+/// (`name`, `band_base`) — pm replays rows in record order, so pid
+/// assignment is identical to the init-side sequence.
+#[derive(Clone, Copy)]
+struct ProcSeed {
+    name: [u8; 32],
+    name_len: usize,
+    band_base: u64,
+}
+
+/// A boot-domain tid seed: `(tid, name)` — the moved
+/// `spawn_door::record_boot_domain` args.
+#[derive(Clone, Copy)]
+struct TidSeed {
+    tid: u64,
+    name: [u8; 32],
+    name_len: usize,
+}
+
+const PROC_SEED_CAP: usize = 20; // PROC_TABLE_MAX — the moved bound
+const TID_SEED_CAP: usize = 16; // BOOT_DOMAIN_TIDS bound
+
+static mut PM_PROC_SEEDS: [ProcSeed; PROC_SEED_CAP] = [ProcSeed {
+    name: [0; 32],
+    name_len: 0,
+    band_base: 0,
+}; PROC_SEED_CAP];
+static mut PM_TID_SEEDS: [TidSeed; TID_SEED_CAP] = [TidSeed {
+    tid: 0,
+    name: [0; 32],
+    name_len: 0,
+}; TID_SEED_CAP];
+static mut PM_PROC_SEED_COUNT: usize = 0;
+static mut PM_TID_SEED_COUNT: usize = 0;
+
+fn copy_name(name: &str, out: &mut [u8; 32]) -> usize {
+    let bytes = name.as_bytes();
+    let len = bytes.len().min(32);
+    out[..len].copy_from_slice(&bytes[..len]);
+    len
+}
+
+/// The init-side stand-in for the moved `proc_table::record` — every
+/// boot spawn path calls this where it once wrote the proc row
+/// directly. Same call signature, same record order, same
+/// drop-on-full bound; the row materializes pm-side.
+pub(crate) fn record_proc(name: &str, band_base: u64) {
+    unsafe {
+        let count = *core::ptr::addr_of!(PM_PROC_SEED_COUNT);
+        if count >= PROC_SEED_CAP {
+            print("[SPAWN] pm proc-seed table full — boot row dropped\n");
+            return;
+        }
+        let tab = core::ptr::addr_of_mut!(PM_PROC_SEEDS);
+        let len = copy_name(name, &mut (*tab)[count].name);
+        (*tab)[count].name_len = len;
+        (*tab)[count].band_base = band_base;
+        *core::ptr::addr_of_mut!(PM_PROC_SEED_COUNT) = count + 1;
+    }
+}
+
+/// The init-side stand-in for the moved
+/// `spawn_door::record_boot_domain` — each boot domain's entry tid
+/// under its declared service name.
+pub(crate) fn record_boot_domain(tid: u64, name: &str) {
+    unsafe {
+        let count = *core::ptr::addr_of!(PM_TID_SEED_COUNT);
+        if count >= TID_SEED_CAP {
+            print("[SPAWN] pm tid-seed table full — pm-class membership dropped (F-INIT-1-4 fail-closed)\n");
+            return;
+        }
+        let tab = core::ptr::addr_of_mut!(PM_TID_SEEDS);
+        (*tab)[count].tid = tid;
+        (*tab)[count].name_len = copy_name(name, &mut (*tab)[count].name);
+        *core::ptr::addr_of_mut!(PM_TID_SEED_COUNT) = count + 1;
+    }
+}
+
+// ── The delegation pack ────────────────────────────────────────────
+
+/// Begin a pack frame: retype at the init-side scratch slot, map it
+/// scratch-writable, zero it.
+fn pack_frame_begin() -> bool {
+    retype_frame_4k_into(PM_PACK_SCRATCH_SLOT) != u64::MAX
+        && frame_map(
+            PM_PACK_SCRATCH_SLOT,
+            PM_PACK_SCRATCH_VADDR,
+            FRAME_MAP_WRITE,
+        ) != u64::MAX
+        && {
+            unsafe {
+                core::ptr::write_bytes(PM_PACK_SCRATCH_VADDR as *mut u8, 0, 4096);
+            }
+            true
+        }
+}
+
+/// Finish pack frame `i`: unmap init's scratch view, then move the
+/// cap into pm's root at `PM_PACK_FRAME_BASE + i` — moved, not
+/// minted, so pm owns the frame outright.
+fn pack_frame_finish(i: usize) -> bool {
+    frame_unmap(PM_PACK_SCRATCH_SLOT) != u64::MAX
+        && cnode_move(
+            PM_PACK_SCRATCH_SLOT,
+            PM_CNODE_SLOT,
+            PM_PACK_FRAME_BASE + i as u64,
+        ) != u64::MAX
+}
+
+/// The tar writer's emit — copies `bytes` into the open frame,
+/// rolling to a fresh frame on the 4KiB boundary.
+fn pack_emit(frame: &mut usize, off: &mut usize, bytes: &[u8]) -> bool {
+    let mut p = 0usize;
+    while p < bytes.len() {
+        let n = (4096usize - *off).min(bytes.len() - p);
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                bytes.as_ptr().add(p),
+                (PM_PACK_SCRATCH_VADDR + *off as u64) as *mut u8,
+                n,
+            );
+        }
+        *off += n;
+        p += n;
+        if *off == 4096 {
+            if !pack_frame_finish(*frame) {
+                return false;
+            }
+            *frame += 1;
+            if !pack_frame_begin() {
+                return false;
+            }
+            *off = 0;
+        }
+    }
+    true
+}
+
+/// Write a minimal ustar header for `name`/`size` — the fields the
+/// moved `TarArchive` reader consumes (name at 0..100, octal size at
+/// 124..136); ustar magic at 257 for hygiene. Checksum is not
+/// required by the reader.
+fn pack_tar_header(name: &str, size: usize) -> [u8; 512] {
+    let mut h = [0u8; 512];
+    let nb = name.as_bytes();
+    let n = nb.len().min(99);
+    h[..n].copy_from_slice(&nb[..n]);
+    // 11-octal-digit size + NUL, matching ustar field layout.
+    let size_field = &mut h[124..136];
+    let mut v = size;
+    for i in (0..11).rev() {
+        size_field[i] = b'0' + (v & 7) as u8;
+        v >>= 3;
+    }
+    size_field[11] = 0;
+    h[257..262].copy_from_slice(b"ustar");
+    h
+}
+
+/// Build + deliver the delegation pack into pm's root. Runs AFTER
+/// pm's spawn (its cnode exists) but pm cannot read it until the
+/// registry mint below lands — the sentinel ordering is the fence.
+fn build_delegation_pack(archive: &TarArchive) -> bool {
+    // Pass 1 — size the tar: one header + padded data per `user-*.elf`
+    // member, plus the two end blocks.
+    let mut tar_len = 1024usize;
+    archive.visit_members(|name, data| {
+        if pm_pack_member_name(name.as_bytes()) {
+            tar_len += 512 + (data.len() + 511) / 512 * 512;
+        }
+    });
+    let frame_count = 1 + (tar_len + 4095) / 4096;
+    if frame_count > PM_PACK_MAX_FRAMES {
+        print("[SPAWN] delegation pack exceeds frame bound; pm spawn denied\n");
+        return false;
+    }
+
+    // Frame 0 — header + seed rows.
+    if !pack_frame_begin() {
+        print("[SPAWN] delegation pack header staging failed\n");
+        return false;
+    }
+    let hdr = PM_PACK_SCRATCH_VADDR as *mut u64;
+    let n_proc = unsafe { *core::ptr::addr_of!(PM_PROC_SEED_COUNT) };
+    let n_tids = unsafe { *core::ptr::addr_of!(PM_TID_SEED_COUNT) };
+    if 8 + PM_PACK_SEED_WORDS * (n_proc + n_tids) > 512 {
+        print("[SPAWN] delegation pack seeds overflow header; pm spawn denied\n");
+        return false;
+    }
+    unsafe {
+        *hdr.add(PM_PACK_W_MAGIC) = PM_PACK_MAGIC;
+        *hdr.add(PM_PACK_W_VERSION) = PM_PACK_VERSION;
+        *hdr.add(PM_PACK_W_FRAMES) = frame_count as u64;
+        *hdr.add(PM_PACK_W_NPROC) = n_proc as u64;
+        *hdr.add(PM_PACK_W_NTIDS) = n_tids as u64;
+        *hdr.add(PM_PACK_W_TAR_LEN) = tar_len as u64;
+        let seeds = hdr.add(PM_PACK_W_SEEDS);
+        let proc_tab = core::ptr::addr_of!(PM_PROC_SEEDS);
+        for i in 0..n_proc {
+            let row = seeds.add(i * PM_PACK_SEED_WORDS);
+            let seed = &(*proc_tab)[i];
+            for w in 0..4 {
+                *row.add(w) = u64::from_le_bytes(seed.name[w * 8..w * 8 + 8].try_into().unwrap());
+            }
+            *row.add(4) = seed.band_base;
+        }
+        let tid_tab = core::ptr::addr_of!(PM_TID_SEEDS);
+        let tid_rows = seeds.add(n_proc * PM_PACK_SEED_WORDS);
+        for i in 0..n_tids {
+            let row = tid_rows.add(i * PM_PACK_SEED_WORDS);
+            let seed = &(*tid_tab)[i];
+            *row = seed.tid;
+            for w in 0..4 {
+                *row.add(1 + w) =
+                    u64::from_le_bytes(seed.name[w * 8..w * 8 + 8].try_into().unwrap());
+            }
+        }
+    }
+    if !pack_frame_finish(0) {
+        print("[SPAWN] delegation pack header move failed\n");
+        return false;
+    }
+
+    // Frames 1.. — the program tar, streamed member by member.
+    if frame_count > 1 && !pack_frame_begin() {
+        print("[SPAWN] delegation pack tar staging failed\n");
+        return false;
+    }
+    let mut frame = 1usize;
+    let mut off = 0usize;
+    let mut failed = false;
+    archive.visit_members(|name, data| {
+        if failed || !pm_pack_member_name(name.as_bytes()) {
+            return;
+        }
+        let header = pack_tar_header(name, data.len());
+        if !pack_emit(&mut frame, &mut off, &header)
+            || !pack_emit(&mut frame, &mut off, data)
+        {
+            failed = true;
+            return;
+        }
+        let pad = (512 - (data.len() % 512)) % 512;
+        if pad > 0 && !pack_emit(&mut frame, &mut off, &[0u8; 512][..pad]) {
+            failed = true;
+        }
+    });
+    // End blocks: 1024 zero bytes, inside the tar_len reservation.
+    // The current frame's remaining tail is already zeroed by
+    // pack_frame_begin's memset, so this only advances the cursor.
+    if !pack_emit(&mut frame, &mut off, &[0u8; 1024]) {
+        failed = true;
+    }
+    if failed {
+        print("[SPAWN] delegation pack staging failed\n");
+        return false;
+    }
+    // Close the open frame, then move zeroed caps for any trailing
+    // frames the declared count implies but the stream never opened.
+    if !pack_frame_finish(frame) {
+        return false;
+    }
+    frame += 1;
+    while frame < frame_count {
+        if !pack_frame_begin() || !pack_frame_finish(frame) {
+            return false;
+        }
+        frame += 1;
+    }
+    print("[SPAWN] delegation pack delivered\n");
+    true
+}
+
+// ── pm's bootstrap spawn ───────────────────────────────────────────
+
+/// Spawn `pm.elf` and deliver its delegated authority: the pack frames
+/// first, then the registry-endpoint mint at
+/// `PM_REGISTRY_ENDPOINT_SLOT` LAST — pm spins on that slot before
+/// mounting the pack, so the mint is the ready sentinel.
+///
+/// Called after every boot spawn path has settled (all proc/tid
+/// seeds recorded) — the `arm_spawn_door` slot in the boot order.
+/// Boot ordering (§4.8): pm spawns before any consumer can run — the
+/// shell is itself a boot domain, still entering its service loop.
+pub(crate) fn spawn_pm(archive: &TarArchive) {
+    let Some(pm_data) = archive.find_file(PM_DOMAIN_SPEC.elf_name) else {
+        print("[init] File 'pm.elf' not found in initramfs.\n");
+        return;
+    };
+    let magic_ok = pm_data.len() >= 4
+        && pm_data[0] == 0x7F
+        && pm_data[1] == b'E'
+        && pm_data[2] == b'L'
+        && pm_data[3] == b'F';
+    if !magic_ok {
+        print("[init] Validation FAIL: invalid 'pm.elf'.\n");
+        return;
+    }
+    print("[init] Found and spawning 'pm.elf' (process manager)...\n");
+
+    let mut pm_tid = 0u64;
+    if !spawn_driver_domain(pm_data, &PM_DOMAIN_SPEC, &mut pm_tid, None) {
+        print("[init] pm spawn failed; spawn door absent\n");
+        return;
+    }
+
+    // The delegation pack — pm's root CNode exists now, so the moved
+    // frames land. Failure here leaves pm serving with an empty
+    // program manifest (fail-soft; the door still answers LIST).
+    let _ = build_delegation_pack(archive);
+
+    // The delegated registry endpoint — LAST, and the ready sentinel
+    // pm spins on. Unbadged WRITE: pm registers "pm" itself, issues
+    // OP_NOTIFY_EXIT lease reports, and mints badged client copies
+    // into spawned children (the same mint shape init used).
+    if cnode_mint(
+        CPTR_REGISTRY_ENDPOINT,
+        PM_CNODE_SLOT,
+        PM_REGISTRY_ENDPOINT_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[SPAWN] pm registry delegation failed; door unprovisioned\n");
+        return;
+    }
+    print("[SPAWN] pm delegated (pack + registry endpoint)\n");
+}

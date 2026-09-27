@@ -1,0 +1,121 @@
+//! pm-side delegation-pack mount (C-pm): init moves pack frames into
+//! pm's root at `PM_PACK_FRAME_BASE + i` before starting pm; the
+//! entry thread self-maps them read-only at `PM_PACK_VADDR`, validates
+//! the header, replays the seed rows (boot proc census + boot-domain
+//! tid map — the caller-class gate's input and the post-split sweep
+//! set), then binds the tar region as the door's program source.
+//!
+//! The mapping is permanent — a `&'static` borrow of pack bytes is
+//! sound (the frames are pm-owned and never revoked while pm runs).
+
+use core::sync::atomic::Ordering;
+
+use veridian_shared::pm_pack::*;
+
+use crate::proc_table;
+use crate::runtime::*;
+use crate::spawn_door::{self};
+
+/// Probe `PM_PACK_FRAME_BASE` (a `cnode_copy` to a scratch slot —
+/// present iff init delegated), map the header, validate, map the
+/// remaining frames, replay the seed rows, and bind the tar region
+/// for `program_preflight`. A missing or malformed pack leaves the
+/// door serving with an empty program manifest (RUN resolves
+/// `no-such-program`), never a wedge.
+pub(crate) fn mount() {
+    // Ready sentinel — init mints `PM_REGISTRY_ENDPOINT_SLOT` LAST,
+    // after every pack frame lands, so a present cap here means the
+    // whole delegation is delivered (the bootcheck
+    // wait-for-provisioning idiom). Bounded spin: a permanently
+    // absent sentinel leaves the door serving with an empty manifest.
+    const PROBE_SLOT: u64 = 6; // free scratch slot in pm's root
+    let mut provisioned = false;
+    for _ in 0..1_000_000u32 {
+        if cnode_copy(PM_REGISTRY_ENDPOINT_SLOT, 0, PROBE_SLOT) != u64::MAX {
+            let _ = cnode_revoke(PROBE_SLOT);
+            provisioned = true;
+            break;
+        }
+        yield_now();
+    }
+    if !provisioned {
+        print("[SPAWN] delegation sentinel absent; door unprovisioned\n");
+        return;
+    }
+
+    if cnode_copy(PM_PACK_FRAME_BASE, 0, PROBE_SLOT) == u64::MAX {
+        print("[SPAWN] delegation pack absent; program manifest empty\n");
+        return;
+    }
+    let _ = cnode_revoke(PROBE_SLOT);
+
+    if frame_map(PM_PACK_FRAME_BASE, PM_PACK_VADDR, 0) == u64::MAX {
+        print("[SPAWN] delegation pack header map failed\n");
+        return;
+    }
+    let hdr = PM_PACK_VADDR as *const u64;
+    let magic = unsafe { *hdr.add(PM_PACK_W_MAGIC) };
+    let version = unsafe { *hdr.add(PM_PACK_W_VERSION) };
+    let frame_count = unsafe { *hdr.add(PM_PACK_W_FRAMES) } as usize;
+    let n_proc = unsafe { *hdr.add(PM_PACK_W_NPROC) } as usize;
+    let n_tids = unsafe { *hdr.add(PM_PACK_W_NTIDS) } as usize;
+    let tar_len = unsafe { *hdr.add(PM_PACK_W_TAR_LEN) } as usize;
+    if magic != PM_PACK_MAGIC
+        || version != PM_PACK_VERSION
+        || frame_count > PM_PACK_MAX_FRAMES
+        || frame_count == 0
+        // Seed rows live on the header page: 8 header words + 5 per row
+        // must fit 512 words; the tar must fit the remaining frames.
+        || 8 + PM_PACK_SEED_WORDS * (n_proc + n_tids) > 512
+        || tar_len > (frame_count - 1) * 0x1000
+    {
+        print("[SPAWN] delegation pack malformed; program manifest empty\n");
+        return;
+    }
+    for i in 1..frame_count {
+        if frame_map(PM_PACK_FRAME_BASE + i as u64, PM_PACK_VADDR + i as u64 * 0x1000, 0)
+            == u64::MAX
+        {
+            print("[SPAWN] delegation pack frame map failed\n");
+            return;
+        }
+    }
+
+    // Proc seeds — replay through the moved proc_table in record
+    // order so pid assignment and the boot census are identical to
+    // the init-side sequence.
+    let seeds = unsafe { hdr.add(PM_PACK_W_SEEDS) };
+    for i in 0..n_proc {
+        let row = unsafe { seeds.add(i * PM_PACK_SEED_WORDS) };
+        // name[32] as four LE words at row+0..4; band_base at row+4.
+        let name_bytes: &'static [u8] =
+            unsafe { core::slice::from_raw_parts(row as *const u8, 32) };
+        let band_base = unsafe { *row.add(4) };
+        let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(32);
+        let name = core::str::from_utf8(&name_bytes[..name_len]).unwrap_or("?");
+        proc_table::record(name, band_base);
+    }
+
+    // Tid seeds — the boot-domain tid→name map (caller-class gate +
+    // post-split sweep set). The names borrow the permanently-mapped
+    // pack page, so the `&'static str` table shape is unchanged.
+    let tid_rows = unsafe { seeds.add(n_proc * PM_PACK_SEED_WORDS) };
+    for i in 0..n_tids {
+        let row = unsafe { tid_rows.add(i * PM_PACK_SEED_WORDS) };
+        let tid = unsafe { *row };
+        let name_bytes: &'static [u8] =
+            unsafe { core::slice::from_raw_parts(row.add(1) as *const u8, 32) };
+        let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(32);
+        let name: &'static str = match core::str::from_utf8(&name_bytes[..name_len]) {
+            Ok(s) => unsafe {
+                core::mem::transmute::<&str, &'static str>(s)
+            },
+            Err(_) => "?",
+        };
+        spawn_door::record_boot_domain(tid, name);
+    }
+
+    spawn_door::PACK_BASE.store(PM_PACK_VADDR as usize + 0x1000, Ordering::Relaxed);
+    spawn_door::PACK_LEN.store(tar_len, Ordering::Relaxed);
+    print("[SPAWN] delegation pack mapped (frames+seeds)\n");
+}

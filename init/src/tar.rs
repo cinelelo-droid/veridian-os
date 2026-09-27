@@ -62,6 +62,32 @@ impl<'a> TarArchive<'a> {
         None
     }
 
+    /// Visits every member as `(name, data)` in archive order — the
+    /// delegation-pack builder's iteration surface (C-pm: init copies
+    /// the `user-*.elf` members into pm-owned frames). Same parse
+    /// discipline as `find_file`.
+    pub fn visit_members(&self, mut f: impl FnMut(&str, &[u8])) {
+        let mut offset = 0;
+        while offset + 512 <= self.data.len() {
+            let header = &self.data[offset..offset + 512];
+            if header[0] == 0 {
+                break;
+            }
+            let name_bytes = &header[0..100];
+            let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(100);
+            let size_bytes = &header[124..136];
+            let size = Self::parse_octal(size_bytes);
+            let data_start = offset + 512;
+            let padding = (512 - (size % 512)) % 512;
+            if let Ok(current_name) = core::str::from_utf8(&name_bytes[..name_len]) {
+                if data_start + size <= self.data.len() {
+                    f(current_name, &self.data[data_start..data_start + size]);
+                }
+            }
+            offset = data_start + size + padding;
+        }
+    }
+
     /// Parses a TAR ASCII octal string into a usize.
     /// Ignores leading spaces/zeros, stops at first null or space.
     fn parse_octal(bytes: &[u8]) -> usize {

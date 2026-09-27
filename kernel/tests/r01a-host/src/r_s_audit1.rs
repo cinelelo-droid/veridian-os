@@ -49,7 +49,7 @@ mod tests {
     const TMPFS: &str = "tmpfs/src/main.rs";
     const VFS_SERVER: &str = "vfs_server/src/main.rs";
     const IPC: &str = "libveridian/src/ipc.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
 
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()

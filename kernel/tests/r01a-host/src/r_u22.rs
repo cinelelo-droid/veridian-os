@@ -98,7 +98,7 @@ mod tests {
     // on init's anchor.
     const GAUNTLET: &str = "bootcheck/src/gauntlet.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const TYPES: &str = "libveridian/src/types.rs";
     const RUNNER: &str = "tools/run-u22-tcg.sh";
     const SIDECAR: &str = "kernel/logs/solo-integration/u22.cmd.txt";
@@ -314,7 +314,7 @@ mod tests {
             &main,
             &[
                 "for spec in crate::loader::DRIVER_DOMAINS",
-                "arm_spawn_door(initramfs_ptr, initramfs_size)",
+                "pm_delegation::spawn_pm(&archive)", // Re-aim (pm-domain): pm spawn replaces the in-init door arm
                 "signal_bootcheck_ready()",
             ],
         );

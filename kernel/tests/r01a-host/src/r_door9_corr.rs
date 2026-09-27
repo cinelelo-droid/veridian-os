@@ -26,7 +26,7 @@
 mod tests {
     use crate::source_pins::{read_anchor, repo_root};
 
-    const DOOR: &str = "init/src/spawn_door.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const CONTRACT: &str = "shared/src/spawn_contract.rs";
     const ASSIST: &str = "assistant/src/main.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";

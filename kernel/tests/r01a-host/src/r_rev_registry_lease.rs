@@ -49,7 +49,7 @@ mod tests {
     use crate::successor_admits;
 
     const REGISTRY: &str = "registry/src/main.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
     const IPC: &str = "libveridian/src/ipc.rs";
     const TCB: &str = "kernel/src/sched/tcb.rs";
@@ -290,7 +290,7 @@ mod tests {
         // Agents join the map at spawn so their leases are sweepable.
         let l = flat(&read_anchor(LOADER));
         assert!(
-            l.contains("crate::spawn_door::record_boot_domain(agent_tid,agent_kind.name());"),
+            l.contains("crate::pm_delegation::record_boot_domain(agent_tid,agent_kind.name());"), // Re-aim (pm-domain)
             "agent tid record missing"
         );
     }

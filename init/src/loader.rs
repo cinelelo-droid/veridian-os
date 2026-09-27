@@ -25,7 +25,10 @@ use veridian_shared::syscall_abi::{
 /// its own module so the host harness mounts it by `#[path]` (the
 /// `kernel/src/loader/inventory_fill.rs` precedent).
 mod claim_span;
-pub mod spawn_pool;
+
+// C-pm: `spawn_pool` moved to `pm/src/spawn_pool.rs` with the door
+// (the band constants are pm-root territory now — see
+// docs/tracku/PM-DOMAIN.md).
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -1653,8 +1656,9 @@ pub fn spawn_agent(
 
     // U.5 (R-U-6): a completed agent spawn records its process row
     // — the same table the spawn door's LIST serves (agents take the
-    //    `spawn_agent` band base as their slot anchor).
-    crate::proc_table::record(
+    //    `spawn_agent` band base as their slot anchor). C-pm: seed
+    //    row for the pack — the table itself lives in pm.
+    crate::pm_delegation::record_proc(
         agent_kind.name(),
         FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE,
     );
@@ -1663,7 +1667,7 @@ pub fn spawn_agent(
     // tid→name map — the lease sweep can then prove its death and
     // report it. Agent names were never pm-class members, so the
     // authority gate is unchanged.
-    crate::spawn_door::record_boot_domain(agent_tid, agent_kind.name());
+    crate::pm_delegation::record_boot_domain(agent_tid, agent_kind.name());
 
     print("[loader] LLM Agent spawned successfully!\n");
 }
@@ -1993,24 +1997,8 @@ fn elf_load_pages(ehdr: &Elf64_Ehdr, elf_data: &[u8]) -> Option<u64> {
     Some(pages)
 }
 
-/// U.5: PT_LOAD page demand for a staged ELF, header parse included —
-/// the spawn door's `program-too-large` preflight uses the same demand
-/// arithmetic `spawn_driver_domain` enforces against `stage_span`
-/// (`demand + DOMAIN_STACK_PAGES + 1` must fit the span).
-pub(crate) fn elf_demand_pages(elf_data: &[u8]) -> Option<u64> {
-    if elf_data.len() < size_of::<Elf64_Ehdr>() {
-        return None;
-    }
-    let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
-    let magic_ok = elf_data[0] == 0x7F
-        && elf_data[1] == b'E'
-        && elf_data[2] == b'L'
-        && elf_data[3] == b'F';
-    if !magic_ok {
-        return None;
-    }
-    elf_load_pages(ehdr, elf_data)
-}
+// C-pm: `elf_demand_pages` moved to `pm/src/pm_loader.rs` with the
+// door (the `program-too-large` preflight is pm's now).
 
 /// The vmm spec's second request — present only under `pt` (32.4 /
 /// DQ-32-9): the DMAR-joined PCI endpoint record for the e1000 at

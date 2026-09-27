@@ -264,6 +264,8 @@ mod tests {
         // Re-aim (audit-merge-6): +1 r_audit_merge6 reads current_value
         // for the post-fix defect-census cells -> 68.
         assert_eq!(users, 68, "central-table user census drifted");
+        // Re-aim (merge pm-domain): +1 — r_pm_domain joins the central table -> 69.
+        assert_eq!(users, 69, "central-table user census drifted");
 
 
     }

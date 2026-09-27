@@ -35,8 +35,8 @@ mod tests {
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/a-i1-corr.cmd.txt";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
     const REGISTRY: &str = "registry/src/main.rs";
     const SYSCALL: &str = "kernel/src/syscall/mod.rs";

@@ -97,6 +97,13 @@ package = "bootcheck"
 note = "wave-a-c1 — boot-evidence domain skeleton ([bootcheck] up + park); the init evidence stack extracts here over waves A-c2..A-c6"
 
 [[member]]
+name = "pm"
+kind = "service"
+elf = "pm.elf"
+package = "pm"
+note = "C-pm — the process-manager domain: init's spawn door + proc table + pool moved here; answers the `pm` spawn_contract wire"
+
+[[member]]
 name = "assistant"
 kind = "service"
 elf = "assistant.elf"

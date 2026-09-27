@@ -268,7 +268,7 @@ build_disk() {
     # wave-a-c5: the reg-doomed probe prints `[REG] reply-failure
     # tolerated:` from `bootcheck.elf` — stage the domain so the REG
     # chain keeps its gate.
-    for member in virtio_blk_driver vfs_server console tmpfs shell bootcheck; do
+    for member in virtio_blk_driver vfs_server console tmpfs shell bootcheck pm; do
         crate="$member"
         feat_args=()
         [[ "$member" == "virtio_blk_driver" ]] && crate="virtio-blk-driver" && feat_args+=(--features storage-d1)

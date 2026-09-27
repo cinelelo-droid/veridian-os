@@ -41,8 +41,8 @@ mod tests {
     const ABI_K: &str = "kernel/src/syscall/abi.rs";
     const ABI_S: &str = "shared/src/syscall_abi.rs";
     const SCHED: &str = "kernel/src/sched/scheduler.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
-    const PROC_TABLE: &str = "init/src/proc_table.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
+    const PROC_TABLE: &str = "pm/src/proc_table.rs"; // Re-aim (pm-domain): init->pm move
     const ADR: &str = "docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md";
     const FREEZE_DOC: &str = "docs/ring0/ABI-FREEZE-1.0.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";

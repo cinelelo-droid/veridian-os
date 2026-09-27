@@ -19,9 +19,7 @@ use veridian_shared::slot_layout::{
 use veridian_shared::syscall_abi::*;
 
 mod loader;
-#[allow(dead_code)]
-mod proc_table;
-mod spawn_door;
+mod pm_delegation;
 mod tar;
 
 /// F-22-11 mutation fixture (Phase 22.4a): set DF in user space, then
@@ -346,7 +344,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             // the door's tid→name map under its declared
                             // service name — the RUN/KILL/BUDGET gate
                             // admits only the pm-designated class.
-                            crate::spawn_door::record_boot_domain(
+                            crate::pm_delegation::record_boot_domain(
                                 boot_tid,
                                 spec.service
                                     .as_ref()
@@ -355,8 +353,10 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             );
                             // U.5 (R-U-6): init's spawn records become
                             // the process table — boot domains record
-                            // the same shape pool programs do.
-                            proc_table::record(
+                            // the same shape pool programs do. C-pm:
+                            // the table itself lives in pm now; this
+                            // writes the delegation-pack seed row.
+                            pm_delegation::record_proc(
                                 spec.elf_name,
                                 spec.stage_span.base,
                             );
@@ -381,6 +381,15 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     3,
                 );
             }
+
+            // C-pm: the process-manager domain — init's LAST bootstrap
+            //    spawn. Every boot spawn path has settled by here, so
+            //    the proc/tid seeds are complete; `spawn_pm` spawns pm
+            //    claims-free (+grant_untyped: the delegated mint
+            //    chain), moves the delegation pack frames into pm's
+            //    root, then mints the registry endpoint LAST — the
+            //    ready sentinel pm spins on before mounting the pack.
+            pm_delegation::spawn_pm(&archive);
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
         }
@@ -391,11 +400,10 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
         // -> arm ordering exactly like the in-init gauntlet did.
         provision_bootcheck_authority(arg0 == 3);
 
-        // U.5 (R-U-3): arm the `pm` spawn door — a dedicated server
-        //    thread inside init's own spaces (init's main thread idles
-        //    here). Every boot spawn path has settled by here, so the
-        //    recorded proc rows happen-before the door's first LIST.
-        crate::spawn_door::arm_spawn_door(initramfs_ptr, initramfs_size);
+        // C-pm: the spawn door itself moved to the pm domain — init
+        //    no longer arms a door thread; the `pm` service answers
+        //    the wire from pm's own spaces (init's main thread idles
+        //    here, as before).
 
         signal_bootcheck_ready();
 

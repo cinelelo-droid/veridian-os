@@ -89,7 +89,7 @@ mod tests {
     const URT: &str = "userland_rt/src/lib.rs";
     const VFS: &str = "vfs_server/src/main.rs";
     const VBLK: &str = "crates/virtio-blk-driver/src/main.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const INIT_MAIN: &str = "init/src/main.rs";
     const LOADER: &str = "init/src/loader.rs";
     const RUNTIME: &str = "init/src/runtime.rs";
@@ -370,11 +370,11 @@ mod tests {
             .find("record_boot_domain(")
             .expect("boot-domain record call moved");
         let arm = im
-            .find("arm_spawn_door(")
-            .expect("arm_spawn_door call moved");
+            .find("pm_delegation::spawn_pm(")
+            .expect("spawn_pm call moved"); // Re-aim (pm-domain): pm's spawn is the publish point now
         assert!(
             rec < arm,
-            "write-before-publish violated: record_boot_domain must precede arm_spawn_door"
+            "write-before-publish violated: record_boot_domain must precede spawn_pm" // Re-aim (pm-domain)
         );
         // Recycling attack killed structurally: tids never recycle.
         let tcb = read_anchor(TCB);

@@ -94,12 +94,12 @@ pub mod door_contract;
 /// Track U.5 (R-U-3): the programmatic spawn-slot pool — mounted so
 /// the u5 pins drive the production allocator geometry (band layout,
 /// typed exhaustion), not a copy.
-#[path = "../../../../init/src/loader/spawn_pool.rs"]
+#[path = "../../../../pm/src/spawn_pool.rs"] /* Re-aim (pm-domain): init->pm move */
 pub mod spawn_pool;
 
 /// Track U.5 (R-U-6): init's process table — mounted so the u5 pins
 /// drive the record/pid/row-word contract the door's LIST serves.
-#[path = "../../../../init/src/proc_table.rs"]
+#[path = "../../../../pm/src/proc_table.rs"] /* Re-aim (pm-domain): init->pm move */
 pub mod proc_table;
 
 /// The real syscall-ABI surface (Phase 40.3): shared/src/syscall_abi.rs
@@ -10608,6 +10608,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire2_rev",
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
+        "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
         "r_registry_lease_r1_corr",
@@ -11021,6 +11022,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-2-rev |",
         "| plat-wire-r1-corr |",
         "| plat-wire-rev-1 |",
+        "| pm-domain |", /* Re-aim (pm-domain): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
         "| registry-lease-r1-corr |",
@@ -11198,7 +11200,7 @@ pub fn expected_count(path: &str) -> usize {
         // block fused to registry_srv.
         // Re-aim (merge wave-a-c4): duplicate key union — the c4 arm's
         // 1_040 cell wins (its own Re-aim comment trails below).
-        "init/src/main.rs" => 452, // Re-aim (spawn-runv): +4 — spawn_driver_domain's args arg wraps the call // Re-aim (wave-a-c5): probes + registry twin -> bootcheck // Re-aim (merge wave-a-c5): 448 + 4 -> 452 merged
+        "init/src/main.rs" => 460, // Re-aim (pm-domain): +8 — pm_delegation mod + spawn_pm call (460 < 4514 wave-a-c2 tip) // Re-aim (spawn-runv): +4 — spawn_driver_domain's args arg wraps the call // Re-aim (wave-a-c5): probes + registry twin -> bootcheck // Re-aim (merge wave-a-c5): 448 + 4 -> 452 merged
 
 
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
@@ -11901,7 +11903,6 @@ pub mod r_rev_registry_lease_r1;
 pub mod r_audit_merge6;
 // Re-aim (door-contract): the door-contract lane's pin module appends at END.
 pub mod r_door_contract;
-
 // `r_registry_lease_r2_corr` — the doc-only corrective closing
 // REV-REGISTRY-LEASE-R1 (verdict REVISE 0c/0M/1m/1n): R-RL2-R1 stall
 // bound restated at ≤21×400ms ≈ 8.4s on KILL (sweep ≤16 + band reap
@@ -11910,3 +11911,8 @@ pub mod r_door_contract;
 // pass. No mechanism change; the r1-corr/r1-rev bound pins were
 // re-derived at the corrected arithmetic.
 pub mod r_registry_lease_r2_corr;
+// C-pm (rulings §4.4 + §4.8): the spawn authority extraction — init's
+// spawn door + process table + slot pool moved into the `pm` ELF
+// domain; pins bind the split, the delegation pack, and the unchanged
+// wire.
+pub mod r_pm_domain;

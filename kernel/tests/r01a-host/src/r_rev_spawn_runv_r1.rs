@@ -37,7 +37,7 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
 
-    const DOOR: &str = "init/src/spawn_door.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const CORR_PINS: &str = "kernel/tests/r01a-host/src/r_spawn_runv_r1_corr.rs";
     const REPORT_MD: &str = "docs/audits/REV-SPAWN-RUNV-R1.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";

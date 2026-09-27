@@ -236,7 +236,7 @@ build_disk() {
     # (`[init-tx] sender online` et al. now print from `bootcheck.elf`) —
     # stage it so the chain keeps its gate. Tar order is irrelevant: init's
     # DRIVER_DOMAINS loop walks the table, whose bootcheck spec sits last.
-    for member in virtio_blk_driver vfs_server console tmpfs shell fetch bootcheck; do
+    for member in virtio_blk_driver vfs_server console tmpfs shell fetch bootcheck pm; do
         crate="$member"
         feat_args=()
         [[ "$member" == "virtio_blk_driver" ]] && crate="virtio-blk-driver" && feat_args+=(--features storage-d1)

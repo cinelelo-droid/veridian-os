@@ -41,7 +41,7 @@ mod tests {
     const SHELL_MAIN: &str = "shell/src/main.rs";
     const CONTRACT: &str = "shared/src/d3_contract.rs";
     const LOADER: &str = "init/src/loader.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const U5_SPAWN: &str = "kernel/tests/r01a-host/src/u5_spawn.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/u37_diffcmp.cmd.txt";

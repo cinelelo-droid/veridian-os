@@ -119,28 +119,24 @@ use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvO
 use veridian_shared::ddenv::DdenvArgs;
 use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::spawn_contract as sc;
-use veridian_shared::syscall_abi::{FRAME_MAP_WRITE, SYS_CALL};
+use veridian_shared::syscall_abi::SYS_CALL;
 
-use crate::loader::spawn_pool::{
-    self, SpawnPool, SPAWN_DOOR_EP_SLOT, SPAWN_DOOR_PROBE_TCB_SLOT, SPAWN_DOOR_STACK_BASE,
-    SPAWN_DOOR_STACK_PAGES, SPAWN_DOOR_TCB_SLOT,
-};
-use crate::loader::{elf_demand_pages, spawn_driver_domain, DriverDomainSpec};
+use crate::pm_loader::{elf_demand_pages, spawn_driver_domain, DriverDomainSpec};
 use crate::proc_table;
 use crate::runtime::{
-    cnode_revoke, frame_map, print, retype_endpoint, retype_frame_4k_into, retype_tcb,
-    tcb_bind_thread, tcb_configure, tcb_create, tcb_delete, tcb_set_priority, tcb_start,
+    cnode_revoke, print, retype_endpoint, retype_tcb, tcb_bind_thread,
+    tcb_delete, tcb_set_priority,
+};
+use crate::spawn_pool::{
+    self, SpawnPool, SPAWN_DOOR_EP_SLOT, SPAWN_DOOR_PROBE_TCB_SLOT,
 };
 use crate::tar::TarArchive;
-use crate::CPTR_REGISTRY_ENDPOINT;
+use veridian_shared::pm_pack::PM_REGISTRY_ENDPOINT_SLOT;
 
-/// Door-thread stack mapping — init's own VSpace, above the shmem
-/// mappings (0x9100/0x9300_0000) and clear of the auto-provisioned
-/// thread band at 0x7FFE_FFFF_*. Four pages staged at
-/// `SPAWN_DOOR_STACK_BASE`: the kernel's single-page auto-stack is too
-/// thin for the `spawn_driver_domain` call depth (Ddenv + spec frame).
-const DOOR_STACK_VADDR: u64 = 0x9400_0000;
-const DOOR_STACK_TOP: u64 = DOOR_STACK_VADDR + SPAWN_DOOR_STACK_PAGES * 0x1000;
+// C-pm: the door-thread stack mapping (`DOOR_STACK_VADDR` /
+// `DOOR_STACK_TOP`, init's own VSpace) is gone — pm's entry thread IS
+// the door server and its domain-staged stack carries the spawn
+// path's frame.
 
 /// Flattened pull-stream capacity — `PROC_TABLE_MAX` rows ×
 /// `SPAWN_ROW_WORDS` (a LIST can only ever stage live rows).
@@ -163,12 +159,15 @@ const PULL_WORDS_CAP: usize = crate::proc_table::PROC_TABLE_MAX * sc::SPAWN_ROW_
 /// load-bearing for spawned domains.
 const SPAWNED_DOMAIN_PRIORITY: u64 = 128;
 
-/// The initramfs range the door resolves `name.elf` against —
-/// installed by `arm_spawn_door` before the thread starts; the mapping
-/// outlives init (the archive view is re-derivable, not moved). The
-/// pointer arrives as a usize — an atomic, not a `static mut`.
-static INITRAMFS_BASE: AtomicUsize = AtomicUsize::new(0);
-static INITRAMFS_LEN: AtomicUsize = AtomicUsize::new(0);
+/// The delegation-pack program tar — pm's program source, bound by
+/// `pack::mount` before `serve` runs. C-pm: pm holds no initramfs caps
+/// (the kernel mapped it into init's vspace by phys, so nothing could
+/// be minted) — init COPIES the `user-*.elf` members into pm-owned
+/// frames and moves them into pm's root; the door reads the pack
+/// where it once read the initramfs. The pointer arrives as a usize —
+/// an atomic, not a `static mut`.
+pub(crate) static PACK_BASE: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static PACK_LEN: AtomicUsize = AtomicUsize::new(0);
 
 /// F-INIT-1-4: the boot-domain tid → service-name map — init-internal
 /// bookkeeping for the pm-designated caller class. R-U-3 "init-only
@@ -177,19 +176,21 @@ static INITRAMFS_LEN: AtomicUsize = AtomicUsize::new(0);
 /// class could RUN (bounded by the member-name manifest, never by the
 /// operator class). The door now binds the caller's declared service
 /// name at HELLO and admits RUN/KILL/BUDGET only to the pm-designated
-/// set. Written by main's DRIVER_DOMAINS loop — every record lands
-/// BEFORE `arm_spawn_door` starts the door thread (the thread create
-/// publishes the table), so it is write-before-publish, read-only
+/// set. C-pm: seeded by `pack::mount` from the delegation pack's tid
+/// rows — init collects them during its bootstrap spawn loop and pm
+/// replays them before `serve` runs (the pack move happens-before
+/// pm's start), so the table is write-before-publish, read-only
 /// thereafter. Bounded at DRIVER_DOMAINS' own cardinality and
 /// fail-closed: an unrecorded tid resolves `None`, which is never in
 /// the pm class.
 static mut BOOT_DOMAIN_TIDS: [(u64, &'static str); 16] = [(0, ""); 16];
 
-/// main records each boot domain's entry tid under its declared
+/// init records each boot domain's entry tid under its declared
 /// service name (`spec.service.name`; the service-less rows record
-/// `elf_name`, which can never equal a designated name). An overflow
-/// record is dropped — the domain then resolves `None` and fails
-/// closed out of the pm class, never admitted by accident.
+/// `elf_name`, which can never equal a designated name) into the pack
+/// seed row; pm replays it here. An overflow record is dropped — the
+/// domain then resolves `None` and fails closed out of the pm class,
+/// never admitted by accident.
 pub fn record_boot_domain(tid: u64, name: &'static str) {
     unsafe {
         let tab = &raw mut BOOT_DOMAIN_TIDS;
@@ -354,42 +355,29 @@ impl ArgStage {
     }
 }
 
-/// Called from `_start` after every boot spawn path (agents +
-/// `DRIVER_DOMAINS` + vfs fallback) has settled — proc rows recorded
-/// before this point happen-before the thread's start by
-/// `tcb_configure`/`tcb_start`, so the table needs no lock.
-pub(crate) fn arm_spawn_door(initramfs_ptr: *const u8, initramfs_size: usize) {
-    INITRAMFS_BASE.store(initramfs_ptr as usize, Ordering::Relaxed);
-    INITRAMFS_LEN.store(initramfs_size, Ordering::Relaxed);
-
-    // Stage + map the door thread's stack — the kernel's single-page
-    // auto-provision is too thin for the spawn path's frame.
-    for i in 0..SPAWN_DOOR_STACK_PAGES {
-        let slot = SPAWN_DOOR_STACK_BASE + i;
-        if retype_frame_4k_into(slot) == u64::MAX
-            || frame_map(slot, DOOR_STACK_VADDR + i * 0x1000, FRAME_MAP_WRITE) == u64::MAX
-        {
-            print("[SPAWN] door stack staging failed; door NOT armed\n");
-            return;
+/// The door's serve loop — pm's entry thread runs it directly. C-pm:
+/// the dedicated door thread init used to stage (`arm_spawn_door`'s
+/// stack/TCB machinery) is gone — the domain's own staged stack
+/// carries the spawn path's frame, and the door's objects live in
+/// pm's root for the domain's lifetime. `pack::mount` seeds the
+/// moved boot state (proc census, tid map, program tar) before this
+/// runs — write-before-publish on the caller side too: pm is started
+/// only after the pack frames land in its root.
+pub fn serve() -> ! {
+    // The door endpoint — retyped by the serving thread so the door's
+    // objects exist only while pm runs.
+    if retype_endpoint(SPAWN_DOOR_EP_SLOT) == u64::MAX {
+        print("[SPAWN] endpoint retype failed; door dead\n");
+        loop {
+            libveridian::syscalls::yield_now();
         }
     }
 
-    if retype_tcb(SPAWN_DOOR_TCB_SLOT) == u64::MAX
-        || tcb_create(SPAWN_DOOR_TCB_SLOT, 0) == u64::MAX
-        || tcb_set_priority(SPAWN_DOOR_TCB_SLOT, 128) == u64::MAX
-        || tcb_configure(
-            SPAWN_DOOR_TCB_SLOT,
-            spawn_door_server_entry as *const () as u64,
-            DOOR_STACK_TOP,
-            0,
-            0,
-        ) == u64::MAX
-        || tcb_start(SPAWN_DOOR_TCB_SLOT) == u64::MAX
-    {
-        print("[SPAWN] door thread staging failed; door NOT armed\n");
-        return;
-    }
+    // The arming marker survives verbatim — the serving thread is the
+    // door thread (C-pm).
     print("[SPAWN] door thread armed\n");
+
+    spawn_door_server_entry()
 }
 
 /// Decode the RUN name field (`w[1..5]`, `ServiceName` layout) into a
@@ -553,7 +541,7 @@ fn notify_registry_exit(tid: u64) {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => _,
-            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rdi") PM_REGISTRY_ENDPOINT_SLOT,
             in("rsi") OP_NOTIFY_EXIT,
             inout("rdx") 0u64 => _,   // label
             inout("r10") 1u64 => _,  // one extra word: the dead-tid hint
@@ -614,12 +602,12 @@ fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64>
         Err(_) => return Err(sc::SPAWN_ERR_MALFORMED),
     };
 
-    let initramfs_base = INITRAMFS_BASE.load(Ordering::Relaxed);
-    let initramfs_len = INITRAMFS_LEN.load(Ordering::Relaxed);
-    let elf_data: &'static [u8] = if initramfs_base == 0 {
+    let pack_base = PACK_BASE.load(Ordering::Relaxed);
+    let pack_len = PACK_LEN.load(Ordering::Relaxed);
+    let elf_data: &'static [u8] = if pack_base == 0 {
         &[]
     } else {
-        unsafe { core::slice::from_raw_parts(initramfs_base as *const u8, initramfs_len) }
+        unsafe { core::slice::from_raw_parts(pack_base as *const u8, pack_len) }
     };
     let archive = TarArchive::new(elf_data.as_ptr(), elf_data.len());
     let program = match archive.find_file(member_str) {
@@ -947,15 +935,10 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
     sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
 }
 
-extern "C" fn spawn_door_server_entry() -> ! {
-    // The door endpoint — retyped by the thread itself so the door's
-    // objects exist only while it runs.
-    if retype_endpoint(SPAWN_DOOR_EP_SLOT) == u64::MAX {
-        print("[SPAWN] endpoint retype failed; door dead\n");
-        loop {
-            libveridian::syscalls::yield_now();
-        }
-    }
+// The serve body — verbatim the former `spawn_door_server_entry`,
+// invoked directly by `serve` on pm's entry thread (no door-thread
+// staging: the thread shape moved OUT of the door with C-pm).
+fn spawn_door_server_entry() -> ! {
 
     // Register `pm` — the ServiceName shape every service uses; the
     // registry is already serving (spawned ahead of the door).
@@ -977,7 +960,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
     let mut registered = false;
     for _ in 0..64 {
         let mut out = RecvOutput::new();
-        ipc_call(CPTR_REGISTRY_ENDPOINT, &reg_msg, &mut out, 0);
+        ipc_call(PM_REGISTRY_ENDPOINT_SLOT, &reg_msg, &mut out, 0);
         if out.words[0] == 0 {
             registered = true;
             break;
