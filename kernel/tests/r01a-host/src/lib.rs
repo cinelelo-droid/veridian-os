@@ -10635,6 +10635,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_registry_lease_r1",
         // Re-aim (registry-tidpin-rev-1): review pin file admitted sorted.
         "r_rev_registry_tidpin",
+
+        // Re-aim (slot-498-rev-1): re-review pin file admitted sorted.
+        "r_rev_slot_498",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
         "r_rev_spawn_runv",
         // Re-aim (spawn-runv-r1-rev): re-review pin file admitted sorted.
@@ -11082,6 +11085,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
         "| shellverbs-rev-1 |",
         "| slot-498 |", // Re-aim (slot-498): M-498-1 fix lane row admitted
+        // Re-aim (slot-498-rev-1): re-review ledger row admitted sorted.
+        "| slot-498-rev-1 |",
         "| spawn-runv |", // Re-aim (spawn-runv): lane ledger row admitted
         // Re-aim (spawn-runv-r1-corr): this lane's ledger row admitted sorted.
         "| spawn-runv-r1-corr |",
@@ -12033,3 +12038,13 @@ pub mod r_rev_door_8;
 // first-wins claim IS the attack path, trust root = boot-class
 // name-claim ordering. Zero production bytes.
 pub mod r_registry_tidpin_r2;
+// `r_rev_slot_498` — rev/slot-498-1, the hostile re-review lane
+// (Re-aim (slot-498-rev-1)): corr/slot-498 verified SOUND — 499 free
+// by a re-derived full init-root census (static + dynamic bands all
+// >=500), the FATAL arms reachable only where the doorbell genuinely
+// exists (mask-0 early-return; drivers wedge honestly otherwise), the
+// live 498 claim was grant-store 0 not the doorbell, and the re-aimed
+// r_rev_pm_domain_r1 pin is sharp against the broken tree. Defect
+// pins bind the stale DOOR-8.md doorbell row and the loader's stale
+// "free run 890..999" comment (console's service band sits 892..897).
+pub mod r_rev_slot_498;
