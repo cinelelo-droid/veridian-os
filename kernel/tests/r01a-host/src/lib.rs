@@ -10604,6 +10604,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r1_corr",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
+        // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
+        "r_rev_registry_lease_r1",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
         "r_rev_spawn_runv",
         // Re-aim (spawn-runv-r1-rev): re-review pin file admitted sorted.
@@ -11009,6 +11011,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
         "| registry-lease-r1-corr |",
+        // Re-aim (registry-lease-r1-rev): re-review ledger row admitted sorted.
+        "| registry-lease-r1-rev |",
         // Re-aim (registry-lease-rev-1): review ledger row admitted sorted.
         "| registry-lease-rev-1 |",
         "| rev-class-1 |",
@@ -11867,3 +11871,13 @@ pub mod r_wave_a_c6;
 // (band-tid unreachability, probe no-CSpace-root precision, domain
 // sweep ≤16×400ms stall bound).
 pub mod r_registry_lease_r1_corr;
+
+// `r_rev_registry_lease_r1` — the hostile re-review of merged
+// corr/registry-lease-r1 (docs/audits/REV-REGISTRY-LEASE-R1.md, verdict
+// REVISE 0c/0M/1m/1n): R-RL-2's consult-before-drain verified
+// load-bearing (release reachable only inside sweep_dead; in-place
+// reclaim consumes no slot; wider-scope claim refuses TOMBSTONE_SCOPE),
+// R-RL-3/4 docs verified honest; R-RL2-R1 (m) filed — the documented
+// ≤16×400ms ≈ 6.4s stall bound omits the band-reap notifies + the
+// kill's own report on the same triggering ops (true worst ≈8.4s).
+pub mod r_rev_registry_lease_r1;
