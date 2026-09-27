@@ -347,9 +347,10 @@ mod tests {
             // -> 1229.
             // Re-aim (wave-a-c5): parked arm + registry twin moved
             // init -> bootcheck; -4 net -> 1226 merged.
+            // Re-aim (pm-domain): door sites init -> pm (+36 net) -> 1250.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1226"), // Re-aim (spawn-runv): +1 codec-test dirty-tail field
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1250"), // Re-aim (pm-domain): door sites moved to pm (+36 net) // Re-aim (spawn-runv): +1 codec-test dirty-tail field
             "u64::MAX census cell drifted from 1226"
 
         );

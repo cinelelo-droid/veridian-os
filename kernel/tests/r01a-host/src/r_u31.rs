@@ -191,7 +191,7 @@ mod tests {
         );
         // 1413 sits below the llm idx-1 floor — 87 free slots of
         // headroom, exactly the U.29 comment's surveyed span.
-        let pool = read_anchor("init/src/loader/spawn_pool.rs");
+        let pool = read_anchor("pm/src/spawn_pool.rs"); // Re-aim (pm-domain): init->pm move
         assert!(
             pool.contains(crate::current_value("band:spawn_pool")) /* Re-aim (succ-table): exact at merged truth via the central table */,
             "spawn_pool geometry comment not re-derived at U.31"

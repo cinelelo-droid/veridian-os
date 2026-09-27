@@ -37,7 +37,7 @@ mod tests {
     use crate::spawn_contract as sc;
     use crate::successor_admits;
 
-    const DOOR: &str = "init/src/spawn_door.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const DOC: &str = "docs/tracku/SPAWN-RUNV.md";
     const CORR_MD: &str = "docs/tracku/SPAWN-RUNV-R1-CORR.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";

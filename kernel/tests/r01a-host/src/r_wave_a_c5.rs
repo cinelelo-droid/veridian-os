@@ -274,14 +274,15 @@ mod tests {
         ] {
             let r = read_anchor(runner);
             assert!(
-                r.contains("shell bootcheck; do"),
+                r.contains("shell bootcheck pm; do"), // Re-aim (pm-domain): pm.elf stages in every member loop
                 "{runner} member loop does not stage bootcheck"
             );
         }
         // u22's loop carries `fetch` between shell and bootcheck.
         let u22 = read_anchor("tools/run-u22-tcg.sh");
+        // Re-aim (pm-domain): pm.elf stages in the member loop.
         assert!(
-            u22.contains("bootcheck; do"),
+            u22.contains("bootcheck pm; do"),
             "run-u22 member loop does not stage bootcheck"
         );
         // u3 + g3-assist stage it inside the with_registry arm.

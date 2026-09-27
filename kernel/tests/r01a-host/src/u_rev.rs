@@ -176,7 +176,7 @@ mod tests {
         // Init-side it is called exactly twice — the static
         // DRIVER_DOMAINS loop and the pm door's RUN arm.
         let main = include_str!("../../../../init/src/main.rs");
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         let calls = main.matches("spawn_driver_domain(").count()
             + door.matches("spawn_driver_domain(").count();
         assert_eq!(calls, 2);
@@ -189,10 +189,10 @@ mod tests {
         // landed userland surface.
         let surface: &[&str] = &[
             include_str!("../../../../init/src/main.rs"),
-            include_str!("../../../../init/src/spawn_door.rs"),
-            include_str!("../../../../init/src/proc_table.rs"),
+            include_str!("../../../../pm/src/spawn_door.rs"), /* Re-aim (pm-domain): init->pm move */
+            include_str!("../../../../pm/src/proc_table.rs"), /* Re-aim (pm-domain): init->pm move */
             include_str!("../../../../init/src/loader.rs"),
-            include_str!("../../../../init/src/loader/spawn_pool.rs"),
+            include_str!("../../../../pm/src/spawn_pool.rs"), /* Re-aim (pm-domain): init->pm move */
             include_str!("../../../../shell/src/main.rs"),
             include_str!("../../../../console/src/main.rs"),
             include_str!("../../../../userland_rt/src/lib.rs"),
@@ -216,7 +216,7 @@ mod tests {
         // member can never walk the archive. The guard's presence is
         // the pin, and the `user-` prefix derivation is M-U-1a's
         // manifest bound: a service ELF name can never resolve.
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         assert!(door.contains("b.is_ascii_alphanumeric() || b == b'_' || b == b'-'"));
         assert!(door.contains("b\"user-\""));
         assert!(door.contains("b\".elf\""));
@@ -230,7 +230,7 @@ mod tests {
         // m-U2-6's proc-table-full rollback (a pid-less domain
         // could never be KILLed, so the spawn rolls back); a live
         // program's band is still never released without a proof.
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         assert_eq!(door.matches("pool.release(").count(), 4);
         // The sweep's liveness probe is the same-priority
         // SYS_TCB_SET_PRIORITY no-op on the band TCB — an honest
@@ -244,7 +244,7 @@ mod tests {
         // m-U-1 landed: the deposit revoke is hoisted ahead of
         // dispatch on every reply-bound door — a refusal or a
         // non-HELLO arm can no longer leak a receiver root slot.
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         assert!(door.contains("revoke_deposits(&out)"));
         assert!(door.contains("cnode_revoke(out.cap_slots"));
         for src in [
@@ -289,7 +289,7 @@ mod tests {
         // spawned spec holds no bootstrap untyped at all.
         let loader = include_str!("../../../../init/src/loader.rs");
         assert!(loader.contains("DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE"));
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         assert!(door.contains("grant_untyped: false"));
         // The registry refuses OP_REGISTER from a badged caller —
         // lookup stays open to both badge classes.

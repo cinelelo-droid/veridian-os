@@ -53,7 +53,7 @@ mod tests {
     const URT: &str = "userland_rt/src/lib.rs";
     const VFS: &str = "vfs_server/src/main.rs";
     const VBLK: &str = "crates/virtio-blk-driver/src/main.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
     const BOOT_MAIN: &str = "bootloader/src/main.rs";
     const BOOT_PAGING: &str = "bootloader/src/paging.rs";
@@ -271,7 +271,7 @@ mod tests {
         let main = read_anchor(INIT_MAIN);
         let fmain = flat(&main);
         assert!(
-            fmain.contains("crate::spawn_door::record_boot_domain(boot_tid,"),
+            fmain.contains("crate::pm_delegation::record_boot_domain(boot_tid,"), // Re-aim (pm-domain): boot seeds collect for the pack
                 "the boot-domain name is not recorded at spawn"
         );
     }

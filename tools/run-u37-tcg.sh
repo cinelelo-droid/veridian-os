@@ -246,7 +246,7 @@ build_disk() {
     fi
 
     local tar_entries=()
-    for member in virtio_blk_driver vfs_server console tmpfs shell; do
+    for member in virtio_blk_driver vfs_server console tmpfs shell pm; do
         crate="$member"
         feat_args=()
         [[ "$member" == "virtio_blk_driver" ]] && crate="virtio-blk-driver" && feat_args+=(--features storage-d1)

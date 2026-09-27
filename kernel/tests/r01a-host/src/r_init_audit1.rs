@@ -83,7 +83,7 @@ mod tests {
     const URT: &str = "userland_rt/src/lib.rs";
     const SPACE: &str = "kernel/src/cap/space.rs";
     const SLOTS: &str = "shared/src/slot_layout.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
     const BOOT_MAIN: &str = "bootloader/src/main.rs";
     const BOOT_PAGING: &str = "bootloader/src/paging.rs";
@@ -419,7 +419,7 @@ mod tests {
         let sc = read_anchor(SYSCALL_MOD);
         assert!(sc.contains("SYS_ERR_DMA_UNSUPPORTED"));
         let main = read_anchor(INIT_MAIN);
-        for needle in ["spawn_agent(", "spawn_driver_domain(", "arm_spawn_door("] {
+        for needle in ["spawn_agent(", "spawn_driver_domain(", "pm_delegation::spawn_pm("] { // Re-aim (pm-domain): the door leg moved to pm — init's bootstrap tail is spawn_pm
             assert!(main.contains(needle), "bootstrap leg missing {needle}");
         }
     }

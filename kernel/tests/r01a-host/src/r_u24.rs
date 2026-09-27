@@ -71,7 +71,7 @@ mod tests {
     // arm.
     const GAUNTLET: &str = "bootcheck/src/gauntlet.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const RUNNER: &str = "tools/run-u24-tcg.sh";
     const SIDECAR: &str = "kernel/logs/solo-integration/u24.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";

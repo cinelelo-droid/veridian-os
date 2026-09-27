@@ -30,7 +30,7 @@ mod tests {
     const SRC_DIR: &str = "kernel/src";
 
     const LOADER: &str = "init/src/loader.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const REGISTRY: &str = "registry/src/main.rs";
     const TMPFS: &str = "tmpfs/src/main.rs";
     const VFS_SERVER: &str = "vfs_server/src/main.rs";

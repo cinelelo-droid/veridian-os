@@ -60,7 +60,7 @@ mod tests {
     const SYSCALL: &str = "kernel/src/syscall/mod.rs";
     const HELPERS: &str = "kernel/src/syscall/helpers.rs";
     const LOADER: &str = "init/src/loader.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const CLAIM_SPAN: &str = "init/src/loader/claim_span.rs";
     const README: &str = "docs/audits/README.md";
 

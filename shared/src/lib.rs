@@ -15,6 +15,7 @@ pub mod d3_session;
 pub mod ddenv;
 pub mod g3_contract;
 pub mod inventory;
+pub mod pm_pack;
 pub mod r05_vm_policy;
 pub mod r06_iommu_policy;
 pub mod sched_gate;

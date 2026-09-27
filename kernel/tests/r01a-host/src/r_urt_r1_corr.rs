@@ -74,7 +74,7 @@ mod tests {
     const URT_LIB: &str = "userland_rt/src/lib.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
     const INIT_MAIN: &str = "init/src/main.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const U5_SPAWN_PINS: &str = "kernel/tests/r01a-host/src/u5_spawn.rs";
     const REV1_PINS: &str = "kernel/tests/r01a-host/src/r_urt_rev1.rs";
     const IOMMU_R1_PINS: &str = "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs";

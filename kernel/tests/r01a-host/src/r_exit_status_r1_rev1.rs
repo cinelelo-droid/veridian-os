@@ -128,7 +128,7 @@ mod tests {
                 "{path}: KILLED reason consts missing post-merge?"
             );
         }
-        let door = read_anchor("init/src/spawn_door.rs");
+        let door = read_anchor("pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         assert!(
             door.contains("band_dead_status"), // Re-aim (merge exit-status-r1)
             "band_dead_status missing post-merge?"

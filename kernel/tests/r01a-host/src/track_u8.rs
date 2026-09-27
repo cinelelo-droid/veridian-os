@@ -137,7 +137,7 @@ mod tests {
         let contract = include_str!("../../../../shared/src/spawn_contract.rs");
         assert!(contract.contains("SPAWN_STATE_FAULTED"));
         assert!(contract.contains("exit_code<<32"));
-        let proc_table = include_str!("../../../../init/src/proc_table.rs");
+        let proc_table = include_str!("../../../../pm/src/proc_table.rs"); // Re-aim (pm-domain): init->pm move
         assert!(proc_table.contains("row.exit_status << 32"));
     }
 
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn u8_kill_refusal_lattice_is_wired() {
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         // Every typed refusal is reachable from op_kill.
         assert!(door.contains("SPAWN_ERR_NOT_SPAWNED"));
         assert!(door.contains("SPAWN_ERR_ALREADY_EXITED"));
@@ -202,9 +202,9 @@ mod tests {
         // And R-U-6 stands: no SYS_DEBUG_* door anywhere on the
         // landed surface.
         for src in [
-            include_str!("../../../../init/src/spawn_door.rs"),
-            include_str!("../../../../init/src/proc_table.rs"),
-            include_str!("../../../../init/src/loader/spawn_pool.rs"),
+            include_str!("../../../../pm/src/spawn_door.rs"), /* Re-aim (pm-domain): init->pm move */
+            include_str!("../../../../pm/src/proc_table.rs"), /* Re-aim (pm-domain): init->pm move */
+            include_str!("../../../../pm/src/spawn_pool.rs"), /* Re-aim (pm-domain): init->pm move */
             include_str!("../../../../shell/src/main.rs"),
             include_str!("../../../../shared/src/spawn_contract.rs"),
             include_str!("../../../../shared/src/syscall_abi.rs"),
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn u8_status_sweeps_like_run() {
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         // The sweep rides RUN, STATUS, and KILL — a served `live` is
         // fresh, never the optimistic window. LIST stays read-only.
         assert!(door.matches("reap_dead_bands(pool)").count()

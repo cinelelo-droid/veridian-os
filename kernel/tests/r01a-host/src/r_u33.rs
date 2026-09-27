@@ -389,7 +389,7 @@ mod tests {
             1,
             "shell stage span must be [1340,1431) exactly once"
         );
-        let pool = read_anchor("init/src/loader/spawn_pool.rs");
+        let pool = read_anchor("pm/src/spawn_pool.rs"); // Re-aim (pm-domain): init->pm move
         assert!(
             pool.contains(crate::current_value("band:spawn_pool")) /* Re-aim (succ-table): exact at merged truth via the central table */, "spawn_pool band doc not re-aimed");
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");

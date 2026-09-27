@@ -259,7 +259,8 @@ mod tests {
         // reads the central table -> 65.
         // Re-aim (spawn-runv-r1-rev): +1 r_rev_spawn_runv_r1 reads
         // current_value for the corrupt-truth censuses -> 66.
-        assert_eq!(users, 66, "central-table user census drifted");
+        // Re-aim (pm-domain): +1 — r_pm_domain uses expected_count.
+        assert_eq!(users, 67, "central-table user census drifted"); // Re-aim (pm-domain): r_pm_domain joins the central table
 
 
     }

@@ -35,10 +35,13 @@ mod tests {
     const REPORT_MD: &str = "docs/audits/AUDIT-REPORT-INIT-TRACK-1.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/audit-init-1.cmd.txt";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
-    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
+    const SPAWN_POOL: &str = "pm/src/spawn_pool.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
-    const PROC_TABLE: &str = "init/src/proc_table.rs";
+    // Re-aim (pm-domain): the spawn-door ELF-demand leg moved to pm's
+    // loader with the door; init's loader keeps the boot-side spine.
+    const PM_LOADER: &str = "pm/src/pm_loader.rs";
+    const PROC_TABLE: &str = "pm/src/proc_table.rs"; // Re-aim (pm-domain): init->pm move
     const TAR: &str = "init/src/tar.rs";
     const REGISTRY: &str = "registry/src/main.rs";
     const RUNTIME: &str = "init/src/runtime.rs";
@@ -411,10 +414,16 @@ mod tests {
             "elf_data.as_ptr().add(file_posasusize)",
             "phdr_offset.checked_add(size_of::<Elf64_Phdr>())", // Re-aim (class3-corr): the unchecked bound is gone; the checked `phdr_end` form is the live anchor
             "fnelf_load_pages(",
-            "fnelf_demand_pages(",
         ] {
             assert!(loader.contains(needle), "loader.rs lost `{needle}`");
         }
+        // Re-aim (pm-domain): `elf_demand_pages` followed the door to
+        // pm's loader — same fn, new owner.
+        let pm_loader = flat(&read_anchor(PM_LOADER));
+        assert!(
+            pm_loader.contains("fnelf_demand_pages("),
+            "pm_loader.rs lost `fnelf_demand_pages(`"
+        );
         // The bounded sibling: the agent-path staging loop already
         // clamps file reads against the member length — the idiom
         // exists in-file and was never applied to the spawn path.

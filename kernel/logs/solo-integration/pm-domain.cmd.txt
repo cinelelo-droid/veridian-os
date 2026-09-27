@@ -1,0 +1,37 @@
+LANE: pm-domain (Track U Wave C / C-pm, rulings §4.4+§4.8)
+TIMESTAMP: 2026-09-27T18:45Z
+BASE: fda76cf698b593cbba255e00dcb1a592a720b830 (hoplite/parion-f1e092d0 tip at lane start)
+BRANCH: feat/pm-domain
+VERDICT: spawn authority extracted into the pm ELF domain — spawn_door/proc_table/spawn_pool move to pm/src; init keeps bootstrap spawns and hands pm a delegation pack (proc/tid seeds + initramfs member frames) plus the registry endpoint minted LAST as the ready sentinel. Wire unchanged (spawn_contract ops 0x70..0x7C, SPAWN_VERSION=3, same endpoint semantics — owner changed, bytes didn't).
+
+GATES:
+
+gate1 r01a-host --lib (cwd /tmp, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT):
+test result: ok. 6084 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.78s
+
+gate2 tools/check-abi-freeze.sh:
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+gate3 cargo check matrix (x86_64-unknown-none):
+veridian-kernel            Finished (base / virtio / bringup-self-tests / iommu-program)
+veridian-shared            Finished
+shell                      Finished
+userland_rt                Finished
+assistant                  Finished
+init                       Finished
+registry                   Finished
+bootcheck                  Finished
+pm                         Finished
+
+gate4 crate tests (cwd /tmp, same env):
+veridian-vfs-core:         test result: ok. 1191 passed; 0 failed (+1 doctest-harness pass)
+microtensor-core:          test result: ok. 63 passed; 0 failed
+microtensor-kv-cache:      test result: ok. 15 passed; 0 failed
+
+NOTES:
+- No TCG evidence claimed (no KVM on this box); host pins + compile matrix only.
+- door9-corr / spawn-runv-r1 internals survive verbatim; the only spawn_door
+  edits are import re-points, the door-thread arm machinery (entry thread IS
+  the door now), and INITRAMFS_* -> PACK_* renames.

@@ -30,7 +30,7 @@ mod tests {
 
     const REGISTRY: &str = "registry/src/main.rs";
     const IPC: &str = "libveridian/src/ipc.rs";
-    const SPAWN_DOOR: &str = "init/src/spawn_door.rs";
+    const SPAWN_DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const DOC: &str = "docs/tracku/REGISTRY-LEASE.md";
@@ -260,10 +260,10 @@ mod tests {
             "spawn_agent must capture the bound tid"
         );
         let rec = l
-            .find("crate::proc_table::record(agent_kind.name(),FRAME_ALLOC_START+agent_idx*AGENT_FRAME_STRIDE")
+            .find("crate::pm_delegation::record_proc(agent_kind.name(),FRAME_ALLOC_START+agent_idx*AGENT_FRAME_STRIDE") // Re-aim (pm-domain): seed row for the pack
             .expect("agent proc record moved");
         let dom = l
-            .find("crate::spawn_door::record_boot_domain(agent_tid,agent_kind.name());")
+            .find("crate::pm_delegation::record_boot_domain(agent_tid,agent_kind.name());") // Re-aim (pm-domain)
             .expect("agent domain record missing");
         assert!(rec < dom, "domain record must follow the proc record");
     }

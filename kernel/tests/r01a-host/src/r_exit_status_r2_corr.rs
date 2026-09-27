@@ -111,7 +111,7 @@ mod tests {
         let unbind = body.find("unbind_all_tcb_objects_bound_to(").unwrap();
         assert!(erase < rel && rel < unbind);
         // The probe still consults the record on both legs.
-        let door = read_anchor("init/src/spawn_door.rs");
+        let door = read_anchor("pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         let at = door.find("fn band_dead_status").expect("probe gone");
         assert_eq!(
             door[at..at + 1600].matches("tcb_exit_status(band.tcb_slot)").count(),

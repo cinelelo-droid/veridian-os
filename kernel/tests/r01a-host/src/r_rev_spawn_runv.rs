@@ -57,7 +57,7 @@ mod tests {
     use crate::spawn_contract as sc;
     use crate::successor_admits;
 
-    const DOOR: &str = "init/src/spawn_door.rs";
+    const DOOR: &str = "pm/src/spawn_door.rs"; // Re-aim (pm-domain): init->pm move
     const LOADER: &str = "init/src/loader.rs";
     const MAIN: &str = "init/src/main.rs";
     const D3: &str = "shared/src/d3_contract.rs";

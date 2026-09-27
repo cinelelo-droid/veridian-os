@@ -14,6 +14,7 @@ members = [
     "shell",
     "tmpfs",
     "bootcheck",
+    "pm",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "vmm_smoke",
     "tcg_driver",

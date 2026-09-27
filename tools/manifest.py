@@ -43,6 +43,7 @@ EXPECTED = {
     "console": "service",
     "shell": "service",
     "bootcheck": "service",
+    "pm": "service",
     "assistant": "service",
     "hello": "program",
     "bye": "program",

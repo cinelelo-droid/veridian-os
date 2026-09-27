@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn ucorr2_pm_epoch_dead_tid_reclaim() {
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         // The probe is armed once (scratch retype), the HELLO
         // collision probes `bound_tid` before reporting busy, a
         // proven-dead holder frees the epoch and is journaled with
@@ -71,8 +71,8 @@ mod tests {
 
     #[test]
     fn ucorr2_pm_caller_class_gate() {
-        let door = include_str!("../../../../init/src/spawn_door.rs");
-        let pool = include_str!("../../../../init/src/loader/spawn_pool.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
+        let pool = include_str!("../../../../pm/src/spawn_pool.rs"); // Re-aim (pm-domain): init->pm move
         // RUN records the spawned tid on the band (SYS_TCB_CREATE's
         // return reaches the door through the out-param), every
         // release clears it, and RUN/KILL/BUDGET from a live band's
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn ucorr2_proc_table_full_refusal() {
-        let door = include_str!("../../../../init/src/spawn_door.rs");
+        let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         // m-U2-6: record()==0 tears the band down and types the
         // refusal — no pid-less unkillable domain is left running.
         assert!(door.contains("proc_table::record"));
