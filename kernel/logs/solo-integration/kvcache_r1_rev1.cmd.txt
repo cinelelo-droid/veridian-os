@@ -1,0 +1,108 @@
+# kvcache-r1-rev1 — solo-integration run record
+
+TIMESTAMP: 2026-09-27T05:45:00Z
+RUNNER: lane session devin-3c6560ea6c5941eeb5cd50503a21c79f
+LANE: kvcache-r1-rev1 (adversarial REVIEW of the kvcache-r1-corr
+  corrective merged at 896906f0; reviewed diff 3ab7a651..896906f0)
+SCOPE: crates/microtensor-kv-cache + host pins + docs — zero
+  kernel/src bytes, zero crate-source bytes (review lane)
+BASE: 896906f0
+BRANCH: rev/kvcache-r1
+COMMITS: kvcache-r1-rev1: ×3
+VERDICT: REVISE — 0c/0M/2m/1n
+
+FINDINGS FILED (report docs/reviews/REVIEW-KVCACHE-R1.md)
+
+  R-KVCACHE-R1-1 (minor): the R-3 disposition's documented invariant
+    "a resolved handle always observes `active == true`" is falsified —
+    `SequenceState` derives `Default` (multi.rs:70), so a fabricated
+    `SequenceId{slot:0, generation:0}` on a never-minted slot passes
+    `resolve()` (:260-269) and `sequence_is_active` answers `Ok(false)`
+    (:533-536) — the bool its doc names "contract surface,
+    unobservable" (:528-532). All six `SequenceInactive` arms
+    (:308,:389,:511,:522,:554,:689) are LIVE: they are the
+    fabricated-handle refusal path, not dead code. Post-mint the same
+    fabrication goes stale → InvalidSequence. Behaviour safe; the
+    written invariant is wrong as stated. Pinned functionally
+    (r3_fabricated_gen0_resolves_and_arms_fire_functional) + the
+    falsified doc claims bound as anchors
+    (r3_resolve_implies_active_claims_source).
+
+  R-KVCACHE-R1-2 (minor): the fork's share path dropped the pre-corr
+    `p_block >= total_physical_blocks → InvariantViolation` bound
+    (present at 3ab7a651 multi.rs:415-416). l2p (:683-715) refuses
+    only usize::MAX entries; a corrupt `sequence_block_table` entry ≥
+    total maps to `ref_counts[slot/bs]` unchecked at :441 (validation)
+    and :459 (mutation, after table writes at :457) — index panic vs
+    the old typed refusal. Corrupt-state reachability only (host slice
+    exclusively borrowed; corrupt_state_for_testing is cfg(test)).
+    Pinned by share_path_pblock_bound_dropped_source.
+
+  R-KVCACHE-R1-3 (note): "a copy fork refuses dry before any mutation
+    runs" (:431-434) holds for healthy state — every `?` in the copy
+    legs is unreachable absent corruption — but under a corrupt
+    source-table entry ≥ total the probes return Ok and
+    `vector_range`'s capacity bound refuses mid-copy (:483/:485):
+    popped blocks + a half-written unminted target table leak.
+    Pinned by copy_fork_dry_refusal_structure_source.
+
+VERIFIED (no findings): R-2 closure in every fork shape
+  (aligned-partial share + post-wrap COW refcount return;
+  aligned-full whole-block share; unaligned-full token-wise copy
+  sharing NOTHING — refcount multiset stays ≤1; chained copy-fork of
+  a COW'd partially-shared source; refusal census — EmptyPrefix /
+  PrefixTooLong / PrefixLengthNotBlockAligned / SequenceAlreadyActive
+  / InvalidSequence / SequenceInactive / RefCountsUnavailable, all
+  state-preserving); R-1 ordering (checked_add precedes first
+  mutation ring×2/paged/multi; commit_token private + infallible);
+  R-4 doc claim true of all three flavours; pin honesty (corr pins
+  drive production fns; re-aimed rev1 pins assert post-fix truth;
+  markers rev1 ×2 / audit1 ×3); crate hygiene (forbid/no_std, zero
+  `as`, zero panic channel, alphabet unchanged — error.rs untouched);
+  caller census unchanged (gguf/stub/llm-smoke/assistant anchors).
+
+RE-AIMS
+  None landed by this lane. successor_admits MODS/ROWS sorted
+  inserts: "r_kvcache_r1_rev" between "r_kvcache_r1_corr" and
+  "r_kvcache_rev1"; "| kvcache-r1-rev1 |" between
+  "| kvcache-r1-corr |" and "| kvcache-rev-1 |". The three finding
+  pins bind current defect truth — a corrective flips-and-re-aims.
+
+GATES:
+  1. host suite (neutral cwd): cd /tmp && RUST_MIN_STACK=16777216 \
+       cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel
+  4. cargo test -p microtensor-kv-cache (neutral cwd — workspace
+     -Zbuild-std collides with test harness sysroot, E0152)
+
+GATE TAILS (verbatim)
+
+  [1] cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+        --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: ok. 5426 passed; 0 failed; 19 ignored; 0 measured;
+        0 filtered out; finished in 5.98s
+      (baseline at corr merge: 5407 passed — +19 new
+       r_kvcache_r1_rev pins, zero flips on prior lanes)
+
+  [2] bash tools/check-abi-freeze.sh
+      PASS: no surface drift (2 new marker(s) recorded)
+
+  [3] cargo check -p veridian-kernel (neutral cwd, --manifest-path
+        ~/repos/veridian-os/kernel/Cargo.toml)
+      warning: `veridian-kernel` (bin "veridian-kernel") generated 536
+        warnings (run `cargo fix --bin "veridian-kernel" -p
+        veridian-kernel` to apply 43 suggestions)
+          Finished `dev` profile [unoptimized + debuginfo] target(s) in
+        2.54s
+
+  [4] cargo test -p microtensor-kv-cache (neutral cwd, --manifest-path
+        ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml)
+      running 5 tests
+      test r1_regression_tests::aligned_wrapped_source_fork_still_shares ... ok
+      test r1_regression_tests::multi_refuses_at_horizon_before_any_write ... ok
+      test r1_regression_tests::ring_refuses_at_horizon_before_any_write ... ok
+      test r1_regression_tests::paged_refuses_at_horizon_before_any_write ... ok
+      test r1_regression_tests::wrapped_unaligned_source_fork_serves_logical_prefix ... ok
+      test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured;
+        0 filtered out; finished in 0.00s

@@ -10477,6 +10477,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_kvcache_audit1",
         "r_kvcache_corr",
         "r_kvcache_r1_corr",
+        "r_kvcache_r1_rev",
         "r_kvcache_rev1",
         "r_llm_audit1",
         "r_llm_corr",
@@ -10822,6 +10823,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
+        "| kvcache-r1-rev1 |",
         "| kvcache-rev-1 |",
         "| llm-r1-corr |",
         "| llm-r1-rev |",
@@ -10965,3 +10967,7 @@ pub mod r_kvcache_rev1;
 // check ordering, dead-arm docs, F-11 claim).
 pub mod r_kvcache_r1_corr;
 
+// `r_kvcache_r1_rev` — the kvcache-r1-rev1 adversarial review of the
+// kvcache-r1-corr corrective: REVISE 0c/0M/2m/1n — fabricated-gen-0
+// resolve⇒active falsification + dropped share-path block bound.
+pub mod r_kvcache_r1_rev;
