@@ -216,7 +216,7 @@ mod tests {
         );
         assert_eq!(
             read_anchor(LOADER).lines().count(),
-            4_007, /* Re-aim (wave-a-c4): 4,537 -> 4,007 — the choreo threads + band moved to bootcheck/src/choreo.rs; init keeps the hook, the staging aliases, and the doorbell sweep */ /* Re-aim (wave-a-c1): +45 — bootcheck spec + rationale comment */ /* Re-aim (class3-corr): +28 — residual checked phdr-offset pairs + virtio-twin shared gate (F-C3C-1) */ /* Re-aim (a-class2-corr): +248 — F-CLASS-2-1 checked staging + agent_unwind */ /* Re-aim (u39): +6 stage-window doc */ /* Re-aim (merge u40): +3 limit bump */
+            4_017, /* Re-aim (registry-lease): +10 — spawn_agent records the agent tid into BOOT_DOMAIN_TIDS for the lease sweep */ /* Re-aim (wave-a-c4): 4,537 -> 4,007 — the choreo threads + band moved to bootcheck/src/choreo.rs; init keeps the hook, the staging aliases, and the doorbell sweep */ /* Re-aim (wave-a-c1): +45 — bootcheck spec + rationale comment */ /* Re-aim (class3-corr): +28 — residual checked phdr-offset pairs + virtio-twin shared gate (F-C3C-1) */ /* Re-aim (a-class2-corr): +248 — F-CLASS-2-1 checked staging + agent_unwind */ /* Re-aim (u39): +6 stage-window doc */ /* Re-aim (merge u40): +3 limit bump */
             "init/src/loader.rs census drifted"
         );
     }

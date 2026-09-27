@@ -79,12 +79,12 @@
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-use libveridian::ipc::{ServiceName, OP_REGISTER};
+use libveridian::ipc::{ServiceName, OP_NOTIFY_EXIT, OP_REGISTER};
 use libveridian::syscalls::{ipc_call, ipc_receive, ipc_reply_recv};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::spawn_contract as sc;
-use veridian_shared::syscall_abi::FRAME_MAP_WRITE;
+use veridian_shared::syscall_abi::{FRAME_MAP_WRITE, SYS_CALL};
 
 use crate::loader::spawn_pool::{
     self, SpawnPool, SPAWN_DOOR_EP_SLOT, SPAWN_DOOR_PROBE_TCB_SLOT, SPAWN_DOOR_STACK_BASE,
@@ -409,7 +409,12 @@ fn reap_dead_band(
     let _ = tcb_delete(band.tcb_slot);
     revoke_band(band);
     proc_table::mark_exited(band.cnode_slot, status);
+    // registry-lease: the dead band's tid is the lease-owner hint —
+    // captured before `pool.release` clears the record, reported to
+    // the registry which re-proves death before any name falls.
+    let dead_tid = pool.band_tid(index);
     pool.release(index);
+    notify_registry_exit(dead_tid);
     print("[SPAWN] reaped band ");
     let digit = [b'0' + index as u8];
     if let Ok(s) = core::str::from_utf8(&digit) {
@@ -440,6 +445,70 @@ fn reap_dead_bands(pool: &mut SpawnPool) {
 fn revoke_deposits(out: &RecvOutput) {
     for i in 0..out.extra_caps_count.min(3) {
         let _ = cnode_revoke(out.cap_slots[i as usize]);
+    }
+}
+
+/// registry-lease: the door's death report to the registry — one
+/// `OP_NOTIFY_EXIT` CALL carrying the proven-dead tid as a hint
+/// (the registry re-proves death itself before any lease falls, so
+/// this side is advisory only). Deadline-armed, never the bare
+/// `ipc_call`: a dead registry must not wedge the door's serve loop
+/// — a timeout is tolerated (the registry's lazy legs and the next
+/// reap still cover anything this report missed). The reply's
+/// deposit surface is swept like every received message (m-U-1).
+const REGISTRY_NOTIFY_DEADLINE_US: u64 = 400_000;
+
+#[allow(unsafe_code)]
+fn notify_registry_exit(tid: u64) {
+    if tid == 0 {
+        return;
+    }
+    let extra = [tid];
+    let mut out = RecvOutput::new();
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => _,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") OP_NOTIFY_EXIT,
+            inout("rdx") 0u64 => _,   // label
+            inout("r10") 1u64 => _,  // one extra word: the dead-tid hint
+            inout("r8") extra.as_ptr() as u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut RecvOutput as u64 => _,
+            inout("r15") REGISTRY_NOTIFY_DEADLINE_US => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    revoke_deposits(&out);
+}
+
+/// registry-lease: the janitor sweep's domain half — runs on the
+/// same reap entry points as `reap_dead_bands` (RUN / KILL /
+/// STATUS). Every recorded boot-domain tid is probed through the
+/// door's read-only scratch TCB (the same bind the HELLO reclaim
+/// uses); a proven-dead tid is cleared from the map — a recycled
+/// tid can never inherit a dead domain's pm-class name — and
+/// reported to the registry, where its leases tombstone under the
+/// registry's own proof. Fail-closed: an unarmed probe skips the
+/// whole pass — a false `dead` would clear the pm-class map itself.
+fn sweep_dead_domains(probe_tcb_armed: bool) {
+    if !probe_tcb_armed {
+        return;
+    }
+    unsafe {
+        let tab = &raw mut BOOT_DOMAIN_TIDS;
+        for i in 0..(*tab).len() {
+            let tid = (*tab)[i].0;
+            if tid != 0 && tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, tid) == u64::MAX {
+                (*tab)[i] = (0, "");
+                notify_registry_exit(tid);
+            }
+        }
     }
 }
 
@@ -635,6 +704,9 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
             == u64::MAX
     {
         print("[SPAWN] kill: stale-binding\n");
+        // registry-lease: the probe just proved the recorded tid
+        // dead — report it; the registry re-proves anyway.
+        notify_registry_exit(pool.band_tid(band_index));
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_STALE_BINDING);
     }
     // The live teardown — the real TCB_DELETE is checked, never
@@ -659,7 +731,11 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
     } else {
         proc_table::mark_killed(row.band_base, status);
     }
+    // registry-lease: report the killed tid before the band record
+    // clears — same hint contract as the sweep.
+    let dead_tid = pool.band_tid(band_index);
     pool.release(band_index);
+    notify_registry_exit(dead_tid);
     print("[SPAWN] killed band ");
     let digit = [b'0' + band_index as u8];
     if let Ok(s) = core::str::from_utf8(&digit) {
@@ -856,6 +932,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             }
                             sc::SPAWN_OP_RUN => {
                                 pull.lapse();
+                                sweep_dead_domains(probe_tcb_armed);
                                 op_run(&out.words, &mut pool)
                             }
                             sc::SPAWN_OP_LIST => {
@@ -869,6 +946,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                                 // optimistic window (a dead domain's
                                 // `exited` lands before the pull).
                                 reap_dead_bands(&mut pool);
+                                sweep_dead_domains(probe_tcb_armed);
                                 let pid = out.words[1];
                                 let found = proc_table::find_pid(pid);
                                 match found {
@@ -890,6 +968,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                                         sc::SPAWN_ERR_UNSUPPORTED_VERSION,
                                     )
                                 } else {
+                                    sweep_dead_domains(probe_tcb_armed);
                                     op_kill(out.words[1], &mut pool, probe_tcb_armed)
                                 }
                             }

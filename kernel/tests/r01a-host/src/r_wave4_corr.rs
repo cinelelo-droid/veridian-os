@@ -214,10 +214,10 @@ mod tests {
         // The probe call sites name the read-only path — each site
         // documents that a bare scratch bind applies nothing.
         for (path, slot, calls) in [
-            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 5usize),
+            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize), /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */
             (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 1),
             (VFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 1),
-            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 2),
+            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 3), /* Re-aim (registry-lease): +1 sweep_dead_domains */
         ] {
             let src = read_anchor(path);
             let sf = flat(&src);

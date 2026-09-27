@@ -1,29 +1,36 @@
 //! registry — the naming service (`spawn_agent` idx 0).
 //!
 //! Wire: `OP_REGISTER` deposits the provider's door cap (badge-0
-//! callers only); `OP_LOOKUP` answers with a cap-deposit reply.
-//! The frozen wire carries **no UNREGISTER/WITHDRAW op** — U-2 makes
-//! owner death the withdrawal path: a row whose owner tid is proven
-//! dead is released in place, so the sweep IS the lease sweep (the
-//! row's `(name, deposit, owner_tid)` triple is the whole lease —
-//! release frees all three). R-U-7 stands verbatim: a stale door
-//! fails typed on CALL anyway, so this is hygiene — correctness never
-//! depended on the sweep.
+//! callers only); `OP_LOOKUP` answers with a cap-deposit reply;
+//! `OP_NOTIFY_EXIT` (registry-lease) is pm's death report — a
+//! caller-claimed tid the registry re-proves with its own probe
+//! before any lease under it falls. The frozen wire still carries
+//! **no UNREGISTER/WITHDRAW op** — U-2 makes owner death the
+//! withdrawal path, and registry-lease upgrades its outcome to a
+//! TOMBSTONE: a proven-dead owner's deposit is revoked in place but
+//! the row keeps its name + scope, so the dead lease's scope word
+//! still binds the next claim of that name (scope only tightens
+//! across a death boundary, never loosens) while a full table evicts
+//! tombstones first — the bounded sweep table never leaks. R-U-7
+//! stands verbatim: a stale door fails typed on CALL anyway, so this
+//! is hygiene — correctness never depended on the sweep.
 //!
 //! Sweep discipline — bounded and lazy; never an unbounded pass per
 //! op:
-//!   * **lazy leg** — each mutating op (`OP_REGISTER`, the wire's
-//!     only one) advances `sweep_cursor` by at most `SWEEP_BUDGET`
-//!     row probes (`sweep_bounded`), so a dead row's residency is
-//!     bounded by ⌈MAX_SERVICES / SWEEP_BUDGET⌉ mutating ops without
-//!     waiting on a name consult or capacity pressure.
+//!   * **lazy leg** — `OP_REGISTER` advances `sweep_cursor` by at
+//!     most `SWEEP_BUDGET` row probes (`sweep_bounded`), tombstoning
+//!     proven-dead owners, so dead rows drain inside
+//!     ⌈MAX_SERVICES / SWEEP_BUDGET⌉ registrations without waiting
+//!     on a name consult or capacity pressure.
 //!   * **capacity leg** — `sweep_dead`'s full pass (≤ MAX_SERVICES
 //!     probes) fires only when admission finds the table still full
-//!     after the lazy leg: a full table of live rows refuses
-//!     REGISTRY_FULL; dead rows reclaim first.
+//!     after the lazy leg: standing tombstones evict first (the row
+//!     slot frees), then live rows probe — a full table of live
+//!     rows still refuses REGISTRY_FULL.
 //!   * **per-hit consult** — `lookup` probes the matched row's owner
 //!     before serving: a stale row NEVER resolves live regardless of
-//!     sweep timing (NOT_FOUND, never a dead cap).
+//!     sweep timing (NOT_FOUND, never a dead cap); a tombstone
+//!     answers NOT_FOUND in place — its scope word survives.
 //!   * **one proof** — every leg reuses the same liveness query
 //!     verbatim: `tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, tid)`
 //!     fails iff the tid has no live thread (the init-minted
@@ -34,7 +41,9 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
+use libveridian::ipc::{
+    LookupRequest, OP_LOOKUP, OP_NOTIFY_EXIT, OP_REGISTER, RegisterRequest, ServiceName,
+};
 use libveridian::syscalls::{
     cnode_revoke, ipc_receive, ipc_reply_recv, print, tcb_bind_thread, thread_id,
 };
@@ -49,6 +58,15 @@ const MAX_SERVICES: usize = 32;
 /// ⌈MAX_SERVICES / SWEEP_BUDGET⌉ registrations and no op ever runs an
 /// unbounded pass. Strictly below the capacity leg's full pass.
 const SWEEP_BUDGET: usize = 4;
+
+/// registry-lease: the tombstone owner mark — a row whose lease
+/// owner tid is proven dead keeps its name + scope under this
+/// never-real owner (kernel tids start at 1 and never reuse; the
+/// probe fails on it for free). The deposit slot is also re-keyed
+/// to the sentinel so a later eviction's unconditional
+/// `cnode_revoke` can only hit an invalid cptr — an inert refusal,
+/// never a live-cap revoke.
+const TOMBSTONE_TID: u64 = u64::MAX;
 
 struct Registry {
     // F-LO-1-8: each row also carries the registrar's tid (kernel-
@@ -102,6 +120,45 @@ impl Registry {
         print("[registry] reaped dead-holder row\n");
     }
 
+    /// registry-lease: the death transition — a proven-dead owner's
+    /// row becomes a tombstone: its endpoint deposit is revoked (the
+    /// row can never serve a cap again) while the name + scope words
+    /// persist, so the dead lease's declared scope still binds a
+    /// later claim of the same name (TOMBSTONE_SCOPE refuses a
+    /// loosening reclaim). The owner field takes the never-real
+    /// sentinel — every consult reads tombstoned without a probe.
+    fn tombstone(&mut self, i: usize) {
+        let _ = cnode_revoke(self.services[i].1);
+        self.services[i].1 = u64::MAX;
+        self.services[i].2 = TOMBSTONE_TID;
+        print("[registry] lease tombstoned: cap revoked, name+scope kept\n");
+    }
+
+    /// registry-lease: the tombstone consult — index of the dead
+    /// lease still holding `name`, if any. Tombstones occupy their
+    /// slot until a same-name claim or the capacity leg's eviction
+    /// reaps them.
+    fn tombstone_index(&self, name: &ServiceName) -> Option<usize> {
+        let target = name.to_str();
+        (0..self.count)
+            .find(|&i| self.services[i].2 == TOMBSTONE_TID && self.services[i].0.to_str() == target)
+    }
+
+    /// registry-lease: reclaim a tombstoned name — the row is
+    /// rewritten in place (no slot grows) with the fresh deposit and
+    /// owner; the scope word is `preserved || claimed` — scope only
+    /// ever tightens across a death boundary (the arm already
+    /// refused a loosening claim).
+    fn claim_tombstone(&mut self, i: usize, cap: u64, owner_tid: u64, boot_class_only: bool) {
+        self.services[i] = (
+            self.services[i].0,
+            cap,
+            owner_tid,
+            self.services[i].3 || boot_class_only,
+        );
+        print("[registry] lease reclaimed tombstone\n");
+    }
+
     /// F-LO-1-8: the dead-holder sweep — probes every row's owner tid
     /// through the init-minted scratch TCB (the same
     /// `SYS_TCB_BIND_THREAD` liveness discipline tmpfs's sessions-full
@@ -113,8 +170,17 @@ impl Registry {
     fn sweep_dead(&mut self) {
         let mut i = 0;
         while i < self.count {
-            if tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2).is_err() {
+            if self.services[i].2 == TOMBSTONE_TID {
+                // registry-lease: capacity pressure evicts the kept
+                // name+scope tombstone — the bounded sweep table's
+                // bound; `release` revokes the re-keyed sentinel
+                // cptr harmlessly and swap-removes the row.
                 self.release(i);
+            } else if tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2).is_err() {
+                // registry-lease: death leaves a tombstone, not a
+                // hole — the row stays index-stable so `i` advances.
+                self.tombstone(i);
+                i += 1;
             } else {
                 i += 1;
             }
@@ -125,22 +191,24 @@ impl Registry {
     /// per call, walking `sweep_cursor` across the table. The probe
     /// is the same liveness proof every dead-owner leg uses verbatim
     /// (`tcb_bind_thread` on the init-minted scratch TCB — it fails
-    /// iff the owner tid has no live thread). A proven-dead row is
-    /// released in place: swap-remove pulls the last row into the
-    /// cursor slot, so holding position probes the swapped-in row
-    /// next rather than skipping it; a live row advances the cursor.
-    /// Dead rows drain inside ⌈MAX_SERVICES / SWEEP_BUDGET⌉ mutating
-    /// ops — no consult or capacity pressure required.
+    /// iff the owner tid has no live thread). registry-lease: a
+    /// proven-dead row tombstones in place (index-stable: the cursor
+    /// advances past it like a live row) and a standing tombstone
+    /// burns no probe — the cursor just steps over it. Dead rows
+    /// drain inside ⌈MAX_SERVICES / SWEEP_BUDGET⌉ mutating ops — no
+    /// consult or capacity pressure required.
     fn sweep_bounded(&mut self) {
         let mut probes = 0;
         while probes < SWEEP_BUDGET && self.count > 0 {
             if self.sweep_cursor >= self.count {
                 self.sweep_cursor = 0;
             }
-            if tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[self.sweep_cursor].2)
+            if self.services[self.sweep_cursor].2 == TOMBSTONE_TID {
+                self.sweep_cursor += 1;
+            } else if tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[self.sweep_cursor].2)
                 .is_err()
             {
-                self.release(self.sweep_cursor);
+                self.tombstone(self.sweep_cursor);
             } else {
                 self.sweep_cursor += 1;
             }
@@ -156,13 +224,23 @@ impl Registry {
         let target = name.to_str();
         for i in 0..self.count {
             if self.services[i].0.to_str() == target {
+                // registry-lease: a tombstone never resolves — the
+                // dead lease's row answers NOT_FOUND in place, its
+                // scope word preserved for a same-class reclaim; no
+                // probe is spent (the sentinel owner needs none) and
+                // nothing is evicted (the tombstone IS the bound).
+                if self.services[i].2 == TOMBSTONE_TID {
+                    return None;
+                }
                 // F-LO-1-8: a row whose owner tid is proven dead is
                 // released, never served — otherwise a dead service's
                 // endpoint cap is handed out to callers forever.
+                // registry-lease: the release is now a tombstone —
+                // same miss, the scope word survives to bind.
                 if probe_armed
                     && tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2).is_err()
                 {
-                    self.release(i);
+                    self.tombstone(i);
                     return None;
                 }
                 return Some((self.services[i].1, self.services[i].3));
@@ -216,6 +294,8 @@ pub extern "C" fn _start() -> ! {
             print("OP_REGISTER\n");
         } else if msg.words[0] == OP_LOOKUP {
             print("OP_LOOKUP\n");
+        } else if msg.words[0] == OP_NOTIFY_EXIT {
+            print("OP_NOTIFY_EXIT\n");
         } else {
             print("UNKNOWN_OP\n");
         }
@@ -264,7 +344,26 @@ pub extern "C" fn _start() -> ! {
                         // row's resolve scope; nonzero ⇒ boot-class
                         // scoped (REGISTER_SCOPE_BOOT_CLASS).
                         let boot_class_only = msg.info.length >= 6 && msg.words[5] != 0;
-                        if !registry.register(req.name, cap_cptr, out.sender_tid, boot_class_only)
+                        // registry-lease: a tombstone holding this
+                        // name binds the reclaim — the dead lease's
+                        // preserved scope must not loosen across the
+                        // death boundary (scoped ⇒ a scoped claim is
+                        // required). A matched tombstone reclaims in
+                        // place and the deposit stays on the kept
+                        // path (same `status == 0` deposit hygiene).
+                        if let Some(tomb) = registry.tombstone_index(&req.name) {
+                            if registry.services[tomb].3 && !boot_class_only {
+                                status = 8; // TOMBSTONE_SCOPE
+                            } else {
+                                registry.claim_tombstone(
+                                    tomb,
+                                    cap_cptr,
+                                    out.sender_tid,
+                                    boot_class_only,
+                                );
+                            }
+                        } else if !registry
+                            .register(req.name, cap_cptr, out.sender_tid, boot_class_only)
                         {
                             status = 3; // REGISTRY_FULL
                         }
@@ -300,6 +399,36 @@ pub extern "C" fn _start() -> ! {
                     status = 2; // BAD_REQUEST
                 }
             }
+            OP_NOTIFY_EXIT => {
+                // registry-lease: pm's janitor report — `words[1]`
+                // names a tid the reaper believes dead. The class
+                // gate mirrors REGISTER's: only badge-0 mints may
+                // drive lease teardown. The tid is a caller-claimed
+                // hint, never trusted — the registry's own
+                // scratch-TCB probe re-proves death before anything
+                // falls; a live owner (and an unarmed probe — no
+                // proof, no clear) earns the typed LEASE_OWNER_LIVE
+                // refusal, so a non-owner can never clear another's
+                // lease.
+                if out.badge != 0 {
+                    status = 9; // NOTIFY_DENIED — badged callers hold no janitor authority
+                } else {
+                    let dead_tid = msg.words[1];
+                    if dead_tid == 0 || dead_tid == TOMBSTONE_TID {
+                        status = 2; // BAD_REQUEST
+                    } else if !probe_armed
+                        || tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, dead_tid).is_ok()
+                    {
+                        status = 7; // LEASE_OWNER_LIVE — owner not proven dead
+                    } else {
+                        for i in 0..registry.count {
+                            if registry.services[i].2 == dead_tid {
+                                registry.tombstone(i);
+                            }
+                        }
+                    }
+                }
+            }
             _ => {
                 status = 2; // BAD_OP
             }
@@ -318,6 +447,12 @@ pub extern "C" fn _start() -> ! {
                 print("REGISTER_DENIED\n");
             } else if status == 6 {
                 print("NAME_TAKEN\n");
+            } else if status == 7 {
+                print("LEASE_OWNER_LIVE\n");
+            } else if status == 8 {
+                print("TOMBSTONE_SCOPE\n");
+            } else if status == 9 {
+                print("NOTIFY_DENIED\n");
             } else {
                 print("UNKNOWN\n");
             }

@@ -171,9 +171,9 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         assert_eq!(
             reg.matches("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT").count(),
-            5,
+            6,
             "probe call-site census drifted — re-derive m-WAVE4-3"
-        );
+        ); // Re-aim (registry-lease): +1 — the notify arm's death re-probe
     }
 
     /// n-WAVE4-1: the claim marker prints the slot index under the

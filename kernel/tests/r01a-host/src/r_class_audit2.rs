@@ -118,7 +118,10 @@ mod tests {
         // Re-aim (merge wave-a-c4): +7 — moved choreo u64::MAX sites
         // travel init -> bootcheck (in-scope); deliver sweep (6) +
         // doorbell MAX-guard (1) -> 1226 merged.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1226, "C4 census drifted");
+        // Re-aim (registry-lease): +3 — TOMBSTONE_TID sentinel decl +
+        // the tombstone's sentinel-keyed cap slot + the door's
+        // dead-domain probe verdict -> 1229.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1229, "C4 census drifted");
 
 
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
