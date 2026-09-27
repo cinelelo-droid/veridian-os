@@ -4615,8 +4615,26 @@ fn reap_exited_thread(thread_idx: usize, thread_generation: u64) {
         return;
     }
 
-    // Consume the record and finish the teardown.
-    {
+    // class3-corr (F-C3B-1): Consume the record only when the destroy
+    // fully settled. A non-`active` `Err` is terminal-complete when the
+    // recorded incarnation is already gone or stale — the VSpace needs
+    // no record and retries would refuse forever. Every other `Err`
+    // (today only the huge-leaf mid-walk arm, whose tombstone is
+    // committed but whose tail leaked) RETAINS the record so the
+    // still-owned tail stays pinned in the bounded 8-slot table and a
+    // later reap can re-drive — a dropped record hid the leak.
+    let resolved = match &destroy_result {
+        Ok(_) => true,
+        Err(reason) => matches!(
+            *reason,
+            "vspace already destroyed"
+                | "vspace incarnation superseded"
+                | "vspace incarnation unknown"
+                | "invalid VSpace root"
+                | "vspace incarnation required"
+        ),
+    };
+    if resolved {
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
             if slot.0 == thread_idx {
@@ -4624,11 +4642,16 @@ fn reap_exited_thread(thread_idx: usize, thread_generation: u64) {
             }
         }
     }
-    if let Err(reason) = destroy_result {
+    if let Err(reason) = &destroy_result {
         crate::serial_println!(
-            "[A3] process exit: vspace destroy FAILED idx={} reason={} (record dropped)",
+            "[A3] process exit: vspace destroy FAILED idx={} reason={} (record {})",
             thread_idx,
-            reason
+            reason,
+            if resolved {
+                "dropped — destroy settled"
+            } else {
+                "RETAINED — partial destroy, bounded"
+            }
         );
     }
 

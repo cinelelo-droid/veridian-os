@@ -1,0 +1,27 @@
+# audit-class-3 — sidecar command log
+# Lane `audit/class-3`, cut from hoplite/parion-f1e092d0 @ 74005ea2.
+# Read-only class-scoped audit; verdict findings-filed 0c/0M/1m/5n.
+# Gate tails appended below after each run.
+
+# $ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#     --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# (bootstrap run before sidecar existed — bookkeeping pin expectedly failed)
+
+# ── gate tails (final run, all green) ────────────────────────────────
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5656 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.63s
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 14630f958b8c) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 14630f958b8c — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+
+$ cargo check -p init
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+
+$ cargo check -p registry
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s

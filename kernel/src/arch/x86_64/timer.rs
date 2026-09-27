@@ -69,14 +69,9 @@ pub fn timer_tick() {
         // crate::serial_println!("[TIMER 0] tick={}", tick);
     }
 
-    if cpu != 0 && tick % 100 == 0 {
-        if let Some(q) = crate::sched::scheduler::CORE_QUEUES[cpu].try_lock() {
-            // crate::serial_println!("[TIMER] Core {} tick={}, ready_count={}, current={:?}", cpu, tick, q.ready_count, q.current);
-            let _ = q;
-        } else {
-            // crate::serial_println!("[TIMER] Core {} tick={}, lock contention", cpu, tick);
-        }
-    }
+    // class3-corr (F-C3D-1): the every-100-tick CORE_QUEUES non-blocking
+    // acquire arm was vestigial — both legs were commented prints feeding
+    // `let _`, so it only added a pointless per-tick lock on cores != 0.
 
     // Increment CPU ticks in telemetry page
     crate::syscall::record_cpu_tick();

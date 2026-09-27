@@ -156,30 +156,41 @@ pub enum WeightsError {
 }
 
 impl<'a> QuantizedTensor<'a> {
+    /// class3-corr (F-C3C-3): refuses instead of panicking — `shape`
+    /// rides the staged job descriptor, so a hostile dim must get a
+    /// `None`, not a panic lever in the weights path.
     pub fn from_int4_parts(
         shape: Vec<usize>,
         bytes: &'a [u8],
         scales: QuantScale<'a>,
         zero_point: i8,
-    ) -> Self {
-        assert_eq!(shape.len(), 2);
-        let elems = checked_num_elements(&shape);
-        assert_eq!(bytes.len(), (elems + 1) / 2, "INT4 byte length mismatch");
+    ) -> Option<Self> {
+        if shape.len() != 2 {
+            return None;
+        }
+        let elems = checked_num_elements(&shape)?;
+        if bytes.len() != (elems + 1) / 2 {
+            return None;
+        }
 
         if let QuantScale::PerGroup { group_size, scales } = scales {
-            assert!(group_size > 0, "INT4 group size must be non-zero");
+            if group_size == 0 {
+                return None;
+            }
             let k = shape[0];
             let n = shape[1];
             let groups = (k + group_size - 1) / group_size;
-            assert_eq!(scales.len(), groups * n, "INT4 scale layout mismatch");
+            if Some(scales.len()) != groups.checked_mul(n) {
+                return None;
+            }
         }
 
-        Self {
+        Some(Self {
             shape,
             bytes,
             scales,
             zero_point,
-        }
+        })
     }
 
     #[inline]
@@ -235,7 +246,8 @@ impl<'a> Tensor<'a> {
 
     /// Create a new tensor with a given shape, filled with zeros.
     pub fn zeros(shape: Vec<usize>) -> Self {
-        let size = checked_num_elements(&shape);
+        let size = checked_num_elements(&shape)
+            .expect("tensor shape element count overflow");
         Self {
             shape,
             data: Storage::Owned(AlignedF32Buf::zeroed(size)),
@@ -292,7 +304,8 @@ impl<'a> Tensor<'a> {
 
     /// Create a new tensor with a given shape and data.
     pub fn new(shape: Vec<usize>, data: Vec<f32>) -> Self {
-        let size = checked_num_elements(&shape);
+        let size = checked_num_elements(&shape)
+            .expect("tensor shape element count overflow");
         assert_eq!(data.len(), size, "Data length does not match shape");
         Self {
             shape,
@@ -548,14 +561,12 @@ pub fn checksum(tensor: &Tensor<'_>) -> f32 {
     tensor.as_slice().iter().fold(0.0, |acc, val| acc + *val)
 }
 
-fn checked_num_elements(shape: &[usize]) -> usize {
-    let mut size = 1usize;
-    for &dim in shape {
-        size = size
-            .checked_mul(dim)
-            .expect("tensor shape element count overflow");
-    }
-    size
+// class3-corr (F-C3C-3): Option-returning — the staged path propagates
+// refusal; internal callers keep `.expect` on shapes already bounded by
+// a parse-time refusal (`from_safetensors_window` proves num_elements
+// fits, so downstream products of the same dims cannot wrap).
+fn checked_num_elements(shape: &[usize]) -> Option<usize> {
+    shape.iter().try_fold(1usize, |acc, &d| acc.checked_mul(d))
 }
 
 fn checked_matmul_dims(a_shape: &[usize], b_shape: &[usize]) -> (usize, usize, usize) {

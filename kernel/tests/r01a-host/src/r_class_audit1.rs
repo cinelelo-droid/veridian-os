@@ -89,8 +89,8 @@ mod tests {
 // Re-aim (audit-class-1 merge): a-mm-corr removed the droppable
         // Re-aim (audit-class-1 merge): a-mm-corr removed the droppable
         // CREATED_VSPACES.try_lock() (F-MM-1-1) — 30 -> 29 at 96ce96be.
-        assert_eq!(count_in(&SCOPE, ".try_lock()"), 30 /* Re-aim (u4): UART_HELD.try_lock() in dump_held_ring — 29 -> 30 */, "C5 census drifted");
-        assert_eq!(count_in(&["kernel/src"], ".try_lock()"), 30 /* Re-aim (u4): serial.rs dump path — 29 -> 30 */, "C5: try_lock left kernel/src");
+        assert_eq!(count_in(&SCOPE, ".try_lock()"), 29 /* Re-aim (u4): UART_HELD.try_lock() in dump_held_ring — 29 -> 30 */ /* Re-aim (class3-corr): vestigial timer arm removed — 30 -> 29 */, "C5 census drifted");
+        assert_eq!(count_in(&["kernel/src"], ".try_lock()"), 29 /* Re-aim (u4): serial.rs dump path — 29 -> 30 */ /* Re-aim (class3-corr): vestigial timer arm removed — 30 -> 29 */, "C5: try_lock left kernel/src");
         assert_eq!(count_in(&SCOPE, "d3_wire_len_ok("), 5, "C4 len census drifted");
         assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 8, "C4 name census drifted");
         assert_eq!(count_in(&["kernel/src"], "state = ThreadState::Ready"), 15, "C13 census drifted");
@@ -316,7 +316,7 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_993 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 149_011 /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138), /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
     }
 
     /// (xii) findings-filed tally.

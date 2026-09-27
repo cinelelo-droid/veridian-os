@@ -283,6 +283,13 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
 
+    // class3-corr (F-C3C-1): the virtio twin shares the single
+    // table-extent gate every other ELF consumer consults before
+    // iterating program headers.
+    if !phdr_table_in_bounds(ehdr, elf_data.len()) {
+        print("[loader] Invalid program header table\n");
+        return;
+    }
     for i in 0..phnum {
         // F-MEM-1-7: checked phdr arithmetic — a hostile phoff/phnum
         // wraps `phdr_offset` or its end into a small in-bounds value.
@@ -793,8 +800,19 @@ fn agent_staged_pages(
     let phnum = ehdr.e_phnum as usize;
     let mut pages = 0u64;
     for i in 0..phnum {
-        let phdr_offset = ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+        // class3-corr (F-C3C-1): checked table-entry arithmetic — the
+        // `phdr_table_in_bounds` gate above already proved the extent;
+        // this keeps each offset non-wrapping by construction (the
+        // F-MEM-1-7 shape the sibling loaders carry).
+        let Some(phdr_offset) = (ehdr.e_phoff as usize)
+            .checked_add(i.checked_mul(size_of::<Elf64_Phdr>()).unwrap_or(usize::MAX))
+        else {
+            continue; // malformed phdr — the staging loop refuses it
+        };
+        let Some(phdr_end) = phdr_offset.checked_add(size_of::<Elf64_Phdr>()) else {
+            continue;
+        };
+        if phdr_end > elf_data.len() {
             continue; // malformed phdr — the staging loop refuses it
         }
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
@@ -1919,8 +1937,18 @@ fn elf_load_pages(ehdr: &Elf64_Ehdr, elf_data: &[u8]) -> Option<u64> {
     let phnum = ehdr.e_phnum as usize;
     let mut pages = 0u64;
     for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+        // class3-corr (F-C3C-1): checked table-entry arithmetic — the
+        // `phdr_table_in_bounds` gate above already proved the extent;
+        // this keeps each offset non-wrapping by construction.
+        let Some(phdr_offset) = phoff
+            .checked_add(i.checked_mul(size_of::<Elf64_Phdr>()).unwrap_or(usize::MAX))
+        else {
+            return None;
+        };
+        let Some(phdr_end) = phdr_offset.checked_add(size_of::<Elf64_Phdr>()) else {
+            return None;
+        };
+        if phdr_end > elf_data.len() {
             return None;
         }
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };

@@ -10404,8 +10404,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class2_corr",
         "r_class2_corr_rev1", /* Re-aim (class2-corr-rev-1): this lane's mod admitted at END */
         "r_class2_r2_corr", /* Re-aim (class2-r2-corr): this lane's mod admitted at END */
+        "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
+        "r_class_audit3", /* Re-aim (audit-class-3): class audit mod admitted sorted */
         "r_class_rev1",
         "r_class_rev_corr_rev1",
         "r_class_rrc_rev1", /* Re-aim (class-rrc-rev-1) */
@@ -10783,6 +10785,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-cap-1 |",
         "| audit-class-1 |",
         "| audit-class-2 |",
+        "| audit-class-3 |", /* Re-aim (audit-class-3): class audit row admitted sorted */
         "| audit-cnode-1 |",
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
@@ -10821,6 +10824,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class-rrc-rev-1 |", /* Re-aim (class-rrc-rev-1) */
         "| class2-corr-rev-1 |", /* Re-aim (class2-corr-rev-1): this lane's ledger row admitted at END */
         "| class2-r2-corr |", /* Re-aim (class2-r2-corr): this lane's ledger row admitted at END */
+        "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -11218,3 +11222,23 @@ pub mod r_shellverbs_r1_corr;
 // the shellverbs chain's decls at END — every prior END-reaching reader
 // carries the successor_admits hatch.
 pub mod r_audit_merge3;
+
+// Re-aim (merge class-3): the audit-class-3 decl appends after the
+// shellverbs + audit-merge-3 decls at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+// `r_class_audit3` — the audit-class-3 class-scoped audit: exact census
+// pins for try_lock (44 sites, 9 files), drop() callsites (102), the
+// unchecked ELF-header arithmetic sites in init's loader, and every
+// eviction→release pair enumerated in docs/audit-class-3.md.
+pub mod r_class_audit3;
+
+// Re-aim (merge class-3): the class3-corr decl appends after the
+// audit-class-3 decl at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+// `r_class3_corr` — the class-3 corrective: shared phdr gate on all
+// five ELF consumers + zero residual unchecked phdr arithmetic
+// (F-C3C-1), settled-only pending-exit record consume (F-C3B-1),
+// checked vfs stream width (F-C3C-2), Option-refusing int4 weights
+// (F-C3C-3), vestigial timer arm removed (F-C3D-1), tmpfs DELETE arena
+// erase (F-C3B-2) — docs/corr/CLASS3-CORRECTIVE.md.
+pub mod r_class3_corr;

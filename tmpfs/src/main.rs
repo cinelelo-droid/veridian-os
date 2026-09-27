@@ -692,6 +692,13 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => {
                     let files = unsafe { &mut *(&raw mut FILES) };
+                    // class3-corr (F-C3B-2): erase the file's resident
+                    // arena span before freeing the slot — a bounded
+                    // `len`-sized fill on a rare control op, no write-
+                    // posture change; a later slot reuse can't surface
+                    // the freed bytes.
+                    let arena = unsafe { &mut *(&raw mut ARENA) };
+                    arena[f][..files[f].len as usize].fill(0);
                     files[f].used = false;
                     files[f].len = 0;
                     files[f].name_len = 0;

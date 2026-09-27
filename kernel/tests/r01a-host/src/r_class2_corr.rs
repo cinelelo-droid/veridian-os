@@ -39,7 +39,7 @@ mod tests {
         // spawn_driver_domain).
         assert_eq!(
             l.matches("phdr_table_in_bounds(ehdr, elf_data.len())").count(),
-            4,
+            5, // Re-aim (class3-corr): F-C3C-1 shared the helper to the virtio twin — five consumers, one gate.
             "phdr_table_in_bounds coverage drifted"
         );
         // Every spawn_agent failure edge unwinds — count the call sites.

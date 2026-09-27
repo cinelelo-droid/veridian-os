@@ -1,0 +1,43 @@
+class3-corr — gate tails (verbatim)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (final run, sidecar present)
+    test result: ok. 5725 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (bootstrap run pre-sidecar: 5723 passed; 2 failed — sidecar_present +
+     r42_2 cluster-sum pending the R0_14 row re-derivation; both green after)
+
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 24e1a38b177c — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel
+    warning: `veridian-kernel` (bin "veridian-kernel") generated 538 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-kernel --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p init
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p registry
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+Re-derive notes:
+- kernel/src recount at lane tip: (246, 149_011, 574, 138) — +18 vs
+  pre-corrective 148_993 (scheduler +19 retained-record leg, timer.rs
+  −5 vestigial arm, syscall/mod.rs untouched).
+- loader.rs LoC: 4,464 -> 4,492 (+28); `phdr_table_in_bounds(ehdr,`
+  callers 4 -> 5 (virtio twin joined the shared gate).
+- init phdr raw-offset sites `phdr_offset = phoff + i * size_of` -> 0.
+- try_lock census: 30 -> 29 scope-wide; kernel/src files 9 -> 8.
+- llm_agent: main.rs 887 -> 893, microtensor.rs 733 -> 744 (Option
+  conversion); vfs_server 1,239 -> 1,241 (checked_mul); tmpfs 714 ->
+  721 (arena erase).

@@ -966,6 +966,12 @@ fn name_from_words(words: &[u64]) -> [u8; 32] {
 // cursor, so the only idempotent re-drive is the whole range.
 
 fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
+    // class3-corr (F-C3C-2): refuse a count whose byte extent wraps —
+    // `count * 512` was unchecked; a wrapped stream bound would
+    // truncate the pull and desync the provider cursor forever.
+    let Some(stream) = (count as usize).checked_mul(512) else {
+        return Err(VfsError::IoError);
+    };
     for _ in 0..PROVIDER_RETRIES {
         let first = call_words(ep, &[D3_OP_LOAD_RANGE, lba, count, 0, 0, 0, 0, 0]);
         if first != D3_OP_CHUNK {
@@ -977,7 +983,6 @@ fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult
         // The provider streams exactly `count * 512` bytes — the pull
         // must consume ALL of them even when the caller's buffer is
         // short, or the cursor never reaches DONE.
-        let stream = count as usize * 512;
         let mut off = 0usize;
         let mut complete = true;
         while off < stream {
