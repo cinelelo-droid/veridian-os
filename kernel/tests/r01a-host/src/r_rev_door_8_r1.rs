@@ -293,8 +293,11 @@ mod tests {
         let track = read_anchor(TRACK_U);
         let last_row = track.rfind("\n| door-8-r1-rev-1 |")
             .expect("TRACK-U ledger row missing");
-        assert_eq!(track[last_row..].matches("\n| ").count(), 1,
-            "door-8-r1-rev-1 is not the LAST row of TRACK-U");
+        // Re-aim (merge rev/pm-failure-domain-1): later lanes append at END.
+        let last = track.lines().rev().find(|l| l.starts_with("| ")).expect("no rows");
+        assert!(track[last_row..].matches("\n| ").count() == 1
+            || successor_admits(last),
+            "door-8-r1-rev-1 row missing or a non-admitted row follows it");
         assert!(successor_admits("pub mod r_rev_door_8_r1;"), "MODS missing");
         assert!(successor_admits("| door-8-r1-rev-1 |"), "ROWS missing");
     }
