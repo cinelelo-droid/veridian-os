@@ -451,21 +451,22 @@ mod tests {
 
     // ── R-KVCACHE-REV-1-2 (major): wrapped-source fork rotation ──
 
-    /// DEFECT PIN — `fork_sequence_prefix` on a full source whose
-    /// `head_token % block_size != 0` shares block-boundary ranges,
-    /// not the logical prefix: the forked sequence's logical 0
-    /// answers the source's NEWEST token. Asserts today's observable
-    /// truth; a corrective that fixes the rotation flips these
-    /// expectations — re-aim then.
+    /// Re-aim (kvcache-r1-corr): the rotation is FIXED. A wrapped
+    /// source whose `head_token % block_size != 0` no longer shares
+    /// block-boundary ranges — the fork copies the logical prefix
+    /// token-wise into fresh pool blocks through the same
+    /// logical→physical translation the read path uses, so the
+    /// target answers the prefix tokens in order; a pool too dry to
+    /// cover the copy refuses `OutOfPhysicalBlocks` before minting.
     #[test]
     fn r2_fork_wrapped_unaligned_rotates_prefix_functional() {
-        let cfg = multi_config(3, 4);
-        let mut keys = [0f32; 16];
-        let mut values = [0f32; 16];
-        let mut table = [usize::MAX; 6];
-        let mut states = [SequenceState::default(); 3];
-        let mut free = [0usize; 4];
-        let mut rcs = [0u16; 4];
+        let cfg = multi_config(4, 6);
+        let mut keys = [0f32; 24];
+        let mut values = [0f32; 24];
+        let mut table = [usize::MAX; 8];
+        let mut states = [SequenceState::default(); 4];
+        let mut free = [0usize; 6];
+        let mut rcs = [0u16; 6];
         let mut cache = MultiSeqKvCache::new_with_ref_counts(
             cfg, &mut keys, &mut values, &mut table, &mut states, &mut free, &mut rcs,
         )
@@ -480,48 +481,55 @@ mod tests {
                 .expect("seq0 push");
         }
 
-        // The source reads its own correct window — the rotation is
-        // only in the SHARE.
+        // The source reads its own correct window — the fix is in
+        // the fork's block mapping, not the ring's translation.
         assert_eq!(cache.get_key(s0, 0, 0, 0).unwrap(), &[1.0, 1.0][..]);
         assert_eq!(cache.get_key(s0, 0, 0, 3).unwrap(), &[4.0, 4.0][..]);
 
-        // prefix = 2 shares the physical block containing the window
-        // start — block-boundary-aligned, not window-aligned.
+        // prefix = 2: the target's logical 0/1 now answer T1/T2 — the
+        // source's logical prefix, copied into a fresh pool block.
         let s1 = cache
             .fork_sequence_prefix(s0, 1, 2)
             .expect("partial fork mints");
         assert_eq!(
             cache.get_key(s1, 0, 0, 0).unwrap(),
-            &[4.0, 4.0][..],
-            "R-2: tgt logical 0 serves the source's NEWEST token"
+            &[1.0, 1.0][..],
+            "R-2 fixed: tgt logical 0 serves the logical prefix"
         );
-        assert_eq!(cache.get_key(s1, 0, 0, 1).unwrap(), &[1.0, 1.0][..]);
+        assert_eq!(cache.get_key(s1, 0, 0, 1).unwrap(), &[2.0, 2.0][..]);
 
-        // A full fork rotates the same way: {T4,T1,T2,T3}.
+        // A full fork reads the same logical order: {T1,T2,T3,T4}.
         let s2 = cache
             .fork_sequence_prefix(s0, 2, 4)
             .expect("full fork mints");
-        for (i, want) in [4.0f32, 1.0, 2.0, 3.0].iter().enumerate() {
+        for (i, want) in [1.0f32, 2.0, 3.0, 4.0].iter().enumerate() {
             assert_eq!(
                 cache.get_key(s2, 0, 0, i).unwrap(),
                 &[*want, *want][..],
-                "R-2: full fork rotated by src_head % block_size"
+                "R-2 fixed: full fork serves the window in order"
             );
         }
+
+        // The copy path draws fresh blocks; a pool too dry to cover
+        // the copy refuses typed before minting (pool now has 1 free
+        // block, the copy needs 2).
+        assert_eq!(
+            cache.fork_sequence_prefix(s0, 3, 4),
+            Err(KvCacheError::OutOfPhysicalBlocks),
+            "copy fork on a dry pool must refuse before minting"
+        );
+        assert_eq!(cache.active_sequences(), 3);
         cache.validate_invariants().expect("invariants hold");
     }
 
     // ── R-KVCACHE-REV-1-1 (minor): checked_add ordering ─────────
 
-    /// The corrective documents `pos_head` bumps "computed before
-    /// any state moves" — true only in multi.rs. Ring checks inside
-    /// `commit_token()` invoked after the slice writes and the cursor
-    /// bump; paged checks after its whole write loop. At the
-    /// usize::MAX horizon a refused push leaves written cells (paged,
-    /// ring `push_full_token`) or a wedged `inflight_slices ==
-    /// layers*kv_heads` cursor (ring `push_token`). Source anchors
-    /// bind today's order — a corrective hoisting the check above
-    /// the writes re-aims here.
+    /// Re-aim (kvcache-r1-corr): the check is hoisted — all three
+    /// flavours compute `next_pos` before the first state mutation,
+    /// matching multi.rs's sanctioned order. ring's `commit_token`
+    /// now receives the pre-checked value and is infallible; paged's
+    /// `checked_add` sits ahead of `insert_slot` and the write loop.
+    /// At the usize::MAX horizon a refused push leaves nothing behind.
     #[test]
     fn r1_pos_head_check_after_writes_ring_paged_source() {
         let ring = flat(&read_anchor(KV_RING));
@@ -535,26 +543,30 @@ mod tests {
             ),
             "multi's next_pos no longer precedes the write legs"
         );
-        // ring.rs: the check lives inside commit_token, called after
-        // the writes and the inflight_slices bump.
-        assert!(
-            ring.contains(
-                "self.inflight_slices+=1;ifself.inflight_slices==self.layout.shape.layers*kv_heads{self.commit_token()?;}"
+        // ring.rs: the same pre-write check guards BOTH push arms —
+        // checked_add immediately before `let slot = self.head_token;`.
+        assert_eq!(
+            count(
+                &ring,
+                "letnext_pos=self.pos_head.checked_add(1).ok_or(KvCacheError::InvariantViolation)?;letslot=self.head_token;"
             ),
-            "ring's pos_head check moved above the writes?"
+            2,
+            "ring's pos_head check no longer precedes the writes in both arms"
         );
+        // `commit_token` is now the infallible seam receiving the
+        // pre-checked `next_pos` — the check no longer lives inside it.
         assert!(
-            ring.contains(
-                "fncommit_token(&mutself)->Result<(),KvCacheError>{letnext_pos=self.pos_head.checked_add(1)"
-            ),
-            "ring's checked_add no longer inside commit_token"
+            ring.contains("fncommit_token(&mutself,next_pos:usize){")
+                && !ring.contains("fncommit_token(&mutself)->Result"),
+            "ring's commit seam shape drifted"
         );
-        // paged.rs: checked_add sits after the write loop.
+        assert_eq!(count(&ring, "self.commit_token(next_pos);"), 2);
+        // paged.rs: checked_add precedes insert_slot and the write loop.
         assert!(
             paged.contains(
-                "self.values[dest_range].copy_from_slice(&values[input_range]);}}letnext_pos=self.pos_head.checked_add(1).ok_or(KvCacheError::InvariantViolation)?;"
+                "letnext_pos=self.pos_head.checked_add(1).ok_or(KvCacheError::InvariantViolation)?;letinsert_slot=self.head_token;"
             ),
-            "paged's checked_add moved above its write loop?"
+            "paged's checked_add no longer precedes its write loop"
         );
     }
 

@@ -10476,6 +10476,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_rev1",
         "r_kvcache_audit1",
         "r_kvcache_corr",
+        "r_kvcache_r1_corr",
         "r_kvcache_rev1",
         "r_llm_audit1",
         "r_llm_corr",
@@ -10820,6 +10821,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| iommu-rev-1 |",
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
+        "| kvcache-r1-corr |",
         "| kvcache-rev-1 |",
         "| llm-r1-corr |",
         "| llm-r1-rev |",
@@ -10957,4 +10959,9 @@ pub mod r_mtcore_corr;
 // a-kvcache-corr (bdf86d48): REVISE 0c/1M/1m/2n — claims verified,
 // wrapped-source fork rotation + pos_head-check ordering residuals.
 pub mod r_kvcache_rev1;
+
+// `r_kvcache_r1_corr` — the kvcache-r1-corr corrective: all four
+// kvcache-rev-1 findings closed (fork logical-prefix mapping, pos_head
+// check ordering, dead-arm docs, F-11 claim).
+pub mod r_kvcache_r1_corr;
 
