@@ -331,8 +331,10 @@ mod tests {
     /// (axis 2 — SOUND evidence) the table is `(idx, vspace,
     /// committed)` quads; `record_pending_exit` writes `committed =
     /// false`; `release_pending_exit` clears the row to
-    /// `(usize::MAX, ZERO, false)` idx-scoped (a recycled index inherits
-    /// no stale flag; re-aimed a-sch-corr — `usize::MAX` sentinel); the
+    /// `(usize::MAX, ZERO, false)` occupant-keyed on
+    /// `(idx, vspace, vspace_generation)` (a recycled index inherits
+    /// no stale flag; re-aimed a-sch-corr — `usize::MAX` sentinel;
+    /// Re-aim (class3-r3-corr) — triple-keyed, R-CLASS3-R2-2); the
     /// reader is a committed-only `.iter().any()`.
     #[test]
     fn axis2_pending_table_triple_shape() {
@@ -352,7 +354,10 @@ mod tests {
         let release = between(&s, "pub fn release_pending_exit", "\n}\n");
         // Re-aim (a-sch-corr): A-SCH-1-2 resolved — the empty-sentinel
         // is `usize::MAX`, never a live index.
-        for needle in ["slot.0==thread_idx", "(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false)"] {
+        // Re-aim (class3-r3-corr): the release now keys the full
+        // (idx, vspace, vspace_generation) occupant triple
+        // (R-CLASS3-R2-2), like the restores/consume.
+        for needle in ["slot.0==thread_idx&&slot.1==vspace&&slot.2==vspace_generation", "(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false)"] {
             assert!(release.contains(needle), "release_pending_exit lost `{needle}`");
         }
         let reader = between(&s, "fn pending_exit_committed", "\n}\n");
@@ -420,7 +425,7 @@ mod tests {
         let m = read_anchor(SYSCALL);
         let record = pos(&m, "scheduler::record_pending_exit(self_idx");
         let destroy = pos(&m, "crate::cap::space::destroy_cspace(&own_cspace)");
-        let release = pos(&m, "scheduler::release_pending_exit(self_idx)");
+        let release = pos(&m, "scheduler::release_pending_exit("); // Re-aim (class3-r3-corr): multi-arg keyed call
         let mark = pos(&m, "scheduler::mark_dying_commit_pending_exit(self_idx)");
         let block = pos(&m, "scheduler::block_current(ThreadState::Inactive)");
         assert!(

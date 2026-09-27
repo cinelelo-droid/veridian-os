@@ -3982,12 +3982,14 @@ pub fn delete_thread_door(
 /// The pending-exit reaper's own erase. Its COMMITTED record is the
 /// reaper's to consume, so the door-facing committed-exit refusal
 /// (F-TCB-1-5) must not refuse it — every other gate (incarnation,
-/// migration, switch slot, vCPU) still stands. The in-erase stamp
-/// writes NO exit-status record: the thread's EXITED/FAULTED record was
-/// already written at the terminal transition and is the reaper's to
-/// consume — stamping KILLED here would misreport the death
-/// (F-ES1-2); first-terminal-wins would block it anyway, the flag
-/// keeps the intent explicit.
+/// migration, switch slot, vCPU) still stands. The in-erase stamp writes
+/// `KILLED | EXIT_REASON_KERNEL_TEARDOWN`: when the victim's own
+/// EXITED/FAULTED record already stands, first-terminal-wins makes the
+/// stamp a no-op (F-ES1-2 — it can never misreport a recorded death);
+/// when the victim was erased inside the commit→stamp window
+/// (R-CLASS3-R2-3 — a deleter's mark plus the victim's tick-park
+/// before its own `record_exit_status` ran), it is the only record
+/// the death gets.
 fn delete_thread_reaping(
     thread_idx: usize,
     expected_generation: Option<u64>,
@@ -3996,8 +3998,10 @@ fn delete_thread_reaping(
 }
 
 /// `kill_reason` (exit-status-r1-corr / F-ES1-2): the KILLED-class
-/// `code` stamped inside the erase hold — ignored when `reaping` (the
-/// reaper never authors a kill record).
+/// `code` stamped inside the erase hold on the door/internal path.
+/// The reaper arm stamps its own `KILLED | EXIT_REASON_KERNEL_TEARDOWN`
+/// under first-terminal-wins (R-CLASS3-R2-3) — its `kill_reason`
+/// argument stays unused.
 fn delete_thread_impl(
     thread_idx: usize,
     expected_generation: Option<u64>,
@@ -4268,19 +4272,40 @@ fn delete_thread_impl(
             )
         });
 
+        // class3-r3-corr (R-CLASS3-R2-2): capture the ERASED occupant's
+        // vspace identity for the post-erase release — the index is
+        // live for reissue across the erase→release gap, and the
+        // release must hit only a record minted for THIS incarnation,
+        // never a recycled occupant's fresh speculative one.
+        let erased_vspace = entry.tcb.vspace_root;
+        let erased_vspace_gen = entry.tcb.vspace_generation;
+
         // Free the slot and release BOTH scheduler locks before any VMM
         // edit: unmap_page takes the page-table edit lock and the TLB
         // coordinator, and holding THREADS/CORE_QUEUES across that edit
         // closes an AB-BA cycle with the shootdown completion path.
-        // exit-status-r2-corr (F-ES1R1-1): stamp-then-erase — the
-        // non-reaper erase's `KILLED | kill_reason` record lands inside
-        // THIS CQ+THREADS hold ahead of the slot clear (EXIT_STATUS is
-        // leaf-ordered — the fault-reply park already takes it under
-        // CQ+THREADS), past every fail point, so no observer can see
-        // the index erased with its record absent; the reaper stamps
-        // nothing — its own EXITED/FAULTED record stands (F-ES1-2).
+        // exit-status-r2-corr (F-ES1R1-1): stamp-then-erase — every
+        // erase's `KILLED`-class record lands inside THIS CQ+THREADS
+        // hold ahead of the slot clear (EXIT_STATUS is leaf-ordered —
+        // the fault-reply park already takes it under CQ+THREADS), past
+        // every fail point, so no observer can see the index erased
+        // with its record absent. class3-r3-corr (R-CLASS3-R2-3): the
+        // reaper's erase stamps too — `KILLED | EXIT_REASON_KERNEL_
+        // TEARDOWN` is a first-terminal-wins no-op while the victim's
+        // own EXITED/FAULTED stands, and is the ONLY record a
+        // committed-but-unstamped exit gets (a deleter's mark plus the
+        // victim's tick-park inside the commit→stamp window strands the
+        // dying+Inactive incumbent before its `record_exit_status`
+        // runs). (F-ES1-2's concern — misreporting over a standing
+        // terminal record — is exactly what first-terminal-wins
+        // forbids.)
         match reaping {
-            true => {}
+            true => record_exit_status(
+                thread_idx,
+                dead_generation,
+                (crate::syscall::EXIT_CLASS_KILLED << 32)
+                    | crate::syscall::EXIT_REASON_KERNEL_TEARDOWN,
+            ),
             false => record_exit_status(
                 thread_idx,
                 dead_generation,
@@ -4329,8 +4354,11 @@ fn delete_thread_impl(
         // "RETAINED"). The door path is unchanged: a committed record
         // refuses a door erase at the gates above, so this release only
         // ever drains uncommitted/speculative leftovers on a free index.
+        // class3-r3-corr (R-CLASS3-R2-2): the release keys the erased
+        // occupant's full (idx, vspace, vspace_generation) — a recycled
+        // index's fresh record survives the stale drain.
         if !reaping {
-            release_pending_exit(thread_idx);
+            release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);
         }
 
         // The index is free: clear EVERY captured cap-space binding so
@@ -4729,13 +4757,26 @@ pub fn record_pending_exit(
 
 /// R-19-3 §3.10: undo a `record_pending_exit` when the CSpace destroy it
 /// preceded fails — the record was speculative and the process stays
-/// intact, so the table entry must not leak. Also the erase-path and
-/// reaper drains: every site is idx-scoped, so a recycled index can never
-/// inherit a stale `committed` flag (the row clears to `false`).
-pub fn release_pending_exit(thread_idx: usize) {
+/// intact, so the table entry must not leak. Also the erase-path drain.
+/// class3-r3-corr (R-CLASS3-R2-2): the release is keyed on the record's
+/// full `(idx, vspace, vspace_generation)` identity — the same triple
+/// the reaper's consume keys — because the erase→release gap leaves the
+/// freed index live for reissue, and an idx-scoped clear could eat a
+/// recycled occupant's fresh speculative record (committed exit gone
+/// record-less → VSpace leak + permanent Inactive wedge). Callers pass
+/// the identity they recorded: the exit-failure rollback its own
+/// `own_vspace`/`own_vspace_generation`, the door erase the erased
+/// occupant's captured (vspace_root, vspace_generation). A recycled
+/// index still inherits no stale `committed` flag (the row clears to
+/// `false`).
+pub fn release_pending_exit(
+    thread_idx: usize,
+    vspace: crate::mm::address::PhysAddr,
+    vspace_generation: u64,
+) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
-        if slot.0 == thread_idx {
+        if slot.0 == thread_idx && slot.1 == vspace && slot.2 == vspace_generation {
             *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);
         }
     }
@@ -5073,10 +5114,23 @@ pub extern "C" fn clear_last_switched_out() {
         // contract-intact VSpace under blocked siblings; the door's
         // own post-erase release is the correct drain for uncommitted
         // leftovers, so the sweep skips them.
+        //
+        // class3-r3-corr (R-CLASS3-R2-1): the `dying && Inactive` arm
+        // now also requires `*committed`. The only producer of
+        // `dying && Inactive` over a still-SPECULATIVE record is the
+        // deleter-mark transient: a door/internal delete marks the
+        // exiting thread dying (T2) inside the record→commit window,
+        // and the victim's own timer tick parks the marked-Running
+        // current Inactive before the mark→erase span closes. Reaping
+        // here would destroy-drive a record whose exit may still
+        // abort — the same speculative-destroy class as R-CLASS3-R1-1,
+        // through the wider mark→erase window. Skipping is always
+        // correct: the deleter's own erase+release (or a refusal's
+        // restore) drains the speculative row.
         let incumbent = {
             let thread = THREADS[*idx].lock();
             match thread.as_ref() {
-                Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive => {
+                Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive && *committed => {
                     Some(Some(entry.tcb.generation))
                 }
                 Some(entry) if !entry.tcb.dying && *committed => Some(None),

@@ -371,7 +371,7 @@ mod tests {
             .find("forqueueinCORE_QUEUES.iter()")
             .expect("the sweep moved");
         let release_at = del_body
-            .find("release_pending_exit(thread_idx)")
+            .find("release_pending_exit(thread_idx,erased_vspace,erased_vspace_gen)") // Re-aim (class3-r3-corr): keyed call
             .expect("the pending-exit release moved");
         assert!(
             erase_at < sweep_at && sweep_at < release_at,

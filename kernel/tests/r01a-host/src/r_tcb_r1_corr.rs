@@ -88,8 +88,8 @@ mod tests {
         // The reaper's probe still requires `dying && Inactive` — the
         // demote target is that collectable shape, not a third limbo.
         assert!(f.contains(
-            "Some(entry)ifentry.tcb.dying&&entry.tcb.state==ThreadState::Inactive=>"
-        ));
+            "Some(entry)ifentry.tcb.dying&&entry.tcb.state==ThreadState::Inactive&&*committed=>"
+        )); // Re-aim (class3-r3-corr): the arm is committed-gated (R-CLASS3-R2-1)
         // `block_current`'s `s == state` arm admits the already-Inactive
         // marked thread — the no-IRQ path parks identically (backstop).
         assert!(f.contains("||s==state{entry.tcb.state=state;state_is_blocked=true;"));

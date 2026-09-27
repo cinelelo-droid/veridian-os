@@ -148,7 +148,7 @@ mod tests {
         // (a) the release inside delete_thread_impl is door-facing only.
         let i = s.find("fn delete_thread_impl(").unwrap();
         let body = &s[i..(i + 20_000).min(s.len())];
-        let rel = body.find("release_pending_exit(thread_idx)").unwrap();
+        let rel = body.find("release_pending_exit(thread_idx,").unwrap(); // Re-aim (class3-r3-corr): keyed call
         let window = &body[rel.saturating_sub(300)..rel];
         // Re-aim (merge class3-r1-corr): the corrective gated the
         // release — the door-facing erase drains leftovers, the

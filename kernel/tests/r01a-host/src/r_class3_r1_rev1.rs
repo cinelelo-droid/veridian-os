@@ -54,7 +54,9 @@ mod tests {
     fn r1_rev_release_runs_post_erase_gap() {
         let sched = read_anchor(SCHED);
         assert_eq!(
-            sched.matches("release_pending_exit(thread_idx);").count(),
+            sched
+                .matches("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);") // Re-aim (class3-r3-corr): keyed call
+                .count(),
             1,
             "release_pending_exit call-site census drifted"
         );
@@ -68,7 +70,9 @@ mod tests {
         let tail = &sched[imp..];
         let none_free = tail.find("*thread = None;").unwrap();
         let gate = tail.find("if !reaping {").unwrap();
-        let rel = tail.find("release_pending_exit(thread_idx);").unwrap();
+        let rel = tail
+            .find("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);") // Re-aim (class3-r3-corr): keyed call
+            .unwrap();
         assert!(
             none_free < gate && gate < rel,
             "defect shape changed: erase < !reaping < release no longer holds"

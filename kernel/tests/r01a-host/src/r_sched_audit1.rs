@@ -732,7 +732,9 @@ mod tests {
         // Re-aim (class3-r2-corr): the committed-gated `None` arm's
         // rationale comment widened the recs->gate span past 1400 —
         // re-derived window.
-        let sweep_body = &sched[sweep_start..(sweep_start + 2000).min(sched.len())];
+        // Re-aim (class3-r3-corr): the R2-1 gate's rationale comment
+        // widened the span past 2000 — re-derived window.
+        let sweep_body = &sched[sweep_start..(sweep_start + 2600).min(sched.len())];
         assert!(
             sweep_body.contains("slot.0!=usize::MAX"),
             "the sweep's table scan moved"

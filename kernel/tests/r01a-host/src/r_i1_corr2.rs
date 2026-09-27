@@ -161,7 +161,7 @@ mod tests {
         );
         let body = delete_thread_body(&s);
         let erase_at = pos(body, "*thread = None;");
-        let release_at = pos(body, "release_pending_exit(thread_idx)");
+        let release_at = pos(body, "release_pending_exit(thread_idx,"); // Re-aim (class3-r3-corr): keyed call
         let sweep_at = pos(body, "unbind_all_tcb_objects_bound_to(");
         assert!(
             erase_at < release_at && release_at < sweep_at,

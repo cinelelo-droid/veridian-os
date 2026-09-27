@@ -164,7 +164,7 @@ mod tests {
         let arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
         let record_at = pos(arm, "record_pending_exit(self_idx, own_vspace, own_vspace_generation)");
         let destroy_at = pos(arm, "destroy_cspace(&own_cspace)");
-        let release_at = pos(arm, "release_pending_exit(self_idx)");
+        let release_at = pos(arm, "release_pending_exit("); // Re-aim (class3-r3-corr): multi-arg keyed call
         let mark_at = pos(arm, "mark_dying_commit_pending_exit(self_idx)");
         let block_at = pos(arm, "block_current(ThreadState::Inactive)");
         assert!(
@@ -278,16 +278,16 @@ mod tests {
         let f = flat(&s);
         assert!(
             f.contains(
-                "pubfnrelease_pending_exit(thread_idx:usize){\
+                "pubfnrelease_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr,vspace_generation:u64,){\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==thread_idx{\
+                 forslotintable.iter_mut(){ifslot.0==thread_idx&&slot.1==vspace&&slot.2==vspace_generation{\
                  *slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);}}}"
             ),
-            "release_pending_exit's idx-scoped clear body changed"
+            "release_pending_exit's keyed clear body changed" // Re-aim (class3-r3-corr): (idx, vspace, gen) occupant key
         );
         let del = &s[pos(&s, "fn delete_thread")..pos(&s, "fn reap_exited_thread")];
         assert!(
-            pos(del, "*thread = None") < pos(del, "release_pending_exit(thread_idx)"),
+            pos(del, "*thread = None") < pos(del, "release_pending_exit(thread_idx,"), // Re-aim (class3-r3-corr): keyed call
             "the erase→release ordering moved — the stale-record window"
         );
         let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");

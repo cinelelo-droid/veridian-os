@@ -170,7 +170,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(killed_sites, 3 /* Re-aim (exit-status-r1-corr): TCB_DELETE arm + erase tail + fault-reply park; Re-aim (exit-status-r2-corr): tail -> in-erase hold */, "KILLED<<32 write sites drifted");
+        assert_eq!(killed_sites, 4 /* Re-aim (exit-status-r1-corr): TCB_DELETE arm + erase tail + fault-reply park; Re-aim (exit-status-r2-corr): tail -> in-erase hold; Re-aim (class3-r3-corr): +1 — the reaper arm stamps too (R-CLASS3-R2-3) */, "KILLED<<32 write sites drifted");
         assert_eq!(faulted_sites, 1, "FAULTED<<32 write sites drifted");
     }
 
@@ -453,7 +453,7 @@ mod tests {
         }
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (246, 149_520 /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */, 574, 138),
+            (246, 149_582 /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */, 574, 138), /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
             "kernel/src recount drifted (exit-status-1 measured truth)"
         );
     }

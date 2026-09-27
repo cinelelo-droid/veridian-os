@@ -1561,10 +1561,18 @@ pub mod sched {
             false
         }
 
-        pub fn release_pending_exit(thread_idx: usize) {
+        /// class3-r3-corr (R-CLASS3-R2-2) mirror: the release keys the
+        /// record's full `(idx, vspace, vspace_generation)` identity —
+        /// an idx-scoped clear could eat a recycled occupant's fresh
+        /// record minted inside the erase→release gap.
+        pub fn release_pending_exit(
+            thread_idx: usize,
+            vspace: crate::mm::address::PhysAddr,
+            vspace_generation: u64,
+        ) {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                if slot.0 == thread_idx {
+                if slot.0 == thread_idx && slot.1 == vspace && slot.2 == vspace_generation {
                     *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);
                 }
             }
@@ -10439,6 +10447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class3_r1_rev1", /* Re-aim (class3-r1-rev-1): this lane's mod admitted sorted */
         "r_class3_r2_corr", /* Re-aim (class3-r2-corr): this lane's mod admitted sorted */
         "r_class3_r2_rev1", /* Re-aim (class3-r2-rev-1): this lane's mod admitted sorted */
+        "r_class3_r3_corr", /* Re-aim (class3-r3-corr): this lane's mod admitted sorted */
         "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
@@ -10884,6 +10893,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class3-r1-rev-1 |", /* Re-aim (class3-r1-rev-1): this lane's ledger row admitted sorted */
         "| class3-r2-corr |", /* Re-aim (class3-r2-corr): this lane's ledger row admitted sorted */
         "| class3-r2-rev-1 |", /* Re-aim (class3-r2-rev-1): this lane's ledger row admitted sorted */
+        "| class3-r3-corr |", /* Re-aim (class3-r3-corr): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
@@ -11085,12 +11095,12 @@ pub fn current_value(key: &str) -> &'static str {
         "help:census_row" => " edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname\"",
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
-        // kernel/src recount (246, 149_520, 574, 138).
-        "recount:kernel_loc" => "149_520", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits)
+        // kernel/src recount (246, 149_582, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
+        "recount:kernel_loc" => "149_582", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
 
 // Re-aim (merge class3-r2-corr): END-append union.
-        // kernel/src recount (246, 149_520, 574, 138). /* Re-aim (class3-r2-corr) */
-        "recount:kernel_loc" => "149_520", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm)
+        // kernel/src recount (246, 149_582, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
+        "recount:kernel_loc" => "149_582", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -11656,3 +11666,10 @@ pub mod r_door2_r1_corr;
 // it over a still-speculative record inside the mark->erase span) —
 // docs/reviews/REVIEW-CLASS3-R2.md (REVISE 0c/0M/1m/2n).
 pub mod r_class3_r2_rev1;
+
+// class3-r3-corr: the corrective closing REVIEW-CLASS3-R2 — all three
+// findings fixed in-kernel (committed-gated `dying && Inactive` sweep
+// arm, occupant-keyed `release_pending_exit`, reaper-side
+// KILLED | EXIT_REASON_KERNEL_TEARDOWN stamp inside the erase hold) —
+// docs/corr/CLASS3-R3-CORRECTIVE.md.
+pub mod r_class3_r3_corr;
