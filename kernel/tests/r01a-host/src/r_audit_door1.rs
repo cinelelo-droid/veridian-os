@@ -186,6 +186,12 @@ mod tests {
 
     /// Scoped-file line census — the 22 files the audit enumerates,
     /// exact line counts at 634a8ac4.
+    ///
+    /// Re-aim (merge audit-door-1): three cells re-derived on the merged
+    /// tree — the class-3 corrective landed in between: vfs_server
+    /// +5 (F-C3C-2 checked_mul stream bound), tmpfs +7 (F-C3B-2 DELETE
+    /// arena erase), llm_agent +6 (F-C3C-3 Option-refusing int4 parts +
+    /// checked ELF arithmetic). Mechanism counts above unchanged.
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
@@ -194,8 +200,8 @@ mod tests {
             ("init/src/proc_table.rs", 199),
             ("init/src/loader/spawn_pool.rs", 318),
             ("registry/src/main.rs", 363),
-            ("vfs_server/src/main.rs", 1236),
-            ("tmpfs/src/main.rs", 714),
+            ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
+            ("tmpfs/src/main.rs", 721),       /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */
             ("console/src/main.rs", 543),
             ("assistant/src/main.rs", 3527),
             ("userland_rt/src/lib.rs", 869),
@@ -205,7 +211,7 @@ mod tests {
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 477),
             ("shared/src/console_contract.rs", 334),
-            ("llm_agent/src/main.rs", 887),
+            ("llm_agent/src/main.rs", 893), /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */
             ("vision_agent/src/main.rs", 127),
             ("libveridian/src/ipc.rs", 137),
             ("libveridian/src/types.rs", 193),
@@ -306,6 +312,10 @@ mod tests {
     /// (MODS insert, ROWS insert, END decl block) + 2 in
     /// `r_shellverbs_r1_corr.rs` (successor_admits hatches on its
     /// END-decl and ledger-END-row pins).
+    ///
+    /// Re-aim (merge audit-door-1): the r_shellverbs_r1_corr pair was
+    /// superseded by audit-merge-3's stronger own-row re-aims on the
+    /// base side — the lib.rs count (3) is what survives.
     #[test]
     fn reaim_census() {
         let lib = read_anchor(LIB);

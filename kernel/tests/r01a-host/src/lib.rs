@@ -11275,6 +11275,7 @@ pub mod r_wave_a_c1;
 // Re-aim (merge audit-door-1): the audit-door-1 decl appends after the
 // wave-a-c1 decl at END — every prior END-reaching reader carries the
 // successor_admits hatch.
+// Re-aim (audit-door-1): this lane's pin module appends at END.
 
 // `r_audit_door1` — the audit-door-1 read-only adversarial audit of every
 // userland IPC door/server message handler (AUDIT-DOOR-1): 0c/0M/0m/10
@@ -11284,4 +11285,3 @@ pub mod r_wave_a_c1;
 // registry_srv never-revoked deposits, tmpfs generation horizon,
 // llm_agent one-shot handshake, choreo bit sender-blindness).
 pub mod r_audit_door1;
->>>>>>> origin/audit/door-1
