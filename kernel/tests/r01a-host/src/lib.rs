@@ -10521,6 +10521,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pci_rev1",
         "r_pci_rev1_corr",
         "r_pdpt_corr",
+        "r_pdpt_rev1",
         "r_plat_audit1",
         "r_plat_corr",
         "r_plat_rev1",
@@ -10862,6 +10863,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| mtcore-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
+        "| pdpt-rev-1 |",
         "| a-mm-rev-corr |", /* Re-aim (merge mm-rrc) */
         "| a-mm-rrc-corr |", /* Re-aim (merge mm-rrc) */
         "| mm-rev-1 |", /* Re-aim (merge mm-rrc) */
@@ -11117,3 +11119,10 @@ pub mod r_conf_r1_rev1;
 // sentence-final-punctuation tolerant again, and the u17 fp_hit
 // consumption is pinned instead of exempted.
 pub mod r_conf_r2_corr;
+
+// Re-aim (merge pdpt-rev-1): the rev/pdpt-1 decl appends after the wave4/audit/conf decls at END — every prior END-reaching reader carries the successor_admits hatch.
+
+// `r_pdpt_rev1` — the pdpt-rev-1 independent adversarial review of
+// a-pdpt-corr: kernel-wide PDPT descend census (closes R-PDPT-1-1),
+// arm-before-descend ordering on all 10 sites, merge-survival counts.
+pub mod r_pdpt_rev1;

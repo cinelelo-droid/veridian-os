@@ -1,0 +1,22 @@
+pdpt-rev-1 — adversarial review of a-pdpt-corr (READ-ONLY on production)
+branch rev/pdpt-1 off origin/hoplite/parion-f1e092d0 @ 314577f7
+commit: pdpt-rev-1: ×1 — report docs/reviews/REVIEW-PDPT-1.md, pins kernel/tests/r01a-host/src/r_pdpt_rev1.rs
+
+Gate tails (verbatim):
+
+1) cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   (bootstrap run: 5591 passed / 2 failed — report tally needle + reaim census self-count, both fixed; sidecar written)
+   final: test result: ok. 5593 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.92s
+
+2) bash tools/check-abi-freeze.sh
+   PASS: no manifest-touching commits since latest gated manifest commit c09a3912b8d2 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check -p veridian-kernel
+   Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s  (537 preexisting warnings)
+
+4) cargo check -p veridian-kernel --features virtio
+   Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.41s  (745 warnings, feature-gated code)
+
+5) cargo check -p veridian-kernel --features bringup-self-tests
+   Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.50s  (511 warnings, feature-gated code)
