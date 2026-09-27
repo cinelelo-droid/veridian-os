@@ -175,6 +175,54 @@ pub const CHILD_CSPACE_MBX_FRAME_SLOT: u64 = 10;
 /// agent-profile transport (28.5); the domain path maps no mailbox.
 pub const VFS_MBX_CHILD_VADDR: u64 = 0x0000_7400_0000_0000;
 
+// ── Track U Wave A step 3 (A-c3): bootcheck provisioning contract ───
+//
+// The evidence gauntlet moved out of init's root CSpace into the
+// `bootcheck` domain's Minimal root. init mints its bootstrap masters
+// into the child root at the SAME slot numbers the moved code used
+// inside init, so every `CPTR_*`/`CSPACE_*` constant in the moved legs
+// resolves unchanged. These mints are code-level (not a spec window):
+// the bootcheck spec's `claim_span` stays EMPTY and the slots land
+// post-spawn, before the spawn door is armed. A bootcheck.elf absent
+// from the initramfs leaves every mint a silent no-op.
+//
+// Slots 44..46 are the domain's own fixtures (retyped in-domain, never
+// minted); 48/49 are init mints.
+
+/// IoPort master (0..0xFFFF) — same slot as the init root's.
+pub const BOOTCHECK_IOPORT_SLOT: u64 = BOOTSTRAP_ROOT_IOPORT_SLOT;
+/// Interrupt master (IRQ 0..255) — same slot as the init root's.
+pub const BOOTCHECK_INTERRUPT_SLOT: u64 = BOOTSTRAP_ROOT_INTERRUPT_SLOT;
+/// Reserved/MMIO untyped window — same slot as the init root's.
+pub const BOOTCHECK_MMIO_RESERVED_SLOT: u64 = BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT;
+/// Dedicated RAM untyped for frame-heavy legs — same slot as the init
+/// root's.
+pub const BOOTCHECK_FRAME_UNTYPED_SLOT: u64 = BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT;
+/// Policy manager capability — same slot as the init root's.
+pub const BOOTCHECK_POLICY_SLOT: u64 = BOOTSTRAP_ROOT_POLICY_SLOT;
+/// Managed-TCB cap for the receiver twin (bootcheck-internal retype;
+/// arg0 == 0 — the role the kernel spawned inside init's own spaces).
+pub const BOOTCHECK_RX_TWIN_TCB_SLOT: u64 = 44;
+/// Managed-TCB cap for the r01c2 worker twin (arg0 == 2).
+pub const BOOTCHECK_WORKER_TWIN_TCB_SLOT: u64 = 45;
+/// Scratch frame mapped at INVENTORY_MAP_VADDR: the inventory page is
+/// mapped only into init's vspace, so the domain maps a zeroed page
+/// there — the moved legs' `magic == INVENTORY_MAGIC` guards then fall
+/// through to the no-record arm a claim-free profile takes.
+pub const BOOTCHECK_INV_SCRATCH_SLOT: u64 = 46;
+/// Scratch slot for the presence probes `wait_for_provisioning` and the
+/// R01B3 mode check run through `SYS_CNODE_COPY`.
+pub const BOOTCHECK_PROBE_SCRATCH_SLOT: u64 = 47;
+/// Provisioning-complete sentinel: init mints its copy of the bootcheck
+/// root CNode cap here AFTER `arm_spawn_door` — the domain spins on this
+/// slot before touching any provisioned cap, so the gauntlet cannot
+/// outrun the post-spawn mints and the boot order stays
+/// spawn → provision → arm-door → gauntlet.
+pub const BOOTCHECK_READY_SLOT: u64 = 48;
+/// R01B3 route marker: present only when init ran with arg0 == 3 — the
+/// gauntlet's `R01B3_RUNTIME_MODE` arm keys off it.
+pub const BOOTCHECK_R01B3_MODE_SLOT: u64 = 49;
+
 // ── Phase 36.2 (P36-R4 / DQ-36-6(a)): the claim-span contract ──────
 //
 // A spec's declared slots are inviolable: the loader's resolve-time

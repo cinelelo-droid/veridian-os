@@ -331,8 +331,12 @@ mod tests {
         // The vm-pager's transient init-image window still parks at
         // 3700 — freed-for-revalidation now that the shell vacated
         // it (the revival the review records).
+        // Re-aim (wave-a-c3): the window const moved to bootcheck's
+        // gauntlet; the revoke helper stays in init with the parked
+        // multi-process arm.
         let main = read_anchor(INIT_MAIN);
-        assert!(main.contains("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700"));
+        let gauntlet = read_anchor("bootcheck/src/gauntlet.rs");
+        assert!(gauntlet.contains("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700"));
         assert!(main.contains("revoke_init_image_frames"));
     }
 

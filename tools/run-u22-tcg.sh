@@ -216,10 +216,19 @@ build_disk() {
     fi
 
     local tar_entries=()
-    for member in virtio_blk_driver vfs_server console tmpfs shell fetch; do
+    # wave-a-c3: the bootcheck domain owns the in-image evidence gauntlet
+    # (`[init-tx] sender online` et al. now print from `bootcheck.elf`) —
+    # stage it so the chain keeps its gate. Tar order is irrelevant: init's
+    # DRIVER_DOMAINS loop walks the table, whose bootcheck spec sits last.
+    for member in virtio_blk_driver vfs_server console tmpfs shell fetch bootcheck; do
         crate="$member"
         feat_args=()
         [[ "$member" == "virtio_blk_driver" ]] && crate="virtio-blk-driver" && feat_args+=(--features storage-d1)
+        # r01c2-runtime lives in the bootcheck crate since wave-a-c3;
+        # forward it when passed via --init-features (init keeps the flag
+        # as a no-op for run-script parity).
+        [[ "$member" == "bootcheck" && ",$init_features," == *",r01c2-runtime,"* ]] \
+            && feat_args+=(--features r01c2-runtime)
         with_rustflags "$AGENT_RUSTFLAGS" \
             cargo build -p "$crate" --target x86_64-unknown-none --release "${feat_args[@]}"
         local member_name="$member.elf"

@@ -135,7 +135,10 @@ mod tests {
 
     #[test]
     fn daemon_uses_the_shared_gate() {
-        let init = flat(&read_anchor("init/src/main.rs"));
+        // Re-aim (wave-a-c3): ai_daemon_entry moved to bootcheck's
+        // gauntlet — the gated-helper + online-mask reads are pinned at
+        // the new home.
+        let init = flat(&read_anchor("bootcheck/src/gauntlet.rs"));
         assert!(
             init.contains("veridian_shared::sched_gate::imbalance_target(&cores,online_mask)"),
             "ai_daemon_entry must pick targets through the gated helper"

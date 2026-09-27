@@ -38,4 +38,6 @@ veridian-shared = { path = "../shared" }
 libveridian = { path = "../libveridian" }
 # In-image test twin payloads (echo/shmem/console/shell) — staged into
 # managed threads' vspaces by init's own copy path (wave-a-c2).
-bootcheck = { path = "../bootcheck", features = ["payloads"] }
+# wave-a-c3: the edge stays only for the parked multi-process leg — the
+# payload modules are unconditional in the bootcheck lib now.
+bootcheck = { path = "../bootcheck" }

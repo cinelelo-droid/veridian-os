@@ -376,7 +376,10 @@ mod tests {
     /// `nostack` held. No fix needed; pinned so a regression trips here.
     #[test]
     fn asm_carryover_sites_keep_the_f2_discipline() {
-        let init = read_anchor("init/src/main.rs");
+        // Re-aim (wave-a-c3): both asm sites left init/src/main.rs —
+        // the echo twin is a bootcheck payload module and the r01b3
+        // site moved into bootcheck's gauntlet.
+        let init = read_anchor("bootcheck/src/gauntlet.rs");
         // Re-aim (wave-a-c2): the echo twin payload moved out of
         // init/src/main.rs into the bootcheck crate — its site is read
         // from the new home; the r01b3 site stays on init's anchor.

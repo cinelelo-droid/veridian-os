@@ -1,0 +1,55 @@
+TIMESTAMP: 2026-09-27T15:50Z (UTC)
+BASE: origin/hoplite/parion-f1e092d0 @ merge wave-a-c2 tip (ee1cbf3a
+  lane work; base moved past 7b45894b as the dispatch warned — branched
+  off the fetched tip)
+BRANCH: feat/wave-a-c3
+VERDICT: PASS — wave-a-c3: the sender_loop validate gauntlet + role
+  twins moved out of init/src/main.rs (4514 -> 1035) into
+  bootcheck/src/gauntlet.rs; init's _start tail is
+  provision -> arm-door -> ready-sentinel -> idle; bootcheck runs the
+  gauntlet behind the BOOTCHECK_READY_SLOT sentinel minted strictly
+  post-door. Markers byte-identical; r01c2-runtime forwarded to
+  bootcheck in run-u22/u24/r21-2/release/run-userland.
+GATES:
+
+== gate 1: host pin suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test r_wave_a_c3::tests::bookkeeping_and_ledger ... ok
+test r_wave_a_c3::tests::init_main_census ... ok
+test result: ok. 5834 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.49s
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+(amendment: §13 row "wave-a-c3 (Track U Wave A step 3)" naming the 11
+BOOTCHECK_* slot_layout consts; bake via `freeze_manifest.py --amend`)
+
+== gate 3: cargo check ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.09s
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck --target x86_64-unknown-none
+    Finished `dev` profile (each crate)
+$ cargo check -p init --target x86_64-unknown-none --features r01c2-runtime
+    Finished `dev` profile (1 warning: pre-existing deprecated payload())
+$ cargo check -p bootcheck --target x86_64-unknown-none --features r01c2-runtime
+    Finished `dev` profile (2 lib warnings: shell_c2p unused,
+    CONSOLE_FONT_DATA_RAW never used — payload code paths)
+
+== gate 4: crate tests ==
+$ cd /tmp && cargo test --manifest-path <wt>/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+$ cd /tmp && cargo test --manifest-path <wt>/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cd /tmp && cargo test --manifest-path <wt>/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -180,26 +180,36 @@ mod tests {
                         "loader.rs names bootcheck only in the spec's header comment + elf_name"
                     );
                 } else if rel == "init/src/main.rs" {
-                    // Re-aim (wave-a-c2): main.rs imports the moved
-                    // payload twins from the bootcheck lib — the only
-                    // `bootcheck` mentions are the five use lines.
-                    for needle in [
+                    // Re-aim (wave-a-c2): main.rs imported the moved
+                    // payload twins from the bootcheck lib.
+                    // Re-aim (wave-a-c3): the gauntlet moved out — the
+                    // only `bootcheck` mentions left are the parked
+                    // multi-process leg's payload_echo import, the
+                    // provisioning/sentinel fns, and their comments.
+                    assert!(
+                        text.contains("use bootcheck::payload_echo::*;"),
+                        "init/src/main.rs missing the payload_echo import"
+                    );
+                    assert!(
+                        text.contains("spec.elf_name == \"bootcheck.elf\""),
+                        "init lost the bootcheck provisioning site"
+                    );
+                    assert_eq!(
+                        text.matches("bootcheck").count(),
+                        13,
+                        "{rel} names bootcheck beyond the wave-a-c3 set"
+                    );
+                    for banned in [
                         "use bootcheck::payload_common::*;",
                         "use bootcheck::payload_console::*;",
-                        "use bootcheck::payload_echo::*;",
                         "use bootcheck::payload_shmem::*;",
                         "use bootcheck::payload_shell::*;",
                     ] {
                         assert!(
-                            text.contains(needle),
-                            "init/src/main.rs missing `{needle}` (wave-a-c2 import)"
+                            !text.contains(banned),
+                            "{rel} re-imported `{banned}` — its callers moved to bootcheck"
                         );
                     }
-                    assert_eq!(
-                        text.matches("bootcheck").count(),
-                        5,
-                        "{rel} names bootcheck beyond the wave-a-c2 use lines"
-                    );
                 } else {
                     assert_eq!(
                         text.matches("bootcheck").count(),
@@ -255,10 +265,17 @@ mod tests {
                 "run-userland-tcg.sh missing `{needle}`"
             );
         }
-        // release.sh stays manifest-derived — no script-local member name.
+        // release.sh stays manifest-derived — no script-local member
+        // name. Re-aim (wave-a-c3): the package name (never the .elf)
+        // appears once in the r01c2-runtime feature forwarding arm.
+        let release = read_anchor("tools/release.sh");
         assert!(
-            !read_anchor("tools/release.sh").contains("bootcheck"),
-            "release.sh hard-codes the bootcheck member"
+            !release.contains("bootcheck.elf"),
+            "release.sh hard-codes the bootcheck .elf member"
+        );
+        assert!(
+            release.contains("\"$m_package\" == \"bootcheck\""),
+            "release.sh lost the bootcheck r01c2-runtime forwarding"
         );
     }
 

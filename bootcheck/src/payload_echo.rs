@@ -1,9 +1,10 @@
 //! `echo_srv` twin payload — the `.echo_srv.text` in-image test service.
 //!
 //! Moved verbatim out of `init/src/main.rs` by wave-a-c2 (Track U Wave A
-//! step 2). This module also carries the `memset`/`memcpy` no-mangle shims
-//! that live inside `.echo_srv.text`, and the payload's protocol constants
-//! (kept identical to init's own copies in `runtime.rs`/`main.rs`).
+//! step 2), including the payload's protocol constants (kept identical to
+//! init's own copies). wave-a-c3 dropped the in-section `memset`/`memcpy`
+//! shims: this file now links into `bootcheck.elf`, where `userland_rt`
+//! already exports them.
 
 use libveridian::types::*;
 use veridian_shared::syscall_abi::*;
@@ -86,60 +87,6 @@ fn echo_srv_syscall7(
     ret
 }
 
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".echo_srv.text")]
-pub unsafe extern "C" fn memset(s: *mut u8, c: i32, n: usize) -> *mut u8 {
-    let ret = s;
-    let dst = s;
-    let len = n;
-    let byte = c as u8;
-    unsafe {
-        core::arch::asm!(
-            "test {len}, {len}",
-            "jz 3f",
-            "2:",
-            "mov byte ptr [{dst}], {byte}",
-            "inc {dst}",
-            "dec {len}",
-            "jnz 2b",
-            "3:",
-            dst = inout(reg) dst => _,
-            len = inout(reg) len => _,
-            byte = in(reg_byte) byte,
-        );
-    }
-    ret
-}
-
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".echo_srv.text")]
-pub unsafe extern "C" fn memcpy(dest: *mut u8, src: *const u8, n: usize) -> *mut u8 {
-    let ret = dest;
-    let dst = dest;
-    let src_ptr = src;
-    let len = n;
-    unsafe {
-        core::arch::asm!(
-            "test {len}, {len}",
-            "jz 3f",
-            "2:",
-            "mov al, byte ptr [{src}]",
-            "mov byte ptr [{dst}], al",
-            "inc {src}",
-            "inc {dst}",
-            "dec {len}",
-            "jnz 2b",
-            "3:",
-            dst = inout(reg) dst => _,
-            src = inout(reg) src_ptr => _,
-            len = inout(reg) len => _,
-            out("al") _,
-        );
-    }
-    ret
-}
-
-#[inline(never)]
 #[unsafe(link_section = ".echo_srv.text")]
 fn echo_srv_print(buf: *const u8, len: usize) {
     let _ = echo_srv_syscall(SYS_PRINT, buf as u64, len as u64, 0, 0, 0);

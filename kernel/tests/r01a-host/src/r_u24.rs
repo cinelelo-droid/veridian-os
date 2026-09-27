@@ -65,6 +65,11 @@ mod tests {
     use crate::source_pins::read_anchor;
 
     const INIT_MAIN: &str = "init/src/main.rs";
+    // Re-aim (wave-a-c3): the demand-paging leg + sender_loop moved to
+    // the bootcheck domain — moved-leg assertions read the new home;
+    // the mint/copy helpers stay in init with the parked multi-process
+    // arm.
+    const GAUNTLET: &str = "bootcheck/src/gauntlet.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
     const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
     const RUNNER: &str = "tools/run-u24-tcg.sh";
@@ -142,8 +147,8 @@ mod tests {
     /// badge wait + single yield precede the faulting read.
     #[test]
     fn u24_arm_badge_ordering() {
-        let main = read_anchor(INIT_MAIN);
-        let leg = fn_body(&main, "fn validate_demand_paging()");
+        let gauntlet = read_anchor(GAUNTLET);
+        let leg = fn_body(&gauntlet, "fn validate_demand_paging()");
         assert_in_order(
             leg,
             &[
@@ -170,7 +175,7 @@ mod tests {
         // The child side of the arm barrier: it waits out the posted
         // badge and yields once before its faulting read — the parent
         // is inside recv_word long before the #PF can fire.
-        let child = fn_body(&main, "fn demand_test_thread_entry()");
+        let child = fn_body(&gauntlet, "fn demand_test_thread_entry()");
         assert_in_order(
             child,
             &[
@@ -199,7 +204,7 @@ mod tests {
         // The leg sits first in sender_loop's validation spine —
         // before the Phase-5 sibling and the keyboard leg — and a
         // false return parks init before `[init-tx] sender online`.
-        let fsl = fn_body(&main, "fn sender_loop(");
+        let fsl = fn_body(&gauntlet, "fn sender_loop(");
         assert_in_order(
             fsl,
             &[
@@ -224,20 +229,22 @@ mod tests {
     /// revokes through the shared helpers.
     #[test]
     fn u24_window_band_census() {
-        let main = read_anchor(INIT_MAIN);
+        let gauntlet = read_anchor(GAUNTLET);
         assert_eq!(
-            main.matches("P8_INIT_IMAGE_FRAME_BASE: u64 = 3100").count(),
+            gauntlet.matches("P8_INIT_IMAGE_FRAME_BASE: u64 = 3100").count(),
             1,
             "the Phase-8 window base must be declared exactly once"
         );
         assert_eq!(
-            main.matches("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700").count(),
+            gauntlet
+                .matches("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700")
+                .count(),
             1,
             "the Phase-5 sibling window base must be declared exactly once"
         );
         // The mint threads the leg's own error prefix + base through
         // the shared helper; the revoke sweeps the same base.
-        let leg = fn_body(&main, "fn validate_demand_paging()");
+        let leg = fn_body(&gauntlet, "fn validate_demand_paging()");
         assert!(
             leg.contains("\"[init] demand paging: \"")
                 && leg.contains("P8_INIT_IMAGE_FRAME_BASE")
@@ -281,7 +288,8 @@ mod tests {
     #[test]
     fn u24_marker_family_emitted() {
         let main = read_anchor(INIT_MAIN);
-        let leg = fn_body(&main, "fn validate_demand_paging()");
+        let gauntlet = read_anchor(GAUNTLET);
+        let leg = fn_body(&gauntlet, "fn validate_demand_paging()");
         assert_eq!(
             leg.matches("[init] --- Phase 8: Demand Paging & VM Pager ---").count(),
             1,
@@ -305,7 +313,7 @@ mod tests {
                 "marker family member missing: {tok}"
             );
         }
-        let child = fn_body(&main, "fn demand_test_thread_entry()");
+        let child = fn_body(&gauntlet, "fn demand_test_thread_entry()");
         for tok in [
             "[init-demand-test] Reading from unmapped address 0x5000_0000...",
             "[init-demand-test] Read completed! Checking value...",
@@ -343,8 +351,8 @@ mod tests {
                 );
             }
         }
-        let main = read_anchor(INIT_MAIN);
-        let leg = fn_body(&main, "fn validate_demand_paging()");
+        let gauntlet = read_anchor(GAUNTLET);
+        let leg = fn_body(&gauntlet, "fn validate_demand_paging()");
         assert_eq!(
             leg.matches("0x").count(),
             2,
@@ -355,7 +363,7 @@ mod tests {
             leg.contains("0x1"),
             "the 0x1 arm badge (the F-IPC-1-7 race close) is gone"
         );
-        let child = fn_body(&main, "fn demand_test_thread_entry()");
+        let child = fn_body(&gauntlet, "fn demand_test_thread_entry()");
         for h in child
             .split_whitespace()
             .filter(|w| w.contains("0x"))

@@ -106,7 +106,10 @@ mod tests {
         // Re-aim (merge shellverbs-1): shellverbs-r1-corr's split
         // comment text added one literal `u64::MAX` in scope —
         // 1196 -> 1197.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1197, "C4 census drifted");
+        // Re-aim (wave-a-c3): the gauntlet moved init/src/main.rs ->
+        // bootcheck/src/gauntlet.rs (its u64::MAX count travels) and
+        // bootcheck gained a verbatim runtime.rs copy — 1197 -> 1214.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1214, "C4 census drifted");
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
         // `phoff + i*56` line — `elf_load_pages`' preflight pass now
         // also goes through `checked_add(i.checked_mul(..))`.

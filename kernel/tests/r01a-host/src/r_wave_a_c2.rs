@@ -34,8 +34,11 @@ mod tests {
     ];
 
     /// The bootcheck crate gains a no_std lib root exporting the four
-    /// payload modules + the shared-helper module, all behind the
-    /// `payloads` feature the driver binary never enables.
+    /// payload modules + the shared-helper module.
+    /// Re-aim (wave-a-c3): bootcheck owns the validate gauntlet now —
+    /// the `payloads` feature gate is gone (the lib is unconditional)
+    /// and init's dep edge is a plain path dep; the `r01c2-runtime`
+    /// feature is declared for the TCG forwarding arms.
     #[test]
     fn bootcheck_lib_surface() {
         let lib = read_anchor("bootcheck/src/lib.rs");
@@ -48,24 +51,35 @@ mod tests {
             "payload_shell",
         ] {
             assert!(
-                lib.contains(&format!(
+                lib.contains(&format!("pub mod {m};")),
+                "bootcheck lib.rs missing `{m}`"
+            );
+            assert!(
+                !lib.contains(&format!(
                     "#[cfg(feature = \"payloads\")]\npub mod {m};"
                 )),
-                "bootcheck lib.rs missing feature-gated `{m}`"
+                "bootcheck lib.rs kept a payloads gate on `{m}`"
             );
         }
         let cargo = read_anchor("bootcheck/Cargo.toml");
-        assert!(cargo.contains("payloads = []"), "payloads feature missing");
+        assert!(
+            !cargo.contains("payloads"),
+            "payloads feature must be gone"
+        );
+        assert!(
+            cargo.contains("r01c2-runtime = []"),
+            "r01c2-runtime feature missing"
+        );
         // The driver's own build does not light the feature.
         assert!(
             !cargo.contains("[features]\ndefault"),
-            "payloads must not be a default feature"
+            "features must not be defaulted on"
         );
-        // init's dep edge is the only one that enables it.
+        // init's dep edge is a plain path dep.
         let init_cargo = read_anchor("init/Cargo.toml");
         assert!(
-            init_cargo.contains("bootcheck = { path = \"../bootcheck\", features = [\"payloads\"] }"),
-            "init Cargo.toml missing the payloads dep edge"
+            init_cargo.contains("bootcheck = { path = \"../bootcheck\" }"),
+            "init Cargo.toml missing the plain dep edge"
         );
     }
 
@@ -125,30 +139,52 @@ mod tests {
         ] {
             assert!(!main.contains(gone), "init/src/main.rs still has `{gone}`");
         }
-        // The five glob imports are the only `bootcheck` mentions.
-        for needle in [
+        // Re-aim (wave-a-c3): the gauntlet itself left too — sender
+        // loops, role twins, legs, and the endpoint setup.
+        for gone in [
+            "fn sender_loop(",
+            "fn r01c2_sender_loop(",
+            "fn receiver_loop(",
+            "fn r01c2_receiver_loop(",
+            "fn r01c2_worker_loop(",
+            "fn setup_bootstrap_ipc_endpoint(",
+            "fn validate_demand_paging(",
+            "fn validate_vm_pager_exception_ipc(",
+            "fn validate_keyboard_driver(",
+            "fn ai_daemon_entry(",
+            "\"[init-tx] sender online",
+        ] {
+            assert!(!main.contains(gone), "init/src/main.rs still has gauntlet `{gone}`");
+        }
+        // The payload_echo glob stays (the parked multi-process leg is
+        // fused to the registry twin until A-c5); the other four went
+        // with their staging legs.
+        assert!(
+            main.contains("use bootcheck::payload_echo::*;"),
+            "init/src/main.rs missing the payload_echo import"
+        );
+        for banned in [
             "use bootcheck::payload_common::*;",
             "use bootcheck::payload_console::*;",
-            "use bootcheck::payload_echo::*;",
             "use bootcheck::payload_shmem::*;",
             "use bootcheck::payload_shell::*;",
         ] {
             assert!(
-                main.contains(needle),
-                "init/src/main.rs missing `{needle}`"
+                !main.contains(banned),
+                "init/src/main.rs re-imported `{banned}`"
             );
         }
         assert_eq!(
             main.matches("bootcheck").count(),
-            5,
-            "init/src/main.rs names bootcheck beyond the five use lines"
+            13,
+            "init/src/main.rs names bootcheck beyond the wave-a-c3 set"
         );
     }
 
-    /// Staging door unchanged: init still owns the copy path — the
-    /// managed-thread vspace mapping helpers, the init-image rodata
-    /// helpers, the CPTR bands and every `*_addr()`/`shmem_push`/
-    /// `*_ONLINE` call site resolve through the imports.
+    /// Staging door unchanged: init still owns the copy path.
+    /// Re-aim (wave-a-c3): the staging spine's call sites moved with
+    /// the gauntlet to bootcheck/src/gauntlet.rs — init keeps only the
+    /// shared helpers the parked multi-process leg still uses.
     #[test]
     fn staging_spine_untouched() {
         let main = read_anchor(INIT_MAIN);
@@ -157,6 +193,22 @@ mod tests {
             "fn init_image_page_count()",
             "fn map_init_image_into_vspace(",
             "fn revoke_init_image_frames(",
+            // The parked multi-process leg still names the echo payload
+            // addresses (fused to the registry twin until A-c5).
+            "echo_payload_start_addr()",
+            "echo_payload_end_inclusive_addr()",
+            // The registry twin stays in init this wave (not A-c2 scope)
+            // — its sections live in init/src/registry_srv.rs (pinned in
+            // registry_twin_untouched) and init still stages it.
+            "mod registry_srv;",
+        ] {
+            assert!(
+                main.contains(needle),
+                "init/src/main.rs lost staging `{needle}`"
+            );
+        }
+        let gauntlet = read_anchor("bootcheck/src/gauntlet.rs");
+        for needle in [
             "fn rodata_start_addr()",
             "fn rodata_end_addr()",
             "fn cleanup_console_and_shell_resources(",
@@ -182,14 +234,10 @@ mod tests {
             "KbSharedBuffer",
             "SharedBuffer",
             "ShmemQueue",
-            // The registry twin stays in init this wave (not A-c2 scope)
-            // — its sections live in init/src/registry_srv.rs (pinned in
-            // registry_twin_untouched) and init still stages it.
-            "mod registry_srv;",
         ] {
             assert!(
-                main.contains(needle),
-                "init/src/main.rs lost staging `{needle}`"
+                gauntlet.contains(needle),
+                "bootcheck/src/gauntlet.rs lost staging `{needle}`"
             );
         }
     }
@@ -233,8 +281,10 @@ mod tests {
             "#[unsafe(link_section = \".echo_srv.text.end\")]",
             "static ECHO_SRV_PAYLOAD_END: u8 = 0;",
             "*b\"[echo-srv] online\\n\"",
-            "pub unsafe extern \"C\" fn memset(",
-            "pub unsafe extern \"C\" fn memcpy(",
+            // Re-aim (wave-a-c3): the in-section memset/memcpy shims
+            // dropped — userland_rt exports them and the payload refs
+            // resolve through the link now that bootcheck is a real
+            // domain, not a feature-gated payload carrier.
             "fn echo_server_main() -> !",
             "extern \"C\" fn echo_server_entry()",
             "fn echo_srv_recv_word(endpoint_cptr: u64, out: *mut RecvOutput)",
