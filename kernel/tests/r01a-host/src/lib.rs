@@ -10635,6 +10635,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave4_r2_rev1", /* Re-aim (wave4-r2-rev-1): successor admits */
         "r_wave4_rev",
         "r_wave5_rev",
+        "r_wave_a_c1", /* Re-aim (wave-a-c1): this lane's mod admitted sorted */
         "rsdp {",
         "sched {",
         "sched_gate",
@@ -10931,6 +10932,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| vfscore-r1-rev-1 |", /* Re-aim (vfscore-r1-rev-1): review row admitted at END */
         "| vfscore-r2-corr |", /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
         "| wave-4-rev |",
+        "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
         "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
@@ -11262,3 +11264,8 @@ pub mod r_class2_r2_rev1;
 // drain release, structural queue bound + counted overflow,
 // without_interrupts syscall-side take — docs/corr/CLASS2-R3-CORRECTIVE.md.
 pub mod r_class2_r3_corr;
+// Re-aim (merge wave-a-c1): the wave-a-c1 decl appends after the
+// class-2-r3 pair at END.
+// Re-aim (wave-a-c1): the bootcheck-skeleton lane's pins — see
+// r_wave_a_c1.rs.
+pub mod r_wave_a_c1;

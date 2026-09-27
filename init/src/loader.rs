@@ -2789,6 +2789,51 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         platform_claim: None,
         aux_tcb: None,
     },
+    // bootcheck (Wave A-c1, PLAN-TRACKU-NEXT ruling 1c): the
+    // boot-evidence domain's skeleton — claims-free exactly like
+    // vfs/console/shell (`requests = &[]`, DDENV `device_count ==
+    // 0`, `claim_span` EMPTY, no platform claim). The A-c1 shape
+    // carries NO authority beyond the uniform domain machinery: no
+    // service door (it serves nothing yet), no
+    // registry lookup (`registry_door: false` — the A-c2+ gauntlet
+    // is when it must resolve vfs/tmpfs/console), no sync channel,
+    // no aux TCB, no mem grant. Each cap the real domain will need
+    // is enumerated with its first-consuming A-c step in
+    // `docs/tracku/WAVE-A-C1.md`; nothing is minted ahead of its
+    // consumer. Spawn order: appended at table END so it starts
+    // after every service it will eventually check — the bootcheck
+    // semantic is "verify the result of boot", which is only true
+    // after the whole table ran.
+    // Slots: the U.8-vacated band 944..999 — surveyed free in the
+    // r29_5 audit window list (shell's own staging moved to
+    // 1340.. at U.20), bounded below by shell's band (935..943) and
+    // above by the in-init CPTR_CON_* rows (1000..). Pair 944/945;
+    // anchor base 946 declared for shape uniformity but never
+    // minted (zero requests); staging window 947..987 — the
+    // skeleton ELF is ~4 PT_LOAD pages + 4 stack + DDENV ≈ 9
+    // slots, so the declared bound carries ~4× headroom for the
+    // evidence code A-c2+ will grow.
+    DriverDomainSpec {
+        elf_name: "bootcheck.elf",
+        registry_door: false,
+        cnode_slot: 944,
+        tcb_slot: 945,
+        anchor_base: 946,
+        stage_span: SlotSpan {
+            base: 947,
+            limit: 987,
+        },
+        grant_untyped: true,
+        // Claims-free (`requests = &[]`) — no claim territory declared.
+        claim_span: SlotSpan::EMPTY,
+        reserved_slot: None,
+        requests: &[],
+        sync: None,
+        service: None,
+        mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
+    },
 ];
 
 /// P26-R8: does a `DRIVER_DOMAINS` spec claim this initramfs member?

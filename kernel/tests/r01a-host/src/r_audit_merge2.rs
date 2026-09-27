@@ -68,7 +68,7 @@ mod tests {
             }
         }
         assert_eq!(
-            total, 174, /* Re-aim (class2-r3-corr): +1 — r_shellverbs_r1_corr END-ledger-row disjunct re-aim */
+            total, 173, /* Re-aim (merge wave-a-c1): re-derived at merged truth — class2-r3-corr's claimed +1 (the r_shellverbs_r1_corr END-ledger assert) does not satisfy the census rule: its Re-aim marker sits in a preceding comment, outside the `);`-bounded body. Base tip d26a3e1d measured 173 (verified against a HEAD dump). */ /* Re-aim (class2-r3-corr): +1 — r_shellverbs_r1_corr END-ledger-row disjunct re-aim */
             "disjunct-admission assert census drifted — a new || contains() re-aim or a pruned one"
         );
     }

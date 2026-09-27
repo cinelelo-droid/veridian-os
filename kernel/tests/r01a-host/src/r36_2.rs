@@ -377,15 +377,15 @@ mod tests {
         let table = driver_domains_table();
         assert_eq!(
             table.matches("stage_span:SlotSpan{").count(),
-            9,
-            "every spec declares a stage_span"
+            10,
+            "every spec declares a stage_span" /* Re-aim (wave-a-c1): bootcheck declares 947..987 */
         );
         // vmm's claim span is the cfg-gated const; the rest are
         // literals or SlotSpan::EMPTY.
         assert_eq!(
             table.matches("claim_span:").count(),
-            9,
-            "every spec declares a claim_span"
+            10,
+            "every spec declares a claim_span" /* Re-aim (wave-a-c1) */
         );
         assert_eq!(
             table.matches("claim_span:VMM_CLAIM_SPAN").count(),
@@ -394,13 +394,13 @@ mod tests {
         );
         assert_eq!(
             table.matches("claim_span:SlotSpan::EMPTY").count(),
-            4,
-            "vfs + assistant + tmpfs + shell declare the empty claim span"
+            5,
+            "vfs + assistant + tmpfs + shell + bootcheck declare the empty claim span" /* Re-aim (wave-a-c1) */
         );
         assert_eq!(
             table.matches("reserved_slot:").count(),
-            9,
-            "every spec declares reserved_slot"
+            10,
+            "every spec declares reserved_slot" /* Re-aim (wave-a-c1) */
         );
         // The three declared reservations: tcg's self-retyped IRQ
         // notification at 40, vblk's evidence DmaDomain at
@@ -417,8 +417,8 @@ mod tests {
         }
         assert_eq!(
             table.matches("reserved_slot:None").count(),
-            6,
-            "vmm/stub/assistant/vfs/tmpfs/shell declare no extra reservation"
+            7,
+            "vmm/stub/assistant/vfs/tmpfs/shell/bootcheck declare no extra reservation" /* Re-aim (wave-a-c1) */
         );
     }
 

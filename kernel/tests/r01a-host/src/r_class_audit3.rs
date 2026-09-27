@@ -633,7 +633,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_011, 574, 138), // Re-aim (class3-corr): kernel/src recount re-derived at post-corrective truth (sched retained-record + timer-arm edits).
+            (246, 149_122, 574, 138), // Re-aim (merge wave-a-c1): +111 — class-2-r3's production edits (evicted-gated park, owner-verdict drain, queue bound) were not re-derived at their merge; measured at merged truth. // Re-aim (class3-corr): kernel/src recount re-derived at post-corrective truth (sched retained-record + timer-arm edits).
             "kernel/src recount drifted — re-derive at merged truth"
         );
     }

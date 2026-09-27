@@ -13,6 +13,7 @@ members = [
     "console",
     "shell",
     "tmpfs",
+    "bootcheck",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "vmm_smoke",
     "tcg_driver",
