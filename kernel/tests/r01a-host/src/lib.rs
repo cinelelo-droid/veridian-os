@@ -10614,6 +10614,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire_rev1",
         "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
         "r_pm_domain_r1", /* Re-aim (pm-domain-r1-corr): this lane's mod admitted sorted */
+        "r_pm_failure_domain", /* Re-aim (pm-failure-domain): this lane's mod admitted sorted */
         "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
@@ -11057,6 +11058,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-domain-r1-rev-1 |",
         // Re-aim (pm-domain-rev-1): review ledger row admitted sorted.
         "| pm-domain-rev-1 |",
+        "| pm-failure-domain |", /* Re-aim (pm-failure-domain): this lane's ledger row admitted sorted */
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
@@ -11245,7 +11247,7 @@ pub fn expected_count(path: &str) -> usize {
         // block fused to registry_srv.
         // Re-aim (merge wave-a-c4): duplicate key union — the c4 arm's
         // 1_040 cell wins (its own Re-aim comment trails below).
-        "init/src/main.rs" => 460, // Re-aim (pm-domain): +8 — pm_delegation mod + spawn_pm call (460 < 4514 wave-a-c2 tip) // Re-aim (spawn-runv): +4 — spawn_driver_domain's args arg wraps the call // Re-aim (wave-a-c5): probes + registry twin -> bootcheck // Re-aim (merge wave-a-c5): 448 + 4 -> 452 merged
+        "init/src/main.rs" => 465, // Re-aim (pm-failure-domain): +5 — terminal idle loop becomes pm_delegation::watch_pm() // Re-aim (pm-domain): +8 — pm_delegation mod + spawn_pm call (460 < 4514 wave-a-c2 tip) // Re-aim (spawn-runv): +4 — spawn_driver_domain's args arg wraps the call // Re-aim (wave-a-c5): probes + registry twin -> bootcheck // Re-aim (merge wave-a-c5): 448 + 4 -> 452 merged
 
 
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
@@ -11260,10 +11262,10 @@ pub fn expected_count(path: &str) -> usize {
         // final truth (Wave A terminal shape, measured at the c6 base).
         "init/src/loader.rs" => 4_043, // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
-        "init/src/pm_delegation.rs" => 424, // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
+        "init/src/pm_delegation.rs" => 567, // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
-        "init/src/runtime.rs" => 511,
+        "init/src/runtime.rs" => 520, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper
         "pm/src/spawn_door.rs" => 1_317, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         other => panic!("expected_count: unlisted path `{other}`"),
@@ -12071,3 +12073,11 @@ pub mod r_door_8_r1;
 // dead init/src/spawn_door.rs path, healed by 3c4790fa. bc303061
 // re-derived the door-8 defect pin broken→repaired in place.
 pub mod r_audit_merge7;
+// Re-aim (pm-failure-domain): feat/pm-failure-domain — init's idle
+// thread becomes the pm watch (DETECT via SYS_TCB_EXIT_STATUS on the
+// spawn-time pm TCB cap, PROVE via tcb_delete — a Faulted park stays
+// bound and probes live to the janitor, UNWEDGE via deadline-armed
+// OP_NOTIFY_EXIT tombstoning the `pm` lease). No respawn: pm's live
+// census died with its vspace and a root-CNode revoke would kill the
+// door-spawned fleet. docs/tracku/PM-FAILURE-DOMAIN.md.
+pub mod r_pm_failure_domain;

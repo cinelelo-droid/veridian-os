@@ -488,6 +488,15 @@ pub(crate) fn tcb_delete(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_DELETE, tcb_cptr, 0, 0, 0, 0) }
 }
 
+/// ADR-0013: read-and-consume the kernel-carried exit-status word of
+/// the thread `tcb_cptr` is (or was — a dead breadcrumb still
+/// authenticates the holder) bound to. `class<<32 | code` on the
+/// first read after the terminal transition; `u64::MAX` for a live
+/// thread, an already-reaped record, or an unbound cap.
+pub(crate) fn tcb_exit_status(tcb_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_EXIT_STATUS, tcb_cptr, 0, 0, 0, 0) }
+}
+
 pub(crate) fn vspace_create() -> u64 {
     unsafe { syscall(SYS_VSPACE_CREATE, 0, 0, 0, 0, 0) }
 }

@@ -1,0 +1,30 @@
+LANE: pm-failure-domain
+TIMESTAMP: 2026-09-27T22:36:49Z
+BASE: 1580fe7c (origin/hoplite/parion-f1e092d0 at branch-off)
+BRANCH: feat/pm-failure-domain
+VERDICT: Option A bounded — landed. init's idle thread is now the pm watch:
+         ADR-0013 tcb_exit_status poll on PM_TCB_SLOT=1060 once per yield;
+         on a terminal record (panic->Faulted park, kill, teardown) init
+         prints [init] PM LOST, tcb_deletes pm's thread (the delete is what
+         makes the tid provably dead to the registry's janitor probe — a
+         Faulted park stays bound and probes LIVE; "leases clean on death"
+         did NOT hold for faulted death), then fires a 400 ms-deadline-armed
+         OP_NOTIFY_EXIT so the pm lease tombstones -> subsequent LOOKUPs
+         fail NOT_FOUND. Deliberately NO respawn: pm's live census died with
+         its vspace and revoking pm's root CNode would cascade-kill every
+         door-spawned band. Doc: docs/tracku/PM-FAILURE-DOMAIN.md.
+GATES:
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 6237 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.79s
+[2] bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (+ --features virtio / --features bringup-self-tests / --features iommu-program)
+    4/4: Finished dev profile (warnings only — pre-existing future-incompat note on core)
+    cargo check -p veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck / pm:
+    all Finished (init: 1 pre-existing PanicInfo::payload deprecation warning; bootcheck: 2 pre-existing warnings)
+[4] crate tests (from /tmp, same env)
+    veridian-vfs-core:   test result: ok. 1191 passed; 0 failed (+ doc-test ok. 1 passed)
+    microtensor-core:    test result: ok. 63 passed; 0 failed
+    microtensor-kv-cache: test result: ok. 15 passed; 0 failed

@@ -187,6 +187,8 @@ mod tests {
     /// the spawn door -> post the ready sentinel -> idle. The sentinel
     /// mint strictly follows `arm_spawn_door` so bootcheck's gauntlet
     /// never outruns the boot spawn ordering.
+    /// Re-aim (pm-failure-domain): the bare yield spin became the pm
+    /// watch — `watch_pm()` is the terminal loop (it yields internally).
     #[test]
     fn init_start_tail_is_provision_arm_ready_idle() {
         let main = read_anchor(INIT_MAIN);
@@ -199,7 +201,7 @@ mod tests {
                 "pm_delegation::spawn_pm(&archive)", // Re-aim (pm-domain): pm spawns before bootcheck's authority lands
                 "provision_bootcheck_authority(arg0 == 3)",
                 "signal_bootcheck_ready()",
-                "yield_now();",
+                "pm_delegation::watch_pm();", // Re-aim (pm-failure-domain): idle loop -> pm watch
             ],
         );
         // The sentinel mint is strictly post-door.
