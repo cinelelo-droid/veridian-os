@@ -254,6 +254,11 @@ mod tests {
     /// now written where a reader lands: `SequenceState::active`'s doc
     /// names it, `resolve()`'s doc states it, and `sequence_is_active`'s
     /// doc admits `Ok(false)` is unobservable contract surface.
+    /// Re-aim (kvcache-r2-corr): `resolve()` itself now gates on the
+    /// `active` bit (post-end-epoch fabrications refuse
+    /// `SequenceInactive` at the gate, R-KVCACHE-R1-1) — the identical
+    /// arm shape inside `resolve` takes the census to seven, and the
+    /// six post-gate arms are dead on every input.
     #[test]
     fn r3_dead_arms_kept_and_documented() {
         let multi = flat(&read_anchor(KV_MULTI));
@@ -262,7 +267,7 @@ mod tests {
                 &multi,
                 "if!self.sequence_states[sid].active{returnErr(KvCacheError::SequenceInactive);}"
             ),
-            6,
+            7,
             "post-resolve SequenceInactive arm count drifted"
         );
         assert_eq!(

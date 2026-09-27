@@ -10481,6 +10481,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_kvcache_corr",
         "r_kvcache_r1_corr",
         "r_kvcache_r1_rev",
+        "r_kvcache_r2_corr",
         "r_kvcache_rev1",
         "r_llm_audit1",
         "r_llm_corr",
@@ -10818,6 +10819,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
         "| kvcache-r1-rev1 |",
+        "| kvcache-r2-corr |",
         "| kvcache-rev-1 |",
         "| llm-r1-corr |",
         "| llm-r1-rev |",
@@ -10980,3 +10982,9 @@ pub mod r_conf_rev;
 // (306c79d6): REVISE 0c/0M/1m/5n — every claimed mechanism verified,
 // dpbusds-parity overclaim + doc/detect residual findings filed.
 pub mod r_mtcore_rev1;
+
+// `r_kvcache_r2_corr` — the kvcache-r2-corr corrective closing the
+// kvcache-r1-rev1 findings: gen-0 never-minted sentinel + active gate
+// in resolve(), restored p_block bound in the fork path, transactional
+// copy leg.
+pub mod r_kvcache_r2_corr;

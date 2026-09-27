@@ -378,15 +378,16 @@ mod tests {
             Err(KvCacheError::InvalidSequence)
         );
         // Fabricated never-minted source handle (slot 3, gen 0 = the
-        // derived `Default` — resolves, then the live
-        // `SequenceInactive` arm refuses it).
+        // derived `Default`). Re-aim (kvcache-r2-corr): gen-0 is the
+        // never-minted sentinel — `resolve()` refuses it
+        // `InvalidSequence` before any SequenceInactive arm runs.
         let fab = SequenceId {
             slot: 3,
             generation: 0,
         };
         assert_eq!(
             cache.fork_sequence_prefix(fab, 1, 2),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         // Stale source handle (ended c1 goes stale).
         assert_eq!(
@@ -430,13 +431,16 @@ mod tests {
     // ── axis 4 / R-KVCACHE-R1-1: the documented resolve⇒active
     //    invariant is falsified — proven functionally ───────────────
 
-    /// A fabricated `SequenceId{slot:0, generation:0}` on a fresh cache
-    /// RESOLVES: the slot is in range and its never-minted state
-    /// carries the derived `Default` generation 0. `sequence_is_active`
-    /// then answers `Ok(false)` — the bool the disposition doc named
-    /// "contract surface, unobservable". And every `SequenceInactive`
-    /// arm fires on the fabricated handle: the six "defense-in-depth"
-    /// arms are the fabricated-handle refusal path — live, not dead.
+    /// Re-aim (kvcache-r2-corr): FIXED — `resolve()` now gates on the
+    /// gen-0 never-minted sentinel AND the `active` bit, so a
+    /// fabricated `SequenceId{slot:0, generation:0}` refuses
+    /// `InvalidSequence` on every verb (never reaching an arm),
+    /// `sequence_is_active` can never answer `Ok(false)`, and the one
+    /// fabrication that still resolves on generation — a copied
+    /// CURRENT post-end epoch on an ended slot — answers
+    /// `SequenceInactive` inside `resolve()` itself. Never-minted and
+    /// ended fabrications are distinguished at the gate; the six
+    /// post-resolve arms are now genuinely dead defense-in-depth.
     #[test]
     fn r3_fabricated_gen0_resolves_and_arms_fire_functional() {
         let cfg = multi_config(4, 6);
@@ -455,52 +459,97 @@ mod tests {
             slot: 0,
             generation: 0,
         };
-        // resolve() accepts the fabricated handle — the probe answers
-        // the claimed-unobservable bool.
+        // The gen-0 never-minted sentinel refuses the fabrication at
+        // `resolve()` — `InvalidSequence` on every verb, and
+        // `sequence_is_active` never answers `Ok(false)`.
         assert_eq!(
             cache.sequence_is_active(fab),
-            Ok(false),
-            "R-KVCACHE-R1-1: Ok(false) IS observable — resolve() passed \
-             a fabricated handle whose slot never minted"
+            Err(KvCacheError::InvalidSequence)
         );
-        // Every SequenceInactive arm is reachable through it.
         assert_eq!(
             cache.sequence_len(fab),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         assert_eq!(
             cache.sequence_pos_head(fab),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         assert_eq!(
             cache.push_full_token(fab, &[0.0, 0.0], &[0.0, 0.0]),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         assert_eq!(
             cache.get_key(fab, 0, 0, 0),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         assert_eq!(
             cache.get_value(fab, 0, 0, 0),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         assert_eq!(
             cache.clear_sequence(fab),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         assert_eq!(
             cache.end_sequence(fab),
-            Err(KvCacheError::SequenceInactive)
+            Err(KvCacheError::InvalidSequence)
         );
         assert_eq!(
             cache.fork_sequence_prefix(fab, 1, 2),
+            Err(KvCacheError::InvalidSequence)
+        );
+
+        // Mint then end: the slot's epoch moves 0→1→2. A fabrication
+        // carrying the slot's CURRENT post-end generation is the one
+        // shape that still resolves on generation — `resolve()`
+        // distinguishes it from never-minted with `SequenceInactive`,
+        // refusing it on every verb.
+        let real = cache.start_sequence(0).expect("start slot0");
+        assert_eq!(real.generation, 1);
+        cache.end_sequence(real).expect("end slot0");
+        let fab_ended = SequenceId {
+            slot: 0,
+            generation: 2,
+        };
+        assert_eq!(
+            cache.sequence_is_active(fab_ended),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.sequence_len(fab_ended),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.sequence_pos_head(fab_ended),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.push_full_token(fab_ended, &[0.0, 0.0], &[0.0, 0.0]),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.get_key(fab_ended, 0, 0, 0),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.get_value(fab_ended, 0, 0, 0),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.clear_sequence(fab_ended),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.end_sequence(fab_ended),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.fork_sequence_prefix(fab_ended, 1, 2),
             Err(KvCacheError::SequenceInactive)
         );
 
-        // Once the slot mints, the same fabrication goes stale —
-        // generation 1 lives on the slot now.
-        let real = cache.start_sequence(0).expect("start slot0");
-        assert_eq!(real.generation, 1);
+        // And the original gen-0 fabrication stays `InvalidSequence`
+        // through mint+end — never an arm, never `Ok(false)`.
         assert_eq!(
             cache.sequence_is_active(fab),
             Err(KvCacheError::InvalidSequence)
@@ -512,12 +561,34 @@ mod tests {
         cache.validate_invariants().expect("invariants hold");
     }
 
-    /// The falsified claims, bound as source anchors — each is the
-    /// current wording of the R-3 disposition doc; a corrective that
-    /// rewords them (or closes the gen-0 hole) flips these needles.
+    /// Re-aim (kvcache-r2-corr): the claims below now hold literally
+    /// — `resolve()` itself carries the gen-0 never-minted sentinel
+    /// and the `active` gate, so the wording that was falsified stays
+    /// bound AND true; this pin additionally anchors the mechanism
+    /// that makes them true.
     #[test]
     fn r3_resolve_implies_active_claims_source() {
         let multi = flat(&read_anchor(KV_MULTI));
+        // The mechanism anchors: resolve() refuses gen-0 before the
+        // generation match and re-checks the active bit itself.
+        assert!(
+            multi.contains(
+                "ifsequence_id.generation==0{returnErr(KvCacheError::InvalidSequence);}"
+            ),
+            "R-KVCACHE-R1-1: the gen-0 never-minted sentinel is missing"
+        );
+        let resolve_start = multi
+            .find("fnresolve(&self,sequence_id:SequenceId)")
+            .expect("resolve gone");
+        let resolve_end = multi
+            .find("pubfnstart_sequence(")
+            .expect("start_sequence gone");
+        assert!(
+            resolve_start < resolve_end
+                && multi[resolve_start..resolve_end]
+                    .contains("returnErr(KvCacheError::SequenceInactive);"),
+            "R-KVCACHE-R1-1: resolve() does not gate on the active bit"
+        );
         // SequenceState::active doc: "survives `resolve()` matched the
         // live generation and always observes `active == true`".
         assert!(
@@ -554,14 +625,11 @@ mod tests {
 
     // ── axis 3 / R-KVCACHE-R1-2: the dropped p_block bound ─────────
 
-    /// Inside `fork_sequence_prefix` the pre-corr guard
+    /// Re-aim (kvcache-r2-corr): FIXED — the pre-corr guard
     /// `p_block >= self.config.total_physical_blocks → InvariantViolation`
-    /// is gone: `logical_to_physical_token_slot` refuses only
-    /// `usize::MAX` entries, so a corrupt table entry reaches
-    /// `ref_counts[slot / block_size]` as an unchecked index — panic
-    /// where the old code refused typed. Reachable only under a
-    /// corrupt table (host-owned memory, `corrupt_state_for_testing`)
-    /// — the bound existed for exactly that state.
+    /// is back in the fork's validation leg, ahead of every
+    /// `ref_counts` index the share path derives from the table; a
+    /// corrupt table entry refuses dry, never an unchecked index.
     #[test]
     fn share_path_pblock_bound_dropped_source() {
         let multi = flat(&read_anchor(KV_MULTI));
@@ -582,15 +650,22 @@ mod tests {
             fork.contains("ref_counts[p_block]"),
             "the share path's ref_counts index moved"
         );
-        // …and no upper bound on the derived block index survives in
-        // the fork body.
+        // …and the upper bound on the derived block index is back in
+        // the fork body — corrupt entries refuse `InvariantViolation`
+        // before any ref_counts index runs.
         assert!(
-            !fork.contains(">=self.config.total_physical_blocks"),
-            "R-KVCACHE-R1-2 fixed? — the p_block bound is back in fork"
+            fork.contains("p_block>=self.config.total_physical_blocks{")
+                && fork.contains("returnErr(KvCacheError::InvariantViolation);"),
+            "R-KVCACHE-R1-2: the p_block bound is missing from fork"
         );
+        // The bound precedes every ref_counts index in the body.
+        let bound = fork
+            .find("p_block>=self.config.total_physical_blocks")
+            .expect("p_block bound gone");
+        let first_index = fork.find("ref_counts[p_block]").expect("index gone");
         assert!(
-            !fork.contains("InvariantViolation"),
-            "R-KVCACHE-R1-2: InvariantViolation returned to fork"
+            bound < first_index,
+            "the p_block bound no longer precedes the ref_counts index"
         );
 
         // l2p's only refusal is the usize::MAX hole — no bound against
@@ -610,11 +685,12 @@ mod tests {
         );
     }
 
-    /// The two-phase shape the "refuses dry" claim describes: the
-    /// validation probe loop and the dry-pool refusal both precede the
-    /// `// Mutation pass.` marker — for healthy state every `?` in the
-    /// copy legs is unreachable, so the claim holds of all reachable
-    /// inputs (R-KVCACHE-R1-3 covers the corrupt-state caveat).
+    /// Re-aim (kvcache-r2-corr): the two-phase shape is now fully
+    /// transactional — the validation pass additionally bounds every
+    /// token's translated slot AND the pop set before the
+    /// `// Mutation pass.` marker, so no `?` in the copy legs can fire
+    /// on the state this call observed, corrupt or healthy
+    /// (R-KVCACHE-R1-3).
     #[test]
     fn copy_fork_dry_refusal_structure_source() {
         let multi = flat(&read_anchor(KV_MULTI));
@@ -647,6 +723,24 @@ mod tests {
         assert!(
             mutation < mint,
             "the target mint no longer follows the mutation pass"
+        );
+        // Re-aim (kvcache-r2-corr): the copy leg's transactional
+        // pre-validation — a whole-range token probe and a pop-set
+        // bound — sits between the dry-pool refusal and the mutation
+        // marker.
+        let token_precheck = fork
+            .find("fortokenin0..prefix_tokens{")
+            .expect("token-range pre-validation gone");
+        assert!(
+            token_precheck < mutation,
+            "the copy leg's full-range validation no longer precedes mutation"
+        );
+        let pops_precheck = fork
+            .find("self.free_block_stack[self.free_block_count-1-i]")
+            .expect("pop-set bound gone");
+        assert!(
+            token_precheck < pops_precheck && pops_precheck < mutation,
+            "the pop-set bound no longer precedes mutation"
         );
     }
 

@@ -65,6 +65,7 @@ mod tests {
     const KV_SMOKE: &str = "crates/microtensor-kv-cache/src/ring3_static_buffers_smoke.rs";
     const KV_ENTRY: &str = "crates/microtensor-kv-cache/src/veridianos_ring3_kv_entry.rs";
     const KV_R1_TESTS: &str = "crates/microtensor-kv-cache/src/r1_regression_tests.rs";
+    const KV_R2_TESTS: &str = "crates/microtensor-kv-cache/src/r2_regression_tests.rs";
 
     const GGUF_MODEL: &str = "assist_engine/decode/src/gguf_model.rs";
     const STUB_MODEL: &str = "assist_engine/decode/src/stub.rs";
@@ -199,21 +200,26 @@ mod tests {
     /// Re-aim (kvcache-r1-corr): 12 files, 2,736 total — the R-1
     /// hoists, the R-2 copy-fork path, the R-3 invariant docs, and
     /// the new cfg(test) regression module `r1_regression_tests.rs`.
+    /// Re-aim (kvcache-r2-corr): 13 files, 3,072 total — the R1-1
+    /// resolve() sentinel+gate, the R1-2 fork bounds, the R1-3
+    /// copy-leg pre-validation, corrupt-harness action 13, and the
+    /// new cfg(test) regression module `r2_regression_tests.rs`.
     #[test]
     fn crate_source_census() {
-        let files: [(&str, usize); 12] = [
-            (KV_LIB, 17),
+        let files: [(&str, usize); 13] = [
+            (KV_LIB, 19),
             (KV_ERROR, 42),
             (KV_LAYOUT, 117),
             (KV_STORAGE, 83),
             (KV_PLANNER, 289),
             (KV_RING, 322),
             (KV_PAGED, 262),
-            (KV_MULTI, 1015),
+            (KV_MULTI, 1097),
             (KV_ADAPTER, 179),
             (KV_SMOKE, 124),
             (KV_ENTRY, 14),
             (KV_R1_TESTS, 272),
+            (KV_R2_TESTS, 252),
         ];
         let mut total = 0usize;
         for (path, want) in files {
@@ -222,7 +228,7 @@ mod tests {
             assert_eq!(got, want, "{path} line count {got} != pinned {want}");
             total += got;
         }
-        assert_eq!(total, 2736, "crate LoC census drifted: {total}");
+        assert_eq!(total, 3072, "crate LoC census drifted: {total}");
     }
 
     /// (v) Conformant anchors — the verified-SOUND machinery keeps its
