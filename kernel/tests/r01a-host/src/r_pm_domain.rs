@@ -385,7 +385,7 @@ mod tests {
         // Re-aim (pm-domain-rev-1): the review lane's ledger row is now
         // the END row; `| pm-domain |` is asserted as a row, not the last.
         assert!(
-            last.starts_with("| pm-domain |") || crate::successor_admits(last), /* Re-aim (merge pm-domain-rev-1): later lanes append at END */
+            last.starts_with("| pm-domain |") || crate::successor_admits(last), /* Re-aim (merge pm-wait): later lanes append at END */
             "the last TRACK-U `| `row is not `| pm-domain |` (or an admitted successor): {last}"
         );
         let sidecar = read_anchor(SIDECAR);

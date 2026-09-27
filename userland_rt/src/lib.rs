@@ -1131,3 +1131,107 @@ impl DoorPull {
         Some(i)
     }
 }
+
+// ── pm wait readback (Track-U Wave B3) ─────────────────────────────
+
+/// The caller-side verdict of one bounded `wait` readback over the
+/// pm door's STATUS pull. Row word 1 packs `state | code<<32`
+/// (ADR-0013), so the terminal arms carry the code verbatim:
+/// `Exited` holds the program's own `exit(code)` argument,
+/// `Killed`/`Faulted` hold the kernel's reason word. `Running` is
+/// the honest bound-exhausted verdict — the fabric offers no
+/// blocking primitive a reply-bound door could honor, so a wait is
+/// bounded polls and a still-live child at the bound is a real
+/// answer, not a refusal. `Refused` carries the door's typed ERR
+/// payload verbatim (`SPAWN_ERR_NO_SUCH_PID` for a never-recorded
+/// pid). `Lapsed` is the transport's own fault — a reply that never
+/// landed or a pull whose shape broke the armed window; the cursor
+/// advanced server-side, so the wire state is unknowable and the
+/// caller may re-wait on the same epoch.
+pub enum SpawnWait {
+    /// `SPAWN_STATE_EXITED` — the child's `exit(code)` low-32.
+    Exited(u64),
+    /// `SPAWN_STATE_KILLED` — the kernel's kill-reason code.
+    Killed(u64),
+    /// `SPAWN_STATE_FAULTED` — the kernel's fault-reason code.
+    Faulted(u64),
+    /// The poll bound spent with the row still `live`.
+    Running,
+    /// The door's typed ERR payload verbatim.
+    Refused(u64),
+    /// A transport lapse or pull-shape fault mid-wait.
+    Lapsed,
+}
+
+/// `spawn_wait`'s poll budget — each poll is one deadline-armed
+/// STATUS + a `SPAWN_ROW_WORDS` NEXT drain + one `SYS_YIELD`, so the
+/// bound caps the round-trips AND hands the child its timeslices
+/// through the yield. 256 rides the codebase's retry-budget scale
+/// (the shell's `LOOKUP_RETRIES`).
+pub const SPAWN_WAIT_POLLS: u32 = 256;
+
+/// Wait for `pid`'s proc row to reach a terminal state — the pm
+/// door's existing STATUS wire, no new op. STATUS is a sweep entry
+/// point door-side (each ask reaps just-dead bands before serving
+/// the row), so an exited child surfaces within one round-trip; a
+/// still-`live` row repolls under `yield_now` pacing until
+/// `SPAWN_WAIT_POLLS` lapses to `Running`. The bounded poll IS the
+/// fabric's honest wait shape — no blocking primitive exists that
+/// the reply-bound door could honor. `ep` is the caller's bound
+/// requester epoch (HELLO'd, not yet CLOSE'd); STATUS is outside
+/// the pm-designated caller-class gate, so any bound holder —
+/// shell's `run` or a spawned-and-waiting parent — may wait.
+pub fn spawn_wait(ep: u64, pid: u64) -> SpawnWait {
+    for _ in 0..SPAWN_WAIT_POLLS {
+        let reply = call_words(
+            ep,
+            &[spawn_contract::SPAWN_OP_STATUS, pid, 0, 0, 0, 0, 0, 0],
+        );
+        if is_lapse_word(reply) {
+            return SpawnWait::Lapsed;
+        }
+        let (class, payload) = spawn_contract::spawn_reply_split(reply);
+        if class == spawn_contract::SPAWN_OP_ERR {
+            return SpawnWait::Refused(payload);
+        }
+        if class != spawn_contract::SPAWN_OP_ACK {
+            return SpawnWait::Lapsed;
+        }
+        // The ACK arms the one-row pull — `SPAWN_ROW_WORDS` exactly.
+        let mut row = [0u64; 6];
+        match pull_bounded(
+            || call_words(ep, &[spawn_contract::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+            spawn_contract::SPAWN_ROW_WORDS,
+            spawn_pull_word,
+            |i, w| row[i] = w,
+        ) {
+            PullDrain::Done { tail, .. } => {
+                let (tc, tcode) = spawn_contract::spawn_reply_split(tail);
+                if tc == spawn_contract::SPAWN_OP_ERR {
+                    return SpawnWait::Refused(tcode);
+                }
+                if tc != spawn_contract::SPAWN_OP_DONE {
+                    return SpawnWait::Lapsed;
+                }
+                let state = row[1] & 0xFFFF_FFFF;
+                let code = row[1] >> 32;
+                if state == spawn_contract::SPAWN_STATE_EXITED {
+                    return SpawnWait::Exited(code);
+                }
+                if state == spawn_contract::SPAWN_STATE_KILLED {
+                    return SpawnWait::Killed(code);
+                }
+                if state == spawn_contract::SPAWN_STATE_FAULTED {
+                    return SpawnWait::Faulted(code);
+                }
+                // `live` (or an unlisted class) — not terminal;
+                // yield and repoll.
+            }
+            PullDrain::Ambiguous { .. }
+            | PullDrain::Overrun { .. }
+            | PullDrain::Lapsed { .. } => return SpawnWait::Lapsed,
+        }
+        yield_now();
+    }
+    SpawnWait::Running
+}

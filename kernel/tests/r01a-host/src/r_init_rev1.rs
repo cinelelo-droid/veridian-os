@@ -393,7 +393,7 @@ mod tests {
         for (file, want) in [
             (TOOLCALL, 13usize),
             (SHELL, 12),
-            (URT, 2),
+            (URT, 3), /* Re-aim (pm-wait): spawn_wait's PullDrain arm */
             (ASSISTANT, 2),
             (BULKREAD, 1),
         ] {
