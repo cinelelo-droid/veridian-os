@@ -10634,6 +10634,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pm_domain",
         // Re-aim (pm-domain-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_pm_domain_r1",
+        // Re-aim (pm-failure-domain-rev-1): review pin file admitted sorted.
+        "r_rev_pm_failure_domain",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11062,6 +11064,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (pm-domain-rev-1): review ledger row admitted sorted.
         "| pm-domain-rev-1 |",
         "| pm-failure-domain |", /* Re-aim (pm-failure-domain): this lane's ledger row admitted sorted */
+        // Re-aim (pm-failure-domain-rev-1): review ledger row admitted sorted.
+        "| pm-failure-domain-rev-1 |",
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
@@ -12098,3 +12102,16 @@ pub mod r_pm_failure_domain;
 // the doc's armed/swept two-state gloss over the copy-failure
 // middle state.
 pub mod r_rev_door_8_r1;
+
+// Re-aim (pm-failure-domain-rev-1): hostile review of
+// feat/pm-failure-domain (merged 8791f43a) — REVISE 0c/0M/2m/4n.
+// R-PFD-1 (m): `let _ = tcb_delete(PM_TCB_SLOT)` swallows a failable
+// door behind a fire-once latch and an unconditional success marker —
+// an SMP switch-out-window refusal restores the live-lease wedge the
+// lane exists to close, silently. R-PFD-2 (m): "machine-fatal"
+// overclaims init's death — the watch thread parks Faulted and the
+// machine runs on silent. Verified sound: Faulted-park-probes-LIVE,
+// delete-before-notify ordering, per-leg deadline arm, equal-priority
+// reachability, no-respawn cascade bound.
+// docs/audits/REV-PM-FAILURE-DOMAIN.md.
+pub mod r_rev_pm_failure_domain;
