@@ -254,7 +254,10 @@ mod tests {
         // current_value -> 63.
         // Re-aim (registry-lease): 63 -> 64 (r_registry_lease reads
         // successor_admits for its own MODS/ROWS admits).
-        assert_eq!(users, 64, "central-table user census drifted");
+        // Re-aim (wave-a-c5): +1 r_wave_a_c5 reads expected_count -> 64.
+        // Re-aim (merge wave-a-c5): +1 more — r_spawn_runv_r1_corr also
+        // reads the central table -> 65.
+        assert_eq!(users, 65, "central-table user census drifted");
 
 
     }

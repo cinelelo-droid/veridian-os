@@ -118,6 +118,8 @@ mod tests {
         // Re-aim (merge wave-a-c4): +7 — moved choreo u64::MAX sites
         // travel init -> bootcheck (in-scope); deliver sweep (6) +
         // doorbell MAX-guard (1) -> 1226 merged.
+        // Re-aim (wave-a-c5): parked arm + registry twin moved
+        // init -> bootcheck; -4 net vs the 1226 branch value.
         assert_eq!(count_in(&SCOPE, "u64::MAX"), 1226 /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
 
 
