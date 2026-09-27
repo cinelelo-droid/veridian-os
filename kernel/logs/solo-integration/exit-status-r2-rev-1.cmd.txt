@@ -1,0 +1,49 @@
+TIMESTAMP: 2026-09-27T15:36:00Z (lane start) / gates ~2026-09-27T16:30Z
+BASE: hoplite/parion-f1e092d0 @ 7a5712d4 (cut at ebc56ac6; rebased onto tip after
+      wave-a-c3/door2-r1-corr/class3-r2-rev-1 merges landed — reviewed surface
+      untouched by the delta; reviewed branch range 65bf5966..190cbeee)
+BRANCH: rev/exit-status-1-r2
+VERDICT: SOUND - 0c/0M/0m/0n (docs/reviews/REVIEW-EXIT-STATUS-R2.md)
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/wt-r2rev1 \
+      cargo test --manifest-path /home/ubuntu/wt-r2rev1/kernel/tests/r01a-host/Cargo.toml --lib
+    tail:
+      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+      test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+      test r_wave4_corr::tests::kernel_recount_measured ... ok
+      test result: ok. 5960 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.82s
+    (scoped: r_exit_status_r2_rev1::tests::* — 9 passed; 0 failed)
+
+[2] cd /home/ubuntu/wt-r2rev1 && bash tools/check-abi-freeze.sh
+    tail:
+      PASS (bound proof @ 1ae266d12259) (amendment-backed drift): 11 drifted row(s) covered by 2 new marker(s)
+      PASS: no manifest-touching commits since latest gated manifest commit 1ae266d12259 — provenance walk empty
+      PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] kernel + crate checks
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.37s
+    cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio          -> Finished
+    cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests -> Finished
+    cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program       -> Finished
+    cargo check -p veridian-shared   -> Finished (10.71s)
+    cargo check -p shell             -> Finished (1.07s)
+    cargo check -p userland_rt       -> Finished (0.02s)
+    cargo check -p assistant         -> Finished (0.90s)
+    cargo check -p init              -> Finished (0.30s, 9 warnings)
+    cargo check -p registry          -> Finished (0.05s)
+    cargo check -p bootcheck         -> Finished (0.05s)
+
+[4] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/wt-r2rev1 crate tests
+    cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+      test result: ok. 1191 passed; 0 failed; 0 ignored   (lib unittests)
+      test result: ok. 1 passed;    0 failed; 0 ignored   (doc-tests)
+    cargo test --manifest-path crates/microtensor-core/Cargo.toml
+      test result: ok. 0 passed; 0 failed; 0 ignored      (doc-tests; no unit tests)
+    cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+      test result: ok. 15 passed; 0 failed; 0 ignored     (lib unittests)
+      test result: ok. 0 passed; 0 failed; 0 ignored      (doc-tests)
+
+NOTES: read-only review lane — zero kernel/src bytes changed. TCG not required
+(no KVM on this box; no hardware evidence claimed).
