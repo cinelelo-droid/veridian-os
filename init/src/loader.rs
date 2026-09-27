@@ -7,8 +7,8 @@ use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::syscall_abi::{
     AGENT_MEM_POOL_BYTES, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
     AUTHORITY_GRANT_VM_HOSTING, CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
-    CSPACE_INTERRUPT_SLOT, CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY,
-    DEVICE_NS_PCI_BDF, DEVICE_NS_PLATFORM, SYS_IOPORT_ENABLE,
+    CSPACE_INTERRUPT_SLOT, CSPACE_IOPORT_SLOT, DEVICE_NS_AUTHORITY,
+    DEVICE_NS_PCI_BDF, DEVICE_NS_PLATFORM,
 };
 /// 32.4: the claim-refusal names the `pt` arm prints on the claim-fail
 /// line (the staged double-claim records `DEVICE_CLAIMED` verbatim).
@@ -3770,47 +3770,53 @@ pub fn spawn_driver_domain(
     true
 }
 
-// ── Phase 24.6b TCG revoke/re-claim choreography ────────────────────
-//
-// The claim→DDENV→driver path is exercised end-to-end under QEMU TCG.
-// init owns the `BROKER_FACING` anchors, so the
-// anchor-revoke → cap-death → fresh-re-claim half of the evidence
-// chain is driven from here on a dedicated helper thread (init's own
-// cspace/vspace), paced by the sync notifications minted at spawn.
-//
-// The IRQ evidence is real hardware-in-the-loop under TCG: the runner
-// (tools/run-r24-6b-tcg.sh) attaches a QEMU `isa-serial` at iobase
-// 0x3e8 wired to GSI 5 — the TCG test device's declared ISA line
-// (relocated off GSI 11 in 32.2 / DQ-32-7(a): q35's INTxA routes
-// 00:02.0/00:03.0 to 11, which must author instead of colliding).
-// This thread toggles the UART's IER so its IRQ pin produces a rising
-// edge through the IOAPIC (vector 37 → mask-on-arrival → bound
-// notification signal), once for the first claim generation and once
-// after re-claim.
 
-/// Init-root slots reserved for the tcg_driver choreography: the two
-/// sync-notification caps, the choreography TCB, and the minted UART
-/// IoPort cap (ports 0x3e8–0x3e9). 450..453 sit in the free band
-/// between the domain anchor/stage window (400..421) and
-/// `AGENT_MEM_GRANT_SLOT` (490).
-const TCG_I2D_SLOT: u64 = 450;
-const TCG_D2I_SLOT: u64 = 451;
-const TCG_CHOREO_TCB: u64 = 452;
-const TCG_UART_IOPORT: u64 = 453;
+// ── wave-a-c4 (Track U Wave A step 4): the choreo band — bootcheck-managed ──
+//
+// The tcg/svc/pt choreography threads moved to the bootcheck domain
+// (`bootcheck/src/choreo.rs`) — per the map's §1.2 call, init keeps
+// the production hook (`start_domain_choreo` is the call site
+// `spawn_driver_domain`'s loop makes, the *dispatch decision* —
+// sync-less early-out, the blk-conf suppression print — stays here)
+// and the threads moved. What stays in this file:
+//
+//   * the sync-pair staging slots — the spec table still retypes each
+//     pair into THIS root at the same numbers the band occupies in
+//     bootcheck's root (one literal, two roots — canonical decls in
+//     `shared/src/slot_layout.rs`'s `BOOTCHECK_*` block);
+//   * `tcg_print_u64`/`claim_error_name` — production helpers the
+//     claim/spawn path still calls;
+//   * the doorbell program: `CHOREO_PENDING` (arm/variant mask the
+//     hooks accumulate) and `deliver_bootcheck_choreo` (the pre-READY
+//     sweep that installs each pending spec's bundle — sync-pair
+//     copies, the domain's root-CNode copy, the claim anchors MOVED
+//     across so their delivered claim windows stay inside the
+//     choreo's revoke cascade — then signals the doorbell once with
+//     the mask). bootcheck's `run_domain_choreo` waits on the doorbell
+//     after `wait_for_provisioning`.
+//
+// The serial markers are byte-identical (`[init-tcg]`/`[init-svc]`/
+// `[init-pt]`) — the serial log doesn't care which ring-3 binary
+// printed, and the TCG runners keep grepping the same needles.
 
-/// Init-root slots for the 27.5 service-domain choreography: the sync
-/// notification pair, the choreography TCB, and a reserved no-op
-/// revoke target. SVC_DRAIN_SLOT exists because the driver's evidence
-/// DmaDomain (a CDT child of the claim authority) lands in
-/// `pending_reclaim` at anchor-revoke — `free_dma_domain` refuses a
-/// non-Quiesced domain — and `drain_pending_reclaim` only runs at the
-/// top of a subsequent SYS_CNODE_REVOKE. One revoke on an empty slot
-/// forces that drain so the claim leaves RevokeIndeterminate before
-/// the gen-2 re-claim.
-const SVC_I2D_SLOT: u64 = 454;
-const SVC_D2I_SLOT: u64 = 455;
-const SVC_CHOREO_TCB: u64 = 456;
-const SVC_DRAIN_SLOT: u64 = 457;
+/// Init-root staging slots for the tcg_driver sync pair — the same
+/// numbers the band occupies in the bootcheck root (canonical decls in
+/// `veridian_shared::slot_layout::BOOTCHECK_TCG_*`). 450..453 sit in
+/// the free band between the domain anchor/stage window (400..421)
+/// and `AGENT_MEM_GRANT_SLOT` (490).
+const TCG_I2D_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_TCG_I2D_SLOT;
+const TCG_D2I_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_TCG_D2I_SLOT;
+/// Init-root staging slots for the 27.5 service-domain sync pair —
+/// `SVC_DRAIN_SLOT` and `SVC_CHOREO_TCB` are bootcheck-root internals
+/// now; init only stages the wire pair.
+const SVC_I2D_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_SVC_I2D_SLOT;
+const SVC_D2I_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_SVC_D2I_SLOT;
+/// Init-root staging slots for the 32.4 pt-profile vmm sync pair.
+#[cfg(feature = "pt")]
+const PT_I2D_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_PT_I2D_SLOT;
+#[cfg(feature = "pt")]
+const PT_D2I_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_PT_D2I_SLOT;
+
 /// 27.5: init-root original of the vfs "mounted + serving" doorbell —
 /// spawn_agent mints a copy into the child's CSpace (slot
 /// CHILD_CSPACE_READY_NOTIF_SLOT) so the server signals readiness on a
@@ -3827,81 +3833,17 @@ const VFS_MBX_FRAME_SLOT: u64 = 491;
 const VFS_MBX_REQ_NOTIF: u64 = 492;
 const VFS_MBX_RSP_NOTIF: u64 = 493;
 
-/// 32.4 (DQ-32-9): init-root slots for the pt-profile vmm choreography —
-/// the sync pair, the choreography TCB, and the no-op drain target.
-/// PT_DRAIN_SLOT exists for the same reason SVC_DRAIN_SLOT does: the
-/// vmm's evidence DmaDomain is a CDT child of the claim's DEVICE_DMA
-/// authority and lands in `pending_reclaim` at anchor-revoke
-/// (`free_dma_domain` refuses non-Quiesced); `drain_pending_reclaim`
-/// runs at the top of the next SYS_CNODE_REVOKE, so one revoke on an
-/// empty slot clears the claim's RevokeIndeterminate before re-claim.
-/// 494..497 sit between the vfs mailbox band and FRAME_ALLOC_START.
-#[cfg(feature = "pt")]
-const PT_I2D_SLOT: u64 = 494;
-#[cfg(feature = "pt")]
-const PT_D2I_SLOT: u64 = 495;
-#[cfg(feature = "pt")]
-const PT_CHOREO_TCB: u64 = 496;
-#[cfg(feature = "pt")]
-const PT_DRAIN_SLOT: u64 = 497;
+/// Init-root staging for the choreo doorbell original — the copy lands
+/// at `BOOTCHECK_CHOREO_DOORBELL_SLOT` (50) in the bootcheck root; 498
+/// closes the choreo staging band (the last slot below the 500+ rows).
+const CHOREO_DOORBELL_SLOT: u64 = 498;
 
-// pt stage bits — mirrored verbatim by vmm_smoke's pt leg (pt_leg.rs).
-#[cfg(feature = "pt")]
-const PT_D2I_LEGS_DONE: u64 = 1 << 0;
-#[cfg(feature = "pt")]
-const PT_D2I_DEATH_OK: u64 = 1 << 1;
-#[cfg(feature = "pt")]
-const PT_D2I_GEN2_OK: u64 = 1 << 2;
-#[cfg(feature = "pt")]
-const PT_I2D_REVOKED: u64 = 1 << 0;
-#[cfg(feature = "pt")]
-const PT_I2D_RECLAIMED: u64 = 1 << 1;
-
-// 27.5 stage bits — mirrored verbatim by the driver's svc leg
-// (crates/virtio-blk-driver/src/main.rs, storage-d1 domain arm).
-// BLK_LIVE gates the choreo's vfs-leg release; LEGS_DONE/DEATH_OK/
-// CONTINUITY_OK frame the teardown window.
-const SVC_D2I_BLK_LIVE: u64 = 1 << 0;
-const SVC_D2I_LEGS_DONE: u64 = 1 << 1;
-const SVC_D2I_DEATH_OK: u64 = 1 << 2;
-const SVC_D2I_CONTINUITY_OK: u64 = 1 << 3;
-const SVC_I2D_REVOKED: u64 = 1 << 0;
-const SVC_I2D_RECLAIMED: u64 = 1 << 1;
-/// Pacing release for the driver's vfs leg — signaled once `blk` is
-/// published; the vfs domain registers `vfs` itself (28.5).
-const SVC_I2D_VFS_UP: u64 = 1 << 2;
-
-/// QEMU isa-serial ports the choreography programs (THR=0x3e8 unused
-/// for data — only the IER edge matters).
-const TCG_UART_IER: u16 = 0x3E9;
-
-// Stage bits — mirrored verbatim by tcg_driver/src/main.rs.
-const TCG_D2I_ARMED: u64 = 1 << 0;
-const TCG_D2I_PHASE_DONE: u64 = 1 << 1;
-const TCG_D2I_DEATH_OK: u64 = 1 << 2;
-const TCG_D2I_GEN2_ARMED: u64 = 1 << 3;
-const TCG_I2D_REVOKED: u64 = 1 << 0;
-const TCG_I2D_RECLAIMED: u64 = 1 << 1;
-
-unsafe fn outb(port: u16, value: u8) {
-    unsafe {
-        core::arch::asm!(
-            "out dx, al",
-            in("dx") port,
-            in("al") value,
-            options(nomem, nostack, preserves_flags)
-        );
-    }
-}
-
-/// One rising edge on the UART's IRQ output: drop IER, then enable the
-/// THR-empty interrupt — pending since reset, so GSI 5 asserts.
-fn uart_irq5_pulse() {
-    unsafe {
-        outb(TCG_UART_IER, 0x00);
-        outb(TCG_UART_IER, 0x02);
-    }
-}
+/// The accumulated choreo program — `BOOTCHECK_CHOREO_*_BIT` arm bits
+/// (one per sync-carrying spec whose hooks ran) plus the pt request
+/// variant bits. Set during the DRIVER_DOMAINS spawn loop, drained by
+/// `deliver_bootcheck_choreo` while still pre-READY.
+static CHOREO_PENDING: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
 
 fn tcg_print_u64(mut n: u64) {
     let mut buf = [0u8; 20];
@@ -3920,257 +3862,10 @@ fn tcg_print_u64(mut n: u64) {
     }
 }
 
-fn choreo_idle() -> ! {
-    loop {
-        yield_now();
-    }
-}
-
-/// Choreography thread body — `arg0` is a `*const DriverDomainSpec`
-/// naming the spawned tcg_driver domain (the table entry is 'static).
-fn tcg_choreo_thread() -> ! {
-    let spec = unsafe { &*(thread_arg0() as *const DriverDomainSpec) };
-    let Some(sync) = spec.sync else {
-        print("[init-tcg] choreo on a sync-less spec; idle\n");
-        choreo_idle();
-    };
-    let Some(req) = spec.requests.first() else {
-        choreo_idle();
-    };
-    print("[init-tcg] choreo up\n");
-
-    // Gen-1: driver bound + armed the line — fire it (real IOAPIC
-    // edge through the QEMU isa-serial at 0x3e8/irq=5).
-    let mut seen: u64 = 0;
-    loop {
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-        if seen & TCG_D2I_ARMED != 0 {
-            break;
-        }
-    }
-    uart_irq5_pulse();
-    print("[init-tcg] irq fired gen=1\n");
-
-    // Driver finished its gen-1 exercises → anchor-revoke → cap-death.
-    loop {
-        if seen & TCG_D2I_PHASE_DONE != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    let _ = cnode_revoke(spec.anchor_base);
-    print("[init-tcg] anchor revoked\n");
-    sys_signal(sync.init_i2d_slot, TCG_I2D_REVOKED);
-
-    // Driver confirmed death across the whole window → fresh re-claim
-    // (same target/window, fresh anchor slot — the revoked anchor cap
-    // still occupies anchor_base), then report the new generation on
-    // the I2D channel (bits 8.. carry it).
-    loop {
-        if seen & TCG_D2I_DEATH_OK != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    let reclaim_anchor = spec.anchor_base + spec.requests.len() as u64;
-    let packed = libveridian::syscalls::device_claim_target(
-        req.namespace as u64,
-        req.record_id,
-    );
-    match libveridian::syscalls::device_claim(
-        packed,
-        spec.cnode_slot,
-        req.base_slot as u64,
-        req.access as u64,
-        reclaim_anchor,
-    ) {
-        Ok(gen2) => {
-            print("[init-tcg] re-claim gen=");
-            tcg_print_u64(gen2);
-            print("\n");
-            sys_signal(sync.init_i2d_slot, TCG_I2D_RECLAIMED | (gen2 << 8));
-        }
-        Err(_) => {
-            print("[init-tcg] re-claim FAILED\n");
-            choreo_idle();
-        }
-    }
-
-    // Gen-2: driver verified the fresh caps and re-armed — fire again.
-    loop {
-        if seen & TCG_D2I_GEN2_ARMED != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    uart_irq5_pulse();
-    print("[init-tcg] irq fired gen=2\n");
-    print("[init-tcg] choreography complete\n");
-    choreo_idle();
-}
-
-// ── Phase 27.5 service-domain choreography (DQ-27-6) ────────────────
-//
-// The `blk` service domain carries the same DomainSyncNotifs channel
-// shape as the tcg spec but no IRQ fixture — the leg under evidence is
-// claim teardown *while the service is live*: revoke the broker-facing
-// anchor after the full service chain is up (provider thread serving,
-// `blk` + `vfs` registered, vfs client leg PASSed), let the provider
-// observe dead caps, re-claim at a fresh generation, and confirm
-// service continuity resumes. 28.5: the thread's only pacing edge now
-// is BLK_LIVE → VFS_UP — the staged-vfs spawn, bridge, and proxied
-// registration are retired (vfs is an ordinary domain peer).
-
-/// Choreography thread body — `arg0` is a `*const DriverDomainSpec`
-/// naming the spawned service domain (the table entry is 'static).
-fn svc_revoke_choreo_thread() -> ! {
-    let spec = unsafe { &*(thread_arg0() as *const DriverDomainSpec) };
-    let Some(sync) = spec.sync else {
-        print("[init-svc] choreo on a sync-less spec; idle\n");
-        choreo_idle();
-    };
-    let Some(req) = spec.requests.first() else {
-        choreo_idle();
-    };
-    print("[init-svc] choreo up\n");
-
-    // `blk` is registered → release the driver's vfs client leg (the
-    // vfs domain registers `vfs` itself — 28.5 retired the staged
-    // spawn, the bridge, and the proxied registration).
-    let mut seen: u64 = 0;
-    loop {
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-        if seen & SVC_D2I_BLK_LIVE != 0 {
-            break;
-        }
-    }
-    sys_signal(sync.init_i2d_slot, SVC_I2D_VFS_UP);
-
-    // The whole pre-revoke chain is declared live (own-door session,
-    // `blk`+`vfs` registered, client read+write legs) → tear the claim.
-    loop {
-        if seen & SVC_D2I_LEGS_DONE != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    let _ = cnode_revoke(spec.anchor_base);
-    print("[init-svc] anchor revoked\n");
-    // The evidence DmaDomain under the claim can't free while non-
-    // Quiesced — it parks in pending_reclaim; drain_pending_reclaim
-    // runs at the top of the next SYS_CNODE_REVOKE, so a no-op revoke
-    // here clears the claim's RevokeIndeterminate before re-claim.
-    let _ = cnode_revoke(SVC_DRAIN_SLOT);
-    sys_signal(sync.init_i2d_slot, SVC_I2D_REVOKED);
-
-    loop {
-        if seen & SVC_D2I_DEATH_OK != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    // Re-claim at a fresh generation — same request target/window, the
-    // next anchor slot (anchor_base is still occupied by the revoked
-    // anchor's tombstone). Bounded retry: each attempt drains
-    // pending_reclaim first, so a still-Indeterminate claim resolves
-    // instead of failing the leg outright.
-    let reclaim_anchor = spec.anchor_base + spec.requests.len() as u64;
-    let packed = libveridian::syscalls::device_claim_target(
-        req.namespace as u64,
-        req.record_id,
-    );
-    let mut reclaimed: Option<u64> = None;
-    for _ in 0..64 {
-        match libveridian::syscalls::device_claim(
-            packed,
-            spec.cnode_slot,
-            req.base_slot as u64,
-            req.access as u64,
-            reclaim_anchor,
-        ) {
-            Ok(gen2) => {
-                reclaimed = Some(gen2);
-                break;
-            }
-            Err(_) => {
-                let _ = cnode_revoke(SVC_DRAIN_SLOT);
-                yield_now();
-            }
-        }
-    }
-    match reclaimed {
-        Some(gen2) => {
-            print("[init-svc] re-claim gen=");
-            tcg_print_u64(gen2);
-            print("\n");
-            sys_signal(
-                sync.init_i2d_slot,
-                SVC_I2D_RECLAIMED | (gen2 << 8),
-            );
-        }
-        None => {
-            print("[init-svc] re-claim FAILED\n");
-            choreo_idle();
-        }
-    }
-
-    loop {
-        if seen & SVC_D2I_CONTINUITY_OK != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    print("[init-svc] service continuity confirmed; choreography complete\n");
-    choreo_idle();
-}
-
-// ── Phase 32.4 pt-profile choreography (DQ-32-9) ─────────────────────
-//
-// Under the `pt` feature the vmm spec claims the e1000 endpoint record
-// AND carries a sync channel. The anchor is init-owned, so the GCP-6
-// teardown/re-claim evidence runs here: the driver signals LEGS_DONE
-// when its pt legs finish, init revokes *the e1000 request's* anchor
-// (request 0's VM_HOSTING anchor stays live — the Vm family survives
-// the leg; under ptvblk the trailing request is the vblk claim, so the
-// e1000 request is named by record id, not position), drains
-// pending_reclaim via the empty-slot revoke trick, then re-claims the
-// same target at a fresh generation into the same window (40..110).
-
-/// 32.4: decode a `SYS_DEVICE_CLAIM` refusal for the serial log — the
-/// pt profile's deliberate double-claim (the staged stub races the
-/// vmm's e1000 request) records its verdict as a name, not a bare code.
+/// 32.4: claim-refusal names the `pt` arm prints on the claim-fail
+/// line (the staged double-claim records `DEVICE_CLAIMED` verbatim).
+/// wave-a-c4: production — `spawn_driver_domain`'s claim loop calls
+/// this; it stayed while the threads moved.
 #[cfg(feature = "pt")]
 fn claim_error_name(code: u64) -> &'static str {
     match code {
@@ -4185,353 +3880,128 @@ fn claim_error_name(code: u64) -> &'static str {
     }
 }
 
-/// Choreography thread body — `arg0` is a `*const DriverDomainSpec`
-/// naming the spawned vmm domain (the table entry is 'static).
-#[cfg(feature = "pt")]
-fn pt_choreo_thread() -> ! {
-    let spec = unsafe { &*(thread_arg0() as *const DriverDomainSpec) };
-    let Some(sync) = spec.sync else {
-        print("[init-pt] choreo on a sync-less spec; idle\n");
-        choreo_idle();
-    };
-    // The pt request is the e1000 record claim — named by record id,
-    // not position (ptvblk appends the vblk request after it). Its
-    // anchor is anchor_base + request index; the re-claim takes the
-    // first anchor slot past every request's.
-    let Some((req_index, req)) = spec
-        .requests
-        .iter()
-        .enumerate()
-        .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == 0x1000)
-    else {
-        choreo_idle();
-    };
-    let pt_anchor = spec.anchor_base + req_index as u64;
-    print("[init-pt] choreo up\n");
-
-    // The vmm finished its gen-1 pt legs → revoke the pt anchor.
-    let mut seen: u64 = 0;
-    loop {
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-        if seen & PT_D2I_LEGS_DONE != 0 {
-            break;
-        }
+/// The arm a spec would bind — the same predicates the moved
+/// dispatcher applies (vmm by name, service by `service.is_some()`,
+/// tcg by exclusion). Used by the hook to record and by the sweep to
+/// re-find each pending spec.
+fn choreo_arm(spec: &DriverDomainSpec) -> u64 {
+    if spec.elf_name == "vmm_smoke.elf" {
+        veridian_shared::slot_layout::BOOTCHECK_CHOREO_PT_BIT
+    } else if spec.service.is_some() {
+        veridian_shared::slot_layout::BOOTCHECK_CHOREO_SVC_BIT
+    } else {
+        veridian_shared::slot_layout::BOOTCHECK_CHOREO_TCG_BIT
     }
-    let _ = cnode_revoke(pt_anchor);
-    print("[init-pt] anchor revoked\n");
-    // 35.3 (DQ-35-4(a)): under ptvblk the vblk claim's anchor falls in
-    // the same sweep — the claim dies while the PHASE4-held binding
-    // the vmm drove live stays live-claimless (cap death releases
-    // only the handoff mint latch), so the gen-2 claim's attach is
-    // the drain leg.
-    #[cfg(feature = "ptvblk")]
-    if let Some((vreq_index, _)) = spec
-        .requests
-        .iter()
-        .enumerate()
-        .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == 0x1800)
-    {
-        let _ = cnode_revoke(spec.anchor_base + vreq_index as u64);
-        print("[init-pt] vblk anchor revoked\n");
-    }
-    // 38.2: under ptgpu the gpu + both input claims' anchors fall in
-    // the same sweep — the three DDENV records die with the e1000's
-    // while the PHASE4-held bindings they drove live stay live
-    // claimless (same ruled posture as the vblk's).
-    #[cfg(feature = "ptgpu")]
-    for (name, rid) in [
-        ("gpu", 0x2000u64),
-        ("kbd", 0x2800),
-        ("tab", 0x3000),
-    ] {
-        if let Some((ridx, _)) = spec
-            .requests
-            .iter()
-            .enumerate()
-            .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == rid)
-        {
-            let _ = cnode_revoke(spec.anchor_base + ridx as u64);
-            print("[init-pt] ");
-            print(name);
-            print(" anchor revoked\n");
-        }
-    }
-    let _ = cnode_revoke(PT_DRAIN_SLOT);
-    sys_signal(sync.init_i2d_slot, PT_I2D_REVOKED);
-
-    // The vmm confirmed cap death across the window → fresh re-claim
-    // (same target/window, next anchor slot). Bounded retry: each
-    // attempt drains pending_reclaim first, so a still-Indeterminate
-    // claim resolves instead of failing the leg outright (GCP-6).
-    loop {
-        if seen & PT_D2I_DEATH_OK != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    let reclaim_anchor = spec.anchor_base + spec.requests.len() as u64;
-    let packed = libveridian::syscalls::device_claim_target(
-        req.namespace as u64,
-        req.record_id,
-    );
-    let mut reclaimed: Option<u64> = None;
-    for _ in 0..64 {
-        match libveridian::syscalls::device_claim(
-            packed,
-            spec.cnode_slot,
-            req.base_slot as u64,
-            req.access as u64,
-            reclaim_anchor,
-        ) {
-            Ok(gen2) => {
-                reclaimed = Some(gen2);
-                break;
-            }
-            Err(_) => {
-                let _ = cnode_revoke(PT_DRAIN_SLOT);
-                yield_now();
-            }
-        }
-    }
-    match reclaimed {
-        Some(gen2) => {
-            print("[init-pt] re-claim gen=");
-            tcg_print_u64(gen2);
-            print("\n");
-            // Each device's gen-2 packs into the RECLAIMED signal —
-            // the vmm's gen-2 legs print their own claim generation,
-            // not the spawn-time ddenv env's (which stays gen-1).
-            #[allow(unused_mut)]
-            let mut reclaim_bits = gen2 << 8;
-            // 35.3 (DQ-35-4(a)): under ptvblk the vblk record re-claims
-            // gen-2 into the next free anchor — the fresh claim's
-            // working handle is the drain leg's attach vehicle. Same
-            // bounded-retry discipline as the e1000's re-claim; a
-            // failure is printed verbatim, never silently skipped.
-            #[cfg(feature = "ptvblk")]
-            if let Some((_, vreq)) = spec
-                .requests
-                .iter()
-                .enumerate()
-                .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == 0x1800)
-            {
-                let vpacked = libveridian::syscalls::device_claim_target(
-                    vreq.namespace as u64,
-                    vreq.record_id,
-                );
-                let vblk_anchor = spec.anchor_base + spec.requests.len() as u64 + 1;
-                let mut vgen2: Option<u64> = None;
-                for _ in 0..64 {
-                    match libveridian::syscalls::device_claim(
-                        vpacked,
-                        spec.cnode_slot,
-                        vreq.base_slot as u64,
-                        vreq.access as u64,
-                        vblk_anchor,
-                    ) {
-                        Ok(g) => {
-                            vgen2 = Some(g);
-                            break;
-                        }
-                        Err(_) => {
-                            let _ = cnode_revoke(PT_DRAIN_SLOT);
-                            yield_now();
-                        }
-                    }
-                }
-                match vgen2 {
-                    Some(g) => {
-                        print("[init-pt] vblk re-claim gen=");
-                        tcg_print_u64(g);
-                        print("\n");
-                    }
-                    None => {
-                        print("[init-pt] vblk re-claim FAILED\n");
-                    }
-                }
-            }
-            // 38.2: the ptgpu records re-claim gen-2 into the next
-            // free anchors — `anchor_base + len + req_index` per
-            // request order (e1000 takes `len`, the ptvblk arm's
-            // `+ 1` is its index-1 case of the same formula).
-            #[cfg(feature = "ptgpu")]
-            for (rpos, (name, rid)) in [
-                ("gpu", 0x2000u64),
-                ("kbd", 0x2800),
-                ("tab", 0x3000),
-            ]
-            .iter()
-            .enumerate()
-            {
-                let Some((ridx, rreq)) = spec
-                    .requests
-                    .iter()
-                    .enumerate()
-                    .find(|(_, r)| {
-                        r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == *rid
-                    })
-                else {
-                    continue;
-                };
-                let rpacked = libveridian::syscalls::device_claim_target(
-                    rreq.namespace as u64,
-                    rreq.record_id,
-                );
-                let ranchor = spec.anchor_base + spec.requests.len() as u64 + ridx as u64;
-                let mut rgen2: Option<u64> = None;
-                for _ in 0..64 {
-                    match libveridian::syscalls::device_claim(
-                        rpacked,
-                        spec.cnode_slot,
-                        rreq.base_slot as u64,
-                        rreq.access as u64,
-                        ranchor,
-                    ) {
-                        Ok(g) => {
-                            rgen2 = Some(g);
-                            break;
-                        }
-                        Err(_) => {
-                            let _ = cnode_revoke(PT_DRAIN_SLOT);
-                            yield_now();
-                        }
-                    }
-                }
-                match rgen2 {
-                    Some(g) => {
-                        print("[init-pt] ");
-                        print(name);
-                        print(" re-claim gen=");
-                        tcg_print_u64(g);
-                        print("\n");
-                        reclaim_bits |= g << (16 + 8 * rpos);
-                    }
-                    None => {
-                        print("[init-pt] ");
-                        print(name);
-                        print(" re-claim FAILED\n");
-                    }
-                }
-            }
-            sys_signal(sync.init_i2d_slot, PT_I2D_RECLAIMED | reclaim_bits);
-        }
-        None => {
-            print("[init-pt] re-claim FAILED\n");
-            choreo_idle();
-        }
-    }
-
-    loop {
-        if seen & PT_D2I_GEN2_OK != 0 {
-            break;
-        }
-        let got = sys_wait(sync.init_d2i_slot);
-        if got == u64::MAX {
-            choreo_idle();
-        }
-        seen |= got;
-    }
-    print("[init-pt] choreography complete\n");
-    choreo_idle();
 }
 
-/// Start the post-spawn choreography for a domain. Caller: the
-/// `DRIVER_DOMAINS` loop after `spawn_driver_domain` returns `true`.
-/// No-op for specs without a sync channel (`spec.sync == None`).
+/// The wave-a-c4 hook: same signature `spawn_driver_domain`'s spawn
+/// loop calls, same dispatch decisions — a sync-less spec never binds
+/// (early return), and under `blk-conf-profile` the svc arm is still
+/// suppressed with the same print (the vblk revoke/continuity cycle
+/// would pull the door mid-run — DQ-29-3). What changed is downstream:
+/// instead of launching threads, the hook records the arm bit (+ the
+/// pt variant bits) into `CHOREO_PENDING`; `deliver_bootcheck_choreo`
+/// installs the bundles and rings the doorbell before READY, and
+/// bootcheck's own `start_domain_choreo` launches the threads.
 pub fn start_domain_choreo(spec: &DriverDomainSpec) {
     let Some(_sync) = spec.sync else {
         return;
     };
     // 29.2 (DQ-29-2a): under the blk-conf profile the ELF named
-    // 'vfs_server.elf' is the BLK-CONF client, not a vfs service —
-    // `vfs` never registers, so the revoke-under-service choreography
-    // has nothing to pace. Suppress it entirely: the provider door
-    // stays live on the fresh claim generation for the whole run (a
-    // mid-run revoke would confound the oracle), and the driver parks
-    // at wait-for-VFS_UP with no FAIL noise.
+    // `vfs_server.elf` is the BLK-CONF client, not a vfs server — the
+    // vblk driver's vfs leg stays parked, so no service means to run
+    // the revoke/continuity cycle (its pulls would tear the door
+    // mid-run). Print the suppression and record nothing.
     #[cfg(feature = "blk-conf-profile")]
     if spec.service.is_some() {
         print("[init-svc] svc choreo suppressed (blk-conf profile)\n");
         return;
     }
-    // 32.4 (DQ-32-9): under `pt` the vmm spec runs its own claim
-    // teardown/re-claim choreography — no UART fixture (that's
-    // tcg_driver's) and no service band.
-    #[cfg(feature = "pt")]
+    #[allow(unused_mut)]
+    let mut bits = choreo_arm(spec);
+    #[cfg(feature = "ptvblk")]
     if spec.elf_name == "vmm_smoke.elf" {
-        if retype_tcb(PT_CHOREO_TCB) == u64::MAX
-            || tcb_create(PT_CHOREO_TCB, spec as *const DriverDomainSpec as u64) == u64::MAX
-            || tcb_configure(
-                PT_CHOREO_TCB,
-                pt_choreo_thread as *const () as u64,
-                0,
-                0,
-                0,
-            ) == u64::MAX
-            || tcb_start(PT_CHOREO_TCB) == u64::MAX
-        {
-            print("[init-pt] choreo thread provisioning failed\n");
-            return;
-        }
-        print("[init-pt] choreo thread started\n");
+        bits |= veridian_shared::slot_layout::BOOTCHECK_CHOREO_PTVBLK_BIT;
+    }
+    #[cfg(feature = "ptgpu")]
+    if spec.elf_name == "vmm_smoke.elf" {
+        bits |= veridian_shared::slot_layout::BOOTCHECK_CHOREO_PTGPU_BIT;
+    }
+    CHOREO_PENDING.fetch_or(bits, Ordering::Relaxed);
+}
+
+/// Install the pending choreo program into the bootcheck root —
+/// called from `provision_bootcheck_authority`, strictly pre-READY.
+///
+/// For each spec whose arm bit was recorded: copy the sync pair and
+/// the domain's root-CNode cap into the bootcheck root at the SAME
+/// slot numbers the band carries, and MOVE the claim anchors
+/// `anchor_base..+requests.len()` across — a move, not a copy, so the
+/// anchor stays in the CDT position its delivered claim-window mints
+/// hang from (init's anchor must not linger in the CDT root, or the
+/// choreo's revoke would cascade only inside bootcheck).
+///
+/// The doorbell's `SYS_SIGNAL` carries the arm/variant mask verbatim —
+/// bootcheck's single `SYS_WAIT` on the doorbell slot reads the whole
+/// program (`Notification` OR-accumulates, so pre-launch signals are
+/// latched anyway — the sweep signals once, deliberately, after the
+/// bundles land).
+pub fn deliver_bootcheck_choreo(child_root_slot: u64) {
+    let mask = CHOREO_PENDING.load(Ordering::Relaxed);
+    if mask == 0 {
         return;
     }
-    // 27.5: a service-carrying spec runs the revoke-under-service
-    // choreography — no UART fixture, its own TCB slot.
-    if spec.service.is_some() {
-        if retype_tcb(SVC_CHOREO_TCB) == u64::MAX
-            || tcb_create(SVC_CHOREO_TCB, spec as *const DriverDomainSpec as u64) == u64::MAX
-            || tcb_configure(
-                SVC_CHOREO_TCB,
-                svc_revoke_choreo_thread as *const () as u64,
-                0,
-                0,
-                0,
-            ) == u64::MAX
-            || tcb_start(SVC_CHOREO_TCB) == u64::MAX
-        {
-            print("[init-svc] choreo thread provisioning failed\n");
-            return;
-        }
-        print("[init-svc] choreo thread started\n");
+    if crate::runtime::retype_notification(CHOREO_DOORBELL_SLOT) == u64::MAX {
+        print("[init-choreo] doorbell retype failed\n");
         return;
     }
-    // Mint the UART port range (0x3e8–0x3e9) onto the choreo TCB.
-    let badge = (TCG_UART_IER - 1) as u64 | ((TCG_UART_IER as u64) << 16);
-    if cnode_mint(
-        CSPACE_IOPORT_SLOT,
-        CSPACE_SELF_SLOT,
-        TCG_UART_IOPORT,
-        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
-        badge,
+    for spec in DRIVER_DOMAINS.iter() {
+        if mask & choreo_arm(spec) == 0 {
+            continue;
+        }
+        let Some(sync) = spec.sync else {
+            continue;
+        };
+        if cnode_copy(sync.init_i2d_slot, child_root_slot, sync.init_i2d_slot)
+            == u64::MAX
+            || cnode_copy(sync.init_d2i_slot, child_root_slot, sync.init_d2i_slot)
+                == u64::MAX
+            || cnode_copy(spec.cnode_slot, child_root_slot, spec.cnode_slot)
+                == u64::MAX
+        {
+            print("[init-choreo] bundle copy failed for ");
+            print(spec.elf_name);
+            print("\n");
+            continue;
+        }
+        for i in 0..spec.requests.len() {
+            if cnode_move(
+                spec.anchor_base + i as u64,
+                child_root_slot,
+                spec.anchor_base + i as u64,
+            ) == u64::MAX
+            {
+                print("[init-choreo] anchor move failed for ");
+                print(spec.elf_name);
+                print("\n");
+                break;
+            }
+        }
+        print("[init-choreo] ");
+        print(spec.elf_name);
+        print(" bundle installed\n");
+    }
+    // Deliver the doorbell copy at the bootcheck-root slot, then ring
+    // the mask — still pre-READY, so the domain's probe-gated
+    // `SYS_WAIT` reads the latched program as its first choreo act.
+    if cnode_copy(
+        CHOREO_DOORBELL_SLOT,
+        child_root_slot,
+        veridian_shared::slot_layout::BOOTCHECK_CHOREO_DOORBELL_SLOT,
     ) == u64::MAX
     {
-        print("[init-tcg] UART ioport mint failed\n");
+        print("[init-choreo] doorbell copy failed\n");
         return;
     }
-    if retype_tcb(TCG_CHOREO_TCB) == u64::MAX
-        || tcb_create(TCG_CHOREO_TCB, spec as *const DriverDomainSpec as u64) == u64::MAX
-        || tcb_configure(
-            TCG_CHOREO_TCB,
-            tcg_choreo_thread as *const () as u64,
-            0,
-            0,
-            0,
-        ) == u64::MAX
-        || unsafe { syscall(SYS_IOPORT_ENABLE, TCG_CHOREO_TCB, TCG_UART_IOPORT, 0, 0, 0) }
-            == u64::MAX
-        || tcb_start(TCG_CHOREO_TCB) == u64::MAX
-    {
-        print("[init-tcg] choreo thread provisioning failed\n");
-        return;
-    }
-    print("[init-tcg] choreo thread started\n");
+    sys_signal(CHOREO_DOORBELL_SLOT, mask);
 }

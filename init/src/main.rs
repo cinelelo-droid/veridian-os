@@ -543,6 +543,11 @@ fn provision_bootcheck_authority(r01b3: bool) {
             0,
         );
     }
+    // A-c4: the pending choreo program — per-arm cap bundles land as
+    // copies/moves at the same slot numbers, then the doorbell fires
+    // the arm/variant mask. Still pre-READY; a bare mask reads as a
+    // silent no-op when no hook recorded a bit.
+    crate::loader::deliver_bootcheck_choreo(spec.cnode_slot);
 }
 
 /// Track U wave-a-c3: the provisioning-complete sentinel — minted only

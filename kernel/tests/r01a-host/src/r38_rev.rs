@@ -55,6 +55,8 @@ mod tests {
     const VM_RS: &str = "kernel/src/vm.rs";
     const SELFTEST_RS: &str = "kernel/src/virtio/boot_selftest.rs";
     const LOADER_RS: &str = "init/src/loader.rs";
+    // Re-aim (wave-a-c4): the pt choreo moved to bootcheck.
+    const CHOREO_RS: &str = "bootcheck/src/choreo.rs";
     const USERLAND_RS: &str = "userland_rt/src/lib.rs";
     const PT_MOD_RS: &str = "vmm_smoke/src/pt/mod.rs";
     const PT_LEG_RS: &str = "vmm_smoke/src/pt_leg.rs";
@@ -255,7 +257,9 @@ mod tests {
     /// re-reads each packed lane for its gen-2 legs.
     #[test]
     fn r38_rev_reclaimed_gens_packed() {
-        let loader = read_anchor(LOADER_RS);
+        // Re-aim (wave-a-c4): the packed RECLAIMED signal is sent by
+        // bootcheck's choreo thread now — same wire, new root.
+        let loader = read_anchor(CHOREO_RS);
         assert!(
             loader.contains("PT_I2D_RECLAIMED | reclaim_bits"),
             "one RECLAIMED signal carries every device gen"

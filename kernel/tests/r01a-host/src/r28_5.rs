@@ -42,6 +42,9 @@ mod tests {
     const VBLK: &str = "crates/virtio-blk-driver/src/main.rs";
     const VFS_SERVER: &str = "vfs_server/src/main.rs";
     const SLOT_LAYOUT: &str = "shared/src/slot_layout.rs";
+    // Re-aim (wave-a-c4): the svc choreo thread moved to the bootcheck
+    // domain — thread needles read its choreo.rs.
+    const CHOREO: &str = "bootcheck/src/choreo.rs";
 
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()
@@ -211,7 +214,9 @@ mod tests {
     /// staged ELF consumption inside it.
     #[test]
     fn choreo_reduced_to_pacing_edge_pin() {
-        let loader = flat(&read_anchor(INIT_LOADER));
+        // Re-aim (wave-a-c4): the thread body lives in bootcheck's
+        // choreo.rs now — init's hook keeps none of it.
+        let loader = flat(&read_anchor(CHOREO));
         let body = flat_between(
             &loader,
             "fnsvc_revoke_choreo_thread()->!{",

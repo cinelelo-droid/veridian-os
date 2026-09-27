@@ -223,6 +223,54 @@ pub const BOOTCHECK_READY_SLOT: u64 = 48;
 /// gauntlet's `R01B3_RUNTIME_MODE` arm keys off it.
 pub const BOOTCHECK_R01B3_MODE_SLOT: u64 = 49;
 
+// ── Track U Wave A step 4 (A-c4): the choreo band — bootcheck-managed ──
+//
+// The tcg/svc/pt choreography threads moved out of init into the
+// bootcheck domain (map §1.2: "the hook stays, the threads move").
+// The slot numbers the band used inside init's root are now the
+// bootcheck-root slots the moved code runs against; init retypes each
+// domain's sync pair into its own root at the SAME numbers at spawn
+// (the spec table still names them there) and the provisioning sweep
+// copies them across — one literal, two roots.
+//
+// The doorbell is the init→bootcheck choreo program channel: init
+// retypes a notification in its own root, delivers a copy here, and
+// signals the arm/variant bit mask once the per-spec cap bundles
+// (sync pair + domain-root copy + moved claim anchors) have landed —
+// all pre-READY, so the domain's single `SYS_WAIT` reads the complete
+// program. A spec whose choreography ran in-domain before A-c4 maps to
+// one arm bit; the `PTVBLK`/`PTGPU` bits select the pt spec-mirror's
+// request slice (the request list is profile-shaped on init's side).
+
+/// TCG choreography band — sync pair, choreo TCB, and the minted UART
+/// IoPort cap (ports 0x3e8–0x3e9) in the bootcheck root.
+pub const BOOTCHECK_TCG_I2D_SLOT: u64 = 450;
+pub const BOOTCHECK_TCG_D2I_SLOT: u64 = 451;
+pub const BOOTCHECK_TCG_CHOREO_TCB_SLOT: u64 = 452;
+pub const BOOTCHECK_TCG_UART_IOPORT_SLOT: u64 = 453;
+/// SVC (revoke-under-service) choreography band — sync pair, choreo
+/// TCB, and the empty-slot drain target (`SYS_CNODE_REVOKE`'s
+/// pending_reclaim drain runs on any slot, populated or not).
+pub const BOOTCHECK_SVC_I2D_SLOT: u64 = 454;
+pub const BOOTCHECK_SVC_D2I_SLOT: u64 = 455;
+pub const BOOTCHECK_SVC_CHOREO_TCB_SLOT: u64 = 456;
+pub const BOOTCHECK_SVC_DRAIN_SLOT: u64 = 457;
+/// pt-profile vmm choreography band — sync pair, choreo TCB, drain.
+pub const BOOTCHECK_PT_I2D_SLOT: u64 = 494;
+pub const BOOTCHECK_PT_D2I_SLOT: u64 = 495;
+pub const BOOTCHECK_PT_CHOREO_TCB_SLOT: u64 = 496;
+pub const BOOTCHECK_PT_DRAIN_SLOT: u64 = 497;
+/// The choreo doorbell notification in the bootcheck root — carries
+/// the arm/variant mask below.
+pub const BOOTCHECK_CHOREO_DOORBELL_SLOT: u64 = 50;
+/// Doorbell mask bits — one per choreo arm plus the pt request-set
+/// variants (the spec mirror's request list is profile-shaped).
+pub const BOOTCHECK_CHOREO_TCG_BIT: u64 = 1 << 0;
+pub const BOOTCHECK_CHOREO_SVC_BIT: u64 = 1 << 1;
+pub const BOOTCHECK_CHOREO_PT_BIT: u64 = 1 << 2;
+pub const BOOTCHECK_CHOREO_PTVBLK_BIT: u64 = 1 << 3;
+pub const BOOTCHECK_CHOREO_PTGPU_BIT: u64 = 1 << 4;
+
 // ── Phase 36.2 (P36-R4 / DQ-36-6(a)): the claim-span contract ──────
 //
 // A spec's declared slots are inviolable: the loader's resolve-time

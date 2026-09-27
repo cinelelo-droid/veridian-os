@@ -113,7 +113,11 @@ mod tests {
         // base side) -> 1216 merged.
         // Re-aim (merge door2-r1): +3 — sender_tid nondelivery sentinel
         // + error-band cite -> 1219 merged.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1219, "C4 census drifted");
+        // Re-aim (merge wave-a-c4): +7 — moved choreo u64::MAX sites
+        // travel init -> bootcheck (in-scope); deliver sweep (6) +
+        // doorbell MAX-guard (1) -> 1226 merged.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1226, "C4 census drifted");
+
 
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
         // `phoff + i*56` line — `elf_load_pages`' preflight pass now

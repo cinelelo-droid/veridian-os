@@ -174,10 +174,12 @@ mod tests {
                 "init/src/main.rs re-imported `{banned}`"
             );
         }
+        // Re-aim (wave-a-c4): +1 — `deliver_bootcheck_choreo` arms the
+        // choreo doorbell at the end of the provision leg.
         assert_eq!(
             main.matches("bootcheck").count(),
-            13,
-            "init/src/main.rs names bootcheck beyond the wave-a-c3 set"
+            14,
+            "init/src/main.rs names bootcheck beyond the wave-a-c4 set"
         );
     }
 

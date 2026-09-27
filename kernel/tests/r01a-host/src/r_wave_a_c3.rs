@@ -371,9 +371,12 @@ mod tests {
             .expect("ledger has no rows");
         // Re-aim (merge door2-r1-corr): later lanes append below;
         // presence is the invariant, last-ness belongs to the newest row.
+        // Re-aim (wave-a-c4): admitted-successor fallback stands (also below).
+
         assert!(
             tracker.contains("| wave-a-c3 |"),
             "wave-a-c3 ledger row missing"
+
         );
         let lib = read_anchor(LIB_RS);
         let last_mod = lib
@@ -385,6 +388,7 @@ mod tests {
             last_mod.trim() == "pub mod r_wave_a_c3;"
                 || crate::successor_admits(last_mod.trim()),
             "lib.rs END decl is neither r_wave_a_c3 nor a later admitted lane"
+
         );
         assert!(
             successor_admits("pub mod r_wave_a_c3;"),

@@ -182,7 +182,15 @@ build_disk() {
     fi
 
     cp "$cargo_target/x86_64-unknown-none/release/tcg_driver" "$stage/tcg_driver.elf"
-    (cd "$stage" && tar --format=ustar -cf initramfs.tar tcg_driver.elf)
+    # wave-a-c4: the tcg/svc/pt choreo threads run inside the bootcheck
+    # domain now — stage `bootcheck.elf` so the moved band produces its
+    # markers ([init-tcg]/[init-svc]/[init-pt] print from bootcheck's
+    # root; init's hooks only record the doorbell mask).
+    with_rustflags "$AGENT_RUSTFLAGS" \
+        cargo build -p bootcheck --target x86_64-unknown-none --release
+    cp "$cargo_target/x86_64-unknown-none/release/bootcheck" "$stage/bootcheck.elf"
+
+    (cd "$stage" && tar --format=ustar -cf initramfs.tar bootcheck.elf tcg_driver.elf)
 
     local kernel_elf="${target_dir}/veridian-kernel"
     local kernel_bin="${target_dir}/veridian-kernel.bin"
