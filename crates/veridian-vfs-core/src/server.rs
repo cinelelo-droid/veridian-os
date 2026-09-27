@@ -456,6 +456,27 @@ impl MockFsDriver {
         group: GroupId,
         granted_rights: VfsRights,
     ) -> VfsResult<DriverHandle> {
+        // Reserve the handle slot and mint the handle id BEFORE any
+        // filesystem mutation (check-then-act): a table-full /
+        // counter-overflow / dead-counter return here must leave the fs
+        // untouched — a refused `open` is side-effect-free.  The same
+        // ordering `create` already carries: checks → mutation →
+        // `open_node` → install, so the handle always refers to a node
+        // whose `open_count` includes it (no refcount leak either).
+        if self.next_handle == 0 {
+            return Err(VfsError::InternalError);
+        }
+        let idx = self
+            .handles
+            .iter()
+            .position(|h| h.is_none())
+            .ok_or(VfsError::TooManyOpenFilesGlobal)?;
+        let next_handle_after = self
+            .next_handle
+            .checked_add(1)
+            .ok_or(VfsError::InternalError)?;
+        let handle = DriverHandle::new(self.next_handle);
+
         let node_id = if fs.exists(path) {
             let id = fs.lookup(path)?;
             let node = fs.get_node(id)?;
@@ -477,23 +498,6 @@ impl MockFsDriver {
         } else {
             return Err(VfsError::NotFound);
         };
-
-        // Reserve the handle slot and mint the handle id BEFORE bumping
-        // the node refcount: a table-full / counter-overflow return here
-        // must not leak `open_count` on the node.
-        if self.next_handle == 0 {
-            return Err(VfsError::InternalError);
-        }
-        let idx = self
-            .handles
-            .iter()
-            .position(|h| h.is_none())
-            .ok_or(VfsError::TooManyOpenFilesGlobal)?;
-        let next_handle_after = self
-            .next_handle
-            .checked_add(1)
-            .ok_or(VfsError::InternalError)?;
-        let handle = DriverHandle::new(self.next_handle);
 
         // Track open count on the node.
         fs.open_node(node_id)?;
