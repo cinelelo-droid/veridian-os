@@ -10615,6 +10615,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r1_corr",
         // Re-aim (registry-lease-r2-corr): r2 corrective pin file admitted sorted.
         "r_registry_lease_r2_corr",
+        // Re-aim (pm-domain-rev-1): review pin file admitted sorted.
+        "r_rev_pm_domain",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11025,6 +11027,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-r1-corr |",
         "| plat-wire-rev-1 |",
         "| pm-domain |", /* Re-aim (pm-domain): this lane's ledger row admitted sorted */
+        // Re-aim (pm-domain-rev-1): review ledger row admitted sorted.
+        "| pm-domain-rev-1 |",
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
         "| registry-lease-r1-corr |",
@@ -11922,3 +11926,12 @@ pub mod r_pm_domain;
 
 // Re-aim (fabric-hygiene): the fabric-hygiene lane's pin module appends at END.
 pub mod r_fabric_hygiene;
+// `r_rev_pm_domain` — the hostile re-review of merged feat/pm-domain
+// (docs/audits/REV-PM-DOMAIN.md, verdict REVISE 2c/0M/1m/4n): the move
+// verifies verbatim and the wire survives, but the delegation is
+// dead-on-arrival — C-PM-1 pack-scratch slot 944 collides with
+// bootcheck's root CNode in init's root (build aborts on every
+// bootcheck-staged profile), C-PM-2 the registry sentinel is minted
+// GRANT-less so pm's copy probe never sees it AND pm_loader's badged
+// child mint always fails (no RUN can ever complete).
+pub mod r_rev_pm_domain;
