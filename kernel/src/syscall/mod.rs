@@ -1386,7 +1386,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(err) => {
                     // R-19-3 §3.10: the pending-exit record was speculative —
                     // a failed destroy must release it, not leak the slot.
-                    scheduler::release_pending_exit(self_idx);
+                    // class3-r3-corr (R-CLASS3-R2-2): keyed on this exit's
+                    // own (idx, vspace, vspace_generation) — the release
+                    // can never eat a record minted for another
+                    // incarnation of the index.
+                    scheduler::release_pending_exit(
+                        self_idx,
+                        own_vspace,
+                        own_vspace_generation,
+                    );
                     crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
                     return u64::MAX;
                 }

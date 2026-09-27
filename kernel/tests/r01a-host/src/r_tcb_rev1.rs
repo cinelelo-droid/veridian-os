@@ -130,7 +130,7 @@ mod tests {
         assert!(f.contains("entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating&&!entry.tcb.dying,"));
         assert!(f.contains(
 // Re-aim (tcb-r1-corr): begin_remote_migration's signature
-            "Some(entry)ifentry.tcb.dying&&entry.tcb.state==ThreadState::Inactive=>"
+            "Some(entry)ifentry.tcb.dying&&entry.tcb.state==ThreadState::Inactive&&*committed=>" // Re-aim (class3-r3-corr): the arm is committed-gated (R-CLASS3-R2-1)
         ));
         assert_eq!(
 // Re-aim (tcb-r1-corr): probe hold + Ready-arm mutation hold +

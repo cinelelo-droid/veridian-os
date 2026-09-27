@@ -1015,9 +1015,11 @@ mod tests {
             "a full table refuses — the exiting thread stays blocked"
         );
         assert_eq!(scheduler::pending_exit_count(), 8);
-        scheduler::release_pending_exit(3);
+        // Re-aim (class3-r3-corr): release keys the full
+        // (idx, vspace, gen) record identity.
+        scheduler::release_pending_exit(3, PhysAddr::new(0x3000), 0);
         assert_eq!(scheduler::pending_exit_count(), 7);
-        scheduler::release_pending_exit(3);
+        scheduler::release_pending_exit(3, PhysAddr::new(0x3000), 0);
         assert_eq!(
             scheduler::pending_exit_count(),
             7,

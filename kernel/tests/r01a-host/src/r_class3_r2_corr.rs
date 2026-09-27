@@ -76,12 +76,19 @@ mod tests {
         let dtail = &sched[imp..];
         let none_free = dtail.find("*thread = None;").unwrap();
         let gate = dtail.find("if !reaping {").unwrap();
-        let rel = dtail.find("release_pending_exit(thread_idx);").unwrap();
+        let rel = dtail
+            .find("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);") // Re-aim (class3-r3-corr): keyed call
+            .unwrap();
         assert!(
             none_free < gate && gate < rel,
             "erase < !reaping < release ordering moved"
         );
-        assert_eq!(sched.matches("release_pending_exit(thread_idx);").count(), 1);
+        assert_eq!(
+            sched
+                .matches("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);") // Re-aim (class3-r3-corr): keyed call
+                .count(),
+            1
+        );
         // Re-aim (merge exit-status-r1): second `if !reaping` gate is the
         // r1 non-reaper KILLED stamp (F-ES1-2).
         // Re-aim (merge exit-status-r2-corr): stamp-then-erase turned the

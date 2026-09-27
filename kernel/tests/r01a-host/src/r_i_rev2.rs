@@ -130,11 +130,11 @@ mod tests {
         );
         assert!(
             f.contains(
-                "pubfnrelease_pending_exit(thread_idx:usize){\
+                "pubfnrelease_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr,vspace_generation:u64,){\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);}}}"
+                 forslotintable.iter_mut(){ifslot.0==thread_idx&&slot.1==vspace&&slot.2==vspace_generation{*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);}}}"
             ),
-            "release_pending_exit's bare-take body changed — check for a new nest"
+            "release_pending_exit's keyed-take body changed — check for a new nest" // Re-aim (class3-r3-corr): (idx, vspace, gen) occupant key
         );
         assert!(
             f.contains(
@@ -227,7 +227,7 @@ mod tests {
         let exit_arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
         let record_at = pos(exit_arm, "record_pending_exit(self_idx, own_vspace, own_vspace_generation)");
         let destroy_at = pos(exit_arm, "destroy_cspace(&own_cspace)");
-        let release_at = pos(exit_arm, "release_pending_exit(self_idx)");
+        let release_at = pos(exit_arm, "release_pending_exit("); // Re-aim (class3-r3-corr): multi-arg keyed call
         let mark_at = pos(exit_arm, "mark_dying_commit_pending_exit(self_idx)");
         let block_at = pos(exit_arm, "block_current(ThreadState::Inactive)");
         assert!(
@@ -320,7 +320,7 @@ mod tests {
         );
         let body = &s[pos(&s, "fn delete_thread")..];
         let erase_at = pos(body, "*thread = None");
-        let release_at = pos(body, "release_pending_exit(thread_idx)");
+        let release_at = pos(body, "release_pending_exit(thread_idx,"); // Re-aim (class3-r3-corr): keyed call
         assert!(
             erase_at < release_at,
             "the erase→release ordering moved — the stale-record window"
@@ -360,13 +360,13 @@ mod tests {
     fn axis5_release_totality() {
         let y = read_anchor(SYSCALL);
         assert_eq!(
-            y.matches("release_pending_exit(self_idx)").count(),
+            y.matches("release_pending_exit(").count(), // Re-aim (class3-r3-corr): multi-arg keyed call
             1,
             "the exit-failure release site drifted"
         );
         let s = read_anchor(SCHEDULER);
         assert!(
-            s.matches("release_pending_exit(thread_idx)").count() >= 1,
+            s.matches("release_pending_exit(thread_idx,").count() >= 1, // Re-aim (class3-r3-corr): keyed call
             "the erase-path release is gone"
         );
         let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");

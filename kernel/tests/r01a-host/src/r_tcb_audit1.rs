@@ -427,15 +427,18 @@ mod tests {
     fn f_tcb_1_5_delete_refuses_committed_pending_exit() {
         let sched = read_anchor(SCHED_RS);
         let f = flat(&sched);
-        // release_pending_exit clears the slot unconditionally — no commit consult.
-        assert!(f.contains("pubfnrelease_pending_exit(thread_idx:usize)"));
+        // release_pending_exit clears the slot unconditionally — no commit consult
+        // (Re-aim (class3-r3-corr): now occupant-keyed on (idx, vspace, gen)).
+        assert!(f.contains(
+            "pubfnrelease_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr,vspace_generation:u64,)"
+        ));
         assert!(f.contains(
             "*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);"
         ));
         // delete calls it on the erase path.
         let del_start = f.find("fndelete_thread_impl").expect("delete impl");
         let del = &f[del_start..del_start + 14000];
-        assert!(del.contains("release_pending_exit(thread_idx);"));
+        assert!(del.contains("release_pending_exit(thread_idx,erased_vspace,erased_vspace_gen);")); // Re-aim (class3-r3-corr): keyed call
         // the committed record refuses a door delete at BOTH gates; the
         // reaper's own erase is exempt.
         assert_eq!(
@@ -538,7 +541,10 @@ mod tests {
         ));
         // delete's fpu_owner sweep on EVERY queue (per-queue guard).
         let del_start = sched.find("pubfndelete_thread").expect("delete fn");
-        let del = &sched[del_start..del_start + 14000];
+        // Re-aim (class3-r3-corr): the keyed-release capture + stamped
+        // match arm grew delete_thread_impl — the flat span to the
+        // unbind sweep is now ~14.5k.
+        let del = &sched[del_start..del_start + 16000];
         assert!(del.contains("forqueueinCORE_QUEUES.iter()"));
         assert!(del.contains("guard.fpu_owner==Some(thread_idx)"));
         assert!(del.contains("guard.fpu_owner=None;"));

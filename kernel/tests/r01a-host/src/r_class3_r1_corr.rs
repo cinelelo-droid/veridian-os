@@ -53,13 +53,17 @@ mod tests {
     fn r1_release_gated_to_door_path() {
         let sched = read_anchor(SCHED);
         assert_eq!(
-            sched.matches("release_pending_exit(thread_idx);").count(),
+            sched
+                .matches("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);") // Re-aim (class3-r3-corr): keyed call
+                .count(),
             1,
             "release_pending_exit call-site census drifted"
         );
         let impl_start = sched.find("fn delete_thread_impl(").unwrap();
         let gate = sched.find("if !reaping {").expect("release arm lost its !reaping gate");
-        let rel = sched.find("release_pending_exit(thread_idx);").unwrap();
+        let rel = sched
+            .find("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);") // Re-aim (class3-r3-corr): keyed call
+            .unwrap();
         assert!(impl_start < gate && gate < rel, "release arm escaped delete_thread_impl");
         assert!(
             rel - gate < 200,

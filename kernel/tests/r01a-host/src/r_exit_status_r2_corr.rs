@@ -60,11 +60,15 @@ mod tests {
             gate < erase && rec < erase,
             "F-ES1R1-1: the KILLED record must land BEFORE *thread = None"
         );
-        // The gate keeps the reaper exempt.
+        // Re-aim (class3-r3-corr): the reaper arm now stamps
+        // KILLED | EXIT_REASON_KERNEL_TEARDOWN under first-terminal-wins
+        // (R-CLASS3-R2-3) — a no-op when the victim's EXITED/FAULTED
+        // already stands, covering the commit→stamp window.
         let arm = &body[gate..gate + 400];
         assert!(
-            arm.contains("true => {}"),
-            "the reaper arm must still stamp nothing"
+            arm.contains("true => record_exit_status(")
+                && arm.contains("EXIT_REASON_KERNEL_TEARDOWN"),
+            "the reaper arm lost its KILLED | KERNEL_TEARDOWN stamp"
         );
         // The record word is unchanged.
         let after = &body[rec..rec + 400];
@@ -103,7 +107,7 @@ mod tests {
         assert!(rec < erase && erase < drop_t);
         // The erase-tail tail order is preserved: erase < release <
         // unbind sweep (the r_i1_corr2 ordering).
-        let rel = body.find("release_pending_exit(thread_idx)").unwrap();
+        let rel = body.find("release_pending_exit(thread_idx,").unwrap(); // Re-aim (class3-r3-corr): keyed call
         let unbind = body.find("unbind_all_tcb_objects_bound_to(").unwrap();
         assert!(erase < rel && rel < unbind);
         // The probe still consults the record on both legs.
@@ -120,9 +124,11 @@ mod tests {
 
     /// Every kernel write site is one of the enumerated five; the
     /// kernel-wide `record_exit_status(` occurrence census is exact
-    /// (scheduler: def + in-erase + fault-park + self-test x5 = 8;
-    /// mod.rs: PROCESS_EXIT + TCB_DELETE = 2; interrupts.rs:
-    /// park_faulted = 1; total 11).
+    /// (scheduler: def + in-erase x2 (door + reaper) + fault-park +
+    /// self-test x5 = 9; mod.rs: PROCESS_EXIT + TCB_DELETE = 2;
+    /// interrupts.rs: park_faulted = 1; total 12).
+    /// Re-aim (class3-r3-corr): +1 in-erase — the reaper arm stamps
+    /// too (R-CLASS3-R2-3).
     #[test]
     fn write_site_census_exact() {
         let mut total = 0usize;
@@ -148,8 +154,8 @@ mod tests {
             files_with, 3,
             "record_exit_status escaped the three enumerated files"
         );
-        assert_eq!(total, 11, "record_exit_status site census drifted");
-        for (path, n) in [(SCHED, 8usize), (MOD_RS, 2usize), (IRQ, 1usize)] {
+        assert_eq!(total, 12, "record_exit_status site census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
+        for (path, n) in [(SCHED, 9usize), (MOD_RS, 2usize), (IRQ, 1usize)] { // Re-aim (class3-r3-corr): scheduler 8 -> 9
             let t = read_anchor(path);
             assert_eq!(
                 t.matches("record_exit_status(").count(),
@@ -157,9 +163,10 @@ mod tests {
                 "{path} record_exit_status census drifted"
             );
         }
-        // The class-writer census is unchanged by the move:
-        // KILLED<<32 sites = in-erase stamp + arm refresh + fault
-        // park = 3; FAULTED<<32 = park_faulted = 1.
+        // KILLED<<32 sites = in-erase stamp x2 (door + reaper) +
+        // arm refresh + fault park = 4; FAULTED<<32 = park_faulted = 1.
+        // Re-aim (class3-r3-corr): +1 KILLED writer — the reaper arm
+        // stamps too (R-CLASS3-R2-3).
         let (mut killed, mut faulted) = (0usize, 0usize);
         let mut stack = vec![anchor_path(SRC_DIR)];
         while let Some(dir) = stack.pop() {
@@ -177,7 +184,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(killed, 3, "KILLED<<32 writer census drifted");
+        assert_eq!(killed, 4, "KILLED<<32 writer census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
         assert_eq!(faulted, 1, "FAULTED<<32 writer census drifted");
     }
 

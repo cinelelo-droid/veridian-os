@@ -417,7 +417,8 @@ mod tests {
             space.destroy_cspace(root).is_err(),
             "a TCB-bearing CSpace refuses destroy (the error path §3.10 fixes)"
         );
-        scheduler::release_pending_exit(3);
+        // Re-aim (class3-r3-corr): release keys (idx, vspace, gen).
+        scheduler::release_pending_exit(3, vspace, 0);
         assert_eq!(scheduler::pending_exit_count(), 0);
 
         // Rollback evidence: the failed destroy consumed nothing — the
@@ -450,7 +451,7 @@ mod tests {
             1,
             "a successful destroy keeps the pending record for the reaper"
         );
-        scheduler::release_pending_exit(4);
+        scheduler::release_pending_exit(4, vspace2, 0); // Re-aim (class3-r3-corr): keyed release
 
         // Source gate: in the real dispatch, record precedes destroy and
         // release sits on destroy's error path.

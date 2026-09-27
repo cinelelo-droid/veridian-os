@@ -32,6 +32,11 @@
 //! R-CLASS3-R2-3 (n): a reaper erase winning the R2-1 race leaves the
 //!      victim exit-status-silent — `if !reaping` skips the door's
 //!      KILLED stamp and the victim's own EXITED never ran.
+//!
+//! Re-aim (class3-r3-corr): all three filed defects CLOSED on
+//! `corr/class-3-r3` — the defect pins below now bind the FIXED truth
+//! (committed-gated `dying && Inactive` sweep arm, occupant-keyed
+//! release, reaper-side KILLED stamp inside the erase hold).
 
 #[cfg(test)]
 mod tests {
@@ -97,7 +102,9 @@ mod tests {
             .unwrap();
         let none_free = tail.find("*thread = None;").unwrap();
         let rel_gate = tail.find("if !reaping {").unwrap();
-        let rel = tail.find("release_pending_exit(thread_idx);").unwrap();
+        let rel = tail
+            .find("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);")
+            .unwrap(); // Re-aim (class3-r3-corr): keyed release call
         assert!(
             first_refusal < none_free && none_free < rel_gate && rel_gate < rel,
             "refusal < erase < !reaping < release order broken"
@@ -200,12 +207,12 @@ mod tests {
         );
     }
 
-    /// R-CLASS3-R2-1 (defect truth): the sweep's `dying && Inactive`
-    /// arm does NOT consult `*committed` — the guard discriminates on
-    /// probe shape, not on record speculation. Premise machinery:
-    /// the deleter's mark (:4069) and the marked-Running→Inactive park
-    /// in reschedule_current_inner exist. A corrective gating the arm
-    /// on `*committed` flips this pin.
+    /// R-CLASS3-R2-1 — Re-aim (class3-r3-corr): CLOSED, the sweep's
+    /// `dying && Inactive` arm now also requires `*committed`.
+    /// Skipping is always correct there: uncommitted+dying+Inactive
+    /// only arises from the deleter-mark transient, and the deleter's
+    /// own erase+release (or a refusal's restore) drains the
+    /// speculative row. The premise machinery asserts stay.
     #[test]
     fn r2r1_reap_probe_ignores_committed() {
         let sched = read_anchor(SCHED);
@@ -213,17 +220,19 @@ mod tests {
             .find("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {")
             .unwrap();
         let tail = &sched[sweep..];
+        // Re-aim (class3-r3-corr): bound at the fixed truth — the arm
+        // is committed-gated and the ungated form is gone.
         assert!(
             tail.contains(
-                "Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive =>"
+                "Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive && *committed =>"
             ),
-            "ungated dying+Inactive reap arm gone"
+            "committed gate missing from the dying+Inactive arm"
         );
         assert!(
             !tail.contains(
-                "Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive && *committed =>"
+                "Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive =>"
             ),
-            "committed gate now covers the dying+Inactive arm"
+            "ungated dying+Inactive reap arm resurfaced"
         );
         // Premise machinery: the deleter mark, the !dying pick filter,
         // and the marked-Running→Inactive park arm.
@@ -247,11 +256,13 @@ mod tests {
         assert!(park > 0);
     }
 
-    /// R-CLASS3-R2-2 (defect truth): `release_pending_exit` clears
-    /// every row naming the index unconditionally — no committed bit,
-    /// no generation check — while the erase→release gap leaves the
-    /// freed index live for reissue. A corrective keying the release
-    /// (or making erase+release atomic) flips this pin.
+    /// R-CLASS3-R2-2 — Re-aim (class3-r3-corr): CLOSED.
+    /// `release_pending_exit` is keyed on the occupant triple
+    /// `(idx, vspace, vspace_generation)` — the same identity the
+    /// reaper's consume keys — and the door call passes the erased
+    /// occupant's captured `(vspace_root, vspace_generation)`, so a
+    /// recycled index's fresh speculative record survives the stale
+    /// drain across the erase→release gap.
     #[test]
     fn r2r2_release_idx_scoped_unconditional() {
         let sched = read_anchor(SCHED);
@@ -261,29 +272,38 @@ mod tests {
             .map(|e| rel + e)
             .unwrap_or(sched.len());
         let body = &sched[rel..rel_end];
+        // Re-aim (class3-r3-corr): bound at the fixed truth — the
+        // release keys the full occupant triple; the bare idx-scoped
+        // predicate is the defect shape.
         assert!(
-            body.contains("if slot.0 == thread_idx {"),
-            "release no longer idx-scoped"
+            body.contains(
+                "if slot.0 == thread_idx && slot.1 == vspace && slot.2 == vspace_generation {"
+            ),
+            "release lost its (idx, vspace, vspace_generation) occupant key"
         );
         assert!(
-            !body.contains("slot.3") && !body.contains("committed"),
-            "release gained an occupant/commit predicate"
+            !body.contains("if slot.0 == thread_idx {"),
+            "idx-scoped release predicate resurfaced"
         );
         let imp = sched.find("fn delete_thread_impl(").unwrap();
         let tail = &sched[imp..];
         let none_free = tail.find("*thread = None;").unwrap();
-        let rel_call = tail.find("release_pending_exit(thread_idx);").unwrap();
+        let rel_call = tail
+            .find("release_pending_exit(thread_idx, erased_vspace, erased_vspace_gen);")
+            .unwrap(); // Re-aim (class3-r3-corr): keyed release call
         assert!(
             none_free < rel_call,
             "release no longer trails the erase"
         );
     }
 
-    /// R-CLASS3-R2-3 (defect truth): the door tail's KILLED stamp is
-    /// behind `if !reaping`, and `reap_exited_thread` writes no exit
-    /// status — a reaper erase that beats the door leaves the victim
-    /// evidence-silent. A corrective stamping the reaper path (or a
-    /// status on the committed consume) flips this pin.
+    /// R-CLASS3-R2-3 — Re-aim (class3-r3-corr): CLOSED. `match
+    /// reaping`'s `true` arm now stamps `KILLED |
+    /// EXIT_REASON_KERNEL_TEARDOWN` inside the same erase hold — the
+    /// mechanism admits it because `record_exit_status` is
+    /// first-terminal-wins, so the reaper stamp is a no-op whenever
+    /// the victim's own EXITED/FAULTED already stands, and covers
+    /// exactly the commit→stamp window where the reaper erase wins.
     #[test]
     fn r2r3_reaper_erase_skips_kill_stamp() {
         let sched = read_anchor(SCHED);
@@ -293,17 +313,29 @@ mod tests {
         let imp = sched.find("fn delete_thread_impl(").unwrap();
         let tail = &sched[imp..];
         let m = tail.find("match reaping {").expect("match reaping arm");
-        let stamp = tail[m..].find("false => record_exit_status(").expect("stamp arm");
+        let door_stamp = tail[m..]
+            .find("false => record_exit_status(")
+            .expect("door stamp arm");
+        let reaper_stamp = tail[m..]
+            .find("true => record_exit_status(")
+            .expect("reaper stamp arm"); // Re-aim (class3-r3-corr)
+        let erase = tail[m..].find("*thread = None;").unwrap_or(usize::MAX);
         assert!(
-            stamp < tail[m..].find("*thread = None;").unwrap_or(usize::MAX),
-            "door kill-stamp no longer reaper-exempt / not before erase"
+            door_stamp < erase && reaper_stamp < erase,
+            "stamp-then-erase broken — a kill stamp escaped the erase hold"
         );
+        assert!(
+            tail[m..m + 600].contains("EXIT_REASON_KERNEL_TEARDOWN"),
+            "reaper stamp lost the kernel-teardown reason"
+        );
+        // The reaper's erase routes through the stamping impl —
+        // `delete_thread_reaping` calls delete_thread_impl(…, true, 0).
         let r = sched.find("fn reap_exited_thread(").unwrap();
         let rend = sched.find("fn clear_last_switched_out(").unwrap();
         let rtail = &sched[r..rend];
         assert!(
-            !rtail.contains("record_exit_status("),
-            "reaper path now stamps an exit status"
+            rtail.contains("delete_thread_reaping(thread_idx, Some(thread_generation))"),
+            "reaper's erase no longer routes through the stamping impl"
         );
     }
 

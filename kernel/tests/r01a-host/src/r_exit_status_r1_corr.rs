@@ -202,10 +202,14 @@ mod tests {
             !body[erase_at..impl_end].contains("record_exit_status("),
             "a post-erase stamp resurfaced inside delete_thread_impl"
         );
-        // The reaper passes no kill reason — its EXITED/FAULTED record stands.
+        // Re-aim (class3-r3-corr): the reaper's `true` arm now stamps
+        // KILLED | EXIT_REASON_KERNEL_TEARDOWN inside the erase hold
+        // (R-CLASS3-R2-3) — a no-op under first-terminal-wins when the
+        // victim's EXITED/FAULTED already stands; `kill_reason` stays
+        // unused on the reaping leg.
         assert!(
             f.contains("delete_thread_impl(thread_idx,expected_generation,true,0)"),
-            "delete_thread_reaping must stamp nothing"
+            "delete_thread_reaping must route through the stamping impl"
         );
         // The door arm takes the door wrapper.
         let md = flat(&read_anchor(MOD_RS));
@@ -364,7 +368,7 @@ mod tests {
             killed += c.matches("EXIT_CLASS_KILLED<<32").count();
             faulted += c.matches("EXIT_CLASS_FAULTED<<32").count();
         }
-        assert_eq!(killed, 3, "KILLED<<32 writer census drifted");
+        assert_eq!(killed, 4, "KILLED<<32 writer census drifted"); // Re-aim (class3-r3-corr): +1 — the match reaping `true` arm stamps KILLED|KERNEL_TEARDOWN (R-CLASS3-R2-3)
         assert_eq!(faulted, 1, "FAULTED<<32 writer census drifted");
         let m = flat(&read_anchor(MOD_RS));
         assert!(
@@ -491,7 +495,7 @@ mod tests {
         }
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (246, 149_520 /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (exit-status-r1-corr): +N kernel/src LoC — re-measured at lane HEAD */, 574, 138),
+            (246, 149_582 /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (exit-status-r1-corr): +N kernel/src LoC — re-measured at lane HEAD */, 574, 138), /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
             "kernel/src recount drifted"
         );
     }

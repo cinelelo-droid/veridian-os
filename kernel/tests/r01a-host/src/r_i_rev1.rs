@@ -120,7 +120,7 @@ mod tests {
         // one site in the syscall file, unchanged.
         let y = read_anchor(SYSCALL);
         assert!(
-            y.matches("release_pending_exit(self_idx)").count() == 1,
+            y.matches("release_pending_exit(").count() == 1, // Re-aim (class3-r3-corr): multi-arg keyed call
             "the exit-failure release site drifted"
         );
         // Post-fix: the delete path releases on erase — the definition
