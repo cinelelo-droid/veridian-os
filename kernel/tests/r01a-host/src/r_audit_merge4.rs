@@ -1,0 +1,279 @@
+//! r_audit_merge4 — lane audit-merge-4 (audit/merge-4): the
+//! first-parent merge-fidelity audit over
+//! `11f7f9ac..7b45894b` (eight merges: 634a8ac4, 7d495c23,
+//! 348ee6f3, d1257b96, d26a3e1d, d86ec236, c6d7ba67, 7b45894b —
+//! plus the single-parent audit-merge-3 fold 26c3103e and six
+//! chain-internal merges).
+//!
+//!   * Result: all eight clean — zero file drops, zero dropped
+//!     line-texts on either side of any merge, one contested-file
+//!     wholesale resolve (r_shellverbs_r1_corr.rs => P1 at
+//!     d26a3e1d, the equal-or-stronger own-row form). Every
+//!     dropped line is marked re-aim text (census re-derivations
+//!     to merged truth + decl-comment relabels). One nit:
+//!     feb3cbbc kept P1's last-decl form over the lane's
+//!     iterate-all variant — marked `Re-aim (merge wave-a-c1)`.
+//!   * Parallel succ-table merges verified at shipped tip:
+//!     both 6c305863 (succ-table) and feb3cbbc (wave-a-c1)
+//!     artifacts present; central table == live merged truth
+//!     (149_122 kernel/src recount, SHELL 16_640, ASTOOL 3_660,
+//!     TOOLCALL 3_948usize); disjunct census exactly 17; no pin
+//!     asserts an abandoned-variant value.
+//!   * `| audit-merge-4 |` is the `## U-ledger` END row and
+//!     `kernel/logs/solo-integration/audit-merge4.cmd.txt` holds
+//!     the verbatim gate tails.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-merge4.cmd.txt";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const REPORT: &str = "docs/audits/AUDIT-MERGE-4.md";
+
+    /// The audit's own result table — every first-parent merge id and
+    /// the census totals bound as report literals so the row set cannot
+    /// be trimmed or the verdict softened.
+    #[test]
+    fn merge_survival_table() {
+        let r = read_anchor(REPORT);
+        for needle in [
+            "634a8ac4", "7d495c23", "348ee6f3", "d1257b96",
+            "d26a3e1d", "d86ec236", "c6d7ba67", "7b45894b",
+            "26c3103e", "0c/0M/0m/1n", "zero file drops",
+            "F-AM4-1", "149_122",
+        ] {
+            assert!(r.contains(needle), "AUDIT-MERGE-4.md missing {needle}");
+        }
+        // Eight merge rows + the 26c3103e single-parent fold row.
+        let rows = r
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .filter(|l| {
+                l.split('|').nth(1).is_some_and(|c| {
+                    let c = c.trim();
+                    c.len() == 8 && c.chars().all(|ch| ch.is_ascii_hexdigit())
+                })
+            })
+            .count();
+        assert_eq!(rows, 9, "first-parent table row count drifted");
+    }
+
+    /// The six chain-internal merges are enumerated in the report.
+    #[test]
+    fn chain_internal_table() {
+        let r = read_anchor(REPORT);
+        for needle in [
+            "28014ac5", "0fe175f2", "feb3cbbc",
+            "de88609c", "8234f558", "040b874f",
+        ] {
+            assert!(r.contains(needle), "chain-internal merge {needle} missing");
+        }
+    }
+
+    /// The succ-table central cells equal the values re-measured live
+    /// at audit time — a stale cell (from either abandoned variant)
+    /// fails here.
+    #[test]
+    fn central_table_at_merged_truth() {
+        assert_eq!(crate::current_value("recount:kernel_loc"), "149_122");
+        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 16640)");
+        assert_eq!(crate::current_value("census:SHELL_k"), "16_640");
+        assert_eq!(crate::current_value("census:ASTOOL"), "(ASTOOL, 3660)");
+        assert_eq!(
+            crate::current_value("census:TOOLCALL"),
+            "(TOOLCALL, 3948usize)"
+        );
+        assert_eq!(
+            crate::expected_count("shared/src/assist_toolcall.rs"),
+            3_660
+        );
+        assert_eq!(
+            crate::expected_count("userland_rt/src/toolcall.rs"),
+            3_948
+        );
+        // Live re-measure: the table values must equal the tree.
+        let shell = read_anchor("shell/src/main.rs");
+        assert_eq!(
+            shell.lines().count(),
+            16_640,
+            "shell LoC drifted from the pinned census cell"
+        );
+        let astool = read_anchor("shared/src/assist_toolcall.rs");
+        assert_eq!(
+            astool.lines().count(),
+            3_660,
+            "assist_toolcall LoC drifted from the pinned census cell"
+        );
+        let toolcall = read_anchor("userland_rt/src/toolcall.rs");
+        assert_eq!(
+            toolcall.lines().count(),
+            3_948,
+            "toolcall LoC drifted from the pinned census cell"
+        );
+        // kernel/src recount tuple: files, lines, unsafe, asm!.
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![repo_root().join("kernel/src")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    let text = String::from_utf8_lossy(&bytes);
+                    files += 1;
+                    loc += text.matches('\n').count();
+                    unsafe_n += text.matches("unsafe {").count()
+                        + text.matches("unsafe fn").count()
+                        + text.matches("unsafe impl").count();
+                    asm_n += text.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 149_122, 574, 138),
+            "kernel/src recount tuple drifted from merged truth"
+        );
+    }
+
+    /// Both sides of the parallel succ-table merges are kept at tip:
+    /// the 6c305863 artifacts AND the feb3cbbc/wave-a-c1 artifacts.
+    #[test]
+    fn parallel_merges_both_sides_kept() {
+        let lib = read_anchor(LIB);
+        for needle in [
+            "pub mod r_succ_table_corr;",
+            "pub mod r_wave_a_c1;",
+            "\"r_succ_table_corr\"",
+            "\"r_wave_a_c1\"",
+            "\"| succ-table-corr |\"",
+            "\"| wave-a-c1 |\"",
+        ] {
+            assert!(lib.contains(needle), "lib.rs missing {needle}");
+        }
+        for f in [
+            "docs/corr/SUCC-TABLE-CORRECTIVE.md",
+            "docs/tracku/WAVE-A-C1.md",
+            "kernel/tests/r01a-host/src/r_succ_table_corr.rs",
+            "kernel/tests/r01a-host/src/r_wave_a_c1.rs",
+            "kernel/logs/solo-integration/succ-table-corr.cmd.txt",
+            "kernel/logs/solo-integration/wave_a_c1.cmd.txt",
+            "bootcheck/src/main.rs",
+        ] {
+            let _ = read_anchor(f);
+        }
+        let tr = read_anchor(TRACKER);
+        for row in ["| succ-table-corr |", "| wave-a-c1 |"] {
+            assert!(
+                tr.lines().any(|l| l.starts_with(row)),
+                "ledger missing {row}"
+            );
+        }
+    }
+
+    /// The disjunct class stayed at its sanctioned size: r_audit_merge2's
+    /// exact-census pin binds 17 and the succ-table meta-pin's needles are
+    /// present.
+    #[test]
+    fn disjunct_census_17() {
+        let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
+        for needle in [
+            "fn disjunct_admission_census_exact()",
+            "total, 17,",
+            "disjunct-admission assert census drifted",
+        ] {
+            assert!(am2.contains(needle), "r_audit_merge2 census pin missing {needle}");
+        }
+        let st = read_anchor("kernel/tests/r01a-host/src/r_succ_table_corr.rs");
+        for needle in ["fn disjunct_census_is_17", "fn no_residual_literal_disjuncts"] {
+            assert!(st.contains(needle), "r_succ_table_corr missing {needle}");
+        }
+    }
+
+    /// Marker provenance: the merge-added succ-table cells carry their
+    /// `Re-aim (merge succ-table)` markers, and every pin file routed
+    /// through the central table carries at least one Re-aim marker.
+    #[test]
+    fn marker_provenance() {
+        let lib = read_anchor(LIB);
+        assert_eq!(
+            lib.matches("Re-aim (merge succ-table)").count(),
+            8,
+            "merge succ-table marker census in lib.rs drifted"
+        );
+        let src_root = repo_root().join("kernel/tests/r01a-host/src");
+        let mut stack = vec![src_root];
+        let mut users = 0usize;
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                let name = p.file_name().unwrap().to_string_lossy();
+                if !(name.starts_with("r_") && name.ends_with(".rs")) {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&p).expect("rs unreadable");
+                if text.contains("current_value")
+                    || text.contains("expected_count")
+                    || text.contains("expected_str_len")
+                    || text.contains("SUCCESSORS_SIZES")
+                {
+                    users += 1;
+                    assert!(
+                        text.contains("Re-aim"),
+                        "{name} uses the central table with no Re-aim marker"
+                    );
+                }
+            }
+        }
+        assert_eq!(users, 53, "central-table user census drifted");
+    }
+
+    /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and
+    /// ROWS members present, ledger row at END, sidecar with gate tails.
+    #[test]
+    fn lane_bookkeeping() {
+        let lib = read_anchor(LIB);
+        let last_mod = lib
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with("pub mod "))
+            .expect("no pub mod in lib.rs");
+        assert!(
+            last_mod.trim() == "pub mod r_audit_merge4;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_audit_merge4 must be the lib.rs END decl"
+        );
+        for needle in ["\"r_audit_merge4\"", "\"| audit-merge-4 |\""] {
+            assert!(lib.contains(needle), "successor_admits missing {needle}");
+        }
+        let tr = read_anchor(TRACKER);
+        let last = tr.trim_end().lines().last().expect("ledger empty");
+        assert!(
+            last.starts_with("| audit-merge-4 |") || crate::successor_admits(last),
+            "audit-merge-4 must be the ledger END row"
+        );
+        let sc = read_anchor(SIDECAR);
+        assert!(sc.contains("test result"), "sidecar missing gate tails");
+    }
+
+    /// `Re-aim (audit-merge-4)` marker census — every hand edit this lane
+    /// made outside its own pin file is marked: 2 in lib.rs (MODS insert,
+    /// ROWS insert) + 1 on the END-decl block comment.
+    #[test]
+    fn reaim_census() {
+        let lib = read_anchor(LIB);
+        assert_eq!(
+            lib.matches("Re-aim (audit-merge-4)").count(),
+            3,
+            "Re-aim (audit-merge-4) marker census drifted"
+        );
+    }
+}

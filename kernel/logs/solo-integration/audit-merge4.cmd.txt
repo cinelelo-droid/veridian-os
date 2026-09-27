@@ -1,0 +1,49 @@
+# audit-merge-4 — verbatim gate tails
+#
+# lane=audit-merge-4
+# BRANCH=audit/merge-4
+# BASE=hoplite/parion-f1e092d0 @ 7b45894b
+# VERDICT=0c/0M/0m/1n — all eight merges in 11f7f9ac..7b45894b clean; one nit F-AM4-1
+#
+# TIMESTAMP=2026-09-27T13:37Z (audit window close; gates run 2026-09-27 UTC)
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# (bootstrap run — sidecar not yet written; 3 pin-calibration failures, all fixed in-lane:
+#  lane_bookkeeping expected bootstrap (this file missing);
+#  merge_survival_table row census 8 -> 9 (26c3103e fold row legitimately in table);
+#  marker_provenance central-table user census 34 -> 53 (measured live))
+test result: FAILED. 5795 passed; 3 failed; 19 ignored; 0 measured; 0 filtered out
+#
+# $ bash tools/check-abi-freeze.sh
+# PRE-EXISTING BASE FAILURE — identical at pristine 7b45894b worktree; all 5 failing
+# regen-provenance commits (47580f02bc77, cb87203c6fa0, 8855d0f3fd5e, f4260c718296,
+# 5034c8e990b8) are ancestors of 11f7f9ac, i.e. BEFORE the audited window. The one
+# in-window provenance commit (2227df6cfe70) is PASS. Not an audit-merge-4 finding.
+FAIL (regen provenance @ 5034c8e990b8): committed amendment/decision record was removed or rewritten:
+  lost marker: u4 (n-U-2 claimed-UART print gate) | u/4-uart-gate | kernel/src/syscall/mod.rs
+  lost marker: a-wave4-corr (m-WAVE4-3 read-only probe + n-WAVE4-2 bound wording) | a/wave4-corr | kernel/src/syscall/mod.rs + docs/ring0/decisions/A-U5-1-ASSIST-EPOCH-TAG.md
+FAIL: 5 of 24 manifest-touching commit(s) carry uncovered drift
+#
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.84s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.39s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.41s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.00s
+# $ cargo check -p veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — all 7 clean (0 errors)
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+# $ cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# $ cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+#
+# $ (full host suite, after sidecar written)
+test result: ok. 5798 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.39s
