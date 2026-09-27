@@ -102,9 +102,10 @@ mod tests {
             first_refusal < none_free && none_free < rel_gate && rel_gate < rel,
             "refusal < erase < !reaping < release order broken"
         );
-        // Merge composition: `if !reaping` census is 2 — the release
-        // gate + the exit-status-1 kill-stamp gate.
-        assert_eq!(sched.matches("if !reaping {").count(), 2);
+        // Re-aim (merge exit-status-r2-corr + class3-r2-rev-1): the
+        // kill-stamp leg moved to `match reaping` (stamp-then-erase) —
+        // only the release gate keeps the `if !reaping` shape.
+        assert_eq!(sched.matches("if !reaping {").count(), 1);
         let r = sched.find("fn reap_exited_thread(").unwrap();
         let rtail = &sched[r..];
         let destroy = rtail.find("destroy_vspace(vspace, vspace_gen)").unwrap();
@@ -286,13 +287,16 @@ mod tests {
     #[test]
     fn r2r3_reaper_erase_skips_kill_stamp() {
         let sched = read_anchor(SCHED);
+        // Re-aim (merge exit-status-r2-corr): stamp-then-erase — the
+        // KILLED stamp is the `false` arm of `match reaping`, still
+        // reaper-exempt, now inside the erase hold.
         let imp = sched.find("fn delete_thread_impl(").unwrap();
         let tail = &sched[imp..];
-        let stamp_gate = tail.rfind("if !reaping {").unwrap();
-        let stamp = tail.find("record_exit_status(").unwrap();
+        let m = tail.find("match reaping {").expect("match reaping arm");
+        let stamp = tail[m..].find("false => record_exit_status(").expect("stamp arm");
         assert!(
-            stamp_gate < stamp,
-            "door kill-stamp no longer reaper-exempt"
+            stamp < tail[m..].find("*thread = None;").unwrap_or(usize::MAX),
+            "door kill-stamp no longer reaper-exempt / not before erase"
         );
         let r = sched.find("fn reap_exited_thread(").unwrap();
         let rend = sched.find("fn clear_last_switched_out(").unwrap();
