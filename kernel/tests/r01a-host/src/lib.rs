@@ -10387,6 +10387,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_6",
         "r42_rev",
         "r_arch_audit1",
+        "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_arch_corr",
@@ -10786,6 +10787,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-comp-1 |",
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-d3-1 |",
+        "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
         "| audit-evid-1 |",
         "| audit-fp-1 |",
         "| audit-init-1 |",
@@ -11211,3 +11213,14 @@ pub mod r_shellverbs_rev1;
 // (MKTEMP_X_MAX = u64 nibble width), split div_ceil chunks, consent
 // derived from the single RO verb table.
 pub mod r_shellverbs_r1_corr;
+
+// Re-aim (audit-door-1): this lane's pin module appends at END.
+
+// `r_audit_door1` — the audit-door-1 read-only adversarial audit of every
+// userland IPC door/server message handler (AUDIT-DOOR-1): 0c/0M/0m/10
+// latent-or-note — reply-bound SYS_REPLY_RECV everywhere, per-message
+// deposit revocation, per-op out[2] length gates, tid-only authority;
+// latents pinned at mechanism level (registry cap-type relay, legacy
+// registry_srv never-revoked deposits, tmpfs generation horizon,
+// llm_agent one-shot handshake, choreo bit sender-blindness).
+pub mod r_audit_door1;

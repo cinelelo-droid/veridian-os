@@ -1,0 +1,318 @@
+//! r_audit_door1 — lane audit-door-1 (audit/door-1): read-only
+//! adversarial audit of every userland IPC door/server message
+//! handler, groundwork for Track U Wave B (argv/spawn extensions).
+//!
+//!   * Verdict: 0 critical / 0 major / 0 minor / 10 latent-or-note —
+//!     every production door bounds-checks untrusted fields before
+//!     use, runs reply-bound SYS_REPLY_RECV (no wrong-caller path),
+//!     revokes deposited caps on all paths, refuses unknown op codes
+//!     typed, and derives authority from the kernel `sender_tid`
+//!     (the registry's `badge != 0` REGISTER gate is the single
+//!     deliberate exception).
+//!   * Latents recorded: registry cap-type confusion relay
+//!     (F-DOOR-1), bootstrap registry_srv silent-drop + never-revoked
+//!     deposits + no default arm (F-DOOR-2/-3), tmpfs generation
+//!     saturation horizon (F-DOOR-4), llm_agent one-shot handshake
+//!     (F-DOOR-5), init harness deposit leaks + checksum-cptr quirk
+//!     (F-DOOR-6/-7), choreo notification-bit sender-blindness
+//!     (F-DOOR-8), spawn HELLO reserved-word laxity (F-DOOR-9),
+//!     proc_table optimistic-live window (F-DOOR-10).
+//!   * Merge parity: `634a8ac4` preserved both sides — all three
+//!     F-SV1 hunks survive vs base `11f7f9ac`; vs corr `3c397cf5`
+//!     only the class2 SHELL_VARS_MAX comment (+5) is added;
+//!     assist_toolcall.rs zero-diff.
+//!   * `| audit-door-1 |` is the END ledger row and
+//!     `kernel/logs/solo-integration/audit-door-1.cmd.txt` holds the
+//!     verbatim gate tails.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-door-1.cmd.txt";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const REPORT: &str = "docs/audits/AUDIT-DOOR-1.md";
+
+    fn count_in(dirs: &[&str], needle: &str) -> usize {
+        let mut n = 0usize;
+        let mut stack: Vec<_> = dirs.iter().map(|d| repo_root().join(d)).collect();
+        while let Some(p) = stack.pop() {
+            if p.is_dir() {
+                if p.file_name().is_some_and(|x| x == "target") {
+                    continue;
+                }
+                for e in std::fs::read_dir(&p).expect("scope dir unreadable") {
+                    stack.push(e.unwrap().path());
+                }
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                n += t.matches(needle).count();
+            }
+        }
+        n
+    }
+
+    /// Exact serve-loop census for the in-scope door files: the
+    /// reply-bound `w0 = reply_one(door` / `w0 = recv_out(door)`
+    /// pair, the deposit-window `out[12]` leg, and the per-op
+    /// `out[2] <` arg-length gates. Any handler added, removed, or
+    /// restructured trips this census — Wave B edits must re-aim it.
+    #[test]
+    fn door_census_exact() {
+        // reply-bound serve loops: one recv + one reply_recv per door.
+        for f in ["vfs_server", "tmpfs", "console", "assistant"] {
+            let src = read_anchor(&format!("{f}/src/main.rs"));
+            assert_eq!(
+                src.matches("w0 = reply_one(door").count(),
+                1,
+                "{f}: reply-bound loop count drifted"
+            );
+            assert_eq!(
+                src.matches("w0 = recv_out(door").count(),
+                1,
+                "{f}: recv-bound loop count drifted"
+            );
+            // Per-message deposit-window leg `out[12]` (check + revoke).
+            assert_eq!(
+                src.matches("out[12]").count(),
+                2,
+                "{f}: deposit revoke leg drifted"
+            );
+        }
+        // spawn door + registry crate run ipc_reply_recv directly.
+        assert_eq!(
+            read_anchor("init/src/spawn_door.rs")
+                .matches("ipc_reply_recv")
+                .count(),
+            3,
+            "spawn_door reply-recv census drifted"
+        );
+        assert_eq!(
+            read_anchor("registry/src/main.rs")
+                .matches("ipc_reply_recv")
+                .count(),
+            2,
+            "registry reply-recv census drifted"
+        );
+        // Per-op declared-length gates (the a-vfs-corr F-VFS-1-1 shape).
+        for f in ["vfs_server", "tmpfs"] {
+            assert_eq!(
+                read_anchor(&format!("{f}/src/main.rs"))
+                    .matches("out[2] <")
+                    .count(),
+                13,
+                "{f}: per-op length-gate census drifted"
+            );
+        }
+        // Scratch-TCB dead-tid reclaim probes per door.
+        for (f, want) in [
+            ("registry/src/main.rs", 7usize),
+            ("init/src/spawn_door.rs", 3),
+            ("vfs_server/src/main.rs", 2),
+            ("tmpfs/src/main.rs", 2),
+        ] {
+            assert_eq!(
+                read_anchor(f).matches("tcb_bind_thread").count(),
+                want,
+                "{f}: liveness-probe census drifted"
+            );
+        }
+        // Wire-safety helpers on the two D3 providers.
+        for (f, names, lens) in [
+            ("vfs_server/src/main.rs", 4usize, 3usize),
+            ("tmpfs/src/main.rs", 5, 3),
+        ] {
+            let s = read_anchor(f);
+            assert_eq!(s.matches("d3_wire_name_ok").count(), names, "{f} name bound");
+            assert_eq!(s.matches("d3_wire_len_ok").count(), lens, "{f} len bound");
+        }
+    }
+
+    /// The two latents pinned at mechanism level, exact: bootstrap
+    /// registry_srv never revokes a deposit (zero cnode_revok*) and
+    /// tmpfs file generations saturate rather than refuse.
+    #[test]
+    fn latent_mechanism_pins() {
+        let legacy = read_anchor("init/src/registry_srv.rs");
+        assert_eq!(
+            legacy.matches("cnode_revok").count(),
+            0,
+            "F-DOOR-2/F-DOOR-3: registry_srv gained a revoke — re-audit the latent"
+        );
+        // No default arm: no UNKNOWN/unknown reply exists in the file.
+        assert_eq!(
+            legacy.matches("UNKNOWN").count(),
+            0,
+            "registry_srv dispatch gained a default arm — re-audit F-DOOR-3"
+        );
+        assert_eq!(
+            read_anchor("tmpfs/src/main.rs")
+                .matches("saturating_add")
+                .count(),
+            2,
+            "F-DOOR-4: tmpfs generation arithmetic changed — re-audit the horizon"
+        );
+        // llm_agent's one-shot surface: exactly one ipc_receive-driven
+        // handshake consumer, no authority probe.
+        let llm = read_anchor("llm_agent/src/main.rs");
+        assert_eq!(llm.matches("ipc_receive").count(), 2, "llm recv surface changed");
+        assert_eq!(
+            llm.matches("tcb_bind_thread").count(),
+            0,
+            "F-DOOR-5: llm_agent gained a sender probe — re-audit the latent"
+        );
+    }
+
+    /// Typed error-alphabet census per door — the refusal lattice the
+    /// audit classified. A door that silently drops or starts
+    /// replying untyped drifts these counts.
+    #[test]
+    fn err_alphabet_census() {
+        for (f, needle, want) in [
+            ("init/src/spawn_door.rs", "SPAWN_ERR_", 26usize),
+            ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
+            ("tmpfs/src/main.rs", "D3_VFS_ERR_", 35),
+            ("assistant/src/main.rs", "ASSIST_ERR_", 70),
+            ("console/src/main.rs", "CONSOLE_ERR_", 10),
+        ] {
+            assert_eq!(
+                read_anchor(f).matches(needle).count(),
+                want,
+                "{f}: {needle} alphabet census drifted"
+            );
+        }
+    }
+
+    /// Scoped-file line census — the 22 files the audit enumerates,
+    /// exact line counts at 634a8ac4.
+    #[test]
+    fn scope_line_census_exact() {
+        for (f, want) in [
+            ("init/src/spawn_door.rs", 882usize),
+            ("init/src/registry_srv.rs", 344),
+            ("init/src/proc_table.rs", 199),
+            ("init/src/loader/spawn_pool.rs", 318),
+            ("registry/src/main.rs", 363),
+            ("vfs_server/src/main.rs", 1236),
+            ("tmpfs/src/main.rs", 714),
+            ("console/src/main.rs", 543),
+            ("assistant/src/main.rs", 3527),
+            ("userland_rt/src/lib.rs", 869),
+            ("userland_rt/src/toolcall.rs", 3948),
+            ("shared/src/assist_toolcall.rs", 3660),
+            ("shared/src/spawn_contract.rs", 414),
+            ("shared/src/d3_session.rs", 244),
+            ("shared/src/d3_contract.rs", 477),
+            ("shared/src/console_contract.rs", 334),
+            ("llm_agent/src/main.rs", 887),
+            ("vision_agent/src/main.rs", 127),
+            ("libveridian/src/ipc.rs", 137),
+            ("libveridian/src/types.rs", 193),
+            ("init/src/main.rs", 6156),
+            ("shell/src/main.rs", 16640),
+        ] {
+            let n = read_anchor(f).lines().count();
+            assert_eq!(n, want, "{f}: line census drifted ({n} != {want})");
+        }
+    }
+
+    /// Report pins: verdict, findings table, parity + Wave B sections.
+    #[test]
+    fn report_sections() {
+        let r = read_anchor(REPORT);
+        for needle in [
+            "0 critical / 0 major / 0 minor / 10 latent-or-note",
+            "F-DOOR-1", "F-DOOR-2", "F-DOOR-3", "F-DOOR-4", "F-DOOR-5",
+            "F-DOOR-6", "F-DOOR-7", "F-DOOR-8", "F-DOOR-9", "F-DOOR-10",
+            "634a8ac4", "Both sides preserved",
+            "Wave B readiness", "SPAWN_OP_RUNV", "pm.elf",
+            "reply-bound", "sender_tid",
+        ] {
+            assert!(r.contains(needle), "AUDIT-DOOR-1.md missing {needle}");
+        }
+        // Findings table: exactly 10 F-DOOR rows.
+        let rows = r
+            .lines()
+            .filter(|l| l.starts_with("| F-DOOR-"))
+            .count();
+        assert_eq!(rows, 10, "findings row count drifted");
+        // Door census table: 16 enumerated handlers.
+        let census = r
+            .lines()
+            .filter(|l| l.starts_with("| ") && l.split('|').nth(1).is_some_and(|c| {
+                c.trim().parse::<u32>().is_ok()
+            }))
+            .count();
+        assert_eq!(census, 16, "door census row count drifted");
+    }
+
+    /// Merge-634a8ac4 parity pinned in source: the F-SV1 corrective
+    /// hunks live in shell (mktemp bound, split div_ceil,
+    /// script_head_class RO projection) and the class2
+    /// SHELL_VARS_MAX const-assert block survived.
+    #[test]
+    fn merge_parity_pins() {
+        let shell = read_anchor("shell/src/main.rs");
+        assert_eq!(shell.matches("MKTEMP_X_MAX").count(), 2, "mktemp bound drifted");
+        assert_eq!(shell.matches("div_ceil").count(), 5, "split chunk arith drifted");
+        assert_eq!(
+            shell.matches("script_head_class").count(),
+            3,
+            "consent classifier drifted"
+        );
+        assert!(
+            shell.contains("SHELL_VARS_MAX == 16"),
+            "class2 const-assert comment lost"
+        );
+        let astool = read_anchor("shared/src/assist_toolcall.rs");
+        assert_eq!(
+            astool.matches("SCRIPT_RO_VERBS").count(),
+            6,
+            "single RO table drifted"
+        );
+    }
+
+    /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS
+    /// and ROWS members present, ledger row at END, sidecar tails.
+    #[test]
+    fn lane_bookkeeping() {
+        let lib = read_anchor(LIB);
+        let last_mod = lib
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with("pub mod "))
+            .expect("no pub mod in lib.rs");
+        assert!(
+            last_mod.trim() == "pub mod r_audit_door1;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_audit_door1 must be the lib.rs END decl"
+        );
+        for needle in ["\"r_audit_door1\"", "\"| audit-door-1 |\""] {
+            assert!(lib.contains(needle), "successor_admits missing {needle}");
+        }
+        let tr = read_anchor(TRACKER);
+        let last = tr.trim_end().lines().last().expect("ledger empty");
+        assert!(
+            last.starts_with("| audit-door-1 |") || crate::successor_admits(last),
+            "audit-door-1 must be the ledger END row"
+        );
+        let sc = read_anchor(SIDECAR);
+        assert!(sc.contains("test result"), "sidecar missing gate tails");
+    }
+
+    /// `Re-aim (audit-door-1)` marker census — every hand edit this
+    /// lane made outside its own pin file is marked: 3 in lib.rs
+    /// (MODS insert, ROWS insert, END decl block) + 2 in
+    /// `r_shellverbs_r1_corr.rs` (successor_admits hatches on its
+    /// END-decl and ledger-END-row pins).
+    #[test]
+    fn reaim_census() {
+        let lib = read_anchor(LIB);
+        assert_eq!(
+            lib.matches("Re-aim (audit-door-1)").count(),
+            3,
+            "Re-aim (audit-door-1) marker census drifted"
+        );
+    }
+}
