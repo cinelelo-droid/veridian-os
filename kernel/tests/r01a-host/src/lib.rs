@@ -10448,6 +10448,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class3_r2_corr", /* Re-aim (class3-r2-corr): this lane's mod admitted sorted */
         "r_class3_r2_rev1", /* Re-aim (class3-r2-rev-1): this lane's mod admitted sorted */
         "r_class3_r3_corr", /* Re-aim (class3-r3-corr): this lane's mod admitted sorted */
+        "r_class3_r3_rev1", /* Re-aim (class3-r3-rev-1): this lane's mod admitted sorted */
         "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
@@ -10896,6 +10897,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class3-r2-corr |", /* Re-aim (class3-r2-corr): this lane's ledger row admitted sorted */
         "| class3-r2-rev-1 |", /* Re-aim (class3-r2-rev-1): this lane's ledger row admitted sorted */
         "| class3-r3-corr |", /* Re-aim (class3-r3-corr): this lane's ledger row admitted sorted */
+        "| class3-r3-rev-1 |", /* Re-aim (class3-r3-rev-1): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
@@ -11703,3 +11705,14 @@ pub mod r_door2_r1_rev1;
 // KILLED | EXIT_REASON_KERNEL_TEARDOWN stamp inside the erase hold) —
 // docs/corr/CLASS3-R3-CORRECTIVE.md.
 pub mod r_class3_r3_corr;
+
+// Re-aim (class3-r3-rev-1): END-append union.
+// class3-r3 hostile review: all three claimed closures verify at
+// mechanism level (committed gate provenance = the locked `due`
+// snapshot, monotone so staleness bounds to one pass; keyed release
+// on both call sites; reaper TEARDOWN stamp under
+// first-terminal-wins); two notes filed — refuse-after-park strands a
+// speculative row (the restore never drains it) and the gate inherits
+// the snapshot-vs-live alias window —
+// docs/reviews/REVIEW-CLASS3-R3.md (SOUND 0c/0M/0m/2n).
+pub mod r_class3_r3_rev1;
