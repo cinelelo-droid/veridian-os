@@ -502,9 +502,13 @@ pub fn door_msix_cap_offset(bdf: Bdf) -> Result<Option<u16>, PciError> {
         return Ok(None);
     }
     let mut ptr = (door_cfg_read(bdf, CAP_PTR)? & 0xFF) as u16;
-    let mut hops = 0u16;
+    // a-class2-corr (F-CLASS-2-5): the canonical standard-capability
+    // chain bound — `capchain::MAX_STANDARD_CAP_HOPS`, not a divergent
+    // literal. The walk still terminates (`hops` strictly increments
+    // and `next == ptr` self-loops refuse).
+    let mut hops = 0usize;
     while ptr != 0 {
-        if !capchain::standard_cap_link_valid(ptr) || hops >= 32 {
+        if !capchain::standard_cap_link_valid(ptr) || hops >= capchain::MAX_STANDARD_CAP_HOPS {
             return Ok(None);
         }
         let dword = door_cfg_read(bdf, ptr)?;

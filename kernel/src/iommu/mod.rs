@@ -950,9 +950,15 @@ impl IommuManager {
             .ok_or(IommuError::ProgramGuardFailed)?
             .base
             .as_u64();
-        let index = self.units[unit_index]
+        // a-class2-corr (F-CLASS-2-2): the band slot records a
+        // mint-time owner generation the returned route carries —
+        // the ISR-side quiesce re-checks it under SMOKE_MANAGER to
+        // prove the IRTE still belongs to the route it captured
+        // before writing P=0 (a teardown+rebind in the registry-drop
+        // window re-stamps the slot, so the stale tag never matches).
+        let (index, irte_owner_tag) = self.units[unit_index]
             .irte_band
-            .alloc()
+            .alloc_stamped()
             .ok_or(IommuError::CapacityFull)?;
         #[cfg(feature = "iommu-program")]
         if let Err(err) =
@@ -971,6 +977,7 @@ impl IommuManager {
             table_index,
             table_base,
             vector: u16::from(vector),
+            irte_owner_tag,
         })
     }
 
@@ -2375,6 +2382,17 @@ pub fn release_msi_route(route: &crate::syscall::MsiRoute) {
 /// the route's cached table base. Best-effort dampening — a stale IEC
 /// line may deliver once more into a now-unbound vector; the real
 /// teardown (IEC + band free) lands at claim teardown.
+///
+/// a-class2-corr (F-CLASS-2-2): the write is gated on the band slot's
+/// owner generation — checked inside a `SMOKE_MANAGER` *try*-lock, the
+/// same lock that serializes every band `alloc_stamped`/`free` (the
+/// slot's tag is stamped and cleared under it), so inside the hold the
+/// tag can never observe a half-freed or half-reminted slot. Lock
+/// order: this take adds no edge — SMOKE_MANAGER stays a leaf acquired
+/// bare (the ISR never holds another mutex), and the only existing
+/// cross-lock edge onto it is `BOUND_INTERRUPTS` → `SMOKE_MANAGER`
+/// (`reap_dead_bound_interrupts` releases routes inside its registry
+/// hold) — unchanged.
 #[cfg(feature = "iommu-program")]
 pub fn quiesce_msi_route(route: &crate::syscall::MsiRoute) {
     #[cfg(target_os = "none")]
@@ -2383,24 +2401,53 @@ pub fn quiesce_msi_route(route: &crate::syscall::MsiRoute) {
         // the unit's live IR table before touching it. The evict is
         // ISR-side and cannot block on SMOKE_MANAGER, so the bound is
         // read under `try_lock` — a contended lock (or a table-less
-        // unit) skips the best-effort write, which is already the
-        // documented semantics here; the real teardown (IEC + band
-        // free) lands at claim teardown.
-        let entries = SMOKE_MANAGER
+        // unit) skips the best-effort write; the real teardown (IEC +
+        // band free) lands via `ORPHANED_MSI_ROUTES`' deferred drain
+        // (class2-r2 — the sweep parks the route before quiescing).
+        // a-class2-corr (F-CLASS-2-2): bound AND generation under the
+        // same SMOKE_MANAGER try-lock — the dead-notification sweep
+        // drops BOUND_INTERRUPTS before this write, so a claim
+        // teardown may have freed `irte_index` and a fresh bind
+        // re-minted it for a different route inside that window;
+        // without the owner check the present-bit write would
+        // clobber the live binding's IRTE. The band's `owner` tag is
+        // the mint's generation — stamped at `alloc_stamped` and
+        // cleared at `free`, both under this same SMOKE_MANAGER hold
+        // — so a re-minted slot always carries a different tag and
+        // the stale route's write is skipped. A vector-keyed tag
+        // would not suffice: teardown frees the vector in the same
+        // window, so a rebind can legitimately re-mint it here.
+        // class2-r2 (R-CLASS2-CORR-1-1): the verdict AND the write run
+        // inside the closure — the `MutexGuard` is live at the
+        // `write_volatile`, so no teardown+rebind can land between the
+        // owner check and the write (the prior tuple-escape left a
+        // guard-drop→write window). A contended lock, a freed index,
+        // or a foreign tag all skip the write — the deferred drain
+        // still guarantees the route's release.
+        let _wrote = SMOKE_MANAGER
             .try_lock()
-            .and_then(|manager| {
-                manager
-                    .units
-                    .get(route.unit_index)
-                    .and_then(|unit| unit.tables.intel_ir)
-                    .map(|table| table.entries())
+            .map(|manager| {
+                let Some(unit) = manager.units.get(route.unit_index) else {
+                    return false;
+                };
+                let entries =
+                    unit.tables.intel_ir.map_or(0, |table| table.entries());
+                let owned = unit.irte_band.is_allocated(route.irte_index)
+                    && unit.irte_band.owner(route.irte_index)
+                        == Some(route.irte_owner_tag);
+                if !owned || route.irte_index >= entries {
+                    return false;
+                }
+                // The guard is live here: the slot was ours under this
+                // hold and the write lands in the same hold — no
+                // free/re-mint can interleave.
+                let slots = (route.table_base
+                    + crate::mm::address::DIRECT_MAP_OFFSET)
+                    as *mut u64;
+                core::ptr::write_volatile(slots.add(route.irte_index as usize * 2), 0);
+                true
             })
-            .unwrap_or(0);
-        if route.irte_index >= entries {
-            return;
-        }
-        let slots = (route.table_base + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u64;
-        core::ptr::write_volatile(slots.add(route.irte_index as usize * 2), 0);
+            .unwrap_or(false);
     }
     #[cfg(not(target_os = "none"))]
     let _ = route;

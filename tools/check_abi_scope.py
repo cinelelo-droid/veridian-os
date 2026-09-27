@@ -81,6 +81,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+# conf-r2-rev-1 / n-CONFR2-2: never honor object-replacement refs in any
+# git read below — a masked or grafted commit misattributes which
+# transition carries the drift. check-abi-freeze.sh exports this too;
+# the setdefault covers direct invocation.
+os.environ.setdefault("GIT_NO_REPLACE_OBJECTS", "1")
+
 DOC = "docs/ring0/ABI-FREEZE-1.0.md"
 DECISIONS_DIR = "docs/ring0/decisions"
 MANIFEST_REL = "conformance/abi-freeze-1.0.manifest.txt"
@@ -106,9 +112,15 @@ CORPUS_CAP = 4096
 # docs/ring0/decisions/, docs/ring0/, or the repo root), bare `ADR-<n>`
 # refs (must match a real `ADR-<n>-*.md` decision row), and `| label |`
 # lane-row cites (must name a §13 row's leading label token).
+# conf-r2-rev-1 / n-CONFR2-2: case-shifted `adr-<n>` cites and label
+# cites delimited by fullwidth `｜` or escaped `\|` pipes demote just
+# like the canonical shapes — a ghost cite must not dodge validation
+# by changing costume.
 CITE_MD_RE = re.compile(r"(?<![A-Za-z0-9_/.-])([A-Za-z0-9_][A-Za-z0-9_./-]*\.md)\b")
-CITE_ADR_RE = re.compile(r"\bADR-(\d+)\b")
-CITE_ROW_RE = re.compile(r"\|\s*([a-z0-9][a-z0-9-]*[a-z0-9])\s*\|")
+CITE_ADR_RE = re.compile(r"\bADR-(\d+)\b", re.IGNORECASE)
+CITE_ROW_RE = re.compile(
+    r"(?:[|｜]|\\\|)\s*([a-z0-9][a-z0-9-]*[a-z0-9])\s*(?:[|｜]|\\\|)"
+)
 # Push-trigger ref globs (the abi-freeze.yml set) — tier-2 bound
 # sources only (R-CONFR1-1): a pushed side branch may carry green
 # state, but containment in one never proved the state was gated.

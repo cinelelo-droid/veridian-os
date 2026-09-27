@@ -43,6 +43,13 @@
 # needs python3 and full git history (fetch-depth: 0). Exit 0 = pass, 1 = violation.
 set -u
 
+# conf-r2-rev-1 / n-CONFR2-2: object-replacement refs must never warp the
+# provenance read — `git replace`/`--graft` can mask a dirty commit's
+# transition and misattribute which commit is dirty (fail-closed, but the
+# report lies about who). One export covers every git subprocess below
+# (the shell's own `git -C` calls and check_abi_scope.py's children).
+export GIT_NO_REPLACE_OBJECTS=1
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MANIFEST="$ROOT/conformance/abi-freeze-1.0.manifest.txt"
 DERIVED="$(mktemp)"

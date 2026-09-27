@@ -504,6 +504,9 @@ mod tests {
                 table_index: 2,
                 table_base: 0xDEAD_0000,
                 vector: MSI_VECTOR_BASE,
+                // a-class2-corr (F-CLASS-2-2): the mint's owner
+                // generation — a fresh band's first alloc stamps 1.
+                irte_owner_tag: 1,
             })
         );
         assert!(crate::syscall::irq_ack_allowed(&bound, &minted));

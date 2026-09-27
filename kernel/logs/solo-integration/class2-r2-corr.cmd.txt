@@ -1,0 +1,69 @@
+class2-r2-corr — CORRECTIVE for REVIEW-CLASS2-CORR findings R-1..R-4
+Date: 2026-09-27. Lane: corr/class-2-r2 (branched from rev/class-2-corr).
+Report: docs/corr/CLASS2-R2-CORRECTIVE.md — verdict findings-closed.
+
+R-1: quiesce_msi_route performs the IRTE present-bit write_volatile inside the
+SMOKE_MANAGER try_lock closure together with the is_allocated && owner == tag
+verdict (no guard-drop→write window); SMOKE_MANAGER stays a leaf.
+R-2: the dead-notification ISR sweep parks each evicted route on
+ORPHANED_MSI_ROUTES (capacity 16 = registry bound; overflow unreachable) before
+quiesce; both release paths (unbind_irq_lines_for_claim,
+reap_dead_bound_interrupts) consume the queue via drain_orphaned_msi_routes,
+which clears P under SMOKE_MANAGER via release_msi_route and frees the MSI
+vector. A try-lock-failed quiesce is superseded by the drain's unprogram.
+R-3: docs/a-class2-corr.md erratum line (×7 -> ×1, no amend).
+R-4: intel_ir.rs stamp_seq doc corrected to saturating semantics; alloc_stamped
+refuses mint at u64::MAX (tag MAX can never be reused by a recycled slot).
+Frozen-surface drift (3 new kernel-internal fns + ORPHANED_MSI_ROUTES) is
+kernel-internal bookkeeping; §13 amendment recorded and manifest regenerated.
+
+== gate: host invariants suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: FAILED. 5505 passed; 3 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.87s
+(first real run — recount cells re-aimed, sweep pin tail widened, R0_14 doc
+cluster cells re-derived; remaining fail was this sidecar's verbatim tail)
+
+test result: FAILED. 5507 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.96s
+(second run — only deliverables_pinned pending this sidecar)
+
+test result: ok. 5508 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+== gate: frozen-surface provenance ==
+$ bash tools/check-abi-freeze.sh
+
+PASS (regen provenance @ 01e1839865e1) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate: kernel compile ==
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (pre-existing warnings only)
+
+$ cargo check -p veridian-kernel --features virtio
+    Finished `dev` profile
+
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile
+
+$ cargo check -p veridian-kernel --features iommu-program
+    Finished `dev` profile — R-2 drain/park/quiesce paths compile in-cfg
+
+== gate: sibling crates ==
+$ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    Finished `dev` profile
+
+$ cd init && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+
+=== merge phase (merge corr/class-2-r2 on tip 6456edfa; first merge attempt 05a66ceb redone after rev/conf-r2+plan/tracku-next raced tip to 6456edfa) ===
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5698 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.26s
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 14630f958b8c) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 14630f958b8c — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+$ cargo check -p veridian-kernel [default/virtio/bringup-self-tests/iommu-program] — 0 errors each
+$ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant — clean
+$ cd init && cargo check — clean (Finished dev profile)
+merged truth at 24e1a38b: 246 files / 148,993 LoC / 574 unsafe / 138 asm; U-4 uart_claim_poll sites kept: syscall/mod.rs 4, sched/mod.rs 1, scheduler.rs 2; ledger 287 tip rows in order + 4 class-2 rows at END.
+merge commit 24e1a38b pushed to hoplite/parion-f1e092d0 (6456edfa..24e1a38b).

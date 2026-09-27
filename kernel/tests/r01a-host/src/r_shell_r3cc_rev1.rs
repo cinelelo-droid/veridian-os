@@ -711,9 +711,9 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 16_616usize) /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */,  /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + guard + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
+            (SHELL, 16_621usize) /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */,  /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + guard + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */
             (TOOLCALL, 3_643usize) /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
-            (RUNTIME, 3_943usize) /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
+            (RUNTIME, 3_948usize) /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
         ] {
             let src = read_anchor(f);
             assert_eq!(

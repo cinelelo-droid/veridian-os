@@ -10400,7 +10400,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cap_corr",
         "r_cap_r1_corr",
         "r_cap_rev1",
+        "r_class2_corr",
+        "r_class2_corr_rev1", /* Re-aim (class2-corr-rev-1): this lane's mod admitted at END */
+        "r_class2_r2_corr", /* Re-aim (class2-r2-corr): this lane's mod admitted at END */
         "r_class_audit1",
+        "r_class_audit2",
         "r_class_audit3", /* Re-aim (audit-class-3): class audit mod admitted sorted */
         "r_class_rev1",
         "r_class_rev_corr_rev1",
@@ -10424,6 +10428,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_conf_r1_corr",
         "r_conf_r1_rev1",
         "r_conf_r2_corr",
+        "r_conf_r2_rev1",
         "r_conf_rev",
         "r_conformance_audit1", /* Re-aim (audit-conformance-1): the conformance-audit mod admitted at END */
         "r_contrib",
@@ -10619,6 +10624,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
+        "r_wave4_r2_rev1", /* Re-aim (wave4-r2-rev-1): successor admits */
         "r_wave4_rev",
         "r_wave5_rev",
         "rsdp {",
@@ -10726,6 +10732,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-mtcore-1 |", /* Re-aim (merge class-rrc): mtcore audit row unioned */
         "| a-mtcore-corr |", /* Re-aim (a-mtcore-corr): the corrective's ledger row admitted at END */
         "| a-class-rrc-rev-corr |",
+        "| a-class2-corr |",
         "| a-cnode-corr |",
         "| a-comp-corr |",
         "| a-conf-corr |", /* Re-aim (a-conf-corr): the conformance corrective's row admitted at END */
@@ -10771,6 +10778,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-boot-1 |",
         "| audit-cap-1 |",
         "| audit-class-1 |",
+        "| audit-class-2 |",
         "| audit-class-3 |", /* Re-aim (audit-class-3): class audit row admitted sorted */
         "| audit-cnode-1 |",
         "| audit-comp-1 |",
@@ -10807,6 +10815,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| cap-rev-1 |",
         "| class-rev-corr-rev-1 |",
         "| class-rrc-rev-1 |", /* Re-aim (class-rrc-rev-1) */
+        "| class2-corr-rev-1 |", /* Re-aim (class2-corr-rev-1): this lane's ledger row admitted at END */
+        "| class2-r2-corr |", /* Re-aim (class2-r2-corr): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -10815,6 +10825,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-corr |",
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
+        "| conf-r2-rev-1 |",
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| fp-rev-1 |",
@@ -10907,6 +10918,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| wave-4-rev |",
         "| wave4-corr-rev-1 |", /* Re-aim (wave4-corr-rev1): successor admits */
         "| wave4-r2-corr |", /* Re-aim (wave4-r2-corr): successor admits */
+        "| wave4-r2-rev-1 |", /* Re-aim (wave4-r2-rev-1): successor admits */
     ];
     let l = label.trim();
     // `concat!` keeps this file free of the declaration prefix as a
@@ -11129,9 +11141,60 @@ pub mod r_conf_r2_corr;
 // arm-before-descend ordering on all 10 sites, merge-survival counts.
 pub mod r_pdpt_rev1;
 
-// Re-aim (audit-class-3): the audit-class-3 decl appends after the pdpt
-// decl at END — every prior END-reaching reader carries the
+// Re-aim (merge wave4-r2-rev): the rev/wave4-r2 decl appends after the
+// conf/pdpt decls at END — every prior END-reaching reader carries the
 // successor_admits hatch.
+
+// `r_wave4_r2_rev1` — the read-only adversarial review of
+// corr/wave4-r2 (14630f95 as merged at c566dea3): kernel-wide writer
+// census closing W4R2R-1's file-confined blind spot, chokepoint
+// no-early-return proof, post-hold lock-free poll placement, ABI/§13
+// honesty, and the scratch-mutation evidence bound in the report.
+pub mod r_wave4_r2_rev1;
+// Re-aim (merge conf-r2-rev): the rev/conf-r2 decl appends after the
+// pdpt/wave4-r2 review decls at END — every prior END-reaching reader
+// carries the successor_admits hatch.
+
+// conf-r2-rev-1 (this review): SOUND 0c/0M/0m/2n — hostile battery on
+// the corrected machinery: merge 2nd-parent drift, git replace/--graft
+// masking, packed-refs/symref/detached/shallow forge shapes all fail
+// closed; the documented residual is reachable but content-safe, and
+// cite-shape evasions are cosmetic. Follow-up `conf-r2-rev-1: nit`:
+// GIT_NO_REPLACE_OBJECTS export + cite-costume demotion.
+pub mod r_conf_r2_rev1;
+// Re-aim (merge class-2): the class-2 chain's four decls (audit2, corr, corr_rev1, r2_corr) append after the conf-r2 review decl at END — every prior END-reaching reader carries the successor_admits hatch.
+
+
+// `r_class_audit2` — audit-class-2, the second class-scoped cycle:
+// C7/C9/C14 made exhaustive, new C15/C16 censused, C1–C13 re-censused on
+// the af8f300f..5697bb55 delta. Verdict findings-filed 0c/0M/2m/5n
+// (docs/audit-class-2.md).
+pub mod r_class_audit2;
+// `r_class2_corr` — a-class2-corr, the corrective for F-CLASS-2-1..7:
+// spawn_agent staging hardened (checked phdr arithmetic + band bound +
+// agent_unwind on every failure edge), ISR quiesce gated on the IRTE
+// band's mint-time owner generation, checked usable-RAM region end,
+// refusal counts derived/pinned from the owning consts, the door MSI-X
+// walk on capchain::MAX_STANDARD_CAP_HOPS, name-based cites, and the
+// stage_lines u16 narrowing tied to TOOL_WIN_MAX (docs/a-class2-corr.md).
+pub mod r_class2_corr;
+
+// `r_class2_corr_rev1` — the class2-corr-rev-1 adversarial review of
+// a-class2-corr (01e18398): REVISE 0c/0M/2m/2n — quiesce write-after-
+// guard-drop residual + dead-notif route leak findings filed
+// (docs/reviews/REVIEW-CLASS2-CORR.md).
+pub mod r_class2_corr_rev1;
+
+// `r_class2_r2_corr` — the class2-r2-corr corrective closing the
+// rev/class-2-corr findings: in-lock IRTE write (R-1), bounded
+// ORPHANED_MSI_ROUTES deferred release drained by unbind+reap (R-2,
+// 80-cycle churn pin), the ×7→×1 erratum (R-3), refuse-at-u64::MAX
+// (R-4) — docs/corr/CLASS2-R2-CORRECTIVE.md.
+pub mod r_class2_r2_corr;
+
+// Re-aim (class3-corr): the audit-class-3 decl appends after the
+// class-2 chain decls at END — every prior END-reaching reader carries
+// the successor_admits hatch.
 // `r_class_audit3` — the audit-class-3 class-scoped audit: exact census
 // pins for try_lock (44 sites, 9 files), drop() callsites (102), the
 // unchecked ELF-header arithmetic sites in init's loader, and every
