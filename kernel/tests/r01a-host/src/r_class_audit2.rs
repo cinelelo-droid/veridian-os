@@ -113,6 +113,8 @@ mod tests {
         // base side) -> 1216 merged.
         // Re-aim (merge door2-r1): +3 — sender_tid nondelivery sentinel
         // + error-band cite -> 1219 merged.
+        // Re-aim (wave-a-c4): the moved choreo code's u64::MAX sites
+        // travel with it (init -> bootcheck stays in-scope); +7 net.
         // Re-aim (merge wave-a-c4): +7 — moved choreo u64::MAX sites
         // travel init -> bootcheck (in-scope); deliver sweep (6) +
         // doorbell MAX-guard (1) -> 1226 merged.

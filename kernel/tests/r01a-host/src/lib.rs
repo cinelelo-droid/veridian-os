@@ -11130,7 +11130,9 @@ pub fn expected_count(path: &str) -> usize {
         // gauntlet + role twins moved to bootcheck/src/gauntlet.rs;
         // init keeps _start's spawn spine + the parked multi-process
         // block fused to registry_srv.
-        "init/src/main.rs" => 1_035,
+        // Re-aim (merge wave-a-c4): duplicate key union — the c4 arm's
+        // 1_040 cell wins (its own Re-aim comment trails below).
+        "init/src/main.rs" => 1_040,
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
         "registry/src/main.rs" => 396,
         "llm_agent/src/main.rs" => 986,
@@ -11139,8 +11141,6 @@ pub fn expected_count(path: &str) -> usize {
 // Re-aim (merge wave-a-c4): END-append union.
         // Re-aim (wave-a-c4): 1035 -> 1040 — provision_bootcheck_authority
         // gained the deliver_bootcheck_choreo sweep call (+5).
-        "init/src/main.rs" => 1_040,
-
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
