@@ -152,7 +152,7 @@ mod tests {
             .find("ifprobe_armed&&registry.count>=MAX_SERVICES{registry.sweep_dead();}")
             .unwrap();
         let append = reg
-            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only)")
+            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only,member)") // Re-aim (registry-tidpin): +member arg
             .expect("append path moved");
         assert!(
             claim < drain && drain < append,

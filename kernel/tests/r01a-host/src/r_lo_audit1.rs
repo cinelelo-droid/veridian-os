@@ -188,11 +188,11 @@ mod tests {
 // Re-aim (a-vfs-corr): +39 — the per-arm declared-
 // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
             // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
-            (VISION, 127),
+            (VISION, 168) /* Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER */,
 // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
             // Re-aim (u2): +78 — the U-2 lazy sweep leg (sweep_cursor,
             // sweep_bounded, SWEEP_BUDGET) + the file doc header.
-            (REGISTRY, 561), // Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header // Re-aim (door2-r1-corr): +33 scope field + badge gate // Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision // Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording
+            (REGISTRY, 680), // Re-aim (registry-tidpin): +119 — member field + member decode + tombstone member rule + pin gate // Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header // Re-aim (door2-r1-corr): +33 scope field + badge gate // Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision // Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording
         ] {
             assert_eq!(
                 read_anchor(path).lines().count(),
@@ -470,7 +470,7 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         let register = fn_body(&reg, "fn register(");
         assert!(register.contains("count >= MAX_SERVICES"));
-        assert!(flat(register).contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only);")); // Re-aim (door2-r1-corr): +scope
+        assert!(flat(register).contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only,member);")); // Re-aim (door2-r1-corr): +scope // Re-aim (registry-tidpin): +member
         // The sweep exists and consults the liveness door.
         let sweep = fn_body(&reg, "fn sweep_dead(");
         assert!(sweep.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT"));

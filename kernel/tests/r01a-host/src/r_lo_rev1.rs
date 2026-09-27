@@ -405,8 +405,9 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         // owner_tid rows: 3-tuple (name, cap, owner_tid).
         // Re-aim (door2-r1-corr): +resolve-scope field (F-R-DOOR2-REV1-1).
-        assert!(reg.contains("services: [(ServiceName, u64, u64, bool); MAX_SERVICES]"));
-        assert!(reg.contains("(ServiceName([0; 32]), 0, 0, false)"));
+        // Re-aim (registry-tidpin): +member field — the row is a 5-tuple.
+        assert!(reg.contains("services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES]"));
+        assert!(reg.contains("(ServiceName([0; 32]), 0, 0, false, [0; 16])"));
         // Dead-holder sweep probes owner_tid via the probe slot.
         assert!(reg.contains("fn sweep_dead(&mut self)"));
         assert!(reg.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2)"));

@@ -1,0 +1,59 @@
+TIMESTAMP: 2026-09-27T21:20:00Z
+BASE: hoplite/parion-f1e092d0 @ 01ec6098
+BRANCH: corr/registry-tidpin
+VERDICT: FIXED — REVIEW-DOOR2-R1 deferred Wave C residual closed;
+scoped-row LOOKUP pins {owner tid, member-name's owner tid} under
+the badge-0 class bound; member-less scoped rows keep the class
+bound (documented exception); unscoped rows untouched; additive
+REGISTER words[6..8] only — no new op, no §13. Re-aims marked
+Re-aim (registry-tidpin)
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+     --lib
+
+   test result: ok. 6166 passed; 0 failed; 19 ignored; 0 measured;
+   0 filtered out; finished in 5.68s
+
+   (first pass 6132 passed / 25 failed — census + needle re-aims on
+   the touched files: registry 561→680, vision 127→168,
+   llm 986→997, ipc.rs 158→190, the 4-tuple→5-tuple row/marshal
+   needles, the LOOKUP serve 4-tuple, and the cap_transfer marshal
+   census 8→9 — all re-derived in place with Re-aim
+   (registry-tidpin) marks; final pass clean, zero `||` disjuncts.)
+
+2) bash tools/check-abi-freeze.sh
+
+   PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3
+   drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest
+   commit 7365f223f5b1 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none
+   (+ --features virtio, --features bringup-self-tests,
+     --features iommu-program)
+
+   all four: Finished `dev` profile [unoptimized + debuginfo]
+   target(s) — clean (pre-existing future-incompat warnings only)
+
+   cargo check -p veridian-shared -p shell -p userland_rt \
+     -p assistant -p init -p registry -p bootcheck \
+     --target x86_64-unknown-none
+
+   Finished `dev` profile — clean (pre-existing warnings only)
+
+   (registry + llm_agent + vision_agent + libveridian also checked
+   together earlier in the lane: clean.)
+
+4) crate tests (cd /tmp, same env):
+   crates/veridian-vfs-core      — test result: ok. 1191 passed
+                                   (+1 doc/aux suite pass)
+   crates/microtensor-core       — test result: ok. 63 passed
+   crates/microtensor-kv-cache   — test result: ok. 15 passed
+
+   all clean.

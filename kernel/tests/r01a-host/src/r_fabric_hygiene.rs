@@ -198,7 +198,7 @@ mod tests {
             "(0..self.count)",
             "constSWEEP_BUDGET:usize=4;",
             "constTOMBSTONE_TID:u64=u64::MAX;",
-            "fnclaim_tombstone(&mutself,i:usize,cap:u64,owner_tid:u64,boot_class_only:bool)",
+            "fnclaim_tombstone(&mutself,i:usize,cap:u64,owner_tid:u64,boot_class_only:bool,member:[u8;16],)", // Re-aim (registry-tidpin): +member arg
             "fnsweep_bounded(&mutself)",
             "fnsweep_dead(&mutself",
         ] {

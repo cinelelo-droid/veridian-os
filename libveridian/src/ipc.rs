@@ -26,6 +26,19 @@ pub const OP_NOTIFY_EXIT: u64 = 4;
 /// by every caller class as before.
 pub const REGISTER_SCOPE_BOOT_CLASS: u64 = 1;
 
+/// registry-tidpin (the REVIEW-DOOR2-R1 deferred residual): REGISTER's
+/// second optional extension — `words[6..8]`, valid when the declared
+/// `info.length >= 8` AND the scope word is nonzero, carry a 16-byte
+/// NUL-padded UTF-8 service name: the row's *resolve member*. A
+/// membered scoped row's LOOKUP mint resolves only for the registrar's
+/// own kernel-written `sender_tid` or the owner tid of the live row
+/// the member name resolves to (the member domain's own REGISTER
+/// supplies the tid→name binding — REVIEW-DOOR2-R1's deferred
+/// mechanism). The badge-0 class gate still runs first: a member pin
+/// narrows the boot-class bound, never widens past it. Absent/zero
+/// member ⇒ the boot-class scope stands (every badge-0 caller).
+pub const REGISTER_MEMBER_NAME_BYTES: usize = 16;
+
 /// A fixed 32-byte name string array.
 #[derive(Copy, Clone)]
 pub struct ServiceName(pub [u8; 32]);
@@ -64,6 +77,25 @@ impl ServiceName {
             return false;
         }
         core::str::from_utf8(&self.0[..len]).is_ok()
+    }
+
+    /// registry-tidpin: the name as the REGISTER member field's two
+    /// words (`words[6..8]`, `REGISTER_MEMBER_NAME_BYTES` = 16).
+    /// `None` when the name does not fit — a >16-byte member name has
+    /// no encoding and must be refused at the registrar, never
+    /// truncated silently onto another row's name.
+    pub fn member_words(&self) -> Option<[u64; 2]> {
+        let len = self.0.iter().position(|&b| b == 0).unwrap_or(32);
+        if len > REGISTER_MEMBER_NAME_BYTES {
+            return None;
+        }
+        let mut words = [0u64; 2];
+        for i in 0..2 {
+            let mut buf = [0u8; 8];
+            buf.copy_from_slice(&self.0[i * 8..i * 8 + 8]);
+            words[i] = u64::from_le_bytes(buf);
+        }
+        Some(words)
     }
 
     pub fn into_words(&self) -> [u64; 4] {

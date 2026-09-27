@@ -48,17 +48,23 @@ mod tests {
     fn r1_scope_gate() {
         let reg = read_anchor(REGISTRY);
         for needle in [
-            "services: [(ServiceName, u64, u64, bool); MAX_SERVICES]",
+            // Re-aim (registry-tidpin): +member field — the row is a
+            // 5-tuple; the LOOKUP gate is the member-pin disjunct under
+            // the badge-0 class bound.
+            "services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES]",
             "msg.info.length >= 6 && msg.words[5] != 0",
-            "register(req.name, cap_cptr, out.sender_tid, boot_class_only)",
-            "if !boot_class_only || out.badge == 0",
+            "register(req.name, cap_cptr, out.sender_tid, boot_class_only, member)",
+            "if !boot_class_only",
+            "|| (out.badge == 0",
+            "out.sender_tid == owner_tid",
+            "registry.member_owner(&member)",
         ] {
             assert!(reg.contains(needle), "scope-gate needle missing: {needle}");
         }
         // Ordering: the scope is consulted before the mint — the
         // guarded arm precedes `reply_cap = Some(cap)`.
         let gate = reg
-            .find("if !boot_class_only || out.badge == 0")
+            .find("out.badge == 0")
             .expect("badge gate missing");
         let mint = reg
             .find("reply_cap = Some(cap)")
@@ -67,7 +73,12 @@ mod tests {
         let l = read_anchor(LLM);
         for needle in [
             "reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;",
-            "reg_msg.info.length = 6;",
+            // Re-aim (registry-tidpin): the member pair extends the
+            // declared length to 8 — the pin narrows resolvers to
+            // {owner tid, vision_agent's owner tid}.
+            "reg_msg.info.length = 8;",
+            "ServiceName::from_str(\"vision_agent\")",
+            "reg_msg.words[6] = member[0];",
         ] {
             assert!(l.contains(needle), "llm scoped REGISTER missing: {needle}");
         }
@@ -138,14 +149,17 @@ mod tests {
         );
     }
 
-    /// Wire unchanged: vision_agent's handshake bytes and 127-line
+    /// Wire unchanged: vision_agent's handshake bytes and 168-line
     /// census intact; llm gained no reply channel and no probe.
+    /// Re-aim (registry-tidpin): 127 -> 168 — the member-binding
+    /// self-REGISTER is vision's only growth; the OP_PROCESS
+    /// handshake shape is verbatim.
     #[test]
     fn wire_unchanged() {
         let v = read_anchor(VISION);
         assert!(v.contains("msg.words[0] = OP_PROCESS;"));
         assert!(v.contains("msg.info.extra_caps = 1;"));
-        assert_eq!(v.lines().count(), 127, "vision_agent source drifted");
+        assert_eq!(v.lines().count(), 168, "vision_agent source drifted"); // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
         let s = read_anchor(LLM);
         assert_eq!(s.matches("SYS_REPLY").count(), 0, "reply channel added");
         assert_eq!(s.matches("ipc_receive").count(), 2, "recv surface grew");
