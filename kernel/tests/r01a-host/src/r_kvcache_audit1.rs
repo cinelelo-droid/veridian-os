@@ -11,8 +11,19 @@
 //! one reads the cache itself against its own contract.
 //!
 //! Verdict `findings-filed` — **0c/3M/4m/4n**. Audit lanes fix nothing
-//! outside their own pins file; the finding pins stand on the offending
-//! shapes verbatim so a fix (or a drift) flips them.
+//! outside their own pins file; the finding pins stood on the
+//! offending shapes verbatim so a fix (or a drift) flipped them.
+//!
+//! Re-aim (a-kvcache-corr): all 11 findings are FIXED — every
+//! per-finding pin below now asserts the corrected shape (the
+//! in-flight visibility seam + ordering cursor, the token-atomic
+//! wrap window, the generated `SequenceId`, the aligned
+//! `Ok(physical_slot)` return, `pos_head` on all three flavours, the
+//! copy-on-write unshare + `EmptyPrefix`, the `BlockOutOfRange`
+//! alphabet + let-else, the documented identity `block_table`, the
+//! adapter read surface + smoke readback, and the checked
+//! `pos_head` bump). The functional proof lives in
+//! `r_kvcache_corr.rs`.
 //!
 //! What the pins prove without booting:
 //!
@@ -27,20 +38,11 @@
 //!     verified F-LLM-1-2 `pos_head` fix and F-LLM-1-8
 //!     `Ok(physical_slot)` fix, and the shipped caller's
 //!     `fail_on_context_full: true` posture;
-//!   * **F-KVCACHE-1-1..11** stand on their offending shapes verbatim:
-//!     the `(layers-1, kv_heads-1)` commit coordinate + per-layer
-//!     caller read pattern, the `slot = self.head_token` +
-//!     `(head + logical) % cap` wrap-tear pair, the bare
-//!     `SequenceId(pub usize)`/`SequenceState` (no generation), the
-//!     `Ok(next_len - 1)` return diverging from the siblings'
-//!     `Ok(physical_slot)`/`Ok(slot)`, the single coordinate-gate site,
-//!     `pos_head`'s absence on the paged/multi flavours, the
-//!     `SharedBlockWrite` dead-end, the `InvariantViolation` mislabel +
-//!     guarded `unwrap`, the identity `block_table[i] = i`, the
-//!     adapter's missing read surface, and the `pos_head += 1` edge;
-//!   * the `| audit-kvcache-1 |` row is the last row of `## U-ledger`,
-//!     the sidecar exists at the convention path, and
-//!     `pub mod r_kvcache_audit1;` is lib.rs's last decl.
+//!   * **F-KVCACHE-1-1..11** stand on their FIXED shapes verbatim;
+//!   * the `| audit-kvcache-1 |` row's END placement admits the
+//!     corrective row via `successor_admits`, the sidecar exists at
+//!     the convention path, and `pub mod r_kvcache_audit1;`'s last
+//!     decl placement likewise admits `r_kvcache_corr`.
 
 #[cfg(test)]
 mod tests {
@@ -184,31 +186,34 @@ mod tests {
         );
     }
 
-    /// (iv) Crate census — all 11 source files present at their
-    /// audited LoC counts (1,992 total).
+    /// (iv) Crate census — all 11 source files present. Re-aim
+    /// (a-kvcache-corr): counts re-derived at the corrected tree
+    /// (2,373 total — the fixes are bigger than the defects: typed
+    /// refusals, the ordering cursor, per-slice read gating,
+    /// generation handles, the COW unshare, the read surface).
     #[test]
     fn crate_source_census() {
         let files: [(&str, usize); 11] = [
             (KV_LIB, 14),
-            (KV_ERROR, 31),
+            (KV_ERROR, 42),
             (KV_LAYOUT, 117),
             (KV_STORAGE, 83),
             (KV_PLANNER, 289),
-            (KV_RING, 194),
-            (KV_PAGED, 220),
-            (KV_MULTI, 830),
-            (KV_ADAPTER, 111),
-            (KV_SMOKE, 89),
+            (KV_RING, 305),
+            (KV_PAGED, 253),
+            (KV_MULTI, 953),
+            (KV_ADAPTER, 179),
+            (KV_SMOKE, 124),
             (KV_ENTRY, 14),
         ];
         let mut total = 0usize;
         for (path, want) in files {
             let src = read_anchor(path);
             let got = src.lines().count();
-            assert_eq!(got, want, "{path} line count {got} != audited {want}");
+            assert_eq!(got, want, "{path} line count {got} != pinned {want}");
             total += got;
         }
-        assert_eq!(total, 1992, "crate LoC census drifted: {total}");
+        assert_eq!(total, 2373, "crate LoC census drifted: {total}");
     }
 
     /// (v) Conformant anchors — the verified-SOUND machinery keeps its
@@ -267,27 +272,44 @@ mod tests {
         );
     }
 
-    /// (vi) F-KVCACHE-1-1 — whole-token commit at the (L-1,H-1)
-    /// coordinate: the in-flight token stays unreadable until the last
-    /// layer's last head lands, while both real callers push per layer
-    /// then read `len_tokens()` for that layer's attention.
+    /// (vi) F-KVCACHE-1-1 — was: whole-token commit at the (L-1,H-1)
+    /// coordinate made the in-flight token invisible to per-layer
+    /// readers. Re-aim (a-kvcache-corr): FIXED — the in-flight token
+    /// occupies the newest logical index and answers at exactly the
+    /// (layer, head) slices already pushed this step; an unwritten
+    /// in-flight slice refuses `SliceNotCommitted`, never leaks stale
+    /// bytes. The callers' push-then-read-per-layer shape is
+    /// unchanged and now correct.
     #[test]
     fn f1_commit_coordinate_vs_per_layer_readers() {
         let ring = flat(&read_anchor(KV_RING));
-        // The positional commit gate — a token counts only at (L-1,H-1).
+        // The coordinate commit gate is gone; an in-flight cursor
+        // tracks the token's slices instead.
         assert!(
-            ring.contains(
-                "iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1{ifself.len_tokens<self.capacity_tokens(){self.len_tokens+=1;}self.head_token=(self.head_token+1)%self.capacity_tokens();self.pos_head+=1;}"
-            ),
-            "F-1 commit-gate anchor gone"
+            !ring.contains("iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1"),
+            "F-1 closed? the (L-1,H-1) commit gate is back"
         );
-        // Every read is bounded by that count.
         assert!(
-            ring.contains("iflogical_token_index>=self.len_tokens{returnErr(KvCacheError::TokenOutOfRange);}"),
+            ring.contains("inflight_slices:usize,")
+                && ring.contains("self.inflight_slices+=1;")
+                && ring.contains("self.commit_token()?;"),
+            "F-1 in-flight cursor anchor gone"
+        );
+        // Reads bound on the accessor (committed + in-flight), and a
+        // not-yet-pushed in-flight slice refuses typed.
+        assert!(
+            ring.contains("iflogical_token_index>=self.len_tokens(){returnErr(KvCacheError::TokenOutOfRange);}"),
             "F-1 len-bounded read anchor gone"
         );
+        assert!(
+            ring.contains(
+                "iflayer*self.layout.shape.kv_heads+head>=self.inflight_slices{returnErr(KvCacheError::SliceNotCommitted);}"
+            ),
+            "F-1 slice-gating anchor gone"
+        );
         // Both real callers push (l,kh) slices then read len for THIS
-        // layer's attention — the current token is invisible for l<L-1.
+        // layer's attention — the in-flight token now answers at its
+        // written slices.
         for path in [GGUF_MODEL, STUB_MODEL] {
             let caller = flat(&read_anchor(path));
             assert!(
@@ -301,97 +323,138 @@ mod tests {
         }
     }
 
-    /// (vii) F-KVCACHE-1-2 — wrap tearing: on a full ring the in-flight
-    /// slot is written while it still answers as logical 0 (the oldest
-    /// token), and eviction advances only at the commit coordinate —
-    /// per-(layer,head) tearing mid-forward.
+    /// (vii) F-KVCACHE-1-2 — was: wrap-mode per-slice tearing, the
+    /// in-flight slot still answering as logical 0 mid-forward.
+    /// Re-aim (a-kvcache-corr): FIXED — eviction is token-atomic. On a
+    /// full ring the committed window's base shifts to
+    /// `head_token + 1` the moment the in-flight push begins, so the
+    /// victim slot is unreachable while its cell is overwritten; the
+    /// in-flight token itself is the newest logical index. No
+    /// logical index ever straddles two tokens.
     #[test]
     fn f2_wrap_eviction_is_per_slice_tearing() {
         let ring = flat(&read_anchor(KV_RING));
-        // Write target is head_token even when that slot is still live
-        // as logical 0 of the full ring.
+        // Write target is still head_token — but the committed
+        // window's base has already moved past it on a full ring.
         assert!(
             ring.contains("letslot=self.head_token;"),
             "F-2 write-target anchor gone"
         );
         assert!(
-            ring.contains("Ok((self.head_token+logical_token_index)%self.capacity_tokens())"),
+            !ring.contains("Ok((self.head_token+logical_token_index)%self.capacity_tokens())"),
+            "F-2 torn wrap map is back"
+        );
+        assert!(
+            ring.contains(
+                "letbase=ifself.inflight_slices!=0{(self.head_token+1)%self.capacity_tokens()}else{self.head_token};"
+            ),
+            "F-2 shifted-window anchor gone"
+        );
+        assert!(
+            ring.contains("Ok((base+logical_token_index)%self.capacity_tokens())"),
             "F-2 wrap map anchor gone"
         );
         assert!(
             ring.contains("self.head_token=(self.head_token+1)%self.capacity_tokens();"),
             "F-2 wrap-advance anchor gone"
         );
-        // The atomic twin exists but serves only whole-token writes —
-        // no in-flight read channel exists between the two APIs.
+        // The atomic twin shares the same commit — one seam, both arms.
         assert!(
             ring.contains("pubfnpush_full_token(&mutself,keys:&[T],values:&[T])->Result<usize,KvCacheError>{"),
             "F-2 atomic-push anchor gone"
         );
+        assert!(
+            ring.contains("fncommit_token(&mutself)->Result<(),KvCacheError>{"),
+            "F-2 shared commit seam gone"
+        );
     }
 
-    /// (viii) F-KVCACHE-1-3 — SequenceId ABA: a bare index + active
-    /// bit, no generation — end/start recycles the slot and a stale
-    /// handle silently aliases the new sequence's KV.
+    /// (viii) F-KVCACHE-1-3 — was: `SequenceId(pub usize)` bare index,
+    /// no generation — end+start recycled the slot and a stale handle
+    /// silently aliased the new sequence's KV.
+    /// Re-aim (a-kvcache-corr): FIXED — `SequenceId{slot, generation}`, the
+    /// slot's mint epoch bumps on start AND end, and every op resolves
+    /// through `resolve()` — stale handles get `InvalidSequence`, never
+    /// an alias.
     #[test]
     fn f3_sequence_id_has_no_generation() {
         let multi = flat(&read_anchor(KV_MULTI));
-        // The public handle is a raw index, nothing else.
+        // The public handle now carries the slot's mint epoch.
         assert!(
-            multi.contains("pubstructSequenceId(pubusize);"),
-            "F-3 bare-SequenceId anchor gone"
+            !multi.contains("pubstructSequenceId(pubusize);"),
+            "F-3 bare-SequenceId is back"
         );
-        // The per-slot state carries no generation/epoch field.
+        assert!(
+            multi.contains("pubstructSequenceId{pubslot:usize,pubgeneration:u64,}"),
+            "F-3 generated-SequenceId anchor gone"
+        );
+        // The per-slot state carries the generation + the absolute
+        // position counter (F-6).
+        assert!(
+            multi.contains("pubgeneration:u64,") && multi.contains("pubpos_head:usize,"),
+            "F-3 SequenceState generation/pos fields gone"
+        );
+        // The single resolve gate: bad slot OR stale generation refuse.
         assert!(
             multi.contains(
-                "pubstructSequenceState{pubactive:bool,publen_tokens:usize,pubhead_token:usize,pubblock_count:usize,}"
+                "fnresolve(&self,sequence_id:SequenceId)->Result<usize,KvCacheError>{"
+            ) && multi.contains(
+                "ifsequence_id.generation!=self.sequence_states[sid].generation{returnErr(KvCacheError::InvalidSequence);}"
             ),
-            "F-3 SequenceState shape anchor gone"
+            "F-3 resolve gate gone"
         );
-        assert_eq!(
-            count(&multi, "generation"),
-            0,
-            "F-3 closed? a generation field appeared in multi.rs"
+        // Generation bumps on both re-mint and retire.
+        assert!(
+            multi.contains("letsid=self.resolve(sequence_id)?;"),
+            "F-3 resolve call sites gone"
         );
-        // The only liveness gate is the active bit — at start (re-mint),
-        // push and read.
+        // The liveness gates still stand on the active bit after
+        // resolve.
         for needle in [
-            "ifself.sequence_states[sid].active{returnErr(KvCacheError::SequenceAlreadyActive);}",
+            "ifself.sequence_states[slot].active{returnErr(KvCacheError::SequenceAlreadyActive);}",
             "if!self.sequence_states[sid].active{returnErr(KvCacheError::SequenceInactive);}",
         ] {
             assert!(multi.contains(needle), "F-3 active-bit gate gone: `{needle}`");
         }
     }
 
-    /// (ix) F-KVCACHE-1-4 — `MultiSeqKvCache::push_full_token` returns
-    /// `Ok(next_len - 1)`, a stored-count index where both siblings
-    /// return the physical slot written.
+    /// (ix) F-KVCACHE-1-4 — was: `MultiSeqKvCache::push_full_token`
+    /// returned `Ok(next_len - 1)`, a stored-count index.
+    /// Re-aim (a-kvcache-corr): FIXED — all three implementations return the
+    /// physical slot written; multi joins the sibling contract.
     #[test]
     fn f4_multi_push_return_diverges() {
         let multi = flat(&read_anchor(KV_MULTI));
         assert!(
-            multi.contains("Ok(next_len-1)"),
-            "F-4 stored-count return anchor gone"
+            !multi.contains("Ok(next_len-1)"),
+            "F-4 stored-count return is back"
+        );
+        assert!(
+            multi.contains("Ok(physical_slot)"),
+            "F-4 aligned physical-slot return gone"
         );
         let paged = flat(&read_anchor(KV_PAGED));
         let ring = flat(&read_anchor(KV_RING));
-        // The sibling contract the return diverges from.
+        // The sibling contract the return now matches.
         assert!(paged.contains("Ok(physical_slot)"), "F-4 paged twin gone");
         assert!(ring.contains("Ok(slot)"), "F-4 ring twin gone");
     }
 
-    /// (x) F-KVCACHE-1-5 — the commit-by-coordinate convention is the
-    /// only place a micro-push can commit, and nothing asserts the
-    /// ordering the convention requires.
+    /// (x) F-KVCACHE-1-5 — was: the commit-by-coordinate convention
+    /// was implicit, nothing asserted the ordering it required.
+    /// Re-aim (a-kvcache-corr): FIXED — an `inflight_slices` cursor
+    /// enforces strictly lexicographic `(layer, head)` pushes; any
+    /// other coordinate refuses `PushOrderViolation`, and
+    /// `push_full_token` refuses while a per-slice token is
+    /// mid-flight. The coordinate commit gate is gone entirely.
     #[test]
     fn f5_commit_convention_is_implicit_single_site() {
         let ring = flat(&read_anchor(KV_RING));
-        // Exactly one coordinate-gate site — no second convention, no
-        // cursor/bitmap enforcing it.
+        // No coordinate-gate site at all — the cursor owns ordering.
         assert_eq!(
             count(&ring, "iflayer==self.layout.shape.layers-1&&head==self.layout.shape.kv_heads-1"),
-            1,
-            "F-5 coordinate-gate census drifted"
+            0,
+            "F-5 coordinate-gate is back"
         );
         assert!(
             ring.contains(
@@ -399,20 +462,22 @@ mod tests {
             ),
             "F-5 push_token signature anchor gone"
         );
-        // No ordering machinery exists to refuse an out-of-convention
-        // push (the defect is the absence, so the pins record it).
-        for needle in ["expected_layer", "expected_head", "write_bitmap", "written_mask"] {
-            assert_eq!(
-                count(&ring, needle),
-                0,
-                "F-5 closed? ordering machinery `{needle}` appeared"
-            );
+        // The ordering machinery that now refuses out-of-order pushes.
+        for needle in [
+            "inflight_slices",
+            "iflayer!=self.inflight_slices/kv_heads||head!=self.inflight_slices%kv_heads{returnErr(KvCacheError::PushOrderViolation);}",
+            "ifself.inflight_slices!=0{returnErr(KvCacheError::PushOrderViolation);}",
+        ] {
+            assert!(ring.contains(needle), "F-5 ordering gate gone: `{needle}`");
         }
     }
 
-    /// (xi) F-KVCACHE-1-6 — `pos_head` exists only on the ring; the
-    /// paged and multi-seq flavours still expose only the saturating
-    /// `len_tokens`, reopening the F-LLM-1-2 class for wrap consumers.
+    /// (xi) F-KVCACHE-1-6 — was: `pos_head` existed only on the ring.
+    /// Re-aim (a-kvcache-corr): FIXED — the eviction-safe absolute
+    /// position is now on all three flavours: `pos_head` on
+    /// `BlockKvCache`, `sequence_pos_head` (+ per-sequence `pos_head`
+    /// state, forked sequences start at `prefix_tokens`) on
+    /// `MultiSeqKvCache`.
     #[test]
     fn f6_pos_head_only_on_ring() {
         let ring = flat(&read_anchor(KV_RING));
@@ -420,14 +485,24 @@ mod tests {
             count(&ring, "pubfnpos_head(&self)->usize") == 1,
             "F-6 ring pos_head anchor drifted"
         );
+        let paged = flat(&read_anchor(KV_PAGED));
+        assert!(
+            count(&paged, "pubfnpos_head(&self)->usize") == 1
+                && paged.contains("self.pos_head=next_pos;")
+                && paged.contains("self.pos_head=0;"),
+            "F-6 paged pos_head anchors gone"
+        );
+        let multi = flat(&read_anchor(KV_MULTI));
+        assert!(
+            multi.contains("pubfnsequence_pos_head(&self,sequence_id:SequenceId)->Result<usize,KvCacheError>{")
+                && multi.contains("pubpos_head:usize,")
+                && multi.contains("pos_head:prefix_tokens,"),
+            "F-6 multi pos_head anchors gone"
+        );
         for path in [KV_PAGED, KV_MULTI] {
             let src = flat(&read_anchor(path));
-            assert_eq!(
-                count(&src, "pos_head"),
-                0,
-                "F-6 closed? pos_head appeared in {path}"
-            );
-            // The saturating count is the only position signal.
+            // The saturating count is still there as occupancy —
+            // it is just no longer the only position signal.
             assert!(
                 src.contains("publen_tokens:usize") || src.contains("pubfnlen_tokens(&self)->usize{self.len_tokens}"),
                 "F-6 len_tokens anchor gone in {path}"
@@ -435,10 +510,14 @@ mod tests {
         }
     }
 
-    /// (xii) F-KVCACHE-1-7 — fork + sliding-window dead-end: writes to
-    /// shared blocks refuse `SharedBlockWrite` forever and the crate
-    /// carries no unshare/copy path; `prefix_tokens == 0` also mints an
-    /// active empty sequence.
+    /// (xii) F-KVCACHE-1-7 — was: fork + sliding-window dead-end and
+    /// a silent 0-prefix mint. Re-aim (a-kvcache-corr): FIXED — a push
+    /// that lands on a shared block unshares it copy-on-write (copy
+    /// the old block into a fresh physical block, dec the shared rc,
+    /// install) when a free block exists; `SharedBlockWrite` remains
+    /// the typed refusal only when the pool is truly empty. And
+    /// `prefix_tokens == 0` refuses `EmptyPrefix` — no empty active
+    /// sequences.
     #[test]
     fn f7_shared_block_write_dead_end() {
         let multi = flat(&read_anchor(KV_MULTI));
@@ -449,25 +528,34 @@ mod tests {
         ] {
             assert!(multi.contains(needle), "F-7 anchor gone: `{needle}`");
         }
-        // No unshare / copy-on-write door exists.
-        for needle in ["fnunshare", "copy_on_write", "fncopy_block"] {
-            assert_eq!(
-                count(&multi, needle),
-                0,
-                "F-7 closed? `{needle}` appeared in multi.rs"
-            );
+        // The COW unshare path exists: shared-block pushes copy into
+        // a free block instead of dead-ending.
+        for needle in [
+            "copy_from_block:Option<usize>=None;",
+            "copy_from_block=Some(physical_block_index);",
+            "self.keys.copy_within(src_range.clone(),dst_range.start);",
+            "ref_counts[old_block]-=1;",
+        ] {
+            assert!(multi.contains(needle), "F-7 COW anchor gone: `{needle}`");
         }
-        // The zero-prefix edge: `0 % block_size == 0` passes the
-        // alignment check, so the early refusal list ends there.
+        // The zero-prefix edge is refused typed.
+        assert!(
+            multi.contains("ifprefix_tokens==0{") && multi.contains("returnErr(KvCacheError::EmptyPrefix);"),
+            "F-7 empty-prefix gate gone"
+        );
+        // The alignment gate still stands.
         assert!(
             multi.contains("ifprefix_tokens%self.config.block_size!=0{returnErr(KvCacheError::PrefixLengthNotBlockAligned);}"),
             "F-7 alignment-gate anchor gone"
         );
     }
 
-    /// (xiii) F-KVCACHE-1-8 — `block_ref_count` answers a caller OOB
-    /// with `InvariantViolation` (internal-corruption alphabet), and
-    /// the crate's only `unwrap()` sits in `validate_invariants`.
+    /// (xiii) F-KVCACHE-1-8 — was: `block_ref_count` answered a
+    /// caller OOB with `InvariantViolation` and the crate's only
+    /// `unwrap()` sat in `validate_invariants`.
+    /// Re-aim (a-kvcache-corr): FIXED — the OOB arm is `BlockOutOfRange`
+    /// (caller-input alphabet) and the unwrap is a `let-else` typed
+    /// refusal; multi.rs carries zero unwraps.
     #[test]
     fn f8_error_alphabet_drift_and_guarded_unwrap() {
         let multi = flat(&read_anchor(KV_MULTI));
@@ -477,43 +565,60 @@ mod tests {
             "///Transactionally",
         );
         assert!(
-            body.contains("ifphysical_block>=self.config.total_physical_blocks{returnErr(KvCacheError::InvariantViolation);}"),
-            "F-8 mislabeled OOB anchor gone"
+            body.contains("ifphysical_block>=self.config.total_physical_blocks{") && body.contains("returnErr(KvCacheError::BlockOutOfRange);"),
+            "F-8 corrected OOB alphabet gone"
         );
         assert!(
-            multi.contains("self.block_ref_counts.as_ref().unwrap()"),
-            "F-8 guarded-unwrap anchor gone"
+            multi.contains("letSome(ref_counts)=self.block_ref_counts.as_ref()else{returnErr(KvCacheError::InvariantViolation);};"),
+            "F-8 let-else anchor gone"
+        );
+        assert_eq!(
+            count(&multi, ".unwrap()"),
+            0,
+            "F-8 an unwrap appeared in multi.rs"
         );
     }
 
-    /// (xiv) F-KVCACHE-1-9 — the paged `block_table` is a write-once
-    /// identity map: initialized `block_table[i] = i` and never
-    /// remapped by any API.
+    /// (xiv) F-KVCACHE-1-9 — was: the paged `block_table` was an
+    /// undocumented write-once identity map. Re-aim (a-kvcache-corr):
+    /// DISPOSITIONED — no remap API was added; the indirection is now
+    /// *documented* on the struct as a deliberate vestigial seam
+    /// (every read/write still resolves through it, so a future remap
+    /// lands without touching the lookup path). The pins keep the
+    /// identity-init shape verbatim.
     #[test]
     fn f9_paged_block_table_is_identity() {
         let paged = flat(&read_anchor(KV_PAGED));
-        // The only write the table ever gets.
+        // The still-only write the table gets.
         assert!(
             paged.contains("foriin0..block_count{block_table[i]=i;}"),
             "F-9 identity-init anchor gone"
         );
-        // The two read sites that resolve through it.
+        // The two read sites still resolve through it.
         assert!(
             paged.contains("self.block_table[logical_block_index]"),
             "F-9 table read anchor gone"
         );
-        // No remap/alloc/relocate write exists on the table — the only
-        // store anywhere is the identity init above.
+        // And the indirection is now documented as deliberate.
+        assert!(
+            paged.contains("F-KVCACHE-1-9") && paged.contains("identity"),
+            "F-9 vestigial-seam doc gone"
+        );
+        // Still no remap/alloc/relocate write on the table.
         assert_eq!(
             count(&paged, "block_table[logical_block_index]=") + count(&paged, "block_table[i]="),
             1,
-            "F-9 closed? a non-identity table write appeared"
+            "F-9 a non-identity table write appeared"
         );
     }
 
-    /// (xv) F-KVCACHE-1-10 — the `VeridianKvRuntime` adapter exposes
-    /// push/fork/start/end/validate but no read surface, and the smoke
-    /// never reads back a single value.
+    /// (xv) F-KVCACHE-1-10 — was: the `VeridianKvRuntime` adapter had
+    /// no read surface and the smoke never read back.
+    /// Re-aim (a-kvcache-corr): FIXED — the adapter exposes
+    /// get_key/get_value/sequence_len/sequence_pos_head/
+    /// sequence_is_active/active_sequences/block_ref_count/
+    /// free_physical_blocks, and the smoke reads back every written
+    /// token (typed `InvariantViolation` on mismatch — no panic path).
     #[test]
     fn f10_adapter_has_no_read_surface() {
         let adapter = flat(&read_anchor(KV_ADAPTER));
@@ -526,23 +631,26 @@ mod tests {
         ] {
             assert!(adapter.contains(needle), "F-10 adapter arm gone: `{needle}`");
         }
-        for needle in ["fnget_key", "fnget_value", "fnsequence_len", "fnsequence_is_active"] {
-            assert_eq!(
-                count(&adapter, needle),
-                0,
-                "F-10 closed? read arm `{needle}` appeared in ring3_adapter.rs"
-            );
+        // The read surface exists now.
+        for needle in [
+            "pubfnget_key(",
+            "pubfnget_value(",
+            "pubfnsequence_len(",
+            "pubfnsequence_is_active(",
+            "pubfnactive_sequences(",
+            "pubfnsequence_pos_head(",
+        ] {
+            assert!(adapter.contains(needle), "F-10 read arm gone: `{needle}`");
         }
-        // The smoke exercises write+fork+free but never a KV readback.
+        // The smoke exercises write+fork+read-back.
         let smoke = flat(&read_anchor(KV_SMOKE));
         assert!(
             smoke.contains("fork_sequence_prefix") && smoke.contains("push_full_token"),
             "F-10 smoke write anchors gone"
         );
-        assert_eq!(
-            count(&smoke, "get_key") + count(&smoke, "get_value"),
-            0,
-            "F-10 closed? the smoke now reads KV back"
+        assert!(
+            count(&smoke, "get_key") >= 2 && count(&smoke, "get_value") >= 1,
+            "F-10 smoke readback gone"
         );
         // The advertised entry llm_agent boots through.
         let agent = flat(&read_anchor(LLM_AGENT));
@@ -552,19 +660,34 @@ mod tests {
         );
     }
 
-    /// (xvi) F-KVCACHE-1-11 — `pos_head += 1` is a plain add at the
-    /// documented `usize::MAX` boundary.
+    /// (xvi) F-KVCACHE-1-11 — was: `pos_head += 1` plain add at the
+    /// `usize::MAX` boundary. Re-aim (a-kvcache-corr): FIXED — the
+    /// commit does `checked_add(1).ok_or(InvariantViolation)` before
+    /// any state moves, so the horizon refuses typed instead of
+    /// wrapping/panicking; the same checked shape landed on the paged
+    /// and multi flavours' `pos_head` bumps.
     #[test]
     fn f11_pos_head_boundary_edge() {
         let ring = flat(&read_anchor(KV_RING));
         assert!(
-            ring.contains("self.pos_head+=1;"),
-            "F-11 pos_head add anchor gone"
+            !ring.contains("self.pos_head+=1;"),
+            "F-11 plain pos_head add is back"
+        );
+        assert!(
+            ring.contains("self.pos_head.checked_add(1).ok_or(KvCacheError::InvariantViolation)?;"),
+            "F-11 checked pos_head bump gone"
         );
         assert!(
             ring.contains("neverwrapsshortof"),
             "F-11 docstring boundary anchor gone"
         );
+        for path in [KV_PAGED, KV_MULTI] {
+            let src = flat(&read_anchor(path));
+            assert!(
+                src.contains(".pos_head.checked_add(1).ok_or(KvCacheError::InvariantViolation)?;"),
+                "F-11 checked bump gone in {path}"
+            );
+        }
     }
 
     /// (xvii) Caller census — the in-tree doors onto the crate are the

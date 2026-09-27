@@ -10473,6 +10473,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
+        "r_kvcache_corr",
         "r_llm_audit1",
         "r_llm_corr",
         "r_llm_corr1",
@@ -10715,6 +10716,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| a-init-corr |",
         "| a-iommu-corr |",
         "| a-ipc-corr |",
+        "| a-kvcache-corr |",
         "| a-llm-corr |",
         "| a-lo-corr |",
         "| a-mem-corr |",
@@ -10929,3 +10931,7 @@ pub mod r_kvcache_audit1;
 
 // g27-diff — [[tool:diff]] read-only tmpfs diff pins
 pub mod r_g27;
+
+// `r_kvcache_corr` — the a-kvcache-corr corrective: all 11
+// audit-kvcache-1 findings closed (docs/a-kvcache-corr.md).
+pub mod r_kvcache_corr;

@@ -276,13 +276,18 @@ mod tests {
         for needle in [
             "pos_head:usize,",
             "pubfnpos_head(&self)->usize",
-            "self.pos_head+=1;",
             "self.pos_head=0;",
             "pos_head`",
         ] {
             assert!(ring.contains(needle), "ring pos_head contract anchor `{needle}` moved");
         }
-        assert_eq!(ring.matches("self.pos_head+=1;").count(), 2);
+        /* Re-aim (a-kvcache-corr): F-KVCACHE-1-11 made the bump
+           checked — `self.pos_head += 1;` at both arms became one
+           `checked_add` inside `commit_token`, assigned via
+           `self.pos_head = next_pos;`. */
+        assert_eq!(ring.matches("self.pos_head+=1;").count(), 0);
+        assert!(ring.contains("self.pos_head.checked_add(1)"));
+        assert_eq!(ring.matches("self.pos_head=next_pos;").count(), 1);
         // len_tokens still saturates and head_token still wraps — the
         // contract is additive, not a contract change.
         assert!(ring.contains("ifself.len_tokens<self.capacity_tokens(){self.len_tokens+=1;}"));

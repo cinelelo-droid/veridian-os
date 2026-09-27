@@ -15,6 +15,8 @@ pub struct VeridianKvRuntimeConfig {
 /// A thin wrapper representing the Userland (Ring 3) KV Cache engine.
 /// It abstracts away the raw cache implementation, offering a clean interface
 /// that respects the "zero-reservation, host-provided-memory" contract.
+/// F-KVCACHE-1-10 adds the missing read surface — a KV runtime that can
+/// only write cannot serve an attention pass.
 pub struct VeridianKvRuntime<'a, T> {
     inner: MultiSeqKvCache<'a, T>,
 }
@@ -72,9 +74,11 @@ impl<'a, T: Copy + Default + KvElement> VeridianKvRuntime<'a, T> {
         Ok(Self { inner })
     }
 
-    /// Activates a new Sequence context.
-    pub fn start_sequence(&mut self, seq_id: SequenceId) -> Result<(), KvCacheError> {
-        self.inner.start_sequence(seq_id)
+    /// Activates a sequence slot and returns its minted handle — the
+    /// generation inside it is what makes a stale handle refuse instead
+    /// of aliasing (F-KVCACHE-1-3).
+    pub fn start_sequence(&mut self, slot: usize) -> Result<SequenceId, KvCacheError> {
+        self.inner.start_sequence(slot)
     }
 
     /// Terminates a Sequence, releasing its physical blocks back to the pool.
@@ -82,7 +86,8 @@ impl<'a, T: Copy + Default + KvElement> VeridianKvRuntime<'a, T> {
         self.inner.end_sequence(seq_id)
     }
 
-    /// Appends a fully formed token to the specified Sequence.
+    /// Appends a fully formed token to the specified Sequence; returns
+    /// the physical slot written (F-KVCACHE-1-4 alignment).
     pub fn push_full_token(
         &mut self,
         seq_id: SequenceId,
@@ -92,20 +97,83 @@ impl<'a, T: Copy + Default + KvElement> VeridianKvRuntime<'a, T> {
         self.inner.push_full_token(seq_id, keys, values)
     }
 
-    /// Transactionally shares a block-aligned prefix from `source` to an inactive `target`.
+    /// Transactionally shares `source`'s block-aligned, nonzero prefix to
+    /// the inactive `target_slot` and returns the target's minted
+    /// handle (F-KVCACHE-1-7: `prefix_tokens == 0` refuses `EmptyPrefix`).
     pub fn fork_sequence_prefix(
         &mut self,
         source: SequenceId,
-        target: SequenceId,
+        target_slot: usize,
         prefix_tokens: usize,
-    ) -> Result<(), KvCacheError> {
+    ) -> Result<SequenceId, KvCacheError> {
         self.inner
-            .fork_sequence_prefix(source, target, prefix_tokens)
+            .fork_sequence_prefix(source, target_slot, prefix_tokens)
     }
 
     /// O(N^2) validation step to ensure physical integrity.
     /// Recommended only during debug/smoke tests to avoid runtime overhead.
     pub fn validate_invariants(&self) -> Result<(), KvCacheError> {
         self.inner.validate_invariants()
+    }
+
+    // —— read surface (F-KVCACHE-1-10) ——
+
+    /// Reads one (layer, kv_head) K-slice at a logical token index of
+    /// the sequence's committed window.
+    pub fn get_key(
+        &self,
+        seq_id: SequenceId,
+        layer: usize,
+        kv_head: usize,
+        logical_token_index: usize,
+    ) -> Result<&[T], KvCacheError> {
+        self.inner
+            .get_key(seq_id, layer, kv_head, logical_token_index)
+    }
+
+    /// Reads one (layer, kv_head) V-slice at a logical token index of
+    /// the sequence's committed window.
+    pub fn get_value(
+        &self,
+        seq_id: SequenceId,
+        layer: usize,
+        kv_head: usize,
+        logical_token_index: usize,
+    ) -> Result<&[T], KvCacheError> {
+        self.inner
+            .get_value(seq_id, layer, kv_head, logical_token_index)
+    }
+
+    /// The sequence's stored token count.
+    pub fn sequence_len(&self, seq_id: SequenceId) -> Result<usize, KvCacheError> {
+        self.inner.sequence_len(seq_id)
+    }
+
+    /// The sequence's eviction-safe absolute position — next completed
+    /// token's index (F-KVCACHE-1-6).
+    pub fn sequence_pos_head(&self, seq_id: SequenceId) -> Result<usize, KvCacheError> {
+        self.inner.sequence_pos_head(seq_id)
+    }
+
+    /// Whether the handle resolves to an active sequence.
+    pub fn sequence_is_active(&self, seq_id: SequenceId) -> Result<bool, KvCacheError> {
+        self.inner.sequence_is_active(seq_id)
+    }
+
+    /// Number of currently active sequences.
+    pub fn active_sequences(&self) -> usize {
+        self.inner.active_sequences()
+    }
+
+    /// Refcount of a physical block (`RefCountsUnavailable` on a
+    /// non-refcounted runtime, `BlockOutOfRange` past the arena —
+    /// F-KVCACHE-1-8).
+    pub fn block_ref_count(&self, physical_block: usize) -> Result<u16, KvCacheError> {
+        self.inner.block_ref_count(physical_block)
+    }
+
+    /// Unallocated physical blocks remaining.
+    pub fn free_physical_blocks(&self) -> usize {
+        self.inner.free_physical_blocks()
     }
 }
