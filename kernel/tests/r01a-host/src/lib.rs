@@ -10619,6 +10619,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r2_corr",
         // Re-aim (pm-domain-rev-1): review pin file admitted sorted.
         "r_rev_pm_domain",
+        // Re-aim (pm-domain-r1-rev-1): re-review pin file admitted sorted.
+        "r_rev_pm_domain_r1",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11030,6 +11032,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| plat-wire-rev-1 |",
         "| pm-domain |", /* Re-aim (pm-domain): this lane's ledger row admitted sorted */
         "| pm-domain-r1-corr |", /* Re-aim (pm-domain-r1-corr): this lane's ledger row admitted sorted */
+        // Re-aim (pm-domain-r1-rev-1): re-review ledger row admitted sorted.
+        "| pm-domain-r1-rev-1 |",
         // Re-aim (pm-domain-rev-1): review ledger row admitted sorted.
         "| pm-domain-rev-1 |",
 
@@ -11955,3 +11959,12 @@ pub mod r_pm_wait;
 // (no `let _ =`), pm's mount fail-fast on absent provisioning, and
 // the four doc notes closed.
 pub mod r_pm_domain_r1;
+
+// `r_rev_pm_domain_r1` — the hostile re-review of merged
+// corr/pm-domain-r1 (docs/audits/REV-PM-DOMAIN-R1.md, verdict SOUND):
+// every corrective claim verifies (1062 collision-free by full census,
+// WRITE|GRANT is least-privilege, mount fail-fast unfenceable); one
+// pre-existing defect filed — init-root 498 is shared by the assistant
+// grant store and the choreo doorbell retype (choreo program silently
+// dropped on assistant-staging profiles).
+pub mod r_rev_pm_domain_r1;

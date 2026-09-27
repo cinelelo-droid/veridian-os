@@ -1,0 +1,32 @@
+TIMESTAMP: 2026-09-27T21:04Z
+BASE: 01ec6098 (origin/hoplite/parion-f1e092d0 at branch point — merge of corr/pm-domain-r1 916c62fd)
+BRANCH: rev/pm-domain-r1-1
+VERDICT: SOUND — 0c/0M/1m/3n — corr/pm-domain-r1 verified closed (C-PM-1 slot census + loud build, C-PM-2 WRITE|GRANT least-privilege, M-PM-1 fail-fast mount, N-PM-1..4 doc truth). New defect filed (pre-existing, NOT corrective-caused): M-498-1 — init-root slot 498 dual-claimed by GRANT_STORE_CNODE_SLOTS[0] (assistant mem-grant store) and CHOREO_DOORBELL_SLOT (deliver_bootcheck_choreo retype): on assistant+sync-spec+bootcheck profiles (run-u5 default) the doorbell retype fails occupied → choreo program silently dropped. Notes N-PM-5..7: PM-DOMAIN.md's registration-before-READY claim is unfenced (concurrent; benign — consumers retry), "pack dies with pm / restart gets a fresh pack" is unmechanized (no anchor minted, no reaper), pm never records itself in its own census.
+GATES: all four green (verbatim tails below). No TCG evidence claimed (no KVM).
+
+[gate-1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+TAIL:
+    test result: ok. 6167 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.70s
+    (baseline 1442 grew to 6167 — this lane's 9 tests + upstream admissions included)
+
+[gate-2] bash tools/check-abi-freeze.sh
+TAIL:
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[gate-3] cargo check -p veridian-kernel --target x86_64-unknown-none
+        cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+        cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+        cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+        cargo check -p veridian-shared|shell|userland_rt|assistant|init|registry|bootcheck|pm --target x86_64-unknown-none
+TAIL (uniform across all 12 invocations):
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — no errors
+    warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (pre-existing rustlib lint, all lanes)
+    (exit 0 on every invocation)
+
+[gate-4] cd /tmp && cargo test --manifest-path <wt>/crates/{veridian-vfs-core,microtensor-core,microtensor-kv-cache}/Cargo.toml
+TAIL:
+    veridian-vfs-core:   test result: ok. 1191 passed; 0 failed  (+1 passed doc-test arm)
+    microtensor-core:    test result: ok. 63 passed; 0 failed
+    microtensor-kv-cache: test result: ok. 15 passed; 0 failed
