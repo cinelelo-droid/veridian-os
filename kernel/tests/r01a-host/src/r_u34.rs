@@ -263,7 +263,7 @@ mod tests {
             "the vfs band must still carry READ_BULK"
         );
         assert!(
-            !dc.contains("0x4B"),
+            dc.contains("D3_VFS_ATTR: u64 = 0x4B") && !dc.contains("0x4C"), /* Re-aim (tmpfs-exec): 0x4B minted as D3_VFS_ATTR; band tops at 0x4B */
             "no wire op may be minted by the read lane"
         );
         let loader = flat(&read_anchor("init/src/loader.rs"));

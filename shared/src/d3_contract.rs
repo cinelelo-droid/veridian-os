@@ -288,6 +288,36 @@ pub const D3_VFS_DELETE: u64 = 0x49;
 /// silent (the v2 wildcard arm is the refusal).
 pub const D3_VFS_READ_BULK: u64 = 0x4A;
 
+/// Client → provider: words `[op, name0..name3, set_mask, attrs]` —
+/// the tmpfs-exec attr door (Track-U Wave B ruling 5). The file's
+/// `attrs` word carries its declared permissions; `set_mask` selects
+/// the bits written from `attrs` (bit-set in mask ⇒ take that bit's
+/// value). `set_mask == 0` is a pure query — no record field moves.
+/// The reply is `D3_OP_ACK | attrs << 32` carrying the file's
+/// post-op attr word, so a query reads current attrs outright.
+/// Refusals: `malformed` (bad wire name, or `set_mask`/`attrs`
+/// carrying a bit outside `D3_VFS_ATTR_KNOWN`), `permission`
+/// (a non-boot-class — kernel-badged — caller attempting a write;
+/// the badge is kernel-stamped on delivery and cannot be reminted
+/// away, so a spawned program can never self-grant exec), and
+/// `not-found`. The permission refusal precedes the name lookup —
+/// a badged caller must not probe file existence through the grant
+/// door. `unknown-op` on a provider without an attr surface (the
+/// read-only blk provider carries none) — typed, never silent.
+pub const D3_VFS_ATTR: u64 = 0x4B;
+
+/// Attr bit 0: the file may be executed — the tmpfs-exec ruling's
+/// explicit grant (never implied by CREATE/WRITE: every file mints
+/// `attrs == 0`, and only an ATTR write from a boot-class caller
+/// sets the bit). Consumers of the bit: the shell's script runner
+/// (`source`/`.`/the boot `rc` leg) today, and the pm's planned
+/// tmpfs PT_LOAD arm when B2's spawn-from-tmpfs lands.
+pub const D3_VFS_ATTR_EXEC: u64 = 1;
+/// Mask of every defined attr bit — an ATTR op carrying a bit
+/// outside this set is `malformed` (fail-closed alphabet: a future
+/// bit lands by amendment, never by silent acceptance).
+pub const D3_VFS_ATTR_KNOWN: u64 = D3_VFS_ATTR_EXEC;
+
 /// v2 session bound — the per-tid session table on every vfs-band
 /// provider. Chosen against the CDT-arena headroom U.5 proved tight:
 /// covers shell + a spawned program + assistant + one spare.
@@ -395,6 +425,11 @@ pub const D3_VFS_ERR_TOO_MANY_FDS: u64 = 10;
 pub const D3_VFS_ERR_FILE_TOO_LARGE: u64 = 11;
 /// Provider I/O failure (device leg, staged read).
 pub const D3_VFS_ERR_IO: u64 = 12;
+/// The caller's class may not take the op's authority — today the
+/// ATTR write path: a kernel-badged (spawned-program) caller asking
+/// to set file attrs. tmpfs-exec ruling 5: the exec grant is a
+/// boot-class act, not an implication of write authority.
+pub const D3_VFS_ERR_PERMISSION: u64 = 13;
 
 /// A-V1-6 (a-v1-corr): the wire-name bound every name resolver
 /// enforces — a 32-byte name field must be NUL-padded: any nonzero

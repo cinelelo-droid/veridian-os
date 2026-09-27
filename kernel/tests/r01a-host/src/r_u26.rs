@@ -342,7 +342,7 @@ mod tests {
         let f = flat(&read_anchor(SHELL_MAIN));
         for needle in [
             "\"source\"|\".\"=>{returncmd_source(con,",
-            "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
+            "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:needschmod+x;tmp:rcalsorunsatstartup)" /* Re-aim (tmpfs-exec): chmod +x requirement in the help row */,
 // Re-aim (u29): the census row tail carries the
 // Re-aim (u30): the case verb tail.
             // Re-aim (u29): the census row tail carries the
@@ -401,7 +401,7 @@ mod tests {
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
         assert!(
-            !contract.contains("0x4B"),
+            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && !contract.contains("0x4C"), /* Re-aim (tmpfs-exec): 0x4B minted as D3_VFS_ATTR; band tops at 0x4B */
             "U26 must not mint a wire op — client-side verbs only"
         );
     }

@@ -292,6 +292,12 @@ mod tests {
                 "D3_VFS_DELETE",
             ]
             .to_vec();
+            // Re-aim (tmpfs-exec): the ATTR arm is tmpfs-only — the
+            // read-only blk-side provider (vfs_server) carries no
+            // attr surface and refuses it `unknown-op`.
+            if name == "tmpfs" {
+                want.push("D3_VFS_ATTR");
+            }
             want.sort();
             assert_eq!(
                 got, want,
@@ -391,7 +397,7 @@ mod tests {
         );
         assert_eq!(
             count(&code(&read_anchor(TMPFS)), "!d3_wire_name_ok(&name)"),
-            4,
+            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "tmpfs lost a name-gate mount"
         );
         // Mint battery on the real gate — refused classes.

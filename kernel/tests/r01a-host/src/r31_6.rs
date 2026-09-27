@@ -260,6 +260,7 @@ mod tests {
             "D3_VFS_ERR_TOO_MANY_FDS",
             "D3_VFS_ERR_FILE_TOO_LARGE",
             "D3_VFS_ERR_IO",
+            "D3_VFS_ERR_PERMISSION", /* Re-aim (tmpfs-exec): A-13-AM amend mints the refusal */
         ]
         .into_iter()
         .collect();

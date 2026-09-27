@@ -40,10 +40,12 @@ use libveridian::syscalls::{cnode_revoke, print, retype, tcb_bind_thread};
 use veridian_shared::d3_contract::{
     d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
     D3_OP_CLOSE, D3_OP_DONE,
-    D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
+    D3_OP_NEXT, D3_VFS_ATTR, D3_VFS_ATTR_KNOWN, D3_VFS_CLOSE, D3_VFS_CREATE,
+    D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
     D3_VFS_ERR_BAD_HANDLE,
     D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
-    D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_ERR_TOO_MANY_FILES,
+    D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_PERMISSION, D3_VFS_ERR_TOO_MANY_FDS,
+    D3_VFS_ERR_TOO_MANY_FILES,
     D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO, D3_VFS_LS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS,
     D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_CUR,
     D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE, D3_VFS_STAT, D3_VFS_TYPE_FILE,
@@ -87,6 +89,12 @@ struct TFile {
     name: [u8; 32],
     name_len: u8,
     len: u64,
+    /// tmpfs-exec (Track-U Wave B ruling 5): the file's attr word —
+    /// `D3_VFS_ATTR_EXEC` is the execute permission. Minted `0` at
+    /// CREATE and never implied by WRITE (write authority does not
+    /// confer exec); only a `D3_VFS_ATTR` write from a boot-class
+    /// (unbadged) caller sets it.
+    attrs: u64,
     /// m-U2-2 + A-V1-4: per-slot generation — bumped each time a
     /// previously free slot is claimed, so an fd opened on a DELETED
     /// file can never alias to the new file that reuses its slot.
@@ -101,6 +109,7 @@ const EMPTY_FILE: TFile = TFile {
     name: [0; 32],
     name_len: 0,
     len: 0,
+    attrs: 0,
     generation: 0,
 };
 
@@ -397,6 +406,8 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         D3_VFS_STAT if out[2] < 5 => short_args(op),
         D3_VFS_SEEK if out[2] < 4 => short_args(op),
         D3_VFS_DELETE if out[2] < 5 => short_args(op),
+        // tmpfs-exec: `[op, name0..3, set_mask, attrs]` — 7 words.
+        D3_VFS_ATTR if out[2] < 7 => short_args(op),
         D3_OP_NEXT => {
             let stages = unsafe { &*(&raw const SESS_STAGE) };
             match sess.pull_next(idx) {
@@ -456,6 +467,12 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                     let arena = unsafe { &mut *(&raw mut ARENA) };
                     arena[f][..files[f].len as usize].fill(0);
                     files[f].len = 0;
+                    // tmpfs-exec (Wave B ruling 5): a truncate-recreate
+                    // re-mints the file's attrs at 0 — otherwise any
+                    // writer could swap attacker content under an
+                    // already-granted exec bit; the grant must be
+                    // re-asserted for every new content.
+                    files[f].attrs = 0;
                     f
                 }
                 // door2-corr (F-DOOR-4): a dead slot parked at
@@ -477,6 +494,10 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                         files[f].name = name;
                         files[f].name_len = nlen as u8;
                         files[f].len = 0;
+                        // tmpfs-exec: a fresh claim mints `attrs == 0`
+                        // — exec is never inherited from a slot's
+                        // previous tenant (refuse-unknown default).
+                        files[f].attrs = 0;
                         // m-U2-2: claiming a slot bumps its
                         // generation — fds bound to the previous
                         // occupant fail the generation check from now on.
@@ -725,6 +746,48 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                     files[f].len = 0;
                     files[f].name_len = 0;
                     D3_OP_ACK
+                }
+                None => {
+                    err_marker(op, "not-found");
+                    d3_vfs_err(D3_VFS_ERR_NOT_FOUND)
+                }
+            }
+        }
+        // tmpfs-exec (Track-U Wave B ruling 5): `[op, name0..name3,
+        // set_mask, attrs]` — query (`set_mask == 0`) or write the
+        // file's attr word. The grant is a boot-class act: the kernel
+        // stamps the caller's badge on delivery (`out[3]`), and a
+        // spawned program (badge != 0) attempting ANY attr write is
+        // `permission` — refused before the name lookup, so a badged
+        // caller can't probe file existence through this door.
+        D3_VFS_ATTR => {
+            let name = name_from_words(&out[5..9]);
+            // A-V1-6: see OPEN — refuse interior-NUL wire names.
+            if !d3_wire_name_ok(&name) {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            // Fail-closed attr alphabet: a bit outside
+            // `D3_VFS_ATTR_KNOWN` in either word is `malformed`,
+            // never silently masked off.
+            if (out[9] | out[10]) & !D3_VFS_ATTR_KNOWN != 0 {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            // The write leg is boot-class only — `out[3]` is the
+            // kernel-stamped badge (a spawned program carries 1 and
+            // cannot remint it away). Query (`set_mask == 0`) is
+            // class-neutral: the exec bit is not privileged to read.
+            if out[9] != 0 && out[3] != 0 {
+                err_marker(op, "permission");
+                return d3_vfs_err(D3_VFS_ERR_PERMISSION);
+            }
+            match file_index(&name[..name_len(&name)]) {
+                Some(f) => {
+                    let files = unsafe { &mut *(&raw mut FILES) };
+                    files[f].attrs =
+                        (files[f].attrs & !out[9]) | (out[10] & out[9]);
+                    d3_vfs_val(D3_OP_ACK, files[f].attrs)
                 }
                 None => {
                     err_marker(op, "not-found");

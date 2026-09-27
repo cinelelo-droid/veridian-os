@@ -67,7 +67,7 @@ mod tests {
         );
         assert_eq!(
             s.matches("D3_VFS_ERR_").count(),
-            35,
+            40, /* Re-aim (tmpfs-exec): +5 — ATTR arm err uses + PERMISSION import */
             "tmpfs error alphabet census drifted"
         );
         // Ordering: the tombstone predicate must precede the bump it

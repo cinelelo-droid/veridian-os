@@ -318,7 +318,7 @@ mod tests {
     fn u32_help_verbatim() {
         let f = flat(&read_anchor(SHELL_MAIN));
         for needle in [
-            "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
+            "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:needschmod+x;tmp:rcalsorunsatstartup)" /* Re-aim (tmpfs-exec): chmod +x requirement in the help row */,
             "shift[n]-rotatethelivesourceframe'spositionalargs(pastthecountrefuses)",
             "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargstrapgetoptsnltacrevfoldcommjoinpastesplitfmtseqyesmktemptimeuname\"", // Re-aim (u40): the pipeutils tail
         ] {
@@ -667,7 +667,7 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 16640)", /* Re-aim (merge shell-r3): merged SHELL cell */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */ "Re-aim (u32)"] {
+        for needle in ["(SHELL, 16768)", /* Re-aim (merge shell-r3): merged SHELL cell */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */ /* Re-aim (tmpfs-exec): cell at merged truth */ "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         assert!(

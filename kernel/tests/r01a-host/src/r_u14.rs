@@ -110,7 +110,7 @@ mod tests {
             assert!(f.contains(tok), "missing dispatch/fn token {tok}");
         }
         assert!(
-            f.contains("mkdirtouchrmdirheadwc"),
+            f.contains("mkdirtouchchmodrmdirheadwc" /* Re-aim (tmpfs-exec): chmod joins the listing */),
             "HELP_TEXT must list mkdir touch rmdir head wc"
         );
         // Re-aim (u16-merge): the head/wc row now documents the
@@ -220,7 +220,7 @@ mod tests {
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_TYPE_DIR, 2);
         assert!(
-            !contract.contains("0x4B"),
+            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && !contract.contains("0x4C"), /* Re-aim (tmpfs-exec): 0x4B minted as D3_VFS_ATTR; band tops at 0x4B */
             "U14 must not mint a wire op — client-side verbs only"
         );
         assert!(
@@ -382,7 +382,7 @@ mod tests {
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
         assert!(
-            !contract.contains("0x4B"),
+            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && !contract.contains("0x4C"), /* Re-aim (tmpfs-exec): 0x4B minted as D3_VFS_ATTR; band tops at 0x4B */
             "U14 must not mint a wire op — client-side verbs only"
         );
     }

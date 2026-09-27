@@ -1,0 +1,49 @@
+TIMESTAMP: 2026-09-27T17:16Z (UTC)
+BASE: origin/hoplite/parion-f1e092d0 @ c4b2beb3 (merge audit-merge-5)
+BRANCH: feat/tmpfs-exec
+VERDICT: PASS — tmpfs-exec (Track-U Wave B ruling 5): tmpfs file
+  records carry an `attrs` word with `D3_VFS_ATTR_EXEC` (bit 0) as the
+  execute permission; every mint site (EMPTY_FILE + both CREATE arms)
+  clears it (refuse-unknown). `D3_VFS_ATTR` op `0x4B` = query/write
+  attrs (`[op, name0..3, set_mask, attrs]`); write is boot-class only —
+  the kernel-stamped badge refuses `permission` BEFORE the name lookup;
+  unknown bits are `malformed` under `D3_VFS_ATTR_KNOWN`. The live
+  exec-from-tmpfs surface (shell `u26_run_file`: `source`/`.` + boot
+  `tmp:rc`) refuses `source: not executable` without the bit; `chmod
+  +x|-x tmp:<name>` is the grant verb. Wire surface ⇒ §13 amendment row
+  + gated manifest rebake; §7 row re-aimed to 0x40..0x4B / errs 1..=13.
+GATES:
+
+== gate 1: host pin suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test r_tmpfs_exec::tests::bookkeeping_and_ledger ... ok
+test r_tmpfs_exec::tests::tmpfs_attr_arm_refusal_lattice ... ok
+test result: ok. 5993 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 63f5f09cd4fc) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 63f5f09cd4fc — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: cargo check ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.93s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.39s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.66s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.22s
+$ cargo check -p veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck / tmpfs
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — all 8 clean
+      (pre-existing future-incompat warnings on core only)
+
+== gate 4: crate tests ==
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml   (cwd /tmp)
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml    (cwd /tmp)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml (cwd /tmp)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

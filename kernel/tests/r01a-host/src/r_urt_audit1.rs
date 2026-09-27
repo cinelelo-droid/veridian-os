@@ -248,10 +248,10 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 16640) /* Re-aim (merge shellverbs-1): 16621 class2 +19 shellverbs */ /* Re-aim (a-class2-corr): (SHELL, 16616) -> 16621 — +5 SHELL_VARS_MAX pin block (F-CLASS-2-4) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 — u40 verbs over shell-r3 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */
+            (SHELL, 16768) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16621 class2 +19 shellverbs */ /* Re-aim (a-class2-corr): (SHELL, 16616) -> 16621 — +5 SHELL_VARS_MAX pin block (F-CLASS-2-4) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 — u40 verbs over shell-r3 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
-            (D3, 477),
+            (D3, 512), // Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + attr alphabet + ERR_PERMISSION
 // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             (SPAWN, 426 /* Re-aim (merge exit-status-1): +12 — §8 exit-status amendment rows */),
 // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
@@ -272,7 +272,7 @@ mod tests {
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
             // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
-            (TMPFS, 743), // Re-aim (class3-r1-corr): +7 — CREATE-existing scrubs before truncate (R-CLASS3-2) // Re-aim (class3-corr): +7 — DELETE erases the freed arena span (F-C3B-2) // Re-aim (door2-corr): +15 — F-DOOR-4 tombstone gate
+            (TMPFS, 806), // Re-aim (tmpfs-exec): +63 — TFile attrs field + D3_VFS_ATTR arm // Re-aim (class3-r1-corr): +7 — CREATE-existing scrubs before truncate (R-CLASS3-2) // Re-aim (class3-corr): +7 — DELETE erases the freed arena span (F-C3B-2) // Re-aim (door2-corr): +15 — F-DOOR-4 tombstone gate
 // Re-aim (a-vfs-corr): +39 — the per-arm declared-
 // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
             // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).

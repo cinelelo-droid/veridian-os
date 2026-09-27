@@ -621,7 +621,7 @@ mod tests {
         );
         assert_eq!(
             count(&flat(&read_anchor(TMPFS)), "if!d3_wire_name_ok(&name){"),
-            4,
+            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "tmpfs lost a d3_wire_name_ok gate"
         );
         // F-D3-A-5 class: the stage bound is inside the table.

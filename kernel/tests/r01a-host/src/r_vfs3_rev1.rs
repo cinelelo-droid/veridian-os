@@ -364,7 +364,7 @@ mod tests {
         // arm bound is the required consult.
         assert_eq!(
             count(&tmp, "d3_wire_name_ok(&name)"),
-            4,
+            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "tmpfs request-level name bounds drifted"
         );
         // The refusal `return` precedes the LS arm's `arm_pull` —

@@ -213,7 +213,7 @@ mod tests {
     fn console_band_comment_is_true() {
         let c = read_anchor(CONSOLE);
         assert!(
-            c.contains("D3 ends at 0x4A"),
+            c.contains("D3 ends at 0x4B"), /* Re-aim (tmpfs-exec): band end now D3_VFS_ATTR */
             "console_contract's D3-band comment lost the corrected tail"
         );
         assert!(

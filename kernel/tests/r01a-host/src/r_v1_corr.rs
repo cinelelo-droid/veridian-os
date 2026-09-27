@@ -340,7 +340,7 @@ mod tests {
         let tmpfs = flat(&read_anchor(TMPFS));
         assert_eq!(
             tmpfs.matches("!d3_wire_name_ok(&name)").count(),
-            4,
+            5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "tmpfs's OPEN/CREATE/STAT/DELETE wire-name bounds moved"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
