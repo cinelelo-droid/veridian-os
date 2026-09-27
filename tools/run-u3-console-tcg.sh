@@ -430,8 +430,16 @@ ORDER_PAIRS=(
 scan_chain() {
     local name="$1" iter="$2" log="$3"; shift 3
     local prev_line=0 chain_ok=1 m line
+    # a-conf-corr/F-CONF-1-9: an empty marker list fails closed (no
+    # vacuous attestation); each marker binds the first occurrence
+    # AFTER the previous marker's line — a stale pre-window copy
+    # cannot satisfy the chain.
+    if [[ "$#" -eq 0 ]]; then
+        echo "iter${iter}_chain${name}_empty_marker_list" >> "$cmd_side"
+        return 1
+    fi
     for m in "$@"; do
-        line="$(grep -nF "$m" "$log" | head -n1 | cut -d: -f1 || true)"
+        line="$(grep -nF "$m" "$log" | awk -F: -v p="$prev_line" '$1>p{print $1;exit}' || true)"
         if [[ -z "$line" ]]; then
             echo "iter${iter}_chain${name}_marker_missing=$m" >> "$cmd_side"
             chain_ok=0
@@ -530,6 +538,10 @@ for ((i = 1; i <= repeat_n; i++)); do
         hit="$(grep -nF "$failpat" "$iter_log" | head -n1 || true)"
         if [[ -n "$hit" ]]; then
             echo "iter${i}_fail_pattern=${failpat}:${hit}" >> "$cmd_side"
+            # a-conf-corr/F-CONF-1-8: a recorded fail-pattern hit now
+            # gates the run — a PANIC/FAIL mid-iteration is a verdict,
+            # not a note.
+            [[ "$overall_status" -eq 0 ]] && overall_status=1
         fi
     done
 

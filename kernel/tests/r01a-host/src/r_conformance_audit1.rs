@@ -19,20 +19,23 @@
 //!   * the report exists at `docs/audit-conformance-1.md`, names the
 //!     audited tree `1704cfae`, carries the mandated sections and the
 //!     honest verdict `1c/3M/3m/4n`;
-//!   * **F-CONF-1-1..11** stand on their offending shapes verbatim:
-//!     the `cmp -s` identical-manifest PASS short-circuit ordered
-//!     BEFORE the scope check; the stale-marker `new_markers`
-//!     construction + the manifest's unbaked `a-wave4-corr` row; the
-//!     `mod.rs` where-alts `"syscall/mod.rs"`/`"dispatch"` extras; the
-//!     existential `any(key_hit …)` coverage step; the decisions-kind
-//!     where-group that carries the filename; the EOF-extending
-//!     `marker_surface_decision`; the ROWS separator/generic admits
-//!     (`| --- |`, `| Item |`, …) + the admit-then-skip own-row guard;
-//!     the TCG advisory fail-pattern write + `xn`'s `END {exit found}`
-//!     fail-open + unanchored `/TOOL_SPLICED/` close; `scan_chain`'s
-//!     `chain_ok=1` init + `head -n1` first-occurrence binding; the
-//!     13 link-free `_l` cases; and the deriver's `field_done`
-//!     trailing-comma + `{head} ;` unit-row shapes;
+//!   * **F-CONF-1-1..11** now stand on the FIXED shapes verbatim
+//!     (Re-aim, a-conf-corr): the identical-manifest leg runs the
+//!     `--replay-last-regen` provenance check and committed!=derived
+//!     FAILs unconditionally; the manifest carries the `u4` /
+//!     `a-wave4-corr` / `a-conf-corr` bake; `where_alts` emits
+//!     path-boundary-aware alternatives only (no bare `mod`/
+//!     `dispatch` substrings); arm-row coverage is the per-member
+//!     `all()` census over `SYS_*` tokens + shorthand expansion; the
+//!     decisions-kind where-group is the directory alone; the
+//!     decision corpus ends at the next heading + `CORPUS_CAP`;
+//!     ROWS is restricted to real lane-row prefixes and the own-row
+//!     cell checks run unconditionally; the TCG fail-pattern hits
+//!     feed `overall_status` + `xn` fails closed + the TOOL_SPLICED
+//!     close is domain-anchored; `scan_chain` guards the empty chain
+//!     and binds the first post-prev occurrence; the 13 link-free
+//!     `_l` cases' attestation boundary is named; and the deriver's
+//!     trailing-comma/next-line-`{` gaps are closed;
 //!   * conformant anchors hold verbatim — the byte-pinned
 //!     `expected/model.txt` table, the `Mutation` self-checks, the
 //!     fail-closed `lost_markers`, `key_hit`'s word-boundary regex,
@@ -127,16 +130,20 @@ mod tests {
                 || crate::successor_admits(last),
             "last U-ledger row is `{last}` — expected `| audit-conformance-1 |`"
         );
-        if last.starts_with("| audit-conformance-1 |") {
-            for needle in [
-                "audit/conformance-1",
-                "audit-conformance-1:",
-                "docs/audit-conformance-1.md",
-                "r_conformance_audit1",
-                "audit-conformance-1.cmd.txt",
-            ] {
-                assert!(last.contains(needle), "ledger row missing `{needle}`");
-            }
+        // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
+        // it sits — the cell checks never admit-then-skip.
+        let own = ledger
+            .lines()
+            .find(|l| l.starts_with("| audit-conformance-1 |"))
+            .expect("| audit-conformance-1 | ledger row missing");
+        for needle in [
+            "audit/conformance-1",
+            "audit-conformance-1:",
+            "docs/audit-conformance-1.md",
+            "r_conformance_audit1",
+            "audit-conformance-1.cmd.txt",
+        ] {
+            assert!(own.contains(needle), "ledger row missing `{needle}`");
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "sidecar missing at {SIDECAR}");
@@ -171,24 +178,46 @@ mod tests {
         );
     }
 
-    /// F-CONF-1-1 — the identical-manifest PASS short-circuit runs
-    /// BEFORE the marker scope check: drift + regen in one commit
-    /// passes with zero amendment (proven in worktree at 1704cfae).
+    /// F-CONF-1-1 FIXED — the identical-manifest leg no longer
+    /// self-attests: it runs the `--replay-last-regen` provenance
+    /// check (the last manifest-touching commit's transition replayed
+    /// through the scope rules), every committed!=derived state
+    /// FAILs unconditionally, and regen is a separate gated action
+    /// (`freeze_manifest.py --amend`) that refuses drift without a
+    /// naming amendment marker.
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f1_atomic_regen_bypass_shape() {
         let sh = read_anchor(GATE_SH);
-        let pass_at = sh
-            .find("PASS: frozen surface identical to committed manifest")
-            .expect("identical-PASS line missing");
-        let scope_at = sh
-            .find("$ROOT/tools/check_abi_scope.py")
-            .expect("scope check missing");
-        assert!(
-            pass_at < scope_at,
-            "the identical-manifest PASS no longer precedes the scope check"
-        );
-        for needle in ["cmp -s \"$MANIFEST\" \"$DERIVED\"", "if cmp -s"] {
-            assert!(sh.contains(needle), "gate shape drifted: `{needle}`");
+        for needle in [
+            "if cmp -s \"$MANIFEST\" \"$DERIVED\"",
+            "--replay-last-regen",
+            "diff -u \"$MANIFEST\" \"$DERIVED\" | head -60",
+            "FAIL: committed manifest is stale or the surface drifted",
+            "python3 tools/freeze_manifest.py --amend",
+        ] {
+            assert!(sh.contains(needle), "gate fixed shape drifted: `{needle}`");
+        }
+        // The drift leg ends in an unconditional exit 1 — no path
+        // from `!cmp -s` to PASS survives.
+        let diff_at = sh.find("!cmp -s").unwrap_or(usize::MAX);
+        assert_eq!(diff_at, usize::MAX, "a !cmp -s branch reappeared");
+        let scope = read_anchor(SCOPE_PY);
+        for needle in [
+            "def replay_last_regen(root, committed_secs):",
+            "\"git\", \"-C\", str(root), \"log\", \"-n1\"",
+            "f\"{commit}^:{MANIFEST_REL}\"",
+            "shallow history cannot prove regen provenance",
+        ] {
+            assert!(scope.contains(needle), "replay leg drifted: `{needle}`");
+        }
+        let fz = read_anchor(FREEZE_PY);
+        for needle in [
+            "def gated_write(out, output, root):",
+            "\"--amend\"",
+            "refuse: drift without a naming amendment marker",
+        ] {
+            assert!(fz.contains(needle), "gated regen drifted: `{needle}`");
         }
     }
 
@@ -215,82 +244,116 @@ mod tests {
             doc.contains("a-wave4-corr"),
             "a-wave4-corr row left the §13 record"
         );
+        // Re-aim (a-conf-corr): the pending markers are baked — the
+        // manifest carries all three amendment rows, and the gate's
+        // fresh state fails on any committed!=derived drift (stale
+        // manifests are violations, not standing cover).
+        for m in ["u4", "a-wave4-corr", "a-conf-corr"] {
+            assert!(
+                manifest.contains(m),
+                "manifest is stale — the `{m}` marker is unbaked"
+            );
+        }
         assert!(
-            !manifest.contains("a-wave4-corr"),
-            "the a-wave4-corr amendment row is now baked — re-derive F-CONF-1-2's staleness"
+            scope.contains("Amendment path honored — bake the manifest through the gated regen:"),
+            "the stale-manifest guidance vanished from the scope check"
         );
     }
 
-    /// F-CONF-1-3 — `mod.rs` where-alternatives admit bare `mod` /
-    /// `dispatch` substrings, so a marker need never name
-    /// `kernel/src/syscall/mod.rs`.
+    /// F-CONF-1-3 FIXED — `mod.rs` where-alternatives no longer
+    /// emit the bare `mod`/`dispatch` substrings; hits are
+    /// boundary-aware (`mod.rs` never rides `mm/mod.rs`).
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f3_mod_dispatch_where_alts() {
         let scope = read_anchor(SCOPE_PY);
         for needle in [
-            "if base == \"mod.rs\":",
-            "out += [\"syscall/mod.rs\", \"dispatch\"]",
+            "if base != \"mod.rs\":",
+            "out.append(\"/\".join(parts[-2:]))",
             "base.removesuffix(\".rs\")",
+            "(?<![A-Za-z0-9_/.])",
+            "def where_hit(alt, corpus):",
         ] {
-            assert!(scope.contains(needle), "where_alts drifted: `{needle}`");
+            assert!(scope.contains(needle), "where_alts fixed shape drifted: `{needle}`");
         }
+        assert!(
+            !scope.contains("out += [\"syscall/mod.rs\", \"dispatch\"]"),
+            "the bare `mod`/`dispatch` where-alts returned"
+        );
     }
 
-    /// F-CONF-1-4 — coverage is existential over the drifted row's
-    /// token set: one named `SYS_*` member covers a whole-arm
-    /// membership drift (proven: `SYS_DEVICE_RESERVED_72` added to the
-    /// DMA arm, covered by a marker naming only `SYS_DMA_RESERVED_67`).
+    /// F-CONF-1-4 FIXED — arm-family rows with >1 `SYS_*` member
+    /// tokens run a per-member census (`all(key_hit …)`), shorthand
+    /// `SYS_X_72/78/79` expands to member tokens, and `fn`/`trait`
+    /// rows key on the declared name — never the keyword.
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f4_existential_any_arm_rows() {
         let scope = read_anchor(SCOPE_PY);
         for needle in [
-            "if row.startswith((\"arm \", \"body \", \"stub \", \"tail \", \"cfg-block \")):",
+            "def what_keys(kind, ref, row):",
+            "row.startswith((\"arm \", \"body \", \"stub \", \"tail \", \"cfg-block \"))",
             "SYS_TOK_RE.findall(row)",
-            "any(key_hit(k, corpus) for k in what)",
+            "return toks, len(toks) > 1",
+            "all(key_hit(k, corpus) for k in what)",
+            "def expand_shorthand(corpus):",
+            "SHORTHAND_RE",
+            "fn\\s+([A-Za-z_][A-Za-z0-9_]*)",
         ] {
-            assert!(scope.contains(needle), "coverage step drifted: `{needle}`");
+            assert!(scope.contains(needle), "census fixed shape drifted: `{needle}`");
         }
     }
 
-    /// F-CONF-1-5 — decisions-kind drift's where group carries the
-    /// filename itself, and `what_keys` is the filename ± .md: a
-    /// marker merely mentioning `ADR-XXXX.md` covers rewriting it.
+    /// F-CONF-1-5 FIXED — decisions-kind drift locates on the
+    /// `docs/ring0/decisions` directory alone; the filename stays the
+    /// `what` key and never serves both predicates.
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f5_decision_where_degenerates() {
         let scope = read_anchor(SCOPE_PY);
         for needle in [
-            "where = [[DECISIONS_DIR, \"decisions/\", row.split(\" \", 1)[0]]]",
+            "return [[DECISIONS_DIR, \"decisions/\"]]",
             "return [name, name.removesuffix(\".md\")]",
         ] {
             assert!(scope.contains(needle), "decision where/what drifted: `{needle}`");
         }
+        assert!(
+            !scope.contains("row.split(\" \", 1)[0]]]"),
+            "the filename-in-where-group degeneracy returned"
+        );
     }
 
-    /// F-CONF-1-6 — `marker_surface_decision`'s corpus runs to EOF
-    /// when no next ATX heading exists (`**bold**` pseudo-headings
-    /// accepted, `^#{1,6}` termination only): an unbounded self-serve
-    /// corpus.
+    /// F-CONF-1-6 FIXED — `marker_surface_decision`'s corpus ends at
+    /// the next heading (ATX or a bold-only pseudo-heading line) and
+    /// is length-capped at `CORPUS_CAP` — it never runs to EOF.
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f6_decision_corpus_eof_extension() {
         let scope = read_anchor(SCOPE_PY);
         for needle in [
             "def marker_surface_decision",
-            "end = re.search(r\"(?m)^#{1,6}\\s\", rest)",
-            "return rest[: end.start()] if end else rest",
+            "end = re.search(r\"(?m)^(?:#{1,6}\\s|\\*\\*[^\\n]*\\*\\*\\s*$)\", rest)",
+            "corpus[:CORPUS_CAP]",
+            "CORPUS_CAP = 4096",
             "surface[^\\n]*touched|referenced[^\\n]*rows|rows[^\\n]*referenced|touched[^\\n]*surface",
         ] {
             assert!(scope.contains(needle), "decision-corpus rule drifted: `{needle}`");
         }
+        assert!(
+            !scope.contains("return rest[: end.start()] if end else rest"),
+            "the unbounded EOF-extension corpus returned"
+        );
     }
 
-    /// F-CONF-1-7 — `successor_admits`' ROWS admits separator and
-    /// generic table labels, and the lane shape that checks its own
-    /// row's cells runs those checks ONLY when its own row is last —
-    /// the admit path passes with the lane's row absent.
+    /// F-CONF-1-7 FIXED — `successor_admits`' ROWS is restricted to
+    /// real lane-row prefixes (the `| --- |`/`| Item |`/table-shape
+    /// admits are gone), and the lane shape checks its own row's cells
+    /// unconditionally — the own row is found wherever it sits.
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f7_successor_admits_vacuity() {
         let lib = read_anchor(LIB_RS);
-        for needle in [
+        for gone in [
             "\"| --- |\"",
             "\"| ------ |\"",
             "\"| Item |\"",
@@ -299,68 +362,108 @@ mod tests {
             "\"| Need |\"",
             "\"| Option |\"",
             "\"| CI |\"",
+            "\"| Quickstart |\"",
+            "\"| Packaging |\"",
+            "\"| Filesystem |\"",
+            "\"| License/seals |\"",
+            "\"| Limitations/honesty |\"",
+            "\"| Examples/demos |\"",
+            "\"| DQ |\"",
+        ] {
+            assert!(
+                !lib.contains(gone),
+                "a non-lane ROWS admit returned: {gone}"
+            );
+        }
+        for needle in [
             "MODS.contains(&n.trim())",
             "ROWS.iter().any(|r| l.starts_with(r))",
             "concat!(\"pub\", \" mod \")",
+            "real lane-row prefixes only",
         ] {
             assert!(lib.contains(needle), "successor_admits shape drifted: `{needle}`");
         }
         let kv = read_anchor(KVCACHE_PINS);
         for needle in [
             "|| crate::successor_admits(last)",
-            "if last.starts_with(\"| audit-kvcache-1 |\")",
+            "find(|l| l.starts_with(\"| audit-kvcache-1 |\"))",
+            "the cell checks never admit-then-skip",
         ] {
-            assert!(kv.contains(needle), "admit-then-skip shape drifted: `{needle}`");
+            assert!(kv.contains(needle), "admit-then-skip fix drifted: `{needle}`");
         }
+        assert!(
+            !kv.contains("if last.starts_with(\"| audit-kvcache-1 |\")"),
+            "the own-row-conditional cell checks returned"
+        );
     }
 
-    /// F-CONF-1-8 — TCG fail-pattern scan is advisory-only (hits go
-    /// to the sidecar, never `overall_status`), `xn` absence windows
-    /// fail open (`END {exit found}` — a never-opened or early-truncated
-    /// window exits 0), and `/TOOL_SPLICED/` closes a window
-    /// unanchored across both domains.
+    /// F-CONF-1-8 FIXED — TCG fail-pattern hits feed
+    /// `overall_status` (a PANIC mid-iteration is a verdict, not a
+    /// note), `xn` fails closed (`END {exit !(seen>=nth && !found)}`
+    /// — the window must have opened AND the want stayed absent), and
+    /// the splice close is anchored to the emit line's own domain.
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f8_tcg_advisory_and_xn_failopen() {
         let run = read_anchor(RUN_G27);
         for needle in [
-            "cap && /TOOL_SPLICED/ {cap=0}",
-            "END {exit found}",
+            "cap && index($0, dom \" TOOL_SPLICED\") {cap=0}",
+            "END {exit !(seen>=nth && !found)}",
             "END {exit !found}",
             "iter${i}_fail_pattern=${failpat}:${hit}\" >> \"$cmd_side\"",
+            "overall_status=1",
         ] {
-            assert!(run.contains(needle), "TCG harness shape drifted: `{needle}`");
+            assert!(run.contains(needle), "TCG harness fixed shape drifted: `{needle}`");
         }
-        // The fail-pattern writes never touch overall_status — the
-        // loop's only sink is the sidecar.
+        // The fail-pattern loop now gates the verdict.
         let loop_start = run.find("for failpat in").expect("failpat loop missing");
+        // the loop carries an inner `done` inside its $(...) subshell
+        // — the outer `done` is the one alone on its line.
         let loop_end = run[loop_start..]
-            .find("done")
+            .find("\n    done\n")
             .map(|i| loop_start + i)
             .expect("failpat loop unterminated");
         let body = &run[loop_start..loop_end];
         assert!(
-            !body.contains("overall_status"),
-            "fail-pattern loop now gates overall_status — F-CONF-1-8 landed a fix"
+            body.contains("overall_status"),
+            "fail-pattern loop no longer gates overall_status — F-CONF-1-8 regressed"
+        );
+        assert!(
+            !run.contains("END {exit found}"),
+            "the fail-open xn END returned"
+        );
+        assert!(
+            !run.contains("cap && /TOOL_SPLICED/ {cap=0}"),
+            "the unanchored TOOL_SPLICED close returned"
         );
     }
 
-    /// F-CONF-1-9 — `scan_chain` initializes `chain_ok=1` so an empty
-    /// chain attests vacuously, and binds `head -n1` (first
-    /// occurrence) so a stale pre-window marker satisfies the chain.
+    /// F-CONF-1-9 FIXED — `scan_chain` fails closed on an empty
+    /// marker list and binds each marker's first occurrence AFTER the
+    /// previous marker's line (a stale pre-window copy cannot satisfy
+    /// the chain).
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f9_scan_chain_vacuity_and_first_occurrence() {
         let run = read_anchor(RUN_G27);
         for needle in [
             "local prev_line=0 chain_ok=1",
-            "grep -anF \"$m\" \"$log\" | head -n1",
-            "first-occurrence gate can bind a stale",
+            "_empty_marker_list",
+            "awk -F: -v p=\"$prev_line\" '$1>p{print $1;exit}'",
         ] {
-            assert!(run.contains(needle), "scan_chain shape drifted: `{needle}`");
+            assert!(run.contains(needle), "scan_chain fixed shape drifted: `{needle}`");
         }
+        assert!(
+            !run.contains("grep -anF \"$m\" \"$log\" | head -n1"),
+            "the head -n1 first-occurrence binding returned in scan_chain"
+        );
     }
 
     /// F-CONF-1-10 — the link-free assist legs: 13 cases take
-    /// `_l: &mut L` and exercise only the shared convention tables.
+    /// `_l: &mut L` and exercise only the shared convention tables —
+    /// the attestation boundary is now named in the table itself.
+    // Re-aim (a-conf-corr): the census stays 13 and the boundary note
+    // rides the table.
     #[test]
     fn f10_link_free_cases_census() {
         let cases = read_anchor(ASSIST_CASES);
@@ -370,21 +473,41 @@ mod tests {
             "link-free case census drifted — re-derive F-CONF-1-10"
         );
         assert!(cases.contains("pub const CASE_COUNT: usize = 49"));
+        assert!(
+            cases.contains("never touch the provider"),
+            "the `_l` attestation-boundary note left the table"
+        );
     }
 
-    /// F-CONF-1-11 — deriver latent gaps: `field_done` requires a
-    /// trailing `,` (a comma-less last field drops from the row), and
-    /// a `pub struct` whose `{` rides a later line emits a
-    /// `{head} ;` unit row hiding member drift.
+    /// F-CONF-1-11 FIXED — `field_done`'s trailing-comma requirement
+    /// is gone (a comma-less last field flushes through `FIELD_TAIL_RE`
+    /// via `tail=True`), a `pub struct` whose `{` rides a later line
+    /// is resolved by `brace_line` look-ahead instead of emitting a
+    /// `{head} ;` unit row, and `CONST_RE`/`STATIC_RE` accept the
+    /// lowercase-name shapes.
+    // Re-aim (a-conf-corr): the pins now stand on the fixed shapes.
     #[test]
     fn f11_deriver_latent_gaps() {
         let fz = read_anchor(FREEZE_PY);
         for needle in [
             "def field_done(acc):",
-            "if not acc.endswith(\",\"):",
-            "rows[\"structs\"].append(f\"{head} ;\")",
+            "FIELD_TAIL_RE",
+            "def field_row(acc, fattrs, tail=False):",
+            "field_row(acc.strip(), fattrs, tail=True)",
+            "def brace_line(lines, i):",
+            "def gated_write(out, output, root):",
         ] {
-            assert!(fz.contains(needle), "deriver shape drifted: `{needle}`");
+            assert!(fz.contains(needle), "deriver fixed shape drifted: `{needle}`");
+        }
+        // `{head} ;` is still emitted, but only in the `else` after
+        // the brace_line look-ahead has ruled out a `{` on a later
+        // line — the pre-fix unguarded path emitted it for every
+        // split-head decl.
+        for needle in [
+            "elif open_i is not None:",
+            "open_i = brace_line(lines, i)",
+        ] {
+            assert!(fz.contains(needle), "deriver fix drifted: `{needle}`");
         }
     }
 
@@ -408,10 +531,10 @@ mod tests {
         assert!(blk.contains("pub const CASE_COUNT: usize = 28"));
         let scope = read_anchor(SCOPE_PY);
         for needle in [
-            "FAIL: committed amendment/decision record was removed or rewritten",
+            "committed amendment/decision record was removed or rewritten",
             "(?<![A-Za-z0-9_])",
-            "FAIL: drifted rows are not named by any new amendment marker",
-            "FAIL: frozen surface drifted with NO amendment marker",
+            "drifted rows are not named by any new amendment marker",
+            "frozen surface drifted with NO amendment marker",
         ] {
             assert!(scope.contains(needle), "fail-closed shape drifted: `{needle}`");
         }

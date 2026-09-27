@@ -44,7 +44,9 @@
 import argparse
 import hashlib
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -74,16 +76,21 @@ WIRE_SOURCES = [
 ]
 
 ITEM_VIS = r"pub(?:\((?P<vis>[^)]*)\))?\s+"
-CONST_RE = re.compile(r"^" + ITEM_VIS + r"const\s+([A-Z0-9_]+)\s*:\s*(.+?)\s*=\s*(.*)$")
+# a-conf-corr/F-CONF-1-11: const/static names widen to the full ident
+# alphabet — a lowercase `pub const foo` was invisible to the freeze.
+CONST_RE = re.compile(r"^" + ITEM_VIS + r"const\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.+?)\s*=\s*(.*)$")
 STRUCT_RE = re.compile(r"^" + ITEM_VIS + r"struct\s+([A-Za-z0-9_]+)")
 ENUM_RE = re.compile(r"^" + ITEM_VIS + r"enum\s+([A-Za-z0-9_]+)")
 FN_RE = re.compile(
     r"^" + ITEM_VIS + r"(?:(?:const|async|unsafe)\s+|extern\s+\"[^\"]*\"\s+)*fn\s+([A-Za-z0-9_]+)"
 )
-STATIC_RE = re.compile(r"^" + ITEM_VIS + r"static\s+([A-Z0-9_]+)\s*:\s*(.+?)\s*=\s*(.*)$")
+STATIC_RE = re.compile(r"^" + ITEM_VIS + r"static\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.+?)\s*=\s*(.*)$")
 TYPEALIAS_RE = re.compile(r"^" + ITEM_VIS + r"type\s+([A-Za-z0-9_]+)")
 TRAIT_RE = re.compile(r"^" + ITEM_VIS + r"trait\s+([A-Za-z0-9_]+)")
 FIELD_RE = re.compile(r"^\s*(pub(?:\([^)]*\))?\s+)?([a-z0-9_]+)\s*:\s*(.+?),")
+# a-conf-corr/F-CONF-1-11: the LAST field of a braced body may carry no
+# trailing comma — a comma-less `name: ty` still emits a field row.
+FIELD_TAIL_RE = re.compile(r"^\s*(pub(?:\([^)]*\))?\s+)?([a-z0-9_]+)\s*:\s*(.+?)$")
 ARM_RE = re.compile(r"^(.*?)\s*=>")
 CFG_RE = re.compile(r"#\[cfg\((.*)\)\]")
 SYS_TOK_RE = re.compile(r"SYS_[A-Z0-9_]+")
@@ -242,10 +249,24 @@ def field_done(acc):
     return d == 0
 
 
+def field_row(acc, fattrs, tail=False):
+    """Emit a `name: ty (vis)(attrs)` field row for completed decl text, or
+    None when the text is not a `name: ty` field. tail=True accepts the
+    comma-less last field of a braced body (F-CONF-1-11)."""
+    fm = (FIELD_TAIL_RE if tail else FIELD_RE).match(acc)
+    if not fm:
+        return None
+    vis = (fm.group(1) or "").strip()
+    ty = norm(acc[fm.end(2) :].lstrip(":").rstrip(","))
+    suffix = "" if vis == "pub" else f" ({vis or 'private'})"
+    return f"{fm.group(2)}: {ty}{suffix}{attr_sfx(fattrs)}"
+
+
 def collect_fields(lines, i):
     """Inside a `struct {` body: `f: T,` fields, `,` split at depth 0 so
     tuple/generic types stay whole; a `#[cfg]`/`#[repr]` on the field rides
-    the row. Returns (fields, index_of_closing_brace)."""
+    the row; the closing field may carry no trailing comma (F-CONF-1-11).
+    Returns (fields, index_of_closing_brace)."""
     fields, acc, fattrs = [], "", []
     while i < len(lines) and not lines[i].strip().startswith("}"):
         s = lines[i].strip()
@@ -258,14 +279,17 @@ def collect_fields(lines, i):
             continue
         acc = (acc + " " + strip_comment(s)).strip()
         if field_done(acc):
-            fm = FIELD_RE.match(acc)
-            if fm:
-                vis = (fm.group(1) or "").strip()
-                ty = norm(acc[fm.end(2) :].lstrip(":").rstrip(","))
-                suffix = "" if vis == "pub" else f" ({vis or 'private'})"
-                fields.append(f"{fm.group(2)}: {ty}{suffix}{attr_sfx(fattrs)}")
+            row = field_row(acc, fattrs)
+            if row:
+                fields.append(row)
             acc, fattrs = "", []
         i += 1
+    # flush a comma-less last field — `f: T` before `}` never satisfied
+    # field_done's trailing-comma rule and silently dropped from the row.
+    if acc.strip():
+        row = field_row(acc.strip(), fattrs, tail=True)
+        if row:
+            fields.append(row)
     return fields, i
 
 
@@ -286,6 +310,22 @@ def collect_variants(lines, i):
         if v:
             out.append(v)
     return out, i
+
+
+def brace_line(lines, i):
+    """A braced body's `{` may ride a later line than the `struct`/`enum`
+    head (a where-clause, or a plain newline — F-CONF-1-11). Scan forward
+    for it; None when a `;`, `(` or another item boundary lands first."""
+    j = i + 1
+    while j < len(lines) and j - i <= 24:
+        t = strip_noise(lines[j]).strip()
+        if not t or t.startswith(("//", "#", "where", ">", ",", "<", ":")):
+            j += 1
+            continue
+        if t.startswith("{"):
+            return j
+        return None
+    return None
 
 
 def collect_items(text):
@@ -328,6 +368,26 @@ def collect_items(text):
             continue
         at_item = depth == 0 or (impls and depth == impls[-1][1] + 1)
         im = IMPL_RE.match(s) if at_item else None
+        if not im and at_item and re.match(r"^(?:unsafe\s+)?impl\b", s):
+            # a-conf-corr/F-CONF-1-11: an impl head whose `{` rides a
+            # later line (`impl Foo\nwhere …\n{`) never matched IMPL_RE
+            # and its members never qualified — join until the `{`.
+            parts = [s]
+            j = i
+            while j + 1 < n:
+                j += 1
+                nxt = strip_noise(lines[j]).strip()
+                parts.append(lines[j].strip())
+                if "{" in nxt or ";" in nxt:
+                    break
+            im = IMPL_RE.match(" ".join(parts))
+            if im:
+                impls.append((impl_self_name(im.group(1)), depth))
+                attrs = []
+                for k in range(i, j + 1):
+                    depth += bd(lines[k])
+                i = j + 1
+                continue
         if im:
             impls.append((impl_self_name(im.group(1)), depth))
             attrs = []
@@ -347,6 +407,7 @@ def collect_items(text):
             name, vis = m.group(2), m.group("vis")
             head = f"{qual}{name}{vis_sfx(vis)}{attr_sfx(attrs)}"
             attrs = []
+            open_i = brace_line(lines, i) if "{" not in strip_noise(s) else None
             if "{" in strip_noise(s):
                 fields, i = collect_fields(lines, i + 1)
                 rows["structs"].append(f"{head} {{{'; '.join(fields)}}}")
@@ -357,6 +418,12 @@ def collect_items(text):
                     parts.append(lines[i].strip())
                 decl = norm(decl_end(parts) or " ".join(parts))
                 rows["structs"].append(f"{head} {decl[decl.index('('):].rstrip(';')}")
+            elif open_i is not None:
+                # `{` rides a later line (where-clause or a plain
+                # newline before the body) — the members are the row,
+                # not a `{head} ;` unit (F-CONF-1-11).
+                fields, i = collect_fields(lines, open_i + 1)
+                rows["structs"].append(f"{head} {{{'; '.join(fields)}}}")
             else:
                 rows["structs"].append(f"{head} ;")
             i += 1
@@ -370,7 +437,12 @@ def collect_items(text):
                 variants, i = collect_variants(lines, i + 1)
                 rows["enums"].append(f"{head} {{{'; '.join(variants)}}}")
             else:
-                rows["enums"].append(f"{head} ;")
+                open_i = brace_line(lines, i)
+                if open_i is not None:
+                    variants, i = collect_variants(lines, open_i + 1)
+                    rows["enums"].append(f"{head} {{{'; '.join(variants)}}}")
+                else:
+                    rows["enums"].append(f"{head} ;")
             i += 1
             continue
         m = TRAIT_RE.match(s)
@@ -674,10 +746,60 @@ def table_rows(lines, first_cell_digit=True):
         yield cells
 
 
+def gated_write(out, output, root):
+    """a-conf-corr / F-CONF-1-1: writing the committed manifest is an
+    explicit gated action, not something the check does silently. Every
+    non-marker drift row vs the committed manifest must be NAMED by a
+    new amendment marker (§13 row / decision file) — the scope rules in
+    check_abi_scope.py are the oracle. Marker-only diffs (landed §13 or
+    decision rows awaiting their bake) and identity are writable."""
+    committed = Path(output)
+    if not committed.is_file():
+        print(f"refuse: no committed manifest at {output}", file=sys.stderr)
+        return 1
+    if committed.read_text(encoding="utf-8") == out:
+        print(f"manifest already current at {output} — nothing to bake")
+        return 0
+    derived = tempfile.NamedTemporaryFile(
+        "w", suffix=".manifest.txt", delete=False, encoding="utf-8"
+    )
+    try:
+        derived.write(out)
+        derived.close()
+        rc = subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).with_name("check_abi_scope.py")),
+                "--committed", str(committed),
+                "--derived", derived.name,
+                "--repo-root", str(root),
+            ]
+        ).returncode
+        if rc != 0:
+            print(
+                "refuse: drift without a naming amendment marker — write the"
+                " §13 row or decision file first, then re-run --amend",
+                file=sys.stderr,
+            )
+            return 1
+        committed.write_text(out, encoding="utf-8")
+        print(f"baked {output}")
+        return 0
+    finally:
+        Path(derived.name).unlink(missing_ok=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo-root", default=str(REPO))
     ap.add_argument("-o", "--output", default="-")
+    ap.add_argument(
+        "--amend",
+        action="store_true",
+        help="gated write: refuse to write the output file when any "
+        "non-marker drift vs the committed manifest is not named by a "
+        "new amendment marker (F-CONF-1-1)",
+    )
     a = ap.parse_args()
     root = Path(a.repo_root)
 
@@ -746,6 +868,12 @@ def main():
         m.append(f"{p.relative_to(root / DECISIONS)} sha256:{h}")
 
     out = "\n".join(m) + "\n"
+    if a.amend:
+        if a.output == "-":
+            print("refuse: --amend needs -o/--output (the committed manifest path)",
+                  file=sys.stderr)
+            sys.exit(1)
+        sys.exit(gated_write(out, a.output, root))
     if a.output == "-":
         sys.stdout.write(out)
     else:

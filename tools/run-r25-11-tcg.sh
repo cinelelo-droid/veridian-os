@@ -420,8 +420,14 @@ for ((i = 1; i <= repeat_n; i++)); do
     # scan results land in the sidecar; exit status stays the raw run's).
     prev_line=0
     chain_ok=1
+    # a-conf-corr/F-CONF-1-9: an empty marker list fails closed; each
+    # marker binds the first occurrence AFTER the previous one.
+    if [[ "${#MARKERS[@]}" -eq 0 ]]; then
+        chain_ok=0
+        echo "iter${i}_empty_marker_list" >> "$cmd_side"
+    fi
     for m in "${MARKERS[@]}"; do
-        line="$(grep -nF "$m" "$iter_log" | head -n1 | cut -d: -f1)"
+        line="$(grep -nF "$m" "$iter_log" | awk -F: -v p="$prev_line" '$1>p{print $1;exit}')"
         if [[ -z "$line" ]]; then
             echo "iter${i}_marker_missing=$m" >> "$cmd_side"
             chain_ok=0
@@ -437,6 +443,10 @@ for ((i = 1; i <= repeat_n; i++)); do
         hit="$(grep -nF "$failpat" "$iter_log" | head -n1 || true)"
         if [[ -n "$hit" ]]; then
             echo "iter${i}_fail_pattern=${failpat}:${hit}" >> "$cmd_side"
+            # a-conf-corr/F-CONF-1-8: a recorded fail-pattern hit now
+            # gates the run — a PANIC/FAIL mid-iteration is a verdict,
+            # not a note.
+            [[ "$overall_status" -eq 0 ]] && overall_status=1
         fi
     done
 

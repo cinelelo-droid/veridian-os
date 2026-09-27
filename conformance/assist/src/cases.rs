@@ -2881,17 +2881,25 @@ pub fn run_all<L: AssistLink>(l: &mut L, verdicts: &mut [Verdict]) -> usize {
     run_case!(l, v, "close-autosave-resume", c_close_autosave_resume);
     run_case!(l, v, "resume-owner-isolation", c_resume_owner_isolation);
     // ── G.11: the client-executed tool-call convention ──
+    // a-conf-corr/F-CONF-1-10: the first four legs here (and all of
+    // G.12/G.14) take the link by the `_l` signature alone — they
+    // attest the shared
+    // `veridian_shared` tool-call/`[memory]` convention alphabet on
+    // the local contract model only and never touch the provider
+    // link; the door-interaction attestation rides the other 36 legs.
     run_case!(l, v, "tool-tag-grammar", c_tool_tag_grammar);
     run_case!(l, v, "tool-tag-hostile-prose", c_tool_tag_hostile_prose);
     run_case!(l, v, "tool-bounds", c_tool_bounds);
     run_case!(l, v, "tool-refusal-shape", c_tool_refusal_shape);
     run_case!(l, v, "tool-tag-inert-wire", c_tool_tag_inert_wire);
     run_case!(l, v, "tool-turn-persists", c_tool_turn_persists);
-    // ── G.12: the bounded write arm ──
+    // ── G.12: the bounded write arm (grammar-only; `_l` boundary
+    // named at G.11 — F-CONF-1-10) ──
     run_case!(l, v, "tool-write-grammar", c_tool_write_grammar);
     run_case!(l, v, "tool-write-name-grammar", c_tool_write_name_grammar);
     run_case!(l, v, "tool-write-bounds", c_tool_write_bounds);
-    // ── G.14: the `[memory]` inject composition ──
+    // ── G.14: the `[memory]` inject composition (grammar-only; `_l`
+    // boundary named at G.11 — F-CONF-1-10) ──
     run_case!(l, v, "mem-line-render", c_mem_line_render);
     run_case!(l, v, "mem-compose-order", c_mem_compose_order);
     run_case!(l, v, "mem-compose-total-cap", c_mem_compose_total_cap);

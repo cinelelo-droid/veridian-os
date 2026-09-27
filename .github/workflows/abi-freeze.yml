@@ -22,6 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # a-conf-corr/F-CONF-1-1: the identical-manifest leg replays the
+          # last manifest-touching commit's transition — the provenance
+          # check needs the parent commit, not a shallow clone.
+          fetch-depth: 0
       - name: Check ABI freeze guard
         run: tools/check-abi-freeze.sh
 

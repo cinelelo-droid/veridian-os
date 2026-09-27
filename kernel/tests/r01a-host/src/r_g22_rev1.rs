@@ -911,19 +911,24 @@ mod tests {
         // when the review row is still the last one — a successor
         // row carries its own cells (the corrective's pin file
         // checks those).
-        if last.starts_with("| g22-rev-1 |") {
-// Re-aim (g22-r1-corr): the row-needle check applies only
-            for m in [
-                "rev/g22-1",
-                "rev g22-1:",
-                "docs/g22-rev-1.md",
-                "r_g22_rev1",
-                "g22-rev-1.cmd.txt",
-                "R-G22-REV-1-1",
-                "findings-filed",
-            ] {
-                assert!(last.contains(m), "| g22-rev-1 | row missing {m}");
-            }
+        // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
+        // it sits — the cell checks never admit-then-skip.
+        // Re-aim (g22-r1-corr): the row-needle check applies to the
+        // lane's own row wherever it sits.
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| g22-rev-1 |")) /* Re-aim (g22-r1-corr) */
+            .expect("| g22-rev-1 | ledger row missing");
+        for m in [
+            "rev/g22-1",
+            "rev g22-1:",
+            "docs/g22-rev-1.md",
+            "r_g22_rev1",
+            "g22-rev-1.cmd.txt",
+            "R-G22-REV-1-1",
+            "findings-filed",
+        ] {
+            assert!(own.contains(m), "| g22-rev-1 | row missing {m}");
         }
 
         assert!(anchor_path(REPORT).exists(), "docs/g22-rev-1.md missing");

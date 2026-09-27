@@ -538,9 +538,17 @@ check_chain() {
     local name="$1"; shift
     local log_file="$1"; shift
     local prev_line=0 ok=1
+    # a-conf-corr/F-CONF-1-9: an empty marker list fails closed (no
+    # vacuous attestation); each marker binds the first occurrence
+    # AFTER the previous marker's line — a stale pre-window copy
+    # cannot satisfy the chain.
+    if [[ "$#" -eq 0 ]]; then
+        echo "  ${name}_empty_marker_list"
+        return 1
+    fi
     for m in "$@"; do
         local line
-        line="$(grep -nF "$m" "$log_file" | head -n1 | cut -d: -f1 || true)"
+        line="$(grep -nF "$m" "$log_file" | awk -F: -v p="$prev_line" '$1>p{print $1;exit}' || true)"
         if [[ -z "$line" ]]; then
             echo "  ${name}_marker_missing=$m"
             ok=0

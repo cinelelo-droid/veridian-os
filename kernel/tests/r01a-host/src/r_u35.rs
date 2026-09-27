@@ -354,22 +354,23 @@ mod tests {
                 // Re-aim (pdpt-corr): the corrective lands at END.
                 || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
                 "the last U-ledger row is not | U35 | or a successor's: {last}");  // Re-aim (g25)
+        // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
+        // it sits — the cell checks never admit-then-skip.
         // Re-aim (g23): the history lane's row lands at END — the
-        // cell check applies only while | U35 | is still last.
-        if last.starts_with("| U35 |") || last.starts_with("| U36 |") { // Re-aim (u36)
-// Re-aim (g23): the history lane's row lands at END — the
-// Re-aim (u36)
-        if last.starts_with("| U35 |") {
-            for cell in [
-                "u/35-pipefmt",
-                "u35:",
-                "docs/u35-pipefmt.md",
-                "r_u35.rs",
-                "u35-pipefmt.cmd.txt",
-            ] {
-                assert!(last.contains(cell), "| U35 | row missing `{cell}`");
-            }
-        }
+        // cell checks apply to the lane's own row wherever it sits.
+        // Re-aim (u36)
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| U35 |"))
+            .expect("| U35 | ledger row missing");
+        for cell in [
+            "u/35-pipefmt",
+            "u35:",
+            "docs/u35-pipefmt.md",
+            "r_u35.rs",
+            "u35-pipefmt.cmd.txt",
+        ] {
+            assert!(own.contains(cell), "| U35 | row missing `{cell}`");
         }
         // Ledger history preserved — the init-r1-corr row stands.
         assert!(

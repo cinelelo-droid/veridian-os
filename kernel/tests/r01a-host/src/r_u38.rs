@@ -248,16 +248,20 @@ mod tests {
         assert!(
             last.starts_with("| U38 |") || last.starts_with("| G26 |") || last.starts_with("| G27 |") /* Re-aim (g27) */ /* Re-aim (g26) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
                         "the last U-ledger row is not | U38 |: {last}");
-        if last.starts_with("| U38 |") {
-            for cell in [
-                "u/38-sed",
-                "u38:",
-                "docs/u38-sed.md",
-                "r_u38.rs",
-                "u38_sed.cmd.txt",
-            ] {
-                assert!(last.contains(cell), "| U38 | row missing `{cell}`");
-            }
+        // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
+        // it sits — the cell checks never admit-then-skip.
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| U38 |"))
+            .expect("| U38 | ledger row missing");
+        for cell in [
+            "u/38-sed",
+            "u38:",
+            "docs/u38-sed.md",
+            "r_u38.rs",
+            "u38_sed.cmd.txt",
+        ] {
+            assert!(own.contains(cell), "| U38 | row missing `{cell}`");
         }
         // Ledger history preserved — the prior U row stands.
         assert!(

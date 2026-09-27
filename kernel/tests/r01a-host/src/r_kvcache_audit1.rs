@@ -143,16 +143,20 @@ mod tests {
             last.starts_with("| audit-kvcache-1 |") || crate::successor_admits(last),
             "last U-ledger row is `{last}` — expected `| audit-kvcache-1 |`"
         );
-        if last.starts_with("| audit-kvcache-1 |") {
-            for needle in [
-                "audit/kvcache-1",
-                "audit-kvcache-1:",
-                "docs/audit-kvcache-1.md",
-                "r_kvcache_audit1",
-                "audit_kvcache_1.cmd.txt",
-            ] {
-                assert!(last.contains(needle), "ledger row missing `{needle}`");
-            }
+        // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
+        // it sits — the cell checks never admit-then-skip.
+        let own = ledger
+            .lines()
+            .find(|l| l.starts_with("| audit-kvcache-1 |"))
+            .expect("| audit-kvcache-1 | ledger row missing");
+        for needle in [
+            "audit/kvcache-1",
+            "audit-kvcache-1:",
+            "docs/audit-kvcache-1.md",
+            "r_kvcache_audit1",
+            "audit_kvcache_1.cmd.txt",
+        ] {
+            assert!(own.contains(needle), "ledger row missing `{needle}`");
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "sidecar missing at {SIDECAR}");

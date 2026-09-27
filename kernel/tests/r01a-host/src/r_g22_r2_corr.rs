@@ -451,20 +451,24 @@ mod tests {
         // Re-aim (g22-r2-corr-rev-1): the cell check applies only
         // while | g22-r2-corr | is still last — a successor row
         // carries its own cells (the review's pin file checks those).
-        if last.starts_with("| g22-r2-corr |") {
-            for m in [
-                "corr/g22-r2",
-                "g22-r2-corr:",
-                "docs/g22-r2-corr.md",
-                "r_g22_r2_corr",
-                "g22_r2_corr.cmd.txt",
-                "R-G22-R1-REV-1-1",
-                "R-G22-R1-REV-1-2",
-                "R-G22-R1-REV-1-3",
-                "FIXED",
-            ] {
-                assert!(last.contains(m), "| g22-r2-corr | row missing {m}");
-            }
+        // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
+        // it sits — the cell checks never admit-then-skip.
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| g22-r2-corr |"))
+            .expect("| g22-r2-corr | ledger row missing");
+        for m in [
+            "corr/g22-r2",
+            "g22-r2-corr:",
+            "docs/g22-r2-corr.md",
+            "r_g22_r2_corr",
+            "g22_r2_corr.cmd.txt",
+            "R-G22-R1-REV-1-1",
+            "R-G22-R1-REV-1-2",
+            "R-G22-R1-REV-1-3",
+            "FIXED",
+        ] {
+            assert!(own.contains(m), "| g22-r2-corr | row missing {m}");
         }
         // The review row is preserved.
         assert!(
