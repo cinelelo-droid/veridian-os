@@ -5,8 +5,9 @@ name: host
 # full r01a-host suite, the workspace cargo-check matrix over the feature
 # triples the TCG runners pin, and the standalone crate test suites.
 #
-# Conventions carried from abi-freeze.yml: dtolnay/rust-toolchain honors
-# rust-toolchain.toml (nightly-2026-09-02 + rust-src/llvm-tools); the
+# Conventions carried from abi-freeze.yml: the pinned nightly toolchain is
+# declared per-step (toolchain/components/targets mirror rust-toolchain.toml —
+# dtolnay/rust-toolchain does not read the manifest); the
 # standalone test crates run from a neutral cwd ($RUNNER_TEMP) so the
 # repo-root .cargo/config.toml build-std setup does not leak into host
 # builds (the E0152 workaround); RUST_MIN_STACK=16777216 for the deep
@@ -32,6 +33,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+        with:
+          # The action's `toolchain` input is required — it does not read
+          # rust-toolchain.toml; keep channel/components/targets in sync.
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none
       - name: Cache cargo
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
@@ -89,6 +96,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+        with:
+          # The action's `toolchain` input is required — it does not read
+          # rust-toolchain.toml; keep channel/components/targets in sync.
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none
       - name: Cache cargo
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
@@ -115,6 +128,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+        with:
+          # The action's `toolchain` input is required — it does not read
+          # rust-toolchain.toml; keep channel/components/targets in sync.
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none
       - name: Cache cargo
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
