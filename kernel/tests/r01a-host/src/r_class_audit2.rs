@@ -26,9 +26,13 @@ mod tests {
     const IOMMU: &str = "kernel/src/iommu/mod.rs";
     const ABI_RS: &str = "kernel/src/syscall/abi.rs";
 
-    const SCOPE: [&str; 10] = [
+    const SCOPE: [&str; 11] = [ /* Re-aim (wave-a-c2): the payload twins
+                                   moved init/src -> bootcheck/src — the
+                                   dir joins the scope so the censuses
+                                   keep covering the moved code (u64::MAX
+                                   stays 338+6 over init+bootcheck). */
         "kernel/src", "shared", "shell", "userland_rt", "init", "vfs_server",
-        "tmpfs", "llm_agent", "registry", "vision_agent",
+        "tmpfs", "llm_agent", "registry", "vision_agent", "bootcheck",
     ];
 
     fn count_in(dirs: &[&str], needle: &str) -> usize {

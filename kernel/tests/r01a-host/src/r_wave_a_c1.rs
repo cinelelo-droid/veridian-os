@@ -179,6 +179,27 @@ mod tests {
                         3,
                         "loader.rs names bootcheck only in the spec's header comment + elf_name"
                     );
+                } else if rel == "init/src/main.rs" {
+                    // Re-aim (wave-a-c2): main.rs imports the moved
+                    // payload twins from the bootcheck lib — the only
+                    // `bootcheck` mentions are the five use lines.
+                    for needle in [
+                        "use bootcheck::payload_common::*;",
+                        "use bootcheck::payload_console::*;",
+                        "use bootcheck::payload_echo::*;",
+                        "use bootcheck::payload_shmem::*;",
+                        "use bootcheck::payload_shell::*;",
+                    ] {
+                        assert!(
+                            text.contains(needle),
+                            "init/src/main.rs missing `{needle}` (wave-a-c2 import)"
+                        );
+                    }
+                    assert_eq!(
+                        text.matches("bootcheck").count(),
+                        5,
+                        "{rel} names bootcheck beyond the wave-a-c2 use lines"
+                    );
                 } else {
                     assert_eq!(
                         text.matches("bootcheck").count(),

@@ -1,0 +1,25 @@
+TIMESTAMP: 2026-09-27T13:05Z
+BASE: hoplite/parion-f1e092d0 @ 7b45894b
+BRANCH: feat/wave-a-c2
+VERDICT: Wave A step 2 — the four in-image test twin payloads (echo/shmem/console/shell) + shared helpers moved verbatim from init/src/main.rs into five flat bootcheck/src/payload_*.rs modules behind the new `payloads` feature (init-only edge); init.elf section table + payload symbol addresses + serial markers identical; init/src/main.rs 6156 -> 4514; registry twin untouched.
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    tail: test result: ok. 5798 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (pre-sidecar run: 5797/1 failed — the sole failure was bookkeeping_and_ledger's
+    source-pin anchor on this not-yet-written sidecar; identical second run green)
+
+[2] bash tools/check-abi-freeze.sh
+    tail:
+    PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (+ --features virtio, bringup-self-tests, iommu-program)
+    tail (each): Finished `dev` profile [unoptimized + debuginfo] target(s) — zero errors
+    cargo check -p veridian-shared/shell/userland_rt/assistant/init/registry/bootcheck: all OK (warnings only, baseline parity: 10 init warnings incl. memset/memcpy "suspicious definition" lints unchanged)
+
+[4] cd /tmp && cargo test --manifest-path crates/{veridian-vfs-core,microtensor-core,microtensor-kv-cache}/Cargo.toml
+    veridian-vfs-core:  test result: ok. 1191 passed; 0 failed  (+1 doc-test)
+    microtensor-core:   test result: ok. 63 passed; 0 failed
+    microtensor-kv-cache: test result: ok. 15 passed; 0 failed

@@ -222,7 +222,7 @@ mod tests {
             ("vision_agent/src/main.rs", 127),
             ("libveridian/src/ipc.rs", 137),
             ("libveridian/src/types.rs", 193),
-            ("init/src/main.rs", 6156),
+            ("init/src/main.rs", crate::expected_count("init/src/main.rs")), /* Re-aim (wave-a-c2): 6156 -> 4514 — the payload twins moved into bootcheck/src/payload_*.rs */
             ("shell/src/main.rs", 16640),
         ] {
             let n = read_anchor(f).lines().count();

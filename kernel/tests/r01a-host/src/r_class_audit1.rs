@@ -22,9 +22,13 @@ mod tests {
     const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
     const SHELL: &str = "shell/src/main.rs";
 
-    const SCOPE: [&str; 10] = [ /* Re-aim (class-rev-corr-rev-1) */
+    const SCOPE: [&str; 11] = [ /* Re-aim (class-rev-corr-rev-1) */
         "kernel/src", "shared", "shell", "userland_rt", "init", "vfs_server",
         "tmpfs", "llm_agent", "registry", "vision_agent",
+        // Re-aim (wave-a-c2): the payload twins moved init/src ->
+        // bootcheck/src — the dir joins the scope so the censuses keep
+        // covering the moved code (u64::MAX stays 338+6 over init+bootcheck).
+        "bootcheck",
     ];
 
     fn count_in(dirs: &[&str], needle: &str) -> usize {

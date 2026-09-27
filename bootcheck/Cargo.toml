@@ -9,3 +9,10 @@ license.workspace = true
 libveridian = { path = '../libveridian' }
 veridian-shared = { path = '../shared' }
 userland_rt = { path = '../userland_rt' }
+
+[features]
+# Enabled by init's dependency edge: surfaces the in-image test twin
+# payloads (echo/shmem/console/shell) that init keeps inside its own ELF
+# image. The bootcheck driver binary never enables it, so bootcheck.elf
+# stays identical to the wave-a-c1 skeleton.
+payloads = []

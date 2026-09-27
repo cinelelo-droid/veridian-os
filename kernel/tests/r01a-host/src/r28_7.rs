@@ -377,11 +377,15 @@ mod tests {
     #[test]
     fn asm_carryover_sites_keep_the_f2_discipline() {
         let init = read_anchor("init/src/main.rs");
-        for (site, extra_reg) in [
-            ("fn echo_srv_recv_word(", "inout(\"r14\")"),
-            ("fn r01b3_recv_with_output(", "inout(\"r14\")"),
+        // Re-aim (wave-a-c2): the echo twin payload moved out of
+        // init/src/main.rs into the bootcheck crate — its site is read
+        // from the new home; the r01b3 site stays on init's anchor.
+        let echo_payload = read_anchor("bootcheck/src/payload_echo.rs");
+        for (src, site, extra_reg) in [
+            (&echo_payload, "fn echo_srv_recv_word(", "inout(\"r14\")"),
+            (&init, "fn r01b3_recv_with_output(", "inout(\"r14\")"),
         ] {
-            let body = fn_body(&init, site);
+            let body = fn_body(src, site);
             for needle in [
                 extra_reg,
                 "inout(\"r10\")",
