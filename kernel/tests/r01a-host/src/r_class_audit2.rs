@@ -96,7 +96,10 @@ mod tests {
     #[test]
     fn class_census_counts() {
         assert_eq!(count_in(&SCOPE, ".try_lock()"), 30, "C5 census drifted");
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1193, "C4 census drifted");
+        // Re-aim (class2-r2-corr): R-4's refuse-at-ceiling arm +
+        // saturating wording added 3 `u64::MAX` in intel_ir.rs —
+        // 1193 -> 1196.
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1196, "C4 census drifted");
         // Re-aim (a-class2-corr): F-CLASS-2-1 converted the
         // spawn_agent/agent_staged_pages/spawn_driver_domain walks to
         // checked offsets; the raw `phoff + i*56` line survives only in
@@ -214,7 +217,9 @@ mod tests {
         let s = read_anchor(SYSCALL);
         let drop_at = s.find("drop(registry);\n                if let Some(route) = bound.msi {")
             .expect("IRQ sweep drop→quiesce sequence moved");
-        let tail = &s[drop_at..drop_at + 400];
+        // Re-aim (class2-r2-corr): R-2's park + comment block lengthened
+        // the drop→quiesce span — the window widens (same order check).
+        let tail = &s[drop_at..drop_at + 900];
         assert!(
             tail.contains("quiesce_msi_route(&route)"),
             "quiesce no longer rides the captured route"
@@ -222,14 +227,26 @@ mod tests {
         // F-IOMMU-1-16's bound still stands (cited, not refiled) —
         // Re-aim (a-class2-corr): it now shares the ownership verdict's
         // tuple (`still_owned.0` is the table's entry count).
+        // Re-aim (class2-r2-corr): R-1 — the tuple escape is gone; the
+        // bound is `route.irte_index >= entries` inside the closure.
         assert!(
-            read_anchor(IOMMU).contains("route.irte_index >= still_owned.0"),
+            read_anchor(IOMMU).contains("route.irte_index >= entries"),
             "quiesce index bound regressed"
         );
         // Re-aim (a-class2-corr): the window is closed — the write is
         // gated on the band slot's mint-time owner generation, checked
         // inside the same SMOKE_MANAGER try-lock that serializes every
         // `alloc_stamped`/`free`.
+        // Re-aim (class2-r2-corr): R-2 — the sweep parks the evicted
+        // route on the bounded ORPHANED_MSI_ROUTES queue before the
+        // quiesce, so release is deferred (not lost) and a try-lock
+        // failure is superseded by the drain's unprogram.
+        assert!(
+            tail.contains("orphan_msi_route(route)")
+                && tail.find("orphan_msi_route(route)").unwrap()
+                    < tail.find("quiesce_msi_route(&route)").unwrap(),
+            "sweep must park the route before quiescing"
+        );
         let io = read_anchor(IOMMU);
         for n in [
             "owner(route.irte_index)",
@@ -480,7 +497,7 @@ mod tests {
         // Re-aim (a-class2-corr): measured at the corr tip — the F-CLASS-2-2
         // owner-tag + quiesce check and the F-CLASS-2-3 checked end grew
         // kernel/src by ~115 lines; file/unsafe/asm counts unchanged.
-        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_868, 574, 138));
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_960 /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */, 574, 138));
     }
 
     /// (xiv) C9 register-direct stays closed; C11 decode census stays zero.

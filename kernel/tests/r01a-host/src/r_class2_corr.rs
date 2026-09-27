@@ -69,12 +69,22 @@ mod tests {
         for n in [
             "owner(route.irte_index)",
             "Some(route.irte_owner_tag)",
-            "route.irte_index >= still_owned.0",
+            // Re-aim (class2-r2-corr): R-1 — the verdict AND the write
+            // run inside the same SMOKE_MANAGER closure; the bound is
+            // now `route.irte_index >= entries` (no tuple escape).
+            "route.irte_index >= entries",
             ".alloc_stamped()",
             "irte_owner_tag,",
         ] {
             assert!(io.contains(n), "F-CLASS-2-2 machinery missing `{n}` in iommu/mod.rs");
         }
+        // Re-aim (class2-r2-corr): R-1 — the write is inside the
+        // guarded closure (the guard is live at the write).
+        let q = &io[io.find("pub fn quiesce_msi_route(").unwrap()..];
+        let q = &q[..q.find("\n}\n").unwrap_or(q.len())];
+        let map_at = q.find(".map(|manager|").unwrap();
+        let close_at = q.find(".unwrap_or(false)").unwrap();
+        assert!(q[map_at..close_at].contains("core::ptr::write_volatile("));
         // The sweep still drop→free→quiesce's on the captured route.
         let s = read_anchor(SYSCALL);
         assert!(

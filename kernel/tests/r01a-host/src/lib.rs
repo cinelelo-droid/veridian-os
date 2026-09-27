@@ -10398,6 +10398,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cap_rev1",
         "r_class2_corr",
         "r_class2_corr_rev1", /* Re-aim (class2-corr-rev-1): this lane's mod admitted at END */
+        "r_class2_r2_corr", /* Re-aim (class2-r2-corr): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
         "r_class_rev1",
@@ -10789,6 +10790,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class-rev-corr-rev-1 |",
         "| class-rrc-rev-1 |", /* Re-aim (class-rrc-rev-1) */
         "| class2-corr-rev-1 |", /* Re-aim (class2-corr-rev-1): this lane's ledger row admitted at END */
+        "| class2-r2-corr |", /* Re-aim (class2-r2-corr): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -11007,3 +11009,10 @@ pub mod r_class2_corr;
 // guard-drop residual + dead-notif route leak findings filed
 // (docs/reviews/REVIEW-CLASS2-CORR.md).
 pub mod r_class2_corr_rev1;
+
+// `r_class2_r2_corr` — the class2-r2-corr corrective closing the
+// rev/class-2-corr findings: in-lock IRTE write (R-1), bounded
+// ORPHANED_MSI_ROUTES deferred release drained by unbind+reap (R-2,
+// 80-cycle churn pin), the ×7→×1 erratum (R-3), refuse-at-u64::MAX
+// (R-4) — docs/corr/CLASS2-R2-CORRECTIVE.md.
+pub mod r_class2_r2_corr;

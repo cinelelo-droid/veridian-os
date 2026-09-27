@@ -128,8 +128,12 @@ pub struct IrteBand {
     /// the same window, so a rebind can re-mint it on this slot).
     owner: [u64; 64],
     /// Monotonic per-band mint counter — the owner tag for the next
-    /// `alloc` (starts at 1; `0` is the unowned sentinel). u64 wrap
-    /// needs 2^64 mints on one band — unreachable.
+    /// `alloc` (starts at 1; `0` is the unowned sentinel).
+    /// class2-r2 (R-CLASS2-CORR-1-4): the counter SATURATES, it does
+    /// not wrap — `saturating_add` pins it at `u64::MAX`, and
+    /// `alloc_stamped` refuses (None) at the ceiling rather than mint
+    /// a tag that could alias a live slot's. 2^64 mints on one band is
+    /// unreachable in this system's lifetime regardless.
     stamp_seq: u64,
 }
 
@@ -209,14 +213,21 @@ impl IrteBand {
     /// mints. `free` clears the tag and `owner` reports it while the
     /// slot stays allocated, so a stale route's claim can never be
     /// satisfied by a re-mint.
+    /// class2-r2 (R-CLASS2-CORR-1-4): the generation refuses at the
+    /// `u64::MAX` ceiling (the band reports `CapacityFull`-shaped
+    /// exhaustion) rather than stamp a tag that could alias a live
+    /// slot's — saturation would pin every later mint at MAX.
     pub fn alloc_stamped(&mut self) -> Option<(u32, u64)> {
         if self.free_map == 0 {
+            return None;
+        }
+        if self.stamp_seq == u64::MAX {
             return None;
         }
         let bit = 63 - self.free_map.leading_zeros();
         self.free_map &= !(1u64 << bit);
         let stamp = self.stamp_seq;
-        self.stamp_seq = self.stamp_seq.saturating_add(1).max(1);
+        self.stamp_seq = self.stamp_seq.saturating_add(1);
         self.owner[bit as usize] = stamp;
         Some((self.base + bit, stamp))
     }

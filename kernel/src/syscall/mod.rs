@@ -7562,8 +7562,19 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 }
                 drop(registry);
                 if let Some(route) = bound.msi {
+                    // class2-r2 (R-CLASS2-CORR-1-2): park the evicted
+                    // route for deferred release BEFORE the best-effort
+                    // quiesce — the ISR cannot take SMOKE_MANAGER, so
+                    // the band slot + authored IRTE + vector wait for
+                    // the next `drain_orphaned_msi_routes` pass
+                    // (unbind/reap). A try-lock-failed quiesce is no
+                    // longer final: the drain's unprogram clears P.
+                    #[cfg(any(feature = "iommu-program", test))]
+                    crate::syscall::orphan_msi_route(route);
                     #[cfg(feature = "iommu-program")]
                     crate::iommu::quiesce_msi_route(&route);
+                    #[cfg(not(any(feature = "iommu-program", test)))]
+                    let _ = route;
                 } else {
                     let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
                 }

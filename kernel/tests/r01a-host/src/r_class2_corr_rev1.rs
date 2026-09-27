@@ -4,6 +4,11 @@
 //! finding truth (defect shapes pinned present so a fix flips them)
 //! plus the verified-sound closures and deliverable anchors.
 //! Verdict: REVISE 0c/0M/2m/2n — `docs/reviews/REVIEW-CLASS2-CORR.md`.
+//!
+//! Re-aim (class2-r2-corr): R-1..R-4 are FIXED — the four
+//! defect-truth pins now bind the CLOSED shapes (in-lock IRTE write,
+//! bounded deferred-release queue consumed by both release paths,
+//! erratum line, refuse-at-`u64::MAX`); a regression flips them back.
 
 #[cfg(test)]
 mod tests {
@@ -26,39 +31,47 @@ mod tests {
     const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
     const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
 
-    /// R-CLASS2-CORR-1-1 — the residual: `quiesce_msi_route` takes the
-    /// owner verdict inside the `SMOKE_MANAGER` try-lock but runs the
-    /// present-bit `write_volatile` AFTER the guard drops (the verdict
-    /// escapes as the `(entries, owned)` tuple). A teardown+rebind in
-    /// the guard-drop→write window still clobbers the re-minted IRTE.
-    /// Pin binds the defect shape: the write sits after the lock
-    /// expression in the function body. Moving the write inside the
-    /// closure flips this pin — re-aim on fix.
+    /// R-CLASS2-CORR-1-1 — FIXED at class2-r2: the verdict AND the
+    /// present-bit `write_volatile` run inside the `SMOKE_MANAGER`
+    /// try-lock closure — the guard is live at the write, so no
+    /// teardown+rebind can land between check and write. Re-aim
+    /// (class2-r2-corr): pin now binds the CLOSED shape — exactly one
+    /// `write_volatile` in the quiesce body and it sits inside the
+    /// `try_lock().map(|manager| ...)` closure (before `.unwrap_or`).
+    /// A regression (write outside the guard again) flips this pin.
     #[test]
     fn r1_quiesce_write_after_guard_drop() {
         let io = read_anchor(IOMMU);
         let body = &io[io.find("pub fn quiesce_msi_route(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap_or(body.len())];
-        let verdict = body.find(".unwrap_or((0, false))").unwrap();
-        let write = body.find("write_volatile").unwrap();
-        assert!(
-            write > verdict,
-            "F-CLASS-2-2 residual closed: the present-bit write now runs under the guard"
+        assert_eq!(
+            body.matches("core::ptr::write_volatile(").count(),
+            1,
+            "exactly one IRTE write in quiesce"
         );
-        // The verdict tuple that escapes the closure.
-        assert!(body.contains("let still_owned"));
+        let try_lock = body.find("try_lock()").unwrap();
+        let write = body.find("core::ptr::write_volatile(").unwrap();
+        let unwrap_or = body.find(".unwrap_or(false)").unwrap();
+        assert!(
+            try_lock < write && write < unwrap_or,
+            "the IRTE write must run inside the guarded closure"
+        );
+        // The verdict stays the owner-generation check — in the hold.
         assert!(body.contains("unit.irte_band.is_allocated(route.irte_index)"));
         assert!(body.contains("unit.irte_band.owner(route.irte_index)"));
         assert!(body.contains("== Some(route.irte_owner_tag)"));
-        assert!(body.contains("if !still_owned.1 || route.irte_index >= still_owned.0"));
+        // The tuple-escape shape is gone.
+        assert!(
+            !body.contains("still_owned"),
+            "guard-drop→write window returned"
+        );
     }
 
-    /// R-CLASS2-CORR-1-2 — the ISR dead-notification sweep evicts the
-    /// registry entry but never releases the route: no
-    /// `release_msi_route`/`msi_vector_free` in `trigger_hardware_interrupt`,
-    /// and both release paths only free routes of entries still
-    /// registered when they run. Pre-existing (predates this corr);
-    /// pin binds the leak shape — re-aim on fix.
+    /// R-CLASS2-CORR-1-2 — FIXED at class2-r2: the ISR sweep parks
+    /// each evicted route on `ORPHANED_MSI_ROUTES` (bounded at the
+    /// registry's 16) and both release paths drain it — band slot +
+    /// authored IRTE + vector return to circulation. Re-aim
+    /// (class2-r2-corr): pin binds the deferred-release shape.
     #[test]
     fn r2_dead_notif_evict_leaks_route() {
         let s = read_anchor(SYSCALL);
@@ -67,50 +80,56 @@ mod tests {
         assert!(body.contains("*slot = None;"));
         assert!(body.contains("drop(registry);"));
         assert!(body.contains("quiesce_msi_route(&route)"));
+        // The sweep parks the route for deferred release.
         assert!(
-            !body.contains("release_msi_route"),
-            "dead-notif sweep releases the route now — leak fixed"
+            body.contains("orphan_msi_route(route)"),
+            "dead-notif sweep no longer parks the evicted route"
         );
-        assert!(
-            !body.contains("msi_vector_free"),
-            "dead-notif sweep frees the vector now — leak fixed"
-        );
-        // The two release paths only reach registry-held entries:
-        // `unbind_irq_lines_for_claim` takes the slot before release,
-        // `reap_dead_bound_interrupts` re-checks same_entry first.
+        // The bounded queue exists at the registry's capacity.
         let ab = read_anchor(ABI_RS);
+        assert!(ab.contains("pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, 16>>"));
+        assert!(ab.contains("Mutex<[Option<BoundInterrupt>; 16]>"));
+        assert!(ab.contains("pub(crate) fn orphan_msi_route(route: MsiRoute)"));
+        assert!(ab.contains("pub fn drain_orphaned_msi_routes()"));
+        // The drain releases band slot + vector.
+        let drain = &ab[ab.find("pub fn drain_orphaned_msi_routes(").unwrap()..];
+        let drain = &drain[..drain.find("\n}\n").unwrap_or(drain.len())];
+        assert!(drain.contains("release_msi_route(&route)"));
+        assert!(drain.contains("MSI_VECTORS.lock().free(route.vector)"));
+        // BOTH release paths consume the queue.
         let unbind = &ab[ab.find("pub fn unbind_irq_lines_for_claim(").unwrap()..];
         let unbind = &unbind[..unbind.find("\n}\n").unwrap_or(unbind.len())];
-        assert!(unbind.contains("owned_by_claim"));
-        assert!(unbind.contains("slot.take()"));
+        assert!(unbind.contains("drain_orphaned_msi_routes()"));
         assert!(unbind.contains("release_msi_route(&route)"));
         let reap = &ab[ab.find("pub fn reap_dead_bound_interrupts(").unwrap()..];
         let reap = &reap[..reap.find("\n}\n").unwrap_or(reap.len())];
-        assert!(reap.contains("same_entry"));
+        assert!(reap.contains("drain_orphaned_msi_routes()"));
         assert!(reap.contains("release_msi_route(&route)"));
     }
 
-    /// R-CLASS2-CORR-1-3 — bookkeeping: the report header claims
-    /// `corr class-2: ×7`; the landed commit title is `corr class-2:
-    /// ×1`. Pin binds the mismatch text — re-aim on fix.
+    /// R-CLASS2-CORR-1-3 — FIXED at class2-r2: the report carries an
+    /// erratum line reconciling the `×7` header against the landed
+    /// `corr class-2: ×1` commit title. Re-aim (class2-r2-corr): pin
+    /// binds the correction's presence.
     #[test]
     fn r3_report_commit_tally_mismatch() {
         let r = read_anchor("docs/a-class2-corr.md");
-        assert!(
-            r.contains("corr class-2: ×7"),
-            "report header/commit tally reconciled"
-        );
+        assert!(r.contains("Erratum (class2-r2, R-CLASS2-CORR-1-3)"));
+        assert!(r.contains("corr class-2: ×1` (one commit"));
     }
 
-    /// R-CLASS2-CORR-1-4 — `stamp_seq` saturates (`saturating_add`),
-    /// it does not wrap: post-saturation mints alias tag u64::MAX.
-    /// Pin binds the saturating shape + the wrap-worded doc — re-aim
-    /// on fix.
+    /// R-CLASS2-CORR-1-4 — FIXED at class2-r2: `alloc_stamped`
+    /// refuses at the `u64::MAX` ceiling (honest exhaustion instead
+    /// of a saturating alias) and the field doc says saturates, not
+    /// wraps. Re-aim (class2-r2-corr): pin binds the refuse shape.
     #[test]
     fn r4_stamp_seq_saturates_not_wraps() {
         let ir = read_anchor(INTEL_IR);
-        assert!(ir.contains("self.stamp_seq.saturating_add(1).max(1)"));
-        assert!(ir.contains("u64 wrap\n") || ir.contains("wrap needs 2^64"));
+        let alloc = &ir[ir.find("pub fn alloc_stamped(").unwrap()..];
+        let alloc = &alloc[..alloc.find("\n    }\n").unwrap_or(alloc.len())];
+        assert!(alloc.contains("self.stamp_seq == u64::MAX"));
+        assert!(alloc.contains("self.stamp_seq.saturating_add(1)"));
+        assert!(ir.contains("SATURATES"));
     }
 
     /// Verified sound — the band stamps/clears the tag under

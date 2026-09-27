@@ -635,6 +635,61 @@ pub(crate) fn msi_vector_is_allocated(vector: u16) -> bool {
 pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
     Mutex::new([const { None }; 16]);
 
+/// class2-r2 (R-CLASS2-CORR-1-2): routes the dead-notification ISR
+/// sweep evicts but cannot release in interrupt context — release
+/// needs `SMOKE_MANAGER.lock()`, un-takeable under IRQ. The sweep
+/// parks each evicted route here; the two syscall-side release paths
+/// (`unbind_irq_lines_for_claim`, `reap_dead_bound_interrupts`) drain
+/// it, so the band slot + authored IRTE + reserved vector return to
+/// circulation on the next teardown/reap pass instead of leaking
+/// forever (and a try-lock-failed quiesce's present bit is cleared by
+/// the deferred unprogram — never left live).
+///
+/// Bound: `BOUND_INTERRUPTS` holds at most 16 registered routes and an
+/// entry is orphaned at most once (eviction consumes it), so the queue
+/// can never overflow — a failed `push` would mean a registered route
+/// was orphaned twice, which the sweep's evict-then-park order makes
+/// impossible.
+///
+/// Lock order: leaf — code under this lock only pushes or swaps the
+/// vec; the drain pops under the guard, drops it, then takes
+/// SMOKE_MANAGER/MSI_VECTORS, so the only cross-lock edge stays the
+/// pre-existing `BOUND_INTERRUPTS → SMOKE_MANAGER` (reap's in-hold
+/// release) plus `BOUND_INTERRUPTS → ORPHANED_MSI_ROUTES` nowhere —
+/// the ISR pushes bare, after dropping the registry.
+pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, 16>> =
+    Mutex::new(heapless::Vec::new());
+
+/// class2-r2 (R-CLASS2-CORR-1-2): park an evicted route for deferred
+/// release — the ISR sweep hands it here; `drain_orphaned_msi_routes`
+/// frees it on the next syscall-side pass.
+pub(crate) fn orphan_msi_route(route: MsiRoute) {
+    // The 16-slot queue mirrors the registry's bound — a registered
+    // route is orphaned at most once, so a failed push is unreachable.
+    let _ = ORPHANED_MSI_ROUTES.lock().push(route);
+}
+
+/// class2-r2 (R-CLASS2-CORR-1-2): release every parked route —
+/// authored IRTE unprogrammed (`release_msi_route` clears P under
+/// SMOKE_MANAGER, covering a try-lock-failed quiesce), band slot freed
+/// (owner tag cleared), reserved vector freed. The orphan guard is
+/// dropped before the nested takes so the ISR push stays leaf.
+#[cfg(any(feature = "iommu-program", test))]
+pub fn drain_orphaned_msi_routes() {
+    let mut parked = heapless::Vec::<MsiRoute, 16>::new();
+    core::mem::swap(&mut parked, &mut *ORPHANED_MSI_ROUTES.lock());
+    for route in parked {
+        crate::iommu::release_msi_route(&route);
+        MSI_VECTORS.lock().free(route.vector);
+    }
+}
+
+/// Host-pin evidence: the deferred-release queue's parked count.
+#[cfg(test)]
+pub(crate) fn orphaned_msi_route_count() -> usize {
+    ORPHANED_MSI_ROUTES.lock().len()
+}
+
 /// 24.8b/F-2: drop every line bound under `claim` — called from the
 /// claim-revoke sweep (`cap::space::kill_claim_edges`) when the claim's
 /// anchor dies. Each freed line is masked so the hardware stops
@@ -683,6 +738,11 @@ pub fn unbind_irq_lines_for_claim(
         }
         let _ = lines.push(bound.irq);
     }
+    // class2-r2 (R-CLASS2-CORR-1-2): also drain the ISR-orphaned
+    // routes — claim teardown is one of the two release paths that
+    // consume the deferred queue.
+    #[cfg(any(feature = "iommu-program", test))]
+    drain_orphaned_msi_routes();
     lines
 }
 
@@ -729,6 +789,11 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
             }
         }
     }
+    // class2-r2 (R-CLASS2-CORR-1-2): drain the ISR-orphaned routes
+    // alongside the registry-held releases above — the sweep parks
+    // what it cannot release in interrupt context.
+    #[cfg(any(feature = "iommu-program", test))]
+    drain_orphaned_msi_routes();
     evicted
 }
 

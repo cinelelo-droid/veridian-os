@@ -4,6 +4,10 @@ Lane: `corr/class-2` cut from `audit/class-2` @ `5750e517` (the
 audit-class-2 tip, findings-filed **0c/0M/2m/5n**). All seven findings
 closed in ONE commit `corr class-2: ×7`.
 
+*Erratum (class2-r2, R-CLASS2-CORR-1-3): the header's commit tally is
+wrong — the landed commit title is `corr class-2: ×1` (one commit,
+seven closures); `×7` misreads the finding count as the commit title.*
+
 ## Scope
 
 `init/src/loader.rs`, `kernel/src/{iommu/{mod,intel_ir}.rs,
