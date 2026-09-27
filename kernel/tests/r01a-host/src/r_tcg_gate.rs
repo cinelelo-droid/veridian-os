@@ -271,10 +271,11 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_tcg_gate;",
-            "r_tcg_gate must be the lib.rs END decl"
+        /* Re-aim (merge rev/pm-failure-domain-r1-1): later lanes admit via successor_admits */
+        assert!(
+            last_mod.trim() == "pub mod r_tcg_gate;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_tcg_gate must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);
         assert!(ledger.contains("| tcg-gate |"), "ledger row missing");
