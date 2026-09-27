@@ -233,8 +233,10 @@ mod tests {
             .filter(|l| l.starts_with("| ") && l.contains('`'))
             .last()
             .expect("no ledger rows");
+        // Re-aim (class3-r2-rev-1): successor ledger rows may sit past
+        // END — admit them through the union.
         assert!(
-            last.contains("| class3-r2-corr |"),
+            last.contains("| class3-r2-corr |") || successor_admits(last),
             "class3-r2-corr ledger row is not the last row"
         );
         let side = read_anchor(SIDECAR);
@@ -253,8 +255,10 @@ mod tests {
             "r_class3_r2_corr declared != 1 time"
         );
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert_eq!(
-            last_mod, "pub mod r_class3_r2_corr;",
+        // Re-aim (class3-r2-rev-1): successor END decls admitted via
+        // the union.
+        assert!(
+            last_mod == "pub mod r_class3_r2_corr;" || successor_admits(last_mod),
             "r_class3_r2_corr is not the END decl"
         );
     }

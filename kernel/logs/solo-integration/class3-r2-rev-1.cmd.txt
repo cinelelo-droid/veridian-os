@@ -1,0 +1,67 @@
+TIMESTAMP: 2026-09-27 (UTC)
+RUNNER: Devin (lane class3-r2-rev-1)
+BASE: e8b13956 (origin/hoplite/parion-f1e092d0 tip — the merge under
+  review: corr/class-3-r2 range a672c18a..42cd8536 merged at e8b13956)
+BRANCH: rev/class-3-r2
+COMMITS: class3-r2-rev-1: ×1
+SCOPE: hostile REVIEW of the merged class3-r2 corrective
+  (docs/corr/CLASS3-R2-CORRECTIVE.md vs docs/reviews/REVIEW-CLASS3-R1.md,
+  REVISE 0c/0M/1m/1n). Claims probed: R-CLASS3-R1-1 `None if
+  *committed` arm gating + atomic-erase+release rejection reasoning;
+  R-CLASS3-R1-2 occupant-keyed restores at all 6 sites;
+  `*committed` provenance/scope/staleness; None-incumbent producer
+  enumeration; dead_generation checkability/aliasing; committed_for
+  triple keying; post-fix ordering; pin binding vs the merged
+  (exit-status-1 kill-stamp) tree.
+VERDICT: REVIEW — REVISE 0c/0M/1m/2n. Both claimed closures verify at
+  mechanism level; every listed attack probe comes back clean.
+  R-CLASS3-R2-1 (m): the committed guard stops one arm short — the
+  `dying && Inactive` sweep arm (scheduler.rs:5079) never consults
+  `*committed`, and a deleter's T2 mark (:4069) + the victim's own
+  tick-park (:1960-1961) manufactures that shape over a
+  still-speculative record inside the mark→erase span — same
+  speculative-destroy class as R-CLASS3-R1-1 through a wider pre-erase
+  window. R-CLASS3-R2-2 (n): unconditional idx-scoped
+  release_pending_exit can eat a recycled occupant's fresh record
+  minted inside the erase→release gap (committed exit record-less →
+  vspace leak; practically unreachable, pre-existing). R-CLASS3-R2-3
+  (n): a reaper erase winning the R2-1 race skips the door's
+  `if !reaping` KILLED stamp (:4340) while the victim's own EXITED
+  never ran — exit-status silent vs the door path.
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (bootstrap run pre-sidecar/pre-needle-fix: 5920 passed; 4 failed —
+     all in this lane's own r_class3_r2_rev1 pins: missing sidecar +
+     three needle-precision fixes [block_current(ThreadState::Inactive)
+     scoping, *r#gen keying, release body window]; re-run below after
+     this file landed)
+    test result: ok. 5924 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.48s
+
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 65bf596658ce) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 65bf596658ce — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.84s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.31s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.42s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.15s
+
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    Finished `dev` profile (all 7 crates clean; init 9 pre-existing warnings)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+    test result: ok. 1191 passed; 0 failed (+1 doc)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path crates/microtensor-core/Cargo.toml
+    test result: ok. 63 passed; 0 failed
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+    test result: ok. 15 passed; 0 failed
