@@ -36,6 +36,7 @@
 #[cfg(test)]
 mod tests {
     use crate::source_pins::{anchor_path, read_anchor, repo_root};
+    use crate::successor_admits; // Re-aim (pm-domain-rev-1): END-row hatch
 
     const PM_MAIN: &str = "pm/src/main.rs";
     const PM_DOOR: &str = "pm/src/spawn_door.rs";
@@ -381,9 +382,11 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         let last = rows.last().expect("TRACK-U has no `| ` rows");
+        // Re-aim (pm-domain-rev-1): the review lane's ledger row is now
+        // the END row; `| pm-domain |` is asserted as a row, not the last.
         assert!(
-            last.starts_with("| pm-domain |"),
-            "the last TRACK-U `| `row is not `| pm-domain |`: {last}"
+            last.starts_with("| pm-domain |") || successor_admits(last),
+            "the last TRACK-U `| `row is not `| pm-domain |` or an admitted successor: {last}"
         );
         let sidecar = read_anchor(SIDECAR);
         for field in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
