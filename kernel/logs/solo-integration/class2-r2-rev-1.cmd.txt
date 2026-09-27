@@ -1,0 +1,44 @@
+=== class2-r2-rev-1 (rev/class-2-r2) — adversarial review of class2-r2-corr (4e557065 @ merge 24e1a38b) ===
+Base: hoplite/parion-f1e092d0 @ 11f7f9ac. Read-only: zero kernel/src, zero init/src bytes moved.
+
+--- gate: host suite ---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib --no-run
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.62s
+  Executable unittests src/lib.rs (.../r01a_host_invariants-47823aa8675cd1b7)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5706 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.08s
+(pre-sidecar run: 5705 passed / 1 failed — only deliverables_pinned pending this file)
+
+--- gate: abi freeze ---
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 24e1a38b177c — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+--- gate: kernel profiles ---
+$ cargo check -p veridian-kernel                              → 0 errors (512 warnings, pre-existing)
+$ cargo check -p veridian-kernel --features virtio            → 0 errors
+$ cargo check -p veridian-kernel --features bringup-self-tests → 0 errors
+$ cargo check -p veridian-kernel --features iommu-program     → 0 errors
+
+--- gate: 5-crate + init ---
+$ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+$ cd init && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+
+--- scratch-mutation probes (throwaway worktree /tmp/r2mut @ 24e1a38b, never pushed) ---
+Probe A — write_volatile moved out of the SMOKE_MANAGER closure (kernel/src/iommu/mod.rs):
+    test r_class2_corr_rev1::tests::r1_quiesce_write_after_guard_drop ... FAILED
+    test r_class2_r2_corr::tests::r1_guarded_closure_is_leaf_and_holds_the_write ... FAILED
+    → R-1 pins non-vacuous.
+Probe B — `drain_orphaned_msi_routes()` deleted from reap_dead_bound_interrupts (kernel/src/syscall/abi.rs):
+    test r_class2_r2_corr::tests::r2_reap_drains_orphans ... FAILED
+    → drain pins non-vacuous.
+
+--- review notes ---
+R-CLASS2-R2-1-1 (M): unconditional orphan_msi_route park (syscall/mod.rs:7602) +
+  owner-unaware release_msi_route (iommu/mod.rs:992) → stale-route double-release /
+  re-minted-binding clobber under SMP teardown race. See docs/reviews/REVIEW-CLASS2-R2.md.
+TCG-only evidence; no hardware claims.
