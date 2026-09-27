@@ -5,6 +5,19 @@ pub const OP_REGISTER: u64 = 1;
 pub const OP_LOOKUP: u64 = 2;
 pub const OP_PROCESS: u64 = 3;
 
+/// door2-r1-corr (F-R-DOOR2-REV1-1): optional REGISTER extension
+/// word — `words[5]`, valid when the declared `info.length >= 6`,
+/// claims a resolve scope for the registered row. A nonzero scope
+/// (value `REGISTER_SCOPE_BOOT_CLASS`) restricts the row's LOOKUP
+/// mint to badge-0 callers: the registry endpoint's badge is
+/// kernel-written on delivery (spawned programs always arrive at
+/// `DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE` and, without GRANT on
+/// their copy, cannot remint it away), so the scope check is a
+/// caller-class authentication bound to the sender's door, not a
+/// caller-asserted field. Absent word ⇒ unscoped row, resolvable
+/// by every caller class as before.
+pub const REGISTER_SCOPE_BOOT_CLASS: u64 = 1;
+
 /// A fixed 32-byte name string array.
 #[derive(Copy, Clone)]
 pub struct ServiceName(pub [u8; 32]);

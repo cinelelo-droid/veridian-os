@@ -163,8 +163,9 @@ mod tests {
         }
         assert_eq!(
             s.matches("VISION_RECV_BUDGET").count(),
-            3,
+            4,
             "refusal budget decl/use census drifted"
+            // Re-aim (door2-r1-corr): +1 — the nondelivery bound shares the budget
         );
         // The deposit is type-checked by the kernel map — a non-frame
         // cap rejoins the refusal path, never the read path.

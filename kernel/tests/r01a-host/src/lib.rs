@@ -10448,6 +10448,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
         "r_door2_corr", /* Re-aim (door2-corr): this lane's pin mod admitted sorted */
+        "r_door2_r1_corr", /* Re-aim (door2-r1-corr): this lane's pin mod admitted sorted */
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
@@ -10863,6 +10864,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-rev-1 |",
         "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
         "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
+        "| door2-r1-corr |", /* Re-aim (door2-r1-corr): this lane's ledger row admitted sorted */
         "| door2-rev-1 |", /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
@@ -11564,3 +11566,17 @@ pub mod r_exit_status_r1_rev1;
 // budget bounds delivered refusals not silence —
 // docs/reviews/REVIEW-DOOR2.md.
 pub mod r_door2_rev1;
+
+// Re-aim (door2-r1-corr): this lane's pin module appends at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+
+// `r_door2_r1_corr` — the corr/door2-r1 corrective for REVIEW-DOOR2:
+// F-R-DOOR2-REV1-1 closed to the reachable bound (REGISTER words[5]
+// declares the row's resolve scope; the LOOKUP mint is badge-gated —
+// kernel-written caller class, unforgeable by spawned programs);
+// R-DOOR2-REV1-2 closed (kernel-written sender_tid sentinel splits
+// non-delivery from refusals); R-DOOR2-REV1-3 closed (frame_unmap
+// precedes the accept-leg revoke); R-DOOR2-REV1-4/-5 documented
+// residuals (kernel copyout-after-commit orphans; silence parity with
+// the old one-shot) — docs/corr/DOOR2-R1-CORRECTIVE.md.
+pub mod r_door2_r1_corr;

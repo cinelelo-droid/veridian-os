@@ -192,7 +192,7 @@ mod tests {
 // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
             // Re-aim (u2): +78 — the U-2 lazy sweep leg (sweep_cursor,
             // sweep_bounded, SWEEP_BUDGET) + the file doc header.
-            (REGISTRY, 363),
+            (REGISTRY, 396), // Re-aim (door2-r1-corr): +33 scope field + badge gate
         ] {
             assert_eq!(
                 read_anchor(path).lines().count(),
@@ -470,7 +470,7 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         let register = fn_body(&reg, "fn register(");
         assert!(register.contains("count >= MAX_SERVICES"));
-        assert!(flat(register).contains("self.services[self.count]=(name,cap,owner_tid);"));
+        assert!(flat(register).contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only);")); // Re-aim (door2-r1-corr): +scope
         // The sweep exists and consults the liveness door.
         let sweep = fn_body(&reg, "fn sweep_dead(");
         assert!(sweep.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT"));

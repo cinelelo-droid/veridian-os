@@ -429,7 +429,7 @@ mod tests {
             "constMAX_SERVICES:usize=32;",
             // Re-aim (a-lo-corr): rows carry owner_tid for the
             // dead-holder sweep (F-LO-1-8).
-            "self.services[self.count]=(name,cap,owner_tid);self.count+=1;",
+            "self.services[self.count]=(name,cap,owner_tid,boot_class_only);self.count+=1;", // Re-aim (door2-r1-corr): +scope
             "self.services[i].0.to_str()==target",
             "ifout.badge!=0{",
         ] {

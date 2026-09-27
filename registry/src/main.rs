@@ -54,7 +54,10 @@ struct Registry {
     // F-LO-1-8: each row also carries the registrar's tid (kernel-
     // written `sender_tid` on delivery — unforgeable) so the sweep can
     // prove a dead holder instead of serving its row forever.
-    services: [(ServiceName, u64, u64); MAX_SERVICES],
+    // Re-aim (door2-r1-corr): F-R-DOOR2-REV1-1 adds the row's declared
+    // resolve scope (`boot_class_only`) — REGISTER's optional words[5]
+    // claims it, LOOKUP refuses the mint to badged callers on it.
+    services: [(ServiceName, u64, u64, bool); MAX_SERVICES],
     count: usize,
     // U-2: the lazy leg's rotating cursor — the next unprobed row.
     // Releases shrink `count` and swap-remove pulls an unprobed row
@@ -66,17 +69,25 @@ struct Registry {
 impl Registry {
     const fn new() -> Self {
         Self {
-            services: [(ServiceName([0; 32]), 0, 0); MAX_SERVICES],
+            // Re-aim (door2-r1-corr): +scope field
+            services: [(ServiceName([0; 32]), 0, 0, false); MAX_SERVICES],
             count: 0,
             sweep_cursor: 0,
         }
     }
 
-    fn register(&mut self, name: ServiceName, cap: u64, owner_tid: u64) -> bool {
+    fn register(
+        &mut self,
+        name: ServiceName,
+        cap: u64,
+        owner_tid: u64,
+        boot_class_only: bool,
+    ) -> bool {
         if self.count >= MAX_SERVICES {
             return false;
         }
-        self.services[self.count] = (name, cap, owner_tid);
+        // Re-aim (door2-r1-corr): +scope field
+        self.services[self.count] = (name, cap, owner_tid, boot_class_only);
         self.count += 1;
         true
     }
@@ -137,7 +148,11 @@ impl Registry {
         }
     }
 
-    fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<u64> {
+    // Re-aim (door2-r1-corr): returns the row's resolve scope beside
+    // the cap so the OP_LOOKUP arm can refuse the mint to badged
+    // callers — the caller-class gate lives at the arm, where the
+    // kernel-written `out.badge` is in scope.
+    fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, bool)> {
         let target = name.to_str();
         for i in 0..self.count {
             if self.services[i].0.to_str() == target {
@@ -150,7 +165,7 @@ impl Registry {
                     self.release(i);
                     return None;
                 }
-                return Some(self.services[i].1);
+                return Some((self.services[i].1, self.services[i].3));
             }
         }
         None
@@ -184,6 +199,9 @@ pub extern "C" fn _start() -> ! {
         msg.words[2] = out.words[2];
         msg.words[3] = out.words[3];
         msg.words[4] = out.words[4];
+        // door2-r1-corr: REGISTER's optional scope word (declared
+        // length >= 6) — carried verbatim for the arm to consult.
+        msg.words[5] = out.words[5];
         msg.info.label = out.label;
         msg.info.length = out.length as usize;
         // A-LO-1-4: no extra_caps copy — the decoders read
@@ -241,7 +259,13 @@ pub extern "C" fn _start() -> ! {
                         if probe_armed && registry.count >= MAX_SERVICES {
                             registry.sweep_dead();
                         }
-                        if !registry.register(req.name, cap_cptr, out.sender_tid) {
+                        // Re-aim (door2-r1-corr / F-R-DOOR2-REV1-1):
+                        // REGISTER's optional extension word claims the
+                        // row's resolve scope; nonzero ⇒ boot-class
+                        // scoped (REGISTER_SCOPE_BOOT_CLASS).
+                        let boot_class_only = msg.info.length >= 6 && msg.words[5] != 0;
+                        if !registry.register(req.name, cap_cptr, out.sender_tid, boot_class_only)
+                        {
                             status = 3; // REGISTRY_FULL
                         }
                     } else {
@@ -257,11 +281,20 @@ pub extern "C" fn _start() -> ! {
                     // reaped and answered NOT_FOUND rather than
                     // serving a stale endpoint cap that parks every
                     // caller's ipc_call forever.
-                    if let Some(cap) = registry.lookup(&req.name, probe_armed) {
-                        status = 0; // OK
-                        reply_cap = Some(cap);
-                    } else {
-                        status = 1; // NOT_FOUND
+                    // Re-aim (door2-r1-corr / F-R-DOOR2-REV1-1): the
+                    // mint is caller-class gated — a scoped row's SEND
+                    // cap answers only badge-0 callers (boot-image
+                    // domains; the badge is kernel-written on delivery
+                    // and cannot be reminted away by a spawned program
+                    // holding a WRITE-only client copy). A badged
+                    // caller gets NOT_FOUND — the same answer a missing
+                    // row gives, so the scope itself is not an oracle.
+                    match registry.lookup(&req.name, probe_armed) {
+                        Some((cap, boot_class_only)) if !boot_class_only || out.badge == 0 => {
+                            status = 0; // OK
+                            reply_cap = Some(cap);
+                        }
+                        _ => status = 1, // NOT_FOUND (missing or out of caller class)
                     }
                 } else {
                     status = 2; // BAD_REQUEST

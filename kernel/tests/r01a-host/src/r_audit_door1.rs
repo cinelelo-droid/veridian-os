@@ -214,7 +214,7 @@ mod tests {
             ("init/src/registry_srv.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
             ("init/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
             ("init/src/loader/spawn_pool.rs", 318),
-            ("registry/src/main.rs", 363),
+            ("registry/src/main.rs", 396 /* Re-aim (door2-r1-corr): +33 scope field + badge gate */),
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
             ("tmpfs/src/main.rs", 743),       /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
@@ -226,9 +226,9 @@ mod tests {
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 477),
             ("shared/src/console_contract.rs", 334),
-            ("llm_agent/src/main.rs", 951), /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
+            ("llm_agent/src/main.rs", 986 /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */), /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
             ("vision_agent/src/main.rs", 127),
-            ("libveridian/src/ipc.rs", 137),
+            ("libveridian/src/ipc.rs", 150 /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */),
             ("libveridian/src/types.rs", 193),
             ("init/src/main.rs", crate::expected_count("init/src/main.rs")), /* Re-aim (wave-a-c2): 6156 -> 4514 — the payload twins moved into bootcheck/src/payload_*.rs */
             ("shell/src/main.rs", 16640),
