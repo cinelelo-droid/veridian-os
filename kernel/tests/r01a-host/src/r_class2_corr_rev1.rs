@@ -85,10 +85,11 @@ mod tests {
             body.contains("orphan_msi_route(route)"),
             "dead-notif sweep no longer parks the evicted route"
         );
-        // The bounded queue exists at the registry's capacity.
+        // The bounded queue exists at the registry's capacity —
+        // Re-aim (class2-r3-corr): both capacities are the same const.
         let ab = read_anchor(ABI_RS);
-        assert!(ab.contains("pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, 16>>"));
-        assert!(ab.contains("Mutex<[Option<BoundInterrupt>; 16]>"));
+        assert!(ab.contains("pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTES_MAX>>"));
+        assert!(ab.contains("Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]>"));
         assert!(ab.contains("pub(crate) fn orphan_msi_route(route: MsiRoute)"));
         assert!(ab.contains("pub fn drain_orphaned_msi_routes()"));
         // The drain releases band slot + vector.
@@ -147,7 +148,8 @@ mod tests {
         assert!(ir.contains("pub fn owner(&self, index: u32) -> Option<u64>"));
         let io = read_anchor(IOMMU);
         assert!(io.contains(".alloc_stamped()"));
-        assert!(io.contains("SMOKE_MANAGER.lock().release_msi_route(route);"));
+        // Re-aim (class2-r3-corr): the wrapper returns the verdict.
+        assert!(io.contains("SMOKE_MANAGER.lock().release_msi_route(route)"));
         assert!(io.contains("irte_owner_tag: stamp") || io.contains("irte_owner_tag,"));
     }
 

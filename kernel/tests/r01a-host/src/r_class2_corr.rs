@@ -85,12 +85,18 @@ mod tests {
         let map_at = q.find(".map(|manager|").unwrap();
         let close_at = q.find(".unwrap_or(false)").unwrap();
         assert!(q[map_at..close_at].contains("core::ptr::write_volatile("));
-        // The sweep still drop→free→quiesce's on the captured route.
+        // Re-aim (class2-r3-corr): the sweep now gates drop→park→quiesce
+        // on the `evicted` flag (R-CLASS2-R2-1-1) — the route arm moved
+        // one block deeper.
         let s = read_anchor(SYSCALL);
-        assert!(
-            s.contains("drop(registry);\n                if let Some(route) = bound.msi {"),
-            "IRQ sweep drop→route sequence moved"
-        );
+        let drop_at = s.find("drop(registry);").expect("sweep drop moved");
+        let gate_at = s[drop_at..].find("if evicted {").map(|i| drop_at + i)
+            .expect("evicted gate moved");
+        let route_at = s[gate_at..].find("if let Some(route) = bound.msi {").map(|i| gate_at + i)
+            .expect("route arm moved");
+        let q_at = s[route_at..].find("quiesce_msi_route(&route)").map(|i| route_at + i)
+            .expect("quiesce moved");
+        assert!(drop_at < gate_at && gate_at < route_at && route_at < q_at);
         // The band stamps and clears the tag.
         let ir = read_anchor(INTEL_IR);
         for n in ["owner: [u64; 64]", "stamp_seq: u64", "fn alloc_stamped(", "fn owner(&self, index: u32) -> Option<u64>"] {

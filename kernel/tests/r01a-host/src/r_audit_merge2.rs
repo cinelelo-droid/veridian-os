@@ -68,7 +68,7 @@ mod tests {
             }
         }
         assert_eq!(
-            total, 173,
+            total, 174, /* Re-aim (class2-r3-corr): +1 — r_shellverbs_r1_corr END-ledger-row disjunct re-aim */
             "disjunct-admission assert census drifted — a new || contains() re-aim or a pruned one"
         );
     }

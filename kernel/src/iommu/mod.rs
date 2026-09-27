@@ -988,8 +988,29 @@ impl IommuManager {
     /// route must still unwind cleanly. `unit_index`/`irte_index` are
     /// self-describing: a detached or never-programmed unit frees the
     /// band bookkeeping and skips the volatile writes.
+    ///
+    /// Returns the owner verdict — `false` means the route is STALE:
+    /// its band slot is in-band and live for a DIFFERENT owner tag, so
+    /// a teardown+rebind re-minted it while the caller held a cloned
+    /// route (class2-r3, R-CLASS2-R2-1-1 — the `ORPHANED_MSI_ROUTES`
+    /// drain can hand in such a route). The unprogram + band free are
+    /// skipped wholesale and the caller must not free the vector
+    /// either — the re-minted binding owns all three. The check runs
+    /// under this `SMOKE_MANAGER` hold — the same lock serializing the
+    /// band's `alloc_stamped`/`free` — so inside it the tag can never
+    /// observe a half-freed or half-reminted slot: `None` (slot freed,
+    /// never re-minted) means whoever released it already freed the
+    /// vector too, so `false` is still the honest verdict.
     #[cfg(any(feature = "iommu-program", test))]
-    pub fn release_msi_route(&mut self, route: &crate::syscall::MsiRoute) {
+    pub fn release_msi_route(&mut self, route: &crate::syscall::MsiRoute) -> bool {
+        if let Some(unit) = self.units.get(route.unit_index) {
+            if unit.irte_band.contains(route.irte_index)
+                && unit.irte_band.owner(route.irte_index)
+                    != Some(route.irte_owner_tag)
+            {
+                return false;
+            }
+        }
         #[cfg(feature = "iommu-program")]
         {
             let _ = intel_vtd::unprogram_msi_irte(self, route.unit_index, route.irte_index);
@@ -997,6 +1018,7 @@ impl IommuManager {
         if let Some(unit) = self.units.get_mut(route.unit_index) {
             unit.irte_band.free(route.irte_index);
         }
+        true
     }
 
     /// GAP-25-7 (P25-R10): the backend of the unit covering `bdf` —
@@ -2371,9 +2393,14 @@ pub fn msi_bind_route(
 /// A-36-2 teardown leg — claim-death sweep + mint unwind: unprogram the
 /// authored IRTE (index-selective IEC inside) and return the band slot.
 /// Runs under the caller's CAP_SPACE hold; SMOKE_MANAGER stays a leaf.
+/// Returns the owner verdict (class2-r3, R-CLASS2-R2-1-1): `false` =
+/// the route is stale — its band slot is live for a different owner —
+/// and the caller must not free `route.vector` (the re-minted binding
+/// owns it). Live-path callers (unbind/reap on a still-owned route)
+/// always see `true`.
 #[cfg(any(feature = "iommu-program", test))]
-pub fn release_msi_route(route: &crate::syscall::MsiRoute) {
-    SMOKE_MANAGER.lock().release_msi_route(route);
+pub fn release_msi_route(route: &crate::syscall::MsiRoute) -> bool {
+    SMOKE_MANAGER.lock().release_msi_route(route)
 }
 
 /// A-36-2 ISR-side quiesce: the dead-notification evict cannot take

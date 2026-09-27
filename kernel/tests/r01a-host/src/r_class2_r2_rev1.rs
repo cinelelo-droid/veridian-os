@@ -38,30 +38,34 @@ mod tests {
         body[..body.find("\n}\n").unwrap_or(body.len())].to_string()
     }
 
-    /// R-CLASS2-R2-1-1 (filed — the major): the park is NOT gated on a
-    /// successful evict. `*slot = None` runs only under `same_entry`,
-    /// while `orphan_msi_route(route)` runs whenever `bound.msi` is
-    /// `Some` — there is no `evicted` flag (or equivalent) linking the
-    /// two. A fix that conditions the park on the eviction (or adds an
-    /// owner-tag gate in the drain) flips this pin — it binds the
-    /// finding's shape, not the desired shape.
+    /// R-CLASS2-R2-1-1 (filed — the major): CLOSED by class2-r3 —
+    /// Re-aim (class2-r3-corr): this pin now binds the FIXED shape —
+    /// `evicted` is recorded under the registry hold and gates the
+    /// park + mask + reclaim print; the drain-side release re-checks
+    /// the band slot's owner tag under SMOKE_MANAGER and returns a
+    /// verdict that also gates the vector free.
     #[test]
     fn r1_park_unconditioned_on_evict() {
         let body = sweep_body();
         assert!(body.contains("if same_entry {\n                        *slot = None;"));
         assert!(body.contains("orphan_msi_route(route)"));
+        // Re-aim (class2-r3-corr): the flag now exists and gates the
+        // whole reclaim block — the park runs only on a real evict.
         assert!(
-            !body.contains("let mut evicted") && !body.contains("if evicted"),
-            "an evicted flag now gates the park — revisit the finding"
+            body.contains("let mut evicted = false") && body.contains("if evicted {"),
+            "evicted flag missing — the park regressed to unconditional"
         );
-        // The drain's release carries no owner-tag check: frees by
-        // index unconditionally.
+        let gate = body.find("if evicted {").unwrap();
+        let park = body.find("orphan_msi_route(route)").unwrap();
+        assert!(gate < park, "park escaped the evicted gate");
+        // The drain's release now re-checks the owner tag under
+        // SMOKE_MANAGER and returns the verdict.
         let io = read_anchor(IOMMU);
-        let rel = &io[io.find("pub fn release_msi_route(").unwrap()..];
+        let rel = &io[io.find("pub fn release_msi_route(&mut self").unwrap()..];
         let rel = &rel[..rel.find("\n    }\n").unwrap_or(rel.len())];
         assert!(
-            !rel.contains("irte_band.owner"),
-            "drain release grew an owner check — revisit the finding"
+            rel.contains("irte_band.owner") && rel.contains("-> bool"),
+            "drain release lost its owner check / verdict"
         );
         let vtd = read_anchor(INTEL_VTD);
         let unprog = &vtd[vtd.find("pub(crate) fn unprogram_msi_irte(").unwrap()..];
@@ -69,31 +73,42 @@ mod tests {
         assert_eq!(unprog.matches("write_volatile").count(), 2);
     }
 
-    /// R-CLASS2-R2-1-2 (filed — nit): the bound proof is by convention
-    /// (16-slot queue mirrors the 16-slot registry, orphan-once), but
-    /// the push arm is `let _ =` — a silent drop if the invariant ever
-    /// breaks.
+    /// R-CLASS2-R2-1-2 (filed — nit): CLOSED by class2-r3 —
+    /// Re-aim (class2-r3-corr): the bound is now structural — the queue
+    /// capacity derives from `BOUND_INTERRUPTS_MAX` with a const
+    /// assert — and the push arm is counted + reported, never `let _`.
     #[test]
     fn r2_push_drop_silent() {
         let ab = read_anchor(ABI_RS);
-        assert!(ab.contains("let _ = ORPHANED_MSI_ROUTES.lock().push(route);"));
-        assert!(ab.contains("Mutex<heapless::Vec<MsiRoute, 16>>"));
-        assert!(ab.contains("Mutex<[Option<BoundInterrupt>; 16]>"));
+        assert!(
+            !ab.contains("let _ = ORPHANED_MSI_ROUTES.lock().push(route);"),
+            "silent `let _ = push` returned"
+        );
+        assert!(ab.contains("ORPHANED_MSI_ROUTES.lock().push(route).is_err()"));
+        assert!(ab.contains("ORPHANED_MSI_ROUTES_DROPPED"));
+        assert!(ab.contains("Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTES_MAX>>"));
+        assert!(ab.contains("Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]>"));
+        assert!(ab.contains("const _: () = assert!(ORPHANED_MSI_ROUTES_MAX >= BOUND_INTERRUPTS_MAX)"));
     }
 
-    /// R-CLASS2-R2-1-3 (filed — nit): the queue is a plain
-    /// `spin::Mutex` — no IRQ masking — taken in ISR (park) and
-    /// syscall (drain) contexts. Same hazard class as the pre-existing
-    /// `BOUND_INTERRUPTS` ISR take; recorded so the new edge is on the
-    /// lock-order map.
+    /// R-CLASS2-R2-1-3 (filed — nit): CLOSED by class2-r3 —
+    /// Re-aim (class2-r3-corr): the syscall side now takes the queue
+    /// inside `without_interrupts` (the `IOAPIC_LOCK` precedent), so a
+    /// same-CPU hold can never be preempted by the ISR that wants it —
+    /// the same-CPU deadlock edge is gone; only bounded cross-CPU
+    /// spins remain.
     #[test]
     fn r3_queue_lock_isr_edge() {
         let ab = read_anchor(ABI_RS);
         assert!(ab.contains("use spin::Mutex;"));
-        // Leaf shape holds: the drain swaps under the guard, then takes
-        // SMOKE_MANAGER/MSI_VECTORS after it drops.
         let drain = &ab[ab.find("pub fn drain_orphaned_msi_routes(").unwrap()..];
         let drain = &drain[..drain.find("\n}\n").unwrap_or(drain.len())];
+        assert!(
+            drain.contains("without_interrupts"),
+            "syscall-side queue take lost its interrupt masking"
+        );
+        // Leaf shape holds: the swap is under the guard, then
+        // SMOKE_MANAGER/MSI_VECTORS are taken after it drops.
         let swap = drain.find("mem::swap").unwrap();
         let release = drain.find("release_msi_route").unwrap();
         assert!(swap < release, "release moved under the orphan guard");

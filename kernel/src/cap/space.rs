@@ -3726,7 +3726,7 @@ impl CapabilitySpace {
                 });
                 if duplicate {
                     drop(registry);
-                    crate::iommu::release_msi_route(&route);
+                    let _ = crate::iommu::release_msi_route(&route);
                     crate::syscall::msi_vector_free(vector);
                     return Err(MsiBindError::Invalid(
                         "MSI table index is already bound under this claim",
@@ -3748,7 +3748,7 @@ impl CapabilitySpace {
                 }
                 if !placed {
                     drop(registry);
-                    crate::iommu::release_msi_route(&route);
+                    let _ = crate::iommu::release_msi_route(&route);
                     crate::syscall::msi_vector_free(vector);
                     return Err(MsiBindError::BandExhausted);
                 }
@@ -3771,7 +3771,7 @@ impl CapabilitySpace {
                 Ok(cap) => cap,
                 Err(err) => {
                     Self::unwind_msi_route(vector, claim_key);
-                    crate::iommu::release_msi_route(&route);
+                    let _ = crate::iommu::release_msi_route(&route);
                     crate::syscall::msi_vector_free(vector);
                     return Err(MsiBindError::CapPlumbing(err));
                 }
@@ -3786,7 +3786,7 @@ impl CapabilitySpace {
                 }
                 CDT.lock().revoke(installed.cdt_node);
                 Self::unwind_msi_route(vector, claim_key);
-                crate::iommu::release_msi_route(&route);
+                let _ = crate::iommu::release_msi_route(&route);
                 crate::syscall::msi_vector_free(vector);
                 return Err(MsiBindError::CapPlumbing("MSI bind claim linkage failed"));
             }

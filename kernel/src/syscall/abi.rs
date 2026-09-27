@@ -632,8 +632,13 @@ pub(crate) fn msi_vector_is_allocated(vector: u16) -> bool {
 /// never takes `CAP_SPACE` or `CDT` itself — liveness checks run in a
 /// snapshot-then-evict phase so the claim sweep (which holds
 /// `CAP_SPACE`) can call `unbind_irq_lines_for_claim` safely.
-pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
-    Mutex::new([const { None }; 16]);
+/// class2-r3 (R-CLASS2-R2-1-2): the registry's slot bound, named so
+/// `ORPHANED_MSI_ROUTES`'s capacity is tied to it structurally — the
+/// queue-depth ≥ registry-slots invariant compiles from the same const.
+pub(crate) const BOUND_INTERRUPTS_MAX: usize = 16;
+
+pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]> =
+    Mutex::new([const { None }; BOUND_INTERRUPTS_MAX]);
 
 /// class2-r2 (R-CLASS2-CORR-1-2): routes the dead-notification ISR
 /// sweep evicts but cannot release in interrupt context — release
@@ -645,11 +650,25 @@ pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
 /// forever (and a try-lock-failed quiesce's present bit is cleared by
 /// the deferred unprogram — never left live).
 ///
-/// Bound: `BOUND_INTERRUPTS` holds at most 16 registered routes and an
-/// entry is orphaned at most once (eviction consumes it), so the queue
-/// can never overflow — a failed `push` would mean a registered route
-/// was orphaned twice, which the sweep's evict-then-park order makes
-/// impossible.
+/// class2-r3 (R-CLASS2-R2-1-2): the queue's capacity, derived from the
+/// registry's bound — the depth ≥ slots invariant is structural (a
+/// wider registry widens the queue), and the const-assert pins it.
+const ORPHANED_MSI_ROUTES_MAX: usize = BOUND_INTERRUPTS_MAX;
+const _: () = assert!(ORPHANED_MSI_ROUTES_MAX >= BOUND_INTERRUPTS_MAX);
+
+/// class2-r3 (R-CLASS2-R2-1-2): routes the queue had to drop — the
+/// push-fail path is unreachable by the bound argument, but if it ever
+/// fired the route's slot/vector leak is COUNTED and reported, never
+/// `let _`-swallowed.
+static ORPHANED_MSI_ROUTES_DROPPED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bound: `BOUND_INTERRUPTS` holds at most `BOUND_INTERRUPTS_MAX`
+/// registered routes and an entry is orphaned at most once — the
+/// class2-r3 evict gate (the sweep parks only when its `same_entry`
+/// evict matched under the registry hold) is what makes a double-orphan
+/// impossible: a slot's route is handed here exactly when its entry
+/// leaves the registry.
 ///
 /// Lock order: leaf — code under this lock only pushes or swaps the
 /// vec; the drain pops under the guard, drops it, then takes
@@ -657,30 +676,72 @@ pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
 /// pre-existing `BOUND_INTERRUPTS → SMOKE_MANAGER` (reap's in-hold
 /// release) plus `BOUND_INTERRUPTS → ORPHANED_MSI_ROUTES` nowhere —
 /// the ISR pushes bare, after dropping the registry.
-pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, 16>> =
+///
+/// ISR↔syscall edge (class2-r3, R-CLASS2-R2-1-3): the dead-notification
+/// ISR pushes to this queue bare — `spin::Mutex` does not mask
+/// interrupts, so an IRQ landing while the same CPU's syscall holds the
+/// guard would spin with IF clear → same-CPU deadlock. The syscall side
+/// therefore takes the guard inside
+/// `arch::x86_64::interrupts::without_interrupts` (the `IOAPIC_LOCK`
+/// precedent): the brief swap hold can never be preempted by the ISR
+/// that wants it, leaving only bounded cross-CPU spins.
+pub static ORPHANED_MSI_ROUTES: Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTES_MAX>> =
     Mutex::new(heapless::Vec::new());
 
 /// class2-r2 (R-CLASS2-CORR-1-2): park an evicted route for deferred
 /// release — the ISR sweep hands it here; `drain_orphaned_msi_routes`
 /// frees it on the next syscall-side pass.
 pub(crate) fn orphan_msi_route(route: MsiRoute) {
-    // The 16-slot queue mirrors the registry's bound — a registered
-    // route is orphaned at most once, so a failed push is unreachable.
-    let _ = ORPHANED_MSI_ROUTES.lock().push(route);
+    // The queue's capacity IS the registry's bound and a registered
+    // route is orphaned at most once (the evict gate) — a failed push
+    // is structurally unreachable; it is counted + reported anyway so
+    // an overflow can never silently leak the route's slot/vector.
+    if ORPHANED_MSI_ROUTES.lock().push(route).is_err() {
+        let dropped = ORPHANED_MSI_ROUTES_DROPPED
+            .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+            + 1;
+        #[cfg(target_os = "none")]
+        crate::serial_println!(
+            "[IRQ] ORPHANED_MSI_ROUTES full — route dropped (leaked {} total)",
+            dropped
+        );
+        let _ = dropped;
+    }
+}
+
+/// Host-pin evidence: routes the queue overflow dropped (class2-r3).
+#[cfg(test)]
+pub(crate) fn orphaned_msi_routes_dropped() -> u64 {
+    ORPHANED_MSI_ROUTES_DROPPED.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// class2-r2 (R-CLASS2-CORR-1-2): release every parked route —
 /// authored IRTE unprogrammed (`release_msi_route` clears P under
 /// SMOKE_MANAGER, covering a try-lock-failed quiesce), band slot freed
 /// (owner tag cleared), reserved vector freed. The orphan guard is
-/// dropped before the nested takes so the ISR push stays leaf.
+/// dropped before the nested takes so the ISR push stays leaf; on the
+/// syscall side the swap hold runs inside `without_interrupts` so the
+/// ISR push can never spin against a same-CPU hold (class2-r3,
+/// R-CLASS2-R2-1-3).
+///
+/// class2-r3 (R-CLASS2-R2-1-1): `release_msi_route` returns the owner
+/// verdict — `false` means the parked route is STALE (its band slot is
+/// live for a different owner, i.e. a teardown+rebind re-minted it):
+/// the re-minted binding owns both slot and vector, so the drain frees
+/// neither.
 #[cfg(any(feature = "iommu-program", test))]
 pub fn drain_orphaned_msi_routes() {
-    let mut parked = heapless::Vec::<MsiRoute, 16>::new();
+    let mut parked = heapless::Vec::<MsiRoute, ORPHANED_MSI_ROUTES_MAX>::new();
+    #[cfg(target_os = "none")]
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        core::mem::swap(&mut parked, &mut *ORPHANED_MSI_ROUTES.lock());
+    });
+    #[cfg(not(target_os = "none"))]
     core::mem::swap(&mut parked, &mut *ORPHANED_MSI_ROUTES.lock());
     for route in parked {
-        crate::iommu::release_msi_route(&route);
-        MSI_VECTORS.lock().free(route.vector);
+        if crate::iommu::release_msi_route(&route) {
+            MSI_VECTORS.lock().free(route.vector);
+        }
     }
 }
 
@@ -726,7 +787,7 @@ pub fn unbind_irq_lines_for_claim(
             // path. `release_msi_route` is absent only where routes
             // can never be minted (no program surface).
             #[cfg(any(feature = "iommu-program", test))]
-            crate::iommu::release_msi_route(&route);
+            let _released = crate::iommu::release_msi_route(&route);
             MSI_VECTORS.lock().free(route.vector);
         } else {
             // The IOAPIC mask is bare-metal-only: the host harness does
@@ -782,8 +843,11 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
                 // A-36-2: a dead notification releases the authored
                 // route it rode on — same teardown as the claim sweep.
                 if let Some(route) = bound.msi {
+                    // The entry was still registered when this sweep
+                    // evicted it — the band slot still carries this
+                    // route's tag, so the owner verdict is `true`.
                     #[cfg(any(feature = "iommu-program", test))]
-                    crate::iommu::release_msi_route(&route);
+                    let _released = crate::iommu::release_msi_route(&route);
                     MSI_VECTORS.lock().free(route.vector);
                 }
             }

@@ -10404,6 +10404,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_class2_corr_rev1", /* Re-aim (class2-corr-rev-1): this lane's mod admitted at END */
         "r_class2_r2_corr", /* Re-aim (class2-r2-corr): this lane's mod admitted at END */
         "r_class2_r2_rev1", /* Re-aim (class2-r2-rev-1): this lane's mod admitted at END */
+        "r_class2_r3_corr", /* Re-aim (class2-r3-corr): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
         "r_class_rev1",
@@ -10821,6 +10822,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class2-corr-rev-1 |", /* Re-aim (class2-corr-rev-1): this lane's ledger row admitted at END */
         "| class2-r2-corr |", /* Re-aim (class2-r2-corr): this lane's ledger row admitted at END */
         "| class2-r2-rev-1 |", /* Re-aim (class2-r2-rev-1): this lane's ledger row admitted at END */
+        "| class2-r3-corr |", /* Re-aim (class2-r3-corr): this lane's ledger row admitted at END */
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -11219,3 +11221,9 @@ pub mod r_shellverbs_r1_corr;
 // re-minted binding under an SMP teardown race
 // (docs/reviews/REVIEW-CLASS2-R2.md).
 pub mod r_class2_r2_rev1;
+
+// `r_class2_r3_corr` — the class2-r3-corr corrective closing
+// REVIEW-CLASS2-R2's REVISE set: evicted-gated park, owner-verdict
+// drain release, structural queue bound + counted overflow,
+// without_interrupts syscall-side take — docs/corr/CLASS2-R3-CORRECTIVE.md.
+pub mod r_class2_r3_corr;

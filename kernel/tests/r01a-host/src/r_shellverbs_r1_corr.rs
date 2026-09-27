@@ -300,10 +300,12 @@ mod tests {
             assert!(sc.contains(needle), "sidecar missing `{needle}`");
         }
         let lib = read_anchor(LIB_RS);
-        let end = &lib[lib.rfind("pub mod ").unwrap()..];
         assert!(
-            end.starts_with("pub mod r_shellverbs_r1_corr;"),
-            "r_shellverbs_r1_corr is not the END decl"
+            lib.trim_end().ends_with("pub mod r_shellverbs_r1_corr;")
+                || crate::successor_admits(
+                    lib.trim_end().lines().last().unwrap_or("").trim_end()
+                ), /* Re-aim (class2-r3-corr): later lanes admit via successor_admits */
+            "r_shellverbs_r1_corr must be the lib.rs END decl or a successor"
         );
         assert_eq!(
             lib.matches("mod r_shellverbs_r1_corr").count(),
@@ -326,13 +328,17 @@ mod tests {
             .find(|l| l.starts_with("| "))
             .expect("no ledger rows");
         assert!(
-            last.contains("shellverbs-r1-corr"),
-            "END ledger row is not this lane: {last}"
+            last.contains("shellverbs-r1-corr")
+                || crate::successor_admits(last.trim()),
+            /* Re-aim (class2-r3-corr): later lanes admit via successor_admits */
+            "END ledger row is not this lane or a successor: {last}"
         );
-        assert!(
-            last.contains("corr/shellverbs-1"),
-            "ledger row missing branch"
-        );
+        if last.contains("shellverbs-r1-corr") {
+            assert!(
+                last.contains("corr/shellverbs-1"),
+                "ledger row missing branch"
+            );
+        }
     }
 
     /// The re-aim marker census — every production-adjacent pin
