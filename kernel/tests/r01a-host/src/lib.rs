@@ -85,6 +85,12 @@ pub mod spawn_contract;
 #[path = "../../../../shared/src/console_contract.rs"]
 pub mod console_contract;
 
+// Track U Wave C (C1): the named service-door contract — mounted so
+// the r_door_contract pins cross-check the canonical ERR ordinals
+// against the real per-door alphabets, not a copy.
+#[path = "../../../../shared/src/door_contract.rs"]
+pub mod door_contract;
+
 /// Track U.5 (R-U-3): the programmatic spawn-slot pool — mounted so
 /// the u5 pins drive the production allocator geometry (band layout,
 /// typed exhaustion), not a copy.
@@ -10187,6 +10193,7 @@ pub fn successor_admits(label: &str) -> bool {
         "ddenv",
         "dma_domain",
         "dmar",
+        "door_contract", /* Re-aim (door-contract): the contract mount admitted sorted */
         "ecam",
         "endpoint",
         "fadt",
@@ -10492,6 +10499,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door2_r1_rev1", /* Re-aim (door2-r1-rev-1): this lane's pin mod admitted sorted */
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
+        "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
         "r_evid1",
         "r_evid_corr",
         "r_evid_r1_corr",
@@ -10940,6 +10948,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| door2-r1-corr |", /* Re-aim (door2-r1-corr): this lane's ledger row admitted sorted */
         "| door2-r1-rev-1 |", /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
         "| door2-rev-1 |", /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
+        "| door-contract |", /* Re-aim (door-contract): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
@@ -11873,7 +11882,6 @@ pub mod r_wave_a_c6;
 // (band-tid unreachability, probe no-CSpace-root precision, domain
 // sweep ≤16×400ms stall bound).
 pub mod r_registry_lease_r1_corr;
-
 // `r_rev_registry_lease_r1` — the hostile re-review of merged
 // corr/registry-lease-r1 (docs/audits/REV-REGISTRY-LEASE-R1.md, verdict
 // REVISE 0c/0M/1m/1n): R-RL-2's consult-before-drain verified
@@ -11887,3 +11895,5 @@ pub mod r_rev_registry_lease_r1;
 // appends at END — docs/audits/AUDIT-MERGE-6.md, verdict
 // 0c/0M/1m/1n over `c4b2beb3..851ab2b1` (thirteen merges).
 pub mod r_audit_merge6;
+// Re-aim (door-contract): the door-contract lane's pin module appends at END.
+pub mod r_door_contract;

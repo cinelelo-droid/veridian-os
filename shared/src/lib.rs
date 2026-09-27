@@ -13,6 +13,7 @@ pub mod console_contract;
 pub mod d3_contract;
 pub mod d3_session;
 pub mod ddenv;
+pub mod door_contract;
 pub mod g3_contract;
 pub mod inventory;
 pub mod r05_vm_policy;

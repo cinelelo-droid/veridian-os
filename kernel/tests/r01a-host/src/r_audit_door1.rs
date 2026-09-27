@@ -227,7 +227,7 @@ mod tests {
             ("tmpfs/src/main.rs", 806),       /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */ /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
             ("assistant/src/main.rs", 3527),
-            ("userland_rt/src/lib.rs", 889 /* Re-aim (spawn-runv): +20 ddenv_args */),
+            ("userland_rt/src/lib.rs", 1133 /* Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) */), /* Re-aim (spawn-runv): +20 ddenv_args */
             ("userland_rt/src/toolcall.rs", 3948),
             ("shared/src/assist_toolcall.rs", 3660),
             ("shared/src/spawn_contract.rs", 598 /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */), /* Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments */

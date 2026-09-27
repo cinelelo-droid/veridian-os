@@ -33,7 +33,7 @@ pub mod d3_len;
 use core::ffi::c_void;
 use libveridian::ddenv::{Ddenv, DdenvArgs, DDENV_ARGS_MAGIC, DDENV_ARGS_VERSION, DDENV_MAGIC, DDENV_VERSION};
 use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
-use libveridian::syscalls::{decode_cap_transfer_window, print, yield_now};
+use libveridian::syscalls::{cnode_revoke, decode_cap_transfer_window, print, tcb_bind_thread, yield_now};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract;
 use veridian_shared::spawn_contract;
@@ -885,5 +885,249 @@ pub fn d3_held_close_take() -> u32 {
         let n = D3_HELD_CLOSE_REFUSED;
         D3_HELD_CLOSE_REFUSED = 0;
         n
+    }
+}
+
+// ── DOOR server helpers (Track U Wave C, C1) ─────────────────────
+// `shared/src/door_contract.rs` names the service-door contract —
+// the HELLO-bound epoch, the deadline-armed reply-bound transport,
+// the staged NEXT pull, the typed ERR alphabet, the `*_PROBE_TCB_SLOT`
+// liveness reclaim, the loop-top deposit revoke — that `d3`,
+// `console`, `spawn`, and `assist` each carry. These are the
+// contract's server-side legs, the surface the NEXT door lands on
+// instead of re-deriving the discipline. The four existing doors keep
+// their own code; adoption is a later lane.
+
+/// Unpack the kernel's receive envelope into the request's `w[0..8]`
+/// image — `w[0]` is `w0` (the reply-bound carry: `recv_out`'s return
+/// or `reply_one`'s), `w[1..8]` the message words at
+/// `out[DOOR_ENV_WORDS..]`.
+pub fn door_request(w0: u64, out: &[u64; 16]) -> [u64; veridian_shared::door_contract::DOOR_REQUEST_WORDS] {
+    use veridian_shared::door_contract::{DOOR_ENV_WORDS, DOOR_REQUEST_WORDS};
+    let mut w = [0u64; DOOR_REQUEST_WORDS];
+    w[1..].copy_from_slice(&out[DOOR_ENV_WORDS + 1..DOOR_ENV_WORDS + DOOR_REQUEST_WORDS]);
+    w[0] = w0;
+    w
+}
+
+/// Revoke a received envelope's deposited caps — the contract's
+/// loop-top leg: up to `DOOR_DEPOSIT_MAX` deposits live at
+/// `out[DOOR_ENV_CAP_SLOTS..]`, the wire reserve carries no
+/// authority, and the domain CNode is bounded, so every message's
+/// deposits are freed before dispatch on EVERY op (m-U-1).
+pub fn door_revoke_deposits(out: &[u64; 16]) {
+    use veridian_shared::door_contract::{
+        DOOR_DEPOSIT_MAX, DOOR_ENV_CAPS_COUNT, DOOR_ENV_CAP_SLOTS,
+    };
+    if out[DOOR_ENV_CAPS_COUNT] > 0 {
+        let _ = cnode_revoke(out[DOOR_ENV_CAP_SLOTS]);
+        for i in 1..out[DOOR_ENV_CAPS_COUNT].min(DOOR_DEPOSIT_MAX as u64) {
+            let _ = cnode_revoke(out[DOOR_ENV_CAP_SLOTS + i as usize]);
+        }
+    }
+}
+
+/// Is `tid` proven dead? — the contract's `*_PROBE_TCB_SLOT` leg:
+/// `SYS_TCB_BIND_THREAD` on the door's self-retyped scratch TCB fails
+/// iff the kernel's tid→thread table has no entry for it. The scratch
+/// is never priority-configured, so the bind is read-only on a live
+/// thread — `true` means reclaim exactly as the holder's own CLOSE
+/// would; `false` means a live or parked holder stands (parking is
+/// not death). The caller arms the slot once (retype into it) and
+/// refuses conservatively while unarmed — an unarmed probe never
+/// reclaims.
+pub fn door_tid_dead(probe_slot: u64, tid: u64) -> bool {
+    tcb_bind_thread(probe_slot, tid).is_err()
+}
+
+/// Arming check for an already-minted probe TCB: binding the door's
+/// own tid must succeed (the registry's convention — its scratch is
+/// init-minted, so `tcb_bind_thread(slot, own_tid)` proves the slot
+/// live). Domain-style doors arm by `retype` instead and consult
+/// `door_tid_dead` directly.
+pub fn door_probe_armed(probe_slot: u64, self_tid: u64) -> bool {
+    tcb_bind_thread(probe_slot, self_tid).is_ok()
+}
+
+/// The arbitration verdict a door's epoch gate returns.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DoorGate {
+    /// The op proceeds — the caller owns the epoch (or is binding it).
+    Admit,
+    /// No epoch is bound — the alphabet's no-epoch refusal applies.
+    NoEpoch,
+    /// A foreign tid addressed a live epoch — the `busy` refusal.
+    Busy,
+    /// The bound owner is proven dead — release exactly as the
+    /// owner's own CLOSE would, then re-evaluate admission.
+    Reap,
+}
+
+/// The HELLO-admission verdict.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DoorHello {
+    /// Bound (fresh bind or the bound owner's idempotent re-HELLO) —
+    /// reply the alphabet's ACK with the negotiated version.
+    Bound,
+    /// A foreign tid on a live (or probe-unproven) epoch.
+    Busy,
+}
+
+/// The CLOSE verdict — `Closed` still ACKs on a dead epoch (the
+/// requested post-state already holds; the resend converges).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DoorClose {
+    Closed,
+    Busy,
+}
+
+/// The HELLO-bound single-requester epoch lattice — console's
+/// `session_open`/`session_tid` and spawn's `bound_tid` shape. `0`
+/// is the dead-epoch sentinel: tid 0 is the kernel idle thread and
+/// never a door client.
+pub struct DoorEpoch {
+    owner: u64,
+}
+
+impl DoorEpoch {
+    pub const fn new() -> Self {
+        DoorEpoch { owner: 0 }
+    }
+
+    /// The bound owner's tid — 0 when no epoch is live.
+    pub const fn owner(&self) -> u64 {
+        self.owner
+    }
+
+    /// Is an epoch live (bound to some tid)?
+    pub const fn is_bound(&self) -> bool {
+        self.owner != 0
+    }
+
+    /// HELLO admission: the bound owner's re-HELLO re-binds
+    /// idempotently; a free epoch binds `tid`; a foreign tid on a
+    /// bound epoch reaps and binds iff `probe_dead(owner)` proves
+    /// the owner gone — otherwise `Busy`. Doors without a probe pass
+    /// `|_| false` (a bound epoch is live until CLOSE).
+    pub fn admit_hello<F: FnOnce(u64) -> bool>(&mut self, tid: u64, probe_dead: F) -> DoorHello {
+        if self.owner == tid && self.is_bound() {
+            return DoorHello::Bound;
+        }
+        if !self.is_bound() {
+            self.owner = tid;
+            return DoorHello::Bound;
+        }
+        if probe_dead(self.owner) {
+            self.owner = tid;
+            return DoorHello::Bound;
+        }
+        DoorHello::Busy
+    }
+
+    /// The gate a non-boundary op passes — owner `Admit`, unbound
+    /// `NoEpoch`, foreign tid `Reap` iff the probe proves the owner
+    /// dead else `Busy`. The refusal is evaluated before any lapse:
+    /// a foreign probe never tears down a live epoch.
+    pub fn gate<F: FnOnce(u64) -> bool>(&self, tid: u64, probe_dead: F) -> DoorGate {
+        if !self.is_bound() {
+            return DoorGate::NoEpoch;
+        }
+        if self.owner == tid {
+            return DoorGate::Admit;
+        }
+        if probe_dead(self.owner) {
+            return DoorGate::Reap;
+        }
+        DoorGate::Busy
+    }
+
+    /// CLOSE — owner-only and idempotent on a dead epoch (still
+    /// `Closed`, still ACK). `Busy` on a foreign tid's CLOSE of a
+    /// live epoch.
+    pub fn close(&mut self, tid: u64) -> DoorClose {
+        if !self.is_bound() || self.owner == tid {
+            self.owner = 0;
+            return DoorClose::Closed;
+        }
+        DoorClose::Busy
+    }
+
+    /// Release the epoch unconditionally — the proven-dead reap leg
+    /// (release exactly as the holder's own CLOSE would).
+    pub fn release(&mut self) {
+        self.owner = 0;
+    }
+}
+
+/// The staged NEXT-pull cursor — spawn's `Pull` shape (d3 carries it
+/// inside the session stage; assist inside its `out`/`out_off`). A
+/// successful stream op `arm`s a staged word count; `next` serves the
+/// staged index one at a time and lapses itself at the staged end;
+/// `lapse` abandons it. The contract's lapse set — any non-NEXT op,
+/// any ERR to the owner, CLOSE, epoch end — is the door's to call
+/// `lapse` on; a lapsed cursor serves nothing, so a later NEXT sees
+/// the terminator, never stale bytes.
+pub struct DoorPull {
+    armed: bool,
+    pos: u64,
+    len: u64,
+}
+
+impl DoorPull {
+    pub const fn new() -> Self {
+        DoorPull {
+            armed: false,
+            pos: 0,
+            len: 0,
+        }
+    }
+
+    /// Is a stream staged?
+    pub const fn armed(&self) -> bool {
+        self.armed
+    }
+
+    /// Staged words still unserved — 0 when nothing is armed.
+    pub const fn remaining(&self) -> u64 {
+        if self.armed && self.pos < self.len {
+            self.len - self.pos
+        } else {
+            0
+        }
+    }
+
+    /// Arm a staged stream of `len` words — the answering op's
+    /// complement.
+    pub fn arm(&mut self, len: u64) {
+        self.armed = true;
+        self.pos = 0;
+        self.len = len;
+    }
+
+    /// Abandon the staged stream — the lapse leg.
+    pub fn lapse(&mut self) {
+        self.armed = false;
+        self.pos = 0;
+        self.len = 0;
+    }
+
+    /// Serve the next staged index for the door to map onto its
+    /// staged words — `Some(i)` while the range holds (the door
+    /// replies `staged[i]`). Past the end the cursor lapses and
+    /// returns `None`; the door replies its terminator
+    /// (`*_OP_DONE`, or the alphabet's idle-NEXT equivalent).
+    pub fn next(&mut self) -> Option<u64> {
+        if !self.armed || self.pos >= self.len {
+            if self.armed {
+                self.lapse();
+            }
+            return None;
+        }
+        let i = self.pos;
+        self.pos += 1;
+        if self.pos >= self.len {
+            self.lapse();
+        }
+        Some(i)
     }
 }
