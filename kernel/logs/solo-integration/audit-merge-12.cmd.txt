@@ -1,0 +1,112 @@
+LANE: audit-merge-12
+TIMESTAMP: 2026-09-28T10:10Z
+BASE: 0ec1ac02 (origin/hoplite/parion-f1e092d0 tip at branch)
+BRANCH: audit/merge-12
+WINDOW: 1280fc0e..0ec1ac02 (first-parent): 69a66bac (boundary pair
+        for the audit-merge-11 merge 1280fc0e), merge 326b2d55
+        (corr/shell-surface-r1), 38d8c985, 1c5a97d1,
+        merge 007d8510 (corr/userland-rt-r1, P2 lane chain
+        767ecff6/edbd248d/2b725d8f), 14542dba, 42c65dfd,
+        merge 44db32c0 (rev/tcg-smoke-2-r1), merge fa48eb71
+        (rev/userland-rt-r1), 538cadf5, fef54920,
+        merge 13e356b5 (rev/shell-surface-r1), 0ec1ac02
+VERDICT: 0c/0M/4m/1n — all 5 merges clean on bytes at the pair; zero
+         file drops, zero uncontested tears either direction, zero
+         resolve-to-one-side contests, zero committed conflict markers,
+         zero chain-internal merges. Four committed-red-pin classes
+         (m), all healed in-window: F-AM12-1 — 326b2d55 committed a
+         double-assert union in r_audit_merge10 (adjacent rows,412 +
+         rows,411, both stale vs live 413), healed by 38d8c985 ->
+         single 413; its chain-comment rewrite dropped the
+         Re-aim (audit-merge-11) marker (census 3->2), restored by
+         1c5a97d1. F-AM12-2 — 007d8510 committed stale+new dup census
+         pairs in r_audit_door2 (userland_rt/src/lib.rs 1242+1317,
+         shell/src/main.rs 17007+17212 — red on live files), healed by
+         14542dba. F-AM12-3 — fa48eb71 committed a TORN union-splice in
+         r_userlandrt_r1_corr (rustc parse error: `.rfind` interleaved
+         after `.count()` in ledger_row_is_last + unbalanced END-mod
+         assert) plus adjacent dup assert_eq!(rows, 415) in
+         r_audit_merge10 and stale am11 rows,415 vs live 416, healed by
+         538cadf5 (census ->416) + fef54920 (splice -> compilable fused
+         shape). F-AM12-4 — 13e356b5 committed the same torn-union
+         class in r_userlandrt_r1_corr (rev/shell-surface-r1's own
+         tolerant END-pin variant interleaved), healed by 0ec1ac02
+         (take 2): fused shape keeps the positional successor check
+         (row verbatim + >=1 trailing |-row) + own-END-or-admitted-
+         successor mod pin — neither side's intent lost. n-AM12-1
+         (nit): the fused ledger_row_is_last dropped P2's
+         successor_admits(last_row) membership leg — trailing rows no
+         longer required to be admitted successors. Census
+         re-derivations all at merged truth (users fused in-merge
+         90->91 at 007d8510; rd3 absorbed needle fused in-merge 91;
+         am10/am11 TRACK-U rows single-assert at every non-merge
+         commit 412->417; terminator files held at 58); TRACK-U |-rows
+         412->417 +1/merge ->418 this lane; disjunct census held at 17;
+         marker census Re-aim (audit-merge-11) = lib.rs x3 + am10 x3 +
+         am4 x1 + rd3 x1 holds at tip. Boundary pair 69a66bac healed
+         the audit-merge-11 merge 1280fc0e's own pair (marker 2->3 +
+         am11 rows 411->412); 42c65dfd preemptively re-aimed
+         r_userlandrt_r1_corr END pins via successor_admits ahead of
+         fa48eb71. Report: docs/audits/AUDIT-MERGE-12.md
+
+GATES:
+--- gate 1: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+(first run, mid-lane)
+test result: FAILED. 6721 passed; 3 failed; 19 ignored —
+  r_audit_merge12::tests::lane_bookkeeping (sidecar not yet written) +
+  r_audit_merge12::tests::merge_unions_verified (expected_count:
+  unlisted path shell/src/main.rs — fixed by adding the
+  `"shell/src/main.rs" => 17_212` central-table key, marked
+  Re-aim (audit-merge-12)) + r_rev_ts2_r1::tests::
+  defect_r1_serial_evidence_unpinned (m-TS2R1-1, documented
+  expected-red defect pin — fails on the unfixed tree by design).
+(final re-run, post-sidecar + post-key)
+test result: FAILED. 6723 passed; 1 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 11.67s — the only failure is
+  r_rev_ts2_r1::tests::defect_r1_serial_evidence_unpinned, the
+  documented expected-red m-TS2R1-1 defect pin (fails on the unfixed
+  tree by design); every r_audit_merge12 pin green
+  (merge_survival_table, window_lanes_admitted, merge_unions_verified,
+  lane_bookkeeping, reaim_census — 5/5 ok).
+
+--- gate 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+--- gate 3: cargo check -p veridian-kernel --target x86_64-unknown-none (x4 profiles)
+default:              Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.77s
+virtio:               Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.48s
+bringup-self-tests:   Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.25s
+iommu-program:        Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.07s
+
+--- gate 4: cargo check --target x86_64-unknown-none (scoped crates)
+veridian-shared: Finished
+shell:           Finished
+userland_rt:     Finished
+assistant:       Finished
+init:            Finished
+registry:        Finished
+bootcheck:       Finished
+pm:              Finished
+
+--- gate 5: crate tests from /tmp (RUST_MIN_STACK=16777216)
+veridian-vfs-core (manifest crates/veridian-vfs-core/Cargo.toml —
+  not a workspace member; package id inside is veridian-vfs-proto):
+  test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+microtensor-core:
+  test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+microtensor-kv-cache:
+  test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+NOTES:
+  - Branch only; NO merge/push to hoplite/parion-f1e092d0.
+  - nightly-2026-09-02, no_std x86_64-unknown-none. No KVM claims.
+  - Commit idents: git -c user.name="Leonardo Martins"
+    -c user.email="cinelelo@gmail.com" commit -m "audit-merge-12: xN".
+  - expected_count gained one central-table key
+    ("shell/src/main.rs" => 17_212, Re-aim marked) — the union-collapse
+    recount for r_audit_door2's contested cell needed it keyed.

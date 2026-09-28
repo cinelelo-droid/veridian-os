@@ -476,10 +476,12 @@ mod tests {
         // — absorbed count is now 90.
         // Re-aim (userland-rt-r1): r_userlandrt_r1_corr reads the
         // central table — absorbed count 91.
+        // Re-aim (audit-merge-12): r_audit_merge12 reads the central
+        // table — absorbed count 92.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 91"),
-            "r_audit_merge4 central-table user census not re-aimed to 91"
+                .contains("users, 92"),
+            "r_audit_merge4 central-table user census not re-aimed to 92"
         );
     }
 
