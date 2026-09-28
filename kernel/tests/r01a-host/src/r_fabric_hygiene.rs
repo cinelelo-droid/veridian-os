@@ -151,10 +151,13 @@ mod tests {
             10,
             "grant_untyped domain census drifted — re-derive the shared-pool argument"
         );
+        // Re-aim (corr-probe-death-siblings): tmpfs's only bootstrap-
+        // untyped draw was the scratch-probe retype feeding the
+        // retired dead-holder sweep — it no longer retypes at all.
         let t = flat(&read_anchor(TMPFS));
         assert!(
-            t.contains("CSPACE_BOOTSTRAP_UNTYPED_SLOT"),
-            "tmpfs stopped drawing on the shared bootstrap untyped"
+            !t.contains("CSPACE_BOOTSTRAP_UNTYPED_SLOT"),
+            "tmpfs's scratch-probe retype returned"
         );
         // Spawned programs still carry no retype authority.
         let d = flat(&read_anchor(SPAWN_DOOR));

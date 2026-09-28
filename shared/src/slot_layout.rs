@@ -128,8 +128,17 @@ pub const DOMAIN_SERVICE_IRQ_NOTIF_SLOT: u64 = 102;
 /// never minted by init. First slot past the minted service band —
 /// clear of the claim/`requests:` span (≤87), DOMAIN_DMA_EVIDENCE_SLOT
 /// (73), and the 16+ IPC deposit window (≤3 outstanding under the
-/// loop-top deposit revoke, m-U-1). vfs/tmpfs use it for the
+/// loop-top deposit revoke, m-U-1). vfs/tmpfs used it for the
 /// sessions-full sweep (M-U2-2).
+///
+/// corr/probe-death-siblings (F-AVS-1 sibling, A-AVS-14): the sweep is
+/// retired in BOTH providers — a self-retyped R|W|G scratch TCB can
+/// never carry REVOKE, so the kernel's cross-root bind gate made every
+/// foreign tid read dead on AUTHORITY rather than death, and the reap
+/// path reaped live sessions. The slot stays reserved — retired, not
+/// free: no confirmed-dead oracle exists on the d3 wire, so nothing
+/// reaps a foreign session (the leaked slot is safer than reaping the
+/// living; registry's own probe is exempt — init mints it WRITE|REVOKE).
 pub const DOMAIN_SERVICE_PROBE_TCB_SLOT: u64 = 103;
 
 /// 27.8 (F-4): the claim-evidence `SYS_DMA_DOMAIN_CREATE` destination.

@@ -288,13 +288,13 @@ pub const SPAWN_ERR_FORBIDDEN: u64 = 14;
 /// and the refusal is typed (m-U2-6).
 pub const SPAWN_ERR_PROC_TABLE_FULL: u64 = 15;
 
-/// `SPAWN_ERR_STALE_BINDING` `16` — KILL's victim-identity check
-/// refused (a-i1-corr/A-I1-1): the band's TCB cap resolved live
-/// while the band's recorded spawn tid is dead — the cap's binding
-/// is stale and the live thread is an innocent on the recycled
-/// index. The honest answer is refuse: the door never deletes the
-/// wrong thread, and the sweep's corrected state — not a guessed
-/// victim — clears the band.
+/// `SPAWN_ERR_STALE_BINDING` `16` — KILL's victim-identity check's
+/// refusal (a-i1-corr/A-I1-1) — the check itself is RETIRED at
+/// corr/probe-death-siblings (F-AVS-1 sibling): the R|W|G scratch
+/// probe read every foreign tid dead on AUTHORITY, and the guarded
+/// state is unconstructible anyway (tids never reused, nothing
+/// rebinds a band TCB). The code stays reserved in the closed
+/// alphabet — never emitted, never reissued.
 pub const SPAWN_ERR_STALE_BINDING: u64 = 16;
 
 /// The service name the door registers under (`registry` OP_REGISTER).
@@ -405,21 +405,17 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 
 // ─── Track U-corr2 amendment (death-blind doors) ─────────────────
 //
-// M-U2-1 dead-epoch reclaim. A HELLO colliding with a bound epoch
-// (`bound_tid != sender`) probes the bound holder's liveness through
-// the door's scratch TCB — `SYS_TCB_BIND_THREAD` fails iff the
-// kernel's tid→thread table has no entry (the 28.7 reaper erased
-// the thread). The retyped probe object is never priority-
-// configured, so the bind applies NOTHING to a live holder — the
-// read-only liveness path a-wave4-corr (m-WAVE4-3) made structural,
-// superseding the same-priority no-op posture (M-U-1b). A PROVEN-dead
-// holder frees the epoch and
-// this HELLO is admitted; the reclaim is journaled
-// `pm epoch reclaimed dead-tid`. A dying-but-not-yet-reaped holder
-// still reads live — the next HELLO catches it, the same
-// convergence class the band sweep documents. Parking is not
-// death: a parked-but-alive holder is a legitimate lease and is
-// NEVER reclaimed — `busy` stands for as long as it lives.
+// M-U2-1 dead-epoch reclaim — RETIRED at corr/probe-death-siblings
+// (F-AVS-1 sibling, A-AVS-14): the probe was a `SYS_TCB_BIND_THREAD`
+// on an R|W|G scratch TCB, which fails every foreign tid on
+// AUTHORITY (the kernel's cross-root REVOKE gate), never on death —
+// so it freed LIVE bound epochs to any colliding HELLO. No
+// confirmed-dead oracle for a foreign tid exists on this wire, so a
+// bound epoch is released only by its holder's own CLOSE; a dead
+// holder's parked epoch leaks rather than being reaped on a false
+// proof (the leak is safer than reaping the living). Parking is
+// not death: a parked-but-alive holder is a legitimate lease —
+// `busy` stands for as long as the epoch is bound.
 //
 // M-U2-3 caller-class gate. `RUN`/`KILL`/`BUDGET` are init-
 // authority ops: a caller whose kernel-delivered `sender_tid` is a

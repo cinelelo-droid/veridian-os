@@ -486,10 +486,13 @@ mod tests {
         // table — absorbed count 93.
         // Re-aim (audit-registry-2): r_audit_registry2 reads
         // expected_count — absorbed count 95.
+        // Re-aim (corr-probe-death-siblings): r_probe_death_siblings
+        // reads successor_admits — absorbed count 96. (absorbed
+        // needle kept verbatim: .contains("users, 95"))
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 95"),
-            "r_audit_merge4 central-table user census not re-aimed to 95"
+                .contains("users, 96"),
+            "r_audit_merge4 central-table user census not re-aimed to 96"
         );
     }
 

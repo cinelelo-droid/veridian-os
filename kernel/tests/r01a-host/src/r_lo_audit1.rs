@@ -184,7 +184,7 @@ mod tests {
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
             // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
-            (TMPFS, 806), // Re-aim (tmpfs-exec): +63 — TFile attrs field + D3_VFS_ATTR arm // Re-aim (class3-r1-corr): +7 — CREATE-existing scrubs before truncate (R-CLASS3-2) // Re-aim (class3-corr): +7 — DELETE erases the freed arena span (F-C3B-2) // Re-aim (door2-corr): +15 — F-DOOR-4 tombstone gate
+            (TMPFS, 763), // Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling HELLO sweep + probe arming retired // Re-aim (tmpfs-exec): +63 — TFile attrs field + D3_VFS_ATTR arm // Re-aim (class3-r1-corr): +7 — CREATE-existing scrubs before truncate (R-CLASS3-2) // Re-aim (class3-corr): +7 — DELETE erases the freed arena span (F-C3B-2) // Re-aim (door2-corr): +15 — F-DOOR-4 tombstone gate
 // Re-aim (a-vfs-corr): +39 — the per-arm declared-
 // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
             // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
@@ -193,6 +193,7 @@ mod tests {
             // Re-aim (u2): +78 — the U-2 lazy sweep leg (sweep_cursor,
             // sweep_bounded, SWEEP_BUDGET) + the file doc header.
             (REGISTRY, 680), // Re-aim (registry-tidpin): +119 — member field + member decode + tombstone member rule + pin gate // Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header // Re-aim (door2-r1-corr): +33 scope field + badge gate // Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision // Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording
+        // Re-aim (corr-probe-death-siblings): tmpfs 806 -> 763 (sweep retired).
         ] {
             assert_eq!(
                 read_anchor(path).lines().count(),
@@ -600,8 +601,10 @@ mod tests {
         // Saturating generation bump on CREATE-claim.
         assert!(tf.contains("generation = files[f].generation.saturating_add(1)")
             || tf.contains("files[f].generation.saturating_add(1)"));
-        // Dead-holder sweep via the tcb probe.
-        assert!(tf.contains("tcb_bind_thread("));
+        // Dead-holder sweep via the tcb probe — Re-aim
+        // (corr-probe-death-siblings): retired (F-AVS-1 sibling); no
+        // confirmed-dead oracle exists on the wire, so nothing reaps.
+        assert!(!tf.contains("tcb_bind_thread("));
         // Loop-top deposit hygiene.
         assert!(tf.contains("let _ = cnode_revoke(out[13])"));
         // Pull discipline — lapse on non-NEXT, stage-bounded arms.

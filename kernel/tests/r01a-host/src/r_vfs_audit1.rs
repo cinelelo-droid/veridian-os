@@ -818,10 +818,14 @@ mod tests {
             tmp.contains("forhin0..D3_VFS_MAX_FDS{ifclosed.fds[h]!=0{tfds[idx][h]=None;}}"),
             "tmpfs OP_CLOSE fd clear moved"
         );
-        // The reaper clears ALL — the only complete path.
+        // Re-aim (corr-probe-death-siblings): the reaper all-clear
+        // rode the retired dead-holder sweep — the CLOSE arm's
+        // guarded clear is now the only fd-teardown path (no
+        // confirmed-dead oracle exists on the wire, so nothing
+        // reaps a foreign session).
         assert!(
-            tmp.contains("forhin0..D3_VFS_MAX_FDS{tfds[idx][h]=None;}"),
-            "tmpfs reaper all-clear moved"
+            !tmp.contains("forhin0..D3_VFS_MAX_FDS{tfds[idx][h]=None;}"),
+            "tmpfs's retired reaper all-clear returned"
         );
     }
 

@@ -144,12 +144,9 @@ use veridian_shared::syscall_abi::{is_lapse_word, SYS_CALL};
 use crate::pm_loader::{elf_demand_pages, spawn_driver_domain, DriverDomainSpec};
 use crate::proc_table;
 use crate::runtime::{
-    cnode_revoke, print, retype_endpoint, retype_tcb, tcb_bind_thread,
-    tcb_delete, tcb_set_priority,
+    cnode_revoke, print, retype_endpoint, tcb_delete, tcb_set_priority,
 };
-use crate::spawn_pool::{
-    self, SpawnPool, SPAWN_DOOR_EP_SLOT, SPAWN_DOOR_PROBE_TCB_SLOT,
-};
+use crate::spawn_pool::{self, SpawnPool, SPAWN_DOOR_EP_SLOT};
 use crate::tar::TarArchive;
 use veridian_shared::pm_pack::PM_REGISTRY_ENDPOINT_SLOT;
 
@@ -581,30 +578,20 @@ fn notify_registry_exit(tid: u64) {
     revoke_deposits(&out);
 }
 
-/// registry-lease: the janitor sweep's domain half — runs on the
-/// same reap entry points as `reap_dead_bands` (RUN / KILL /
-/// STATUS). Every recorded boot-domain tid is probed through the
-/// door's read-only scratch TCB (the same bind the HELLO reclaim
-/// uses); a proven-dead tid is cleared from the map — a recycled
-/// tid can never inherit a dead domain's pm-class name — and
-/// reported to the registry, where its leases tombstone under the
-/// registry's own proof. Fail-closed: an unarmed probe skips the
-/// whole pass — a false `dead` would clear the pm-class map itself.
-fn sweep_dead_domains(probe_tcb_armed: bool) {
-    if !probe_tcb_armed {
-        return;
-    }
-    unsafe {
-        let tab = &raw mut BOOT_DOMAIN_TIDS;
-        for i in 0..(*tab).len() {
-            let tid = (*tab)[i].0;
-            if tid != 0 && tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, tid) == u64::MAX {
-                (*tab)[i] = (0, "");
-                notify_registry_exit(tid);
-            }
-        }
-    }
-}
+// corr/probe-death-siblings (F-AVS-1 sibling, A-AVS-14):
+// `sweep_dead_domains` is retired — its liveness oracle was a
+// `tcb_bind_thread` on the R|W|G scratch TCB, which fails every
+// foreign tid on AUTHORITY (the kernel's cross-root REVOKE gate),
+// never on death: every live boot domain read dead, so RUN/KILL/
+// STATUS stripped pm-class membership from live domains and forged
+// NOTIFY_EXIT tombstones for them. pm holds no confirmed-dead
+// oracle over a foreign tid (the exit-status oracle covers only
+// pm's own band caps), so nothing clears the map: a stale entry is
+// inert — tids are never reused, so a recorded dead tid can never
+// send, and no future tid can inherit its pm-class name. The trade
+// — a dead boot domain's registry leases now leak (no reporter
+// exists for what pm cannot prove) — is safer than tombstoning
+// the living.
 
 /// The member resolve + ELF demand bound — RUN's arm-time
 /// preflight, factored so the RUNV arm runs it too (a refused
@@ -882,7 +869,7 @@ fn op_arg(out: &RecvOutput, stage: &mut ArgStage, pool: &mut SpawnPool) -> u64 {
 /// VSpace reclaim runs inside the kernel), the band's slots revoke,
 /// the row flips `killed` — the door-initiated death record — and
 /// the band rejoins the pool.
-fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
+fn op_kill(pid: u64, pool: &mut SpawnPool) -> u64 {
     reap_dead_bands(pool);
     let Some(index) = proc_table::find_pid(pid) else {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PID);
@@ -919,27 +906,16 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
         }
         Err(()) => {}
     }
-    // a-i1-corr/A-I1-1 victim-identity check: the band cap resolved
-    // live — but on a stale binding that live thread is an innocent
-    // on the recycled index. tid↔index is fixed for a thread's
-    // lifetime and nothing ever rebinds a band TCB, so the recorded
-    // spawn tid's own liveness is the identity test: bind the probe
-    // to it. A dead recorded tid under a live-resolving band cap is
-    // `kill: stale-binding` — refuse, never delete the wrong thread
-    // (the reap keeps its conservative shape: no guessed victim, no
-    // tolerated delete on an unproven binding). An unarmed probe
-    // cannot verify — the pre-fix path then stands (post-fix the
-    // stale state is unreachable anyway).
-    if probe_tcb_armed
-        && tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, pool.band_tid(band_index))
-            == u64::MAX
-    {
-        print("[SPAWN] kill: stale-binding\n");
-        // registry-lease: the probe just proved the recorded tid
-        // dead — report it; the registry re-proves anyway.
-        notify_registry_exit(pool.band_tid(band_index));
-        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_STALE_BINDING);
-    }
+    // corr/probe-death-siblings: the A-I1-1 victim-identity check is
+    // retired — its oracle was the same authority-blind scratch-TCB
+    // bind, so it read the recorded tid dead on every foreign
+    // authority class and could only refuse, never confirm. No
+    // replacement is needed: tid↔index is fixed for a thread's
+    // lifetime (tids are never reused), nothing ever rebinds a band
+    // TCB, and `band_dead_status` just proved the bound thread live
+    // on pm's own cap — so the live-resolving band cap and the live
+    // recorded tid cannot disagree; the stale-binding state is
+    // unconstructible.
     // The live teardown — the real TCB_DELETE is checked, never
     // tolerated: a refusal means the domain still runs and nothing
     // was torn down.
@@ -1014,15 +990,14 @@ fn spawn_door_server_entry() -> ! {
         "[SPAWN] registry register failed; serving unregistered\n"
     });
 
-    // M-U2-1: the door's tid-liveness probe — a scratch TCB retyped
-    // once into SPAWN_DOOR_PROBE_TCB_SLOT. `SYS_TCB_BIND_THREAD` on
-    // it resolves a tid to live-or-dead (fails iff the tid→thread
-    // table has no entry — the 28.7 reaper erased the thread) and is
-    // read-only on the probed thread: the never-priority-configured
-    // scratch applies nothing (a-wave4-corr/m-WAVE4-3). A failed
-    // retype leaves the door serving — the collision path then just
-    // reports `busy` (conservative, never a false reclaim).
-    let probe_tcb_armed = retype_tcb(SPAWN_DOOR_PROBE_TCB_SLOT) == 0;
+    // corr/probe-death-siblings: the M-U2-1 scratch-TCB liveness
+    // probe is retired — minted from the R|W|G rights ceiling, its
+    // `tcb_bind_thread` fails every foreign tid on AUTHORITY (the
+    // kernel's cross-root REVOKE gate), so it read every live holder
+    // dead. pm's confirmed-dead oracle is `band_dead_status` — the
+    // exit-status read on pm's OWN band caps — which the band sweep
+    // already rides; no oracle exists for foreign tids, so foreign-
+    // owned resources are never reaped on this door.
 
     // The door thread owns the allocator — a local, not shared state.
     let mut pool = SpawnPool::new();
@@ -1076,27 +1051,16 @@ fn spawn_door_server_entry() -> ! {
                     if out.words[2] != 0 || out.length < 3 || reserved != 0 {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
                     } else {
-                        // M-U2-1 dead-epoch reclaim: a HELLO colliding
-                        // with a bound epoch probes the bound holder's
-                        // liveness through the scratch TCB — a
-                        // PROVEN-dead tid frees the epoch and this
-                        // HELLO is admitted. A parked-but-alive holder
-                        // is a legitimate lease — parking is not death
-                        // — so `busy` stands while it lives.
-                        if bound_tid != 0
-                            && bound_tid != sender
-                            && probe_tcb_armed
-                            && tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, bound_tid)
-                                == u64::MAX
-                        {
-                            print("[SPAWN] pm epoch reclaimed dead-tid\n");
-                            bound_tid = 0;
-                            bound_name = None;
-                            // The dead holder's stage dies with its
-                            // epoch — never inherited by the reclaimer.
-                            stage.lapse();
-
-                        }
+                        // corr/probe-death-siblings: the M-U2-1
+                        // dead-epoch reclaim is retired — its "proven
+                        // dead" was the authority-blind scratch-TCB
+                        // bind, which read a LIVE bound holder dead
+                        // and handed its epoch to any colliding HELLO.
+                        // No confirmed-dead oracle exists for the
+                        // foreign bound tid on this wire, so a bound
+                        // epoch is released only by its holder's own
+                        // CLOSE: a dead holder's parked epoch leaks
+                        // (the leak is safer than reaping the living).
                         if bound_tid != 0 && bound_tid != sender {
                             sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
                         } else if let Some(ver) = sc::spawn_negotiate_version(
@@ -1212,7 +1176,8 @@ fn spawn_door_server_entry() -> ! {
                             }
                             sc::SPAWN_OP_RUN => {
                                 pull.lapse();
-                                sweep_dead_domains(probe_tcb_armed);
+                                // sweep_dead_domains retired — see the
+                                // corr/probe-death-siblings note above.
                                 op_run(&out.words, &mut pool)
                             }
                             sc::SPAWN_OP_RUNV => {
@@ -1248,7 +1213,8 @@ fn spawn_door_server_entry() -> ! {
                                 // optimistic window (a dead domain's
                                 // `exited` lands before the pull).
                                 reap_dead_bands(&mut pool);
-                                sweep_dead_domains(probe_tcb_armed);
+                                // sweep_dead_domains retired — see the
+                                // corr/probe-death-siblings note above.
                                 let pid = out.words[1];
                                 let found = proc_table::find_pid(pid);
                                 match found {
@@ -1270,8 +1236,10 @@ fn spawn_door_server_entry() -> ! {
                                         sc::SPAWN_ERR_UNSUPPORTED_VERSION,
                                     )
                                 } else {
-                                    sweep_dead_domains(probe_tcb_armed);
-                                    op_kill(out.words[1], &mut pool, probe_tcb_armed)
+                                    // sweep_dead_domains retired —
+                                    // see the corr/probe-death-
+                                    // siblings note above.
+                                    op_kill(out.words[1], &mut pool)
                                 }
                             }
                             sc::SPAWN_OP_BUDGET => {

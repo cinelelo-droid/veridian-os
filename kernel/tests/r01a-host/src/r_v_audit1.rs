@@ -568,10 +568,13 @@ mod tests {
     fn a_v1_7_tmpfs_close_stage_residue() {
         let stage_fill = "(&mut*(&rawmutSESS_STAGE))[idx].fill(0);";
         let tmpfs = flat(&read_anchor(TMPFS));
+        // Re-aim (corr-probe-death-siblings): the dead-holder sweep
+        // is retired — the CLOSE arm's fill is now the only
+        // stage-clear site, matching vfs's post-repair shape.
         assert_eq!(
             tmpfs.matches(stage_fill).count(),
-            2,
-            "tmpfs's stage-clears moved (sweep + CLOSE)"
+            1,
+            "tmpfs's stage-clears moved (CLOSE only — sweep retired)"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
         // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — the
@@ -652,15 +655,21 @@ mod tests {
             !vfs.contains("tcb_bind_thread("),
             "vfs's probe-is-death oracle returned"
         );
-        // tmpfs's dead-tid sweep + journal (unrepaired sibling —
-        // A-AVS-14's shared-idiom note tracks it for its own lane).
+        // Re-aim (corr-probe-death-siblings): A-AVS-14's shared
+        // idiom is now repaired in tmpfs — the authority-blind probe
+        // sweep is retired (no confirmed-dead oracle exists on the
+        // wire, so nothing reaps).
         let tmpfs = flat(&read_anchor(TMPFS));
         for needle in [
             "tcb_bind_thread(DOMAIN_SERVICE_PROBE_TCB_SLOT,dead_tid,)",
             "d3sessionreaped",
-            "sess.lapse_pull(idx);",
-            "sess.pull_next(idx)",
         ] {
+            assert!(
+                !tmpfs.contains(needle),
+                "tmpfs's retired probe sweep returned: `{needle}`"
+            );
+        }
+        for needle in ["sess.lapse_pull(idx);", "sess.pull_next(idx)"] {
             assert!(tmpfs.contains(needle), "tmpfs lost `{needle}`");
         }
         // Monotonic tids: a dead tid can never resolve a recycled

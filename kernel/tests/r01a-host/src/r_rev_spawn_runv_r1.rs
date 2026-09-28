@@ -55,12 +55,13 @@ mod tests {
         // Re-aim (merge spawn-runv-r1-rev): R-RL-1/REV-RUNV-R1-1
         // repaired on base — bind the REPAIRED shape: notify/sweep are
         // top-level items before program_preflight, one `fn op_run`.
+        // Re-aim (corr-probe-death-siblings): sweep_dead_domains is
+        // retired — the R|W|G probe could not prove a foreign tid
+        // dead; the ordering shrinks to notify < preflight <
+        // spawn_named < op_run.
         let notify = door
             .find("fn notify_registry_exit(tid: u64)")
             .expect("notify_registry_exit gone");
-        let sweep = door
-            .find("fn sweep_dead_domains(probe_tcb_armed: bool)")
-            .expect("sweep_dead_domains gone");
         let preflight = door
             .find("fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {")
             .expect("program_preflight gone");
@@ -69,7 +70,7 @@ mod tests {
             .find("fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {")
             .expect("op_run gone");
         assert!(
-            notify < sweep && sweep < preflight && preflight < spawn_named && spawn_named < op_run,
+            notify < preflight && preflight < spawn_named && spawn_named < op_run,
             "repaired ordering drifted — nothing nests inside program_preflight"
         );
         assert!(
@@ -104,11 +105,13 @@ mod tests {
         let notify = door
             .find("fn notify_registry_exit(tid: u64)")
             .expect("notify_registry_exit gone");
-        let sweep = door
-            .find("fn sweep_dead_domains(probe_tcb_armed: bool)")
-            .expect("sweep_dead_domains gone");
+        // Re-aim (corr-probe-death-siblings): the sweep leg is
+        // retired — the span now runs to program_preflight.
+        let span_end = door
+            .find("fn program_preflight(")
+            .expect("program_preflight gone");
         assert!(
-            !door[notify..sweep].contains("decode_name("),
+            !door[notify..span_end].contains("decode_name("),
             "notify leg gained a decode_name call"
         );
         // The corrected provenance note stands in the corr pin file.
@@ -152,17 +155,21 @@ mod tests {
             .find("if op != sc::SPAWN_OP_ARG {\n                            stage.lapse();")
             .expect("sender-scoped non-ARG lapse gone");
         assert!(busy < nonarg, "non-ARG lapse escaped the busy gate");
-        // All three epoch ends lapse the stage.
-        let reclaim = door.find("pm epoch reclaimed dead-tid").expect("reclaim gone");
-        assert!(door[reclaim..reclaim + 700].contains("stage.lapse();"));
+        // Re-aim (corr-probe-death-siblings): the dead-tid reclaim
+        // epoch end is retired — its journal and lapse are gone; the
+        // HELLO bind + CLOSE ends remain.
+        assert!(
+            !door.contains("pm epoch reclaimed dead-tid"),
+            "retired reclaim journal returned"
+        );
         assert_eq!(
             door.matches("pull.lapse();\n                            stage.lapse();").count()
                 + door.matches("pull.lapse();\n                        stage.lapse();").count(),
             2,
             "HELLO bind + CLOSE must each lapse the stage"
         );
-        // Exact census — the corrective's seven sites and no more.
-        assert_eq!(door.matches("stage.lapse()").count(), 7);
+        // Exact census — the corrective's six sites and no more.
+        assert_eq!(door.matches("stage.lapse()").count(), 6);
         // Owner-ERR and commit-leg preservation.
         assert!(door.contains("stage.lapse();\n        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)"));
         assert!(door.contains(

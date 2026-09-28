@@ -603,8 +603,10 @@ mod tests {
         );
         // Stage sweeps on both providers (CLOSE + sweep fills).
         // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — vfs
-        // carries only the CLOSE fill now; tmpfs keeps sweep + CLOSE.
-        for (name, src, want) in [("vfs", &vfs, 1usize), ("tmpfs", &tmp, 2)] {
+        // carries only the CLOSE fill now.
+        // Re-aim (corr-probe-death-siblings): the tmpfs sibling sweep
+        // retired too — both providers now carry only the CLOSE fill.
+        for (name, src, want) in [("vfs", &vfs, 1usize), ("tmpfs", &tmp, 1)] {
             assert_eq!(
                 src.matches("SESS_STAGE))[idx].fill(0);").count(),
                 want,

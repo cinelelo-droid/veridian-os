@@ -164,7 +164,10 @@ mod tests {
             "sc::SPAWN_OP_RUN|sc::SPAWN_OP_KILL|sc::SPAWN_OP_BUDGETifpool.tid_is_spawned(sender)",
             "retype_endpoint(SPAWN_DOOR_EP_SLOT)",
             "fnnotify_registry_exit(",
-            "fnsweep_dead_domains(",
+            // Re-aim (corr-probe-death-siblings): fn sweep_dead_domains
+            // retired — the R|W|G probe could not prove a foreign tid
+            // dead; stale BOOT_DOMAIN_TIDS entries are inert (tids are
+            // never reused).
             "member[..5].copy_from_slice(b\"user-\")",
             "demand+5>spawn_pool::SPAWNED_STAGE_SLOTS",
         ] {

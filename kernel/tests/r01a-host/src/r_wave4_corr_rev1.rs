@@ -242,14 +242,17 @@ mod tests {
             assert!(s.contains(needle), "TcbObject surface drifted: {needle}");
         }
         // Probe call-site census (per-site bind calls on the named
-        // scratch slot) — unchanged by the corrective.
+        // scratch slot). Re-aim (corr-probe-death-siblings): the
+        // tmpfs and spawn_door R|W|G scratch probes are retired —
+        // they read AUTHORITY, not death; only the registry's
+        // init-minted WRITE|REVOKE probe survives.
         for (path, slot, calls) in [
             (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize), /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */
-            (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 1),
             /* Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's probe —
              * no confirmed-dead oracle exists for a foreign tid on
              * this wire, so the sweep (and the row) is gone. */
-            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 3), /* Re-aim (registry-lease): +1 sweep_dead_domains */
+            (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 0),
+            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 0), /* Re-aim (corr-probe-death-siblings): sweep + stale-binding + HELLO reclaim retired */
         ] {
             let sf = flat(&read_anchor(path));
             assert_eq!(

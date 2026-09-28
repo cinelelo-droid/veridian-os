@@ -261,13 +261,13 @@ mod tests {
     #[test]
     fn sound_census_cells_and_reaim_marks() {
         for (path, needle) in [
-            ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 95"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 95"),
+            ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 96"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 96"),
             // Re-aim (rev-ts2-r3): TRACK-U | -row census re-aimed
             // 421 -> 422 for this lane's END row.
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 423"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 423"),
-            ("kernel/tests/r01a-host/src/r_audit_merge12.rs", "rows, 423"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 424"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 424"),
+            ("kernel/tests/r01a-host/src/r_audit_merge12.rs", "rows, 424"),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "Re-aim (rev-ts2-r3)"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "Re-aim (rev-ts2-r3)"),
             ("kernel/tests/r01a-host/src/r_audit_merge12.rs", "Re-aim (rev-ts2-r3)"),
@@ -275,7 +275,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_evid1.rs", "files, 58"),
             (
                 "kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs",
-                ".contains(\"users, 95\")",
+                ".contains(\"users, 96\")",
             ),
         ] {
             assert!(
@@ -289,7 +289,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 423, "TRACK-U |-row live recount drifted");
+        assert_eq!(rows, 424, "TRACK-U |-row live recount drifted"); // Re-aim (corr-probe-death-siblings): +1 END row. (absorbed: rows, 423)
         // The corrective's own re-aim marks survived the merge.
         for needle in [
             "Re-aim (corr/ts2-r3): m-TS2R2-2",

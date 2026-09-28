@@ -66,12 +66,14 @@ mod tests {
         // The op_arg-internal pair (bound-sender arm only).
         assert!(door.contains("let malformed = |stage: &mut ArgStage| -> u64 {\n        stage.lapse();"));
         assert!(door.contains("stage.lapse(); // the stage is consumed — committed or refused"));
-        // The epoch ends: dead-tid reclaim, HELLO bind, CLOSE.
-        let reclaim = door
-            .find("pm epoch reclaimed dead-tid")
-            .expect("reclaim journal gone");
-        let re = &door[reclaim..reclaim + 700];
-        assert!(re.contains("stage.lapse();"), "reclaim must lapse the dead stage");
+        // Re-aim (corr-probe-death-siblings): the dead-tid reclaim
+        // epoch end is retired — the R|W|G probe could not prove a
+        // foreign tid dead; its journal and lapse are gone. The
+        // HELLO bind + CLOSE ends remain.
+        assert!(
+            !door.contains("pm epoch reclaimed dead-tid"),
+            "retired reclaim journal returned"
+        );
         assert_eq!(door.matches("pull.lapse();\n                            stage.lapse();").count()
             + door.matches("pull.lapse();\n                        stage.lapse();").count(),
             2,
@@ -86,10 +88,12 @@ mod tests {
         assert!(door.contains(
             "if owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {\n                stage.lapse();"
         ));
-        // Exact census: the seven sites named above and no more.
+        // Exact census: the six sites named above and no more.
+        // Re-aim (corr-probe-death-siblings): -1 — the dead-tid
+        // reclaim epoch end (and its lapse) retired.
         assert_eq!(
             door.matches("stage.lapse()").count(),
-            7 /* Re-aim (merge door-9): r1-corr's 8 lapse sites minus the duplicated non-ARG leg = 7 */,
+            6 /* Re-aim (corr-probe-death-siblings): -1 — dead-tid reclaim lapse retired */ /* Re-aim (merge door-9): r1-corr's 8 lapse sites minus the duplicated non-ARG leg = 7 */,
             "stage.lapse() census drifted — audit every new site for sender scope"
         );
     }

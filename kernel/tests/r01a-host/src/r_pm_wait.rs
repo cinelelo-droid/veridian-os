@@ -251,10 +251,13 @@ mod tests {
             .find("sc::SPAWN_OP_STATUS=>{")
             .expect("STATUS arm gone");
         let arm_body = &f[arm..arm + 700];
+        // Re-aim (corr-probe-death-siblings): the domain sweep leg is
+        // retired — band_dead_status (pm's own cap + exit-status) is
+        // the confirmed-dead oracle that stays.
         assert!(
             arm_body.contains("reap_dead_bands(&mutpool);")
-                && arm_body.contains("sweep_dead_domains(probe_tcb_armed);"),
-            "STATUS lost its sweep legs"
+                && !arm_body.contains("tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT"),
+            "STATUS lost its band sweep leg or re-armed the retired probe"
         );
         // The caller-class gate covers the spawn-authority ops only —
         // STATUS must never join it (a spawned parent may wait).

@@ -89,14 +89,14 @@ mod tests {
         let notify = f
             .find("fnnotify_registry_exit(tid:u64)")
             .expect("notify moved");
-        let sweep = f
-            .find("fnsweep_dead_domains(probe_tcb_armed:bool)")
-            .expect("sweep moved");
+        // Re-aim (corr-probe-death-siblings): sweep_dead_domains is
+        // retired — the ordering requirement shrinks to notify <
+        // preflight < spawn_named < op_run.
         let op_run = f.find("fnop_run(words:&[u64;8]").expect("op_run moved");
         let spawn_named = f.find("fnspawn_named(").expect("spawn_named moved");
         assert!(
-            notify < sweep && sweep < preflight && preflight < spawn_named && spawn_named < op_run,
-            "R-RL-1: notify/sweep stand before program_preflight — no item nested inside it"
+            notify < preflight && preflight < spawn_named && spawn_named < op_run,
+            "R-RL-1: notify stands before program_preflight — no item nested inside it"
         );
         // program_preflight's body legitimately ends in `Ok(program)`;
         // the defect was that text living INSIDE an unclosed header.
@@ -270,23 +270,17 @@ mod tests {
             f.contains("letdead_tid=pool.band_tid(band_index);pool.release(band_index);notify_registry_exit(dead_tid);"),
             "kill ordering drifted"
         );
-        assert!(
-            f.contains("notify_registry_exit(pool.band_tid(band_index));"),
-            "stale-binding leg lost its report"
-        );
-        // Domain sweep: clear before report; fail-closed unarmed.
-        let dom = f.find("fnsweep_dead_domains").unwrap();
-        let clear = f[dom..].find("(*tab)[i]=(0,\"\");").unwrap();
-        let drep = f[dom..].find("notify_registry_exit(tid);").unwrap();
-        assert!(clear < drep, "map entry clears before the report");
-        assert!(
-            f[dom..].contains("if!probe_tcb_armed{return;}"),
-            "unarmed probe must skip the domain pass"
-        );
-        assert!(
-            f.matches("sweep_dead_domains(probe_tcb_armed);").count() >= 3,
-            "domain sweep must ride RUN/KILL/STATUS dispatch"
-        );
+        // Re-aim (corr-probe-death-siblings): the stale-binding
+        // report leg and the domain sweep are retired — the R|W|G
+        // scratch probe read AUTHORITY, not death. Stale
+        // BOOT_DOMAIN_TIDS entries are inert (tids never reused).
+        for needle in [
+            "notify_registry_exit(pool.band_tid(band_index));",
+            "fnsweep_dead_domains",
+            "sweep_dead_domains(probe_tcb_armed);",
+        ] {
+            assert!(!f.contains(needle), "retired probe leg returned: {needle}");
+        }
         // Agents join the map at spawn so their leases are sweepable.
         let l = flat(&read_anchor(LOADER));
         assert!(

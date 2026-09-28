@@ -180,23 +180,19 @@ mod tests {
     fn axis2_stale_identity_refusal_shape() {
         let d = read_anchor(SPAWN_DOOR);
         let kill = &d[pos(&d, "fn op_kill")..];
-        // `kill: stale-binding` first occurs in the arm's own comment
-        // — assert the load-bearing chain: probe bind → typed code →
-        // delete, plus the verbatim refusal strings all present.
+        // Re-aim (corr-probe-death-siblings): the scratch-probe
+        // identity check is RETIRED — its R|W|G oracle read every
+        // foreign tid dead on AUTHORITY, and the stale state is
+        // unconstructible (tids never reused, nothing rebinds a band
+        // TCB). The retirement note stays, the emission is gone, and
+        // the delete is the last step.
+        assert!(kill.contains("victim-identity check is"), "retirement note gone");
         for needle in ["kill: stale-binding", "sc::SPAWN_ERR_STALE_BINDING"] {
-            assert!(kill.contains(needle), "stale-check verbatim `{needle}` gone");
+            assert!(!kill.contains(needle), "retired stale-check verbatim `{needle}` returned");
         }
-        let bind_at = pos(kill, "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT");
-        let code_at = pos(kill, "sc::SPAWN_ERR_STALE_BINDING");
         let del_at = pos(kill, "tcb_delete(band.tcb_slot)");
-        assert!(
-            bind_at < code_at && code_at < del_at,
-            "op_kill's stale-check ordering moved"
-        );
-        assert!(
-            kill.contains("pool.band_tid(band_index)"),
-            "op_kill no longer binds the RECORDED tid"
-        );
+        let exit_at = pos(kill, "SPAWN_ERR_ALREADY_EXITED");
+        assert!(exit_at < del_at, "op_kill's probe→delete ordering moved");
         let p = flat(&read_anchor(SPAWN_POOL));
         assert!(
             p.contains("pubfnband_tid(&self,index:usize)->u64"),

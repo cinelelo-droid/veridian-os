@@ -177,34 +177,29 @@ pub const D3_OP_CLOSE: u64 = 0x39;
 // is the typed `read-only` refusal — the refusal is on the wire, not
 // silent.
 //
-// ── U-corr2 — session-liveness sweep (M-U2-2) ─────────────────────
+// ── U-corr2 — session-liveness sweep (M-U2-2) — RETIRED ─────────
 //
-// The session table's only release path was the owner's own
-// `D3_OP_CLOSE` — a holder that died mid-epoch (a killed or exited
-// client) leaked its slot forever, and four leaks bricked every
-// client behind `sessions-full`. v2's admission now sweeps before it
-// refuses: on `sessions-full` the provider probes every bound
-// session's owning tid through a self-retyped scratch TCB —
-// `SYS_TCB_BIND_THREAD` fails iff the kernel's tid→thread table has
-// no entry for it (the 28.7 reaper erased the thread; the scratch
-// TCB is never priority-configured — its probe bind applies nothing
-// to a live holder, read-only under a-wave4-corr/m-WAVE4-3). A
-// PROVEN-dead session is released
-// exactly as its owner's own `D3_OP_CLOSE` would: slot freed, owned
-// fds closed, armed pull lapsed, stage cleared — journaled
-// `d3 session reaped`. Admission then retries once; still full means
-// every holder is alive — the honest 5th-requester refusal stands.
+// corr/probe-death-siblings (F-AVS-1 sibling, A-AVS-14): the
+// dead-holder sweep is retired on BOTH providers. Its liveness
+// oracle was a `SYS_TCB_BIND_THREAD` on a self-retyped scratch TCB
+// minted under the R|W|G bootstrap rights ceiling: the kernel's
+// cross-root authority gate refuses every cross-root bind without
+// REVOKE, so the probe failed every foreign tid on AUTHORITY, never
+// on death — a full table reaped LIVE sessions.
 //
-// The dead-vs-parked distinction, verbatim: a session slot is
-// reclaimed only when its owning tid is proven dead by the liveness
-// probe; a parked-but-alive holder is a legitimate lease — parking
-// is not death. filereader's designed zombie parks ALIVE holding
-// vfs+tmpfs sessions: it survives every sweep, and a swept table
-// that still has no free slot still answers `sessions-full`.
+// The wire carries no confirmed-dead oracle for a foreign tid, so
+// the repaired shape refuses to reap: `sessions-full` is the
+// terminal answer while every slot is bound, and a dead holder's
+// slot is reclaimed only when its owning tid sends its own
+// `D3_OP_CLOSE`. The dead-vs-parked distinction collapses with the
+// sweep: a parked-but-alive holder is a legitimate lease — parking
+// is not death — and a dead holder's leaked slot is the named
+// residual (the leak is safer than reaping the living).
 //
-// No wire change: the sweep is provider-internal. `sessions-full`,
-// `no-session`, and the whole op/err alphabet are unchanged — a
-// client cannot tell whether its admission followed a sweep.
+// No wire change: the retirement is provider-internal.
+// `sessions-full`, `no-session`, and the whole op/err alphabet are
+// unchanged — a client cannot tell whether its admission would have
+// followed a sweep.
 //
 // ── A-U12-BULK — the bulk-read band (status: PROPOSED — Track U.12
 // lane) ────────────────────────────────────────────────────────────

@@ -145,8 +145,9 @@ mod tests {
             "[SPAWN] door thread armed",
             "registered as pm",
             "serving unregistered",
-            "SPAWN_DOOR_PROBE_TCB_SLOT",
-            "retype_tcb(SPAWN_DOOR_PROBE_TCB_SLOT)",
+            // Re-aim (corr-probe-death-siblings): the probe retype is
+            // retired — SPAWN_DOOR_PROBE_TCB_SLOT stays reserved in
+            // spawn_pool; the door no longer arms it.
             "PM_REGISTRY_ENDPOINT_SLOT",
         ] {
             assert!(door.contains(needle), "pm door lost {needle:?}");

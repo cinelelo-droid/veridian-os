@@ -87,13 +87,12 @@ use veridian_shared::slot_layout::SlotSpan;
 /// pm-root slot the spawn door's endpoint is retyped into.
 pub const SPAWN_DOOR_EP_SLOT: u64 = 1059;
 
-/// pm-root slot of the door's tid-liveness probe — a scratch TCB
-/// the door retypes once at arm (M-U2-1): `SYS_TCB_BIND_THREAD` on it
-/// resolves a tid to live-or-dead (fails iff the tid→thread table
-/// has no entry), and the probe is read-only on the holder — the
-/// never-priority-configured scratch applies nothing
-/// (a-wave4-corr/m-WAVE4-3). 944 sits inside the shell's U8-freed
-/// staging window
+/// pm-root slot of the door's retired tid-liveness probe — a scratch
+/// TCB the door once retyped at arm (M-U2-1), retired at
+/// corr/probe-death-siblings (F-AVS-1 sibling): the R|W|G scratch's
+/// `SYS_TCB_BIND_THREAD` fails every foreign tid on AUTHORITY, never
+/// on death. The slot stays reserved — retired, not free. 944 sits
+/// inside the shell's U8-freed staging window
 /// (944..999, vacant since the 3700..3760 relocation; the
 /// service-tail anchors at 940..943 are minted but the window is
 /// surveyed free).
@@ -301,11 +300,11 @@ impl SpawnPool {
     }
 
     /// The spawned thread's tid recorded on band `index` — 0 on a
-    /// released/unrecorded band. KILL's victim-identity check binds
-    /// the door's probe TCB to it (a-i1-corr/A-I1-1): tid↔index is
-    /// fixed for a thread's lifetime, so a dead recorded tid under a
-    /// live-resolving band cap is the stale-binding verdict, never a
-    /// victim to delete.
+    /// released/unrecorded band. KILL's victim-identity check once
+    /// probed it (a-i1-corr/A-I1-1) — retired at
+    /// corr/probe-death-siblings: tid↔index is fixed for a thread's
+    /// lifetime and nothing rebinds a band TCB, so the stale-binding
+    /// state is unconstructible without a probe.
     pub fn band_tid(&self, index: usize) -> u64 {
         if index < MAX_SPAWNED_PROGRAMS {
             self.tids[index]

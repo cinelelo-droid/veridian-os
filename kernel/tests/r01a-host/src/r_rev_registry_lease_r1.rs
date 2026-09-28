@@ -178,11 +178,14 @@ mod tests {
     #[test]
     fn rrl2_r1_stall_bound_understated() {
         let door = flat(&read_anchor(DOOR));
-        // The domain sweep census the doc counts: 16 entries, 3 sites.
+        // Re-aim (corr-probe-death-siblings): the domain sweep is
+        // retired — the R|W|G probe could not prove a foreign tid
+        // dead; the doc's 16-entry bound no longer applies (stale
+        // entries are inert: tids never reused).
         assert_eq!(
             door.matches("sweep_dead_domains(probe_tcb_armed);").count(),
-            3,
-            "domain sweep must ride exactly RUN/KILL/STATUS"
+            0,
+            "domain sweep must ride no dispatch arm (retired)"
         );
         assert!(
             door.contains("staticmutBOOT_DOMAIN_TIDS:[(u64,&'staticstr);16]"),
@@ -203,7 +206,7 @@ mod tests {
         );
         assert_eq!(
             door.matches("notify_registry_exit(").count() - 1, // minus the fn def
-            5, // Re-aim (pm-internals-r1-corr): +1 — the proc-table-full rollback now notifies the lease (F-PMINT-8)
+            3, // Re-aim (pm-internals-r1-corr): +1 — the proc-table-full rollback now notifies the lease (F-PMINT-8) // Re-aim (corr-probe-death-siblings): -2 — stale-binding report + sweep's map report retired
             "notify call-site census drifted"
         );
         let pool = flat(&read_anchor(POOL));
@@ -254,10 +257,15 @@ mod tests {
         for needle in [
             "pool.release(index);notify_registry_exit(dead_tid);",
             "pool.release(band_index);notify_registry_exit(dead_tid);",
-            "notify_registry_exit(pool.band_tid(band_index));",
         ] {
             assert!(door_contains(&read_anchor(DOOR), needle), "band report leg lost `{needle}`");
         }
+        // Re-aim (corr-probe-death-siblings): the stale-binding
+        // report leg is retired with its authority-blind probe.
+        assert!(
+            !door_contains(&read_anchor(DOOR), "notify_registry_exit(pool.band_tid(band_index));"),
+            "retired stale-binding report leg returned"
+        );
     }
 
     /// Verified sound — R-RL-4's documented precision matches the

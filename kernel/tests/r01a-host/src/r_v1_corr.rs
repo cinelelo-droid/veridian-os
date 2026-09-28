@@ -388,10 +388,13 @@ mod tests {
     fn a_v1_7_close_stage_parity_landed() {
         let stage_fill = "(&mut*(&rawmutSESS_STAGE))[idx].fill(0);";
         let tmpfs = flat(&read_anchor(TMPFS));
+        // Re-aim (corr-probe-death-siblings): the dead-holder sweep
+        // is retired — the CLOSE arm's fill is now the only
+        // stage-clear site, matching vfs's post-repair shape.
         assert_eq!(
             tmpfs.matches(stage_fill).count(),
-            2,
-            "tmpfs carries the sweep + CLOSE stage-clears"
+            1,
+            "tmpfs's stage-clears moved (CLOSE only — sweep retired)"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
         // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — the

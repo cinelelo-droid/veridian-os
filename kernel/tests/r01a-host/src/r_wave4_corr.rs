@@ -213,13 +213,13 @@ mod tests {
         }
         // The probe call sites name the read-only path — each site
         // documents that a bare scratch bind applies nothing.
+        // Re-aim (corr-probe-death-siblings): the tmpfs and
+        // spawn_door R|W|G scratch probes are retired (F-AVS-1
+        // siblings — every foreign tid read dead on AUTHORITY, so
+        // the sweeps reaped the living). Only the registry's
+        // init-minted WRITE|REVOKE probe survives.
         for (path, slot, calls) in [
             (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize), /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */
-            (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 1),
-            /* Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's probe —
-             * no confirmed-dead oracle exists for a foreign tid on
-             * this wire, so the sweep (and the row) is gone. */
-            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 3), /* Re-aim (registry-lease): +1 sweep_dead_domains */
         ] {
             let src = read_anchor(path);
             let sf = flat(&src);
@@ -233,10 +233,24 @@ mod tests {
                 "{path} probe call-site census drifted — re-derive m-WAVE4-3"
             );
         }
+        for (path, slot) in [
+            (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT"),
+            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT"),
+        ] {
+            let sf = flat(&read_anchor(path));
+            assert_eq!(
+                sf.matches(&format!("tcb_bind_thread({slot}")).count(),
+                0,
+                "{path}'s retired probe re-armed — re-derive m-WAVE4-3"
+            );
+        }
+        // Re-aim (corr-probe-death-siblings): the spawn_pool probe
+        // slot is retired (reserved, not free) — the read-only doc
+        // travels with the retired arming.
         let pool = flat(&read_anchor(SPAWN_POOL));
         assert!(
-            pool.contains("read-only") && pool.contains("a-wave4-corr"),
-            "spawn_pool probe doc no longer names the read-only path"
+            pool.contains("corr/probe-death-siblings"),
+            "spawn_pool probe retirement note missing"
         );
         // The §13 record row names the drift it legitimized: both
         // dispatch arm bodies + the A-U5-1 content hash.

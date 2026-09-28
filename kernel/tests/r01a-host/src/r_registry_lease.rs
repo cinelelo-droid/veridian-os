@@ -202,7 +202,9 @@ mod tests {
             "inout(\"r15\")REGISTRY_NOTIFY_DEADLINE_US",
             "OP_NOTIFY_EXIT",
             "revoke_deposits(&out)",
-            "fnsweep_dead_domains(probe_tcb_armed:bool)",
+            // Re-aim (corr-probe-death-siblings): sweep_dead_domains
+            // retired — the R|W|G probe could not prove a foreign tid
+            // dead; the name survives in the retirement note only.
             "letdead_tid=pool.band_tid(index);",
             "letdead_tid=pool.band_tid(band_index);",
         ] {
@@ -226,28 +228,20 @@ mod tests {
             kcap < krel && krel < krep,
             "kill must capture tid → release band → notify"
         );
-        // The stale-binding refusal already proved the tid dead —
-        // it reports before returning.
-        let stale = f.find("kill:stale-binding").unwrap();
-        assert!(
-            f[stale..].contains("notify_registry_exit(pool.band_tid(band_index));"),
-            "stale-binding leg lost its death report"
-        );
-        // Domain sweep rides the reap entry points — RUN, KILL,
-        // STATUS — and the map entry clears before the report.
-        assert!(
-            f.matches("sweep_dead_domains(probe_tcb_armed);").count() >= 3,
-            "domain sweep must ride RUN/KILL/STATUS"
-        );
-        let dom = f.find("fnsweep_dead_domains").unwrap();
-        let clear = f[dom..].find("(*tab)[i]=(0,\"\");").unwrap();
-        let drep = f[dom..].find("notify_registry_exit(tid);").unwrap();
-        assert!(clear < drep, "map clears before the report");
-        // Fail-closed: an unarmed probe runs no domain pass.
-        assert!(
-            f[dom..].contains("if!probe_tcb_armed{return;}"),
-            "unarmed-probe skip missing — a false dead would clear the map"
-        );
+        // Re-aim (corr-probe-death-siblings): the stale-binding
+        // report leg and the domain sweep are retired — the R|W|G
+        // scratch probe could never prove a foreign tid dead (it
+        // read AUTHORITY, not death), so nothing clears or reports
+        // on it. Stale BOOT_DOMAIN_TIDS entries are inert: tids are
+        // never reused, so a dead tid can never send and no future
+        // tid inherits its pm-class name.
+        for needle in [
+            "kill:stale-binding",
+            "sweep_dead_domains(probe_tcb_armed);",
+            "fnsweep_dead_domains",
+        ] {
+            assert!(!f.contains(needle), "retired probe leg returned: {needle}");
+        }
     }
 
     /// Coverage: a completed `spawn_agent` records the agent's bound

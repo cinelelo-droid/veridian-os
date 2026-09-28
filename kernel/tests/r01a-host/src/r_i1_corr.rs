@@ -118,12 +118,15 @@ mod tests {
         }
     }
 
-    /// A-I1-1 door side: `op_kill`'s victim-identity check — the
-    /// probe binds to the band's RECORDED spawn tid (tid↔index is
-    /// fixed for a life; nothing rebinds a band TCB) and a dead
-    /// recorded tid under a live-resolving band cap is
-    /// `kill: stale-binding`, verbatim — the refusal never deletes
-    /// and never reaps.
+    /// A-I1-1 door side — Re-aim (corr-probe-death-siblings): the
+    /// victim-identity check is RETIRED. Its oracle was the same
+    /// authority-blind R|W|G scratch-TCB bind (F-AVS-1 sibling), and
+    /// the guarded stale state is unconstructible anyway — tid↔index
+    /// is fixed for a thread's lifetime, nothing rebinds a band TCB,
+    /// and `band_dead_status` proves the bound thread live on pm's
+    /// own cap. The pin now asserts the retired shape: no
+    /// scratch-TCB probe, no stale-binding emission, and the
+    /// already-exited oracle leads straight into the checked delete.
     #[test]
     fn a_i1_1_kill_stale_identity_refusal_verbatim() {
         let door = flat(&read_anchor(SPAWN_DOOR));
@@ -132,28 +135,29 @@ mod tests {
             "[SPAWN]kill:stale-binding\\n",
             "returnsc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_STALE_BINDING)",
         ] {
-            assert!(door.contains(needle), "spawn_door.rs lost `{needle}`");
+            assert!(!door.contains(needle), "spawn_door.rs re-armed the retired `{needle}`");
         }
-        // The check sits between the already-exited probe and the
-        // live teardown — delete order is probe → identity → delete.
+        // Delete order is probe → delete directly: the
+        // already-exited oracle is the last authority check before
+        // the live teardown.
         let kill = door
             .find("fnop_kill(")
             .expect("op_kill gone");
         let body = &door[kill..kill + 4000.min(door.len() - kill)];
         let probe = body.find("SPAWN_ERR_ALREADY_EXITED").expect("probe gone");
-        let stale = body.find("SPAWN_ERR_STALE_BINDING").expect("stale check gone");
         let delete = body.find("tcb_delete(band.tcb_slot)").expect("delete gone");
+        assert!(probe < delete, "op_kill ordering broken: already-exited < delete");
         assert!(
-            probe < stale && stale < delete,
-            "op_kill ordering broken: already-exited < stale-check < delete"
+            !body.contains("SPAWN_ERR_STALE_BINDING"),
+            "the retired stale-binding refusal reappeared in op_kill"
         );
-        // The accessor the check names.
+        // The accessor the retired check named.
         let pool = flat(&read_anchor(SPAWN_POOL));
         assert!(
             pool.contains("pubfnband_tid(&self,index:usize)->u64"),
             "SpawnPool::band_tid gone"
         );
-        // The refusal code exists in the contract.
+        // The refusal code stays reserved in the closed alphabet.
         let contract = flat(&read_anchor(SPAWN_CONTRACT));
         assert!(
             contract.contains("pubconstSPAWN_ERR_STALE_BINDING:u64=16"),
