@@ -169,7 +169,7 @@ mod tests {
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 89, "central-table user census live recount drifted"); // Re-aim chain: ->88, audit-userland-rt -> 89.
+        assert_eq!(users, 90, "central-table user census live recount drifted"); // Re-aim chain: ->88, audit-userland-rt -> 89. // Re-aim (audit-merge-11): r_audit_merge11 joins the table -> 90.
 
         // The r_evid1 terminator census: fused to 56 inside 4cbeb349,
         // re-aimed to 57 by 74bd22af — single assert at live truth with
@@ -262,7 +262,7 @@ mod tests {
         // the fused needle (re-aimed 85 -> 86 for this lane) and zero
         // marker lines survive.
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 89\")")); // Re-aim (merge audit/userland-rt): absorbed needle 89
+        assert!(rd3.contains(".contains(\"users, 90\")")); // Re-aim (merge audit/userland-rt): absorbed needle 89 // Re-aim (audit-merge-11): absorbed needle 90
         assert!(rd3.contains("Re-aim (rev-door-3-l2-1)"));
         assert!(rd3.contains("Re-aim (rev-shell-envp-r2-1)"));
 
@@ -311,7 +311,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 411, "TRACK-U |-row census drifted"); // Re-aim chain: ->409, audit-urt->410, rev-pmint-r1->411
+        assert_eq!(rows, 412, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411, audit-merge-11->412
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
