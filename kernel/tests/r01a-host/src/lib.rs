@@ -10744,6 +10744,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcb_rev1",
         // Re-aim (tcg-ci): this lane's pin file admitted sorted.
         "r_tcg_ci",
+        // Re-aim (tcg-ci-r1): corrective pin file admitted sorted.
+        "r_tcg_ci_r1",
         "r_tcg_gate",
         // Re-aim (tcg-gate-r1): corrective pin file admitted sorted.
         "r_tcg_gate_r1",
@@ -11229,6 +11231,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcb-rev-1 |",
         // Re-aim (tcg-ci): this lane's ledger row admitted sorted.
         "| tcg-ci |",
+        // Re-aim (tcg-ci-r1): corrective ledger row admitted sorted.
+        "| tcg-ci-r1 |",
         "| tcg-gate |",
         // Re-aim (tcg-gate-r1): corrective ledger row admitted sorted.
         "| tcg-gate-r1 |",
@@ -12633,3 +12637,12 @@ pub mod r_shell_ps;
 // cached target/) + d-TC1-2 (upload skipped on cancel) assert the fix
 // shape and fail on this tree. Decl appended at END — every prior
 pub mod r_rev_tcg_ci_1;
+// `r_tcg_ci_r1` — the corr/tcg-ci-r1 corrective closing REV-TCG-CI-1's
+// 2m+3n in .github/workflows/tcg-smoke.yml: m-TC1-1 RUN_ROOT relocated
+// to runner.temp + upload glob repointed (a `!target/runs` cache
+// exclusion cannot prune an opaque dir entry — rejected), m-TC1-2
+// upload `if: failure() || cancelled()`, n-TC1-1 per-ref concurrency
+// group, n-TC1-2 workflow_dispatch, n-TC1-3 toolchain comment
+// corrected. Decl appended at END — every prior END-reaching reader
+// carries the successor_admits hatch.
+pub mod r_tcg_ci_r1;

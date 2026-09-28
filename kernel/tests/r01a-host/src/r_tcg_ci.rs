@@ -16,9 +16,10 @@
 //! (the script's HARNESS-FAIL preflight needs all three), the toolchain
 //! step adds x86_64-unknown-uefi (the bootloader target — missing it is
 //! a harness fail, not a boot fail), a job-level timeout-minutes bounds
-//! the whole run, and a failure-only actions/upload-artifact step ships
-//! the serial evidence dir. Nothing here asserts a *result* — CI green
-//! is the evidence.
+//! the whole run, and a failure-or-cancelled actions/upload-artifact
+//! step ships the serial evidence dir /* Re-aim (tcg-ci-r1): m-TC1-2 —
+//! the upload now also fires on a cancelled conclusion */. Nothing
+//! here asserts a *result* — CI green is the evidence.
 
 #[cfg(test)]
 mod tests {
@@ -38,7 +39,9 @@ mod tests {
     /// the script — with the three toolchain/runtime deps the script's
     /// own preflight dies on (qemu-system-x86_64, the OVMF pflash pair,
     /// an objcopy), the uefi target the bootloader build needs, a
-    /// job-level bound, and failure-only evidence upload.
+    /// job-level bound, and failure-or-cancelled evidence upload.
+    /// /* Re-aim (tcg-ci-r1): failure()|cancelled(), run dir moved to
+    ///    runner.temp — the upload glob moved with it (m-TC1-1/2). */
     #[test]
     fn workflow_wires_the_gate() {
         assert!(
@@ -60,7 +63,9 @@ mod tests {
             "timeout-minutes:",
             "if: failure()",
             "actions/upload-artifact@",
-            "target/runs/boot-smoke-*/",
+            /* Re-aim (tcg-ci-r1): m-TC1-1 relocated run dirs to
+               runner.temp — glob re-derived to the repaired truth. */
+            "runs/boot-smoke-*/",
             "contents: read",
         ] {
             assert!(wf.contains(needle), "tcg-smoke.yml missing {needle:?}");
