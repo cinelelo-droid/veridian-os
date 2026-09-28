@@ -402,13 +402,13 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run pmprobe (forbidden x3 + dies epoch-held), ps (pm epoch reclaimed dead-tid), run filereader (parked-alive leases), run fsbind x3 (dead leases -> 4/4), run fsprobe (sweep -> d3 session reaped x3/provider, admitted), round-2 fsbind x3 + fsprobe (FR survives sweep 2), quit"
+    echo "script=intended, not observed in the committed corr2 run: LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run pmprobe, ps, run filereader, run fsbind x3, run fsprobe, round-2 fsbind x3 + fsprobe, quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"
     echo "command=$full_cmd"
-    echo "note=TCG emulated-evidence for Track U-corr2 — 'a dead pm epoch is reclaimed (never busy-forever); dead D3 sessions are swept (never sessions-full-forever); badged callers get forbidden on RUN/KILL/BUDGET; a parked-alive lease is never reaped' — not hardware, not a performance claim"
+    echo "note=TCG launch record only; evaluate the serial log before claiming scripted behavior. The committed corr2 run starved before the session. Not hardware or a performance claim."
 } > "$cmd_side"
 
 # ── Ordered marker chains ────────────────────────────────────────────
@@ -626,8 +626,8 @@ CHAIN_S=(
 # (feat/user-elf-args). `export ECHO_V=lit` stages one envp slot;
 # `run echo a b` prints the pack-delivered argv/envp and exits argc
 # (the bye-7 readback convention — the shell's `wait pid=N exited
-# code=3` verdict carries the child's own argv count on the wire,
-# pid-bound to its `spawned echo pid=N state=live` ACK). `run echo`
+# code=3` verdict carries the child's own argv count on the wire).
+# The ordered chain below does not check matching PIDs. `run echo`
 # alone re-proves the argc=1 boundary. The `[ECHO]` program prints
 # are held-ring evidence on the console-claimed COM1 profile
 # (a-wave4-corr's allowed_io_ranges claim re-derivation), the same
