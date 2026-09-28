@@ -10759,6 +10759,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcg_gate_r2",
         // Re-aim (tcg-smoke-2): this lane's pin file admitted sorted.
         "r_tcg_smoke2",
+        // Re-aim (tcg-smoke-2-r1): corrective pin file admitted sorted.
+        "r_tcg_smoke2_r1",
         "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
         "r_u13",
         "r_u14",
@@ -11257,6 +11259,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         // Re-aim (tcg-smoke-2): this lane's ledger row admitted sorted.
         "| tcg-smoke-2 |",
+        // Re-aim (tcg-smoke-2-r1): corrective ledger row admitted sorted.
+        "| tcg-smoke-2-r1 |",
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| uart-rx |",
         // Re-aim (uart-rx-r1): corrective ledger row admitted sorted.
@@ -12708,3 +12712,12 @@ pub mod r_rev_tcg_ci_r1;
 // fix shape and fail on this tree; n-TS2-1..4 bound at current truth.
 // Decl appended at END — every prior END-reaching reader carries the
 pub mod r_rev_tcg_smoke2_1;
+
+// Re-aim (tcg-smoke-2-r1): the corr/tcg-smoke-2-r1 corrective closes
+// REV-TCG-SMOKE-2-1's minors + nits on tools/check-boot-smoke.sh —
+// spawn marker bound to the ACK tail (` state=live`), serial evidence
+// content-pinned, exit verdict one-line pid-bound, bogus refusal
+// tail-anchored, ps census bounded; n-TS2-4 deferred in the lane doc.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_tcg_smoke2_r1;

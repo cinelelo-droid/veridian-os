@@ -36,7 +36,8 @@
 #     pack seed census — one `pid N live <name>` per boot domain),
 #     `run bye 7` must ride the pm door's RUNV end-to-end (member
 #     resolve -> spawn -> ARG transport -> spawn_wait STATUS repoll
-#     -> the kernel-carried exit code `wait pid=N exited code=7`),
+#     -> the kernel-carried exit code `wait pid=N exited code=7`,
+#     pid-bound to the `spawned bye pid=N state=live` ACK),
 #     and `run nosuchprobe` must earn the door's typed refusal
 #     `no-such-program` — a wedge on the RUN path fails loud as a
 #     `shell_probe_fail=<step>` class, never a silent pass. bootcheck's
@@ -240,9 +241,15 @@ PROBE_PS_MARKER="processes (pm door LIST):"
 #   * bogus run — `run nosuchprobe` must earn the door's typed
 #     `no-such-program` refusal on its own line. A door that hangs
 #     or answers generic `malformed` is a wedge, not a pass.
-# Each leg's answer is fragment-encoded (one `|`-fragment per
-# con_write) so a splice between writes can never false-positive,
-# and each unanswered leg re-injects on the m-TG-1 retry cadence —
+# Leg answers are bound to the writes that produce them: the spawn
+# ACK carries a ` state=live` fragment only the ACK tail write emits
+# (m-TS2-1 — `spawned `/`bye`/` pid=` alone were borrowable from
+# boot lines, the command echo, and the wait verdict), the exit
+# verdict is matched on ONE line with its pid bound to a spawned
+# pid (n-TS2-1 — the verdict is a single atomic con_write), and the
+# bogus refusal is a single tail-anchored line (n-TS2-2 — its `: `/
+# `no-such-program` fragments could previously float across lines).
+# Each unanswered leg re-injects on the m-TG-1 retry cadence —
 # pm spawns last, so under TCG a not-yet-registered door reads
 # `pm: door absent or epoch busy` (transient), never the typed
 # refusal the probe awaits.
@@ -257,9 +264,21 @@ PROBE_PS_ROWS=(
 )
 PROBE_RUN_CMD="run bye 7"
 PROBE_BOGUS_CMD="run nosuchprobe"
-PROBE_RUN_SPAWN_MARKER="spawned |bye| pid="
-PROBE_RUN_EXIT_MARKER="wait pid=| exited code=7"
-PROBE_BOGUS_MARKER="run |nosuchprobe|: |no-such-program"
+# m-TS2-1: the spawn marker must carry a fragment only the ACK tail
+# write produces — ` state=live` (sole producer: shell's
+# `b" pid="…" state=live\r\n"` tail in cmd_run). Without it `spawned `
+# matches pre-prompt boot lines, `bye` the injected command's own
+# echo, and ` pid=` the wait verdict — a mangled or absent
+# `spawned bye pid=N state=live` line still passed whenever any
+# `wait pid=` landed, and shell_probe_fail=run-spawn could never
+# name that shape.
+PROBE_RUN_SPAWN_MARKER="spawned |bye| pid=| state=live"
+# n-TS2-2: the typed refusal composes several con_writes but lands
+# on ONE line — pin it tail-anchored so the command's own echo
+# (`veridian> run nosuchprobe`), the transient `pm: door absent …`
+# `: ` fragment, and a *different* run's `run <name>: no-such-program`
+# tail can never satisfy the leg cross-line.
+PROBE_BOGUS_LINE="run nosuchprobe: no-such-program"
 # How long to wait for probe answers once injected. The RX path
 # (UART DR IRQ -> rx drain -> ring -> shell READ) answers within a
 # minute on a healthy boot; the window exists so a wedged input path
@@ -293,6 +312,25 @@ probe_ps_rows_answered() {
         grep -aqE "  pid [0-9]+ live ${n}[[:space:]]*$" "$log_path" || return 1
     done
 }
+
+# n-TS2-3: the floor alone is a >=7 lower bound — bound the census
+# too. Prints each distinct live-row name outside the seed set plus
+# `bye` (legitimately live between a re-asked `run`'s spawn and its
+# verdict). A pm self-row or a dead domain mis-recorded `live` now
+# fails loud instead of passing inside the lower bound.
+probe_ps_census_extra() {
+    local name ok n
+    while read -r name; do
+        [[ -n "$name" ]] || continue
+        ok=0
+        for n in "${PROBE_PS_ROWS[@]}" bye; do
+            [[ "$name" == "$n" ]] && { ok=1; break; }
+        done
+        [[ "$ok" -eq 0 ]] && echo "$name"
+    done < <(grep -aoE '  pid [0-9]+ live [^[:space:]]+' "$log_path" \
+             | awk '{print $4}' | sort -u || true)
+}
+probe_ps_census_bounded() { [[ -z "$(probe_ps_census_extra)" ]]; }
 
 # Forbidden shapes: uppercase-only so OVMF's lowercase "failed to load
 # Boot0001" probe noise cannot false-positive; FATAL/PANIC prints are
@@ -598,18 +636,29 @@ wire_has() { grep -aqF "$1" "$log_path" 2>/dev/null; }
 # domain interleave) — presence only.
 wire_has_marker() { [[ -n "$(marker_span "$1" 1)" ]]; }
 
-# feat/tcg-smoke-2 shell-probe answer predicates. `run`'s reply is
-# composed across several con_write calls (`spawned ` + name +
-# ` pid=N state=live`, `run ` + name + `: ` + err-tag), so each leg
-# is a fragment marker — a splice between writes lands strictly
-# between fragments and can never satisfy them. The wait verdict
-# (`wait pid=N exited code=7`) is a single atomic write; its two
-# fragments pin the pid AND the kernel-carried code.
-probe_run_answered() {
-    wire_has_marker "$PROBE_RUN_SPAWN_MARKER" \
-        && wire_has_marker "$PROBE_RUN_EXIT_MARKER"
+# feat/tcg-smoke-2 shell-probe answer predicates. `run`'s ACK is
+# composed across con_write calls (`spawned ` + name +
+# ` pid=N state=live`), so it stays a fragment marker — now with the
+# ACK-tail-only ` state=live` fragment bound (m-TS2-1). The wait
+# verdict (`wait pid=N exited code=7`) is a single atomic write:
+# n-TS2-1 asserts it on ONE line with the pid bound to a pid the
+# spawn ACK actually carried — a `running`/`lapsed` verdict plus an
+# unrelated later ` exited code=7` can no longer compose a pass,
+# and every spawned pid that never reported `exited code=7` keeps
+# the leg unanswered (retries spawn fresh pids).
+probe_run_exit_answered() {
+    local pid
+    while read -r pid; do
+        [[ -n "$pid" ]] || continue
+        grep -aqE "wait pid=${pid} exited code=7[[:space:]]*$" "$log_path" && return 0
+    done < <(grep -aoE 'spawned bye pid=[0-9]+ state=live[[:space:]]*$' "$log_path" \
+             | grep -aoE '[0-9]+' || true)
+    return 1
 }
-probe_bogus_answered() { wire_has_marker "$PROBE_BOGUS_MARKER"; }
+probe_run_answered() {
+    wire_has_marker "$PROBE_RUN_SPAWN_MARKER" && probe_run_exit_answered
+}
+probe_bogus_answered() { grep -aqE "${PROBE_BOGUS_LINE}[[:space:]]*$" "$log_path"; }
 
 deadline=$(( $(date +%s) + timeout_s ))
 verdict=""
@@ -711,7 +760,8 @@ while [[ $(date +%s) -lt $deadline ]]; do
             echo "probe_retry=$probe_retries" >> "$cmd_side"
         fi
         if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER" \
-            && probe_ps_rows_answered && probe_run_answered && probe_bogus_answered; then
+            && probe_ps_rows_answered && probe_ps_census_bounded \
+            && probe_run_answered && probe_bogus_answered; then
             verdict="markers-complete"
             break
         fi
@@ -772,7 +822,28 @@ if [[ "$claim_mode" == "claimed" ]]; then
         say "MISSING marker: ps live proc rows (${PROBE_PS_ROWS[*]})"
         fail=1
     fi
-    scan_log presence "$PROBE_RUN_SPAWN_MARKER" "$PROBE_RUN_EXIT_MARKER" "$PROBE_BOGUS_MARKER" || fail=1
+    scan_log presence "$PROBE_RUN_SPAWN_MARKER" || fail=1
+    # n-TS2-1/n-TS2-2: pid-bound exit verdict + single-line typed
+    # refusal are predicate legs, not fragment markers.
+    if ! probe_run_exit_answered; then
+        echo "marker_missing=run exit verdict (wait pid=N exited code=7 bound to a spawned pid)" >> "$cmd_side"
+        say "MISSING marker: run exit verdict (pid-bound `wait pid=N exited code=7`)"
+        fail=1
+    fi
+    if ! probe_bogus_answered; then
+        echo "marker_missing=bogus refusal line ($PROBE_BOGUS_LINE)" >> "$cmd_side"
+        say "MISSING marker: bogus refusal line ($PROBE_BOGUS_LINE)"
+        fail=1
+    fi
+    # n-TS2-3: the ps census is bounded, not just floored — a live
+    # row outside the seed set + `bye` (pm self-row, a dead domain
+    # mis-recorded `live`) fails loud instead of passing silently.
+    if ! probe_ps_census_bounded; then
+        ps_extra="$(probe_ps_census_extra | paste -sd, -)"
+        say "UNEXPECTED ps live rows outside seed census: $ps_extra"
+        echo "ps_census_extra=$ps_extra" >> "$cmd_side"
+        fail=1
+    fi
 else
     # Unclaimed (or the claim never bound): the full SYS_PRINT set is
     # required, plus the prompt.
@@ -810,12 +881,12 @@ if [[ "$verdict" == "probes-unanswered" ]]; then
         if ! probe_ls_answered; then
             echo "shell_probe_fail=ls" >> "$cmd_side"
         fi
-        if ! { wire_has "$PROBE_PS_MARKER" && probe_ps_rows_answered; }; then
+        if ! { wire_has "$PROBE_PS_MARKER" && probe_ps_rows_answered && probe_ps_census_bounded; }; then
             echo "shell_probe_fail=ps" >> "$cmd_side"
         fi
         if ! wire_has_marker "$PROBE_RUN_SPAWN_MARKER"; then
             echo "shell_probe_fail=run-spawn" >> "$cmd_side"
-        elif ! wire_has_marker "$PROBE_RUN_EXIT_MARKER"; then
+        elif ! probe_run_exit_answered; then
             echo "shell_probe_fail=run-exit" >> "$cmd_side"
         fi
         if ! probe_bogus_answered; then
@@ -837,9 +908,12 @@ fi
 say "BOOT-FAIL — expected markers vs last wire state:"
 if [[ "$claim_mode" == "claimed" ]]; then
     report_markers=("${SMOKE_SPINE[@]}" "${UART_MARKERS[@]}" "$PROBE_PS_MARKER"
-                    "$PROBE_RUN_SPAWN_MARKER" "$PROBE_RUN_EXIT_MARKER" "$PROBE_BOGUS_MARKER")
+                    "$PROBE_RUN_SPAWN_MARKER")
     probe_ls_answered || say "  expected-but-absent: ls namespace headers (${PROBE_LS_MARKERS[*]} each as a sole line)"
     probe_ps_rows_answered || say "  expected-but-absent: ps live proc rows (${PROBE_PS_ROWS[*]})"
+    probe_run_exit_answered || say "  expected-but-absent: wait pid=N exited code=7 (pid-bound to a spawned ACK)"
+    probe_bogus_answered || say "  expected-but-absent: $PROBE_BOGUS_LINE"
+    probe_ps_census_bounded || say "  unexpected-present: ps live rows $(probe_ps_census_extra | paste -sd, -)"
 else
     report_markers=("${SMOKE_SPINE[@]}" "${SMOKE_SPINE_EXT[@]}" "${PM_CHAIN[@]}"
                     "${SMOKE_PRESENCE[@]}" "${CHOREO_EXPECT[@]}" "veridian> ")
