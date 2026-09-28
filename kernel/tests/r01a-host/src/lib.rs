@@ -10477,6 +10477,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_mtcore_rev1", /* Re-aim (mtcore-rev-1): the review pin file admitted at END */
         "r_cnode_audit1",
         "r_cnode_corr",
+        "r_cnode_gates",
         "r_cnode_rev1",
         "r_comp_audit1",
         "r_comp_corr",
@@ -10984,6 +10985,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class3-r3-corr |", /* Re-aim (class3-r3-corr): this lane's ledger row admitted sorted */
         "| class3-r3-rev-1 |", /* Re-aim (class3-r3-rev-1): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
+        "| cnode-gates |",
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -12267,3 +12269,13 @@ pub mod r_audit_merge8;
 // marker, emergency-path claim marker, fail-closed pending mode, and
 // the unwired OPTIONAL status.
 pub mod r_rev_tcg_gate;
+
+// Re-aim (cnode-gates): audit/cnode-gates — authoritative
+// capability-space gating matrix (docs/audits/CNODE-GATES.md):
+// every cap-taking verb enumerated at gate-code level with its
+// per-slot right and verdict; LEAST-PRIVILEGE.md §3 defers to it.
+// One under-gated pair pinned (d-CG-1: POLICY_INJECT/TCB_MIGRATE
+// target threads by raw TID — no Tcb cap, no isolation check;
+// fix needs an ABI change); MOVE's no-source-right and REVOKE's
+// rightless contracts re-pinned as intentional.
+pub mod r_cnode_gates;
