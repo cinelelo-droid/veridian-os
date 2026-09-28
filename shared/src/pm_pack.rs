@@ -69,10 +69,12 @@ pub const PM_PACK_VADDR: u64 = 0x0000_7500_0000_0000;
 /// (C-PM-1): 944 collided with bootcheck's `cnode_slot` — the build
 /// aborted on frame 0 on every bootcheck-staged profile. 1062 is the
 /// first free slot of the vacated door band: pm's own spawn consumed
-/// the ex-door EP/TCB/stack-head slots 1059..1061, and a survey of
-/// every init-root consumer (the `DRIVER_DOMAINS` specs, stage spans,
-/// sync pairs, grant stores, agent bands, frame bands) leaves
-/// 1062..1129 empty at pack-build time.
+/// the ex-door EP/TCB/stack-head slots 1059..1061, the watch's
+/// refusal-classifier probe is minted at 1063 by `spawn_pm` before
+/// the build runs, and a survey of every init-root consumer (the
+/// `DRIVER_DOMAINS` specs, stage spans, sync pairs, grant stores,
+/// agent bands, frame bands) leaves 1064..1129 empty at pack-build
+/// time.
 pub const PM_PACK_SCRATCH_SLOT: u64 = 1062;
 
 /// init-side VSpace staging address for pack frames.

@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-09-28T01:25:38Z
+BASE: a87d16d5 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/pm-failure-domain-r3
+VERDICT: FIXED — R-PFD-R2-1/2/3 closed. R-PFD-R2-1 (m): the
+two-pass/one-yield permanent confirm is replaced by a presence-proven
+verdict — a refused probe is split on SYS_TCB_FAULT_GET_SNAPSHOT
+against pm's own bound cap (slot 1060), which resolves the recorded
+(idx, gen) only while pm's incarnation still occupies its slot. A
+resolve means the foreign deleter's dying mark is in flight →
+TRANSIENT-MARK bounded re-poll; a refuse means the erase's binding
+sweep dead-bound the cap (erased) or pm is present only as the
+snapshot-less committed EXITED record (reaper-owned, irrevocable) →
+PERMANENT. Convergent with no yield heuristic: a restored mark
+rebinds the probe, a committed erase dead-binds the cap, and a live
+marked pm can never reach the permanent leg. R-PFD-R2-2 (n): the
+unbudgeted "confirming next yield" print is gone — all three retry
+classes (unarmed, transient-gate, transient-mark) print counted under
+PM_REFUSAL_PRINT_BUDGET with one suppression marker each. R-PFD-R2-3
+(n): pm_pack.rs's survey now names the 1063 probe mint and bounds the
+empty band at 1064..1129. Doc census rows updated to the
+presence-proven wording; review defect pins flipped to post-fix truth.
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 6329 passed; 1 failed; 19 ignored  (pre-sidecar run —
+the only failure is deliverables_present on the absent sidecar itself;
+final re-run below)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib  (final)
+test result: ok. 6330 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.70s
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.78s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (pre-existing future-incompat note)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.54s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.62s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.30s
+
+$ cargo check -p veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck / pm
+    all Finished `dev` profile — 0 errors (init keeps 1 pre-existing
+    deprecated-PanicInfo::payload warning; bootcheck keeps 2
+    pre-existing warnings)
+
+$ cd /tmp && cargo test --manifest-path <wt>/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed / ok. 1 passed; 0 failed
+
+$ cd /tmp && cargo test --manifest-path <wt>/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed / ok. 0 passed; 0 failed
+
+$ cd /tmp && cargo test --manifest-path <wt>/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed / ok. 0 passed; 0 failed

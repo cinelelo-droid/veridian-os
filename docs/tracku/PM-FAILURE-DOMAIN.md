@@ -30,7 +30,7 @@ the rest.
 Landed: **A, bounded**. init watches; on a terminal pm record it
 deletes pm's thread (the death-proof the registry's janitor arm
 needs — retried once per yield while the refusal stays transient;
-a probe-confirmed permanent refusal — pm already erased by a
+a presence-proven permanent refusal — pm already erased by a
 foreign eraser or committed to the reaper — takes the same
 already-deleted handling) and reports the tid via `OP_NOTIFY_EXIT`;
 the `pm` row tombstones and every later LOOKUP answers NOT_FOUND.
@@ -81,17 +81,25 @@ terminal loop calls `pm_delegation::watch_pm()` (the former bare
    `tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)`. A live pm binds —
    the refusal was a transient gate (the list above) and the delete
    is re-polled next yield. A refused probe means pm's tid is gone
-   or reaper-bound — the two permanence classes: a foreign erase
-   sweeps EVERY cap bound to pm's (idx, gen) including slot 1060
-   (`unbind_all_tcb_objects_bound_to`), so the bound probe refuses
-   forever; and a COMMITTED pending exit is the reaper's own
-   lifecycle, refused at `pending_exit_committed` until the exempt
-   erase lands, after which the bound probe refuses forever. The
-   permanent verdict confirms across one yield (a foreign deleter's
-   transient `dying` mark can fail-restore), then the watch takes
-   the already-deleted path — the foreign teardown already did the
-   death-proof the delete exists for: `PM_DELETED`, the notify, the
-   handled marker. A never-armed probe keeps the bounded
+   or reaper-bound. But a bare probe refusal cannot tell a
+   committed teardown from a foreign deleter's `dying` mark
+   mid-flight — the mark spans the deleter's lock-free
+   mark→purge→capture→gate stretch, which no yield count can bound
+   (R-PFD-R2-1: two refusals inside one mark→fail→restore window
+   would false-latch PERMANENT on a live pm). So the refused probe
+   is split on PRESENCE: `SYS_TCB_FAULT_GET_SNAPSHOT` on the
+   slot-1060 cap resolves pm's recorded (idx, gen) only while that
+   incarnation still occupies its slot. A resolve means the mark is
+   in flight — TRANSIENT-MARK, re-poll (the window's own bound
+   closes the classification: a restore rebinds the probe, a commit
+   dead-binds the cap). A refuse means the erase already committed
+   — the sweep dead-bound slot 1060 (`unbind_all_tcb_objects_bound_to`
+   sweeps EVERY cap bound to pm's (idx, gen)) — or pm is present
+   only as the snapshot-less committed EXITED record, the reaper's
+   own irrevocable lifecycle. Either way PERMANENT, presence-proven:
+   the watch takes the already-deleted path — the foreign teardown
+   already did the death-proof the delete exists for: `PM_DELETED`,
+   the notify, the handled marker. A never-armed probe keeps the bounded
    blind-retry posture. Every refusal print carries its class and a
    monotonic count and stops at `PM_REFUSAL_PRINT_BUDGET` (8) plus
    one suppression marker — no class can flood the UART. The truly
@@ -117,7 +125,7 @@ terminal loop calls `pm_delegation::watch_pm()` (the former bare
    consult traffic).
 4. **Twice-latched.** `PM_LOST` latches the death report;
    `PM_DELETED` latches only after the delete lands or a permanent
-   refusal is probe-confirmed, and only then do the notify and the
+   refusal is presence-proven, and only then do the notify and the
    handled marker fire. Afterwards the loop idles exactly as
    before. `PM_TID == 0` (pm never spawned) keeps the watch inert.
    Boundary: a terminal record is not irrevocable —
@@ -176,8 +184,8 @@ own roots, not pm's.
 | pm terminal state | watch sees | watch does |
 |---|---|---|
 | panic / ring-3 fault | FAULTED record | marker → TCB_DELETE (retried per yield while the refusal stays a transient gate — the only refusal class FAULTED can raise today) → NOTIFY_EXIT → tombstone |
-| kernel teardown / kill | KILLED record | marker → TCB_DELETE refuses permanently (the erase already ran in-stamp; the binding sweep dead-bound slot 1060) → probe-confirmed already-deleted path → NOTIFY_EXIT → tombstone (the foreign eraser owns the death-proof) |
-| clean exit | EXITED record | marker → TCB_DELETE refuses permanently (the committed exit is the reaper's own lifecycle; its exempt erase dead-binds the cap) → probe-confirmed already-deleted path → NOTIFY_EXIT → tombstone (unreachable today — no pm-side `process_exit` call site) |
+| kernel teardown / kill | KILLED record | marker → TCB_DELETE refuses permanently (the erase already ran in-stamp; the binding sweep dead-bound slot 1060) → presence-proven already-deleted path → NOTIFY_EXIT → tombstone (the foreign eraser owns the death-proof) |
+| clean exit | EXITED record | marker → TCB_DELETE refuses permanently (the committed exit is the reaper's own lifecycle; its exempt erase dead-binds the cap — and even pre-erase the snapshot-less record is presence-proven permanent) → presence-proven already-deleted path → NOTIFY_EXIT → tombstone (unreachable today — no pm-side `process_exit` call site) |
 | parked pre-serve (`park()`) | none — thread live | nothing (never registered; lookups already clean) |
 | live-lock in `serve` | none — undetectable | nothing (§13-class residual) |
 | never spawned | n/a | watch inert (`PM_TID == 0`) |

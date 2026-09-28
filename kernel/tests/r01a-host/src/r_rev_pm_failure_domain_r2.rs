@@ -29,11 +29,13 @@
 //!     the spawn-time arm verifies the door end-to-end.
 //!   * Slot 1063 is collision-free (1059/1060/1061/1062 neighbours
 //!     stand; pool band starts 1065; never delegated into pm's root).
-//!   * The budget gates the two counted legs (mutually exclusive per
-//!     boot); the doc's KILLED/EXITED census rows now match code.
+//!   * The budget gates the counted legs (mutually exclusive per
+//!     boot — now three classes after the r3 presence-oracle fix);
+//!     the doc's KILLED/EXITED census rows now match code.
 //!
 //! Filed (defect pins assert CURRENT truth so a corrective flips
-//! them):
+//! them — all three FIXED by `corr/pm-failure-domain-r3`, the pins
+//! now bind the post-fix truth):
 //! R-PFD-R2-1 (m): the permanent verdict confirms across ONE yield,
 //!      but the transient `dying` mark it guards against spans the
 //!      foreign deleter's lock-free mark→IPC-purge→capture→gate
@@ -45,16 +47,27 @@
 //!      in-tree caller foreign-deletes pm (init sole cap; sibling
 //!      gate needs a root-sharer; reaper/exempt paths keep `dying`
 //!      standing behind the committed record — permanent-true).
+//!      FIXED: permanence is presence-proven — a refused probe
+//!      re-reads pm's bound (idx, gen) via SYS_TCB_FAULT_GET_SNAPSHOT;
+//!      a resolving snapshot read means the mark window is still
+//!      open (transient-mark re-poll), so no live pm can latch the
+//!      permanent leg, and the window's own bound (restore → probe
+//!      binds; commit → cap dead-binds) closes the classification.
 //! R-PFD-R2-2 (n): the first-refusal `confirming next yield` print
 //!      sits outside `PM_REFUSAL_PRINT_BUDGET` and carries no count —
 //!      a live↔dying flap reprints it once per cycle, so the
 //!      "every refusal print is class-carrying, counted, and
 //!      budgeted" invariant is false for that leg.
+//!      FIXED: the leg is gone; all three refusal classes (unarmed,
+//!      transient-gate, transient-mark) print counted under the
+//!      budget with one suppression marker each.
 //! R-PFD-R2-3 (n): `shared/src/pm_pack.rs`'s survey still claims
 //!      "1062..1129 empty at pack-build time" — the probe mint at
 //!      1063 runs before `build_delegation_pack`, so 1063 is occupied
 //!      at pack-build time; doc-only staleness, but the survey reads
 //!      as a free-slot census.
+//!      FIXED: the survey names the 1063 probe mint and bounds the
+//!      empty band at 1064..1129.
 
 #[cfg(test)]
 mod tests {
@@ -227,10 +240,13 @@ mod tests {
     }
 
     /// SOUND — the watch's classify block: leg order is delete-ok →
-    /// unarmed → probe-bind (transient) → confirmed-permanent →
-    /// first-refusal arm; PM_DELETED gates both terminal legs' notify
-    /// + handled marker; the two counted legs share one counter and
-    /// each is budget-gated with a one-shot suppression marker.
+    /// unarmed → probe-bind (transient-gate) → presence split
+    /// (transient-mark | permanent); PM_DELETED gates both terminal
+    /// legs' notify + handled marker; the three counted legs share
+    /// one counter and each is budget-gated with a one-shot
+    /// suppression marker. Re-aim (pm-failure-domain-r3): the
+    /// yield-confirmed permanent leg + confirm-arm were replaced by
+    /// the presence-proven verdict.
     #[test]
     fn classify_leg_order_and_latch_gating() {
         let src = read_anchor(INIT_PM);
@@ -240,11 +256,13 @@ mod tests {
             .find("!*core::ptr::addr_of!(PM_PROBE_ARMED)")
             .unwrap();
         let probe = watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap();
-        let perm = watch.find("} else if probe_refused {").unwrap();
-        let first = watch.rfind("probe_refused = true").unwrap();
+        let snap = watch
+            .find("tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX")
+            .expect("no presence read on the probe-refused leg");
+        let perm = watch.rfind("pm delete refused permanently").unwrap();
         assert!(
-            del_ok < unarmed && unarmed < probe && probe < perm && perm < first,
-            "leg order must be success → unarmed → probe → permanent → confirm-arm"
+            del_ok < unarmed && unarmed < probe && probe < snap && snap < perm,
+            "leg order must be success → unarmed → probe → presence → permanent"
         );
         // Both terminal legs latch PM_DELETED before notify + handled.
         assert_eq!(
@@ -262,17 +280,18 @@ mod tests {
             2,
             "the handled marker must ride both terminal legs"
         );
-        // The confirm latch is armed only past the permanent leg and
-        // cleared inside the unarmed leg and the bind/transient leg.
-        let unarmed_leg = &watch[unarmed..probe];
-        let transient_leg = &watch[probe..perm];
-        assert!(
-            unarmed_leg.contains("probe_refused = false;"),
-            "the unarmed leg must clear probe_refused"
+        // All three retry classes share the one counted counter —
+        // unarmed, transient-gate, transient-mark.
+        assert_eq!(
+            watch.matches("delete_refusals += 1").count(),
+            3,
+            "every retry class must count under the shared budget"
         );
+        // The yield-count confirm latch is gone — permanence is
+        // presence-proven fresh each pass.
         assert!(
-            transient_leg.contains("probe_refused = false;"),
-            "the transient leg must clear probe_refused"
+            !watch.contains("probe_refused"),
+            "the heuristic confirm latch survived — re-derive R-PFD-R2-1"
         );
         // The classify block stays gated on lost && !deleted and the
         // loop still yields once per pass.
@@ -323,29 +342,46 @@ mod tests {
         );
     }
 
-    /// DEFECT R-PFD-R2-1 (m): the permanent class confirms on TWO
-    /// consecutive probe refusals one yield apart — a bool latch, not
-    /// a count — while the foreign `dying` mark it guards against
-    /// spans the deleter's lock-free purge+capture stretch, which a
-    /// single watch pass cannot bound. Two refusals inside one
-    /// mark→fail-restore window latch PM_DELETED on a live pm.
-    /// Latent: no in-tree caller foreign-deletes pm (init holds the
-    /// only cap; the sibling gate needs a root sharer; the only other
-    /// mark author is pm's own exit path).
+    /// DEFECT R-PFD-R2-1 (m) — FIXED (Re-aim
+    /// (pm-failure-domain-r3)): the pin now asserts the post-fix
+    /// truth. The yield-count confirm is gone: a refused probe is
+    /// split on PRESENCE — `SYS_TCB_FAULT_GET_SNAPSHOT` on the
+    /// slot-1060 cap resolves pm's recorded (idx, gen) only while
+    /// the incarnation still occupies its slot, so a live marked pm
+    /// resolves (transient-mark re-poll) and only an
+    /// erase-committed (cap dead-bound) or committed-exit
+    /// (snapshot-less record, reaper-owned) pm can reach the
+    /// permanent leg. The window's own bound closes the
+    /// classification: a restored mark rebinds the probe, a
+    /// committed erase dead-binds the cap — convergent without any
+    /// yield heuristic.
     #[test]
     fn confirm_window_is_heuristic_not_bound() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        // Current shape: a single bool flips on the first refusal and
-        // the second consecutive refusal latches permanent — no
-        // deeper confirm exists.
+        // Re-aim (pm-failure-domain-r3): no confirm state exists —
+        // the verdict is re-derived fresh each pass from presence.
         assert!(
-            flat(&watch).contains(&flat("let mut probe_refused = false;")),
-            "the two-pass confirm bool moved"
+            !watch.contains("probe_refused")
+                && !watch.contains("confirm_passes")
+                && !watch.contains("confirming next yield"),
+            "the heuristic confirm shape returned — R-PFD-R2-1 regressed"
         );
+        // The presence oracle sits on the probe-refused leg and its
+        // resolve arm is the transient-mark retry — never the latch.
+        let probe = watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap();
+        let snap = watch
+            .find("tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX")
+            .expect("the presence oracle is missing");
+        assert!(probe < snap, "the presence read must follow the probe");
+        let leg = &watch[snap..];
+        let marked = leg
+            .find("transient mark (probe: pm thread present, dying-marked)")
+            .expect("no transient-mark leg");
+        let perm = leg.find("pm delete refused permanently").unwrap();
         assert!(
-            !watch.contains("probe_refusals") && !watch.contains("confirm_passes"),
-            "a counted confirm appeared — re-derive R-PFD-R2-1"
+            marked < perm,
+            "the resolving arm must be the transient-mark retry, not the latch"
         );
         // Reach premise: pm has no self-exit call site and init holds
         // the only pm TCB cap — the only `dying` author that could
@@ -378,38 +414,49 @@ mod tests {
         );
     }
 
-    /// DEFECT R-PFD-R2-2 (n): the first-refusal confirm print sits
-    /// outside the print budget and carries no count — a live↔dying
-    /// flap reprints it once per cycle, so the "every refusal print is
-    /// class-carrying, counted, and budgeted" invariant is false for
-    /// that leg.
+    /// DEFECT R-PFD-R2-2 (n) — FIXED (Re-aim
+    /// (pm-failure-domain-r3)): the pin now asserts the post-fix
+    /// truth. Every retry-class print is budget-gated and counted —
+    /// the unbudgeted confirm print is gone; the transient-mark leg
+    /// (the mark-window case the old confirm print covered) counts
+    /// under the same shared budget.
     #[test]
     fn confirm_print_escapes_budget() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        let first = watch.rfind("probe_refused = true").unwrap();
-        let leg = &watch[first..];
         assert!(
-            leg.contains("pm delete refused — probe: pm thread gone or reaper-bound; confirming next yield"),
-            "the unbudgeted confirm print moved"
+            !watch.contains("confirming next yield"),
+            "the unbudgeted confirm print returned — R-PFD-R2-2 regressed"
         );
-        assert!(
-            !leg.contains("PM_REFUSAL_PRINT_BUDGET")
-                && !leg.contains("delete_refusals"),
-            "the confirm leg is now budget-gated/counted — re-derive R-PFD-R2-2"
+        // Every `pm delete refused` retry print carries the shared
+        // count and sits inside a budget gate — three classes.
+        assert_eq!(
+            watch.matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET").count(),
+            3,
+            "an ungated retry print exists — re-derive R-PFD-R2-2"
+        );
+        assert_eq!(
+            watch.matches("print_hex32(delete_refusals)").count(),
+            3,
+            "a retry print lost its count"
         );
     }
 
-    /// DEFECT R-PFD-R2-3 (n): the pack-scratch survey still claims the
-    /// door band is empty at pack-build time, but the probe mint at
-    /// 1063 runs before `build_delegation_pack` — the survey's "empty"
-    /// claim is stale at 1063.
+    /// DEFECT R-PFD-R2-3 (n) — FIXED (Re-aim
+    /// (pm-failure-domain-r3)): the pin now asserts the post-fix
+    /// truth. The survey names the 1063 probe mint and bounds the
+    /// empty band at 1064..1129; the mint still precedes the pack
+    /// build, which is why the correction was load-bearing.
     #[test]
     fn pack_survey_stale_past_probe_slot() {
         let pack = read_anchor(PM_PACK);
         assert!(
-            pack.contains("1062..1129 empty"),
-            "the stale pack-build survey claim moved — re-derive R-PFD-R2-3"
+            !pack.contains("1062..1129 empty"),
+            "the stale pack-build survey claim returned — R-PFD-R2-3 regressed"
+        );
+        assert!(
+            pack.contains("1064..1129 empty") && pack.contains("1063"),
+            "the corrected survey (probe at 1063, empty band 1064..1129) is missing"
         );
         // The mint really precedes the pack build in spawn_pm.
         let src = read_anchor(INIT_PM);
@@ -424,8 +471,9 @@ mod tests {
 
     /// SOUND — the doc's per-class census now matches code: KILLED's
     /// in-stamp erase and EXITED's reaper-owned lifecycle name the
-    /// probe-confirmed already-deleted path, and FAULTED keeps the
-    /// transient re-poll.
+    /// presence-proven already-deleted path, and FAULTED keeps the
+    /// transient re-poll. Re-aim (pm-failure-domain-r3): the census
+    /// path label follows the presence-oracle fix.
     #[test]
     fn doc_census_matches_code() {
         let doc = read_anchor(DOC);
@@ -433,7 +481,9 @@ mod tests {
             "the erase already ran in-stamp",
             "the foreign eraser owns the death-proof",
             "the committed exit is the reaper's own lifecycle",
-            "probe-confirmed already-deleted path",
+            // Re-aim (pm-failure-domain-r3): permanence is presence-
+            // proven, not probe-confirm-counted.
+            "presence-proven already-deleted path",
             "unreachable today — no pm-side `process_exit` call site",
             "PM_PROBE_TCB_SLOT",
             "PM_REFUSAL_PRINT_BUDGET",
@@ -457,9 +507,12 @@ mod tests {
         let unarmed = watch
             .find("!*core::ptr::addr_of!(PM_PROBE_ARMED)")
             .unwrap();
-        let perm = watch.find("} else if probe_refused {").unwrap();
-        assert!(unarmed < perm, "the unarmed leg must precede the permanent leg");
-        let leg = &watch[unarmed..perm];
+        // Re-aim (pm-failure-domain-r3): the permanent leg is the
+        // snapshot-refuse arm past the probe; the unarmed leg must
+        // still precede it and carry no terminal state.
+        let probe = watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap();
+        assert!(unarmed < probe, "the unarmed leg must precede the probe");
+        let leg = &watch[unarmed..probe];
         assert!(
             leg.contains("unclassified (probe unarmed)"),
             "the unarmed leg's distinct print moved"
