@@ -10709,6 +10709,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_tcg_gate_r1",
         // Re-aim (rev-tcg-smoke-2): review pin file admitted sorted.
         "r_rev_tcg_smoke2_1",
+        // Re-aim (rev-tcg-smoke-2-r1): re-review pin file admitted sorted.
+        "r_rev_ts2_r1",
         // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
         "r_rev_uart_rx_1",
         // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
@@ -11227,6 +11229,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-tcg-ci-r1 |",
         // Re-aim (rev-tcg-smoke-2): review ledger row admitted sorted.
         "| rev-tcg-smoke-2 |",
+        // Re-aim (rev-tcg-smoke-2-r1): re-review ledger row admitted sorted.
+        "| rev-tcg-smoke-2-r1 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
         "| rev-wave5 |",
@@ -12799,3 +12803,14 @@ pub mod r_shellsurf_r1_corr;
 // cheap nits. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_userlandrt_r1_corr;
+
+// Re-aim (rev-tcg-smoke-2-r1): the rev/tcg-smoke-2-r1 hostile
+// review of merged corr/tcg-smoke-2-r1 (merge 41e2c168,
+// docs/audits/REV-TCG-SMOKE-2-R1.md, verdict SOUND 0c/0M/1m/2n):
+// mechanism pins hold the single-`b" state=live` ACK-tail producer,
+// the one-line pid-bound exit verdict, the name-set-bounded ps
+// census, and the non-vacuous re-derivation (pre-fix shapes gone);
+// m-TS2R1-1 defect pin (r1 serial log existence-pinned) stays red by
+// design; n-TS2R1-1/2 bound at current truth. Decl appended at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_rev_ts2_r1;
