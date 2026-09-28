@@ -1,0 +1,14 @@
+TIMESTAMP: 2026-09-28 UTC (lane session)
+BASE: hoplite/parion-f1e092d0 @ 8774500a
+BRANCH: rev/least-privilege-1
+VERDICT: SOUND — 0c/0M/2m/2n. All 13 CapRights::ALL narrowings verify sufficient against a rebuilt verb→right gate map and a complete consumer walk (dest-position slot-0 only; doorbell RW load-bearing today; MSI mint ack-only, bound-on-mint). Filed: m-LP-1 doc overclaims SYS_CNODE_MOVE source GRANT (kernel consults none); m-LP-2 "20 residual sites" fails recount (29 literals). Nits: doorbell RW understated as band-shape; scratch-frame row omits dropped-READ door closure.
+GATES:
+ 1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+    tail: test result: ok. 6297 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.73s
+ 2. bash tools/check-abi-freeze.sh
+    tail: PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+          PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+          PASS: frozen surface identical to committed manifest (regen provenance verified)
+ 3. cargo check -p veridian-kernel --target x86_64-unknown-none (+ --features virtio, bringup-self-tests, iommu-program): all Finished dev profile, 0 errors.
+    cargo check: veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck — all Finished, 0 errors.
+ 4. cd /tmp crate tests — veridian-vfs-core: 1191+1 passed, 0 failed; microtensor-core: 63 passed, 0 failed; microtensor-kv-cache: 15 passed, 0 failed.
