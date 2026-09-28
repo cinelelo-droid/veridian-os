@@ -149,7 +149,7 @@ mod tests {
         assert!(successor_admits("| echo-envp-argc0 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            436
+            437 /* Re-aim (rev-echo-envp-argc0): +1 review row */
         );
     }
 }

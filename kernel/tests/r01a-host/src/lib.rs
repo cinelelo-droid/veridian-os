@@ -10668,6 +10668,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_door_8_r1",
+        // Re-aim (rev-echo-envp-argc0): review pin file admitted sorted.
+        "r_rev_echo_envp_argc0",
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11252,6 +11254,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-class-rrc-rev-c |",
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
         "| rev-door-3-l1-1 |", /* Re-aim (rev-door-3-l1-1): re-review ledger row admitted sorted */
+        // Re-aim (rev-echo-envp-argc0): review ledger row admitted sorted.
+        "| rev-echo-envp-argc0 |",
         // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
         "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
@@ -13031,3 +13035,10 @@ pub mod r_echo_readback_r1;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_echo_envp_argc0;
+// Re-aim (rev-echo-envp-argc0): the rev/echo-envp-argc0 hostile review
+// of the envp/argc0/bare-RUN echo chain (docs/reviews/
+// REVIEW-ECHO-ENVP-ARGC0-1.md, verdict SOUND — 0c/0M/0m/4n). Pins at
+// kernel/tests/r01a-host/src/r_rev_echo_envp_argc0.rs. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_echo_envp_argc0;
