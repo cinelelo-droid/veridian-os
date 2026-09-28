@@ -304,7 +304,9 @@ mod tests {
         // successor_admits (MODS/ROWS gate), not the central table.
         // Re-aim (audit-merge-10): +1 — r_audit_merge10 reads
         // expected_count (merged-truth cells) -> 86.
-        assert_eq!(users, 86, "central-table user census drifted");
+        // Re-aim (audit-pm-internals): +1 — r_audit_pmint reads
+        // expected_count for the pm/src module census -> 87.
+        assert_eq!(users, 87, "central-table user census drifted");
 
     }
 

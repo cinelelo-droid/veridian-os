@@ -464,10 +464,12 @@ mod tests {
         // absorbed count unchanged at 85.
         // Re-aim (audit-merge-10): r_audit_merge10 reads expected_count
         // — absorbed count is now 86.
+        // Re-aim (audit-pm-internals): r_audit_pmint reads
+        // expected_count for the pm/src census — absorbed count 87.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 86"),
-            "r_audit_merge4 central-table user census not re-aimed to 86"
+                .contains("users, 87"),
+            "r_audit_merge4 central-table user census not re-aimed to 87"
         );
     }
 
