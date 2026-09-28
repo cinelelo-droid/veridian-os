@@ -10669,6 +10669,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (registry-tidpin-rev-1): review pin file admitted sorted.
         "r_rev_registry_tidpin",
 
+        // Re-aim (rev-shell-envp-1): review pin file admitted sorted.
+        "r_rev_shell_envp_1",
         // Re-aim (slot-498-rev-1): re-review pin file admitted sorted.
         "r_rev_slot_498",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
@@ -11145,6 +11147,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
+        // Re-aim (rev-shell-envp-1): review ledger row admitted sorted.
+        "| rev-shell-envp-1 |",
         "| rev-wave5 |",
         "| sch-r1-corr |",
         "| sch-rev-1 |",
@@ -12410,3 +12414,17 @@ pub mod r_rev_door3_1;
 // `[BYE] env K=V` end-to-end. Decl appended at END — every prior
 // END-reaching reader carries the successor_admits hatch.
 pub mod r_shell_envp;
+
+// Re-aim (rev-shell-envp-1): the rev-shell-envp-1 decl appends at
+// END — hostile review of merged feat/shell-envp
+// (REV-SHELL-ENVP-1.md, REVISE 0c/0M/2m/1n): envp verified to ride
+// the validated ARG channel triple-gated (shell clip → spawn_runv
+// pre-validation → door header + seq/`=` decode); argv/envp boundary
+// seq-typed; bare-run envc=0 intact; zero ABI drift. Filed: m-SE-1
+// var-value charset ungated (read pipe_in rows + `$(cmd)` ≥0x7f
+// bytes bypass the claimed line-discipline invariant; refusal lands
+// as generic malformed past pm_open); m-SE-2 16-slot table vs
+// 8-entry envp all-or-nothing refuse; n-SE-1 bookkeeping/leak note.
+// Every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_shell_envp_1;

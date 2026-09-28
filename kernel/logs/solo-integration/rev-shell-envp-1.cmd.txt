@@ -1,0 +1,57 @@
+TIMESTAMP: 2026-09-28T04:20Z (gate run window)
+BASE: origin/hoplite/parion-f1e092d0 @ 1081c241
+BRANCH: rev/shell-envp-1
+VERDICT: REVISE — 0c/0M/2m/1n. envp transport verified at mechanism level (triple-gated bounds, seq-typed argv/envp boundary, `=` at >=1 by construction, bare-run envc=0 intact, zero ABI/wire bytes). m-SE-1: var-value charset ungated — `read` pipe_in rows + `$(cmd)` >=0x7f bytes bypass the claimed line-discipline invariant; refusal lands as generic malformed past pm_open. m-SE-2: 16-slot table vs 8-entry envp, all-or-nothing clip. n-SE-1: bookkeeping/whole-table leak note. Review-only — zero production bytes.
+
+GATES:
+
+== gate 1: host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6456 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.89s
+(r_rev_shell_envp_1: 11/11 green inside the suite; one interim re-aim — r_evid1 fn_body terminator census 49 -> 50 for the new pin file)
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: cargo check matrix (target x86_64-unknown-none) ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.88s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.40s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.60s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.00s
+$ cargo check -p {veridian-shared,shell,userland_rt,assistant,init,registry,bootcheck,bye} --target x86_64-unknown-none
+    each: Finished `dev` profile (all 8 clean; only pre-existing core future-incompat note)
+
+== gate 4: crate tests (from /tmp, RUST_MIN_STACK=16777216) ==
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s (doctest)
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 0 passed; 0 failed (doctest, none)
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed (doctest, none)
+
+== lane pin (scoped rerun) ==
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib r_rev_shell_envp_1
+running 11 tests
+test r_rev_shell_envp_1::tests::argv_envp_boundary_is_seq_typed ... ok
+test r_rev_shell_envp_1::tests::lane_bookkeeping ... ok
+test r_rev_shell_envp_1::tests::report_present ... ok
+test r_rev_shell_envp_1::tests::wire_surface_unchanged ... ok
+test r_rev_shell_envp_1::tests::defect_charset_refusal_past_door ... ok
+test r_rev_shell_envp_1::tests::bare_run_envc_zero_intact ... ok
+test r_rev_shell_envp_1::tests::envp_bounds_triple_gated ... ok
+test r_rev_shell_envp_1::tests::defect_table_cap_exceeds_wire_all_or_nothing ... ok
+test r_rev_shell_envp_1::tests::envp_eq_position_by_construction ... ok
+test r_rev_shell_envp_1::tests::note_whole_table_propagates_bookkeeping ... ok
+test r_rev_shell_envp_1::tests::defect_value_charset_ungated ... ok
+
+VERIFICATION LIMIT: no live TCG run on this box (no KVM; gates don't include TCG). Review was source-level — the defect pins assert defective shapes on the merged tree, not runtime evidence.
