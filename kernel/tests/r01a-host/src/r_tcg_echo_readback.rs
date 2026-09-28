@@ -104,9 +104,13 @@ mod tests {
         assert!(successor_admits("| tcg-echo-readback |"));
         let last = read_anchor("TRACK-U-NATIVE-USERLAND.md")
             .lines()
+            .filter(|line| line.starts_with("| "))
             .last()
             .unwrap()
             .to_string();
         assert!(last.starts_with("| tcg-echo-readback |") || successor_admits(&last));
+        assert!(read_anchor("TRACK-U-NATIVE-USERLAND.md")
+            .lines()
+            .any(|line| line.starts_with("| tcg-echo-readback |")));
     }
 }
