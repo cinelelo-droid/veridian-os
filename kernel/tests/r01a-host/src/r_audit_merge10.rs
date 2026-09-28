@@ -312,7 +312,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 421, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; Re-aim (audit-merge-11): ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418 (tip also gained a row since 417) Re-aim (audit-merge-12) kept.
+        assert_eq!(rows, 422, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; Re-aim (audit-merge-11): ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418 (tip also gained a row since 417) Re-aim (audit-merge-12) kept. // Re-aim (rev-vfs-reap): +1 — this lane's END row -> 422.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

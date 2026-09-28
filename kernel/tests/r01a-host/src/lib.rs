@@ -10723,6 +10723,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_uart_rx_r1_1",
         // Re-aim (rev-userland-rt-r1): re-review pin file admitted sorted.
         "r_rev_urt_r1",
+        // Re-aim (rev-vfs-reap): re-review pin file admitted sorted.
+        "r_rev_vfs_reap",
 
 
         "r_s1_corr",
@@ -11249,6 +11251,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
+        // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
+        "| rev-vfs-reap |",
         "| rev-wave5 |",
         "| sch-r1-corr |",
         "| sch-rev-1 |",
@@ -12894,3 +12898,11 @@ pub mod r_rev_ts2_r2;
 // (docs/audits/AUDIT-VFS-SERVER.md). Decl appended at END — every
 // prior END-reaching reader carries the successor_admits hatch.
 pub mod r_audit_vfssrv;
+
+// Re-aim (rev-vfs-reap): the rev/vfs-reap hostile review of merged
+// corr/vfs-reap (lane f9dc9ef9, merge 11231abe — closes F-AVS-1/2/3;
+// report docs/audits/REV-VFS-REAP.md) — verdict SOUND
+// 0c/0M/1m/4n, pins at
+// kernel/tests/r01a-host/src/r_rev_vfs_reap.rs. Decl appended at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_rev_vfs_reap;

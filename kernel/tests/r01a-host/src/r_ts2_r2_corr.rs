@@ -218,9 +218,9 @@ mod tests {
                 "users, 94",
             ),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 94"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 421"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 422"), // Re-aim (rev-vfs-reap): TRACK-U +1
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 94"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 421"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 422"), // Re-aim (rev-vfs-reap): TRACK-U +1
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 17"),
         ] {
             assert!(
