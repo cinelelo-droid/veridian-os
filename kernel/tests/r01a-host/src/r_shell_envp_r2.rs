@@ -185,8 +185,8 @@ mod tests {
         assert_in_order(
             body,
             &[
-                "if nlens[i] == 0 {\n            continue;",
-                "if !exported[i] {\n            continue;",
+                "if nlens[i] == 0 {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
+                "if !exported[i] {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
                 "envbuf[envc][n] = b'=';",
             ],
         );
@@ -200,9 +200,9 @@ mod tests {
     #[test]
     fn census_cells_at_post_fix_truth() {
         let shell = read_anchor(SHELL);
-        assert_eq!(shell.lines().count(), 17_230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "SHELL LoC drifted");
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */); /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */
-        assert_eq!(crate::current_value("census:SHELL_k"), "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */); /* Re-aim (shell-surface-r1-corr) */
+        assert_eq!(shell.lines().count(), 17_236 /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */, "SHELL LoC drifted");
+        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17236)" /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */); /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */
+        assert_eq!(crate::current_value("census:SHELL_k"), "17_236" /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */); /* Re-aim (shell-surface-r1-corr) */
     }
 
     /// Re-aims verified at post-fix truth: the review pin file's
@@ -222,7 +222,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge4.rs",
         ] {
             let s = read_anchor(f);
-            assert!(s.contains("17230") || s.contains("17_230"), "{f} SHELL cell stale"); // Re-aim (shell-surface-r1-corr) // Re-aim (echo-envp-argc0): cell 17212 -> 17230
+            assert!(s.contains("17236") || s.contains("17_236") /* Re-aim (corr-echo-envp-argc0-nits): cell 17230 -> 17236 */, "{f} SHELL cell stale"); // Re-aim (shell-surface-r1-corr) // Re-aim (echo-envp-argc0): cell 17212 -> 17230
         }
     }
 

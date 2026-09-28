@@ -66,13 +66,13 @@ mod tests {
             "exited code=30",
             "exited code=31",
             "exited code=9",
-            "envp positive reused bare PID",
-            "envp negative reused positive PID",
-            "bare RUN reused envp-negative PID",
+            "envp positive reused an earlier PID", // Re-aim (corr-echo-envp-argc0-nits): setwise wording
+            "envp negative reused an earlier PID", // Re-aim (corr-echo-envp-argc0-nits): setwise wording
+            "bare RUN reused an earlier PID", // Re-aim (corr-echo-envp-argc0-nits): setwise wording
             "if stage == \"envp-pos\":",
             "if stage == \"envp-neg\":",
-            "choices=(\"export\", \"args\", \"bare\", \"envp-pos\", \"envp-neg\", \"bare0\")",
-            "default=\"bare0\"",
+            "choices=(\"export\", \"args\", \"bare\", \"envp-pos\", \"envp-neg\", \"bare0\", \"bare-flood\")", // Re-aim (corr-echo-envp-argc0-nits): +bare-flood
+            "default=\"bare-flood\"", // Re-aim (corr-echo-envp-argc0-nits): chain end
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
@@ -111,9 +111,13 @@ mod tests {
         }
         let serial_path =
             repo_root().join("kernel/logs/solo-integration/echo-envp-argc0.serial.log");
+        // Re-aim (corr-echo-envp-argc0-nits): the verifier's default
+        // stage moved bare0 -> bare-flood; this lane's serial is scoped
+        // at bare0.
         let verified = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
+            .args(["--stage", "bare0"])
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -129,8 +133,7 @@ mod tests {
         let bound = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
-            .arg("--from-offset")
-            .arg(offset)
+            .args(["--stage", "bare0", "--from-offset", offset])
             .output()
             .expect("offset-bound serial verifier");
         assert!(
@@ -149,7 +152,7 @@ mod tests {
         assert!(successor_admits("| echo-envp-argc0 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            437 /* Re-aim (rev-echo-envp-argc0): +1 review row */
+            438 /* Re-aim (rev-echo-envp-argc0): +1 review row */ /* Re-aim (corr-echo-envp-argc0-nits): +1 row */
         );
     }
 }

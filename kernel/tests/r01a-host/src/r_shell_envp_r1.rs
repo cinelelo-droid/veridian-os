@@ -154,9 +154,9 @@ mod tests {
             body,
             &[
                 "let exported = unsafe { &*(&raw const SHELL_VAR_EXPORTED) };",
-                "if nlens[i] == 0 {\n            continue;",
-                "if !exported[i] {\n            continue;",
-                "env_clipped = true;\n            break;",
+                "if nlens[i] == 0 {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
+                "if !exported[i] {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
+                "env_clipped = true;\n                break;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
                 "envbuf[envc][n] = b'=';",
                 "run: envp exceeds the contract bounds",
                 "let Some(ep) = pm_open()",

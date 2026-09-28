@@ -10507,6 +10507,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib2",
         "r_contrib3",
         "r_contrib4",
+        // Re-aim (corr-echo-envp-argc0-nits): this lane's mod admitted sorted.
+        "r_corr_echo_envp_argc0_nits",
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11114,6 +11116,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        // Re-aim (corr-echo-envp-argc0-nits): this lane's ledger row admitted sorted.
+        "| corr-echo-envp-argc0-nits |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11419,13 +11423,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark // Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes
+        "census:SHELL" => "(SHELL, 17236)" /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */, // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark // Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3966usize)", // Re-aim (userland-rt-r1): 3,948 -> 3,966 (F-AURT-2 masked decode) // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes
+        "census:SHELL_k" => "17_236" /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */, // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -11561,14 +11565,14 @@ pub fn expected_count(path: &str) -> usize {
         // userland_rt/src module census pins every file's LoC.
         "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
         "userland_rt/src/d3_len.rs" => 46,
-        "shell/src/main.rs" => 17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
+        "shell/src/main.rs" => 17_236, /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
         "vfs_server/src/main.rs" => 1_215, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs
         // Re-aim (user-elf-args): new census key — the argv/envp
         // consumer template's LoC (the lane's r_user_elf_args census).
-        "user/echo/src/main.rs" => 149, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)
+        "user/echo/src/main.rs" => 149, /* Re-aim (echo-envp-argc0): +32 echo `--envp`/argc0 arms */ // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -13042,3 +13046,9 @@ pub mod r_echo_envp_argc0;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_rev_echo_envp_argc0;
+
+// ─── corr/echo-envp-argc0-nits: the corrective for rev/echo-envp-argc0's
+// five n-findings (doc word-range, bare-arm envp staging, pairwise-only
+// pid distinctness, mislabeled census comments, PR-prose misattribution).
+// Admitted at END per ledger convention.
+pub mod r_corr_echo_envp_argc0_nits;

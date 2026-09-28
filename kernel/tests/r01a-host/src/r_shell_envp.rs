@@ -104,8 +104,8 @@ mod tests {
             "SHELL_VAR_VLENS",
             "SHELL_VAR_EXPORTED", // Re-aim (shell-envp-r1): the export mark arenas in
             "for i in 0..SHELL_VARS_MAX",
-            "if nlens[i] == 0 {\n            continue;",
-            "if !exported[i] {\n            continue;", // Re-aim (shell-envp-r1)
+            "if nlens[i] == 0 {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
+            "if !exported[i] {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */, // Re-aim (shell-envp-r1)
             "envbuf[envc][..n].copy_from_slice(&names[i][..n]);",
             "envbuf[envc][n] = b'=';",
             "envbuf[envc][n + 1..n + 1 + v].copy_from_slice(&vals[i][..v]);",
@@ -167,7 +167,7 @@ mod tests {
         assert_in_order(
             body,
             &[
-                "if nlens[i] == 0 {\n            continue;",
+                "if nlens[i] == 0 {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
                 "let n = nlens[i] as usize;",
                 "envbuf[envc][n] = b'=';",
             ],

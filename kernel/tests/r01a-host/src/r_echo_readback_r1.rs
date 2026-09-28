@@ -104,7 +104,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            437 /* Re-aim (rev-echo-envp-argc0): +1 review row */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            438 /* Re-aim (rev-echo-envp-argc0): +1 review row */ /* Re-aim (corr-echo-envp-argc0-nits): +1 row */ /* Re-aim (echo-envp-argc0): +1 ledger row */
         );
     }
 }

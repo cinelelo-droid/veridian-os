@@ -43,7 +43,7 @@ mod tests {
             "rb\"spawned echo pid=([0-9]+) state=live\"",
             "rb\"wait pid=\" + first_pid + rb\" exited code=3\"",
             "rb\"wait pid=\" + second_pid + rb\" exited code=1\"",
-            "if first_pid == second_pid:",
+            "if second_pid in seen:", /* Re-aim (corr-echo-envp-argc0-nits): pairwise -> setwise `in seen` */
             "if first_wait >= next_prompt:",
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");

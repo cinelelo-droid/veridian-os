@@ -1,0 +1,38 @@
+TIMESTAMP: 2026-09-28T17:30:00Z
+BRANCH: corr/echo-envp-argc0-nits
+BASE: 0fb84004 (rev/echo-envp-argc0 head)
+TREE: dirty (lane WIP at run time)
+RUNNER: tools/check-echo-readback.sh --keep --timeout 1700
+SCOPE: corrective for rev/echo-envp-argc0's five nits (n-EAA-1..5) —
+doc `msg words 1..4`->`1..5`; shell `if !bare` guard around envp
+staging (n-EAA-2: a flooded export table cannot refuse a bare spawn
+that ships no envp); verifier PID distinctness setwise via `seen`
+(n-EAA-3); census re-aim comments relabeled per cell type (n-EAA-4);
+PR #3 body misattribution fixed (n-EAA-5). New `bare-flood` verifier
+stage + runner leg: 9 exported marks > RUNV budget, then
+`run --bare echo` must spawn to code=9.
+MERGE-ORDER: the ledger/census cells re-aimed here collide with the
+open corr-echo-gate-defaults/corr-bookkeeping-nits stack — whichever
+lands second must re-aim its `rows, NNN` cells and END inserts.
+echo_injection_offset=33511
+stop_reason=echo-readback-complete
+echo_gate=pid-bound-3-1-30-31-9 (flood leg appended; tag unchanged)
+VERDICT: PASS: argument pid=9 code=3; bare pid=10 code=1; envp pid=11 code=30 pid=12 code=31; bare-RUN pid=13 code=9; flooded-bare pid=14 code=9
+GATES: Python verifier fixtures 7/7 PASS; host suite re-derived at
+HEAD; ABI freeze PASS; kernel default/virtio/bringup-self-tests/
+iommu-program and userland cargo checks PASS; QEMU TCG PASS bound to
+injection offset 33511.
+TCG_COMMAND: tools/check-echo-readback.sh --keep --timeout 1700
+TCG_CONFIG: -accel tcg -cpu max -machine q35 -display none -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -chardev pipe,id=com1
+TCG_SERIAL_PATH: kernel/logs/solo-integration/corr-echo-envp-argc0-nits.serial.log
+TCG_SERIAL_NORMALIZATION: none; committed copy is the raw capture byte-for-byte so --from-offset re-verifies it
+TCG_SERIAL_SHA256: da8510f8f9dc70024017cb594717b9a6658e10f5ef0d7c17e59aba03362a96e2
+TCG_RAW_SERIAL_SHA256: da8510f8f9dc70024017cb594717b9a6658e10f5ef0d7c17e59aba03362a96e2
+TCG_INJECTION_OFFSET_RAW: 33511
+TCG_RESULT: PASS: argument pid=9 code=3; bare pid=10 code=1; envp pid=11 code=30 pid=12 code=31; bare-RUN pid=13 code=9; flooded-bare pid=14 code=9
+NOTE: the first TCG attempt at this HEAD serial-passed every leg but
+the runner exited echo-unanswered — the verifier closed the
+prompt-window at `veridian> ` bound after the command echo while the
+belated prompt had glued ONTO the ACK line (`veridian> spawned echo
+pid=14`). Window now closes at the first prompt after the ACK line;
+the same serial re-verifies byte-for-byte.

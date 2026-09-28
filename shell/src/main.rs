@@ -618,41 +618,47 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     // `bad byte` class, the `for` var's own gate) — the console's
     // printable-ASCII discipline is no longer load-bearing, so the
     // only refusal class left at staging is the bounds one.
-    let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
-    let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
-    let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
-    let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
-    let exported = unsafe { &*(&raw const SHELL_VAR_EXPORTED) };
+    // corr/echo-envp-argc0-nits (n-EAA-2): the bare arm carries no
+    // envp at all — RUN's record is honest argc=0/envc=0 — so a
+    // flooded export table must not refuse a spawn that sends none.
+    // Staging runs only on the RUNV arm.
     let mut envbuf = [[0u8; sc::SPAWN_ARG_BYTES]; sc::SPAWN_ENVP_MAX];
     let mut envlens = [0u8; sc::SPAWN_ENVP_MAX];
-    let mut envc = 0usize;
-    let mut env_clipped = false;
-    for i in 0..SHELL_VARS_MAX {
-        if nlens[i] == 0 {
-            continue;
-        }
-        if !exported[i] {
-            continue;
-        }
-        let n = nlens[i] as usize;
-        let v = vlens[i] as usize;
-        if envc >= sc::SPAWN_ENVP_MAX || n + 1 + v >= sc::SPAWN_ARG_BYTES {
-            env_clipped = true;
-            break;
-        }
-        envbuf[envc][..n].copy_from_slice(&names[i][..n]);
-        envbuf[envc][n] = b'=';
-        envbuf[envc][n + 1..n + 1 + v].copy_from_slice(&vals[i][..v]);
-        envlens[envc] = (n + 1 + v) as u8;
-        envc += 1;
-    }
-    if env_clipped {
-        refuse_line(con, "run: envp exceeds the contract bounds (8 entries, 32 bytes each)");
-        return;
-    }
     let mut envp: [&[u8]; sc::SPAWN_ENVP_MAX] = [b""; sc::SPAWN_ENVP_MAX];
-    for i in 0..envc {
-        envp[i] = &envbuf[i][..envlens[i] as usize];
+    let mut envc = 0usize;
+    if !bare {
+        let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
+        let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
+        let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
+        let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+        let exported = unsafe { &*(&raw const SHELL_VAR_EXPORTED) };
+        let mut env_clipped = false;
+        for i in 0..SHELL_VARS_MAX {
+            if nlens[i] == 0 {
+                continue;
+            }
+            if !exported[i] {
+                continue;
+            }
+            let n = nlens[i] as usize;
+            let v = vlens[i] as usize;
+            if envc >= sc::SPAWN_ENVP_MAX || n + 1 + v >= sc::SPAWN_ARG_BYTES {
+                env_clipped = true;
+                break;
+            }
+            envbuf[envc][..n].copy_from_slice(&names[i][..n]);
+            envbuf[envc][n] = b'=';
+            envbuf[envc][n + 1..n + 1 + v].copy_from_slice(&vals[i][..v]);
+            envlens[envc] = (n + 1 + v) as u8;
+            envc += 1;
+        }
+        if env_clipped {
+            refuse_line(con, "run: envp exceeds the contract bounds (8 entries, 32 bytes each)");
+            return;
+        }
+        for i in 0..envc {
+            envp[i] = &envbuf[i][..envlens[i] as usize];
+        }
     }
     let Some(ep) = pm_open() else {
         refuse_line(con, "pm: door absent or epoch busy");

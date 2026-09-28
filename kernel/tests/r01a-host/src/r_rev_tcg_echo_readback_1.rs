@@ -93,6 +93,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 437 /* Re-aim (rev-echo-envp-argc0): +1 review row */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "TRACK-U row census drifted");
+        assert_eq!(rows, 438 /* Re-aim (corr-echo-envp-argc0-nits): -> 438. */ /* Re-aim (rev-echo-envp-argc0): +1 review row */ /* Re-aim (echo-envp-argc0): +1 ledger row */, "TRACK-U row census drifted");
     }
 }
