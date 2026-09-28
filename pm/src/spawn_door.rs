@@ -139,7 +139,7 @@ use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvO
 use veridian_shared::ddenv::DdenvArgs;
 use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::spawn_contract as sc;
-use veridian_shared::syscall_abi::SYS_CALL;
+use veridian_shared::syscall_abi::{is_lapse_word, SYS_CALL};
 
 use crate::pm_loader::{elf_demand_pages, spawn_driver_domain, DriverDomainSpec};
 use crate::proc_table;
@@ -402,7 +402,10 @@ pub fn serve() -> ! {
 
 /// Decode the RUN name field (`w[1..5]`, `ServiceName` layout) into a
 /// validated `name` — flat-member charset only (the tar member is
-/// `name.elf`; no separators, no dots, NUL-terminated).
+/// `name.elf`; no separators, no dots, NUL-terminated). F-DOOR2-3:
+/// sentinel-shaped names are unmintable (below) — the field words ride
+/// the STATUS/LIST pull verbatim, so a packed word that IS a pull
+/// sentinel would collide with stream control mid-pull.
 fn decode_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
     let mut field = [0u8; 32];
     for (i, w) in words[1..5].iter().enumerate() {
@@ -419,6 +422,18 @@ fn decode_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
     for &b in &field[..len] {
         let ok = b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
         if !ok {
+            return None;
+        }
+    }
+    // F-DOOR2-3: the name words ride the NEXT pull verbatim — under
+    // the contract's exact-word sentinel rule a packed field word
+    // equal to `SPAWN_OP_DONE`/`SPAWN_OP_ERR` (or in the kernel lapse
+    // band) would read as stream control mid-pull, so such names are
+    // unmintable — the `d3_wire_name_ok` precedent (F-VFS-1-2): the
+    // refused set derives from the constants, the refusal is the
+    // typed `malformed`.
+    for &w in &words[1..5] {
+        if w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w) {
             return None;
         }
     }

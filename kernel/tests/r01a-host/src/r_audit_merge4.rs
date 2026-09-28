@@ -270,7 +270,9 @@ mod tests {
         // FATAL-print censuses -> 71.
         // Re-aim (audit-merge-8): +1 — r_audit_merge8 reads
         // expected_count/current_value for the contested-census cells -> 72.
-        assert_eq!(users, 72, "central-table user census drifted");
+        // Re-aim (door-3): +1 — r_door_3 reads current_value
+        // (decode_name census) + successor_admits -> 73.
+        assert_eq!(users, 73, "central-table user census drifted");
 
 
     }

@@ -10504,6 +10504,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door2_r1_rev1", /* Re-aim (door2-r1-rev-1): this lane's pin mod admitted sorted */
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
+        "r_door_3", /* Re-aim (door-3): this lane's pin mod admitted sorted */
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
@@ -11009,6 +11010,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
         "| door-8-r1 |", /* Re-aim (door-8-r1): this lane's ledger row admitted sorted */
         "| door-8-r1-rev-1 |", /* Re-aim (door-8-r1-rev-1): this lane's ledger row admitted sorted */
@@ -11335,7 +11337,7 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
         "init/src/runtime.rs" => 521, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
-        "pm/src/spawn_door.rs" => 1_317, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes
+        "pm/src/spawn_door.rs" => 1_332, // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         other => panic!("expected_count: unlisted path `{other}`"),
     }
@@ -12364,3 +12366,7 @@ pub mod r_audit_door2;
 // non-decreasing-only, non-fatal exceptions inside the forbidden
 // class, fragment glob expansion + header-only ls proof.
 pub mod r_rev_tcg_gate_r1;
+
+// Re-aim (door-3): the door-3 decl appends at END — the
+// successor_admits hatch covers every prior END-reaching reader.
+pub mod r_door_3;

@@ -113,19 +113,21 @@ mod tests {
             reg.contains("dead_tid == 0 || dead_tid == TOMBSTONE_TID"),
             "NOTIFY_EXIT zero/sentinel refusal lost"
         );
-        // F-DOOR2-3: `spawn_pull_word` classifies via
-        // `spawn_reply_split(w).0` — the class-band match where
-        // door_contract documents exact-word.
+        // Re-aim (door-3): F-DOOR2-3 closed — `spawn_pull_word`
+        // classifies under the contract's exact-word rule (the
+        // class-band `spawn_reply_split` pre-filter is gone) and
+        // `decode_name` refuses sentinel-shaped field words at the
+        // mint gate.
         let urt = read_anchor("userland_rt/src/lib.rs");
         assert!(
             urt.contains(
-                "pub fn spawn_pull_word(w: u64) -> PullWord {\n    if is_lapse_word(w) {\n        PullWord::Lapsed\n    } else {\n        let (class, _) = spawn_contract::spawn_reply_split(w);"
+                "pub fn spawn_pull_word(w: u64) -> PullWord {\n    if is_lapse_word(w) {\n        PullWord::Lapsed\n    } else if w == spawn_contract::SPAWN_OP_DONE || w == spawn_contract::SPAWN_OP_ERR {"
             ),
-            "spawn_pull_word classifier shape changed — re-audit F-DOOR2-3"
+            "spawn_pull_word exact-word classifier moved — re-audit F-DOOR2-3"
         );
         assert!(
-            urt.contains("class == spawn_contract::SPAWN_OP_DONE || class == spawn_contract::SPAWN_OP_ERR"),
-            "class-band sentinel match gone"
+            !urt.contains("let (class, _) = spawn_contract::spawn_reply_split(w);\n        if class == spawn_contract::SPAWN_OP_DONE"),
+            "class-band sentinel match back — F-DOOR2-3 regressed"
         );
         // The documented exact-word rule it deviates from.
         let dc = read_anchor("shared/src/door_contract.rs");
@@ -204,7 +206,7 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("pm/src/spawn_door.rs", 1317usize),
+            ("pm/src/spawn_door.rs", 1332usize), // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc
             ("pm/src/spawn_pool.rs", 318),
             ("pm/src/proc_table.rs", 251),
             ("pm/src/pm_loader.rs", 606),
@@ -215,7 +217,7 @@ mod tests {
             ("shared/src/spawn_contract.rs", 598),
             ("libveridian/src/ipc.rs", 190),
             ("libveridian/src/syscalls.rs", 1699),
-            ("userland_rt/src/lib.rs", 1237),
+            ("userland_rt/src/lib.rs", 1242), // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc
             ("shell/src/main.rs", 16857),
         ] {
             let n = read_anchor(f).lines().count();
