@@ -1,0 +1,15 @@
+TIMESTAMP: 2026-09-28T18:35:00Z
+BASE: 75ca36dc (rev2/corr-echo-bounds-m-eb1 head, PR #15 stacked on corr/echo-bounds-m-eb1)
+BRANCH: corr2/echo-bounds-m-eb1-rev2
+VERDICT: corrective — closes rev2/corr-echo-bounds-m-eb1's two expected-red findings (m-REV2-EB1-1, n-REV2-EB1-2); review defect pins go green
+SCOPE: verifier + fixtures only — tools/verify-echo-readback.py envp-over child-free probe re-bound to the next injected echo; per-leg pid freshness made setwise. Zero production bytes, zero wire-shape changes; committed serial unchanged and still byte-verifies.
+FIX — m-REV2-EB1-1: `rec_for` (the verbatim unset-loop echo) is now bound BEFORE the child-free probe and terminates it: `over_ack < rec_for` flags a spawned ACK anywhere in the over command's output region — bare after the glued refusal, or carrying the glued prompt itself. At staged envp-over evaluation the unset leg is not yet injected, so rec_for=len(lines) and the region runs to capture end (correct: only this command's lines exist there yet).
+FIX — n-REV2-EB1-2: `seen` accumulates each bound pid; every leg checks `pid in seen` — a recovery ACK replaying ANY earlier leg's pid is rejected (adjacent-only binds retired).
+FIXTURES: test_envp_over_child_free_region_runs_to_next_injection (both escape orderings at envp-over AND envp-recover stages) + test_pid_freshness_is_setwise_across_legs (replays of pid=8 args-leg and pid=12 bare0-leg). Suite 9/9 PASS.
+HELD: honest SESSION verifies at envp-over and envp-recover; committed serial echo-bounds.serial.log re-verifies byte-for-byte `--from-offset 33116` PASS `argv bound refused; missing-arg pid=14 code=32; envp overflow refused; recovery pid=15 code=1` (sha256 e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c, 34050 bytes — unchanged; verifier-only change needs no new TCG run since the wire itself is identical); staged `--stage envp-over` PASS on the same serial.
+PINS: r_rev2_corr_echo_bounds_m_eb1::tests::defect_rev2_eb1_over_post_prompt_child_escape now PASS (was expected-red)
+PINS: r_rev2_corr_echo_bounds_m_eb1::tests::defect_rev2_eb1_nonadjacent_pid_replay now PASS (was expected-red)
+GATES: python3 tools/test-verify-echo-readback.py 9 passed; bash -n tools/check-boot-smoke.sh PASS
+GATES: host suite `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> cargo test --lib` -> 6856 passed; 0 failed; 19 ignored; exit 0 (review defect pair green; +5 over rev2 baseline's own count incl. this lane's 3 pins + fixture/re-aim cells)
+CENSUS: 441 Track-U rows; corr2-echo-bounds-m-eb1 END row admitted; MODS/ROWS sorted inserts; every live `rows, 440` cell re-aimed to 441
+MERGE-ORDER DISCLOSURE: open sibling stacks (corr/echo-gate-defaults <- rev2, corr/bookkeeping-nits <- rev2, corr/echo-envp-argc0-nits <- rev2) share the same END/census surfaces; whichever lands second re-aims `rows, NNN` cells and END inserts at merge time — per repo convention, the semantic union must keep BOTH sides' pins and rows.

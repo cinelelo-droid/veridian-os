@@ -35,8 +35,8 @@ mod tests {
             "argv bound spawned a child (clip smuggled)",
             "envp overflow spawned a child (clip smuggled)",
             "exited code=32",
-            "envp missing-arg reused bare-RUN PID",
-            "envp recovery reused missing-arg PID",
+            "envp missing-arg reused an earlier PID", /* Re-aim (corr2-echo-bounds-m-eb1): setwise pid freshness */
+            "envp recovery reused an earlier PID", /* Re-aim (corr2-echo-bounds-m-eb1): setwise pid freshness */
             "if stage == \"argv-bound\":",
             "if stage == \"envp-missing\":",
             "if stage == \"envp-over\":",
@@ -122,7 +122,7 @@ mod tests {
         assert!(successor_admits("| echo-bounds |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            440 /* Re-aim (rev2-corr-echo-bounds-m-eb1): +1 END row */ // Re-aim (corr-echo-bounds-m-eb1): -> 439.
+            441 /* Re-aim (corr2-echo-bounds-m-eb1): +1 END row */ // Re-aim (corr-echo-bounds-m-eb1): -> 439.
         );
     }
 }

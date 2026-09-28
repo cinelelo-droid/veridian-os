@@ -50,6 +50,10 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     first_wait, _ = next_line(rb"wait pid=" + first_pid + rb" exited code=3", ack + 1)
     if first_wait >= next_prompt:
         return False, "argument run PID-bound code=3 absent"
+    # Every spawned pid must be fresh against ALL earlier legs — an
+    # ACK replaying a stale-transcript pid from any prior leg is a
+    # splice, not merely a pid differing from its neighbour's.
+    seen = {first_pid}
     if stage == "args":
         return True, f"argument run pid={first_pid.decode()} code=3"
     bare_cmd, _ = next_line(rb"veridian> run echo", first_wait + 1)
@@ -60,8 +64,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if second is None or bare_ack >= next_prompt:
         return False, "bare run spawn ACK absent"
     second_pid = second.group(1)
-    if first_pid == second_pid:
-        return False, "bare run reused argument PID"
+    if second_pid in seen:
+        return False, "bare run reused an earlier PID"
+    seen.add(second_pid)
     bare_wait, _ = next_line(rb"wait pid=" + second_pid + rb" exited code=1", bare_ack + 1)
     if bare_wait >= next_prompt:
         return False, "bare run PID-bound code=1 absent"
@@ -79,8 +84,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if third is None or envp_ack >= next_prompt:
         return False, "envp positive spawn ACK absent"
     third_pid = third.group(1)
-    if third_pid == second_pid:
-        return False, "envp positive reused bare PID"
+    if third_pid in seen:
+        return False, "envp positive reused an earlier PID"
+    seen.add(third_pid)
     envp_wait, _ = next_line(rb"wait pid=" + third_pid + rb" exited code=30", envp_ack + 1)
     if envp_wait >= next_prompt:
         return False, "envp positive PID-bound code=30 absent"
@@ -94,8 +100,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if fourth is None or neg_ack >= next_prompt:
         return False, "envp negative spawn ACK absent"
     fourth_pid = fourth.group(1)
-    if fourth_pid == third_pid:
-        return False, "envp negative reused positive PID"
+    if fourth_pid in seen:
+        return False, "envp negative reused an earlier PID"
+    seen.add(fourth_pid)
     neg_wait, _ = next_line(rb"wait pid=" + fourth_pid + rb" exited code=31", neg_ack + 1)
     if neg_wait >= next_prompt:
         return False, "envp negative PID-bound code=31 absent"
@@ -109,8 +116,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if fifth is None or bare0_ack >= next_prompt:
         return False, "bare RUN spawn ACK absent"
     fifth_pid = fifth.group(1)
-    if fifth_pid == fourth_pid:
-        return False, "bare RUN reused envp-negative PID"
+    if fifth_pid in seen:
+        return False, "bare RUN reused an earlier PID"
+    seen.add(fifth_pid)
     bare0_wait, _ = next_line(rb"wait pid=" + fifth_pid + rb" exited code=9", bare0_ack + 1)
     if bare0_wait >= next_prompt:
         return False, "bare RUN PID-bound code=9 absent"
@@ -149,8 +157,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if sixth is None or miss_ack >= next_prompt:
         return False, "envp missing-arg spawn ACK absent"
     sixth_pid = sixth.group(1)
-    if sixth_pid == fifth_pid:
-        return False, "envp missing-arg reused bare-RUN PID"
+    if sixth_pid in seen:
+        return False, "envp missing-arg reused an earlier PID"
+    seen.add(sixth_pid)
     miss_wait, _ = next_line(rb"wait pid=" + sixth_pid + rb" exited code=32", miss_ack + 1)
     if miss_wait >= next_prompt:
         return False, "envp missing-arg PID-bound code=32 absent"
@@ -179,18 +188,22 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     next_prompt, _ = next_line(rb"veridian> .*", over_cmd + 1)
     if over_refuse > next_prompt:
         return False, "envp overflow typed refusal outside the command window"
-    # A smuggled clip's ACK may itself carry the glued prompt, so the
-    # child-free probe tolerates the same prefix.
-    over_ack, _ = next_line(
-        rb"(?:veridian> )?spawned echo pid=[0-9]+ state=live", over_cmd + 1
-    )
-    if over_ack < next_prompt:
-        return False, "envp overflow spawned a child (clip smuggled)"
-    if stage == "envp-over":
-        return True, "envp overflow refused pre-door"
+    # The child-free probe bounds by the next injected echo (the unset
+    # loop), not by the belated prompt: the prompt marks only the
+    # command's FIRST output line, so a clipped child can spawn on any
+    # later line of the same output region — bare, or carrying the
+    # glued prompt itself. At staged envp-over evaluation the unset
+    # leg has not been injected yet, so the region runs to capture end.
     rec_for, _ = next_line(
         rb"veridian> for v in 1 2 3 4 5 6 7 8; do unset EN_V\$v; done", over_refuse + 1
     )
+    over_ack, _ = next_line(
+        rb"(?:veridian> )?spawned echo pid=[0-9]+ state=live", over_cmd + 1
+    )
+    if over_ack < rec_for:
+        return False, "envp overflow spawned a child (clip smuggled)"
+    if stage == "envp-over":
+        return True, "envp overflow refused pre-door"
     if rec_for == len(lines):
         return False, "envp recovery unset loop not echoed by shell"
     rec_cmd, _ = next_line(rb"(?:veridian> )?run echo", rec_for + 1)
@@ -204,8 +217,8 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if seventh is None:
         return False, "envp recovery spawn ACK absent"
     seventh_pid = seventh.group(1)
-    if seventh_pid == sixth_pid:
-        return False, "envp recovery reused missing-arg PID"
+    if seventh_pid in seen:
+        return False, "envp recovery reused an earlier PID"
     rec_wait, _ = next_line(
         rb"(?:veridian> )?wait pid=" + seventh_pid + rb" exited code=1", rec_ack + 1
     )
