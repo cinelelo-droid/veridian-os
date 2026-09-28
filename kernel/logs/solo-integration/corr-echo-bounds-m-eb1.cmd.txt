@@ -1,0 +1,6 @@
+TIMESTAMP: 2026-09-28T14:47:00Z
+BASE: be80d74e19ea7ce878f4d32fd298c3af9038cd32 (rev/echo-bounds head)
+BRANCH: corr/echo-bounds-m-eb1
+SCOPE: tools/verify-echo-readback.py envp-over leg — child-free probe glue-tolerant (m-EB1-1), typed refusal bound to the command window (n-EB1-2); echo-bounds.cmd.txt GATES verbatim tail (n-EB1-3); two fixture mutations (glued-ACK smuggle, late refusal); pin file r_corr_echo_bounds_m_eb1 + lib.rs END/MODS/ROWS admissions + TRACK-U END row + census re-aim 438->439
+GATES: Python verifier fixtures 7/7 PASS incl. glued-ACK + late-refusal mutations; committed echo-bounds serial re-verifies at --from-offset 33116 PASS; host suite 6850 passed; 0 failed; 19 ignored; exit 0 (review defect pins m-EB1-1/n-EB1-2/n-EB1-3 green at repaired truth); ABI freeze PASS; cargo check kernel ×4 profiles + userland crates PASS; no TCG re-run (verifier-surface corrective only — the wire/runner is unchanged, the committed serial evidence stands under the sharpened verifier)
+VERDICT: host-only corrective; three review defect pins (m-EB1-1, n-EB1-2, n-EB1-3) re-derived at repaired truth
