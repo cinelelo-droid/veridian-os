@@ -181,24 +181,24 @@ mod tests {
         );
     }
 
-    /// DEFECT PIN (R-URX-1) — fails on the current tree by design.
+    /// DEFECT PIN (R-URX-1) — Re-aim (uart-rx-r1): closed by
+    /// corr/uart-rx-r1. The unbounded `while !shmem_push { yield_now(); }`
+    /// is gone: the push is now a bounded `CON_PUSH_TRIES` retry
+    /// returning bool, both callers `con_fail!` on lapse, and
+    /// `validate_console_and_shell` demotes to ambient before the
+    /// interactive phase so the retry's yields are real. This pin now
+    /// asserts the post-fix shape — a regression to an unbounded wait,
+    /// an unchecked return, or a missing pre-interaction demote fails.
     /// `con_simulate_type` is called twice from
-    /// `validate_console_and_shell` while the caller holds
-    /// GAUNTLET_PRIORITY, and it carries an UNBOUNDED yield-wait on an
-    /// ambient consumer: `while !shmem_push(q, c) { yield_now(); }`.
-    /// The kb queue drains only inside the 128-pri console payload, so
-    /// if push ever refused (≥128 undrained bytes) the elevated spin
-    /// re-wedges the machine exactly as the closed defect did — and it
-    /// escapes r_uart_rx's `loop { yield_now() }` scan, which covers
-    /// only sender_loop's own body. Latent today (≤9 typed bytes into
-    /// a depth-128 queue); the pin asserts the wait is gone (or
-    /// re-aimed bounded/demoted by a corrective).
+    /// `validate_console_and_shell` (which runs inside the elevated
+    /// window before the Phase-9 demote); the kb queue drains only
+    /// inside the 128-pri console payload.
     #[test]
     fn defect_con_simulate_type_unbounded_elevated_wait() {
         let gauntlet = read_anchor(GAUNTLET);
-        // Reachability at elevation — validate_console_and_shell sits
-        // inside the elevated window (before the Phase-9 demote) and
-        // calls con_simulate_type.
+        // Reachability — validate_console_and_shell sits inside the
+        // elevated window (before the Phase-9 demote) and calls
+        // con_simulate_type.
         let window = body(
             &gauntlet,
             "pub(crate) fn sender_loop(endpoint_cptr: u64) -> ! {",
@@ -211,7 +211,7 @@ mod tests {
             "fn validate_console_and_shell() -> bool {",
             "fn role_thread_entry()",
         );
-        assert!(console.contains("con_simulate_type(CPTR_CON_NOTIF"));
+        assert_eq!(console.matches("if !con_simulate_type(CPTR_CON_NOTIF").count(), 2);
         let sim = body(&gauntlet, "fn con_simulate_type(", "fn retype_phase6_frame(");
         // The queue it can spin on really is consumer-drained only:
         // depth-128 ring, write/read indices advanced by push/pop.
@@ -219,19 +219,42 @@ mod tests {
         assert!(q.contains("pub data: [u64; 128]"));
         assert!(
             !sim.contains("while !shmem_push("),
-            "R-URX-1 open: unbounded yield-wait at GAUNTLET_PRIORITY on an ambient-drained queue — bound it, demote first, or rendezvous"
+            "R-URX-1 regression: unbounded yield-wait on the ambient-drained kb queue"
+        );
+        assert!(
+            sim.contains("for _ in 0..CON_PUSH_TRIES"),
+            "R-URX-1 fix regressed: push retry is no longer bounded"
+        );
+        assert!(
+            sim.contains("-> bool"),
+            "con_simulate_type lost its checked bool return"
+        );
+        // The interactive phase must run at ambient: the demote sits
+        // before both con_simulate_type call sites.
+        let demote = console
+            .find("tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY)")
+            .expect("pre-interaction demote gone — settles/push-wait run elevated again");
+        assert_eq!(
+            console[demote..]
+                .matches("con_simulate_type(CPTR_CON_NOTIF")
+                .count(),
+            2,
+            "con_simulate_type call sites must sit past the ambient demote"
         );
     }
 
-    /// R-URX-2 (minor, pinned at current truth — a corrective flips
-    /// it): the bounded `for _ in 0..N { yield_now(); }` settles inside
-    /// the elevated call window are dead waiting — at 140 they hand the
-    /// ambient twins zero CPU, so the shell-output checks they precede
-    /// are vacuous while elevated. Census covers the settle loops in
-    /// validate_multi_process, validate_shared_memory_ipc,
-    /// con_simulate_type and validate_console_and_shell (the lone
-    /// `yield_now();` in validate_fastpath_ipc is a different shape and
-    /// counted separately by review, not here).
+    /// R-URX-2 (minor) — Re-aim (uart-rx-r1): closed by corr/uart-rx-r1.
+    /// The dead settles in validate_multi_process and
+    /// validate_shared_memory_ipc are removed outright, and
+    /// validate_console_and_shell demotes to ambient before its first
+    /// settle — so the only `for _ in 0..N { yield_now(); }` loops left
+    /// (con_simulate_type's tail, the console/shell inter-command
+    /// settles) run post-demote as real yields. The census therefore
+    /// scopes to bodies that still execute inside the elevated window
+    /// with no demote of their own; `census:gauntlet_elevated_settle_yields`
+    /// is re-derived to 0 and any new elevated settle flips it.
+    /// (The lone `yield_now();` in validate_fastpath_ipc is a different
+    /// shape and counted separately by review, not here.)
     #[test]
     fn elevated_settle_yield_census() {
         let gauntlet = read_anchor(GAUNTLET);
@@ -245,12 +268,6 @@ mod tests {
                 &gauntlet,
                 "fn validate_shared_memory_ipc() -> bool {",
                 "const CPTR_CON_TCB: u64 = 1000;",
-            ),
-            body(&gauntlet, "fn con_simulate_type(", "fn retype_phase6_frame("),
-            body(
-                &gauntlet,
-                "fn validate_console_and_shell() -> bool {",
-                "fn role_thread_entry()",
             ),
         ];
         let mut settles = 0usize;

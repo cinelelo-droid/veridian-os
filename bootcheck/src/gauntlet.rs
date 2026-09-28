@@ -64,6 +64,10 @@ const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
 const GAUNTLET_PRIORITY: u64 = 140;
 const AMBIENT_PRIORITY: u64 = 128;
 const LOOKUP_SETTLE_TRIES: u64 = 64;
+// uart-rx-r1 (corr/uart-rx-r1): bound for con_simulate_type's kb-queue
+// push retry — the ring drains only inside the ambient-priority console
+// payload, so the push must lapse instead of yield-waiting unbounded.
+const CON_PUSH_TRIES: u64 = 64;
 const CROSS_REQ_LABEL: u64 = 0xC300;
 const CROSS_RESP_LABEL: u64 = 0xC301;
 const R01B3_REQ_LABEL: u64 = 0x5230_3142_335F_5251;
@@ -1791,10 +1795,6 @@ fn validate_multi_process() -> bool {
         fail!("[init-tx] echo tcb start failed\n");
     }
 
-    for _ in 0..10 {
-        yield_now();
-    }
-
     print("[init-tx] --- Testing Registry Lookup ---\n");
     let name_w0 = u64::from_le_bytes([b'e', b'c', b'h', b'o', 0, 0, 0, 0]);
     let lookup_payload = [REGISTRY_CMD_LOOKUP, name_w0, 0, 0, 0];
@@ -1805,7 +1805,7 @@ fn validate_multi_process() -> bool {
         fail!("[init-tx] registry reply ep retype failed\n");
     }
     let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
-    // uart-rx (corr/uart-rx): the yield-settle above cannot release the
+    // uart-rx (corr/uart-rx): a yield-settle cannot release the
     // CPU to the spawned registry/echo twins — they run at ambient
     // priority while this caller holds its Phase-1 elevation, and a bare
     // yield at the higher priority re-picks the yielder under
@@ -1881,7 +1881,14 @@ fn validate_multi_process() -> bool {
 /// first drop back to ambient so the spin becomes a real yield and the
 /// machine stays live even on a failed check.
 fn park_at_ambient() -> ! {
-    let _ = tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY);
+    // uart-rx-r1 (corr/uart-rx-r1): a swallowed demote failure would
+    // drop into the yield loop still elevated and re-wedge the machine;
+    // suspend the bound TCB so the park stays terminal off the ready
+    // queue, and say so loudly.
+    if tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY) == u64::MAX {
+        print("[init-tx] WARNING: ambient demote failed; suspending\n");
+        let _ = tcb_suspend(CPTR_AUX_TCB);
+    }
     loop {
         yield_now();
     }
@@ -2055,7 +2062,12 @@ pub(crate) fn sender_loop(endpoint_cptr: u64) -> ! {
     // uart-rx (corr/uart-rx): the measured battery is over — restore
     // ambient priority before the soak so a persistent send error can
     // never re-enter an elevated spin that starves the UART RX drain.
-    let _ = tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY);
+    // uart-rx-r1 (corr/uart-rx-r1): a swallowed demote failure would run
+    // that yield-continue at 140 — the wedge itself; park instead.
+    if tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY) == u64::MAX {
+        print("[init-tx] WARNING: Phase-9 ambient demote failed\n");
+        park_at_ambient();
+    }
     print("[init-tx] sender online\n");
     let mut seq = 0u64;
     loop {
@@ -3509,11 +3521,6 @@ fn validate_shared_memory_ipc() -> bool {
         fail!("[init-tx] shmem child start failed\n");
     }
 
-    // Give the child server some time to start up and print its online message
-    for _ in 0..5 {
-        yield_now();
-    }
-
     // 8. Run Lock-Free Shared Memory IPC verification
     let q_p2c = unsafe { &raw mut (*shmem_ptr).p2c };
     let q_c2p = unsafe { &raw mut (*shmem_ptr).c2p };
@@ -3666,12 +3673,25 @@ fn cleanup_console_and_shell_resources(
     }
 }
 
-fn con_simulate_type(con_notif: u64, s: &str) {
+/// uart-rx-r1 (corr/uart-rx-r1): the push retry is bounded — an
+/// unbounded yield-wait here rides the ambient-drained kb queue, the
+/// same wedge class as the elevated park (R-URX-1): if the ring ever
+/// filled, the elevated caller would re-pick itself forever. On lapse
+/// the caller con_fail!s out instead of spinning.
+fn con_simulate_type(con_notif: u64, s: &str) -> bool {
     let kb_shmem = 0x9100_0000 as *mut KbSharedBuffer;
     let q = unsafe { &mut (*kb_shmem).queue };
     for &c in s.as_bytes() {
-        while !shmem_push(q, c as u64) {
+        let mut pushed = false;
+        for _ in 0..CON_PUSH_TRIES {
+            if shmem_push(q, c as u64) {
+                pushed = true;
+                break;
+            }
             yield_now();
+        }
+        if !pushed {
+            return false;
         }
     }
     unsafe {
@@ -3680,6 +3700,7 @@ fn con_simulate_type(con_notif: u64, s: &str) {
     for _ in 0..10 {
         yield_now();
     }
+    true
 }
 
 fn retype_phase6_frame(dest_cptr: u64) -> u64 {
@@ -4080,6 +4101,16 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] shell thread start failed\n");
     }
 
+    // uart-rx-r1 (corr/uart-rx-r1): the console/shell twins live at
+    // ambient priority — a yield-settle at GAUNTLET_PRIORITY re-picks
+    // this caller and hands them zero CPU, so the shell-output checks
+    // below could never observe them (R-URX-2 dead waiting). Demote
+    // before the interactive phase: the measured battery is complete,
+    // and the settles become real yields the twins can answer.
+    if tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY) == u64::MAX {
+        con_fail!("[init] ambient demote before console interaction failed\n");
+    }
+
     for _ in 0..15 {
         yield_now();
     }
@@ -4088,7 +4119,9 @@ fn validate_console_and_shell() -> bool {
     let shell_c2p = unsafe { &mut (*shell_shmem_init).c2p };
 
     print("[init] Sending simulated command: 'help\\n'...\n");
-    con_simulate_type(CPTR_CON_NOTIF, "help\n");
+    if !con_simulate_type(CPTR_CON_NOTIF, "help\n") {
+        con_fail!("[init] console kb push retry lapsed\n");
+    }
 
     print("[init] Yielding to process...\n");
     for _ in 0..20 {
@@ -4116,7 +4149,9 @@ fn validate_console_and_shell() -> bool {
     print("[init] ✓ Help command verified!\n");
 
     print("[init] Sending simulated command: 'mem\\n'...\n");
-    con_simulate_type(CPTR_CON_NOTIF, "mem\n");
+    if !con_simulate_type(CPTR_CON_NOTIF, "mem\n") {
+        con_fail!("[init] console kb push retry lapsed\n");
+    }
 
     for _ in 0..20 {
         yield_now();

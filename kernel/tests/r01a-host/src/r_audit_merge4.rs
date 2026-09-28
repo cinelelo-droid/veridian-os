@@ -282,6 +282,10 @@ mod tests {
         // the untouched-door census -> 77.
         assert_eq!(users, 77, "central-table user census drifted");
 
+        assert_eq!(users, 76, "central-table user census drifted");
+        // Re-aim (uart-rx-r1): +1 — r_uart_rx_r1 reads
+        // census:gauntlet_elevated_settle_yields via current_value -> 77.
+
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and

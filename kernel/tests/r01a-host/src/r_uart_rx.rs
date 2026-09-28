@@ -53,7 +53,10 @@ mod tests {
         let gauntlet = read_anchor(GAUNTLET);
         for needle in [
             "fn park_at_ambient() -> ! {",
-            "tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY);",
+            // Re-aim (uart-rx-r1): the demote is now failure-checked
+            // (`== u64::MAX` arm) at all three sites — pin the call
+            // without its `;` so both forms bind.
+            "tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY)",
             "const GAUNTLET_PRIORITY: u64 = 140;",
             "const AMBIENT_PRIORITY: u64 = 128;",
         ] {
@@ -138,8 +141,16 @@ mod tests {
     #[test]
     fn phase9_soak_runs_at_ambient() {
         let gauntlet = read_anchor(GAUNTLET);
-        let demote = gauntlet.rfind("tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY);");
-        let online = gauntlet.find("[init-tx] sender online");
+        // Re-aim (uart-rx-r1): scope the needle to the Phase-9 body — a
+        // bare rfind on the demote literal would land on park_at_ambient's
+        // internal demote and pass silently if the Phase-9 one were
+        // deleted (R-URX-3).
+        let soak_start = gauntlet
+            .find("// -- Phase 9: Steady-state continuous transmission")
+            .expect("Phase-9 anchor missing");
+        let soak = &gauntlet[soak_start..];
+        let demote = soak.find("tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY)");
+        let online = soak.find("[init-tx] sender online");
         match (demote, online) {
             (Some(d), Some(o)) => assert!(
                 d < o,

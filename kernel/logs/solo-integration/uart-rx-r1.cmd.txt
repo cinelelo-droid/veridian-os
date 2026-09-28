@@ -1,0 +1,72 @@
+# uart-rx-r1 — corrective closing rev/uart-rx-1's merged findings
+# (docs/audits/REV-UART-RX-1.md, REVISE 0c/0M/1L/1m/2n):
+# R-URX-1 (latent) — con_simulate_type's unbounded elevated
+# yield-wait bounded via CON_PUSH_TRIES retry -> bool; callers
+# con_fail!. R-URX-2 (minor) — dead elevated settles removed
+# (multi_process pre-lookup, shmem_ipc pre-shmem); console path
+# demotes to ambient before the interactive phase. Nits: Phase-9
+# pin needle scoped (R-URX-3); park_at_ambient + Phase-9 demotes
+# failure-checked, loud WARNING + suspend/park (R-URX-4).
+# lane: corr/uart-rx-r1 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-28T05:10Z
+RUNNER: devin (session devin-03b364891c4146d48d94960e56ad583f)
+BASE: hoplite/parion-f1e092d0 @ 312bdd66 (merge-base at branch time)
+BRANCH: corr/uart-rx-r1
+COMMITS: uart-rx-r1: ×N
+SCOPE: bootcheck/src/gauntlet.rs (CON_PUSH_TRIES bound, bounded
+       con_simulate_type push retry -> bool + checked callers,
+       console pre-interaction ambient demote, dead settles x2
+       removed, park_at_ambient + Phase-9 demote failure arms),
+       kernel/tests/r01a-host/src/r_uart_rx_r1.rs (6 tests),
+       lib.rs MODS/ROWS/END + censuses (park 42->43,
+       elevated_settle_yields 6->0), r_uart_rx re-aims x2,
+       r_rev_uart_rx_1 re-aims x2, r_audit_merge4 user census
+       76->77, r_class_audit2 C4 u64::MAX 1263->1266,
+       TRACK-U-NATIVE-USERLAND.md row at END, this sidecar.
+
+VERDICT: R-URX-1 + R-URX-2 closed at the mechanism; both nits
+       fixed. Post-fix truth pinned — defect pin re-derived to
+       assert the bounded shape (Re-aim), censuses re-derived.
+
+GATES:
+  (verbatim tails appended below after each run)
+
+=== verbatim: r01a-host --lib ===
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-urx-r1 \
+  cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6492 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.17s
+
+=== verbatim: check-abi-freeze ===
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== verbatim: cargo check -p veridian-kernel --target x86_64-unknown-none ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.41s
+(warnings are preexisting core future-incompat notices + kernel lint warnings; same x3 feature profiles)
+  --features virtio:            Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.51s
+  --features bringup-self-tests: Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.52s
+  --features iommu-program:     Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.03s
+
+=== verbatim: cargo check (workspace members) ===
+veridian-shared: Finished `dev` profile in 10.26s
+shell:           Finished `dev` profile in 1.07s
+userland_rt:     Finished `dev` profile in 0.02s
+assistant:       Finished `dev` profile in 0.82s
+init:            Finished `dev` profile in 0.15s (1 preexisting warning)
+registry:        Finished `dev` profile in 0.06s
+bootcheck:       Finished `dev` profile in 0.18s (2 preexisting warnings: payload_shell shell_c2p, payload_console CONSOLE_FONT_DATA_RAW — not in touched files)
+
+=== verbatim: crate tests ===
+crates/veridian-vfs-core:    test result: ok. 1 passed; 0 failed; 0 ignored
+crates/microtensor-core:     test result: ok. 0 passed; 0 failed; 0 ignored
+crates/microtensor-kv-cache: test result: ok. 0 passed; 0 failed; 0 ignored
+
+=== verbatim: check-boot-smoke ===
+[check-boot-smoke] UART claimed — switching to UART-direct evidence set
+[check-boot-smoke] probes injected: ls, ps
+qemu-system-x86_64: terminating on signal 15 from pid 32765 (bash)
+[check-boot-smoke] qemu stop reason: markers-complete (mode: claimed)
+[check-boot-smoke] PASS — boot smoke markers verified (mode=claimed), no forbidden lines
