@@ -1,0 +1,39 @@
+# REVIEW-ECHO-BOUNDS-1
+
+**Base exata:** `feat/echo-bounds` em `be80d74e19ea7ce878f4d32fd298c3af9038cd32` (stacked em `feat/echo-envp-argc0`; merge-base `7abc68ea`). Comparação: diff `7abc68ea..be80d74e`, um commit. Review isolada em `rev/echo-bounds`; produção e branch integrada intactas.
+
+**VERDICT: REVISE — 0c/0M/1m/2n.** A lane estende o mesmo gate claimed-COM1 com quatro estágios novos (argv-bound, envp-missing, envp-over, envp-recover) e a maior parte re-deriva bem: a serial committed contém cada recusa, ACK e wait verbatim; os comandos `for`/`unset`; o offset e o sha256 conferem; os re-aims são uniformes. Os defeitos abaixo são da mesma família que a própria lane documenta (o prompt belated cola na primeira linha de saída das pernas de injeção dupla): o guard anti-smuggle do envp-over é o único bind daquela perna que não tolera o prefixo `veridian> ` colado, e a recusa do envp-over não é delimitada por janela como a do argv-bound. O sidecar, por sua vez, registra um ponteiro onde a convenção registra o tail verbatim do gate.
+
+## Defeitos reproduzidos
+
+1. **m-EB1-1 (m, expected-red): ACK colado `veridian> spawned echo` escapa do guard anti-smuggle do envp-over.** `tools/verify-echo-readback.py:177` busca `spawned echo pid=[0-9]+ state=live` por `re.fullmatch` — sem o prefixo `(?:veridian> )?` que `rec_ack` (linha 193) e `rec_wait` (linha 201) carregam. Na perna de injeção dupla a saída do segundo comando aparece com o prompt belated colado — a própria lane documenta "the belated prompt glues onto the first output line", e a serial committed mostra `veridian> spawned echo pid=15 state=live` na perna de recuperação. Um híbrido clip+recusa cujo ACK sai primeiro — `veridian> spawned echo pid=N state=live` seguido de `run: envp exceeds...` bare — é invisível para `over_ack` e ainda casa `veridian> .*` como candidato a `next_prompt`. **Observado:** serial committed mutada com `veridian> spawned echo pid=16 state=live` na janela do envp-over → `verify(..., "envp-recover") == True`; a mesma linha sem o prefixo (`spawned echo pid=16`) → `False` ("envp overflow spawned a child (clip smuggled)"). A suite de fixtures muta somente o ACK bare, espelhando o buraco — a forma colada do smuggle não está coberta. Pin: `defect_echo_bounds_over_glued_ack_smuggle`. Fix: `(?:veridian> )?` no padrão do `over_ack` (mesma força, ainda `fullmatch`) mais um fixture do caso colado em `test-verify-echo-readback.py`.
+
+2. **n-EB1-2 (n, expected-red): a recusa do envp-over não é delimitada pela janela do comando.** `over_refuse` é buscado sem limite a partir de `over_cmd + 1` (linhas 170-175), e o `next_prompt` usado para o guard do ACK é computado de `over_refuse + 1`, não de `over_cmd + 1`. Contraste com o irmão argv-bound: `av_refuse >= next_prompt` rejeita uma recusa fora da janela. Uma linha `run: envp exceeds...` arbitrariamente tardia na captura ainda satisfaz a perna — o leg atesta "existe uma recusa adiante", não "este comando foi recusado". Não alcança PASS sozinho (a recuperação ainda exige spawned + wait `code=1`), portanto é assimetria de nitidez, não escape vivo. **Observado:** recusa movida para depois de uma linha `veridian> ` intermediária na janela → `verify(..., "envp-recover") == True` hoje. Pin: `defect_echo_bounds_over_refusal_window_bound`. Fix: computar `next_prompt` a partir de `over_cmd + 1` — a recusa colada casa `veridian> .*` e fica na borda da janela — e exigir `over_refuse <= next_prompt`.
+
+3. **n-EB1-3 (n, expected-red): sidecar registra "host suite pending" em vez do tail verbatim.** `kernel/logs/solo-integration/echo-bounds.cmd.txt` linha `GATES:` diz "host suite pending in this sidecar revision — see lane PR gates"; os sidecars irmãos (`rev-tcg-echo-readback-1`, `echo-envp-argc0`, `echo-readback-r1`) registram as contagens verbatim (`N passed; M failed; K ignored; exit ...`). Deferimento honesto — não alegação falsa — mas o sidecar é o registro do gate e um ponteiro é evidência mais fraca que o tail. Pin: `defect_echo_bounds_sidecar_gate_tail`.
+
+## Re-derivação das claims (mecanismo)
+
+- **argv-bound**: `veridian> run echo a b c d e f g h` (9 argv) → `run: argv exceeds the contract bounds (8 entries, 32 bytes each)` — verbatim na serial; `shell/src/main.rs:604-606` recusa e retorna antes de `pm_open()`/spawn (child-free de fato no commit). `av_ack` bare é seguro porque a perna é injeção simples — a forma colada não ocorre; `av_refuse >= next_prompt` delimita a janela. **HELD.**
+- **envp-missing**: `veridian> run echo --envp` → `spawned echo pid=14` + `wait pid=14 exited code=32`; `user/echo/src/main.rs:121-125` sai `exit(32)` quando `arg(1)=="--envp"` e `arg(2)` é `None`; pid ≠ bare0. **HELD.**
+- **envp-over**: `veridian> for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done` → `run echo` bare + `veridian> run: envp exceeds...` colado; 9 exports marcados > `SPAWN_ENVP_MAX=8` (`shared/src/spawn_contract.rs:177-184`); clip em `shell/src/main.rs:649-651` recusa antes do door. Na serial committed nenhuma linha `spawned` existe na janela — **HELD** quanto ao wire; o guard do verificador, porém, não cobre a forma colada (m-EB1-1).
+- **envp-recover**: `veridian> for ... unset ...` → `run echo` bare + `veridian> spawned echo pid=15` colado + `wait pid=15 exited code=1`; pid ≠ 14. **HELD.**
+- **stage default**: `default="envp-recover"`; chamadas internas do runner consistentes; pinos externos re-aimados para `--stage bare0`/`bare`/`explicit`. **HELD.**
+- **census**: os 15 re-aims 436→437 uniformes (+1 END row); `successor_admits` tem `r_echo_bounds` e `| echo-bounds |` ordenados; `pub mod` ao END. **HELD.**
+- **boundary**: o diff toca só tools/tests/docs/logs/ledger — zero bytes de produção; docs/ring0 intocado. **HELD.**
+- **evidência**: serial sha256 `e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c`, 34050 bytes, `TCG_INJECTION_OFFSET_RAW: 33116` — re-verificados byte a byte. `TREE: dirty` declarado; execução sob `-accel tcg`, sem alegação de hardware. **HELD.**
+
+## Evidência e limites
+
+- A serial committed contém a cadeia inteira verbatim: recusas typed, ACKs e waits correlacionados por PID, pernas `for`/`unset` com eco bare e saída colada — consistente com o mecanismo que a lane documenta.
+- **Bound de 32 bytes por token**: a lane declara que "rides the same clip path, not separately injected" — não é atestado em wire próprio; escopo honesto, não achado.
+- `rec_ack`/`rec_wait` bind por posição (sem prompt bound) é desenho documentado — o prompt pode colar no ACK — e o wait é PID-bound; não reproduzível como escape num boot único. Anotado, não pinado.
+- A suite de fixtures cobre ausência/troca de recusa, ACK, código e PID em todas as pernas; o smuggle com ACK colado não está coberto — parte de m-EB1-1.
+- `over_cmd`/`over_refuse`/`rec_cmd`/`rec_ack`/`rec_wait` toleram cola; `miss_cmd`/`miss_ack`/`miss_wait`/`av_cmd`/`av_refuse`/`av_ack` são strict nas pernas de injeção simples — consistente, pois a cola exige segundo comando pré-bufferizado, ausente nessas pernas. O `over_ack` é a exceção assimétrica dentro da própria perna dupla — m-EB1-1.
+- Os pinos do `r_echo_bounds` rodam a suite Python como subprocess e verificam serial/offset/sha256 — conferem.
+- `TREE: dirty` presente como nos sidecars irmãos; a revisão exata do dirty tree não é identificada pelo BASE — mesmo caveat de n-TER1-1, anotado.
+- Defeitos pré-existentes fora do diff (semântica de offset/multisessão e os pinos corr2) permanecem classes já pinadas em reviews paralelos; não são achados desta lane.
+
+## Compatibilidade e gates
+
+Esta revisão não altera código de produção, ferramentas nem testes Python existentes; só adiciona três pins expected-red, evidência/ledger, report, sidecar e re-aim de censos/END (437→438). Gates e contagens verbatim estão no sidecar `kernel/logs/solo-integration/rev-echo-bounds.cmd.txt`. Expected-red significa falha deliberada e nominal, não suite verde.

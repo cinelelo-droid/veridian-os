@@ -10669,6 +10669,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_door_8_r1",
+        // Re-aim (rev-echo-bounds): review pin file admitted sorted.
+        "r_rev_echo_bounds",
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11254,6 +11256,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-class-rrc-rev-c |",
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
         "| rev-door-3-l1-1 |", /* Re-aim (rev-door-3-l1-1): re-review ledger row admitted sorted */
+        // Re-aim (rev-echo-bounds): review ledger row admitted sorted.
+        "| rev-echo-bounds |",
         // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
         "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
@@ -13045,3 +13049,9 @@ pub mod r_echo_envp_argc0;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_echo_bounds;
+
+// Independent hostile review of echo-bounds. Pins at
+// kernel/tests/r01a-host/src/r_rev_echo_bounds.rs. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_echo_bounds;

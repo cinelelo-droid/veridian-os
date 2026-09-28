@@ -1,0 +1,16 @@
+TIMESTAMP: 2026-09-28T16:30:52Z
+BASE: be80d74e19ea7ce878f4d32fd298c3af9038cd32
+BRANCH: rev/echo-bounds
+COMPARE: 7abc68ea7c690dbc9c82f7781fbd0d1372d17542
+VERDICT: REVISE 0c/0M/1m/2n
+SERIAL_SHA256: e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c
+TCG: inspected committed QEMU TCG claimed-COM1 serial and sidecar; TREE: dirty in original run; no new guest boot in review
+PINS: defect_echo_bounds_over_glued_ack_smuggle FAILED (expected-red)
+PINS: defect_echo_bounds_over_refusal_window_bound FAILED (expected-red)
+PINS: defect_echo_bounds_sidecar_gate_tail FAILED (expected-red)
+GATES: host (neutral cwd, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=repo) 6844 passed; 3 failed (3 new expected-red); 19 ignored; exit 101 as designed
+GATES: bash tools/check-abi-freeze.sh PASS (frozen surface identical; provenance walk verified)
+GATES: cargo check -p veridian-kernel --target x86_64-unknown-none PASS (default; virtio; bringup-self-tests; iommu-program)
+GATES: cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke -p echo -p shell --target x86_64-unknown-none PASS
+GATES: python3 tools/test-verify-echo-readback.py 7 passed; bash -n tools/check-boot-smoke.sh tools/check-echo-readback.sh PASS; git diff --check PASS
+CENSUS: 438 Track-U rows; echo-bounds row END hatch admitted; no source implementation edits
