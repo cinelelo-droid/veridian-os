@@ -10442,6 +10442,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge10", /* Re-aim (audit-merge-10): this lane's mod admitted sorted */
         "r_audit_merge11", /* Re-aim (audit-merge-11): this lane's mod admitted sorted */
         "r_audit_merge12", /* Re-aim (audit-merge-12): this lane's mod admitted sorted */
+        "r_audit_merge13", /* Re-aim (audit-merge-13): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11046,6 +11047,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-10 |", /* Re-aim (audit-merge-10): this lane's row admitted sorted */
         "| audit-merge-11 |", /* Re-aim (audit-merge-11): this lane's row admitted sorted */
         "| audit-merge-12 |", /* Re-aim (audit-merge-12): this lane's row admitted sorted */
+        "| audit-merge-13 |", /* Re-aim (audit-merge-13): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12932,3 +12934,12 @@ pub mod r_rev_vfs_reap;
 // argv/envp consumer — user/echo reads the pack-delivered DdenvArgs
 // off the entry-RDI page and exits argc. Decl appended at END — every
 pub mod r_user_elf_args;
+
+// Re-aim (audit-merge-13): the audit-merge-13 pin mod appends at END
+// — first-parent merge-fidelity audit of a6b89d80..71999dcb (7
+// merges, verdict 0c/0M/2m/1n; F-AM13-1 torn union-splice in
+// r_ts2_r2_corr at b76f40f4 healed by 5df8235a, F-AM13-2 torn
+// empty-head census cells + doubled rd3-needle unions at 752a5e30
+// healed by 858ded6c). Decl appended at END — every prior
+// END-reaching reader carries the successor_admits hatch.
+pub mod r_audit_merge13;

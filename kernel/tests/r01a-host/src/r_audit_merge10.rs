@@ -163,13 +163,13 @@ mod tests {
             }
         }
         let asserted: usize = am4
-            .split("assert_eq!(users, ") // Re-aim (audit-registry-2): -> 95. (absorbed: users, 94)
+            .split("assert_eq!(users, ") // Re-aim (audit-registry-2): -> 95. (absorbed: users, 94) // Re-aim (audit-merge-13): -> 96. (absorbed: users, 95)
             .nth(1)
             .and_then(|s| s.split(',').next())
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 96, "central-table user census drifted"); // Re-aim chain preserved; absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96.
+        assert_eq!(users, 97, "central-table user census drifted"); // Re-aim chain preserved; absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (audit-merge-11): r_audit_merge11 joins the table -> 90. // Re-aim (userland-rt-r1): r_userlandrt_r1_corr joins -> 91. // Re-aim (audit-vfs-server): r_audit_vfssrv joins -> 92. // Re-aim (audit-merge-12) kept. // Re-aim (audit-merge-13): -> 97. (absorbed: users, 96)
 
         // The r_evid1 terminator census: fused to 56 inside 4cbeb349,
         // re-aimed to 57 by 74bd22af — single assert at live truth with
@@ -263,7 +263,7 @@ mod tests {
         // the fused needle (re-aimed 85 -> 86 for this lane) and zero
         // marker lines survive.
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 96\")")); // Re-aim (audit-merge-11): absorbed needle 90. Re-aim (audit-merge-12): -> 93. Re-aim (rev-tcg-smoke-2-r2): needle cells updated. Re-aim (audit-registry-2): -> 95. Re-aim (user-elf-args): -> 96.
+        assert!(rd3.contains(".contains(\"users, 97\")")); // Re-aim (audit-merge-11): absorbed needle 90. Re-aim (audit-merge-12): -> 93. Re-aim (rev-tcg-smoke-2-r2): needle cells updated. Re-aim (audit-registry-2): -> 95. Re-aim (user-elf-args): -> 96. Re-aim (audit-merge-13): -> 97.
         assert!(rd3.contains("Re-aim (rev-door-3-l2-1)"));
         assert!(rd3.contains("Re-aim (rev-shell-envp-r2-1)"));
 
@@ -312,7 +312,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 425, "TRACK-U |-row census drifted"); // Re-aim chain preserved; absorbed cells (absorbed: rows, 410 rows, 411 rows, 412 rows, 413 rows, 414 rows, 415 rows, 416 rows, 417 rows, 418 rows, 419 rows, 420 rows, 421 rows, 422 rows, 423 rows, 424). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425.
+        assert_eq!(rows, 426, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; : ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418.  kept. Re-aim (audit-registry-2): +1 END row -> 422. (absorbed cells: rows, 423 rows, 423 pre-window) // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed cells: rows, 419 rows, 420 pre-window) rows, 421 // Re-aim (rev-vfs-reap): +1 -> 424. rows, 422 // : +1 -> 425. rows, 424 // : kept. // : kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
