@@ -10635,6 +10635,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r2_corr",
         // Re-aim (registry-tidpin): this lane's pin file admitted sorted.
         "r_registry_tidpin",
+        // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
+        "r_rev_cnode_gates_d1",
         // Re-aim (door-8-rev-1): review pin file admitted sorted.
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
@@ -10991,6 +10993,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-gates |",
         "| cnode-gates-d1 |",
+        "| cnode-gates-d1-rev-1 |", // Re-aim (cnode-gates-d1-rev-1): this lane's ledger row admitted sorted
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -12315,3 +12318,11 @@ pub mod r_pm_failure_domain_r3;
 // suppression marker is a global first-crossing, not one per leg).
 // docs/audits/REV-PM-FAILURE-DOMAIN-R3.md.
 pub mod r_rev_pm_failure_domain_r3;
+
+// Lane `cnode-gates-d1-rev-1` (r_rev_cnode_gates_d1): hostile review
+// of the merged corr/cnode-gates-d1 corrective — SOUND 0c/0M/0m/3n
+// (R-CGD1-1: 37's tid check unwrap_or(u64::MAX) vs 35's ok_or;
+// R-CGD1-2: sys_policy_inject's None fall-through returns Ok on a
+// death window; R-CGD1-3: the REVOKE cross-root arm is mint-reachable
+// — sibling-verbatim parity, recorded). docs/audits/REV-CNODE-GATES-D1.md.
+pub mod r_rev_cnode_gates_d1;
