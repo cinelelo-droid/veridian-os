@@ -10713,6 +10713,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_tcg_smoke2_1",
         // Re-aim (rev-tcg-smoke-2-r1): re-review pin file admitted sorted.
         "r_rev_ts2_r1",
+        // Re-aim (rev-tcg-smoke-2-r2): re-review pin file admitted sorted.
+        "r_rev_ts2_r2",
         // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
         "r_rev_uart_rx_1",
         // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
@@ -11238,6 +11240,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-tcg-smoke-2 |",
         // Re-aim (rev-tcg-smoke-2-r1): re-review ledger row admitted sorted.
         "| rev-tcg-smoke-2-r1 |",
+        // Re-aim (rev-tcg-smoke-2-r2): re-review ledger row admitted sorted.
+        "| rev-tcg-smoke-2-r2 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
@@ -12854,3 +12858,12 @@ pub mod r_rev_ss_r1;
 // now fails a pid shared by two distinct live rows). Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_ts2_r2_corr;
+
+// Re-aim (rev-tcg-smoke-2-r2): the rev/tcg-smoke-2-r2 hostile
+// review of merged corr/tcg-smoke-2-r2 (merge ed4625db + re-aims
+// f89ee7c2/c0bd5d2f, report docs/audits/REV-TCG-SMOKE-2-R2.md) —
+// verdict SOUND 0c/0M/2m/4n, pins at
+// kernel/tests/r01a-host/src/r_rev_ts2_r2.rs. Decl appended at END —
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_ts2_r2;
