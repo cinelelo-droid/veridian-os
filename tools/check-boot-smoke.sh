@@ -814,7 +814,27 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 echo_stage="bare0"
                 printf 'run --bare echo\n' >&8
                 echo "echo_injected=run --bare echo" >> "$cmd_side"
-            elif [[ "$echo_stage" == "bare0" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --quiet; then
+            elif [[ "$echo_stage" == "bare0" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage bare0 --quiet; then
+                echo_stage="argv-bound"
+                printf 'run echo a b c d e f g h\n' >&8
+                echo "echo_injected=run echo a b c d e f g h" >> "$cmd_side"
+            elif [[ "$echo_stage" == "argv-bound" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage argv-bound --quiet; then
+                echo_stage="envp-missing"
+                printf 'run echo --envp\n' >&8
+                echo "echo_injected=run echo --envp" >> "$cmd_side"
+            elif [[ "$echo_stage" == "envp-missing" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage envp-missing --quiet; then
+                echo_stage="envp-over"
+                printf 'for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done\n' >&8
+                echo "echo_injected=for v in 1 2 3 4 5 6 7 8; do export EN_V\$v=x; done" >> "$cmd_side"
+                printf 'run echo\n' >&8
+                echo "echo_injected=run echo" >> "$cmd_side"
+            elif [[ "$echo_stage" == "envp-over" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage envp-over --quiet; then
+                echo_stage="envp-recover"
+                printf 'for v in 1 2 3 4 5 6 7 8; do unset EN_V$v; done\n' >&8
+                echo "echo_injected=for v in 1 2 3 4 5 6 7 8; do unset EN_V\$v; done" >> "$cmd_side"
+                printf 'run echo\n' >&8
+                echo "echo_injected=run echo" >> "$cmd_side"
+            elif [[ "$echo_stage" == "envp-recover" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --quiet; then
                 verdict="echo-readback-complete"
                 break
             fi
@@ -854,7 +874,7 @@ echo "log_bytes=$(wc -c < "$log_path" | tr -d ' ')" >> "$cmd_side"
 echo "log_sha256=$(sha256sum "$log_path" | awk '{print $1}')" >> "$cmd_side"
 if [[ "$echo_readback" -eq 1 ]]; then
     if [[ "$claim_mode" == "claimed" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" >> "$cmd_side"; then
-        echo "echo_gate=pid-bound-3-1-30-31-9" >> "$cmd_side"
+        echo "echo_gate=pid-bound-3-1-30-31-9-32+bounds-refusals+recover" >> "$cmd_side"
     else
         echo "echo_gate=FAIL stage=${echo_stage:-pre-probe}" >> "$cmd_side"
     fi

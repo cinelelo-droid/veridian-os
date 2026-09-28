@@ -71,8 +71,8 @@ mod tests {
             "bare RUN reused envp-negative PID",
             "if stage == \"envp-pos\":",
             "if stage == \"envp-neg\":",
-            "choices=(\"export\", \"args\", \"bare\", \"envp-pos\", \"envp-neg\", \"bare0\")",
-            "default=\"bare0\"",
+            "\"argv-bound\", \"envp-missing\", \"envp-over\", \"envp-recover\",", // Re-aim (echo-bounds): stage chain extended
+            "default=\"envp-recover\"", // Re-aim (echo-bounds): chain end
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
@@ -114,6 +114,8 @@ mod tests {
         let verified = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
+            .arg("--stage")
+            .arg("bare0") // Re-aim (echo-bounds): default moved to envp-recover
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -129,6 +131,8 @@ mod tests {
         let bound = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
+            .arg("--stage")
+            .arg("bare0") // Re-aim (echo-bounds): default moved to envp-recover
             .arg("--from-offset")
             .arg(offset)
             .output()
@@ -149,7 +153,7 @@ mod tests {
         assert!(successor_admits("| echo-envp-argc0 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            436
+            437 /* Re-aim (echo-bounds): +1 END row */
         );
     }
 }
