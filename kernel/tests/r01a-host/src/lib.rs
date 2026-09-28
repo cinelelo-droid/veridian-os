@@ -10436,6 +10436,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge5", /* Re-aim (audit-merge-5): this lane's mod admitted sorted */
         "r_audit_merge6", /* Re-aim (audit-merge-6): this lane's mod admitted sorted */
         "r_audit_merge7", /* Re-aim (audit-merge-7): this lane's mod admitted sorted */
+        "r_audit_merge8", /* Re-aim (audit-merge-8): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10946,6 +10947,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-5 |", /* Re-aim (audit-merge-5): this lane's row admitted sorted */
         "| audit-merge-6 |", /* Re-aim (audit-merge-6): this lane's row admitted sorted */
         "| audit-merge-7 |", /* Re-aim (audit-merge-7): this lane's row admitted sorted */
+        "| audit-merge-8 |", /* Re-aim (audit-merge-8): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -12215,3 +12217,12 @@ pub mod r_rev_least_privilege;
 // SYS_FRAME_MAP/PROTECT doors. Review defect pins re-derived at the
 // corrected text.
 pub mod r_least_privilege_r1;
+
+// Re-aim (audit-merge-8): audit/merge-8 — first-parent
+// merge-fidelity audit of a69a7acd..a8693ca7 (ten merges + two
+// paired repair commits ffd964bd/cd0b47b2): 0c/0M/0m/0n — all clean
+// on bytes; the only superseded line-texts are the two contested
+// censuses re-derived at merged truth (r_audit_merge4 users
+// 70+70→71 at 44d76cdb, r_wave_a_c6 init/src total 6070+19→6089 at
+// 9978e328) — docs/audits/AUDIT-MERGE-8.md.
+pub mod r_audit_merge8;
