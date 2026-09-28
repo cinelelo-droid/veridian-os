@@ -176,10 +176,13 @@ mod tests {
         // the unioned Re-aim chain (both "55 -> 56" steps preserved).
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert_eq!(
-            ev.matches("assert_eq!(files, 57").count(),
+            ev.matches("assert_eq!(files, 58").count(),
             1,
-            "terminator census not at merged truth 57"
-        );
+            "terminator census not at merged truth 58"
+        ); /* Re-aim (audit-shell-surface): r_audit_shellsurf joins the
+              terminator set — merged truth 57 -> 58 (three counters
+              this lane moves: this needle, the live recount below,
+              and the TRACK-U |-row census 402 -> 403) */
         assert!(ev.contains("Re-aim (door-3-l2-rev)"));
         assert!(ev.contains("Re-aim (rev-shell-envp-r2-1)"));
         // Live recount of the carrier set — the needle is built, not
@@ -205,7 +208,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 57, "fn_body terminator-pattern live recount drifted");
+        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6141 — unchanged this window).
@@ -308,7 +311,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 407, "TRACK-U |-row census drifted"); // Re-aim chain: pm-int->404, tcg-ci-r1->405, ts2-rev->406, pm-int-r1->407
+        assert_eq!(rows, 408, "TRACK-U |-row census drifted"); // Re-aim chain: ...->407, audit-shell-surface->408
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

@@ -10441,6 +10441,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge9", /* Re-aim (audit-merge-9): this lane's mod admitted sorted */
         "r_audit_merge10", /* Re-aim (audit-merge-10): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
+        "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -11022,6 +11023,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-sched-1 |",
         "| audit-shared-1 |",
         "| audit-shell-1 |",
+        "| audit-shell-surface |", /* Re-aim (audit-shell-surface): this lane's row admitted sorted */
         "| audit-syscall-1 |",
         "| audit-tcb-1 |",
         "| audit-ulib-1 |",
@@ -12716,3 +12718,13 @@ pub mod r_rev_tcg_smoke2_1;
 // (docs/corr/PM-INTERNALS-R1.md); fix-shape pins lock the guard,
 // the provenance discrimination, and the checked arithmetic.
 pub mod r_pmint_r1_corr;
+
+// Re-aim (audit-shell-surface): audit/shell-surface — hostile
+// mechanism-level audit of shell/src/main.rs as a unit
+// (AUDIT-SHELL-SURFACE.md, verdict REVISE 0c/2M/3m/7n): `!n` unchecked
+// fold -> wrong-entry dispatch (M), PIPE_* non-reentrant clobber via
+// xargs->eval mid-pipe (M), subst-under-pipe empty splice (m),
+// interactive-under-capture blind prompt (m), quoted-$( scan gap (m),
+// + 7 n-notes. Decl appended at END — every prior END-reaching reader
+// carries the successor_admits hatch.
+pub mod r_audit_shellsurf;
