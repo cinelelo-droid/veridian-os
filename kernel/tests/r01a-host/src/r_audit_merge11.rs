@@ -356,7 +356,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 411, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-11): this lane's END row -> 411.
+        assert_eq!(rows, 412, "TRACK-U |-row census drifted"); // Re-aim (merge audit/merge-11): +1 merge row -> 412.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
