@@ -249,7 +249,11 @@ mod tests {
         // release → notify, and the proc-table-full typed refusal.
         for needle in [
             "fn reap_dead_band",
-            "fn sweep_dead_domains",
+            // Re-aim (corr-probe-death-siblings): sweep_dead_domains
+            // retired — the R|W|G probe could not prove a foreign tid
+            // dead; stale BOOT_DOMAIN_TIDS entries are inert (tids are
+            // never reused). The retirement note keeps the name.
+            "sweep_dead_domains",
             "fn band_dead_status",
             "SPAWN_ERR_PROC_TABLE_FULL",
             "tid_is_spawned",

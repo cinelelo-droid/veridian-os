@@ -489,11 +489,14 @@ mod tests {
         // Re-aim (user-elf-args): r_user_elf_args reads the central
         // Re-aim (audit-merge-13): r_audit_merge13 reads
         // expected_count — absorbed count 96 (absorbed: users, 95).
+        // Re-aim (corr-probe-death-siblings): r_probe_death_siblings
+        // reads successor_admits — absorbed count 96. (absorbed
+        // needle kept verbatim: .contains("users, 95"))
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 97"),
-            "r_audit_merge4 central-table user census not re-aimed to 96"
-        ); // . absorbed needles: .contains("users, 94") .contains("users, 95")
+                .contains("users, 98"),
+            "r_audit_merge4 central-table user census not re-aimed"
+        ); // absorbed needles: .contains("users, 94") .contains("users, 95") .contains("users, 96") .contains("users, 97")
     }
 
     /// Report pins: the review doc carries the verdict and findings.

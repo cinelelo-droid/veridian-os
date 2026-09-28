@@ -44,10 +44,10 @@ mod tests {
         // (F-DOOR2-1: latent — kernel zero-fill closes them).
         assert_eq!(sd.matches("out.length").count(), 3, "pm length-gate census drifted");
         assert_eq!(sd.matches("ipc_reply_recv").count(), 3, "pm reply-recv census drifted");
-        assert_eq!(sd.matches("SPAWN_ERR_").count(), 34, "pm err alphabet drifted"); // Re-aim (pm-internals-r1-corr): +1 — SPAWN_ERR_NOT_SPAWNED (F-PMINT-2)
-        assert_eq!(sd.matches("tcb_bind_thread").count(), 4, "pm probe census drifted");
+        assert_eq!(sd.matches("SPAWN_ERR_").count(), 33, "pm err alphabet drifted"); // Re-aim (corr-probe-death-siblings): -1 — the retired stale-binding leg no longer emits (code stays reserved in the closed alphabet) // Re-aim (pm-internals-r1-corr): +1 — SPAWN_ERR_NOT_SPAWNED (F-PMINT-2)
+        assert_eq!(sd.matches("tcb_bind_thread").count(), 2, "pm probe census drifted"); // Re-aim (corr-probe-death-siblings): -2 — all call sites retired; survivors are comment mentions
         assert_eq!(sd.matches("revoke_deposits").count(), 4, "pm deposit leg drifted");
-        assert_eq!(sd.matches("notify_registry_exit").count(), 6, "pm lease call-out drifted"); // Re-aim (pm-internals-r1-corr): +1 — rollback lease notify (F-PMINT-8)
+        assert_eq!(sd.matches("notify_registry_exit").count(), 4, "pm lease call-out drifted"); // Re-aim (pm-internals-r1-corr): +1 — rollback lease notify (F-PMINT-8) // Re-aim (corr-probe-death-siblings): -2 — stale-binding report + sweep's map report retired with the authority-blind probe
         for needle in [
             "struct ArgStage",
             "fn op_runv",
@@ -55,7 +55,9 @@ mod tests {
             "stage.lapse()",
             "pool.tid_is_spawned(sender)",
             "!is_pm_spawn_client(bound_name)",
-            "SPAWN_ERR_STALE_BINDING",
+            // Re-aim (corr-probe-death-siblings): the stale-binding
+            // emission is retired; the code stays reserved in the
+            // contract alphabet (the door no longer names it).
             "SPAWN_ERR_PROC_TABLE_FULL",
         ] {
             assert!(sd.contains(needle), "spawn_door missing {needle}");
@@ -208,15 +210,15 @@ mod tests {
     #[test]
     fn scope_line_census_exact() {
         for (f, want) in [
-            ("pm/src/spawn_door.rs", 1338usize), // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators
-            ("pm/src/spawn_pool.rs", 398), // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead constants out, F-PMINT-5 doc relabels + F-PMINT-6 guard in // Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators
+            ("pm/src/spawn_door.rs", 1306usize /* Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired */), // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators
+            ("pm/src/spawn_pool.rs", 397 /* Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites */), // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead constants out, F-PMINT-5 doc relabels + F-PMINT-6 guard in // Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators
             ("pm/src/proc_table.rs", 310), // Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned field + mark_* gates + F-PMINT-7 empty-name refusal // Re-aim (door-3-l1): +28 — name_field_pull_safe funnel guard (L-D3R-1)
             ("pm/src/pm_loader.rs", 634), /* Re-aim (pm-internals-r1-corr): +19 — F-PMINT-1 vaddr_here guard + checked_add copy offsets restored to parent idiom */ /* Re-aim (pm-register-r1): +9 — twin bootstrap-untyped mint re-derived to R|W|G + provenance comment (R-PMREG-1) */
             ("registry/src/main.rs", 794), // Re-aim (corr-registry-2-r1): +114 — member_tid + janitor gate + F-ARG2-1 arm doc
             ("bootcheck/src/payload_registry.rs", 384),
-            ("tmpfs/src/main.rs", 806),
+            ("tmpfs/src/main.rs", 763), // Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling sweep + probe arming retired
             ("shared/src/door_contract.rs", 324),
-            ("shared/src/spawn_contract.rs", 604), // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
+            ("shared/src/spawn_contract.rs", 600), // Re-aim (corr-probe-death-siblings): -4 — M-U2-1 + A-I1-1 paragraphs rewritten as RETIRED // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
             ("libveridian/src/ipc.rs", 190),
             ("libveridian/src/syscalls.rs", 1699),
             ("userland_rt/src/lib.rs", 1317), // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + nits // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc

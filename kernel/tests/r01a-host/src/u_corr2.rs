@@ -54,15 +54,18 @@ mod tests {
     #[test]
     fn ucorr2_pm_epoch_dead_tid_reclaim() {
         let door = include_str!("../../../../pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
-        // The probe is armed once (scratch retype), the HELLO
-        // collision probes `bound_tid` before reporting busy, a
-        // proven-dead holder frees the epoch and is journaled with
-        // the contract's own verbatim marker.
-        assert!(door.contains("SPAWN_DOOR_PROBE_TCB_SLOT"));
-        assert!(door.contains("retype_tcb(SPAWN_DOOR_PROBE_TCB_SLOT)"));
-        assert!(door.contains("tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, bound_tid)"));
-        assert!(door.contains("pm epoch reclaimed dead-tid"));
-        assert!(door.contains("bound_tid = 0;"));
+        // Re-aim (corr-probe-death-siblings): the probe is retired —
+        // a self-retyped R|W|G scratch TCB can never carry REVOKE, so
+        // the kernel's cross-root gate made every foreign tid read
+        // dead on AUTHORITY and the reclaim reaped live epochs. The
+        // HELLO collision is now a plain bound/busy gate; a dead
+        // holder's parked epoch leaks (tids never reuse → the stale
+        // map entry is inert).
+        assert!(!door.contains("retype_tcb(SPAWN_DOOR_PROBE_TCB_SLOT)"));
+        assert!(!door.contains("tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, bound_tid)"));
+        assert!(!door.contains("pm epoch reclaimed dead-tid"));
+        assert!(door.contains("corr/probe-death-siblings"));
+        assert!(door.contains("bound_tid != 0 && bound_tid != sender"));
         // The probe is never a SYS_DEBUG_* door (R-U-6 stands).
         assert!(!door.contains("SYS_DEBUG"));
     }
@@ -148,21 +151,27 @@ mod tests {
         let src = tmpfs;
         {
             let name = "tmpfs";
-            // Probe armed once off the bootstrap Untyped; admission
-            // sweeps `bound_tid`s through SYS_TCB_BIND_THREAD; a
-            // proven-dead session releases like its own CLOSE
-            // (slot + owned fds + stage) and journals the contract's
-            // verbatim marker.
-            assert!(src.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT"), "{name}");
-            assert!(src.contains("CSPACE_BOOTSTRAP_UNTYPED_SLOT"), "{name}");
-            assert!(src.contains("CAP_TYPE_TCB"), "{name}");
-            assert!(src.contains("sess.bound_tid(idx)"), "{name}");
-            assert!(src.contains("tcb_bind_thread"), "{name}");
+            // Re-aim (corr-probe-death-siblings): the probe arming
+            // and the admission sweep are retired — the R|W|G scratch
+            // probe read AUTHORITY, not death, so the sweep reaped
+            // live sessions. CLOSE remains the only release; a full
+            // table of live-or-parked sessions refuses with the
+            // sessions-full marker (the leak is safer than reaping
+            // the living).
+            for banned in [
+                "DOMAIN_SERVICE_PROBE_TCB_SLOT",
+                "CSPACE_BOOTSTRAP_UNTYPED_SLOT",
+                "CAP_TYPE_TCB",
+                "tcb_bind_thread",
+                "d3 session reaped",
+            ] {
+                assert!(!src.contains(banned), "{name}'s retired probe sweep returned: {banned}");
+            }
             assert!(src.contains("sess.release(idx)"), "{name}");
-            assert!(src.contains("d3 session reaped"), "{name}");
+            assert!(src.contains("corr/probe-death-siblings"), "{name}");
             assert!(!src.contains("SYS_DEBUG"), "{name}");
-            // Still-full still refuses — the sweep only frees
-            // PROVEN-dead slots; a live-full table is the honest
+            // Still-full still refuses — with no confirmed-dead
+            // oracle on the wire, a live-full table is the honest
             // sessions-full marker.
             assert!(src.contains("sessions-full"), "{name}");
         }
@@ -211,21 +220,23 @@ mod tests {
     fn ucorr2_contract_amendments_carry_rulings() {
         let spawn = include_str!("../../../../shared/src/spawn_contract.rs");
         let d3 = include_str!("../../../../shared/src/d3_contract.rs");
-        // M-U2-1 reclaim + journal verbatim.
-        assert!(spawn.contains("pm epoch reclaimed dead-tid"));
+        // Re-aim (corr-probe-death-siblings): the M-U2-1 reclaim and
+        // the M-U2-2 sweep are RETIRED on both contracts — the
+        // journal marker is gone and the retired sections carry the
+        // refuse-to-reap ruling.
+        assert!(!spawn.contains("pm epoch reclaimed dead-tid"));
+        assert!(spawn.contains("M-U2-1"));
         // M-U2-3: badge mechanism named, never a name check.
         assert!(spawn.contains("caller-class gate"));
         assert!(spawn.contains("forbidden"));
         // m-U2-6 rollback named.
         assert!(spawn.contains("proc-table"));
-        // M-U2-2 sweep + journal + the dead-vs-parked ruling verbatim.
-        assert!(d3.contains("session-liveness sweep"));
-        assert!(d3.contains("d3 session reaped"));
-        assert!(d3.contains("a session slot is"));
-        assert!(d3.contains("reclaimed only when its owning tid"));
-        assert!(d3.contains("proven dead by the liveness"));
+        // M-U2-2 — retired: the parked-vs-dead ruling stands, and
+        // with no confirmed-dead oracle on the wire the provider
+        // refuses to reap rather than reap the living.
+        assert!(d3.contains("M-U2-2"));
+        assert!(!d3.contains("d3 session reaped"));
         assert!(d3.contains("parked-but-alive"));
-        assert!(d3.contains("legitimate lease"));
         assert!(d3.contains("parking"));
         assert!(d3.contains("is not death"));
     }

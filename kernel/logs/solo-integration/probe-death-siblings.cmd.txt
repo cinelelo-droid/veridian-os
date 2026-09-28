@@ -1,0 +1,103 @@
+TIMESTAMP: 2026-09-28T11:15Z
+RUNNER: host-only pins (no KVM claims; host-side r01a suite is the gate)
+BASE: 1cf87fa4 (origin/hoplite/parion-f1e092d0 tip at branch time)
+BRANCH: corr/probe-death-siblings
+SCOPE: A-AVS-14 follow-up to merged corr/vfs-reap (F-AVS-1
+       "probe-is-death conflation"). Every remaining site where an
+       R|W|G self-retyped scratch TCB's tcb_bind_thread was used as a
+       liveness oracle to justify reaping/tombstoning/reclaiming
+       foreign-owned resources — tmpfs, pm/spawn_door, proc_table —
+       plus the contract + slot docs that bless the idiom.
+
+DEFECT CLASS:
+- a domain's scratch TCB retyped from the bootstrap Untyped mints at
+  exactly R|W|G ("X|V remain dropped"), so it can NEVER carry REVOKE;
+- the kernel's ensure_tcb_target_isolation then refuses EVERY
+  cross-root SYS_TCB_BIND_THREAD on AUTHORITY, not death — every
+  foreign tid reads dead;
+- treating that Err as proof-of-death reaps LIVE owners.
+
+SITES FIXED (retire-and-refuse: no confirmed-dead oracle on the
+wire for a foreign tid; the documented trade-off is that the leak
+is safer than reaping the living):
+1. tmpfs/src/main.rs — probe arming (scratch retype off
+   CSPACE_BOOTSTRAP_UNTYPED_SLOT) + HELLO dead-holder sweep retired.
+   The Err arm answers err_marker(w0,"sessions-full")+d3_vfs_err(code)
+   verbatim; D3_OP_CLOSE is the only session release.
+2. pm/src/spawn_door.rs — scratch retype arming, probe_tcb_armed,
+   sweep_dead_domains (3 call sites), the op_kill stale-binding leg,
+   and the HELLO dead-epoch reclaim retired. HELLO collision is a
+   plain bound/busy gate; a dead holder's parked epoch leaks (inert:
+   tids never reuse — NEXT_TID.fetch_add only).
+3. pm/src/spawn_pool.rs — SPAWN_DOOR_PROBE_TCB_SLOT 944 stays
+   reserved (retired, not free); band_tid accessor + doc kept.
+4. shared/src/slot_layout.rs — DOMAIN_SERVICE_PROBE_TCB_SLOT 103
+   stays reserved (retired, not free) with the ruling in its doc.
+5. shared/src/d3_contract.rs — M-U2-2 sweep section rewritten as
+   RETIRED with the refuse-to-reap ruling.
+6. shared/src/spawn_contract.rs — M-U2-1 reclaim + A-I1-1 rewritten
+   as RETIRED; SPAWN_ERR_STALE_BINDING `16` stays in the closed wire
+   alphabet — never emitted, never reissued.
+
+KEPT — real confirmed-dead oracle exists (per the repair rule):
+- pm's band_dead_status: a priority no-op on pm's OWN band cap
+  (same-authority, sound) + the pop-on-read tcb_exit_status record;
+  reap_dead_bands rides it on the RUN/KILL/STATUS legs.
+
+EXEMPT — verified, untouched:
+- registry's init-minted WRITE|REVOKE probe (REGISTRY_PROBE_TCB_SLOT,
+  6 call sites);
+- init/pm_delegation's PM_PROBE_TCB_SLOT retyped from init's
+  ALL-rights untyped (can carry REVOKE);
+- bootcheck self-tid binds; userland_rt door_tid_dead/
+  door_probe_armed dormant (zero production callers).
+
+PINS: kernel/tests/r01a-host/src/r_probe_death_siblings.rs (7 tests)
+  tmpfs_sweep_retired_refuses_to_reap
+  spawn_door_probe_reclaim_retired
+  pm_confirmed_dead_oracle_survives
+  no_remaining_rwg_probe_driven_reaps
+  stale_tid_entries_inert_by_monotonic_tids
+  contract_and_slot_docs_carry_the_rulings
+  lane_bookkeeping (+ reaim_census)
+
+RE-AIMS (marked `Re-aim (corr-probe-death-siblings)`):
+  lib.rs x3 (MODS/ROWS sorted inserts + END decl doc block)
+  central-table user census 95 -> 96 (r_audit_merge4/10/11/12 +
+    needle cells in r_ts2_r2_corr / r_rev_ts2_r2 / r_rev_ts2_r3 /
+    r_rev_door_3_l1_1 — old literals absorbed into comments)
+  TRACK-U |-row census 423 -> 424 (r_audit_merge10/11/12 asserts +
+    r_rev_ts2_r3 + needle cells as above)
+  ~40 sweep pin files re-aimed to post-fix truth (probe/LoC/err/
+    notify/stage censuses; absorbed literals kept for other lanes'
+    needle lists)
+
+GATES: host suite --lib from /tmp + check-abi-freeze.sh +
+       cargo check -p veridian-kernel. Tails below.
+
+== gate 1 == host suite from /tmp ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/wt-probe-death \
+    cargo test --manifest-path /home/ubuntu/repos/wt-probe-death/kernel/tests/r01a-host/Cargo.toml --lib
+running 6786 tests
+failures:
+    r_audit_registry2::tests::defect_f_arg2_1_deposit_type_blind
+    r_audit_registry2::tests::defect_f_arg2_2_member_name_rebind
+    r_audit_registry2::tests::defect_f_arg2_3_janitor_gate
+test result: FAILED. 6764 passed; 3 failed; 19 ignored
+(the 3 failures are r_audit_registry2's F-ARG2-* defect pins —
+ expected-red by design; another lane carries the fix. All 7
+ r_probe_death_siblings pins green; all re-aimed cells green.)
+
+== gate 2 == bash tools/check-abi-freeze.sh ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3 == cargo check -p veridian-kernel ==
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.92s
+    (539 warnings — pre-existing, zero errors)
+
+VERDICT: all sites repaired; gates green except the 3 expected-red
+  r_audit_registry2 F-ARG2-* defect pins (another lane's fix in
+  flight — pre-existing, not this lane).

@@ -405,15 +405,17 @@ mod tests {
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 426, "TRACK-U |-row census live recount drifted"); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425)
+        assert_eq!(rows, 427, "TRACK-U |-row census live recount drifted"); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426)
     }
 
     /// m-VFSREAP-1 — the A-AVS-14 conflation class stays armed on the
     /// siblings this corrective deferred: tmpfs carries the verbatim
     /// probe-is-death sweep and pm/spawn_door probes its scratch TCB;
     /// registry's probe is a different class (init-minted
-    /// WRITE|REVOKE — the bind authority exists). Pinned at armed
-    /// truth so the class cannot silently heal or regress.
+    /// WRITE|REVOKE — the bind authority exists). Re-aim
+    /// (corr-probe-death-siblings): the sibling sweeps were retired
+    /// (leak safer than reaping the living) — pins now assert the
+    /// retired shape so the class cannot silently re-arm.
     #[test]
     fn residual_sibling_conflation_still_armed() {
         let tmpfs = read_anchor(TMPFS);
@@ -424,21 +426,25 @@ mod tests {
             "[TMPFS] d3 session reaped",
         ] {
             assert!(
-                tmpfs.contains(needle),
-                "tmpfs's probe-is-death sweep drifted (m-VFSREAP-1: {needle})"
+                !tmpfs.contains(needle),
+                "tmpfs's retired probe-is-death sweep re-armed (m-VFSREAP-1: {needle})"
             );
         }
+        // tmpfs release is CLOSE-only — a dead holder's slot leaks.
+        assert!(tmpfs.contains("sessions-full"));
         let door = read_anchor(SPAWN_DOOR);
-        for needle in ["SPAWN_DOOR_PROBE_TCB_SLOT", "probe_tcb_armed"] {
+        for needle in ["SPAWN_DOOR_PROBE_TCB_SLOT", "probe_tcb_armed", "tcb_bind_thread("] {
             assert!(
-                door.contains(needle),
-                "spawn_door's probe surface drifted (m-VFSREAP-1: {needle})"
+                !door.contains(needle),
+                "spawn_door's retired probe surface re-armed (m-VFSREAP-1: {needle})"
             );
         }
-        assert_eq!(
-            door.matches("tcb_bind_thread(").count(),
-            3,
-            "spawn_door probe call-site census drifted"
+        // The slot constants stay reserved (retired, not freed) so no
+        // future claimant collides with the historical ids.
+        let pool = read_anchor("pm/src/spawn_pool.rs");
+        assert!(
+            pool.contains("SPAWN_DOOR_PROBE_TCB_SLOT"),
+            "spawn_pool dropped the retired probe slot reservation"
         );
         // registry: NOT the class — the init-minted scratch carries
         // WRITE|REVOKE, so its binds have the cross-root authority.

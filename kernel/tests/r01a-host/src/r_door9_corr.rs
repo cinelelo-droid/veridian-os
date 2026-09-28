@@ -168,11 +168,13 @@ mod tests {
             .expect("op_arg commit lapse gone")
             + commit;
         assert!(claim < commit && commit < consume, "op_arg ordering drifted");
-        // Seven stage lapses total: 2 in op_arg, then HELLO reclaim,
-        // HELLO bind, CLOSE, the gated non-ARG leg, the owner ERR leg.
+        // Re-aim (corr-probe-death-siblings): six stage lapses —
+        // the HELLO dead-epoch reclaim (and its stage.lapse) is
+        // retired: 2 in op_arg, then HELLO bind, CLOSE, the gated
+        // non-ARG leg, the owner ERR leg.
         assert_eq!(
             door.matches("stage.lapse();").count(),
-            7,
+            6,
             "stage.lapse() census drifted"
         );
         // Every door9-corr decision point is marked in source.
@@ -199,7 +201,9 @@ mod tests {
             ("fn op_arg(", "ARG arm helper singleton"),
             ("fn op_kill(", "KILL arm helper singleton"),
             ("fn notify_registry_exit", "registry-lease notify helper singleton"),
-            ("fn sweep_dead_domains", "registry-lease sweep helper singleton"),
+            // Re-aim (corr-probe-death-siblings): the domain sweep
+            // is retired — its R|W|G probe could not prove a foreign
+            // tid dead. The name survives only in the retirement note.
         ] {
             assert_eq!(door.matches(needle).count(), 1, "{why}");
         }

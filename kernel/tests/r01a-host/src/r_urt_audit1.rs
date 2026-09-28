@@ -252,9 +252,9 @@ mod tests {
 
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
-            (D3, 512), // Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + attr alphabet + ERR_PERMISSION
+            (D3, 507), // Re-aim (corr-probe-death-siblings): -5 — U-corr2 sweep section rewritten as RETIRED // Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + attr alphabet + ERR_PERMISSION
 // Re-aim (a-vfs-corr): +51 — the wire-name bound's
-            (SPAWN, 604 /* Re-aim (merge exit-status-1): +12 — §8 exit-status amendment rows */ /* Re-aim (spawn-runv): +166 — RUNV/ARG ops, caps, entry codec, v3 amendment */), // Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
+            (SPAWN, 600 /* Re-aim (corr-probe-death-siblings): -4 — M-U2-1 + A-I1-1 paragraphs rewritten as RETIRED */ /* Re-aim (merge exit-status-1): +12 — §8 exit-status amendment rows */ /* Re-aim (spawn-runv): +166 — RUNV/ARG ops, caps, entry codec, v3 amendment */), // Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
 // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
@@ -273,7 +273,7 @@ mod tests {
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
             // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
-            (TMPFS, 806), // Re-aim (tmpfs-exec): +63 — TFile attrs field + D3_VFS_ATTR arm // Re-aim (class3-r1-corr): +7 — CREATE-existing scrubs before truncate (R-CLASS3-2) // Re-aim (class3-corr): +7 — DELETE erases the freed arena span (F-C3B-2) // Re-aim (door2-corr): +15 — F-DOOR-4 tombstone gate
+            (TMPFS, 763), // Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling HELLO sweep + probe arming retired // Re-aim (tmpfs-exec): +63 — TFile attrs field + D3_VFS_ATTR arm // Re-aim (class3-r1-corr): +7 — CREATE-existing scrubs before truncate (R-CLASS3-2) // Re-aim (class3-corr): +7 — DELETE erases the freed arena span (F-C3B-2) // Re-aim (door2-corr): +15 — F-DOOR-4 tombstone gate
 // Re-aim (a-vfs-corr): +39 — the per-arm declared-
 // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
             // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).

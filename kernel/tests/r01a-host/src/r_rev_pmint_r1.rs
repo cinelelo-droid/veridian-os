@@ -278,7 +278,7 @@ mod tests {
         let door = read_anchor(PM_DOOR);
         assert_eq!(
             door.matches("SPAWN_ERR_").count(),
-            34,
+            33, // Re-aim (corr-probe-death-siblings): -1 — stale-binding leg retired
             "door SPAWN_ERR_ census drifted"
         );
         // Inverted-window refusal (F-PMINT-4) intact.
@@ -366,7 +366,10 @@ mod tests {
         // Door census invariants pinned by the corr lane still hold.
         let door = read_anchor(PM_DOOR);
         assert_eq!(door.matches("let _ =").count(), 6);
-        assert_eq!(door.matches("notify_registry_exit").count(), 6);
+        assert_eq!(
+            door.matches("notify_registry_exit").count(),
+            4 // Re-aim (corr-probe-death-siblings): -2 — stale-binding + sweep reports retired
+        );
     }
 
     /// n-PMIR-1 + n-PMIR-2 bound at current truth.

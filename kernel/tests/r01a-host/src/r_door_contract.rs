@@ -288,14 +288,14 @@ mod tests {
         // — a scratch TCB minted R|W|G can never carry the REVOKE a
         // cross-root bind needs, so the probe answered "dead" for
         // live sessions and no confirmed-dead oracle exists on this
-        // wire. tmpfs keeps the (unrepaired, A-AVS-14) idiom.
+        // wire. Re-aim (corr-probe-death-siblings): the A-AVS-14
+        // sibling idiom is now retired in tmpfs AND pm/spawn_door —
+        // both carried the same R|W|G-scratch conflation. The slot
+        // constants stay reserved in the layouts; the probes are gone.
         {
             let f = read_anchor(TMPFS);
-            for needle in [
-                "DOMAIN_SERVICE_PROBE_TCB_SLOT",
-                "tcb_bind_thread(",
-            ] {
-                assert!(f.contains(needle), "tmpfs lost probe needle `{needle}`");
+            for needle in ["DOMAIN_SERVICE_PROBE_TCB_SLOT", "tcb_bind_thread("] {
+                assert!(!f.contains(needle), "tmpfs probe needle `{needle}` returned");
             }
             let v = read_anchor(VFS);
             assert!(
@@ -305,11 +305,10 @@ mod tests {
         }
         let spawn = read_anchor(SPAWN_DOOR);
         for needle in [
-            "SPAWN_DOOR_PROBE_TCB_SLOT",
             "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, bound_tid)",
             "probe_tcb_armed",
         ] {
-            assert!(spawn.contains(needle), "spawn_door lost probe needle `{needle}`");
+            assert!(!spawn.contains(needle), "spawn_door's probe-is-death idiom returned: {needle}");
         }
         let registry = read_anchor(REGISTRY);
         for needle in [

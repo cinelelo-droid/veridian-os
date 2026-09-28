@@ -213,8 +213,8 @@ mod tests {
         );
         // Re-aim (pm-internals-r1-corr): pool -2 (F-PMINT-9 dead
         // constants), door +19 (F-PMINT-2 gate + F-PMINT-8 rollback).
-        assert_eq!(crate::expected_count(POOL), 398);
-        assert_eq!(crate::expected_count(DOOR), 1_338);
+        assert_eq!(crate::expected_count(POOL), 397); // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites
+        assert_eq!(crate::expected_count(DOOR), 1_306); // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
     }
 
     /// Report pins: the corrective doc carries the finding id, the

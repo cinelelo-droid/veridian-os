@@ -36,7 +36,7 @@
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::DDENV_MAP_VADDR;
-use libveridian::syscalls::{cnode_revoke, print, retype, tcb_bind_thread};
+use libveridian::syscalls::{cnode_revoke, print};
 use veridian_shared::d3_contract::{
     d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
     D3_OP_CLOSE, D3_OP_DONE,
@@ -53,11 +53,7 @@ use veridian_shared::d3_contract::{
 };
 use veridian_shared::d3_session::D3SessionTable;
 use veridian_shared::slot_layout::{
-    DOMAIN_SERVICE_PROBE_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
-    DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
-};
-use veridian_shared::syscall_abi::{
-    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, TCB_SIZE_BITS,
+    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
 use userland_rt::{
     corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex, recv_out, reply_one,
@@ -199,20 +195,6 @@ fn short_args(op: u64) -> u64 {
 }
 
 fn serve(door: u64) -> ! {
-    // U-corr2 (M-U2-2): the sweep's liveness probe — a scratch TCB
-    // self-retyped once from the bootstrap Untyped. `SYS_TCB_BIND_
-    // THREAD` on it fails iff the tid→thread table has no entry for
-    // the probed tid, and the probe is read-only — the never-
-    // priority-configured scratch applies nothing (a-wave4-corr).
-    // Unarmed → no sweep → sessions-full stands
-    // (conservative: nothing reclaimed without proof).
-    let probe_armed = retype(
-        CSPACE_BOOTSTRAP_UNTYPED_SLOT,
-        DOMAIN_SERVICE_PROBE_TCB_SLOT,
-        CAP_TYPE_TCB,
-        TCB_SIZE_BITS as u64,
-        1,
-    ) == 0;
     let mut out = [0u64; 16];
     let mut w0 = recv_out(door, &mut out, 0);
     loop {
@@ -239,46 +221,21 @@ fn serve(door: u64) -> ! {
             D3_VFS_HELLO => {
                 match sess.bind(tid) {
                     Ok(_) => D3_OP_ACK,
-                    Err(_) => {
-                        // U-corr2 (M-U2-2): admission sweeps dead
-                        // holders before refusing — a killed/exited
-                        // client leaks its slot forever otherwise. A
-                        // PROVEN-dead tid's session is released
-                        // exactly as its own CLOSE would (slot, owned
-                        // fds, armed pull, stage); a parked-but-alive
-                        // holder is a legitimate lease — parking is
-                        // not death — so a still-full table still
-                        // answers sessions-full.
-                        if probe_armed {
-                            for idx in 0..D3_VFS_MAX_SESSIONS {
-                                if let Some(dead_tid) = sess.bound_tid(idx) {
-                                    if tcb_bind_thread(
-                                        DOMAIN_SERVICE_PROBE_TCB_SLOT,
-                                        dead_tid,
-                                    )
-                                    .is_err()
-                                    {
-                                        if sess.release(idx).is_some() {
-                                            let tfds = unsafe { &mut *(&raw mut TFDS) };
-                                            for h in 0..D3_VFS_MAX_FDS {
-                                                tfds[idx][h] = None;
-                                            }
-                                        }
-                                        unsafe {
-                                            (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
-                                        }
-                                        print("[TMPFS] d3 session reaped\n");
-                                    }
-                                }
-                            }
-                        }
-                        match sess.bind(tid) {
-                            Ok(_) => D3_OP_ACK,
-                            Err(code) => {
-                                err_marker(w0, "sessions-full");
-                                d3_vfs_err(code)
-                            }
-                        }
+                    Err(code) => {
+                        // corr/probe-death-siblings (F-AVS-1 sibling,
+                        // A-AVS-14): the dead-holder sweep is retired —
+                        // its liveness oracle was a TCB bind on an
+                        // R|W|G scratch, which fails every foreign tid
+                        // on AUTHORITY (the kernel's cross-root REVOKE
+                        // gate), never on death, so a full table
+                        // reaped LIVE sessions. The wire carries no
+                        // confirmed-dead oracle for a foreign tid —
+                        // nothing reaps without proof: a dead holder's
+                        // slot is reclaimed only by its own
+                        // D3_OP_CLOSE; the leaked slot is safer than
+                        // reaping the living.
+                        err_marker(w0, "sessions-full");
+                        d3_vfs_err(code)
                     }
                 }
             }

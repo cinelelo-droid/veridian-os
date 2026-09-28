@@ -222,15 +222,22 @@ mod tests {
         for needle in [
             "tcb_set_priority(band.tcb_slot,SPAWNED_DOMAIN_PRIORITY)",
             "tcb_delete(band.tcb_slot)",
-            "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT,bound_tid)",
-            "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT,pool.band_tid(band_index))",
-            "kill:stale-binding",
-            "SPAWN_ERR_STALE_BINDING",
             "fnreap_dead_bands(",
             "fnreap_dead_band(",
             "fnop_kill(",
         ] {
             assert!(door.contains(needle), "spawn_door.rs lost `{needle}`");
+        }
+        // Re-aim (corr-probe-death-siblings): the R|W|G scratch-probe
+        // legs are retired — every foreign tid read dead on
+        // AUTHORITY, never on death. Assert their absence.
+        for needle in [
+            "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT,bound_tid)",
+            "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT,pool.band_tid(band_index))",
+            "kill:stale-binding",
+            "SPAWN_ERR_STALE_BINDING",
+        ] {
+            assert!(!door.contains(needle), "spawn_door.rs re-armed the retired `{needle}`");
         }
         // Re-aim (corr-vfs-reap): F-AVS-1 — the provider sweep's
         // probe-bind is retired: the R|W|G scratch could never prove
@@ -242,11 +249,13 @@ mod tests {
             "vfs_server's probe-is-death oracle returned"
         );
         assert!(vfs.contains("sess.release(idx)"), "vfs_server lost the CLOSE release");
+        // Re-aim (corr-probe-death-siblings): tmpfs's sibling sweep
+        // is retired too — the idiom is gone from both providers.
         let tmpfs = flat(&read_anchor(TMPFS));
         assert!(
-            tmpfs.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT")
-                && tmpfs.contains("tcb_bind_thread("),
-            "tmpfs lost the probe sweep"
+            !tmpfs.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT")
+                && !tmpfs.contains("tcb_bind_thread("),
+            "tmpfs's probe sweep returned"
         );
     }
 
@@ -366,11 +375,12 @@ mod tests {
     fn u_corr2_correctives_hold_at_anchor() {
         let door = flat(&read_anchor(SPAWN_DOOR));
         for needle in [
-            // M-U2-1: HELLO-collision probe → dead → epoch reclaimed.
+            // M-U2-1 — Re-aim (corr-probe-death-siblings): the probe
+            // reclaim is retired; the collision gate is plain
+            // bound/busy and the retirement note keeps the rationale.
             "bound_tid!=0",
-            "probe_tcb_armed",
-            "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT,bound_tid)==u64::MAX",
-            "pmepochreclaimeddead-tid",
+            "corr/probe-death-siblings",
+            "deadholder'sparkedepochleaks",
             // M-U2-3: the tid-class gate.
             "pool.tid_is_spawned(sender)",
             "SPAWN_ERR_FORBIDDEN",

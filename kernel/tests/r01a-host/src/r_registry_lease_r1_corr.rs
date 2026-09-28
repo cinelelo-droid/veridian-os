@@ -134,10 +134,16 @@ mod tests {
         for needle in [
             "pool.release(index);notify_registry_exit(dead_tid);",
             "pool.release(band_index);notify_registry_exit(dead_tid);",
-            "notify_registry_exit(pool.band_tid(band_index));",
         ] {
             assert!(door.contains(needle), "band report leg lost `{needle}`");
         }
+        // Re-aim (corr-probe-death-siblings): the stale-binding
+        // report leg (`notify_registry_exit(pool.band_tid(band_index))`)
+        // is retired with its authority-blind probe.
+        assert!(
+            !door.contains("notify_registry_exit(pool.band_tid(band_index));"),
+            "retired stale-binding report leg returned"
+        );
         let corr = read_anchor(CORR_MD);
         assert!(
             corr.contains("R-RL-3") && corr.contains("forward-proofing"),
@@ -183,10 +189,14 @@ mod tests {
     #[test]
     fn rr5_domain_sweep_bound_pinned() {
         let door = flat(&read_anchor(DOOR));
+        // Re-aim (corr-probe-death-siblings): the domain sweep is
+        // retired — the R|W|G probe could not prove a foreign tid
+        // dead; stale BOOT_DOMAIN_TIDS entries are inert (tids are
+        // never reused). No caller may remain.
         assert_eq!(
             door.matches("sweep_dead_domains(probe_tcb_armed);").count(),
-            3,
-            "domain sweep must ride exactly RUN/KILL/STATUS"
+            0,
+            "domain sweep must ride no dispatch arm (retired)"
         );
         assert!(
             door.contains("staticmutBOOT_DOMAIN_TIDS:[(u64,&'staticstr);16]"),

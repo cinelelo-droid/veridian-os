@@ -588,7 +588,10 @@ mod tests {
         assert!(tmp.contains(
             "forhin0..D3_VFS_MAX_FDS{ifclosed.fds[h]!=0{tfds[idx][h]=None;}}"
         ));
-        assert!(tmp.contains("forhin0..D3_VFS_MAX_FDS{tfds[idx][h]=None;}"));
+        // Re-aim (corr-probe-death-siblings): the reaper all-clear
+        // rode the retired dead-holder sweep — the CLOSE arm's
+        // guarded clear is now the only fd-teardown path.
+        assert!(!tmp.contains("forhin0..D3_VFS_MAX_FDS{tfds[idx][h]=None;}"));
         // F-VFS-1-4 (carried): reply_one's stale-out lap still
         // in-entitlement — the gate reads the SAME stale out[2], so
         // the lap's hazard class is unchanged by the fix (verified,

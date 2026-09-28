@@ -10647,6 +10647,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pm_register_r1",
         "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_pmint_r1_corr", /* Re-aim (pm-internals-r1-corr): this lane's mod admitted sorted */
+        "r_probe_death_siblings", /* Re-aim (corr-probe-death-siblings): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
         "r_registry_lease_r1_corr",
@@ -11214,6 +11215,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-register-r1 |",
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
+        "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
         "| registry-lease-r1-corr |",
@@ -11513,10 +11515,10 @@ pub fn expected_count(path: &str) -> usize {
         "init/src/loader.rs" => 4_071, /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 780, // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
-        "pm/src/spawn_pool.rs" => 398, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
+        "pm/src/spawn_pool.rs" => 397, // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
         "pm/src/proc_table.rs" => 310, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +name_field_pull_safe funnel guard // Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned field + mark_* gates + F-PMINT-7 refusal
         "init/src/runtime.rs" => 521, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
-        "pm/src/spawn_door.rs" => 1_338, // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 op_kill provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
+        "pm/src/spawn_door.rs" => 1_306, // Re-aim (corr-probe-death-siblings): -32 — F-AVS-1 sibling sweep/probe/reclaim/stale-binding retirements + refuse-to-reap docs // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 op_kill provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         // Re-aim (audit-pm-internals): new census keys — the pm/src
         // census pins every extracted module's LoC.
@@ -12943,3 +12945,14 @@ pub mod r_user_elf_args;
 // healed by 858ded6c). Decl appended at END — every prior
 // END-reaching reader carries the successor_admits hatch.
 pub mod r_audit_merge13;
+// Re-aim (corr-probe-death-siblings): the corr/probe-death-siblings
+// corrective lane — A-AVS-14's shared-idiom follow-up to
+// corr/vfs-reap (F-AVS-1): every remaining R|W|G-scratch-TCB
+// probe-is-death site retired (tmpfs HELLO sweep + arming;
+// spawn_door's probe arm, sweep_dead_domains, stale-binding leg,
+// HELLO dead-epoch reclaim; contract + slot docs rewritten as
+// RETIRED with the refuse-to-reap ruling). Pins at
+// kernel/tests/r01a-host/src/r_probe_death_siblings.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_probe_death_siblings;

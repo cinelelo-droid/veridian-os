@@ -332,11 +332,15 @@ mod tests {
         }
 
         // A-AVS-14 sibling idiom — the shared bind-oracle shape the
-        // corrective must audit as a class.
+        // corrective must audit as a class. Re-aim
+        // (corr-probe-death-siblings): the tmpfs sibling sweep is
+        // retired too — the idiom is gone from BOTH D3 providers; it
+        // survives only in the REVOKE-carrying probes (registry's
+        // init-minted scratch, init's PM probe).
         for needle in ["tcb_bind_thread", "PROBE_TCB_SLOT"] {
             assert!(
-                vfssrv.contains(needle) || read_anchor(TMPFS).contains(needle),
-                "bind-oracle idiom vanished from both vfs_server and tmpfs"
+                !vfssrv.contains(needle) && !read_anchor(TMPFS).contains(needle),
+                "bind-oracle idiom resurfaced in a D3 provider"
             );
         }
     }

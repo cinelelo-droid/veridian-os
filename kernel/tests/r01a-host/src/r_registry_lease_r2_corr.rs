@@ -46,10 +46,14 @@ mod tests {
     #[test]
     fn rrl2_r1_bound_restated() {
         let door = flat(&read_anchor(DOOR));
+        // Re-aim (corr-probe-death-siblings): the domain sweep is
+        // retired — the R|W|G probe could not prove a foreign tid
+        // dead; stale BOOT_DOMAIN_TIDS entries are inert (tids are
+        // never reused). The bound shrinks to the band legs.
         assert_eq!(
             door.matches("sweep_dead_domains(probe_tcb_armed);").count(),
-            3,
-            "domain sweep must ride exactly RUN/KILL/STATUS"
+            0,
+            "domain sweep must ride no dispatch arm (retired)"
         );
         assert!(
             door.contains("staticmutBOOT_DOMAIN_TIDS:[(u64,&'staticstr);16]"),
@@ -62,7 +66,7 @@ mod tests {
         );
         assert_eq!(
             door.matches("notify_registry_exit(").count() - 1, // minus the fn def
-            5, // Re-aim (pm-internals-r1-corr): +1 — the proc-table-full rollback now notifies the lease (F-PMINT-8)
+            3, // Re-aim (pm-internals-r1-corr): +1 — the proc-table-full rollback now notifies the lease (F-PMINT-8) // Re-aim (corr-probe-death-siblings): -2 — stale-binding report + sweep's map report retired
             "notify call-site census drifted"
         );
         let pool = flat(&read_anchor(POOL));

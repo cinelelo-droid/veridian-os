@@ -312,7 +312,7 @@ mod tests {
         // expected_count for the userland_rt module census -> 89.
         // Re-aim (audit-merge-11): +1 — r_audit_merge11 reads
         // expected_count (merged-truth cells) -> 90.
-        assert_eq!(users, 97, "central-table user census drifted"); // Re-aim chain preserved; absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (userland-rt-r1): r_userlandrt_r1_corr reads the central table -> 91 // Re-aim (audit-vfs-server): r_audit_vfssrv reads expected_count for the vfs_server census -> 92  kept. // Re-aim (audit-registry-2): -> 95. // Re-aim (audit-merge-13): -> 96.
+        assert_eq!(users, 98, "central-table user census drifted"); // Re-aim chain preserved; absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95 users, 96 users, 97). // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (userland-rt-r1): r_userlandrt_r1_corr reads the central table -> 91 // Re-aim (audit-vfs-server): r_audit_vfssrv reads expected_count for the vfs_server census -> 92  kept. // Re-aim (audit-registry-2): -> 95. // Re-aim (audit-merge-13): -> 96. // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97)
 
     }
 
