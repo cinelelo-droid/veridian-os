@@ -80,16 +80,26 @@ mod tests {
         }
 
         // pm_loader pair.
-        for comment in [
-            "mint/copy destination — WRITE gates it",
-            "SYS_RETYPE is the only verb",
+        // Re-aim (pm-register-r1): the slot-1 bootstrap untyped is
+        // re-derived to R|W|G — the untyped's R/W/G bits are the
+        // created_cap_rights inheritance ceiling (R-PMREG-1 closed);
+        // the slot-0 self cnode stays WRITE.
+        for (comment, rights) in [
+            (
+                "mint/copy destination — WRITE gates it",
+                "libveridian::types::CapRights::WRITE.0,",
+            ),
+            (
+                "SYS_RETYPE is the only verb",
+                "libveridian::types::CapRights::RW.0\n                | libveridian::types::CapRights::GRANT.0,",
+            ),
         ] {
             let at = pm
                 .find(comment)
                 .unwrap_or_else(|| panic!("pm_loader re-aim comment gone: {comment}"));
             let w = &pm[at..at + 800];
             assert!(
-                w.contains("libveridian::types::CapRights::WRITE.0,"),
+                w.contains(rights),
                 "pm_loader narrowed literal drifted at `{comment}`"
             );
         }

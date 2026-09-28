@@ -15,8 +15,10 @@
 //! current rights algebra); pm's named `TCB_SIZE_BITS` against BOTH
 //! kernel-side constants at 11; the evidence file's wedge signature;
 //! and this lane's open finding R-PMREG-1 — `pm_loader`'s twin mint
-//! still `WRITE`-only under a `grant_untyped: false` guard — pinned at
-//! CURRENT truth so a corrective (or an accidental spec flip) flips it.
+//! — re-derived at the repaired truth by `corr/pm-register-r1`
+//! (Re-aim (pm-register-r1): the twin is now `R|W|G` under the same
+//! `grant_untyped: false` guard — a spec flip can no longer re-wedge
+//! a pm-spawned program the way pm itself was wedged).
 
 #[cfg(test)]
 mod tests {
@@ -134,24 +136,31 @@ mod tests {
         );
     }
 
-    /// R-PMREG-1 defect pin (binds CURRENT truth — flips when a
-    /// corrective lands, or trips early if the spec guard flips):
-    /// pm_loader's twin bootstrap-untyped mint is still `WRITE`-only —
-    /// the same inheritance-ceiling defect D-PMREG-1 fixed in
-    /// loader.rs — reachable the moment a program spec sets
-    /// `grant_untyped: true`. The pin asserts BOTH halves of the
-    /// documented safety argument: the armed WRITE mint AND the
-    /// `grant_untyped: false` guard on the only program spec.
+    /// R-PMREG-1 — CLOSED by `corr/pm-register-r1` (Re-aim
+    /// (pm-register-r1): defect pin re-derived at the repaired truth).
+    /// pm_loader's twin bootstrap-untyped mint now carries `R|W|G` —
+    /// the same `created_cap_rights` inheritance-ceiling fix D-PMREG-1
+    /// landed in loader.rs — so a program spec flipping
+    /// `grant_untyped: true` can no longer silently re-introduce the
+    /// wedge. The pin asserts BOTH halves: the repaired `R|W|G` mint
+    /// (WRITE-only shape gone) AND the `grant_untyped: false` guard
+    /// still on the only program spec.
     #[test]
-    fn pm_loader_twin_mint_is_armed_write_only() {
+    fn pm_loader_twin_mint_is_rwg() {
         let pm = read_anchor(PM_LOADER);
         let ut = pm
             .find("Failed to inject bootstrap Untyped")
             .expect("pm untyped arm gone");
-        let w = &pm[ut - 400..ut];
+        let w = &pm[ut - 900..ut];
         assert!(
-            w.contains("libveridian::types::CapRights::WRITE.0,"),
-            "R-PMREG-1 shifted: pm_loader bootstrap mint no longer WRITE-only"
+            w.contains(
+                "libveridian::types::CapRights::RW.0\n                | libveridian::types::CapRights::GRANT.0,"
+            ),
+            "R-PMREG-1 shifted: pm_loader bootstrap mint drifted off R|W|G"
+        );
+        assert!(
+            !w.contains("libveridian::types::CapRights::WRITE.0,"),
+            "R-PMREG-1 regressed: pm_loader bootstrap mint is WRITE-only again"
         );
         assert!(
             pm.contains("if spec.grant_untyped"),

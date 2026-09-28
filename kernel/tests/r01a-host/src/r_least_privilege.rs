@@ -9,7 +9,10 @@
 //!     notif `ALL→READ`, mailbox frame `ALL→RW`; spawn_domain
 //!     self-CNode and bootstrap Untyped `ALL→WRITE`; domain-service
 //!     req/rsp/irq doorbells `ALL→RW`.
-//!   * pm/src/pm_loader.rs — the same minimal-root pair `ALL→WRITE`.
+//!   * pm/src/pm_loader.rs — the same minimal-root pair `ALL→WRITE`
+//!     (Re-aim (pm-register-r1): the slot-1 bootstrap untyped is
+//!     re-derived to `R|W|G` — created_cap_rights inheritance ceiling,
+//!     R-PMREG-1; the slot-0 self CNode stays WRITE).
 //!   * kernel/src/cap/space.rs — `interrupt_msi_bind`'s minted
 //!     Interrupt `ALL→READ` (cap-graph machinery — the cap arrives
 //!     bound; SYS_IRQ_ACK gates Interrupt+READ).
@@ -128,9 +131,14 @@ mod tests {
         );
     }
 
-    /// pm_loader's minimal-root pair narrowed to WRITE — programs use
-    /// slot 0 only as a mint/copy destination and slot 1 only for
-    /// SYS_RETYPE (grant_untyped is false for programs anyway).
+    /// pm_loader's minimal-root pair: the self CNode stays WRITE —
+    /// programs use slot 0 only as a mint/copy destination. The
+    /// bootstrap untyped is re-derived to R|W|G (Re-aim
+    /// (pm-register-r1), closing R-PMREG-1): its R/W/G bits are the
+    /// `created_cap_rights` inheritance ceiling for whatever the
+    /// program retypes from it, identical to the init-side D-PMREG-1
+    /// fix — grant_untyped stays false on the only program spec, but
+    /// the armed WRITE-only copy no longer pins the wedge shape.
     #[test]
     fn pm_loader_minimal_root_narrowed() {
         let pm = read_anchor(PM_LOADER);
@@ -145,10 +153,19 @@ mod tests {
         let ut = pm
             .find("Failed to inject bootstrap Untyped")
             .expect("pm untyped arm gone");
-        let w = &pm[ut - 400..ut];
+        // Re-aim (pm-register-r1): R|W|G literal + the window widens
+        // past the provenance comment (the self-cnode WRITE literal
+        // sits 1082 chars back — outside the window).
+        let w = &pm[ut - 900..ut];
         assert!(
-            w.contains("libveridian::types::CapRights::WRITE.0,"),
-            "pm bootstrap-untyped mint drifted off WRITE"
+            w.contains(
+                "libveridian::types::CapRights::RW.0\n                | libveridian::types::CapRights::GRANT.0,"
+            ),
+            "pm bootstrap-untyped mint drifted off R|W|G"
+        );
+        assert!(
+            !w.contains("libveridian::types::CapRights::WRITE.0,"),
+            "pm bootstrap-untyped mint regressed to WRITE-only"
         );
         assert_eq!(
             pm.matches("libveridian::types::CapRights::ALL.0").count(),

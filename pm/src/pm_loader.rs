@@ -353,9 +353,18 @@ pub fn spawn_driver_domain(
             CPTR_BOOTSTRAP_UNTYPED,
             spec.cnode_slot,
             1,
-            // Re-aim (least-privilege): SYS_RETYPE is the only verb
-            // on the bootstrap untyped — WRITE gates it.
-            libveridian::types::CapRights::WRITE.0,
+            // Re-aim (pm-register-r1): SYS_RETYPE is the only verb
+            // on the bootstrap untyped — WRITE gates it — but the
+            // untyped's R/W/G bits are also the created_cap_rights
+            // inheritance ceiling for every object the program
+            // retypes from it: a WRITE-only mint makes retyped
+            // endpoints un-receivable (SYS_RECV gates READ) and
+            // un-transferable (IPC deposit gates GRANT), and retyped
+            // cnodes unusable as mint sources (source gates GRANT).
+            // R|W|G is the least-privilege ceiling the delegated
+            // retype pattern needs; X|V remain dropped.
+            libveridian::types::CapRights::RW.0
+                | libveridian::types::CapRights::GRANT.0,
             0,
         ) == u64::MAX
     {
