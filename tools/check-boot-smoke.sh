@@ -67,6 +67,7 @@
 #        [--init-features F] [--with-assistant] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--display] [--keep] [-h|--help]
+#        [--echo-readback] (also available via check-echo-readback.sh)
 #
 # NOT wired into check-abi-freeze or CI — TCG runtime cost + QEMU
 # availability make that an orchestrator decision. Optional by design.
@@ -88,6 +89,7 @@ with_assistant=0
 skip_build=0
 keep_artifacts=0
 show_display=0
+echo_readback=0
 memory_mib=256
 esp_dir=""
 blk_disk=""
@@ -117,6 +119,7 @@ while [[ $# -gt 0 ]]; do
         --log)            log_path="$2"; shift 2 ;;
         --memory)         memory_mib="$2"; shift 2 ;;
         --display)        show_display=1; shift ;;
+        --echo-readback)  echo_readback=1; shift ;;
         --keep)           keep_artifacts=1; shift ;;
         -h|--help)        usage 0 ;;
         *) echo "check-boot-smoke: unknown flag $1" >&2; usage 3 ;;
@@ -378,6 +381,7 @@ for _numeric in timeout_s probe_window_s probe_retry_s memory_mib; do
 done
 command -v qemu-system-x86_64 >/dev/null || die_harness "qemu-system-x86_64 not found"
 command -v python3 >/dev/null            || die_harness "python3 not found"
+[[ "$echo_readback" -eq 0 || -f tools/verify-echo-readback.py ]] || die_harness "echo serial verifier missing"
 objcopy="$(command -v llvm-objcopy || command -v objcopy || true)"
 [[ -n "$objcopy" ]]                      || die_harness "objcopy/llvm-objcopy not found"
 command -v cargo >/dev/null              || die_harness "cargo not found"
@@ -543,7 +547,7 @@ qemu_args+=("${ovmf_args[@]}")
     else
         echo "TREE: clean"
     fi
-    echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display esp=$esp_dir disk=$blk_disk"
+    echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display echo_readback=$echo_readback esp=$esp_dir disk=$blk_disk"
     echo "COMMAND: qemu-system-x86_64 ${qemu_args[*]}"
     echo "TIMEOUT: ${timeout_s}s"
     echo "FEATURES: kernel=$kernel_features init=$init_features assistant=$with_assistant"
@@ -683,6 +687,8 @@ probe_next=0
 probe_retries=0
 probe_rx_bytes=0
 lf_sent=0
+echo_stage=""
+echo_deadline=0
 while [[ $(date +%s) -lt $deadline ]]; do
     if ! kill -0 "$qpid" 2>/dev/null; then
         wait "$qpid" || true
@@ -776,12 +782,37 @@ while [[ $(date +%s) -lt $deadline ]]; do
         if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER" \
             && probe_ps_rows_answered && probe_ps_census_bounded \
             && probe_run_answered && probe_bogus_answered; then
-            verdict="markers-complete"
-            break
+            if [[ "$echo_readback" -eq 0 ]]; then
+                verdict="markers-complete"
+                break
+            fi
+            if [[ -z "$echo_stage" ]]; then
+                echo_stage="export"
+                echo_deadline=$(( now_s + probe_window_s ))
+                printf 'export ECHO_V=lit\n' >&8
+                echo "echo_injected=export ECHO_V=lit" >> "$cmd_side"
+            elif [[ "$echo_stage" == "export" ]] && python3 tools/verify-echo-readback.py "$log_path" --stage export --quiet; then
+                echo_stage="args"
+                printf 'run echo a b\n' >&8
+                echo "echo_injected=run echo a b" >> "$cmd_side"
+            elif [[ "$echo_stage" == "args" ]] && python3 tools/verify-echo-readback.py "$log_path" --stage args --quiet; then
+                echo_stage="bare"
+                printf 'run echo\n' >&8
+                echo "echo_injected=run echo" >> "$cmd_side"
+            elif [[ "$echo_stage" == "bare" ]] && python3 tools/verify-echo-readback.py "$log_path" --quiet; then
+                verdict="echo-readback-complete"
+                break
+            fi
+            if [[ "$echo_deadline" -gt 0 && "$now_s" -ge "$echo_deadline" ]]; then
+                verdict="echo-unanswered"
+                break
+            fi
         fi
         if [[ "$probe_deadline" -gt 0 && $(date +%s) -ge $probe_deadline ]]; then
-            verdict="probes-unanswered"
-            break
+            if [[ -z "$echo_stage" ]]; then
+                verdict="probes-unanswered"
+                break
+            fi
         fi
     else
         all_seen=1
@@ -806,6 +837,13 @@ say "qemu stop reason: $verdict (mode: $claim_mode)"
 echo "stop_reason=$verdict" >> "$cmd_side"
 echo "log_bytes=$(wc -c < "$log_path" | tr -d ' ')" >> "$cmd_side"
 echo "log_sha256=$(sha256sum "$log_path" | awk '{print $1}')" >> "$cmd_side"
+if [[ "$echo_readback" -eq 1 ]]; then
+    if [[ "$claim_mode" == "claimed" ]] && python3 tools/verify-echo-readback.py "$log_path" >> "$cmd_side"; then
+        echo "echo_gate=pid-bound-3-and-1" >> "$cmd_side"
+    else
+        echo "echo_gate=FAIL stage=${echo_stage:-pre-probe}" >> "$cmd_side"
+    fi
+fi
 
 # --- evaluate ---------------------------------------------------------
 fail=0
@@ -867,6 +905,11 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
+    if [[ "$echo_readback" -eq 1 ]] && { [[ "$verdict" != "echo-readback-complete" ]] \
+        || ! python3 tools/verify-echo-readback.py "$log_path"; }; then
+        echo "marker_missing=echo readback stage=${echo_stage:-pre-probe}" >> "$cmd_side"
+        fail=1
+    fi
 else
     # Unclaimed (or the claim never bound): the full SYS_PRINT set is
     # required, plus the prompt.
@@ -875,6 +918,7 @@ else
     scan_log presence "${SMOKE_PRESENCE[@]}"   || fail=1
     scan_log presence "${CHOREO_EXPECT[@]}"    || fail=1
     scan_log presence "veridian> "             || fail=1
+    [[ "$echo_readback" -eq 0 ]] || fail=1
 fi
 
 if [[ "$verdict" == "qemu-exited" ]]; then
@@ -916,6 +960,9 @@ if [[ "$verdict" == "probes-unanswered" ]]; then
             echo "shell_probe_fail=bogus-refusal" >> "$cmd_side"
         fi
     fi
+    fail=1
+fi
+if [[ "$echo_readback" -eq 1 && "$verdict" != "echo-readback-complete" ]]; then
     fail=1
 fi
 

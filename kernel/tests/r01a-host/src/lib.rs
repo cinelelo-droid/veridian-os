@@ -10784,6 +10784,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcg_ci",
         // Re-aim (tcg-ci-r1): corrective pin file admitted sorted.
         "r_tcg_ci_r1",
+        "r_tcg_echo_readback",
         "r_tcg_gate",
         // Re-aim (tcg-gate-r1): corrective pin file admitted sorted.
         "r_tcg_gate_r1",
@@ -11317,6 +11318,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-ci |",
         // Re-aim (tcg-ci-r1): corrective ledger row admitted sorted.
         "| tcg-ci-r1 |",
+        "| tcg-echo-readback |",
         "| tcg-gate |",
         // Re-aim (tcg-gate-r1): corrective ledger row admitted sorted.
         "| tcg-gate-r1 |",
@@ -12999,3 +13001,5 @@ pub mod r_rev_registry_2_r1;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_user_elf_args;
+
+pub mod r_tcg_echo_readback;
