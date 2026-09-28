@@ -1,10 +1,10 @@
 # rev-pm-register-1 — hostile review of merged diag/pm-register
 # (D-PMREG-1 grant_untyped bootstrap untyped WRITE->R|W|G,
 #  D-PMREG-2 pm retype_tcb size_bits 0->TCB_SIZE_BITS).
-# lane: rev/pm-register-1 off hoplite/parion-f1e092d0 (head 0a38d615)
+# lane: rev/pm-register-1 off hoplite/parion-f1e092d0 (head 1081c241)
 
-TIMESTAMP: 2026-09-28T04:15Z
-BASE: 0a38d615
+TIMESTAMP: 2026-09-28T04:30Z
+BASE: 1081c241
 BRANCH: rev/pm-register-1
 COMMITS: pm-register-rev-1: ×N
 SCOPE: docs/audits/REV-PM-REGISTER-1.md,
@@ -36,10 +36,11 @@ GATES:
       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
       cargo test --manifest-path
       /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
-      tail: "test result: ok. 6435 passed; 0 failed; 19 ignored;
-      0 measured; 0 filtered out; finished in 5.87s"
-      (diag sidecar recorded 6402; +33 = r_rev_pm_register_1's 6 +
-       merge-window landings since)
+      tail: "test result: ok. 6451 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 6.04s"
+      (diag sidecar recorded 6402; +49 = r_rev_pm_register_1's 6 +
+       rev-door-3-1/shell-envp merge-window landings; re-run
+       post-rebase onto 1081c241)
   (2) bash tools/check-abi-freeze.sh
       tail: "PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
       drift): 8 drifted row(s) covered by 1 new marker(s) /
