@@ -284,7 +284,9 @@ mod tests {
         // census:gauntlet_elevated_settle_yields via current_value -> 78.
         // Re-aim (rev-door-3-l1-1): +1 — r_rev_door_3_l1_1 reads
         // expected_count/current_value for the re-aim census -> 79.
-        assert_eq!(users, 79, "central-table user census drifted");
+        // Re-aim (door-3-l2): +1 — r_door_3_l2 reads expected_count for
+        // the spawn_pool/spawn_door LoC cells -> 80.
+        assert_eq!(users, 80, "central-table user census drifted");
 
     }
 

@@ -130,7 +130,7 @@ mod tests {
         // expected_count repointed post-move (98e7aa38 + later re-aims).
         assert_eq!(
             crate::expected_count("pm/src/spawn_door.rs"),
-            1_332, // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal
+            1_319, // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal // Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators
             "pm spawn_door LoC cell drifted"
         );
         // shared/src/lib.rs union at 92b1b537: door-contract's mod (P1)

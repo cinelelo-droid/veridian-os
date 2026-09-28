@@ -22,6 +22,9 @@
 //!     L-D3L1-1: the proof re-derives `arm_budget`'s word list in
 //!     another file; staging-list drift escapes it. Defect pin fails
 //!     on the current tree by design.
+//!     Re-aim (door-3-l2): L-D3L1-1 CLOSED — `arm_budget` stages from
+//!     the shared `budget_totals_words`/`budget_row_words` enumerators
+//!     the proof sweeps; the defect pin now asserts the fix shape.
 //!   * mount's sixth arm is the only sound radius — a row skip would
 //!     shift every later pid (the divergence the replay exists to
 //!     prevent) and strand a live domain with no KILL handle.
@@ -32,8 +35,8 @@ mod tests {
     use crate::source_pins::read_anchor;
     use crate::spawn_contract as sc;
     use crate::spawn_pool::{
-        program_band, MAX_SPAWNED_PROGRAMS, PROGRAM_BAND_STRIDE, SPAWNED_STAGE_SLOTS,
-        SPAWN_POOL_BASE, SPAWN_POOL_LIMIT,
+        budget_row_words, budget_totals_words, program_band, MAX_SPAWNED_PROGRAMS,
+        PROGRAM_BAND_STRIDE, SPAWNED_STAGE_SLOTS, SPAWN_POOL_BASE, SPAWN_POOL_LIMIT,
     };
     use crate::syscall_abi::is_lapse_word;
 
@@ -218,12 +221,12 @@ mod tests {
         }
     }
 
-    /// V4 — today the const proof's swept set and `arm_budget`'s
-    /// staged set coincide: `arm_budget` writes the stream through
-    /// exactly two `self.words[self.len] = ` sites (totals + per-band
-    /// rows), the totals literal is the swept six, the band literal
-    /// is the swept six, and `anchor_base`/`band_tid` are staged by
-    /// neither. Any staged word outside this shape trips this pin.
+    /// V4 — Re-aim (door-3-l2): post-fix the swept set and the
+    /// staged set are the SAME list. `arm_budget` writes the stream
+    /// through exactly two `self.words[self.len] = ` sites fed by the
+    /// shared const-fn enumerators `budget_totals_words` /
+    /// `budget_row_words`, and `anchor_base`/`band_tid` are staged by
+    /// neither. Any staging outside the enumerators trips this pin.
     #[test]
     fn staged_set_equals_swept_set_today() {
         let door = read_anchor(DOOR);
@@ -234,71 +237,100 @@ mod tests {
             "arm_budget gained a third staging site — sweep coverage re-audit"
         );
         for needle in [
-            "spawn_pool::MAX_SPAWNED_PROGRAMS as u64",
-            "pool.live() as u64",
-            "spawn_pool::PROGRAM_BAND_STRIDE",
-            "spawn_pool::SPAWNED_STAGE_SLOTS",
-            "spawn_pool::SPAWN_POOL_BASE",
-            "spawn_pool::SPAWN_POOL_LIMIT",
-            "i as u64",
-            "pool.is_used(i) as u64",
-            "b.cnode_slot",
-            "b.tcb_slot",
-            "b.stage_span.base",
-            "b.stage_span.limit",
+            "spawn_pool::budget_totals_words(pool.live() as u64)",
+            "spawn_pool::budget_row_words(i as u64, pool.is_used(i))",
         ] {
-            assert!(arm.contains(needle), "arm_budget lost staged word {needle}");
+            assert!(arm.contains(needle), "arm_budget lost shared enumerator {needle}");
         }
         for absent in ["anchor_base", "band_tid", ".tids"] {
             assert!(
                 !arm.contains(absent),
-                "arm_budget stages {absent} — outside the proof's swept set"
+                "arm_budget stages {absent} — outside the enumerator's swept set"
             );
         }
-        // And the host census: every value in the swept set is
-        // sentinel-free (the same ruling as the const block).
+        // The enumerators' output is byte-identical to the pre-fix
+        // staged literals at every reachable input, and every word is
+        // sentinel-free (the same ruling the const block applies).
         let sentinel =
             |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
-        for v in 0..=MAX_SPAWNED_PROGRAMS as u64 {
-            assert!(!sentinel(v));
-        }
-        for w in [
-            PROGRAM_BAND_STRIDE,
-            SPAWNED_STAGE_SLOTS,
-            SPAWN_POOL_BASE,
-            SPAWN_POOL_LIMIT,
-        ] {
-            assert!(!sentinel(w));
+        for l in 0..=MAX_SPAWNED_PROGRAMS as u64 {
+            assert_eq!(
+                budget_totals_words(l),
+                [
+                    MAX_SPAWNED_PROGRAMS as u64,
+                    l,
+                    PROGRAM_BAND_STRIDE,
+                    SPAWNED_STAGE_SLOTS,
+                    SPAWN_POOL_BASE,
+                    SPAWN_POOL_LIMIT,
+                ],
+                "totals enumerator drifted from the staged literals"
+            );
+            for w in budget_totals_words(l) {
+                assert!(!sentinel(w), "totals word {w} sentinel-shaped at live {l}");
+            }
         }
         for i in 0..MAX_SPAWNED_PROGRAMS as u64 {
             let b = program_band(i);
-            for w in [i, b.cnode_slot, b.tcb_slot, b.stage_span.base, b.stage_span.limit] {
-                assert!(!sentinel(w), "band {i} word {w} sentinel-shaped");
+            for used in [false, true] {
+                assert_eq!(
+                    budget_row_words(i, used),
+                    [
+                        i,
+                        used as u64,
+                        b.cnode_slot,
+                        b.tcb_slot,
+                        b.stage_span.base,
+                        b.stage_span.limit,
+                    ],
+                    "row enumerator drifted from the staged literals"
+                );
+                for w in budget_row_words(i, used) {
+                    assert!(!sentinel(w), "band {i} word {w} sentinel-shaped");
+                }
             }
         }
     }
 
-    /// L-D3L1-1 DEFECT PIN — the `const _: ()` proof is a parallel
-    /// enumeration: it re-derives `arm_budget`'s staging literals in
-    /// `spawn_pool.rs` while the staging lives in `spawn_door.rs`.
-    /// Nothing binds the two lists — a future edit adding a staged
-    /// word (an `anchor_base` column, a tid, a count header) to
-    /// `arm_budget` compiles green and escapes the sweep. The fix is
-    /// ONE shared enumerator both sides consume (e.g. a
-    /// `budget_row_words(i)` const-fn exported by spawn_pool and used
-    /// by `arm_budget`'s row literal AND the proof's loop), or a
-    /// post-arm runtime sweep of `pull.words[..pull.len]`.
-    /// This pin FAILS on the current tree by design.
+    /// L-D3L1-1 DEFECT PIN — Re-aim (door-3-l2): CLOSED. The fix
+    /// landed as the asserted shape: `arm_budget` stages both rows
+    /// from `spawn_pool`'s pub const-fn enumerators
+    /// (`budget_totals_words`/`budget_row_words`) and the
+    /// `const _: ()` proof sweeps those same fns — one list consumed
+    /// by both sides, so a word added to a row shape fails the build
+    /// if sentinel-shaped instead of escaping the sweep. This pin now
+    /// fails if either side stops consuming the shared enumerators or
+    /// the proof drops a sweep call.
     #[test]
     fn defect_budget_proof_unhooked_from_staging() {
         let door = read_anchor(DOOR);
-        assert!(
-            door.contains("budget_row_words"),
-            "L-D3L1-1: arm_budget does not stage its band row from the \
-             same enumerator the compile-time proof sweeps — the proof \
-             re-derives a second copy of the staged list in another \
-             file, so staging-list drift escapes the build-time check"
-        );
+        let pool = read_anchor(POOL);
+        for needle in [
+            "pub const fn budget_totals_words(",
+            "pub const fn budget_row_words(",
+        ] {
+            assert!(pool.contains(needle), "spawn_pool missing {needle}");
+        }
+        let arm = fn_body(&door, "fn arm_budget(");
+        for needle in [
+            "spawn_pool::budget_totals_words(",
+            "spawn_pool::budget_row_words(",
+        ] {
+            assert!(
+                arm.contains(needle),
+                "L-D3L1-1 reopened: arm_budget dropped {needle} — staging \
+                 no longer consumes the enumerator the proof sweeps"
+            );
+        }
+        let proof = pool.find("const _: () = {").expect("const proof gone");
+        let proof_body = &pool[proof..];
+        for needle in ["budget_totals_words(l)", "budget_row_words(i, u == 1)"] {
+            assert!(
+                proof_body.contains(needle),
+                "L-D3L1-1 reopened: const proof dropped the {needle} sweep — \
+                 the enumerator is no longer checked at build time"
+            );
+        }
     }
 
     /// V5 — the mount's sixth arm is the only sound radius: the seed
@@ -417,10 +449,12 @@ mod tests {
         // reads — assert the re-aimed count this lane carries.
         // Re-aim (merge rev/door-3-l1-1): uart-rx-r1 landed between
         // branch cut and merge, so the absorbed count is 79.
+        // Re-aim (door-3-l2): r_door_3_l2 reads expected_count —
+        // the re-aimed count is 80.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 79"),
-            "r_audit_merge4 central-table user census not re-aimed to 79"
+                .contains("users, 80"),
+            "r_audit_merge4 central-table user census not re-aimed to 80"
         );
     }
 
