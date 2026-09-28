@@ -10754,7 +10754,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_vfs_reap",
         "r_rev_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_rev_w1_linux_guest_kvm", /* Re-aim (merge-w1-linux-guest-kvm): review pin mod admitted sorted */
-||||||| 83cfef9f
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
 
@@ -10886,7 +10885,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_rev1",
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
-||||||| 83cfef9f
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_wave4_corr",
@@ -11136,7 +11134,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
-||||||| 83cfef9f
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -11323,7 +11320,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-vfs-reap |",
         // Re-aim (rev-w1-linux-guest-kvm): review ledger row admitted sorted.
         "| rev-w1-linux-guest-kvm |",
-||||||| 83cfef9f
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-wave5 |",
@@ -13171,7 +13167,6 @@ pub mod r_w1_linux_guest_kvm;
 // expected-red defect pins on the findings). Decl appended at END —
 // every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_rev_w1_linux_guest_kvm;
-||||||| 83cfef9f
 
 // W1 reclaim-thread (G-19-1 / R-20-1) — the dedicated kernel reclaim
 // thread: doors keep claim + enqueue only, the thread runs the ratified
