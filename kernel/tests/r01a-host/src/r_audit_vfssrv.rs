@@ -96,7 +96,9 @@ mod tests {
             crate::expected_count(VFSSRV),
             "vfs_server/src/main.rs: LoC drifted from audited tip"
         );
-        assert_eq!(crate::expected_count(VFSSRV), 1241);
+        // Re-aim (corr-vfs-reap): 1241 -> 1215 — the F-AVS-1 sweep
+        // retired and F-AVS-2/3 landed on the same file.
+        assert_eq!(crate::expected_count(VFSSRV), 1215);
     }
 
     /// Defect pins — each FAILS on the unfixed tree and passes once

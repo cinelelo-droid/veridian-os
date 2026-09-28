@@ -129,7 +129,25 @@ mod tests {
     fn ucorr2_d3_providers_dead_session_sweep() {
         let vfs = include_str!("../../../../vfs_server/src/main.rs");
         let tmpfs = include_str!("../../../../tmpfs/src/main.rs");
-        for (name, src) in [("vfs", vfs), ("tmpfs", tmpfs)] {
+        // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — the
+        // R|W|G scratch's bind fails every foreign tid on AUTHORITY,
+        // never on death, and no confirmed-dead oracle exists on the
+        // wire, so the pin asserts the repaired shape: no bind
+        // oracle, CLOSE the only release path, sessions-full honest.
+        for needle in [
+            "sess.release(idx)",
+            "sessions-full",
+            "err_marker(w0, \"sessions-full\")",
+        ] {
+            assert!(vfs.contains(needle), "vfs lost `{needle}`");
+        }
+        for banned in ["tcb_bind_thread", "DOMAIN_SERVICE_PROBE_TCB_SLOT"] {
+            assert!(!vfs.contains(banned), "vfs's probe-is-death oracle returned: {banned}");
+        }
+        assert!(!vfs.contains("SYS_DEBUG"), "vfs");
+        let src = tmpfs;
+        {
+            let name = "tmpfs";
             // Probe armed once off the bootstrap Untyped; admission
             // sweeps `bound_tid`s through SYS_TCB_BIND_THREAD; a
             // proven-dead session releases like its own CLOSE

@@ -11517,7 +11517,7 @@ pub fn expected_count(path: &str) -> usize {
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
-        "vfs_server/src/main.rs" => 1241,
+        "vfs_server/src/main.rs" => 1_215, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }

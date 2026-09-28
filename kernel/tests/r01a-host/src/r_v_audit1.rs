@@ -574,9 +574,11 @@ mod tests {
             "tmpfs's stage-clears moved (sweep + CLOSE)"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
+        // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — the
+        // CLOSE arm's fill is now the only stage-clear site.
         assert_eq!(
             vfs.matches(stage_fill).count(),
-            2,
+            1,
             "vfs's teardown stage-clears moved (sweep + CLOSE)"
         );
         // The tmpfs CLOSE arm itself now carries the fill between the
@@ -633,17 +635,33 @@ mod tests {
     /// consts, and the a-i1-corr door-mint lineage.
     #[test]
     fn conformant_anchors_hold() {
-        // Both providers' dead-tid sweeps + journals.
-        for (file, name) in [(TMPFS, "tmpfs"), (VFS_SERVER, "vfs")] {
-            let src = flat(&read_anchor(file));
-            for needle in [
-                "tcb_bind_thread(DOMAIN_SERVICE_PROBE_TCB_SLOT,dead_tid,)",
-                "d3sessionreaped",
-                "sess.lapse_pull(idx);",
-                "sess.pull_next(idx)",
-            ] {
-                assert!(src.contains(needle), "{name} lost `{needle}`");
-            }
+        // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's dead-tid
+        // sweep — its probe could never prove death (R|W|G scratch,
+        // no REVOKE for a cross-root bind) and no confirmed-dead
+        // oracle exists on this wire, so the pin flips to the
+        // repaired shape: no bind oracle, CLOSE still the only reap.
+        let vfs = flat(&read_anchor(VFS_SERVER));
+        for needle in [
+            "sess.lapse_pull(idx);",
+            "sess.pull_next(idx)",
+            "sess.release(idx)",
+        ] {
+            assert!(vfs.contains(needle), "vfs lost `{needle}`");
+        }
+        assert!(
+            !vfs.contains("tcb_bind_thread("),
+            "vfs's probe-is-death oracle returned"
+        );
+        // tmpfs's dead-tid sweep + journal (unrepaired sibling —
+        // A-AVS-14's shared-idiom note tracks it for its own lane).
+        let tmpfs = flat(&read_anchor(TMPFS));
+        for needle in [
+            "tcb_bind_thread(DOMAIN_SERVICE_PROBE_TCB_SLOT,dead_tid,)",
+            "d3sessionreaped",
+            "sess.lapse_pull(idx);",
+            "sess.pull_next(idx)",
+        ] {
+            assert!(tmpfs.contains(needle), "tmpfs lost `{needle}`");
         }
         // Monotonic tids: a dead tid can never resolve a recycled
         // thread — the recycled-tid→foreign-session class is closed by

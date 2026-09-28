@@ -232,15 +232,16 @@ mod tests {
         ] {
             assert!(door.contains(needle), "spawn_door.rs lost `{needle}`");
         }
-        // The provider sweep's probe-bind on session holders.
+        // Re-aim (corr-vfs-reap): F-AVS-1 — the provider sweep's
+        // probe-bind is retired: the R|W|G scratch could never prove
+        // death cross-root, so nothing reaps without proof. The pin
+        // asserts the repaired shape.
         let vfs = flat(&read_anchor(VFS_SERVER));
-        for needle in [
-            "DOMAIN_SERVICE_PROBE_TCB_SLOT",
-            "tcb_bind_thread(",
-            "sess.bound_tid(idx)",
-        ] {
-            assert!(vfs.contains(needle), "vfs_server lost `{needle}`");
-        }
+        assert!(
+            !vfs.contains("tcb_bind_thread(") && !vfs.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT"),
+            "vfs_server's probe-is-death oracle returned"
+        );
+        assert!(vfs.contains("sess.release(idx)"), "vfs_server lost the CLOSE release");
         let tmpfs = flat(&read_anchor(TMPFS));
         assert!(
             tmpfs.contains("DOMAIN_SERVICE_PROBE_TCB_SLOT")
@@ -378,10 +379,17 @@ mod tests {
         ] {
             assert!(door.contains(needle), "spawn_door lost `{needle}`");
         }
-        // M-U2-2: the provider admission sweep.
+        // M-U2-2: the provider admission sweep — Re-aim
+        // (corr-vfs-reap): F-AVS-1 retired it (probe-is-death
+        // conflation); CLOSE stays the only release path and a
+        // still-full table answers sessions-full.
         let vfs = flat(&read_anchor(VFS_SERVER));
-        for needle in ["sess.bound_tid(idx)", "tcb_bind_thread(", "sess.release(idx)"] {
-            assert!(vfs.contains(needle), "vfs sweep lost `{needle}`");
+        assert!(
+            !vfs.contains("tcb_bind_thread("),
+            "vfs sweep's probe-is-death oracle returned"
+        );
+        for needle in ["sess.release(idx)", "err_marker(w0,\"sessions-full\")"] {
+            assert!(vfs.contains(needle), "vfs admission refusal lost `{needle}`");
         }
         // sender_tid is kernel-authored at commit — never a wire word.
         let sc = flat(&read_anchor(SYSCALL));

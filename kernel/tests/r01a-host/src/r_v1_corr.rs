@@ -394,9 +394,11 @@ mod tests {
             "tmpfs carries the sweep + CLOSE stage-clears"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
+        // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — the
+        // CLOSE arm's fill is now the only stage-clear site.
         assert_eq!(
             vfs.matches(stage_fill).count(),
-            2,
+            1,
             "vfs's teardown stage-clears moved"
         );
         let close_start = tmpfs.find("D3_OP_CLOSE=>{").expect("tmpfs CLOSE arm moved");
