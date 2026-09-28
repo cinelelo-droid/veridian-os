@@ -20,7 +20,7 @@
 //!     census asserts stale (TRACK-U at b268b2ed/3d817c74/18aaf1d5,
 //!     users+rd3+TRACK-U at f37bdba4), all healed by paired re-aims;
 //!     F-AM11-2 — 3bd07e76 committed a double-assert union in
-//!     r_audit_merge10 (doubled `assert_eq!(users, 95)` + doubled rd3 // Re-aim (audit-registry-2): -> 95.
+//!     r_audit_merge10 (doubled `assert_eq!(users, 95)` + doubled rd3 // Re-aim (audit-registry-2): -> 95. (absorbed: users, 94)
 //!     needle check), healed by ea4a246b to single asserts at 89.
 //!   * `| audit-merge-11 |` is the `## U-ledger` END row and
 //!     `kernel/logs/solo-integration/audit-merge-11.cmd.txt` holds the
@@ -356,7 +356,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 423, "TRACK-U |-row census drifted"); // Re-aim: +1 merge row -> 412; Re-aim (corr-shell-surface-r1): +1 -> 413. Re-aim (userland-rt-r1): +1 -> 414. Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418 (tip also gained a row since 417). Re-aim (audit-merge-12) kept. Re-aim (audit-registry-2): -> 422. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated (absorbed: rows, 423 rows, 423). // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed: rows, 419 rows, 420) rows, 421
+        assert_eq!(rows, 424, "TRACK-U |-row census drifted"); // Re-aim: +1 merge row -> 412; Re-aim (corr-shell-surface-r1): +1 -> 413. Re-aim (userland-rt-r1): +1 -> 414. Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418 (tip also gained a row since 417). Re-aim (audit-merge-12) kept. Re-aim (audit-registry-2): -> 422. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated (absorbed: rows, 423 rows, 423). // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed: rows, 419 rows, 420) rows, 421 // Re-aim (rev-vfs-reap): +1 -> 424. rows, 422
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

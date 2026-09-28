@@ -289,7 +289,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 423, "TRACK-U |-row live recount drifted");
+        assert_eq!(rows, 424, "TRACK-U |-row live recount drifted");
         // The corrective's own re-aim marks survived the merge.
         for needle in [
             "Re-aim (corr/ts2-r3): m-TS2R2-2",

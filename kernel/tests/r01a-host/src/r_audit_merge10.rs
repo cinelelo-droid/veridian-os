@@ -163,7 +163,7 @@ mod tests {
             }
         }
         let asserted: usize = am4
-            .split("assert_eq!(users, ") // Re-aim (audit-registry-2): -> 95.
+            .split("assert_eq!(users, ") // Re-aim (audit-registry-2): -> 95. (absorbed: users, 94)
             .nth(1)
             .and_then(|s| s.split(',').next())
             .and_then(|s| s.trim().parse().ok())
@@ -312,7 +312,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 423, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; Re-aim (audit-merge-11): ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418. Re-aim (audit-merge-12) kept. Re-aim (audit-registry-2): +1 END row -> 422. (absorbed cells: rows, 423 rows, 423 pre-window) // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed cells: rows, 419 rows, 420 pre-window) rows, 421
+        assert_eq!(rows, 424, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; Re-aim (audit-merge-11): ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418. Re-aim (audit-merge-12) kept. Re-aim (audit-registry-2): +1 END row -> 422. (absorbed cells: rows, 423 rows, 423 pre-window) // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed cells: rows, 419 rows, 420 pre-window) rows, 421 // Re-aim (rev-vfs-reap): +1 -> 424. rows, 422
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

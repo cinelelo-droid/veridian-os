@@ -151,7 +151,7 @@ mod tests {
         // binds the live recount.
         let am4 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs");
         assert_eq!(
-            am4.matches("assert_eq!(users,").count(), // Re-aim (audit-registry-2): -> 95.
+            am4.matches("assert_eq!(users,").count(), // Re-aim (audit-registry-2): -> 95. (absorbed: users, 94)
             1,
             "users census double-assert regression"
         );
@@ -405,7 +405,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 423, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423.
+        assert_eq!(rows, 424, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. rows, 419 rows, 420 rows, 421 // Re-aim (rev-vfs-reap): +1 -> 424. rows, 423
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

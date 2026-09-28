@@ -427,7 +427,7 @@ mod tests {
         for (path, needle) in [
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
-                "rows, 423",
+                "rows, 424",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
@@ -435,7 +435,7 @@ mod tests {
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",
-                "rows, 423",
+                "rows, 424",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",
@@ -569,3 +569,5 @@ mod tests {
         }
     }
 }
+
+// Re-aim (rev-vfs-reap): TRACK-U +1 absorbed.
