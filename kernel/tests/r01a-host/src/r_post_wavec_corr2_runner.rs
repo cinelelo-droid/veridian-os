@@ -42,7 +42,7 @@ mod tests {
         for sent in [
             "printf 'run echo a b\\n' >&8",
             "printf 'run echo\\n' >&8",
-            "python3 tools/verify-echo-readback.py \"$log_path\" --quiet",
+            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --quiet",
         ] {
             assert!(runner.contains(sent), "missing active send/check {sent}");
         }

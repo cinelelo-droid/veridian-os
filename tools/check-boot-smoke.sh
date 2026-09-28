@@ -689,6 +689,7 @@ probe_rx_bytes=0
 lf_sent=0
 echo_stage=""
 echo_deadline=0
+echo_injection_offset=0
 while [[ $(date +%s) -lt $deadline ]]; do
     if ! kill -0 "$qpid" 2>/dev/null; then
         wait "$qpid" || true
@@ -789,17 +790,19 @@ while [[ $(date +%s) -lt $deadline ]]; do
             if [[ -z "$echo_stage" ]]; then
                 echo_stage="export"
                 echo_deadline=$(( now_s + probe_window_s ))
+                echo_injection_offset="$(wc -c < "$log_path" | tr -d ' ')"
+                echo "echo_injection_offset=$echo_injection_offset" >> "$cmd_side"
                 printf 'export ECHO_V=lit\n' >&8
                 echo "echo_injected=export ECHO_V=lit" >> "$cmd_side"
-            elif [[ "$echo_stage" == "export" ]] && python3 tools/verify-echo-readback.py "$log_path" --stage export --quiet; then
+            elif [[ "$echo_stage" == "export" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage export --quiet; then
                 echo_stage="args"
                 printf 'run echo a b\n' >&8
                 echo "echo_injected=run echo a b" >> "$cmd_side"
-            elif [[ "$echo_stage" == "args" ]] && python3 tools/verify-echo-readback.py "$log_path" --stage args --quiet; then
+            elif [[ "$echo_stage" == "args" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage args --quiet; then
                 echo_stage="bare"
                 printf 'run echo\n' >&8
                 echo "echo_injected=run echo" >> "$cmd_side"
-            elif [[ "$echo_stage" == "bare" ]] && python3 tools/verify-echo-readback.py "$log_path" --quiet; then
+            elif [[ "$echo_stage" == "bare" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --quiet; then
                 verdict="echo-readback-complete"
                 break
             fi
@@ -838,7 +841,7 @@ echo "stop_reason=$verdict" >> "$cmd_side"
 echo "log_bytes=$(wc -c < "$log_path" | tr -d ' ')" >> "$cmd_side"
 echo "log_sha256=$(sha256sum "$log_path" | awk '{print $1}')" >> "$cmd_side"
 if [[ "$echo_readback" -eq 1 ]]; then
-    if [[ "$claim_mode" == "claimed" ]] && python3 tools/verify-echo-readback.py "$log_path" >> "$cmd_side"; then
+    if [[ "$claim_mode" == "claimed" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" >> "$cmd_side"; then
         echo "echo_gate=pid-bound-3-and-1" >> "$cmd_side"
     else
         echo "echo_gate=FAIL stage=${echo_stage:-pre-probe}" >> "$cmd_side"
@@ -906,7 +909,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fail=1
     fi
     if [[ "$echo_readback" -eq 1 ]] && { [[ "$verdict" != "echo-readback-complete" ]] \
-        || ! python3 tools/verify-echo-readback.py "$log_path"; }; then
+        || ! python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset"; }; then
         echo "marker_missing=echo readback stage=${echo_stage:-pre-probe}" >> "$cmd_side"
         fail=1
     fi

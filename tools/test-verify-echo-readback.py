@@ -48,6 +48,25 @@ class EchoReadbackTest(unittest.TestCase):
         self.assertFalse(verifier.verify(GOOD.replace(b"wait pid=8 exited code=3\r\n", b"") + b"wait pid=8 exited code=3\r\n", "bare")[0])
         self.assertFalse(verifier.verify(GOOD.replace(b"spawned echo pid=8 state=live\r\n", b"veridian> \r\nspawned echo pid=8 state=live\r\n"), "args")[0])
 
+    def test_refused_export_and_latest_injection(self):
+        refused = GOOD.replace(
+            b"veridian> run echo a b",
+            b"export: variable table full (16 vars)\r\nveridian> run echo a b",
+        )
+        for stage in ("export", "args", "bare"):
+            self.assertFalse(verifier.verify(refused, stage)[0], stage)
+        self.assertFalse(verifier.verify(GOOD + b"veridian> export ECHO_V=lit\r\n", "bare")[0])
+
+    def test_offset_binds_current_injection_across_partial_prompt(self):
+        old = GOOD + b"veridian> "
+        offset = len(old)
+        self.assertFalse(verifier.verify(old, "bare", offset)[0])
+        current = old + GOOD.split(b"veridian> export ECHO_V=lit\r\n", 1)[1]
+        self.assertFalse(verifier.verify(current, "bare", offset)[0])
+        complete = old + b"export ECHO_V=lit\r\n" + GOOD.split(b"veridian> export ECHO_V=lit\r\n", 1)[1]
+        self.assertTrue(verifier.verify(complete, "bare", offset)[0])
+        self.assertFalse(verifier.verify(complete, "bare", len(complete))[0])
+
 
 if __name__ == "__main__":
     unittest.main()
