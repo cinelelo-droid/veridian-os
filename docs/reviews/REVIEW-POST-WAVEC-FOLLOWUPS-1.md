@@ -1,0 +1,29 @@
+# Revisão independente: corr/post-wavec-followups
+
+BASE: `ea088f68`; produção examinada em `54e4a3d9ebaf042fb3f36af105fb7686cd04f33a`; tip documental examinado em `c6ce38d4e9d3a39a5df37f4f5dbe2ec7215b92a7`. Checkout separado da integração. **VERDICT: REVISE — 0c/0M/1m/1n.** Os quatro ajustes pontuais abaixo resistem à revisão dentro dos limites de evidência indicados; o runner corr2 continua incapaz de produzir os legs que descreve. Nenhuma evidência de runtime nova foi gerada.
+
+## Defeitos reproduzíveis no tip c6ce38d4
+
+1. **m — gate de injeção corr2 inacessível (REVISE runner).** `tools/run-u-corr2-tcg.sh:753-766` espera `[CONSOLE] irq4 armed` no log *antes* de enviar o LF que destrava o READ do cliente console; espera também `[SHELL] prompt up` e `[SPAWN] registered as pm` no wire. O primeiro marcador sai via `print` em `console/src/main.rs:219`; o `SYS_PRINT` é retido após `[uart] claimed by 17` (`kernel/src/serial.rs`, `uart_claim_poll` e `SYS_PRINT`). O log committed `kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.log` acaba após o claim e não contém marcador de irq4, prompt ou comandos. Assim a sessão planejada não ocorre. A descrição honesta do sidecar (`kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.cmd.txt`) e a alteração de `script=`/`note=` em c6ce38d4 (`tools/run-u-corr2-tcg.sh:405,411`) corrigem a **atribuição de evidência**, mas não este gate. Pin expected-red: `defect_post_wavec_corr2_trigger_is_wire_invisible`.
+2. **n — cadeia corr2 exige eventos de reclaim aposentados (REVISE runner).** Mesmo que o LF/prompt seja restaurado por uma fonte observável, `CHAIN_M`, `CHAIN_E` e `ORDER_PAIRS` ainda exigem `[SPAWN] pm epoch reclaimed dead-tid`, `[VFS] d3 session reaped` e `[TMPFS] d3 session reaped` (`tools/run-u-corr2-tcg.sh:572-607,643-658`). Os respectivos produtores `pm/src/spawn_door.rs`, `vfs_server/src/main.rs`, `tmpfs/src/main.rs` não emitem esses eventos; `shared/src/door_contract.rs:108-126` descreve corretamente os probes aposentados. Logo essas cadeias não podem passar com o guest atual, mesmo com o transporte consertado. Pin expected-red: `defect_post_wavec_corr2_chains_require_retired_reap_events`.
+
+## Alegações examinadas
+
+| Eixo | Decisão | Evidência e limite |
+| --- | --- | --- |
+| m-PDS-2 | **SOUND** para autoridade e documentação | `kernel/src/syscall/mod.rs:1642-1763` obtém cap `WRITE`, resolve alvo, chama `ensure_tcb_target_isolation` **antes** do bind, revalida tid/geração/dying sob hold e exige `REVOKE` para rebind; `kernel/src/syscall/helpers.rs:252-264` admite raiz igual ou cap com `REVOKE`. `init/src/loader.rs:1156-1174` minta o scratch do registry com `WRITE|REVOKE`; `registry/src/main.rs:220-245,370-385` arma e usa esse scratch. `userland_rt/src/lib.rs:999-1010`, `shared/src/door_contract.rs:108-126` e `shared/src/d3_session.rs:93-100` declaram helper dormente, probes de domain-service/pm aposentados e lookup não conclusivo. Não foi provada liveness cross-root por execução nesta revisão. |
+| m-UEA-REV-1 | **SOUND** para wire proof observado | `kernel/logs/track-u-elf-args/logs/track-u-echo.serial.log:473-484` traz claim, `spawned echo pid=8`/`wait pid=8 exited code=3` e `pid=9`/`code=1`; não traz `[ECHO]`. `kernel/src/serial.rs` retém `SYS_PRINT` sob claim. A cadeia `CHAIN_Q` em `tools/run-u-corr2-tcg.sh:625-641` só checa ordem e não correlaciona PIDs, fato agora explícito em c6ce38d4; a correlação é uma inspeção das linhas do log separado, não uma prova automática da cadeia. |
+| n-UEA-REV-1 | **SOUND** para a retratação documental; **REVISE** para executabilidade do runner | O sidecar committed registra que os legs corr2 não rodaram; o log não possui sessão. O sidecar gerado pelo tip chama o script de intenção e a nota de launch record, sem afirmar execução. Permanecem os dois defeitos do runner acima. Portanto corr2 não prova reclaim, sweep, forbidden nem preservação de lease parked. |
+| n-UEA-REV-2 | **SOUND no código e no staging; runtime não testado** | `pm/src/spawn_door.rs:748-754` envia `None` em bare RUN; `pm/src/pm_loader.rs:588-593` conserva o `Ddenv::new()` quando não há args; `shared/src/ddenv.rs:352-367,426-437` sela cabeçalho e args magic/version com `argc=0`; `userland_rt/src/lib.rs:123-133` retorna `Some` independentemente de argc; `user/echo/src/main.rs:69-80` imprime FAIL e chama `exit(1)`. `tools/run-u-corr2-tcg.sh:235-272` compila echo, copia `user-echo.elf` para stage e inclui no tar. Não há log TCG nesta revisão de `run echo` via bare RUN: a conclusão `exit(1)` é **estática**, não um resultado de runtime. No perfil claimed, o texto FAIL iria para held ring e `code=1` também representa RUNV válido com `argc=1`; portanto exit code isolado não distingue os dois sem saber a operação enviada. |
+
+## Validação e reprodução
+
+Em cwd neutro, com `R01A_HOST_REPO_ROOT` apontando para este checkout, executar:
+
+```sh
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-post-wavec-review \
+  cargo test --manifest-path /home/ubuntu/repos/veridian-os-post-wavec-review/kernel/tests/r01a-host/Cargo.toml \
+  --lib defect_post_wavec -- --nocapture
+```
+
+Resultado esperado e observado: **2 FAILED**, um no gate LF e outro no marcador pm aposentado; não foram invertidos nem ignorados. `bash tools/check-abi-freeze.sh` passou; `git diff --check` e `bash -n tools/run-u-corr2-tcg.sh` passaram. `cargo clippy --lib --tests` não passou: erros em `shared/src/sched_gate.rs`, `kernel/src/mm/pmm.rs` e pins anteriores `r41_ev.rs`, `r42_rev.rs`, `r_v_audit1.rs`, `r_v1_corr.rs`, nenhum arquivo alterado nesta revisão. `rustfmt --check` para o arquivo de pins reportou apenas quatro trechos anteriores a estes pins; não se reformata código fora de escopo. QEMU/TCG não foi executado novamente: nenhuma alegação runtime para argc=0 nem para os legs corr2.
