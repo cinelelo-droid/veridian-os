@@ -275,7 +275,7 @@ mod tests {
             ("init/src/loader.rs", 4_071),
             ("userland_rt/src/lib.rs", 1_317),
             ("userland_rt/src/toolcall.rs", 3_966),
-            ("shell/src/main.rs", 17_212),
+            ("shell/src/main.rs", 17_230) /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */,
             ("llm_agent/src/main.rs", 976),
             ("vfs_server/src/main.rs", 1_215),
             ("registry/src/main.rs", 794), // Re-aim (corr-registry-2-r1): member_tid rows
@@ -451,7 +451,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 435, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 424 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433.
+        assert_eq!(rows, 436 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 424 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

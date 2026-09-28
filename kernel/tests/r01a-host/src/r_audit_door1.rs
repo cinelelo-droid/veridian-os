@@ -250,7 +250,7 @@ mod tests {
             ("libveridian/src/ipc.rs", 190 /* Re-aim (registry-tidpin): +32 — REGISTER_MEMBER_NAME_BYTES + member_words */), /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */ /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */
             ("libveridian/src/types.rs", 193),
             ("init/src/main.rs", crate::expected_count("init/src/main.rs")), /* Re-aim (wave-a-c2): 6156 -> 4514 — the payload twins moved into bootcheck/src/payload_*.rs */ /* Re-aim (wave-a-c3): -> ~1035 — the validate gauntlet + role twins moved to bootcheck/src/gauntlet.rs */
-            ("shell/src/main.rs", 17212 /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */), /*  Re-aim (spawn-runv): +18 run→RUNV  */ /* Re-aim (pm-wait): +71 — run waits + verdict line + row code split */ /* Re-aim (shell-envp): +45 — run stages the envp table */
+            ("shell/src/main.rs", 17230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */), /*  Re-aim (spawn-runv): +18 run→RUNV  */ /* Re-aim (pm-wait): +71 — run waits + verdict line + row code split */ /* Re-aim (shell-envp): +45 — run stages the envp table */
 
         ] {
             let n = read_anchor(f).lines().count();

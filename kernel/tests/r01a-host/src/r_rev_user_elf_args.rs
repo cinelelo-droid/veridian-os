@@ -360,7 +360,7 @@ mod tests {
     fn census_cells_at_post_review_truth() {
         assert_eq!(
             crate::expected_count("user/echo/src/main.rs"),
-            117, // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
+            149, /* Re-aim (echo-envp-argc0): +32 — `--envp` scan + argc0 code-9 arms */ // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
             "user/echo LoC census drifted"
         ); /* Re-aim (rev-user-elf-args): this pin file joins the census */
         let track = read_anchor(TRACKER);
@@ -368,7 +368,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 435, "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433.
+        assert_eq!(rows, 436 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433.
     }
 
     /// Deliverables per lane convention: MODS/ROWS sorted admits,

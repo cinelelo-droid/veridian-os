@@ -555,10 +555,22 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         return;
     };
     let arg = arg.trim();
+    // `run --bare <name>` — the contract's v1 RUN arm instead of
+    // RUNV: pm spawns with no ARG stage, so the child reads the
+    // honest argc=0/envc=0 v3 record — the bare-spawn evidence leg.
+    // RUN carries no argv/envp, so extra tokens refuse typed.
+    let (bare, arg) = match arg.strip_prefix("--bare") {
+        Some(rest) if rest.is_empty() || rest.starts_with(' ') => (true, rest.trim()),
+        _ => (false, arg),
+    };
     let (name, tail) = match arg.find(' ') {
         Some(sp) => (arg[..sp].trim(), arg[sp + 1..].trim()),
         None => (arg, ""),
     };
+    if bare && (name.is_empty() || !tail.is_empty()) {
+        refuse_line(con, "run --bare <name> - spawn with no argv/envp through the pm door");
+        return;
+    }
     // corr/shell-envp-r2 (R-SER1-1): the name and every argv token
     // gate the wire alphabet BEFORE the bounds clip and BEFORE
     // pm_open — the same `u19_val_wire` set the bind gate uses — so
@@ -646,7 +658,13 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
-    let reply = libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc]);
+    let reply = if bare {
+        // `run --bare` — the v1 RUN arm: no ARG stage, the child
+        // reads the honest argc=0/envc=0 record.
+        libveridian::syscalls::spawn_run(ep, name)
+    } else {
+        libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])
+    };
     let (class, payload) = sc::spawn_reply_split(reply);
     if class == sc::SPAWN_OP_ACK {
         con_write(con, b"spawned ");

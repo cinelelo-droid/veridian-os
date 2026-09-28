@@ -802,7 +802,19 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 echo_stage="bare"
                 printf 'run echo\n' >&8
                 echo "echo_injected=run echo" >> "$cmd_side"
-            elif [[ "$echo_stage" == "bare" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --quiet; then
+            elif [[ "$echo_stage" == "bare" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage bare --quiet; then
+                echo_stage="envp-pos"
+                printf 'run echo --envp ECHO_V=lit\n' >&8
+                echo "echo_injected=run echo --envp ECHO_V=lit" >> "$cmd_side"
+            elif [[ "$echo_stage" == "envp-pos" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage envp-pos --quiet; then
+                echo_stage="envp-neg"
+                printf 'run echo --envp ECHO_V=zzz\n' >&8
+                echo "echo_injected=run echo --envp ECHO_V=zzz" >> "$cmd_side"
+            elif [[ "$echo_stage" == "envp-neg" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage envp-neg --quiet; then
+                echo_stage="bare0"
+                printf 'run --bare echo\n' >&8
+                echo "echo_injected=run --bare echo" >> "$cmd_side"
+            elif [[ "$echo_stage" == "bare0" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --quiet; then
                 verdict="echo-readback-complete"
                 break
             fi
@@ -842,7 +854,7 @@ echo "log_bytes=$(wc -c < "$log_path" | tr -d ' ')" >> "$cmd_side"
 echo "log_sha256=$(sha256sum "$log_path" | awk '{print $1}')" >> "$cmd_side"
 if [[ "$echo_readback" -eq 1 ]]; then
     if [[ "$claim_mode" == "claimed" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" >> "$cmd_side"; then
-        echo "echo_gate=pid-bound-3-and-1" >> "$cmd_side"
+        echo "echo_gate=pid-bound-3-1-30-31-9" >> "$cmd_side"
     else
         echo "echo_gate=FAIL stage=${echo_stage:-pre-probe}" >> "$cmd_side"
     fi

@@ -10521,6 +10521,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_echo_envp_argc0", /* Re-aim (echo-envp-argc0): this lane's mod admitted sorted */
         "r_echo_readback_r1",
         "r_evid1",
         "r_evid_corr",
@@ -11229,6 +11230,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| post-wavec-corr2-runner |",
+        "| echo-envp-argc0 |", /* Re-aim (echo-envp-argc0): this lane's ledger row admitted sorted */
         "| echo-readback-r1 |",
         "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
@@ -11413,13 +11415,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 17212)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark // Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes
+        "census:SHELL" => "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark // Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3966usize)", // Re-aim (userland-rt-r1): 3,948 -> 3,966 (F-AURT-2 masked decode) // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "17_212", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes
+        "census:SHELL_k" => "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -11555,14 +11557,14 @@ pub fn expected_count(path: &str) -> usize {
         // userland_rt/src module census pins every file's LoC.
         "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
         "userland_rt/src/d3_len.rs" => 46,
-        "shell/src/main.rs" => 17_212, /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
+        "shell/src/main.rs" => 17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
         "vfs_server/src/main.rs" => 1_215, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs
         // Re-aim (user-elf-args): new census key — the argv/envp
         // consumer template's LoC (the lane's r_user_elf_args census).
-        "user/echo/src/main.rs" => 117, // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)
+        "user/echo/src/main.rs" => 149, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -13018,3 +13020,14 @@ pub mod r_rev_tcg_echo_readback_1;
 pub mod r_post_wavec_corr2_runner;
 
 pub mod r_echo_readback_r1;
+
+// Re-aim (echo-envp-argc0): the feat/echo-envp-argc0 lane closes the
+// two remaining runtime gaps on the claimed-COM1 echo gate — envp
+// content wire attestation (positive code=30 / negative code=31
+// legs on `run echo --envp <entry>`) and bare-RUN argc=0 evidence
+// (`run --bare echo` via libveridian::syscalls::spawn_run ->
+// SPAWN_OP_RUN -> code=9, outside the 0..=8 argc band). Pins at
+// kernel/tests/r01a-host/src/r_echo_envp_argc0.rs. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_echo_envp_argc0;
