@@ -1,0 +1,52 @@
+LANE: rev-tcg-gate-1 — independent hostile review of merged feat/tcg-gate (0f183f46, merge 44d76cdb)
+TIMESTAMP: 2026-09-28T00:00Z (session start; review window 00:00-01:10Z)
+BASE: a8693ca71636da08423284b3595dc84912cd2775 (origin/hoplite/parion-f1e092d0 at branch time)
+BRANCH: rev/tcg-gate-1
+VERDICT: REVISE — 0c/1M/3m/7n. Gate fails closed (never vacuously passes): pending→unclaimed auto-detect,
+  ACK-gated ps marker, emergency-path claim marker, manifest-driven staging, genuine abi-freeze isolation.
+  Defects: M-TG-1 vfs: probe marker fires on "vfs: not registered" refusal (observed live, serial:425);
+  m-TG-1 one-shot probes can't distinguish TCG-slow from wedged; m-TG-2 rx_silent=1 unconditional on
+  marker-absence (observed mislabeling an answered RX path); m-TG-3 [EXCEPTION]/lowercase "This is fatal"
+  escapes forbidden set (and [EXCEPTION] can't be added — int3 self-test emits it benignly). Nits:
+  no SIGKILL escalation, unprobed dma-translation, env-not-manifest features, sidecar provenance,
+  unreachable unclaimed mode, stray exit 1, marker splicing (observed).
+  Live gate run on tip a8693ca7 (QEMU 6.2, TCG, --skip-build after userland bake): BOOT-FAIL
+  probes-unanswered exit 3 — gate working as designed; note RX answered on this run (uart wedge
+  intermittent/healed) but pm/vfs/blk registered absent — distinct shape, held-ring masked.
+PRODUCTION CHANGES: none (review lane — read-only on production files).
+  Files: docs/audits/REV-TCG-GATE.md, kernel/tests/r01a-host/src/r_rev_tcg_gate.rs (10 tests),
+  lib.rs ×3 Re-aim (tcg-gate-rev-1) marks, TRACK-U row | tcg-gate-rev-1 |, this sidecar.
+
+GATES:
+
+[1] host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    TAIL:
+    test result: ok. 6320 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (pre-sidecar compile+run verified all 10 r_rev_tcg_gate tests; single transient
+    lane_bookkeeping miss was "sidecar not yet on disk" — re-run green below)
+
+[2] ABI freeze:
+    bash tools/check-abi-freeze.sh
+    TAIL:
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] kernel/userland checks:
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+      (×4 profiles: default, --features virtio, --features bringup-self-tests, --features iommu-program)
+    + cargo check: veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck
+    TAIL: all checks finished — warnings only (preexisting unexpected_cfgs/unused lints), zero errors
+
+[4] crate tests:
+    cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml (from /tmp, same env)
+    + microtensor-core, microtensor-kv-cache
+    TAIL: all crate suites green
+
+[LIVE] gate run (task-required):
+    ./tools/check-boot-smoke.sh --skip-build (QEMU 6.2.0, TCG — no KVM on this box)
+    RESULT: BOOT-FAIL, probes-unanswered, rx_silent=1, exit 3 (fail-loud confirmed — no false-pass)
+    Evidence: wire log showed ls/ps echoed+executed (RX alive), "vfs: not registered" refusal firing
+    the ls marker, benign [EXCEPTION] #BP unflagged, pm/vfs/blk absent — see REV-TCG-GATE.md §live-run.

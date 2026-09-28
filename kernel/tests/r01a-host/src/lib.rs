@@ -10660,6 +10660,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_spawn_runv",
         // Re-aim (spawn-runv-r1-rev): re-review pin file admitted sorted.
         "r_rev_spawn_runv_r1",
+        // Re-aim (tcg-gate-rev-1): review pin file admitted sorted.
+        "r_rev_tcg_gate",
 
 
         "r_s1_corr",
@@ -11135,6 +11137,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcb-r1-corr |",
         "| tcb-rev-1 |",
         "| tcg-gate |",
+        "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| ulib-r1-corr |",
         "| ulib-rev-1 |",
@@ -12215,3 +12218,16 @@ pub mod r_rev_least_privilege;
 // SYS_FRAME_MAP/PROTECT doors. Review defect pins re-derived at the
 // corrected text.
 pub mod r_least_privilege_r1;
+// Re-aim (tcg-gate-rev-1): rev/tcg-gate-1 — hostile review of merged
+// feat/tcg-gate (docs/audits/REV-TCG-GATE.md, REVISE 0c/1M/3m/7n).
+// M-TG-1: the `vfs:` probe marker fires on the refusal path
+// ("vfs: not registered" — observed live); m-TG-1 one-shot probes vs
+// TCG-slow services; m-TG-2 rx_silent mislabels marker-absent answers;
+// m-TG-3 [EXCEPTION]/"This is fatal" escapes the forbidden set (and
+// [EXCEPTION] can't be added — the int3 self-test emits it benignly);
+// nits: no SIGKILL escalation, unprobed dma-translation, env-not-
+// manifest features, sidecar provenance, unreachable unclaimed mode,
+// stray exit-1, marker splicing. Sound pins hold the ACK-gated ps
+// marker, emergency-path claim marker, fail-closed pending mode, and
+// the unwired OPTIONAL status.
+pub mod r_rev_tcg_gate;
