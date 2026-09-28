@@ -1,22 +1,24 @@
 //! Lane `feat/shell-envp` (r_shell_envp): the shell's variable table
 //! rides `run`'s envp. RUNV already transports envp door-to-DDENV
 //! (spawn-runv Wave B1); `cmd_run` passed `&[]`. Now every live
-//! SHELL_VAR slot stages one `NAME=value` ARG push — `export K=V`/
-//! `set K=V` ahead of `run` IS the child's environment. The
-//! set-vs-export distinction the POSIX manuals carry does not exist
-//! in this shell by deliberate design — cmd_export's own doc rules
-//! "there is no separate export table — the table IS the shell's
-//! env" — so the whole table propagates, in table order
-//! (deterministic: slot order IS insertion order, `u19_unset` shifts
-//! survivors to keep it). No ABI/wire change: `SPAWN_ENVP_MAX`/
-//! `SPAWN_ARG_BYTES`/the `=`-at-≥1 rule are the contract's own.
+//! EXPORTED SHELL_VAR slot stages one `NAME=value` ARG push —
+//! `export K=V`/`export K` ahead of `run` IS the child's
+//! environment. Re-aim (shell-envp-r1): corr/shell-envp-r1 landed
+//! the POSIX set-vs-export split (m-SE-2 + n-SE-1) — the per-slot
+//! SHELL_VAR_EXPORTED mark bounds propagation, so bookkeeping binds
+//! (`set`/`read`/`let`/`getopts`/`for`) stay shell-local and the
+//! whole table no longer propagates. Staging stays in table order
+//! (deterministic: slot order IS insertion order, `u19_unset`
+//! shifts survivors to keep it). No ABI/wire change:
+//! `SPAWN_ENVP_MAX`/`SPAWN_ARG_BYTES`/the `=`-at-≥1 rule are the
+//! contract's own.
 //!
 //! What the pins prove without booting:
 //!
-//!   * `cmd_run` stages envp out of the four SHELL_VAR statics in a
-//!     bounded `NAME=value` buffer and hands `&envp[..envc]` to
-//!     `spawn_runv` — the wire burst runs argv first, envp second,
-//!     table order;
+//!   * `cmd_run` stages envp out of the SHELL_VAR statics in a
+//!     bounded `NAME=value` buffer — marked slots only, in table
+//!     order — and hands `&envp[..envc]` to `spawn_runv` — the wire
+//!     burst runs argv first, envp second, table order;
 //!   * the envp bounds are the contract's — `envc >=
 //!     SPAWN_ENVP_MAX` or `n + 1 + v >= SPAWN_ARG_BYTES` refuses the
 //!     run with `run: envp exceeds the contract bounds (8 entries, 32
@@ -86,9 +88,11 @@ mod tests {
     }
 
     /// `run` hands the staged table to RUNV — the envp arg is the
-    /// staged slice, not `&[]` — and the staging reads the four
+    /// staged slice, not `&[]` — and the staging reads the
     /// SHELL_VAR arenas in slot order (`0..SHELL_VARS_MAX`, skipping
-    /// `nlens[i] == 0`), packing `NAME=value` into the bounded buffer.
+    /// `nlens[i] == 0` and — Re-aim (shell-envp-r1) — unmarked
+    /// `!exported[i]` slots), packing `NAME=value` into the bounded
+    /// buffer.
     #[test]
     fn run_stages_envp_from_shell_var_table() {
         let shell = read_anchor(SHELL);
@@ -98,8 +102,10 @@ mod tests {
             "SHELL_VAR_VALS",
             "SHELL_VAR_NLENS",
             "SHELL_VAR_VLENS",
+            "SHELL_VAR_EXPORTED", // Re-aim (shell-envp-r1): the export mark arenas in
             "for i in 0..SHELL_VARS_MAX",
             "if nlens[i] == 0 {\n            continue;",
+            "if !exported[i] {\n            continue;", // Re-aim (shell-envp-r1)
             "envbuf[envc][..n].copy_from_slice(&names[i][..n]);",
             "envbuf[envc][n] = b'=';",
             "envbuf[envc][n + 1..n + 1 + v].copy_from_slice(&vals[i][..v]);",
@@ -109,7 +115,8 @@ mod tests {
             assert!(body.contains(tok), "cmd_run missing `{tok}`");
         }
         // Table order is envp order: the slot index walks up and the
-        // write index is envc — no sort, no reverse, no filter.
+        // write index is envc — no sort, no reverse; Re-aim
+        // (shell-envp-r1): the export filter skips unmarked slots.
         assert_in_order(
             body,
             &[
@@ -176,22 +183,26 @@ mod tests {
         assert!(sc.contains("pub const SPAWN_ARG_BYTES: usize = 32;"));
     }
 
-    /// The env table itself is unchanged — `export` stays `set`'s twin
-    /// over the one store (no parallel export table minted), and the
-    /// wire alphabet is guaranteed by the console's printable-ASCII
-    /// line discipline (0x20..=0x7e) plus `u19_name_shape` on names.
+    /// Re-aim (shell-envp-r1): the env table gained the POSIX
+    /// export mark — `export` assigns AND arms propagation while
+    /// `set` stays shell-local over the one store — and the wire
+    /// alphabet is now GATED at bind time (`u19_val_wire`,
+    /// 0x20..=0x7e) rather than resting on the console's
+    /// printable-ASCII line discipline; `u19_name_shape` still
+    /// gates names.
     #[test]
     fn table_semantics_and_wire_alphabet_unchanged() {
         let shell = read_anchor(SHELL);
         let export = fn_body(&shell, "fn cmd_export");
         assert!(export.contains("u19_assign(con, \"export\", n.as_bytes(), v.as_bytes())"));
+        assert!(export.contains("u19_mark_exported")); // Re-aim (shell-envp-r1)
         let set = fn_body(&shell, "fn cmd_set");
         assert!(set.contains("u19_assign(con, \"set\", n.as_bytes(), v.as_bytes())"));
-        // No second env table: SHELL_VAR_* stays the only store and
-        // still bounded at 16.
+        assert!(!set.contains("u19_mark_exported")); // Re-aim (shell-envp-r1)
+        // One store, one mark arena — SHELL_VAR_* stays bounded at 16.
         assert!(shell.contains("const SHELL_VARS_MAX: usize = 16;"));
-        assert!(!shell.contains("SHELL_VAR_EXPORTED"));
-        // The console line discipline admits printable ASCII only.
+        assert!(shell.contains("SHELL_VAR_EXPORTED")); // Re-aim (shell-envp-r1)
+        // The wire alphabet literal now lives in u19_val_wire.
         let flat: String = shell.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(flat.contains("0x20..=0x7e"));
     }

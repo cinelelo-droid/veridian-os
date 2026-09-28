@@ -210,7 +210,7 @@ mod tests {
         );
         let shell = read_anchor(SHELL_MAIN);
         assert!(
-            count(&shell, "static mut") == 46 || count(&shell, "static mut") == 47 /* Re-aim (merge u40): +U40_MKTEMP_CTR */,
+            count(&shell, "static mut") == 47 || count(&shell, "static mut") == 48 /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED */ /* Re-aim (merge u40): +U40_MKTEMP_CTR */,
             "static mut census drifted — trap/getopts own exactly five slots"
         );
     }

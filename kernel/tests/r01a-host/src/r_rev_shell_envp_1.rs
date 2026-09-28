@@ -224,49 +224,52 @@ mod tests {
         assert!(da.contains("ddenv.args.version == DDENV_ARGS_VERSION"));
     }
 
-    /// m-SE-1 — DEFECT PIN (asserts the current defective truth;
-    /// a corrective gating value charset flips it red).
-    /// `u19_assign` gates name shape and the 24/64 lengths only —
-    /// no `0x20..=0x7e` check ever runs on a value — while two
-    /// non-console producers write arbitrary bytes into the table:
-    /// `read` under `pipe_in` binds staged-row fields verbatim, and
-    /// the `$(cmd)` splice folds only `c <= b' '` (0x7f/≥0x80 pass).
-    /// The staged comment's invariant — "the console's printable-
-    /// ASCII line discipline keeps every stored byte inside the
-    /// wire alphabet" — is therefore false.
+    /// m-SE-1 — CLOSED by corr/shell-envp-r1 (Re-aim
+    /// (shell-envp-r1): the defect pin re-derived at fixed truth).
+    /// `u19_assign` now gates value bytes through `u19_val_wire` —
+    /// the wire alphabet `0x20..=0x7e` — refusing `<verb>: bad
+    /// byte` at bind, so `read`'s pipe rows and `$(cmd)` splices
+    /// can never lodge a non-wire byte. The `for` executor carries
+    /// its own pre-store gate (`for: bad byte`) since it bypasses
+    /// u19_assign.
     #[test]
     fn defect_value_charset_ungated() {
         let shell = read_anchor(SHELL);
         let assign = fn_body(&shell, "fn u19_assign");
         assert!(assign.contains("if val.len() > SHELL_VAR_VAL_MAX"));
         assert!(
-            !assign.contains("0x20..=0x7e"),
-            "u19_assign gained a value-charset gate — m-SE-1 fixed" // Re-aim (rev-shell-envp-1)
+            assign.contains("u19_val_wire(val)") && assign.contains(": bad byte"),
+            "u19_assign lost the value-charset gate — m-SE-1 reopens" // Re-aim (shell-envp-r1)
         );
-        // `read`'s pipe_in leg binds the staged row verbatim — no
-        // bad-byte arm like u17/u26 carry.
+        let wire = fn_body(&shell, "fn u19_val_wire");
+        assert!(
+            wire.contains("0x20..=0x7e"), // Re-aim (shell-envp-r1)
+            "u19_val_wire must bind the wire alphabet"
+        );
+        // `read`'s pipe_in leg still binds through the shared assign
+        // — the gate covers it without a local copy.
         let rd = fn_body(&shell, "fn cmd_read");
         assert!(rd.contains("u19_assign(con, \"read\", nm.as_bytes(), val)"));
-        assert!(
-            !rd.contains("0x20..=0x7e"),
-            "read's pipe leg gained a charset gate — m-SE-1 fixed" // Re-aim (rev-shell-envp-1)
-        );
-        // The substitution splice normalizes only `c <= b' '` —
-        // DEL and high bytes pass verbatim into spliced `set` text.
+        // The substitution splice still folds only `c <= b' '` —
+        // the bind gate, not the fold, carries the refusal now.
         assert!(shell.contains("if c <= b' ' {"));
-        // The false invariant is documented verbatim in cmd_run.
+        // The `for` var bypasses u19_assign — its own pre-store gate.
+        assert!(shell.contains("u23_refuse(con, b\"for\", \": bad byte\")"));
+        // cmd_run's comment now records the bind-time gate.
         let body = fn_body(&shell, "fn cmd_run");
         assert!(
-            body.contains("the only refusal class\n"),
-            "cmd_run's wire-alphabet claim moved — re-check m-SE-1"
+            body.contains("gated to the wire alphabet at bind time"), // Re-aim (shell-envp-r1)
+            "cmd_run's staging comment must record the bind-time gate"
         );
     }
 
-    /// m-SE-1 (placement) — DEFECT PIN: the envp clip is length-only
-    /// and precedes `pm_open`, but the charset refusal lives inside
-    /// `spawn_runv`'s pack probe — it fires AFTER the epoch binds and
-    /// reports generic `malformed`, not the envp-bounds refusal the
-    /// comment promises.
+    /// m-SE-1 (placement) — CLOSED by corr/shell-envp-r1 (Re-aim
+    /// (shell-envp-r1)). The charset refusal moved to bind time
+    /// (`u19_assign` → `u19_val_wire`, typed `<verb>: bad byte`), so
+    /// the staging leg correctly carries NO charset gate — the only
+    /// checks between the clip and pm_open stay the two length
+    /// compares. The pack probe below remains the wire-side last
+    /// line, never the charset refusal's landing site.
     #[test]
     fn defect_charset_refusal_past_door() {
         let shell = read_anchor(SHELL);
@@ -282,17 +285,16 @@ mod tests {
                 "spawn_runv(ep, name, &argv[..argc], &envp[..envc])",
             ],
         );
-        // The envp staging leg carries no charset check — the only
-        // gates between the clip and pm_open are the two length
-        // compares.
+        // The envp staging leg carries no charset check — the gate
+        // lives at bind, so staging needs no second copy.
         let stage = &body[body.find("let mut envbuf").expect("envbuf gone")
             ..body.find("let Some(ep) = pm_open()").expect("pm_open gone")];
         assert!(
-            !stage.contains("0x20"),
-            "envp staging gained a charset gate — m-SE-1 fixed" // Re-aim (rev-shell-envp-1)
+            !stage.contains("0x20"), // Re-aim (shell-envp-r1): gate lives at bind, not staging
+            "envp staging grew a duplicate charset gate"
         );
-        // The builder's pack probe is where the charset refusal
-        // actually lands — a local `malformed` after pm_open.
+        // The builder's pack probe remains — a stored non-wire byte
+        // can no longer reach it, but the probe still fails closed.
         let lib = read_anchor(SYSCALLS);
         let runv = fn_body(&lib, "pub fn spawn_runv");
         assert_in_order(
@@ -302,14 +304,22 @@ mod tests {
                 "spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)",
             ],
         );
+        // The bind gate precedes the store inside u19_assign.
+        let assign = fn_body(&shell, "fn u19_assign");
+        assert_in_order(
+            assign,
+            &["if !u19_val_wire(val)", "u19_store(name, val)"], // Re-aim (shell-envp-r1)
+        );
     }
 
-    /// m-SE-2 — DEFECT PIN: the table admits 16 live vars against an
-    /// 8-entry wire bound and the clip is all-or-nothing — the loop
-    /// `break`s on the first failing slot instead of skipping, so a
-    /// ninth var or one `n+1+v ≥ 32` entry refuses every `run` until
-    /// `unset`; bookkeeping producers (getopts OPTIND/OPTARG, the
-    /// `for` var via `u19_store`, `read`) share the same budget.
+    /// m-SE-2 — CLOSED by corr/shell-envp-r1 (Re-aim
+    /// (shell-envp-r1)) via the export-mark shape: only
+    /// `export`-marked live slots stage, so bookkeeping binds
+    /// (getopts OPTIND/OPTARG, the `for` var, `read`/`let`
+    /// captures — all unmarked by default) can never exhaust the
+    /// 8-entry wire budget. The clip stays all-or-nothing over the
+    /// EXPORTED set — a legible `envp exceeds the contract bounds`
+    /// refusal, never a silent drop of a user-marked var.
     #[test]
     fn defect_table_cap_exceeds_wire_all_or_nothing() {
         let shell = read_anchor(SHELL);
@@ -317,27 +327,36 @@ mod tests {
         let sc = read_anchor(CONTRACT);
         assert!(sc.contains("pub const SPAWN_ENVP_MAX: usize = 8;"));
         let body = fn_body(&shell, "fn cmd_run");
+        // The export filter sits between the live-slot check and the
+        // staged pack — unmarked slots skip before they can compete.
+        assert_in_order(
+            body,
+            &[
+                "if nlens[i] == 0 {\n            continue;",
+                "if !exported[i] {\n            continue;", // Re-aim (shell-envp-r1)
+            ],
+        );
         assert!(
             body.contains("env_clipped = true;\n            break;"),
-            "clip gained a skip path — m-SE-2 fix shape changed" // Re-aim (rev-shell-envp-1)
+            "the exported-set clip lost the fail-closed break"
         );
-        // Bookkeeping binds ride the same table: getopts writes
-        // OPTIND through u19_assign; the `for` loop var lands
-        // through u19_store for the body's duration.
+        // Bookkeeping binds still ride the same table — they just
+        // never mark the slot.
         assert!(shell.contains("u19_assign(con, \"getopts\", b\"OPTIND\""));
         assert!(shell.contains("u19_store(nm,"));
     }
 
-    /// n-SE-1 — NOTE PIN: no export flag exists; the whole table —
-    /// including getopts scratch, the live `for` variable, and
-    /// `read`-captured input — propagates into every spawned
-    /// domain's envp. Documented shape, recorded.
+    /// n-SE-1 — DISPOSED by corr/shell-envp-r1 (Re-aim
+    /// (shell-envp-r1)): the per-slot export mark now bounds
+    /// propagation — getopts scratch, the live `for` variable, and
+    /// `read`-captured input stay shell-local and never reach a
+    /// spawned domain's envp.
     #[test]
     fn note_whole_table_propagates_bookkeeping() {
         let shell = read_anchor(SHELL);
         assert!(
-            !shell.contains("SHELL_VAR_EXPORTED"),
-            "an export flag appeared — n-SE-1 re-review"
+            shell.contains("SHELL_VAR_EXPORTED"), // Re-aim (shell-envp-r1)
+            "the export mark vanished — n-SE-1 reopens"
         );
         for tok in [
             "u19_assign(con, \"getopts\", b\"OPTARG\"",
@@ -346,11 +365,17 @@ mod tests {
         ] {
             assert!(shell.contains(tok), "bookkeeping producer `{tok}` gone");
         }
-        // `set`/`export` still share the single store.
+        // `set`/`export` still share the single store — `export`
+        // assigns then arms the mark; `set` never arms it.
         let export = fn_body(&shell, "fn cmd_export");
         assert!(export.contains("u19_assign(con, \"export\", n.as_bytes(), v.as_bytes())"));
+        assert!(export.contains("u19_mark_exported"));
         let set = fn_body(&shell, "fn cmd_set");
         assert!(set.contains("u19_assign(con, \"set\", n.as_bytes(), v.as_bytes())"));
+        assert!(
+            !set.contains("u19_mark_exported"), // Re-aim (shell-envp-r1)
+            "set armed the export mark — the POSIX split collapsed"
+        );
     }
 
     /// The review report exists at the audit path with the verdict

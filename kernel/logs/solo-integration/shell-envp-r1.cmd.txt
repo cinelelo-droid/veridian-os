@@ -1,0 +1,49 @@
+TIMESTAMP: 2026-09-28T04:24:00Z
+BASE: origin/hoplite/parion-f1e092d0 @ 978fe764cda68285cd425c3590c8e7bbcf44cf98
+BRANCH: corr/shell-envp-r1
+VERDICT: m-SE-1 closed (bind-time wire-alphabet gate: u19_assign → u19_val_wire `<verb>: bad byte` between the 64-byte bound and u19_store; the `for` var's own pre-store gate `for: bad byte` — a non-wire byte can no longer lodge in SHELL_VAR to resurface as generic `malformed` inside spawn_runv's pack probe AFTER pm_open) + m-SE-2 closed / n-SE-1 disposed (per-slot SHELL_VAR_EXPORTED mark — the POSIX split: only `export`-ed vars stage into `run` envp; `read`/`let`/`getopts`/`for`/`set` binds mint unmarked slots that stay shell-local, never starving the 8-entry budget nor leaking into a child's DDENV envp; re-assign preserves the mark, unset shifts it, SCRIPT_RO snapshot/restore carries it; exported-set clip stays all-or-nothing `envp exceeds the contract bounds` before pm_open — legible, never a silent drop). Zero ABI/wire drift — contract/ddenv/libveridian/door untouched.
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+    test result: ok. 6479 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.82s
+
+[2] bash tools/check-abi-freeze.sh
+
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (plain / --features virtio / --features bringup-self-tests / --features iommu-program) + cargo check --target x86_64-unknown-none -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+
+    === kernel check features='' ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.61s
+    === kernel check features='virtio' ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.43s
+    === kernel check features='bringup-self-tests' ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.49s
+    === kernel check features='iommu-program' ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+    === veridian-shared ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+    === shell ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+    === userland_rt ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+    === assistant ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.99s
+    === init ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+    === registry ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+    === bootcheck ===
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
+
+[4] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path <wt>/crates/{veridian-vfs-core,microtensor-core,microtensor-kv-cache}/Cargo.toml
+
+    === crates/veridian-vfs-core ===
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+    === crates/microtensor-core ===
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    === crates/microtensor-kv-cache ===
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

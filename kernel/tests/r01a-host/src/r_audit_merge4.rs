@@ -80,8 +80,8 @@ mod tests {
         // Re-aim (merge audit-merge-4): 149_122 -> 149_520 (class3-r1-corr
         // landed +43 pending-exit lines between branch base and merge).
         assert_eq!(crate::current_value("recount:kernel_loc"), "149_631"); /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 16902)"); /* Re-aim (pm-wait): +71 run wait + verdict */ /* Re-aim (tmpfs-exec): +128 shell LoC */ /* Re-aim (spawn-runv): +18 run->RUNV */ /* Re-aim (merge spawn-runv): merged 16,786 */ /* Re-aim (shell-envp): +45 envp staging */
-        assert_eq!(crate::current_value("census:SHELL_k"), "16_902"); /* Re-aim (pm-wait) */ /* Re-aim (merge spawn-runv) */ /* Re-aim (shell-envp) */
+        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 16987)"); /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (pm-wait): +71 run wait + verdict */ /* Re-aim (tmpfs-exec): +128 shell LoC */ /* Re-aim (spawn-runv): +18 run->RUNV */ /* Re-aim (merge spawn-runv): merged 16,786 */ /* Re-aim (shell-envp): +45 envp staging */
+        assert_eq!(crate::current_value("census:SHELL_k"), "16_987"); /* Re-aim (shell-envp-r1) */ /* Re-aim (pm-wait) */ /* Re-aim (merge spawn-runv) */ /* Re-aim (shell-envp) */
 
 
         assert_eq!(crate::current_value("census:ASTOOL"), "(ASTOOL, 3660)");
@@ -101,7 +101,7 @@ mod tests {
         let shell = read_anchor("shell/src/main.rs");
         assert_eq!(
             shell.lines().count(),
-            16_902, /* Re-aim (pm-wait): +71 run wait readback */ /* Re-aim (merge spawn-runv): 16_768 +18 RUNV */ /* Re-aim (shell-envp): +45 envp staging */
+            16_987, /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (pm-wait): +71 run wait readback */ /* Re-aim (merge spawn-runv): 16_768 +18 RUNV */ /* Re-aim (shell-envp): +45 envp staging */
 
 
             "shell LoC drifted from the pinned census cell"

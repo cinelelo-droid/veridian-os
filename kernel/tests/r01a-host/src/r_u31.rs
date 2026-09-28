@@ -807,7 +807,7 @@ mod tests {
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
 // Re-aim (g22-r3-corr)
-        for needle in ["(ASTOOL, 3660)" /* Re-aim (merge u40): cell re-derived */, "(ASTOOL, 3660)" /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */, "(SHELL, 16902)" /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): cell re-derived */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge class-rrc): wave5-corr cell unioned */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */ /* Re-aim (tmpfs-exec): cell at merged truth */] {
+        for needle in ["(ASTOOL, 3660)" /* Re-aim (merge u40): cell re-derived */, "(ASTOOL, 3660)" /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */, "(SHELL, 16987)" /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): cell re-derived */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge class-rrc): wave5-corr cell unioned */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge shellverbs-1): cell at merged truth */ /* Re-aim (tmpfs-exec): cell at merged truth */] {
 
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
