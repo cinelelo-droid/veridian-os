@@ -10661,6 +10661,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_tidpin",
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_corr_echo_verifier_nits", /* Re-aim (rev-corr-echo-verifier-nits): review pin file admitted sorted */
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
         "r_rev_door_3_l2_1", /* Re-aim (rev-door-3-l2-1): re-review pin file admitted sorted */
@@ -11252,6 +11253,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| registry-tidpin-rev-1 |",
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
+        "| rev-corr-echo-verifier-nits |", /* Re-aim (rev-corr-echo-verifier-nits): review ledger row admitted sorted */
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
         "| rev-door-3-l1-1 |", /* Re-aim (rev-door-3-l1-1): re-review ledger row admitted sorted */
         // Re-aim (rev-echo-readback-r1): review ledger row admitted sorted.
@@ -13037,3 +13039,11 @@ pub mod r_rev_echo_readback_r1;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_echo_verifier_nits;
+// Re-aim (rev-corr-echo-verifier-nits): hostile-review pin file for the
+// corr-echo-verifier-nits corrective — mandatory-offset surfaces,
+// straddle disclosure, committed-serial straddle re-derivation, and four
+// expected-red defect pins n-CVN1-1..4. Pins at
+// kernel/tests/r01a-host/src/r_rev_corr_echo_verifier_nits.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_corr_echo_verifier_nits;

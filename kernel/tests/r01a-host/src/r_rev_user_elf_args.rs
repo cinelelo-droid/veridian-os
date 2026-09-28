@@ -368,7 +368,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 437, /* Re-aim (corr-echo-verifier-nits): +1 END row */ "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (rev-echo-readback-r1): -> 436.
+        assert_eq!(rows, 438, /* Re-aim (corr-echo-verifier-nits): +1 END row */ "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (rev-echo-readback-r1): -> 436. // Re-aim (rev-corr-echo-verifier-nits): 437 -> 438.
     }
 
     /// Deliverables per lane convention: MODS/ROWS sorted admits,
