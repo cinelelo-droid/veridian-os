@@ -356,7 +356,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 422, "TRACK-U |-row census drifted"); // Re-aim: +1 merge row -> 412; Re-aim (corr-shell-surface-r1): +1 -> 413. Re-aim (userland-rt-r1): +1 -> 414. Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418 (tip also gained a row since 417). Re-aim (audit-merge-12) kept. Re-aim (audit-registry-2): -> 422. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated (absorbed: rows, 419 rows, 420).
+        assert_eq!(rows, 423, "TRACK-U |-row census drifted"); // Re-aim: +1 merge row -> 412; Re-aim (corr-shell-surface-r1): +1 -> 413. Re-aim (userland-rt-r1): +1 -> 414. Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418 (tip also gained a row since 417). Re-aim (audit-merge-12) kept. Re-aim (audit-registry-2): -> 422. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated (absorbed: rows, 423 rows, 423). // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed: rows, 419 rows, 420) rows, 421
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

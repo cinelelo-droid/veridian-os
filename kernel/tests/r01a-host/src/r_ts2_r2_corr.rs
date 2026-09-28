@@ -211,6 +211,8 @@ mod tests {
             corr.contains("Re-aim (tcg-smoke-2-r2)"),
             "corrective pins carry no lane Re-aim mark"
         );
+        /* Re-aim (rev-ts2-r3): TRACK-U | -row cells re-aimed
+           421 -> 422 — the review lane appended its own END row. */
         for (path, needle) in [
             ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 95"),
             (
@@ -218,15 +220,15 @@ mod tests {
                 "users, 95",
             ),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 95"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 422"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 423"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 95"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 422"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 95"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 423"),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 419"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 95"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 419"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 422"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 422"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 95"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 421"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 95"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 421"),
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 17"),
         ] {
             assert!(

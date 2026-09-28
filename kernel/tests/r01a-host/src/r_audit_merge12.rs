@@ -405,7 +405,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 422, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420.
+        assert_eq!(rows, 423, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

@@ -10718,6 +10718,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ts2_r1",
         // Re-aim (rev-tcg-smoke-2-r2): re-review pin file admitted sorted.
         "r_rev_ts2_r2",
+        // Re-aim (rev-ts2-r3): re-review pin file admitted sorted.
+        "r_rev_ts2_r3",
         // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
         "r_rev_uart_rx_1",
         // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
@@ -11248,6 +11250,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-tcg-smoke-2-r1 |",
         // Re-aim (rev-tcg-smoke-2-r2): re-review ledger row admitted sorted.
         "| rev-tcg-smoke-2-r2 |",
+        // Re-aim (rev-ts2-r3): re-review ledger row admitted sorted.
+        "| rev-ts2-r3 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
@@ -12907,3 +12911,12 @@ pub mod r_audit_vfssrv;
 // by design. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_audit_registry2;
+
+// Re-aim (rev-ts2-r3): the rev/ts2-r3 hostile review of merged
+// corr/ts2-r3 (merge a2d89e40, lane squash ee92aa73 — m-TS2R2-2
+// closed by literal-binding the r2 serial log's sha256). Verdict
+// SOUND 0c/0M/0m/2n; pins at
+// kernel/tests/r01a-host/src/r_rev_ts2_r3.rs. Decl appended at END —
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_ts2_r3;
