@@ -1,0 +1,5 @@
+class: env-gated-canonical-carrier (cpu=host,migratable=off under QEMU 6.2 nested-VMX; host CPUID leaf15 eax=0 ebx=0 ecx=0 leaf16 all-zero)
+[R02BI3AF0] BSP-only before INIT
+[R02BI3AF] calibration rejected reason=ZeroDenominator restore=none; BSP-only before INIT
+[R02BI3AR2] bootstrap clock unavailable error=ZeroDenominator; BSP-only before INIT
+absent: AP Online arbitration won / KERNEL PANIC / panic at

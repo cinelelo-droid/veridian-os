@@ -10890,6 +10890,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w2_i3b_kvm_intel", /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11409,6 +11410,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w2-i3b-kvm-intel |", /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -13221,3 +13223,14 @@ pub mod r_rev_w1_vmx_exec_kvm;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w1_vmx_exec_kvm;
+
+// Lane `feat/w2-i3b-kvm-intel` — KI-7 (the I.3B re-attempt's Intel
+// half): multi-AP + T1-storm serials under nested-VMX KVM Intel on the
+// named-model carrier (Icelake-Server-v5,+invtsc), canonical
+// `-cpu host,migratable=off` env-gate record, d-W2I3B-1 pci-gate fix
+// pin, d-W2I3B-2 disclosed suite panic pin, d-W2I3B-3 env bound. Pins
+// at kernel/tests/r01a-host/src/r_w2_i3b_kvm_intel.rs; sidecar at
+// kernel/logs/solo-integration/w2-i3b-kvm-intel.cmd.txt. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w2_i3b_kvm_intel;
