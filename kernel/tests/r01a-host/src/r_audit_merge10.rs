@@ -169,7 +169,7 @@ mod tests {
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 87, "central-table user census live recount drifted"); // Re-aim (merge audit/pm-internals): r_audit_pmint joined the table -> 87.
+        assert_eq!(users, 88, "central-table user census live recount drifted"); // Re-aim (merge audit/pm-internals): r_audit_pmint joined the table -> 87. Re-aim (pm-internals-r1-corr): r_pmint_r1_corr joined -> 88.
 
         // The r_evid1 terminator census: fused to 56 inside 4cbeb349,
         // re-aimed to 57 by 74bd22af — single assert at live truth with
@@ -244,7 +244,7 @@ mod tests {
             ("init/src/main.rs", 465usize),
             ("init/src/pm_delegation.rs", 780),
             ("init/src/runtime.rs", 521),
-            ("pm/src/spawn_door.rs", 1_319),
+            ("pm/src/spawn_door.rs", 1_338), // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 gate + F-PMINT-8 checked rollback + notify
             ("init/src/loader.rs", 4_071),
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
@@ -259,7 +259,7 @@ mod tests {
         // the fused needle (re-aimed 85 -> 86 for this lane) and zero
         // marker lines survive.
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 87\")")); // Re-aim (merge audit/pm-internals): absorbed needle 87
+        assert!(rd3.contains(".contains(\"users, 88\")")); // Re-aim (pm-internals-r1-corr): absorbed needle 88
         assert!(rd3.contains("Re-aim (rev-door-3-l2-1)"));
         assert!(rd3.contains("Re-aim (rev-shell-envp-r2-1)"));
 
@@ -308,7 +308,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 404, "TRACK-U |-row census drifted"); // Re-aim (merge audit/pm-internals): +1 row -> 404
+        assert_eq!(rows, 405, "TRACK-U |-row census drifted"); // Re-aim (merge audit/pm-internals): +1 row -> 404 // Re-aim (pm-internals-r1-corr): +1 row -> 405
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

@@ -70,7 +70,14 @@ pub(crate) fn mount() {
         || frame_count == 0
         // Seed rows live on the header page: 8 header words + 5 per row
         // must fit 512 words; the tar must fit the remaining frames.
-        || 8 + PM_PACK_SEED_WORDS * (n_proc + n_tids) > 512
+        // corr/pm-internals-r1 (F-PMINT-3): checked arithmetic —
+        // n_proc/n_tids are untrusted producer fields; a wrapping
+        // bound would pass a wild count and the replay loops would
+        // read past the header page.
+        || PM_PACK_SEED_WORDS
+            .checked_mul(n_proc.checked_add(n_tids).unwrap_or(usize::MAX))
+            .and_then(|words| words.checked_add(8))
+            .map_or(true, |words| words > 512)
         || tar_len > (frame_count - 1) * 0x1000
     {
         print("[SPAWN] FATAL: delegation pack malformed — halting\n");
@@ -102,7 +109,10 @@ pub(crate) fn mount() {
         // diverges the boot census from init's record order, so the
         // mount's failure domain applies: halt, never serve a
         // partial census as truth.
-        if proc_table::record(name, band_base) == 0 {
+        // corr/pm-internals-r1 (F-PMINT-2): seed rows record with
+        // `spawned = false` — their band_base numbers are init-root
+        // anchors, never pm-pool slots; KILL/mark_* gate on the flag.
+        if proc_table::record(name, band_base, false) == 0 {
             print("[SPAWN] FATAL: delegation pack seed row unrecordable — halting\n");
             halt();
         }

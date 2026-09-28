@@ -54,6 +54,16 @@ pub struct ProcRow {
     /// The band/slot anchor the spawn consumed — the agent's frame
     /// base, the spec's stage-span base, or the pool band base.
     pub band_base: u64,
+    /// corr/pm-internals-r1 (F-PMINT-2): row provenance — `true`
+    /// only on a row the door recorded for a pool-band spawn,
+    /// `false` on a seed row replayed from the delegation pack
+    /// (init-root anchors). The pack's band_base numbers are
+    /// init-side slot coordinates; the pool's are pm-root — the two
+    /// namespaces coincide numerically (pm's own init-side stage
+    /// span IS the pool's 3760..3888 territory), so KILL and the
+    /// mark_* legs gate on this flag and never resolve a seed row's
+    /// anchor through `band_index_of`.
+    pub spawned: bool,
 }
 
 impl ProcRow {
@@ -63,6 +73,7 @@ impl ProcRow {
         exit_status: 0,
         name: [0; PROC_NAME_BYTES],
         band_base: 0,
+        spawned: false,
     };
 
     /// The row's name as a str (NUL-trimmed).
@@ -105,20 +116,31 @@ impl ProcTable {
     }
 
     /// Record a spawn: strips a trailing `.elf`, truncates to the
-    /// name bound, assigns the next pid. Returns the pid, or `0` on a
-    /// full table (recording is evidence, never a spawn refusal) — or
-    /// when the packed name field carries a pull-sentinel word
-    /// (corr/door-3-l1, L-D3R-1): every proc-row producer funnels
-    /// through this record, so the `decode_name` mint gate's
-    /// derived-set ruling is enforced at the funnel — the pack-seed
-    /// replay and any future producer get the same refusal the
-    /// RUN/RUNV decode applies. An unrecordable name mints no row, so
-    /// its field words can never ride the LIST/STATUS pull.
-    pub fn record(&mut self, name: &str, band_base: u64) -> u64 {
+    /// name bound, assigns the next pid. `spawned` is the F-PMINT-2
+    /// provenance flag — `true` only for a pool-band spawn the door
+    /// itself committed; pack-seed replays pass `false` so a seed
+    /// row's anchor can never resolve through `band_index_of`.
+    /// Returns the pid, or `0` on a full table (recording is
+    /// evidence, never a spawn refusal) — or when the packed name
+    /// field carries a pull-sentinel word (corr/door-3-l1, L-D3R-1):
+    /// every proc-row producer funnels through this record, so the
+    /// `decode_name` mint gate's derived-set ruling is enforced at
+    /// the funnel — the pack-seed replay and any future producer get
+    /// the same refusal the RUN/RUNV decode applies. An unrecordable
+    /// name mints no row, so its field words can never ride the
+    /// LIST/STATUS pull. F-PMINT-7: a name that strips to empty
+    /// (`".elf"`, `""`) is likewise refused — an empty row is
+    /// never minted (interior NULs cannot reach the funnel: the
+    /// door's `decode_name` dirty-tail rule and the pack seed's
+    /// first-NUL `name_len` both stop before one).
+    pub fn record(&mut self, name: &str, band_base: u64, spawned: bool) -> u64 {
         if self.len >= PROC_TABLE_MAX {
             return 0;
         }
         let stripped = name.strip_suffix(".elf").unwrap_or(name);
+        if stripped.is_empty() {
+            return 0;
+        }
         let mut field = [0u8; PROC_NAME_BYTES];
         let n = stripped.len().min(PROC_NAME_BYTES);
         field[..n].copy_from_slice(&stripped.as_bytes()[..n]);
@@ -133,6 +155,7 @@ impl ProcTable {
             exit_status: 0,
             name: field,
             band_base,
+            spawned,
         };
         self.len += 1;
         pid
@@ -186,9 +209,12 @@ fn name_field_pull_safe(field: &[u8; PROC_NAME_BYTES]) -> bool {
 /// post-boot accessor.
 static mut PROC_TABLE: ProcTable = ProcTable::new();
 
-/// Record a spawn — boot path and the door's RUN handler.
-pub(crate) fn record(name: &str, band_base: u64) -> u64 {
-    unsafe { (*core::ptr::addr_of_mut!(PROC_TABLE)).record(name, band_base) }
+/// Record a spawn — the pack's seed replay (`spawned = false`) and
+/// the door's RUN/RUNV commit (`spawned = true`, F-PMINT-2).
+pub(crate) fn record(name: &str, band_base: u64, spawned: bool) -> u64 {
+    unsafe {
+        (*core::ptr::addr_of_mut!(PROC_TABLE)).record(name, band_base, spawned)
+    }
 }
 
 /// Live row count.
@@ -249,7 +275,10 @@ pub(crate) fn mark_exited(band_base: u64, kernel_status: Option<u64>) {
         None => (sc::SPAWN_STATE_EXITED, 0),
     };
     if let Some(row) = table.rows[..table.len].iter_mut().find(|r| {
-        r.band_base == band_base && r.state == sc::SPAWN_STATE_LIVE
+        // F-PMINT-2: spawned provenance only — a seed row's init-root
+        // anchor may coincide numerically with a pm-root band base;
+        // it must never take the mark meant for the band's row.
+        r.spawned && r.band_base == band_base && r.state == sc::SPAWN_STATE_LIVE
     }) {
         row.state = state;
         row.exit_status = code;
@@ -268,7 +297,9 @@ pub(crate) fn mark_exited(band_base: u64, kernel_status: Option<u64>) {
 pub(crate) fn mark_killed(band_base: u64, kernel_status: Option<u64>) {
     let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
     if let Some(row) = table.rows[..table.len].iter_mut().find(|r| {
-        r.band_base == band_base
+        // F-PMINT-2: same provenance gate as mark_exited.
+        r.spawned
+            && r.band_base == band_base
             && r.state == veridian_shared::spawn_contract::SPAWN_STATE_LIVE
     }) {
         row.state = veridian_shared::spawn_contract::SPAWN_STATE_KILLED;

@@ -320,10 +320,12 @@ mod tests {
         // Adjacency cells: door territory 1059..1064 below the band;
         // pool at 3760 above the vacated window.
         let pool = flat(&read_anchor(SPAWN_POOL));
+        // Re-aim (pm-internals-r1-corr): F-PMINT-9 deleted the
+        // init-era door TCB/stack constants — the surviving
+        // adjacency cells are the endpoint and the probe slot.
         for tok in [
             "SPAWN_DOOR_EP_SLOT:u64=1059",
-            "SPAWN_DOOR_TCB_SLOT:u64=1060",
-            "SPAWN_DOOR_STACK_BASE:u64=1061",
+            "SPAWN_DOOR_PROBE_TCB_SLOT:u64=944",
             "SPAWN_POOL_BASE:u64=3760",
         ] {
             assert!(pool.contains(tok), "spawn_pool lost `{tok}`");

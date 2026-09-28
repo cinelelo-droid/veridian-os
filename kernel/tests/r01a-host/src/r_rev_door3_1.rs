@@ -238,7 +238,7 @@ mod tests {
         );
         let pack_body = read_anchor("pm/src/pack.rs");
         assert!(
-            pack_body.contains("proc_table::record(name, band_base) == 0")
+            pack_body.contains("proc_table::record(name, band_base, false) == 0") // Re-aim (pm-internals-r1-corr): F-PMINT-2 provenance arg
                 && pack_body.contains("unrecordable"),
             "Re-aim (door-3-l1): unrecordable seed rows must halt, not \
              record silently"

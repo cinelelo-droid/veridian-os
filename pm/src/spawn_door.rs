@@ -723,17 +723,29 @@ fn spawn_named(
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_SPAWN_FAILED);
     }
 
-    let pid = proc_table::record(name_str, band.cnode_slot);
+    let pid = proc_table::record(name_str, band.cnode_slot, true);
     if pid == 0 {
         // m-U2-6: the proc table is full — a pid-less domain could
         // never be KILLed by pid, so the spawn rolls back through the
-        // same teardown the reap uses (TCB_DELETE on a live band is
-        // real, the revokes are tolerated, the row mark is a no-op
-        // when nothing was recorded) and the refusal is typed.
+        // same teardown the reap uses and the refusal is typed.
+        // corr/pm-internals-r1 (F-PMINT-8): the delete is CHECKED —
+        // this is a live, just-started thread, not the reap's
+        // proven-dead band. A refused delete keeps the band claimed
+        // (releasing a live occupant would mint a ghost pm can never
+        // name — no row, band reusable) and records the tid so the
+        // next sweep reaps it through the ordinary dead-band path;
+        // either way the started tid is reported to the registry —
+        // a rolled-back program may have taken a lease between
+        // tcb_start and the delete.
         print("[SPAWN] run rolled back: proc-table full\n");
-        let _ = tcb_delete(band.tcb_slot);
-        revoke_band(band);
-        pool.release(index);
+        if tcb_delete(band.tcb_slot) == u64::MAX {
+            print("[SPAWN] rollback delete refused; band stays claimed\n");
+            pool.record_tid(index, spawn_tid);
+        } else {
+            revoke_band(band);
+            pool.release(index);
+        }
+        notify_registry_exit(spawn_tid);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_PROC_TABLE_FULL);
     }
     // M-U2-3: the band's spawned tid joins the caller-class map —
@@ -857,8 +869,12 @@ fn op_arg(out: &RecvOutput, stage: &mut ArgStage, pool: &mut SpawnPool) -> u64 {
 ///   * `already-exited` — the row's state is dead (`exited`/`killed`),
 ///     or the band's domain died on its own (the probe or the sweep
 ///     found it — a kill that wins no race gets no credit);
-///   * `not-spawned` — the row's anchor maps to no pool band: a
-///     service, agent, or boot row. KILL kills spawned programs only
+///   * `not-spawned` — the row carries no spawned provenance, or
+///     its anchor maps to no pool band: a service, agent, or boot
+///     seed row (corr/pm-internals-r1/F-PMINT-2 — a seed row's
+///     init-root anchor may coincide numerically with a pm-root
+///     band base, so provenance is checked BEFORE the geometric
+///     `band_index_of` resolve). KILL kills spawned programs only
 ///     (R-U-3 — a service-domain pid is outside its authority);
 ///   * `kill-failed` — the kernel's TCB_DELETE itself refused (the
 ///     only refusal the door doesn't own; transient, retry-legal).
@@ -874,6 +890,9 @@ fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
     let row = proc_table::row(index);
     if row.state != sc::SPAWN_STATE_LIVE {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
+    }
+    if !row.spawned {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NOT_SPAWNED);
     }
     let Some(band_index) = spawn_pool::band_index_of(row.band_base) else {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NOT_SPAWNED);

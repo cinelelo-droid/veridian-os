@@ -1,7 +1,10 @@
 //! Track U.5 (R-U-3): the programmatic slot budget for spawned
 //! programs — the "comment-budget" made real. The 8-row
 //! `DRIVER_DOMAINS` static table stays; the 9th+ rows are built here
-//! at RUN time, each out of a declared, disjoint init-root band.
+//! at RUN time, each out of a declared, disjoint pm-root band
+//! (corr/pm-internals-r1, F-PMINT-5: post-extraction the pool's
+//! territory is pm's root CNode — init merely reuses the same span
+//! numbers for pm's own stage span, the F-PMINT-2 coincidence).
 //!
 //! ## The geometry
 //!
@@ -24,18 +27,16 @@
 //! sits below every agent floor — the U8-vintage 3700..3760 it
 //! vacated returns to the radix-top free span), and the
 //! test-rodata windows (1200/1300) are transient
-//! validation slots freed before the spawn sequence runs. The door
-//! keeps its own minted territory at `1059..1064` (the endpoint the
-//! registry publishes as `pm`, the thread's TCB and staged stack);
-//! the pool holds the surveyed free span at the radix top —
-//! `3760..3888` — fenced by `INIT_ROOT_SLOTS` (4096) itself, not by
-//! a neighbour's slot contract.
+//! validation slots freed before the spawn sequence runs. The door's
+//! endpoint is minted into pm's root at `1059` (the cap the registry
+//! publishes as `pm`); the pool holds the surveyed free span at the
+//! radix top — `3760..3888` in pm's root CNode — fenced by
+//! `INIT_ROOT_SLOTS` (4096) itself, not by a neighbour's slot
+//! contract.
 //!
-//!   * `1059` — the door's own endpoint;
-//!   * `1060` — the door thread's TCB;
-//!   * `1061..1065` — the door thread's staged stack frames (4 pages —
-//!     the auto-provisioned single page is too thin for the spawn
-//!     path's `Ddenv` + spec frame);
+//!   * `1059` — the door's own endpoint (pm-root post-extraction;
+//!     the init-era door-thread TCB/stack constants at 1060..1064 are
+//!     retired — F-PMINT-9);
 //!   * `1065..1129` — the U5-vintage pool territory: freed by the U11
 //!     relocation, briefly the shell's stage span at `1065..1128`
 //!     (a-urt-corr), then surveyed vacant again when U.20's demand
@@ -83,18 +84,10 @@
 
 use veridian_shared::slot_layout::SlotSpan;
 
-/// Init-root slot the spawn door's endpoint is retyped into.
+/// pm-root slot the spawn door's endpoint is retyped into.
 pub const SPAWN_DOOR_EP_SLOT: u64 = 1059;
-/// Init-root slot the spawn-door server TCB is retyped into.
-pub const SPAWN_DOOR_TCB_SLOT: u64 = 1060;
-/// Init-root slot base of the door thread's staged stack frames.
-pub const SPAWN_DOOR_STACK_BASE: u64 = 1061;
-/// Staged stack pages for the door thread (the spawn path's Ddenv +
-/// spec frame is too deep for the kernel's single auto-provisioned
-/// page).
-pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 
-/// Init-root slot of the door's tid-liveness probe — a scratch TCB
+/// pm-root slot of the door's tid-liveness probe — a scratch TCB
 /// the door retypes once at arm (M-U2-1): `SYS_TCB_BIND_THREAD` on it
 /// resolves a tid to live-or-dead (fails iff the tid→thread table
 /// has no entry), and the probe is read-only on the holder — the
@@ -121,7 +114,7 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// at U.40's file/stream merged demand 94).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
-/// First init-root slot of the spawned-program pool — the U11
+/// First pm-root slot of the spawned-program pool — the U11
 /// relocation: the surveyed free span at the radix top, abutting
 /// the shell's U8-vintage staging window (3700..3760 — vacated
 /// again at U.20 and returned to the free span). The old territory
@@ -143,7 +136,7 @@ pub const SPAWN_POOL_BASE: u64 = 3760;
 /// bound — G10 measured ~24-27% used under the full fabric, ~10-13
 /// nodes per program.
 pub const MAX_SPAWNED_PROGRAMS: usize = 4;
-/// Init-root slots reserved per program band.
+/// pm-root slots reserved per program band.
 pub const PROGRAM_BAND_STRIDE: u64 = 32;
 /// One-past-the-last pool slot — `3888`, 208 slots below the radix
 /// top (`INIT_ROOT_SLOTS = 4096` — the fence is structural, not a
@@ -155,13 +148,13 @@ pub const SPAWN_POOL_LIMIT: u64 =
 /// the typed `program-too-large` refusal.
 pub const SPAWNED_STAGE_SLOTS: u64 = 29;
 
-/// One program's declared init-root band — the fields a runtime-built
+/// One program's declared pm-root band — the fields a runtime-built
 /// `DriverDomainSpec` carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProgramBand {
-    /// Init-root slot holding the child root-CNode cap.
+    /// pm-root slot holding the child root-CNode cap.
     pub cnode_slot: u64,
-    /// Init-root slot holding the child TCB cap.
+    /// pm-root slot holding the child TCB cap.
     pub tcb_slot: u64,
     /// Declared claim-anchor base — claims-free specs mint none; the
     /// slot is reserved so the band shape stays uniform.
@@ -288,8 +281,13 @@ impl SpawnPool {
 
     /// Record the spawned thread's tid on band `index` (RUN's only
     /// recording path — the `SYS_TCB_CREATE` return the door got).
+    /// corr/pm-internals-r1 (F-PMINT-6): a free band refuses the
+    /// write — `used[index]` is asserted, so a tid can never be
+    /// bound onto a band the pool does not hold (the caller-class
+    /// gate reads this map; a tid on a free band would name the
+    /// band's NEXT occupant).
     pub fn record_tid(&mut self, index: usize, tid: u64) {
-        if index < MAX_SPAWNED_PROGRAMS {
+        if index < MAX_SPAWNED_PROGRAMS && self.used[index] {
             self.tids[index] = tid;
         }
     }
