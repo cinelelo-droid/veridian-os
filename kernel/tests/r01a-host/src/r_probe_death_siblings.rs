@@ -359,10 +359,15 @@ mod tests {
             .find('\n')
             .map(|i| pos + i)
             .unwrap_or(tracker.len());
-        assert_eq!(
-            row_end,
-            tracker.trim_end().len(),
-            "probe-death-siblings row is not the ledger's END row"
+        // Re-aim (audit-merge-14): `| audit-merge-14 |` appended at the
+        // ledger's END — the END-row pin admits an admitted-successor
+        // last line (own row may sit anywhere once a successor lands).
+        let last = tracker.trim_end().lines().last().expect("ledger empty");
+        assert!(
+            (row_end == tracker.len()
+                && last.starts_with("| probe-death-siblings |"))
+                || crate::successor_admits(last),
+            "probe-death-siblings row is not the ledger's END row or an admitted successor"
         );
         let side = read_anchor(SIDECAR);
         for needle in [
