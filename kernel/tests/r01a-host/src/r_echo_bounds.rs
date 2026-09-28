@@ -92,6 +92,8 @@ mod tests {
             .arg(&serial_path)
             .arg("--from-offset")
             .arg("0") // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
+            .arg("--stage")
+            .arg("envp-recover") // Re-aim (corr2-echo-gate-defaults): explicit stage — n-CEGD-1, no mutable default
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -109,6 +111,8 @@ mod tests {
             .arg(&serial_path)
             .arg("--from-offset")
             .arg(offset)
+            .arg("--stage")
+            .arg("envp-recover") // Re-aim (corr2-echo-gate-defaults): explicit stage — n-CEGD-1, no mutable default
             .output()
             .expect("offset-bound serial verifier");
         assert!(
@@ -127,7 +131,7 @@ mod tests {
         assert!(successor_admits("| echo-bounds |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            440 /* Re-aim (rev2-corr-echo-gate-defaults): +1 END row */
+            441 /* Re-aim (corr2-echo-gate-defaults): +1 END row */
         );
     }
 }
