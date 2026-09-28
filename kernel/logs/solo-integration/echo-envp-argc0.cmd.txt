@@ -1,0 +1,35 @@
+TIMESTAMP: 2026-09-28T14:58:52Z
+BRANCH: feat/echo-envp-argc0
+BASE: 78f96618e051ded00113a7d8148fb214889f31d0
+TREE: dirty
+FLAGS: timeout=1800 skip_build=0 keep=1 memory=256M display=0 echo_readback=1 esp=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-145840/esp disk=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-145840/d1.img
+COMMAND: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -no-reboot -no-shutdown -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=none,id=testdrv,format=raw,file=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-145840/d1.img -drive format=raw,file=fat:rw:/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-145840/esp -chardev pipe,id=com1,path=kernel/logs/solo-integration/echo-envp-argc0.serial.com1 -serial chardev:com1 -display none -drive if=pflash,format=raw,unit=0,file=/usr/share/OVMF/OVMF_CODE_4M.fd,readonly=on -drive if=pflash,format=raw,unit=1,file=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-145840/OVMF_VARS.fd
+TIMEOUT: 1800s
+FEATURES: kernel=r02b-i1-logical-topology,pci-program,iommu-program-confirm init=blk-conf-profile assistant=0
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/echo-envp-argc0.serial.com1 (-serial chardev:com1)
+QEMU_PID: 37593
+lf_injected=1
+mode=claimed
+probes_injected=ls,ps,run bye 7,run nosuchprobe rx_bytes=32746
+echo_injection_offset=33543
+echo_injected=export ECHO_V=lit
+echo_injected=run echo a b
+echo_injected=run echo
+echo_injected=run echo --envp ECHO_V=lit
+echo_injected=run echo --envp ECHO_V=zzz
+echo_injected=run --bare echo
+stop_reason=echo-readback-complete
+log_bytes=34008
+log_sha256=0a7d20eee0c33a46c2d2fba93e451402572bc4dc1255ded93d5b3982388cca63
+PASS: argument pid=9 code=3; bare pid=10 code=1; envp pid=11 code=30 pid=12 code=31; bare-RUN pid=13 code=9
+echo_gate=pid-bound-3-1-30-31-9
+VERDICT: PASS
+GATES: Python verifier fixtures 6/6 PASS; host suite 6841 passed / 0 failed / 19 ignored; ABI freeze PASS; kernel default/virtio/bringup-self-tests/iommu-program and echo/shell/libveridian/pm/vfs_server/tmpfs/registry cargo checks PASS; QEMU TCG PASS bound to injection offset 33543.
+TCG_COMMAND: tools/check-echo-readback.sh --keep --timeout 1800 --log kernel/logs/solo-integration/echo-envp-argc0.serial.log
+TCG_CONFIG: -accel tcg -cpu max -machine q35 -display none -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -chardev pipe,id=com1
+TCG_RAW_SERIAL_SHA256: 0a7d20eee0c33a46c2d2fba93e451402572bc4dc1255ded93d5b3982388cca63
+TCG_SERIAL_NORMALIZATION: none; committed copy is the raw capture byte-for-byte so --from-offset re-verifies it
+TCG_SERIAL_SHA256: 0a7d20eee0c33a46c2d2fba93e451402572bc4dc1255ded93d5b3982388cca63
+TCG_SERIAL_PATH: kernel/logs/solo-integration/echo-envp-argc0.serial.log
+TCG_INJECTION_OFFSET_RAW: 33543
+TCG_RESULT: PASS: argument pid=9 code=3; bare pid=10 code=1; envp pid=11 code=30 pid=12 code=31; bare-RUN pid=13 code=9

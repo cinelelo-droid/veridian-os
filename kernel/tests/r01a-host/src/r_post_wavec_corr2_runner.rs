@@ -71,6 +71,8 @@ mod tests {
         let verifier = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(repo_root().join(serial))
+            .arg("--stage")
+            .arg("bare") /* Re-aim (echo-envp-argc0): verifier default stage moved to bare0 — this lane's committed serial carries its own 3-leg chain, re-verified at --stage bare (the lane's scope, not weakened: every claimed marker still bound) */
             .output()
             .expect("serial verifier");
         assert!(

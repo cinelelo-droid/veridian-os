@@ -1697,3 +1697,36 @@ pub fn spawn_runv(ep: u64, name: &str, argv: &[&[u8]], envp: &[&[u8]]) -> u64 {
     }
     out.words[0]
 }
+
+/// `SPAWN_OP_RUN` — the contract's v1 arm: a bare program name and no
+/// ARG stage, so pm's `op_run` spawns through `spawn_named(..., None)`
+/// and the child reads the honest `argc=0`/`envc=0` v3 record. Kept
+/// beside `spawn_runv` for the gate's bare-spawn evidence leg; replies
+/// are the shared `SPAWN_OP_ACK|pid` / typed `SPAWN_OP_ERR` shape.
+pub fn spawn_run(ep: u64, name: &str) -> u64 {
+    use veridian_shared::spawn_contract as sc;
+
+    if name.is_empty() || name.len() > sc::SPAWN_MAX_NAME_BYTES {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+    }
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = sc::SPAWN_OP_RUN;
+    // The name field is the same inline ServiceName wire shape
+    // spawn_runv packs — little-endian bytes across 4 words,
+    // NUL-padded, no `ipc` module dependency.
+    let nb = name.as_bytes();
+    for i in 0..4 {
+        let mut w = 0u64;
+        for j in 0..8 {
+            let idx = i * 8 + j;
+            if idx < nb.len() {
+                w |= (nb[idx] as u64) << (j * 8);
+            }
+        }
+        msg.words[1 + i] = w;
+    }
+    msg.info.length = 8;
+    let mut out = RecvOutput::new();
+    ipc_call(ep, &msg, &mut out, 0);
+    out.words[0]
+}

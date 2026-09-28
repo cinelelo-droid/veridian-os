@@ -65,6 +65,8 @@ mod tests {
         let verified = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
+            .arg("--stage")
+            .arg("bare") /* Re-aim (echo-envp-argc0): verifier default stage moved to bare0 — this lane's committed serial carries its own 3-leg chain, re-verified at --stage bare (the lane's scope, not weakened: every claimed marker still bound) */
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -82,6 +84,8 @@ mod tests {
             .arg(&serial_path)
             .arg("--from-offset")
             .arg(offset)
+            .arg("--stage")
+            .arg("bare")
             .output()
             .expect("offset-bound serial verifier");
         assert!(
@@ -100,7 +104,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            435
+            436 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
         );
     }
 }

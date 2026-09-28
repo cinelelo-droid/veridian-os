@@ -75,8 +75,13 @@ pub extern "C" fn rust_entry() -> ! {
     };
 
     if args.argc == 0 {
+        // A bare RUN spawn delivers the honest argc=0 record. Code 9
+        // sits outside the 0..=8 RUNV argc band, so the wire verdict
+        // `wait pid=N exited code=9` attests the no-argv path —
+        // distinct from `run echo`'s argc=1 readback, which shares
+        // code 1 with every failure class below.
         print("[ECHO] FAIL reason=no-argv\n");
-        exit(1);
+        exit(9);
     }
 
     // `argv[0]=… argc=…` on one line — the lane's named shape.
@@ -105,6 +110,33 @@ pub extern "C" fn rust_entry() -> ! {
         print(e);
         print("\n");
         i += 1;
+    }
+
+    // `run echo --envp <entry>` — the envp-content readback: scan the
+    // DDENV envp block for the exact `NAME=value` token and answer on
+    // out-of-band codes so the wire attests CONTENT crossed the RUNV
+    // transport, not just that a child ran. 30 = entry present, 31 =
+    // absent, 32 = no expectation token given; all sit outside the
+    // 0..=8 argc band and the argc=0 arm's 9.
+    if args.arg(1) == Some("--envp") {
+        let Some(want) = args.arg(2) else {
+            print("[ECHO] FAIL reason=envp-scan-no-entry\n");
+            exit(32);
+        };
+        let mut found = 0u32;
+        let mut i = 0u32;
+        while let Some(e) = args.env(i) {
+            if e == want {
+                found = 1;
+            }
+            i += 1;
+        }
+        print("[ECHO] envp-scan want=");
+        print(want);
+        print(" found=");
+        print_dec(found as u64);
+        print("\n");
+        exit(if found == 1 { 30 } else { 31 });
     }
 
     // The exit code is the argv readback — bounded by the contract's

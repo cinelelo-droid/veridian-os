@@ -244,10 +244,10 @@ mod tests {
     #[test]
     fn census_cells_at_post_fix_truth() {
         let echo = read_anchor(ECHO);
-        assert_eq!(echo.lines().count(), 117, "user/echo LoC drifted"); // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
+        assert_eq!(echo.lines().count(), 149, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ "user/echo LoC drifted"); // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
         assert_eq!(
             crate::expected_count("user/echo/src/main.rs"),
-            117 // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
+            149 /* Re-aim (echo-envp-argc0): +32 — `--envp` scan + argc0 code-9 arms */ // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
         ); /* user-elf-args: new central-table key */
     }
 

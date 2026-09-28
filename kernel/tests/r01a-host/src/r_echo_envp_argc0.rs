@@ -1,0 +1,155 @@
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+    use crate::successor_admits;
+    use std::process::Command;
+
+    /// The lane's mechanism is load-bearing end to end: the child
+    /// carries the out-of-band exit codes, the shell carries the
+    /// bare-RUN surface, libveridian carries the SPAWN_OP_RUN client,
+    /// the runner injects all three new legs in order, and the
+    /// verifier binds each stage to a distinct live PID.
+    #[test]
+    fn envp_and_argc0_arms_are_load_bearing() {
+        let echo = read_anchor("user/echo/src/main.rs");
+        for needle in [
+            "if args.argc == 0 {",
+            "print(\"[ECHO] FAIL reason=no-argv\\n\");",
+            "exit(9);",
+            "if args.arg(1) == Some(\"--envp\") {",
+            "let Some(want) = args.arg(2) else {",
+            "print(\"[ECHO] FAIL reason=envp-scan-no-entry\\n\");",
+            "exit(32);",
+            "while let Some(e) = args.env(i) {",
+            "if e == want {",
+            "exit(if found == 1 { 30 } else { 31 });",
+        ] {
+            assert!(echo.contains(needle), "user/echo lost {needle}");
+        }
+        let lib = read_anchor("libveridian/src/syscalls.rs");
+        for needle in [
+            "pub fn spawn_run(ep: u64, name: &str) -> u64 {",
+            "msg.words[0] = sc::SPAWN_OP_RUN;",
+        ] {
+            assert!(lib.contains(needle), "syscalls.rs lost {needle}");
+        }
+        let shell = read_anchor("shell/src/main.rs");
+        for needle in [
+            "let (bare, arg) = match arg.strip_prefix(\"--bare\") {",
+            "if bare && (name.is_empty() || !tail.is_empty()) {",
+            "run --bare <name> - spawn with no argv/envp through the pm door",
+            "libveridian::syscalls::spawn_run(ep, name)",
+            "libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])",
+        ] {
+            assert!(shell.contains(needle), "shell lost {needle}");
+        }
+        let runner = read_anchor("tools/check-boot-smoke.sh");
+        for needle in [
+            "printf 'run echo --envp ECHO_V=lit\\n' >&8",
+            "printf 'run echo --envp ECHO_V=zzz\\n' >&8",
+            "printf 'run --bare echo\\n' >&8",
+            "--stage bare --quiet",
+            "--stage envp-pos --quiet",
+            "--stage envp-neg --quiet",
+            "echo_stage=\"envp-pos\"",
+            "echo_stage=\"envp-neg\"",
+            "echo_stage=\"bare0\"",
+            "echo_gate=pid-bound-3-1-30-31-9",
+        ] {
+            assert!(runner.contains(needle), "runner lost {needle}");
+        }
+        let verifier = read_anchor("tools/verify-echo-readback.py");
+        for needle in [
+            "next_line(rb\"veridian> run echo --envp ECHO_V=lit\", bare_wait + 1)",
+            "next_line(rb\"veridian> run echo --envp ECHO_V=zzz\", envp_wait + 1)",
+            "next_line(rb\"veridian> run --bare echo\", neg_wait + 1)",
+            "exited code=30",
+            "exited code=31",
+            "exited code=9",
+            "envp positive reused bare PID",
+            "envp negative reused positive PID",
+            "bare RUN reused envp-negative PID",
+            "if stage == \"envp-pos\":",
+            "if stage == \"envp-neg\":",
+            "choices=(\"export\", \"args\", \"bare\", \"envp-pos\", \"envp-neg\", \"bare0\")",
+            "default=\"bare0\"",
+        ] {
+            assert!(verifier.contains(needle), "verifier lost {needle}");
+        }
+        let fixtures = Command::new("python3")
+            .arg(repo_root().join("tools/test-verify-echo-readback.py"))
+            .output()
+            .expect("verifier fixtures");
+        assert!(
+            fixtures.status.success(),
+            "{}",
+            String::from_utf8_lossy(&fixtures.stderr)
+        );
+    }
+
+    /// Lane bookkeeping: the ledger row lands at END, the committed
+    /// serial re-verifies at the recorded offset and digest, and the
+    /// census cells moved with the lane.
+    #[test]
+    fn lane_bookkeeping_and_evidence_limits() {
+        let ledger = read_anchor("TRACK-U-NATIVE-USERLAND.md");
+        let row = ledger
+            .lines()
+            .filter(|line| line.starts_with("| "))
+            .last()
+            .expect("Track U row");
+        assert!(row.starts_with("| echo-envp-argc0 |") || successor_admits(row));
+        let own_row = ledger
+            .lines()
+            .find(|line| line.starts_with("| echo-envp-argc0 |"))
+            .expect("lane row");
+        assert!(own_row.contains("code=30"));
+        assert!(own_row.contains("code=9"));
+        let sidecar = read_anchor("kernel/logs/solo-integration/echo-envp-argc0.cmd.txt");
+        for field in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
+            assert!(sidecar.contains(field), "missing {field}");
+        }
+        let serial_path =
+            repo_root().join("kernel/logs/solo-integration/echo-envp-argc0.serial.log");
+        let verified = Command::new("python3")
+            .arg(repo_root().join("tools/verify-echo-readback.py"))
+            .arg(&serial_path)
+            .output()
+            .expect("committed serial verifier");
+        assert!(
+            verified.status.success(),
+            "{}",
+            String::from_utf8_lossy(&verified.stdout)
+        );
+        let offset = sidecar
+            .lines()
+            .find_map(|line| line.strip_prefix("TCG_INJECTION_OFFSET_RAW: "))
+            .expect("sidecar injection offset")
+            .trim();
+        let bound = Command::new("python3")
+            .arg(repo_root().join("tools/verify-echo-readback.py"))
+            .arg(&serial_path)
+            .arg("--from-offset")
+            .arg(offset)
+            .output()
+            .expect("offset-bound serial verifier");
+        assert!(
+            bound.status.success(),
+            "committed serial must pass at the recorded injection offset: {}",
+            String::from_utf8_lossy(&bound.stdout)
+        );
+        let digest = Command::new("sha256sum")
+            .arg(&serial_path)
+            .output()
+            .expect("serial digest");
+        assert!(digest.status.success());
+        let hash = String::from_utf8_lossy(&digest.stdout);
+        assert!(sidecar.contains(&format!("TCG_SERIAL_SHA256: {}", &hash[..64])));
+        assert!(successor_admits("pub mod r_echo_envp_argc0;"));
+        assert!(successor_admits("| echo-envp-argc0 |"));
+        assert_eq!(
+            ledger.lines().filter(|line| line.starts_with("| ")).count(),
+            436
+        );
+    }
+}

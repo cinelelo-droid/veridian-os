@@ -280,9 +280,9 @@ mod tests {
         let shell = read_anchor(SHELL);
         /* Re-aim (shell-surface-r1-corr): SHELL grew to 17_212 —
            F-SS-1..5 closures + n-notes. */
-        assert_eq!(shell.lines().count(), 17_212, "SHELL LoC drifted");
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17212)");
-        assert_eq!(crate::current_value("census:SHELL_k"), "17_212");
+        assert_eq!(shell.lines().count(), 17_230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "SHELL LoC drifted");
+        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */);
+        assert_eq!(crate::current_value("census:SHELL_k"), "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */);
         let corr = read_anchor(CORR_PINS);
         assert!(corr.contains("fn census_cells_at_post_fix_truth"));
         assert!(corr.contains("fn run_name_gated_pre_bound_pre_door"));
