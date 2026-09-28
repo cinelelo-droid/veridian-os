@@ -65,6 +65,8 @@ mod tests {
         let verified = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
+            .arg("--from-offset")
+            .arg("0") // Re-aim (corr-echo-verifier-nits): offset now required
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -100,7 +102,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            436 // Re-aim (rev-echo-readback-r1): -> 436.
+            437 // Re-aim (corr-echo-verifier-nits): +1 END row.
         );
     }
 }

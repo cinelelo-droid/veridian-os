@@ -23,7 +23,7 @@ GOOD = (
 class EchoReadbackTest(unittest.TestCase):
     def test_complete_session(self):
         for stage in ("export", "args", "bare"):
-            self.assertTrue(verifier.verify(GOOD, stage)[0], stage)
+            self.assertTrue(verifier.verify(GOOD, stage, 0)[0], stage)
 
     def test_refuses_absent_or_mismatched_markers(self):
         for bad in (
@@ -41,12 +41,12 @@ class EchoReadbackTest(unittest.TestCase):
             GOOD.replace(b"spawned echo pid=9 state=live\r\n", b""),
             GOOD.replace(b"wait pid=9 exited code=1\r\n", b""),
         ):
-            self.assertFalse(verifier.verify(bad, "bare")[0], bad)
+            self.assertFalse(verifier.verify(bad, "bare", 0)[0], bad)
 
     def test_refuses_stale_or_out_of_order_answers(self):
-        self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args")[0])
-        self.assertFalse(verifier.verify(GOOD.replace(b"wait pid=8 exited code=3\r\n", b"") + b"wait pid=8 exited code=3\r\n", "bare")[0])
-        self.assertFalse(verifier.verify(GOOD.replace(b"spawned echo pid=8 state=live\r\n", b"veridian> \r\nspawned echo pid=8 state=live\r\n"), "args")[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args", 0)[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"wait pid=8 exited code=3\r\n", b"") + b"wait pid=8 exited code=3\r\n", "bare", 0)[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"spawned echo pid=8 state=live\r\n", b"veridian> \r\nspawned echo pid=8 state=live\r\n"), "args", 0)[0])
 
     def test_refused_export_and_latest_injection(self):
         refused = GOOD.replace(
@@ -54,8 +54,8 @@ class EchoReadbackTest(unittest.TestCase):
             b"export: variable table full (16 vars)\r\nveridian> run echo a b",
         )
         for stage in ("export", "args", "bare"):
-            self.assertFalse(verifier.verify(refused, stage)[0], stage)
-        self.assertFalse(verifier.verify(GOOD + b"veridian> export ECHO_V=lit\r\n", "bare")[0])
+            self.assertFalse(verifier.verify(refused, stage, 0)[0], stage)
+        self.assertFalse(verifier.verify(GOOD + b"veridian> export ECHO_V=lit\r\n", "bare", 0)[0])
 
     def test_refused_export_cannot_pass_on_stale_re_echo(self):
         stale = GOOD.replace(
@@ -64,13 +64,13 @@ class EchoReadbackTest(unittest.TestCase):
             b"veridian> export ECHO_V=lit\r\nveridian> run echo a b",
         )
         for stage in ("export", "args", "bare"):
-            self.assertFalse(verifier.verify(stale, stage)[0], stage)
+            self.assertFalse(verifier.verify(stale, stage, 0)[0], stage)
         clean_recall = GOOD.replace(
             b"veridian> run echo a b",
             b"veridian> export ECHO_V=lit\r\nveridian> run echo a b",
         )
         for stage in ("export", "args", "bare"):
-            self.assertFalse(verifier.verify(clean_recall, stage)[0], stage)
+            self.assertFalse(verifier.verify(clean_recall, stage, 0)[0], stage)
 
     def test_offset_binds_current_injection_across_partial_prompt(self):
         old = GOOD + b"veridian> "
