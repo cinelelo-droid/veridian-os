@@ -183,8 +183,9 @@ mod tests {
         // Re-aim (user-elf-args): the echo program member makes 21 —
         // the run-u-corr2 runner scripts `export ECHO_V=lit` +
         // `run echo a b` + `run echo`, so every program-member check
-        // below binds (the `[ECHO]` argv/envp markers + `runecho`
-        // tokens land on the wire under the runner's unclaimed COM1).
+        // below binds to script tokens; on the claimed COM1 profile
+        // the `[ECHO]` lines enter the held ring, while the exit-code
+        // readback reaches the wire.
         assert_eq!(
             members.len(),
             21,
@@ -220,8 +221,9 @@ mod tests {
             // Re-aim (user-elf-args): echo rides the u-corr2 runner —
             // `export ECHO_V=lit` + `run echo a b` + `run echo` send
             // `runecho`, and `[ECHO] argv[0]=… argc=…`/`env[0]=…`
-            // markers land on the wire (blk-conf-profile leaves COM1
-            // unclaimed — SYS_PRINT is wire-direct).
+            // markers are present in runner detail probes but enter
+            // the held ring when console claims COM1. CHAIN_Q binds
+            // the wire-visible exit-code readback.
             ("echo", &["[ECHO]", "runecho"]),
         ];
         for (name, kind, _, run) in &members {

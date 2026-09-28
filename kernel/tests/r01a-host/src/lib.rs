@@ -11552,7 +11552,7 @@ pub fn expected_count(path: &str) -> usize {
         "vfs_server/src/main.rs" => 1_215, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs
         // Re-aim (user-elf-args): new census key — the argv/envp
         // consumer template's LoC (the lane's r_user_elf_args census).
-        "user/echo/src/main.rs" => 112,
+        "user/echo/src/main.rs" => 117, // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }

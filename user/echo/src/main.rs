@@ -74,6 +74,11 @@ pub extern "C" fn rust_entry() -> ! {
         park();
     };
 
+    if args.argc == 0 {
+        print("[ECHO] FAIL reason=no-argv\n");
+        exit(1);
+    }
+
     // `argv[0]=… argc=…` on one line — the lane's named shape.
     print("[ECHO] argv[0]=");
     print(args.arg(0).unwrap_or("?"));

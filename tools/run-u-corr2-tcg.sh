@@ -13,17 +13,15 @@
 #   M-U2-3  spawned programs unscoped pm clients: RUN/KILL/BUDGET
 #           were reachable from any tid.
 #
-# THE MECHANISMS UNDER TEST (contract amendments):
-#   * tid-liveness probe — a scratch retyped TCB per door;
-#     `SYS_TCB_BIND_THREAD` on it fails iff the tid→thread table has
-#     no entry (PROVEN dead); its priority-apply on a live thread is
-#     the same-priority no-op the band-reap probe established.
-#   * pm HELLO-vs-bound_tid collision probes first: dead → clear the
-#     epoch + journal `pm epoch reclaimed dead-tid` + admit.
-#   * sessions-full admission sweeps dead session tids first: dead →
-#     release exactly like owner CLOSE (slot + owned fds + stage) +
-#     journal `d3 session reaped`; a parked-but-alive holder is a
-#     legitimate lease — parking is not death — it is NEVER reaped.
+# HISTORICAL INTENDED MECHANISMS (the committed corr2 run starved
+# before any scripted session leg; its log does not attest these):
+#   * Cross-root bind can prove death only with a REVOKE-authorized
+#     scratch. The domain-service and pm R|W|G probes used by the
+#     original choreography were retired by corr/probe-death-siblings
+#     because isolation rejects even live foreign tids.
+#   * The planned HELLO and sessions-full sweep legs are not valid
+#     runtime evidence for the current no-reap design. Parked-alive
+#     holders remain leased until their owner closes them.
 #   * caller-class gate: the registry deposits a badge-1 WRITE-only
 #     mint of the looked-up EP into a badged caller (the spawned
 #     program's own registry EP is badged — M-U-2a); pm's
@@ -55,9 +53,9 @@
 # as DATA members (M-U-1a: only the pm door resolves
 # `user-<name>.elf`). user-echo (feat/user-elf-args) is the first
 # Track-U argv/envp consumer — it prints the pack-delivered argv/envp
-# and exits argc, so `run echo a b` attests `[ECHO] argv[0]=echo
-# argc=3` + `[ECHO] env[0]=ECHO_V=lit` on the wire under this
-# unclaimed-COM1 profile.
+# and exits argc. With COM1 claimed by console, SYS_PRINT's `[ECHO]`
+# argv/envp lines enter the held ring; the wire-visible evidence for
+# `run echo a b` is the spawn ACK followed by `exited code=3`.
 # Timeout-124 is the designed exit. TCG only: no KVM, no hardware.
 set -euo pipefail
 

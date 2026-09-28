@@ -996,15 +996,15 @@ pub fn door_revoke_deposits(out: &[u64; 16]) {
     }
 }
 
-/// Is `tid` proven dead? — the contract's `*_PROBE_TCB_SLOT` leg:
-/// `SYS_TCB_BIND_THREAD` on the door's self-retyped scratch TCB fails
-/// iff the kernel's tid→thread table has no entry for it. The scratch
-/// is never priority-configured, so the bind is read-only on a live
-/// thread — `true` means reclaim exactly as the holder's own CLOSE
-/// would; `false` means a live or parked holder stands (parking is
-/// not death). The caller arms the slot once (retype into it) and
-/// refuses conservatively while unarmed — an unarmed probe never
-/// reclaims.
+/// Legacy bind oracle for a scratch TCB with REVOKE authority across
+/// roots. Without REVOKE, a foreign live tid also fails the kernel's
+/// isolation gate, so `true` does not prove death. Domain-service
+/// self-retyped R|W|G probes cannot use this helper for reclaim
+/// (corr/probe-death-siblings retired those callers). An authorized,
+/// priority-unconfigured scratch binds without changing a live
+/// thread's priority; an unarmed probe must never trigger reclaim.
+/// The registry's init-minted scratch carries REVOKE; its bind oracle
+/// is the surviving cross-root use of this mechanism.
 pub fn door_tid_dead(probe_slot: u64, tid: u64) -> bool {
     tcb_bind_thread(probe_slot, tid).is_err()
 }

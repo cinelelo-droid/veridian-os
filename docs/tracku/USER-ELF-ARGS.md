@@ -25,6 +25,8 @@ the first consumer: `user/echo`.
    `ddenv_args(rdi)` — the v3 page-header + `DDENV_ARGS_MAGIC`/
    `DDENV_ARGS_VERSION` gates make a missing block fail loud
    (`FAIL reason=no-args-block`), never silently echo nothing.
+   A valid block with `argc=0` fails separately with
+   `FAIL reason=no-argv` and exits nonzero.
 3. Prints `[ECHO] argv[0]=<name> argc=<n>`, then every `argv[i]`,
    `envc`, and every `env[i]` through SYS_PRINT.
 4. Exits `argc` (bounded by `SPAWN_ARGV_MAX`) — the `run bye 7`

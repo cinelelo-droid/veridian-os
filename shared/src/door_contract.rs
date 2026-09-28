@@ -106,20 +106,20 @@
 //!     door keeps answering subsequent ops on their merits.
 //!
 //! ── Probe-liveness reclaim (the `*_PROBE_TCB_SLOT` pattern) ──────
-//!   * A door that reclaims dead owners keeps a scratch TCB retyped
-//!     once into its `*_PROBE_TCB_SLOT`
-//!     (`DOMAIN_SERVICE_PROBE_TCB_SLOT` in the domain-service band,
-//!     `SPAWN_DOOR_PROBE_TCB_SLOT` on the pm door,
-//!     `REGISTRY_PROBE_TCB_SLOT` on the registry).
-//!   * `SYS_TCB_BIND_THREAD` on the scratch fails iff the kernel's
-//!     tid→thread table has no entry for the probed tid (the reaper
-//!     erased it) — and is read-only on a live thread: the scratch
-//!     is never priority-configured, so the bind applies nothing
-//!     (a-wave4-corr / m-WAVE4-3).
-//!   * A proven-dead holder is released exactly as its own CLOSE
-//!     would (slot freed, owned handles closed, armed pull lapsed,
-//!     stage cleared); admission retries once — a still-full table
-//!     means every holder is alive and the honest refusal stands.
+//!   * `corr/probe-death-siblings` retired the domain-service and pm
+//!     self-retyped R|W|G probes: their cross-root bind fails on
+//!     isolation even for a live tid, so refusal cannot prove death.
+//!     `DOMAIN_SERVICE_PROBE_TCB_SLOT` and
+//!     `SPAWN_DOOR_PROBE_TCB_SLOT` remain reserved, not rearmed.
+//!     The registry's init-minted probe retains REVOKE authority and
+//!     may use `SYS_TCB_BIND_THREAD` as a death oracle. Its scratch
+//!     occupies `REGISTRY_PROBE_TCB_SLOT` and is never
+//!     priority-configured, so a successful bind to a live thread
+//!     does not change its priority.
+//!   * Only an authorized probe may release a proven-dead holder as
+//!     its own CLOSE would (slot freed, owned handles closed, armed
+//!     pull lapsed, stage cleared). Without that proof the lease
+//!     remains until its owner closes it.
 //!   * Parking is not death: a parked-but-alive holder is a
 //!     legitimate lease; `busy` stands while it lives.
 //!   * An unarmed probe fails conservative: no sweep, no reclaim —

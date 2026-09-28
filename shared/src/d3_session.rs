@@ -91,10 +91,10 @@ impl D3SessionTable {
         self.sessions.iter().filter(|s| s.is_some()).count()
     }
 
-    /// The tid bound at slot `idx` (`None` on a free slot) — the
-    /// sweep's read surface: U-corr2's sessions-full admission reaps
-    /// only sessions whose owning tid a liveness probe proves dead;
-    /// a parked-but-alive holder is a legitimate lease.
+    /// The tid bound at slot `idx` (`None` on a free slot). The
+    /// sweep's read surface is retired: cross-root bind probes
+    /// require REVOKE authority to prove death, while this lookup
+    /// proves nothing. A parked owner retains its lease until CLOSE.
     pub fn bound_tid(&self, idx: usize) -> Option<u64> {
         self.sessions.get(idx).and_then(|s| s.as_ref().map(|s| s.tid))
     }

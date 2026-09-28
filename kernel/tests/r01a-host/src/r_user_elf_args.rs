@@ -248,10 +248,10 @@ mod tests {
     #[test]
     fn census_cells_at_post_fix_truth() {
         let echo = read_anchor(ECHO);
-        assert_eq!(echo.lines().count(), 112, "user/echo LoC drifted");
+        assert_eq!(echo.lines().count(), 117, "user/echo LoC drifted"); // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
         assert_eq!(
             crate::expected_count("user/echo/src/main.rs"),
-            112
+            117 // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
         ); /* user-elf-args: new central-table key */
     }
 

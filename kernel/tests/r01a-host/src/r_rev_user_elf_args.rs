@@ -334,7 +334,7 @@ mod tests {
     fn census_cells_at_post_review_truth() {
         assert_eq!(
             crate::expected_count("user/echo/src/main.rs"),
-            112,
+            117, // Re-aim (corr-user-elf-args-r1): -> 117. (absorbed: 112)
             "user/echo LoC census drifted"
         ); /* Re-aim (rev-user-elf-args): this pin file joins the census */
         let track = read_anchor(TRACKER);
