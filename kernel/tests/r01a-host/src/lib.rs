@@ -10750,6 +10750,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_user_elf_args",
         // Re-aim (rev-vfs-reap): re-review pin file admitted sorted.
         "r_rev_vfs_reap",
+        // Re-aim (rev-w1-linux-guest-kvm): review pin file admitted sorted.
+        "r_rev_w1_linux_guest_kvm",
 
 
         "r_s1_corr",
@@ -11306,6 +11308,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
+        // Re-aim (rev-w1-linux-guest-kvm): review ledger row admitted sorted.
+        "| rev-w1-linux-guest-kvm |",
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13118,3 +13122,13 @@ pub mod r_corr2_echo_gate_defaults;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_w1_linux_guest_kvm;
+
+// W1 linux-guest-kvm review (rev/w1-linux-guest-kvm): hostile
+// independent review of lane linux-guest-kvm (PR #25) — re-derives
+// every claimed marker at committed-serial level, audits the parked
+// roster, the runner diff, KV-U-1/KV-SMP-1 characterizations, and
+// gate claims. Verdict SOUND — 0c/0M/2m/2n. Pins at
+// kernel/tests/r01a-host/src/r_rev_w1_linux_guest_kvm.rs (4
+// expected-red defect pins on the findings). Decl appended at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_rev_w1_linux_guest_kvm;
