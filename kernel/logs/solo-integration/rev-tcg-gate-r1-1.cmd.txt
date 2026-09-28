@@ -1,0 +1,83 @@
+TIMESTAMP: 2026-09-28T03:05:04Z
+BASE: cfcfe7ba9a7de89562010ac90b19248c693cb858 (origin/hoplite/parion-f1e092d0 tip at fetch)
+BRANCH: rev/tcg-gate-r1-1
+VERDICT: SOUND — 0c/0M/2m/3n (docs/audits/REV-TCG-GATE-R1.md). Hostile re-review of corr/tcg-gate-r1 (e0ee18dd) on tools/check-boot-smoke.sh. Open findings: m-R1-1 (virtio-blk slot unpinned — no addr= / no [PCI] enum assertion), m-R1-2 (spawn markers print at entry, denial tokens absent from FORBIDDEN_PATTERNS); n-R1-1..3 (non-fatal vectors in forbidden class; non-decreasing fragment spans composite-able; unquoted fragment glob + header-only ls proof). Live run reproduced the flagged pm residual (BOOT-FAIL(2) probes-unanswered, marker_missing=processes (pm door LIST), ls answered with anchored vfs:/tmpfs: sole lines, virtio-blk enumerated at 00:03.0 — -display none layout holds).
+
+GATES:
+
+=== gate 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib ===
+(exit 0 after sidecar existed; first run before sidecar write failed only on lane_bookkeeping's unreadable-anchor env check, re-run passed)
+test result: ok. 6401 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+=== gate 2: bash tools/check-abi-freeze.sh ===
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== gate 3: cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles) + shared/shell/userland_rt/assistant/init/registry/bootcheck ===
+(all exit 0; tail per profile)
+=== kernel  ===                                    Finished dev profile (future-incompat warning on core, pre-existing)
+=== kernel --features virtio ===                   Finished dev profile
+=== kernel --features bringup-self-tests ===       Finished dev profile
+=== kernel --features iommu-program ===            Finished dev profile
+=== veridian-shared ===                            Finished dev profile in 10.59s
+=== shell ===                                      Finished dev profile in 4.90s
+=== userland_rt ===                                Finished dev profile in 0.38s
+=== assistant ===                                  Finished dev profile in 0.87s
+=== init ===                                       Finished dev profile in 0.43s
+=== registry ===                                   Finished dev profile in 0.08s
+=== bootcheck ===                                  Finished dev profile in 0.18s
+
+=== gate 4: crate tests (cd /tmp, same env) ===
+=== crates/veridian-vfs-core ===        test result: ok. 1 passed; 0 failed
+=== crates/microtensor-core ===         test result: ok. 0 passed; 0 failed
+=== crates/microtensor-kv-cache ===     test result: ok. 0 passed; 0 failed
+
+=== gate 5 (live): bash tools/check-boot-smoke.sh --keep --log kernel/logs/solo-integration/rev-tcg-gate-r1-1.serial.log ===
+[check-boot-smoke] run dir: target/runs/boot-smoke-20260928-024919
+[check-boot-smoke] kernel features: r02b-i1-logical-topology,pci-program,iommu-program-confirm
+[check-boot-smoke] init features:   blk-conf-profile
+[check-boot-smoke] timeout:         900s
+[check-boot-smoke] building bootloader + kernel + init + manifest members (release)
+[check-boot-smoke] staged 18 initramfs members
+[check-boot-smoke] booting under TCG (log: kernel/logs/solo-integration/rev-tcg-gate-r1-1.serial.log)
+[check-boot-smoke] fed LF to console evidence client (closes the READ-poll epoch)
+[check-boot-smoke] UART claimed — switching to UART-direct evidence set
+[check-boot-smoke] probes injected: ls, ps
+qemu-system-x86_64: terminating on signal 15 from pid 6726 (bash)
+[check-boot-smoke] qemu stop reason: probes-unanswered (mode: claimed)
+[check-boot-smoke] MISSING marker: processes (pm door LIST):
+[check-boot-smoke] probes unanswered for 300s — RX answered but expected probe markers absent
+[check-boot-smoke] (post-injection traffic rules out a silent RX path; suspect service readiness — pm/vfs/blk registration under TCG, or a wedged domain masked by the held ring)
+[check-boot-smoke] BOOT-FAIL — expected markers vs last wire state:
+[check-boot-smoke]   expected-but-absent: processes (pm door LIST):
+[check-boot-smoke]   last 10 lines on the wire:
+    | domains by registry probe (no thread door - R-U-6):
+    |   blk        registered
+    |   vfs        registered
+    |   console    registered
+    |   assistant  absent
+    |   shell      registered
+    |   tmpfs      registered
+    |   pm         absent
+    |   spawn      absent
+    | veridian>
+
+gate-sidecar verbatim (target/runs/boot-smoke-20260928-024919/boot-smoke.cmd.txt):
+lf_injected=1
+mode=claimed
+probes_injected=ls,ps rx_bytes=32996
+probe_retry=1..9
+stop_reason=probes-unanswered
+log_bytes=35743
+log_sha256=0fafffd3c00997f2470e1379a3ee1da7f9bcad35a52ef834d9febc985fca5fc2
+marker_missing=processes (pm door LIST):
+probe_answers_unmatched=1
+VERDICT: BOOT-FAIL (mode=claimed)
+
+serial-log evidence (kernel/logs/solo-integration/rev-tcg-gate-r1-1.serial.log — gitignored, force-added):
+  :142 [PCI] device bdf=0000:00:03.0 vendor=1af4 device=1042 class=01 ... — virtio-blk at the expected slot (-display none layout holds; VGA present @00:01.0, e1000 @00:02.0)
+  :458 [D1] VFS read "hello.txt" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk — block+fs path live
+  :479-485 anchored sole lines "vfs:" / "tmpfs:" — ls probe answered exactly as PROBE_LS_MARKERS requires
+  hello.txt listed at :480 (49 bytes type=1)
+  pm absent through the full 300s probe window — reproduces the residual the corrective flagged for a follow-up lane; the corrective's blame path works as designed (rx growth → probe_answers_unmatched names the specific missing marker rather than a silent-RX wedge)
