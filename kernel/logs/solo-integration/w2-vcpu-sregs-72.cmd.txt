@@ -1,0 +1,83 @@
+TIMESTAMP: 2026-09-28T22:44Z
+BASE:      wave1/integration a6ddd2b5 (origin)
+BRANCH: feat/w2-vcpu-sregs-72
+VERDICT:   PASS — SYS_VCPU_SREGS (row 72, A-30-1) consumed; KVM-Intel evidence produced
+
+SCOPE
+ - kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs: 41 VCPU_SREG_* ids appended
+   at VCPU_REG_END (SEL 19-26, BASE 27-34, LIMIT 35-42, AR 43-50, GDTR 51-52,
+   IDTR 53-54, CR0/CR3/CR4/EFER 55-58, VCPU_SREG_END=59, image len 40);
+   VCPU_SREGS_OP_READ/WRITE.
+ - kernel/src/syscall/mod.rs: SYS_VCPU_SREGS dispatch arm; reserved alternation
+   re-aimed to 78/79 (A-30-1 comment).
+ - kernel/src/cap/space.rs: vcpu_sregs door (Vcpu+WRITE, CDT, latch, parked gate).
+ - kernel/src/vm.rs: VcpuSreg/VcpuSregImage + op dispatch; ModelOnly/SVM/VMX arms.
+ - kernel/src/arch/x86_64/vmx.rs: SREG_VMCS_FIELDS[40] image→field map, door
+   apply/sync/real-mode seed; CR0/CR4 clamp windows.
+ - kernel/src/arch/x86_64/vmxrun.rs: first-entry full-image apply marker,
+   dirty-bitmap apply, post-exit sync.
+ - kernel/src/arch/x86_64/svm.rs: VMCB save-area read/write via AR<->attrib.
+ - libveridian/src/syscalls.rs: vcpu_sregs/vcpu_sreg_read/vcpu_sreg_write.
+ - vmm_smoke/src/main.rs: door legs + post-exit readback + refusal legs.
+ - docs/ring0/decisions/A-30-1-VCPU-SREGS.md + ABI-FREEZE §2/§3/§4/§12/§13 +
+   manifest re-baked (§8 amendment consumed; gate PASS).
+ - tools/run-w2-sregs-kvm.sh + docs/tracku/W2_VCPU_SREGS_72.md + this sidecar.
+ - kernel/tests/r01a-host: pin r_w2_vcpu_sregs_72 (8 tests) + census re-aims
+   rows 451->452.
+
+ENV PROBE (KVM-Intel leg)
+ /dev/kvm crw-rw-rw-; kvm_intel nested=Y; Xeon Platinum 8559C; QEMU 6.2.0;
+ OVMF_CODE_4M/VARS_4M staged under RUN_ROOT=kernel/logs/kvm-sregs-72/sregs-exec.
+
+KVM-INTEL EVIDENCE (verbatim tail of kernel/logs/kvm-sregs-72/sregs-exec/logs/w2-sregs-kvm.log)
+ [vmm_smoke] vcpu_sregs cs.ar=0x9b
+ [vmm_smoke] vcpu_sregs ds.base=0x4000
+ [vmm_smoke] vcpu_sregs gdtr.base=0x1200
+ [vmm_smoke] vcpu_sregs gdtr.limit=0x17
+ [vmm_smoke] vcpu_sregs idtr.base=0x1400
+ [vmm_smoke] vcpu_sregs idtr.limit=0x7ff
+ [vmm_smoke] vcpu_sregs ss.base=0x8000
+ [vmm_smoke] vcpu_sregs cr3=0x0
+ [vmm_smoke] vcpu_sregs es.ar=0x93
+ [vmm_smoke] vcpu_sregs ldtr.ar=0x10000
+ [vmm_smoke] vcpu_sregs unallocated sreg refused
+ [vmm_smoke] vcpu_sregs row-71 id refused
+ [vmm_smoke] vcpu_sregs unallocated op refused
+ [HYP] vmcs guest sregs: 7 door fields applied (first-entry image)
+ [vmm_smoke] vcpu_run[0] exit=CPUID p0=0x0 p1=0x0
+ [vmm_smoke] vcpu_run[1] exit=IO p0=0x10100e9 p1=0x56
+ [vmm_smoke] vcpu_run[2] exit=MSR p0=0xc0010114 p1=0x0
+ [vmm_smoke] vcpu_run[3] exit=MSR p0=0x1c0010114 p1=0x0
+ [vmm_smoke] vcpu_run[4] exit=EPT_VIOLATION p0=0x6000 p1=0x0
+ [vmm_smoke] vcpu_run[5] exit=HALT p0=0x0 p1=0x0
+ [vmm_smoke] guest exit matrix observed (K-class)
+ [vmm_smoke] door-authored ds.base shifted paging-violation gpa to 0x6000
+ [vmm_smoke] vcpu_sregs post ds.base=0x4000
+ [vmm_smoke] vcpu_sregs post cs.ar=0x9b
+ [vmm_smoke] vcpu_sregs post cr0=0x20
+ [vmm_smoke] vcpu_sregs post ldtr.ar=0x10000
+ Runner verdict: [PASS] w2-sregs-kvm exec leg — 62 markers in order.
+
+LEGS
+ 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+    [default / virtio / bringup-self-tests / hypervisor-vmx / hypervisor-svm /
+     hypervisor-vmx,hypervisor-svm]: Finished, 0 errors.
+ 2. cargo check -p vmm_smoke / -p libveridian: Finished, 0 errors.
+ 3. RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os
+    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    -> 6793 passed; 152 failed; 19 ignored. Red census = the expected
+    integrator-batch class: r40_x frozen-set pins recount 87 consts / 78 arm
+    members / 81 armed rows post-amend, kernel-src recount cells on touched
+    files, TRACK-U bookkeeping pins at merge truth. Own pin 9/9 green.
+ 4. bash tools/check-abi-freeze.sh -> PASS (amend covered 102 drifted rows by
+    2 markers: §13 a-30-1 row + docs/ring0/decisions/A-30-1-VCPU-SREGS.md).
+ 5. tools/run-w2-sregs-kvm.sh --timeout 120 -> PASS (above).
+
+GATES: (verbatim tails)
+ gate 1 (host suite): test result: FAILED. 6793 passed; 152 failed;
+   19 ignored — reds are the lane-head census class (see LEG 3); own pin
+   r_w2_vcpu_sregs_72 9/9 ok.
+ gate 2 (abi freeze): freeze_manifest.py --amend -> PASS; check-abi-freeze.sh
+   -> PASS.
+ gate 3 (kernel check): cargo check -p veridian-kernel --target
+   x86_64-unknown-none -> Finished, 0 errors (all six feature profiles).

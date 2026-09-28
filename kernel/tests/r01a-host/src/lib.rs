@@ -10890,6 +10890,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11409,6 +11410,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -13221,3 +13223,13 @@ pub mod r_rev_w1_vmx_exec_kvm;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w1_vmx_exec_kvm;
+
+// W2 vcpu-sregs-72 lane — the A-30-1 SYS_VCPU_SREGS segment door (row
+// 72) armed at the first K-capable phase, with KVM-Intel evidence
+// (door-authored DS base steers the blob's mov ax,[0x2000] fault to
+// GPA 0x6000 through a real vmlaunch). Pins at
+// kernel/tests/r01a-host/src/r_w2_vcpu_sregs_72.rs; sidecar at
+// kernel/logs/solo-integration/w2-vcpu-sregs-72.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w2_vcpu_sregs_72;

@@ -1299,6 +1299,92 @@ impl VmcbPage {
         }
         Ok(())
     }
+
+    /// A-30-1 (row 72): one `SYS_VCPU_SREGS` door read against the VMCB
+    /// save area — the VMCB IS the guest state, so the door needs no
+    /// staged image. `idx` is `sreg_id − VCPU_REG_END` (the
+    /// `VcpuSreg::ALL` order): segment selector/base/limit/AR blocks,
+    /// GDTR/IDTR base+limit, then CR0/CR3/CR4/EFER. ARs surface in the
+    /// door's VMCS access-rights domain via `attrib_to_ar` (bit16
+    /// unusable has no VMCB twin — it never surfaces).
+    pub(crate) fn sreg_read(&self, idx: usize) -> Result<u64, SvmError> {
+        match idx {
+            0..=7 => Ok(self.read_u16(SREG_SEG_BLOCKS[idx])? as u64),
+            8..=15 => self.read_u64(SREG_SEG_BLOCKS[idx - 8] + 8),
+            16..=23 => Ok(self.read_u32(SREG_SEG_BLOCKS[idx - 16] + 4)? as u64),
+            24..=31 => Ok(attrib_to_ar(
+                self.read_u16(SREG_SEG_BLOCKS[idx - 24] + 2)?,
+            )),
+            32..=35 => {
+                let block = SREG_SEG_BLOCKS[8 + (idx - 32) / 2];
+                if idx % 2 == 0 {
+                    self.read_u64(block + 8)
+                } else {
+                    Ok(self.read_u32(block + 4)? as u64)
+                }
+            }
+            36..=39 => self.read_u64(SREG_CR_FIELDS[idx - 36]),
+            _ => Err(SvmError::VmcbOffsetOutOfRange(idx)),
+        }
+    }
+
+    /// The write twin of `sreg_read` — `ar_to_attrib` drops bit16
+    /// (unusable) into the 16-bit VMCB `attrib` packing.
+    pub(crate) fn sreg_write(&mut self, idx: usize, value: u64) -> Result<(), SvmError> {
+        match idx {
+            0..=7 => self.write_u16(SREG_SEG_BLOCKS[idx], value as u16),
+            8..=15 => self.write_u64(SREG_SEG_BLOCKS[idx - 8] + 8, value),
+            16..=23 => self.write_u32(SREG_SEG_BLOCKS[idx - 16] + 4, value as u32),
+            24..=31 => self.write_u16(SREG_SEG_BLOCKS[idx - 24] + 2, ar_to_attrib(value)),
+            32..=35 => {
+                let block = SREG_SEG_BLOCKS[8 + (idx - 32) / 2];
+                if idx % 2 == 0 {
+                    self.write_u64(block + 8, value)
+                } else {
+                    self.write_u32(block + 4, value as u32)
+                }
+            }
+            36..=39 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
+            _ => Err(SvmError::VmcbOffsetOutOfRange(idx)),
+        }
+    }
+}
+
+/// A-30-1 (row 72): image index → `VMCB_SAVE_*` block offset in the
+/// door's per-segment order (ES,CS,SS,DS,FS,GS,LDTR,TR), plus
+/// GDTR/IDTR at slots 8/9 — the base+limit door fields land on their
+/// shared block layout (their selector/attrib slots carry no door
+/// fields).
+const SREG_SEG_BLOCKS: [usize; 10] = [
+    VMCB_SAVE_ES,
+    VMCB_SAVE_CS,
+    VMCB_SAVE_SS,
+    VMCB_SAVE_DS,
+    VMCB_SAVE_FS,
+    VMCB_SAVE_GS,
+    VMCB_SAVE_LDTR,
+    VMCB_SAVE_TR,
+    VMCB_SAVE_GDTR,
+    VMCB_SAVE_IDTR,
+];
+
+/// A-30-1 (row 72): image index 36..39 → control-register offset in
+/// `VCPU_SREG_*` order (CR0, CR3, CR4, EFER).
+const SREG_CR_FIELDS: [usize; 4] =
+    [VMCB_SAVE_CR0, VMCB_SAVE_CR3, VMCB_SAVE_CR4, VMCB_SAVE_EFER];
+
+/// The door's access-rights word → VMCB `attrib` packing:
+/// `(ar & 0xff) | ((ar >> 4) & 0xf00)` — the AVL/L/D-B/G nibble
+/// shifts down from bits 12..15 to 8..11; bit16 (unusable) drops.
+fn ar_to_attrib(ar: u64) -> u16 {
+    ((ar & 0xff) | ((ar >> 4) & 0xf00)) as u16
+}
+
+/// VMCB `attrib` → the door's access-rights word — the inverse of
+/// `ar_to_attrib` (bit16 never surfaces; an unusable-marked field
+/// reads 0 on AMD hardware since attrib 0 carries nothing).
+fn attrib_to_ar(attrib: u16) -> u64 {
+    (attrib as u64 & 0xff) | ((attrib as u64 & 0xf00) << 4)
 }
 
 pub fn init_bsp_probe() -> Result<SvmCapabilities, SvmError> {
