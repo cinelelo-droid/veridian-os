@@ -259,7 +259,7 @@ mod tests {
         // the fused needle (re-aimed 85 -> 86 for this lane) and zero
         // marker lines survive.
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 86\")"));
+        assert!(rd3.contains(".contains(\"users, 87\")")); // Re-aim (merge audit/pm-internals): absorbed needle 87
         assert!(rd3.contains("Re-aim (rev-door-3-l2-1)"));
         assert!(rd3.contains("Re-aim (rev-shell-envp-r2-1)"));
 
