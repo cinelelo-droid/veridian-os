@@ -1,0 +1,118 @@
+TIMESTAMP: 2026-09-28T12:30Z
+RUNNER: host-only pins (no KVM claims; host-side r01a suite is the gate)
+BASE: cdaca26a (origin/hoplite/parion-f1e092d0 tip at branch time)
+BRANCH: rev/probe-death-siblings
+SCOPE: hostile review of merged corr/probe-death-siblings (lane tip
+       dbde5781, merged at cdaca26a) — retired every R|W|G-scratch-TCB
+       probe-is-death reap in tmpfs + pm/spawn_door/spawn_pool
+       (refuse-to-reap: leak safer than reaping the living), kept pm's
+       real oracle band_dead_status, kept registry's WRITE|REVOKE
+       probe. Attack vectors: (a) dormant callers/binders of the
+       retired slots 944/103; (b) leaked-resource DoS bound;
+       (c) band_dead_status pop-on-read soundness; (d) reserved
+       constant reuse; (e) userland_rt dormant helpers.
+
+FINDINGS (verdict SOUND — 0c/0M/3m/3n):
+- m-PDS-1 (m): refuse-to-reap trade-off is real — dead holders leak
+  slot/epoch/band/name permanently (no wire recovery). Bounded:
+  D3_VFS_MAX_SESSIONS=4, HELLO bound/busy 1-per-tid (tids never
+  reuse), MAX_SPAWNED_PROGRAMS=4, BOOT_DOMAIN_TIDS=16. Dead holder ==
+  live holder who never CLOSEs (pre-existing live-park wedge); delta
+  is persistence past death, not a new exhaustion vector.
+- m-PDS-2 (m): dormant-helper docs keep the conflation's false
+  premise — door_tid_dead's doc + door_contract's probe-reclaim
+  section narrate reclaim-as-CLOSE with no REVOKE precondition.
+  Defect pin red-by-design.
+- m-PDS-3 (m): corr pin's END-row assert was hatchless
+  (row_end == tracker.trim_end().len()) — breaks under any successor
+  row. Re-aimed to the successor_admits hatch (m-TS2R2-1 precedent).
+- n-PDS-1: band_dead_status drops the read for bands it can't reap —
+  bound-terminal coverage gap inherited from pre-corr.
+- n-PDS-2: cross-CSpace numeric coexistence (init-root cnode_slot 944
+  vs spawn-pool reserved 944; claim-bound 103) — different CSpaces,
+  no collision.
+- n-PDS-3: stale doc cells — d3_session.bound_tid "the sweep's read
+  surface", door_contract reclaim section, spawn_pool header.
+
+VERIFIED AT MECHANISM LEVEL:
+(a) zero binders/callers — slot 944 only in SPAWN_DOOR_PROBE_TCB_SLOT
+    reservation + init-root bootcheck DriverDomainSpec (different
+    CSpace); 103 only in DOMAIN_SERVICE_PROBE_TCB_SLOT; no
+    tcb_bind_thread( call form in tmpfs/spawn_door/vfs_server/
+    spawn_pool/pm_loader/pm/pack/proc_table; probe_tcb_armed /
+    sweep_dead_domains( / retype_tcb(SPAWN_DOOR_PROBE_TCB_SLOT) /
+    tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT / kill: stale-binding /
+    pm epoch reclaimed dead-tid all absent; pm's runtime
+    tcb_bind_thread wrapper dormant.
+(b) bounds above — every refuse-to-reap site is a fixed-size table.
+(c) single-consumer: take_exit_status pops
+    *slot = (usize::MAX, 0, 0); return Some(word); auth
+    bound_thread().or(dead_thread()) + take_exit_status(idx,tcb_gen)
+    generation match; record_exit_status first-terminal-wins;
+    reap_dead_bands( x4 (def + RUN/KILL/STATUS).
+(d) 944/103 reserved-as-retired, not reused.
+(e) door_tid_dead/door_probe_armed/admit_hello/DoorGate/DoorEpoch —
+    zero production callers in tmpfs/spawn_door/spawn_pool/
+    vfs_server/registry/init; registry WRITE|REVOKE probe x6 exempt
+    (init-minted ~loader.rs:1169); kernel gate caller_root ==
+    target_root || REVOKE at kernel/src/syscall/helpers.rs:257.
+
+PINS: kernel/tests/r01a-host/src/r_rev_probe_death_siblings.rs (7 tests)
+  a_retired_surface_has_zero_binders_or_callers
+  b_leak_bounded_table_sized_terminal_wedge
+  c_pop_on_read_oracle_is_single_consumer
+  d_reserved_constants_not_reused
+  e_dormant_helpers_zero_callers_and_defect_pin
+  defect_dormant_helper_docs_carry_revoke_precondition (red-by-design)
+  lane_bookkeeping (+ reaim_census)
+
+RE-AIMS (marked `Re-aim (rev-probe-death-siblings)`):
+  lib.rs x3 (MODS/ROWS sorted inserts + END decl doc block)
+  users 98 -> 99 (r_audit_merge4/10/11/12/13 asserts +
+    r_rev_door_3_l1_1 + am10/11/12/13 rd3 needles + r_rev_ts2_r3
+    tuple — absorbed literals kept in comments)
+  TRACK-U |-row census 427 -> 428 (r_audit_merge10/11/12/13 +
+    r_rev_ts2_r3 + r_rev_vfs_reap)
+  r_probe_death_siblings END-row assert -> successor_admits hatch
+
+GATES: host suite --lib from /tmp + check-abi-freeze.sh +
+       cargo check matrix. Tails below.
+
+== gate 1 == host suite from /tmp ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-probe \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os-rev-probe/kernel/tests/r01a-host/Cargo.toml --lib
+running 6820 tests
+failures:
+    r_rev_probe_death_siblings::tests::defect_dormant_helper_docs_carry_revoke_precondition
+    r_rev_probe_death_siblings::tests::lane_bookkeeping
+test result: FAILED. 6799 passed; 2 failed; 19 ignored
+(the defect pin is expected-red by design — m-PDS-2; lane_bookkeeping
+ awaited this verbatim tail — resolved on the re-run below.)
+
+== gate 1b == host suite re-run (post-tail) ==
+running 6820 tests
+failures:
+    r_rev_probe_death_siblings::tests::defect_dormant_helper_docs_carry_revoke_precondition
+test result: FAILED. 6800 passed; 1 failed; 19 ignored
+(sole failure is the m-PDS-2 defect pin — expected-red by design.)
+
+== gate 2 == bash tools/check-abi-freeze.sh ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3 == cargo check matrix ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+      --features virtio,bringup-self-tests,iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.80s
+    (639 warnings — pre-existing, zero errors)
+$ cargo check -p veridian-shared -p shell -p userland_rt -p init \
+      -p registry -p bootcheck -p tmpfs -p pm
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.94s
+    (3 warnings — pre-existing, zero errors; all 8 crates check clean)
+
+VERDICT: SOUND — 0c/0M/3m/3n. Gates green except the 1 expected-red
+  defect pin (this lane's m-PDS-2 dormant-doc pin — red by design;
+  r_audit_registry2's F-ARG2-* pins pass on this base — the fix
+  merged in-window). Branch only, NO base merge.

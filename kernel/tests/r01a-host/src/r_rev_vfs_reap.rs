@@ -405,7 +405,7 @@ mod tests {
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 427, "TRACK-U |-row census live recount drifted"); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426)
+        assert_eq!(rows, 428, "TRACK-U |-row census live recount drifted"); // Re-aim (rev-probe-death-siblings): -> 428. (absorbed: rows, 427) // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426)
     }
 
     /// m-VFSREAP-1 — the A-AVS-14 conflation class stays armed on the

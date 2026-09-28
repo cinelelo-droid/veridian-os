@@ -10686,6 +10686,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pm_register_r1_1",
         // Re-aim (rev-pm-internals-r1): review pin file admitted sorted.
         "r_rev_pmint_r1",
+        // Re-aim (rev-probe-death-siblings): review pin file admitted sorted.
+        "r_rev_probe_death_siblings",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11241,6 +11243,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-pm-register-1 |",
         // Re-aim (rev-pm-register-r1-1): review ledger row admitted sorted.
         "| rev-pm-register-r1-1 |",
+        // Re-aim (rev-probe-death-siblings): review ledger row admitted sorted.
+        "| rev-probe-death-siblings |",
         // Re-aim (rev-shell-envp-1): review ledger row admitted sorted.
         "| rev-shell-envp-1 |",
         // Re-aim (rev-shell-envp-r1-1): re-review ledger row admitted sorted.
@@ -12956,3 +12960,8 @@ pub mod r_audit_merge13;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_probe_death_siblings;
+
+// kernel/tests/r01a-host/src/r_rev_probe_death_siblings.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch. Re-aim (rev-probe-death-siblings).
+pub mod r_rev_probe_death_siblings;

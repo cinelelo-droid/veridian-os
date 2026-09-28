@@ -276,7 +276,7 @@ mod tests {
             // Re-aim (audit-merge-13): rd3 needle -> users, 96.
             (
                 "kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs",
-                ".contains(\"users, 98\")",
+                ".contains(\"users, 99\")", // Re-aim (rev-probe-death-siblings): rd3 needle -> 99
             ),
         ] {
             assert!(
@@ -290,7 +290,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 427, "TRACK-U |-row live recount drifted"); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426)
+        assert_eq!(rows, 428, "TRACK-U |-row live recount drifted"); // Re-aim (rev-probe-death-siblings): -> 428. (absorbed: rows, 427) // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426)
         // The corrective's own re-aim marks survived the merge.
         for needle in [
             "Re-aim (corr/ts2-r3): m-TS2R2-2",

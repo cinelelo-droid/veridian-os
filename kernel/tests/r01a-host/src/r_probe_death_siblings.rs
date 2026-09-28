@@ -352,17 +352,18 @@ mod tests {
             assert!(lib.contains(needle), "successor table missing {needle}");
         }
         let tracker = read_anchor(TRACKER);
-        let pos = tracker
-            .find("| probe-death-siblings |")
-            .expect("lane row missing");
-        let row_end = tracker[pos..]
-            .find('\n')
-            .map(|i| pos + i)
-            .unwrap_or(tracker.len());
-        assert_eq!(
-            row_end,
-            tracker.trim_end().len(),
-            "probe-death-siblings row is not the ledger's END row"
+        // Re-aim (rev-probe-death-siblings): the END-row pin gains
+        // the successor_admits hatch every sibling carries — the
+        // position-equality assert would refuse every later row.
+        let last_row = tracker
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .last()
+            .expect("no ledger rows");
+        assert!(
+            last_row.starts_with("| probe-death-siblings |")
+                || crate::successor_admits(last_row),
+            "ledger's last row not this lane or a successor: {last_row:?}"
         );
         let side = read_anchor(SIDECAR);
         for needle in [
