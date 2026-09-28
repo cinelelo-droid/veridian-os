@@ -334,16 +334,6 @@ mod tests {
             .filter(|l| l.trim_start().starts_with('|'))
             .count();
         assert!(successors >= 1, "userland-rt-r1 row lost its successors");
-            .rfind(|l| l.starts_with("| "))
-            .expect("ledger has no rows");
-        assert!(
-            last_row.starts_with("| userland-rt-r1 |")
-                || crate::successor_admits(last_row), /* Re-aim (rev-shell-surface-r1): later lanes append at END */
-            "ledger last row is `{last_row}`, expected `| userland-rt-r1 |`"
-        );
-        let tail = &led[led.rfind(last_row).unwrap() + last_row.len()..];
-            !tail.lines().any(|l| l.trim_start().starts_with("| ")),
-            "ledger content trails the lane row"
     }
 
     /// The sidecar carries the convention fields.
@@ -373,14 +363,12 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        // Re-aim (rev-userland-rt-r1): own-END or an admitted successor.
+        // Re-aim (rev-userland-rt-r1/rev-shell-surface-r1): own-END or an admitted successor.
         assert!(
             last == Some("pub mod r_userlandrt_r1_corr;")
                 || last.map_or(false, |l| crate::successor_admits(l)),
             "lane mod not at END or admitted successor: {last:?}"
         );
-                || crate::successor_admits(last.unwrap_or("")), /* Re-aim (rev-shell-surface-r1): later lanes append at END */
-            "lane mod not at END"
         // Live-count keys for every file this lane moved.
         for (path, want) in [
             ("userland_rt/src/lib.rs", 1_317usize),
