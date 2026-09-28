@@ -300,7 +300,9 @@ mod tests {
         // expected_count for the shared-enumerator cells -> 84.
         // Re-aim (rev-shell-envp-r2-1): +1 — r_rev_shell_envp_r2_1 reads
         // current_value (SHELL census cells) + successor_admits -> 85.
-        assert_eq!(users, 85, "central-table user census drifted");
+        // Re-aim (audit-merge-10): +1 — r_audit_merge10 reads
+        // expected_count (merged-truth cells) -> 86.
+        assert_eq!(users, 86, "central-table user census drifted");
 
     }
 
