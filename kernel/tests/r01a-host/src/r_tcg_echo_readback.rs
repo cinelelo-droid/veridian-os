@@ -102,10 +102,12 @@ mod tests {
         assert!(!serial.contains("[ECHO] argv"));
         assert!(successor_admits("pub mod r_tcg_echo_readback;"));
         assert!(successor_admits("| tcg-echo-readback |"));
-        assert!(read_anchor("TRACK-U-NATIVE-USERLAND.md")
+        let tracker = read_anchor("TRACK-U-NATIVE-USERLAND.md");
+        let rows: Vec<_> = tracker
             .lines()
-            .last()
-            .unwrap()
-            .starts_with("| tcg-echo-readback |"));
+            .filter(|line| line.starts_with("| "))
+            .collect();
+        assert!(rows[rows.len() - 2].starts_with("| tcg-echo-readback |"));
+        assert!(rows[rows.len() - 1].starts_with("| post-wavec-corr2-runner |"));
     }
 }

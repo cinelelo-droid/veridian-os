@@ -10633,6 +10633,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire2_rev",
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
+        "r_post_wavec_corr2_runner",
         "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
         "r_pm_domain_r1", /* Re-aim (pm-domain-r1-corr): this lane's mod admitted sorted */
         "r_pm_failure_domain", /* Re-aim (pm-failure-domain): this lane's mod admitted sorted */
@@ -11224,6 +11225,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-register-r1 |",
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
+        "| post-wavec-corr2-runner |",
         "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
@@ -13003,3 +13005,5 @@ pub mod r_rev_registry_2_r1;
 pub mod r_rev_user_elf_args;
 
 pub mod r_tcg_echo_readback;
+
+pub mod r_post_wavec_corr2_runner;

@@ -1,0 +1,18 @@
+branch=corr/post-wavec-corr2-runner
+base=4e64a47f324068df40669d6f31104c126584ae59
+disposition=tools/run-u-corr2-tcg.sh exits 2 before boot; the historical track-u-corr2-tcg.cmd.txt and track-u-corr2-tcg.log describe the failed, unexecuted session and remain intact
+reason=the old LF trigger and probe markers are held-ring SYS_PRINT after COM1 claim; PM dead-epoch reclaim and VFS/TMPFS D3 dead-session sweep have no current producers
+replacement=tools/check-echo-readback.sh --keep --timeout 1800 --log kernel/logs/track-u-elf-args/logs/post-wavec-corr2-echo.serial.log
+tcg_run=target/runs/boot-smoke-20260928-131312/boot-smoke.cmd.txt
+tcg_mode=claimed; QEMU -accel tcg; LF fed after wire-visible U3WIRE
+tcg_serial=kernel/logs/track-u-elf-args/logs/post-wavec-corr2-echo.serial.log
+tcg_serial_sha256=acb04bc148cec071e4de127370b71ff693a0191b8a8948f4c7f5bd3b6fa893a0
+tcg_result=PASS; [uart] claimed by 17; export ECHO_V=lit; run echo a b -> spawned echo pid=9 state=live -> wait pid=9 exited code=3; run echo -> spawned echo pid=10 state=live -> wait pid=10 exited code=1; stop_reason=echo-readback-complete
+scope=the second command is shell RUNV with argv[0] only. No bare RUN argc=0, [ECHO] SYS_PRINT wire-readback, PM reclaim, or VFS/TMPFS dead-session sweep runtime PASS is claimed. Staged fsbind/fsprobe/pmprobe are not executed probe evidence
+host=RUST_MIN_STACK=16777216 cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib from /tmp: 6834 passed, 0 failed, 19 ignored; row census 432 -> 433; central user census 102 unchanged
+abi=bash tools/check-abi-freeze.sh: PASS frozen surface and manifest provenance
+cargo_check_kernel=cargo check -p veridian-kernel --target x86_64-unknown-none: default, virtio, bringup-self-tests, iommu-program PASS
+cargo_check_userland=cargo check -p echo -p shell -p pm -p vfs_server -p tmpfs --target x86_64-unknown-none: PASS
+crate_tests=RUST_MIN_STACK=16777216 cargo test --manifest-path <crate>/Cargo.toml --lib from /tmp: veridian-vfs-core 1191, microtensor-core 63, microtensor-kv-cache 15 passed; veridian-vfs-core --doc 1 passed
+shell_and_fixtures=bash -n tools/run-u-corr2-tcg.sh tools/check-boot-smoke.sh tools/check-echo-readback.sh; python3 tools/test-verify-echo-readback.py 3 passed; retired runner exit 2
+gap=the prescribed old corr2 reclaim/sweep chain cannot pass against current producers. This corrective refuses that lane rather than treating the surviving echo status gate as equivalent coverage

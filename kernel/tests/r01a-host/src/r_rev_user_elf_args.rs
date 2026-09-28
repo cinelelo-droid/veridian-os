@@ -276,12 +276,8 @@ mod tests {
         }
     }
 
-    /// m-UEA-REV-1 (expected-red): the runner header and the u10
-    /// binding comment claim wire-visible `[ECHO]` attestation "under
-    /// this unclaimed-COM1 profile" — this profile claims COM1
-    /// (`[uart] claimed by` in both committed logs; SYS_PRINT rides
-    /// the held ring per the lane's own doc). RED until both comments
-    /// stop claiming wire visibility on this profile.
+    /// The current runner and Track U binding make no claim that
+    /// post-claim `[ECHO]` SYS_PRINT output reaches COM1.
     #[test]
     fn defect_m_uea_rev1_unclaimed_com1_overclaim() {
         let runner = read_anchor(RUNNER);
@@ -296,11 +292,8 @@ mod tests {
         );
     }
 
-    /// n-UEA-REV-1 (expected-red): the committed corr2 run died at the
-    /// UART claim — the log carries zero scripted session output — but
-    /// its .cmd.txt narrates the full choreography as a run record
-    /// with no disclosure that nothing executed. RED until the cmd.txt
-    /// discloses the starved session.
+    /// The old corr2 log has no scripted session, and its command
+    /// record explicitly labels the unexecuted choreography.
     #[test]
     fn defect_n_uea_rev1_dead_corr2_run_record() {
         let log = read_anchor(CORR2_LOG);
@@ -315,11 +308,8 @@ mod tests {
         );
     }
 
-    /// n-UEA-REV-2 (expected-red): a bare-RUN spawn hands echo the
-    /// honest argc=0 record — `ddenv_args` returns Some, echo prints
-    /// `argv[0]=? argc=0` and exits 0, reading as a clean run on the
-    /// wire rather than the doc's fail-loud shape. RED until echo
-    /// carries a distinguishing arm for the no-argv spawn.
+    /// Echo distinguishes a no-argv RUN spawn from the one-argument
+    /// RUNV echo command before reporting the argc readback.
     #[test]
     fn defect_n_uea_rev2_run_spawn_quiet_success() {
         let f = flat(&read_anchor(ECHO));
@@ -335,11 +325,14 @@ mod tests {
         assert!(log.contains("[uart] claimed by"));
         assert!(!log.contains("[CONSOLE] irq4 armed"));
         let runner = read_anchor(RUNNER);
-        assert!(runner.contains("printf '\\n' >&8"));
         assert!(
             !runner.contains("wait_marker \"$iter_log\" \"[CONSOLE] irq4 armed\""),
             "the LF feed waits for a held-ring SYS_PRINT marker absent from COM1"
         );
+        let live = read_anchor("tools/check-boot-smoke.sh");
+        assert!(live.contains("wire_has \"U3WIRE\""));
+        assert!(live.contains("printf '\\n' >&8"));
+        assert!(runner.contains("exit 2"), "retired lane must fail closed");
     }
 
     #[test]
@@ -375,7 +368,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 432, "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432.
+        assert_eq!(rows, 433, "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432.
     }
 
     /// Deliverables per lane convention: MODS/ROWS sorted admits,
