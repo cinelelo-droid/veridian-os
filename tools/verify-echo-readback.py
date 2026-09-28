@@ -60,8 +60,13 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if second is None or bare_ack >= next_prompt:
         return False, "bare run spawn ACK absent"
     second_pid = second.group(1)
-    if first_pid == second_pid:
-        return False, "bare run reused argument PID"
+    # corr/echo-envp-argc0-nits (n-EAA-3): distinctness is setwise — a
+    # pid recycled from ANY earlier leg fails, not only the adjacent
+    # one. `seen` grows one entry per bound leg.
+    seen = {first_pid}
+    if second_pid in seen:
+        return False, "bare run reused an earlier PID"
+    seen.add(second_pid)
     bare_wait, _ = next_line(rb"wait pid=" + second_pid + rb" exited code=1", bare_ack + 1)
     if bare_wait >= next_prompt:
         return False, "bare run PID-bound code=1 absent"
@@ -79,8 +84,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if third is None or envp_ack >= next_prompt:
         return False, "envp positive spawn ACK absent"
     third_pid = third.group(1)
-    if third_pid == second_pid:
-        return False, "envp positive reused bare PID"
+    if third_pid in seen:
+        return False, "envp positive reused an earlier PID"
+    seen.add(third_pid)
     envp_wait, _ = next_line(rb"wait pid=" + third_pid + rb" exited code=30", envp_ack + 1)
     if envp_wait >= next_prompt:
         return False, "envp positive PID-bound code=30 absent"
@@ -94,8 +100,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if fourth is None or neg_ack >= next_prompt:
         return False, "envp negative spawn ACK absent"
     fourth_pid = fourth.group(1)
-    if fourth_pid == third_pid:
-        return False, "envp negative reused positive PID"
+    if fourth_pid in seen:
+        return False, "envp negative reused an earlier PID"
+    seen.add(fourth_pid)
     neg_wait, _ = next_line(rb"wait pid=" + fourth_pid + rb" exited code=31", neg_ack + 1)
     if neg_wait >= next_prompt:
         return False, "envp negative PID-bound code=31 absent"
@@ -109,15 +116,46 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     if fifth is None or bare0_ack >= next_prompt:
         return False, "bare RUN spawn ACK absent"
     fifth_pid = fifth.group(1)
-    if fifth_pid == fourth_pid:
-        return False, "bare RUN reused envp-negative PID"
+    if fifth_pid in seen:
+        return False, "bare RUN reused an earlier PID"
     bare0_wait, _ = next_line(rb"wait pid=" + fifth_pid + rb" exited code=9", bare0_ack + 1)
     if bare0_wait >= next_prompt:
         return False, "bare RUN PID-bound code=9 absent"
+    if stage == "bare0":
+        return True, (
+            f"argument pid={first_pid.decode()} code=3; bare pid={second_pid.decode()} code=1; "
+            f"envp pid={third_pid.decode()} code=30 pid={fourth_pid.decode()} code=31; "
+            f"bare-RUN pid={fifth_pid.decode()} code=9"
+        )
+    # corr/echo-envp-argc0-nits (n-EAA-2): the envp flood arms 9
+    # exported marks — over the RUNV budget — but `run --bare` ships no
+    # envp at all, so it must still spawn and exit code=9. A flooded
+    # table refusing the bare arm was the over-conservative defect.
+    flood_cmd, _ = next_line(rb"veridian> for v in 1 2 3 4 5 6 7 8; do export EN_V\$v=x; done", bare0_wait + 1)
+    if flood_cmd == len(lines):
+        return False, "envp flood command not echoed by shell"
+    # The second injected command echoes bare and the belated prompt
+    # glues onto it — same double-injection reality as the bounds legs.
+    flood2_cmd, _ = next_line(rb"(?:veridian> )?run --bare echo", flood_cmd + 1)
+    if flood2_cmd == len(lines):
+        return False, "flooded bare RUN command not echoed by shell"
+    flood_ack, sixth = next_line(rb"(?:veridian> )?spawned echo pid=([0-9]+) state=live", flood2_cmd + 1)
+    if sixth is None:
+        return False, "flooded bare RUN spawn ACK absent (flood refused the bare arm)"
+    # The belated prompt can glue ONTO the ACK line itself
+    # (`veridian> spawned echo pid=N`), so the window closes at the
+    # first prompt AFTER the ACK line, not after the command echo.
+    next_prompt, _ = next_line(rb"veridian> .*", flood_ack + 1)
+    sixth_pid = sixth.group(1)
+    if sixth_pid in seen:
+        return False, "flooded bare RUN reused an earlier PID"
+    flood_wait, _ = next_line(rb"wait pid=" + sixth_pid + rb" exited code=9", flood_ack + 1)
+    if flood_wait >= next_prompt:
+        return False, "flooded bare RUN PID-bound code=9 absent"
     return True, (
         f"argument pid={first_pid.decode()} code=3; bare pid={second_pid.decode()} code=1; "
         f"envp pid={third_pid.decode()} code=30 pid={fourth_pid.decode()} code=31; "
-        f"bare-RUN pid={fifth_pid.decode()} code=9"
+        f"bare-RUN pid={fifth_pid.decode()} code=9; flooded-bare pid={sixth_pid.decode()} code=9"
     )
 
 
@@ -126,8 +164,8 @@ def main() -> int:
     parser.add_argument("log", type=Path)
     parser.add_argument(
         "--stage",
-        choices=("export", "args", "bare", "envp-pos", "envp-neg", "bare0"),
-        default="bare0",
+        choices=("export", "args", "bare", "envp-pos", "envp-neg", "bare0", "bare-flood"),
+        default="bare-flood",  # Re-aim (corr-echo-envp-argc0-nits): chain end
     )
     parser.add_argument("--from-offset", type=int, default=0)
     parser.add_argument("--quiet", action="store_true")

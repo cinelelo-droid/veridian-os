@@ -276,7 +276,7 @@ mod tests {
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
+        assert!(am2.contains("total, 18") /* Re-aim (corr-echo-envp-argc0-nits): disjunct census 17 -> 18 */, "disjunct census drifted from 17");
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and

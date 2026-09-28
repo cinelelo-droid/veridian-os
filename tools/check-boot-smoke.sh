@@ -814,7 +814,13 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 echo_stage="bare0"
                 printf 'run --bare echo\n' >&8
                 echo "echo_injected=run --bare echo" >> "$cmd_side"
-            elif [[ "$echo_stage" == "bare0" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --quiet; then
+            elif [[ "$echo_stage" == "bare0" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage bare0 --quiet; then
+                echo_stage="bare-flood"
+                printf 'for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done\n' >&8
+                echo "echo_injected=for v in 1 2 3 4 5 6 7 8; do export EN_V\$v=x; done" >> "$cmd_side"
+                printf 'run --bare echo\n' >&8
+                echo "echo_injected=run --bare echo" >> "$cmd_side"
+            elif [[ "$echo_stage" == "bare-flood" ]] && python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --quiet; then
                 verdict="echo-readback-complete"
                 break
             fi

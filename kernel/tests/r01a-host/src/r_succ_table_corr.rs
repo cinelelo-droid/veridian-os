@@ -120,7 +120,7 @@ mod tests {
     fn disjunct_census_is_17() {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(
-            am2.contains("total, 17"),
+            am2.contains("total, 18") /* Re-aim (corr-echo-envp-argc0-nits): disjunct census 17 -> 18 */,
             "disjunct_admission_census_exact not at 17"
         );
         // The central lib.rs block itself must not introduce a counted
@@ -148,7 +148,7 @@ mod tests {
         let census = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         for needle in [
             "fn disjunct_admission_census_exact",
-            "total, 17",
+            "total, 18" /* Re-aim (corr-echo-envp-argc0-nits): disjunct census 17 -> 18 */,
             "Re-aim (succ-table)",
         ] {
             assert!(census.contains(needle), "census pin missing `{needle}`");

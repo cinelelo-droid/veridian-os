@@ -337,7 +337,7 @@ mod tests {
         let text = std::fs::read_to_string(root.join(SRC)).expect("shell unreadable");
         /* Re-aim (shell-surface-r1-corr): the five closures + n-note
            repairs grew the surface to 17,212 lines. */
-        assert_eq!(text.lines().count(), 17230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "shell/src/main.rs LoC drifted");
+        assert_eq!(text.lines().count(), 17236 /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */, "shell/src/main.rs LoC drifted");
         let r = read_anchor(REPORT);
         assert!(r.contains("0c/2M/3m/7n"), "report verdict string missing");
         for fid in [

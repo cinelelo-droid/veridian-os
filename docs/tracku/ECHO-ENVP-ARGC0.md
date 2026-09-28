@@ -32,7 +32,7 @@ injects it.
 `run` gains a `--bare` flag inside `cmd_run` — `run --bare <name>`
 refuses extra argv and calls the new
 `libveridian::syscalls::spawn_run` (SPAWN_OP_RUN, name packed inline
-into msg words 1..4, no ARG transport). SPAWN_OP_RUN was already
+into msg words 1..5, no ARG transport). SPAWN_OP_RUN was already
 accepted by the pm door at v3 and produces the argc=0 record via
 `spawn_named(name, name_len, None, pool)`. The flag parses before
 name/argv so a bare spawn can never smuggle arguments: a name check

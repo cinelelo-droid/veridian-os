@@ -196,7 +196,7 @@ mod tests {
         assert_in_order(
             body,
             &[
-                "if nlens[i] == 0 {\n            continue;",
+                "if nlens[i] == 0 {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
                 "let n = nlens[i] as usize;",
                 "envbuf[envc][n] = b'=';",
             ],
@@ -332,12 +332,12 @@ mod tests {
         assert_in_order(
             body,
             &[
-                "if nlens[i] == 0 {\n            continue;",
-                "if !exported[i] {\n            continue;", // Re-aim (shell-envp-r1)
+                "if nlens[i] == 0 {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */,
+                "if !exported[i] {\n                continue;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */, // Re-aim (shell-envp-r1)
             ],
         );
         assert!(
-            body.contains("env_clipped = true;\n            break;"),
+            body.contains("env_clipped = true;\n                break;" /* Re-aim (corr-echo-envp-argc0-nits): staging indented under `if !bare` */),
             "the exported-set clip lost the fail-closed break"
         );
         // Bookkeeping binds still ride the same table — they just

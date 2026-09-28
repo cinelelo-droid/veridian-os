@@ -220,9 +220,9 @@ mod tests {
             ("shared/src/door_contract.rs", 324),
             ("shared/src/spawn_contract.rs", 600), // Re-aim (corr-probe-death-siblings): -4 — M-U2-1 + A-I1-1 paragraphs rewritten as RETIRED // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
             ("libveridian/src/ipc.rs", 190),
-            ("libveridian/src/syscalls.rs", 1732) /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */,
+            ("libveridian/src/syscalls.rs", 1732) /* Re-aim (echo-envp-argc0): +33 libveridian `spawn_run` binding */,
             ("userland_rt/src/lib.rs", 1317), // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + nits // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc
-            ("shell/src/main.rs", 17230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */), // Re-aim (shell-envp): +45 — run stages the envp table
+            ("shell/src/main.rs", 17236 /* Re-aim (corr-echo-envp-argc0-nits): +6 shell `if !bare` envp-staging guard */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` arm */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */), // Re-aim (shell-envp): +45 — run stages the envp table
         ] {
             let n = read_anchor(f).lines().count();
             assert_eq!(n, want, "{f}: line census drifted ({n} != {want})");

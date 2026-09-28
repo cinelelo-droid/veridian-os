@@ -152,7 +152,8 @@ mod tests {
 
     /// The verifier's three new legs bind cmd echo -> spawned ACK inside
     /// the pre-prompt window -> pid-bound wait with the leg-unique code,
-    /// in order, with pairwise-adjacent PID distinctness; stage early
+    /// in order, with setwise PID distinctness (Re-aim
+    /// (corr-echo-envp-argc0-nits): pairwise -> `in seen`); stage early
     /// returns keep the runner's incremental injection working.
     #[test]
     fn verifier_legs_and_stages_present() {
@@ -160,18 +161,18 @@ mod tests {
         for needle in [
             "rb\"veridian> run echo --envp ECHO_V=lit\"",
             "rb\"wait pid=\" + third_pid + rb\" exited code=30\"",
-            "if third_pid == second_pid:",
+            "if third_pid in seen:", // Re-aim (corr-echo-envp-argc0-nits): setwise
             "rb\"veridian> run echo --envp ECHO_V=zzz\"",
             "rb\"wait pid=\" + fourth_pid + rb\" exited code=31\"",
-            "if fourth_pid == third_pid:",
+            "if fourth_pid in seen:", // Re-aim (corr-echo-envp-argc0-nits): setwise
             "rb\"veridian> run --bare echo\"",
             "rb\"wait pid=\" + fifth_pid + rb\" exited code=9\"",
-            "if fifth_pid == fourth_pid:",
-            "\"bare RUN reused envp-negative PID\"",
+            "if fifth_pid in seen:", // Re-aim (corr-echo-envp-argc0-nits): setwise
+            "\"bare RUN reused an earlier PID\"", // Re-aim (corr-echo-envp-argc0-nits): setwise wording
             "if stage == \"envp-pos\":",
             "if stage == \"envp-neg\":",
-            "choices=(\"export\", \"args\", \"bare\", \"envp-pos\", \"envp-neg\", \"bare0\"),",
-            "default=\"bare0\"",
+            "choices=(\"export\", \"args\", \"bare\", \"envp-pos\", \"envp-neg\", \"bare0\", \"bare-flood\"),", // Re-aim (corr-echo-envp-argc0-nits): +bare-flood
+            "default=\"bare-flood\"", // Re-aim (corr-echo-envp-argc0-nits): chain end
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
@@ -183,6 +184,7 @@ mod tests {
             "printf 'run echo --envp ECHO_V=zzz\\n' >&8",
             "echo_stage=\"bare0\"",
             "printf 'run --bare echo\\n' >&8",
+            "echo_stage=\"bare-flood\"", // Re-aim (corr-echo-envp-argc0-nits): flood leg
             "verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage bare --quiet",
             "echo_gate=pid-bound-3-1-30-31-9",
         ] {
@@ -261,8 +263,10 @@ mod tests {
             .expect("lane sidecar injection offset")
             .trim();
         let serial_path = repo_root().join(SERIAL);
+        // Re-aim (corr-echo-envp-argc0-nits): the verifier's default
+        // stage moved bare0 -> bare-flood; the lane's serial is scoped
+        // at bare0 like the other legacy serials at bare.
         for args in [
-            vec!["--from-offset", offset],
             vec!["--stage", "bare0", "--from-offset", offset],
         ] {
             let bound = Command::new("python3")
@@ -445,6 +449,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 437, "TRACK-U row census drifted");
+        assert_eq!(rows, 438 /* Re-aim (corr-echo-envp-argc0-nits): -> 438. */, "TRACK-U row census drifted");
     }
 }

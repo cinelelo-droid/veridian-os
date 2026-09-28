@@ -22,9 +22,16 @@ GOOD = (
     b"spawned echo pid=11 state=live\r\nwait pid=11 exited code=31\r\n"
     b"veridian> run --bare echo\r\nspawned echo pid=12 state=live\r\n"
     b"wait pid=12 exited code=9\r\n"
+    # corr/echo-envp-argc0-nits: envp flood (9 exported marks > the
+    # RUNV budget) followed by `run --bare` — the bare arm ships no
+    # envp, so it must still spawn and exit code=9. The second echo
+    # rides bare per the double-injection wire reality.
+    b"veridian> for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done\r\n"
+    b"run --bare echo\r\nspawned echo pid=13 state=live\r\n"
+    b"wait pid=13 exited code=9\r\n"
 )
 
-ALL_STAGES = ("export", "args", "bare", "envp-pos", "envp-neg", "bare0")
+ALL_STAGES = ("export", "args", "bare", "envp-pos", "envp-neg", "bare0", "bare-flood")
 
 
 class EchoReadbackTest(unittest.TestCase):
@@ -67,6 +74,26 @@ class EchoReadbackTest(unittest.TestCase):
             GOOD.replace(b"wait pid=12 exited code=9\r\n", b""),
         ):
             self.assertFalse(verifier.verify(bad, "bare0")[0], bad)
+
+    def test_bare_flood_leg_is_load_bearing(self):
+        # n-EAA-2: a flooded export table must not refuse the bare arm
+        # (it ships no envp); n-EAA-3: pid distinctness is setwise — a
+        # pid recycled from a NON-adjacent leg fails too.
+        for bad in (
+            GOOD.replace(b"for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done\r\n", b""),
+            GOOD.replace(b"\nrun --bare echo\r\n", b"\n"),
+            GOOD.replace(
+                b"spawned echo pid=13 state=live\r\nwait pid=13 exited code=9",
+                b"run: envp exceeds the contract bounds (8 entries, 32 bytes each)",
+            ),
+            GOOD.replace(b"spawned echo pid=13 state=live", b"spawned echo pid=10 state=live"),
+            GOOD.replace(b"spawned echo pid=13 state=live", b"spawned echo pid=12 state=live"),
+            GOOD.replace(b"pid=13 exited code=9", b"pid=13 exited code=1"),
+            GOOD.replace(b"pid=13 exited code=9", b"pid=13 exited code=90"),
+            GOOD.replace(b"wait pid=13 exited code=9\r\n", b""),
+        ):
+            self.assertFalse(verifier.verify(bad, "bare-flood")[0], bad)
+        self.assertTrue(verifier.verify(GOOD, "bare-flood")[0])
 
     def test_refuses_stale_or_out_of_order_answers(self):
         self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args")[0])
