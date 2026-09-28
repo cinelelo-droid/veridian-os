@@ -244,7 +244,12 @@ mod tests {
                 &repo_root().to_string_lossy(),
                 "diff",
                 "--name-only",
-                "83cfef9f...HEAD",
+                // Re-aim (merge-w1-linux-guest-kvm): on the merged
+                // integration head `...HEAD` picks up sibling lanes'
+                // files, so the range pins to this lane's own rev tip
+                // — the property asserted is "the lane touched zero
+                // production bytes", which holds at its tip.
+                "83cfef9f...2bb85697e7",
             ])
             .output()
             .expect("diff name-only");
