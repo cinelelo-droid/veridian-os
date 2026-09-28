@@ -422,10 +422,12 @@ mod tests {
             assert!(corr.contains(needle), "corr pins lost {needle:?}");
         }
         // The moved TRACK-U census cells carry this lane's marks.
+        /* Re-aim (rev-ts2-r3): rows cells 421 -> 422 — the rev/ts2-r3
+           lane appended its own TRACK-U END row. */
         for (path, needle) in [
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
-                "rows, 421",
+                "rows, 422",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
@@ -433,7 +435,7 @@ mod tests {
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",
-                "rows, 421",
+                "rows, 422",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",
