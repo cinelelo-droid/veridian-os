@@ -316,3 +316,60 @@ impl SpawnPool {
         }
     }
 }
+
+/// corr/door-3-l1 (L-D3R-1): a word the door's BUDGET pull stages is
+/// pull-safe iff it is not a bare `SPAWN_OP_DONE`/`SPAWN_OP_ERR` and
+/// sits below the kernel lapse band — the same derived-from-constants
+/// ruling `decode_name` applies to minted name fields.
+const fn budget_word_pull_safe(w: u64) -> bool {
+    w != veridian_shared::spawn_contract::SPAWN_OP_DONE
+        && w != veridian_shared::spawn_contract::SPAWN_OP_ERR
+        && !veridian_shared::syscall_abi::is_lapse_word(w)
+}
+
+// corr/door-3-l1 (L-D3R-1): the BUDGET pull stages raw slot numbers
+// with no mint gate, so prove at compile time that every word
+// `Pull::arm_budget` can stage is pull-sentinel-free — a future
+// pool-layout change that mints a stream-control word fails the
+// build instead of silently re-opening F-DOOR2-3. The reachable set:
+// the totals row {MAX_SPAWNED_PROGRAMS, `live()` ∈ 0..=MAX,
+// PROGRAM_BAND_STRIDE, SPAWNED_STAGE_SLOTS, SPAWN_POOL_BASE,
+// SPAWN_POOL_LIMIT} plus per-band {index < MAX, `is_used()` ∈ {0,1},
+// cnode_slot, tcb_slot, stage_span.base, stage_span.limit} — the
+// runtime values' bounds are swept by the 0..=MAX loop, which also
+// covers the band-index word and the {0,1} used flag.
+const _: () = {
+    let mut v = 0u64;
+    while v <= MAX_SPAWNED_PROGRAMS as u64 {
+        assert!(budget_word_pull_safe(v));
+        v += 1;
+    }
+    let totals = [
+        PROGRAM_BAND_STRIDE,
+        SPAWNED_STAGE_SLOTS,
+        SPAWN_POOL_BASE,
+        SPAWN_POOL_LIMIT,
+    ];
+    let mut t = 0;
+    while t < totals.len() {
+        assert!(budget_word_pull_safe(totals[t]));
+        t += 1;
+    }
+    let mut i = 0u64;
+    while i < MAX_SPAWNED_PROGRAMS as u64 {
+        let band = program_band(i);
+        let row = [
+            i,
+            band.cnode_slot,
+            band.tcb_slot,
+            band.stage_span.base,
+            band.stage_span.limit,
+        ];
+        let mut j = 0;
+        while j < row.len() {
+            assert!(budget_word_pull_safe(row[j]));
+            j += 1;
+        }
+        i += 1;
+    }
+};

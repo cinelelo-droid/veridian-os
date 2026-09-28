@@ -218,17 +218,30 @@ mod tests {
         assert!(door.contains("fn arm_budget("), "BUDGET pull arm gone");
     }
 
-    /// L-D3R-1 at current truth — `proc_table::record` carries NO
-    /// sentinel check; the seed-replay producer (`pack::mount` ←
-    /// `pm_delegation::record_proc`) bypasses `decode_name` outright.
-    /// A corrective hoisting the refusal into the record path flips
-    /// this pin.
+    /// L-D3R-1 at current truth — `proc_table::record` carries the
+    /// sentinel check at the funnel (corr/door-3-l1): the seed-replay
+    /// producer (`pack::mount` ← `pm_delegation::record_proc`) can no
+    /// longer mint a pull-sentinel-shaped row, and an unrecordable
+    /// seed halts the mount.
+    /// Re-aim (door-3-l1): this pin re-derived at the gated shape —
+    /// it now fails if the funnel guard or the loud seed halt is
+    /// dropped.
     #[test]
     fn latent_record_path_ungated() {
         let pt = read_anchor(PT);
         assert!(
-            !pt.contains("SPAWN_OP_DONE") && !pt.contains("SPAWN_OP_ERR"),
-            "proc_table::record gained a sentinel check — close L-D3R-1"
+            pt.contains("SPAWN_OP_DONE") && pt.contains("SPAWN_OP_ERR")
+                && pt.contains("is_lapse_word")
+                && pt.contains("fn name_field_pull_safe"),
+            "Re-aim (door-3-l1): proc_table::record lost the funnel \
+             sentinel check — L-D3R-1 reopened"
+        );
+        let pack_body = read_anchor("pm/src/pack.rs");
+        assert!(
+            pack_body.contains("proc_table::record(name, band_base) == 0")
+                && pack_body.contains("unrecordable"),
+            "Re-aim (door-3-l1): unrecordable seed rows must halt, not \
+             record silently"
         );
         let pack = read_anchor("pm/src/pack.rs");
         assert_eq!(

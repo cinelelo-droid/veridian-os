@@ -207,8 +207,8 @@ mod tests {
     fn scope_line_census_exact() {
         for (f, want) in [
             ("pm/src/spawn_door.rs", 1332usize), // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc
-            ("pm/src/spawn_pool.rs", 318),
-            ("pm/src/proc_table.rs", 251),
+            ("pm/src/spawn_pool.rs", 375), // Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof
+            ("pm/src/proc_table.rs", 279), // Re-aim (door-3-l1): +28 — name_field_pull_safe funnel guard (L-D3R-1)
             ("pm/src/pm_loader.rs", 615), /* Re-aim (pm-register-r1): +9 — twin bootstrap-untyped mint re-derived to R|W|G + provenance comment (R-PMREG-1) */
             ("registry/src/main.rs", 680),
             ("bootcheck/src/payload_registry.rs", 384),

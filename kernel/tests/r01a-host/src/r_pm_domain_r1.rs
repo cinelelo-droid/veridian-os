@@ -162,6 +162,7 @@ mod tests {
             "FATAL: delegation pack header map failed — halting",
             "FATAL: delegation pack malformed — halting",
             "FATAL: delegation pack frame map failed — halting",
+            "FATAL: delegation pack seed row unrecordable — halting", // Re-aim (door-3-l1): L-D3R-1 funnel-guard halt arm
         ] {
             assert!(body.contains(needle), "mount lost fatal arm `{needle}`");
         }
@@ -170,8 +171,8 @@ mod tests {
             "mount still has a silent early return"
         );
         assert!(
-            body.matches("halt()").count() == 5,
-            "mount must halt on all five failure arms"
+            body.matches("halt()").count() == 6, // Re-aim (door-3-l1): +1 — unrecordable seed row arm
+            "mount must halt on all six failure arms"
         );
         // The door cannot outlive mount: serve() is the next call.
         let main = read_anchor(PM_MAIN);

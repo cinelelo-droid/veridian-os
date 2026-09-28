@@ -97,7 +97,15 @@ pub(crate) fn mount() {
         let band_base = unsafe { *row.add(4) };
         let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(32);
         let name = core::str::from_utf8(&name_bytes[..name_len]).unwrap_or("?");
-        proc_table::record(name, band_base);
+        // corr/door-3-l1 (L-D3R-1): `record` refuses a sentinel-shaped
+        // name field (and a full table) — an unrecordable seed row
+        // diverges the boot census from init's record order, so the
+        // mount's failure domain applies: halt, never serve a
+        // partial census as truth.
+        if proc_table::record(name, band_base) == 0 {
+            print("[SPAWN] FATAL: delegation pack seed row unrecordable — halting\n");
+            halt();
+        }
     }
 
     // Tid seeds — the boot-domain tid→name map (caller-class gate +

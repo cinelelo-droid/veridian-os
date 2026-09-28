@@ -276,7 +276,9 @@ mod tests {
         // current_value (decode_name census) -> 74.
         // Re-aim (uart-rx): +1 r_uart_rx reads current_value for the
         // gauntlet park_at_ambient site census -> 75.
-        assert_eq!(users, 75, "central-table user census drifted");
+        // Re-aim (door-3-l1): +1 — r_door_3_l1 reads expected_count for
+        // the untouched-door census -> 76.
+        assert_eq!(users, 76, "central-table user census drifted");
 
     }
 

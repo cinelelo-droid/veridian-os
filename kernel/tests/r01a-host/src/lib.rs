@@ -10505,6 +10505,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
         "r_door_3", /* Re-aim (door-3): this lane's pin mod admitted sorted */
+        "r_door_3_l1", /* Re-aim (door-3-l1): this lane's pin mod admitted sorted */
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
@@ -11024,6 +11025,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
+        "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
         "| door-8-r1 |", /* Re-aim (door-8-r1): this lane's ledger row admitted sorted */
         "| door-8-r1-rev-1 |", /* Re-aim (door-8-r1-rev-1): this lane's ledger row admitted sorted */
@@ -11323,7 +11325,7 @@ pub fn current_value(key: &str) -> &'static str {
         // TCG boot-smoke gate's forbidden scan exists to catch).
         "census:fatal_loader" => "2",
         "census:fatal_pm_delegation" => "2",
-        "census:fatal_pm_pack" => "5",
+        "census:fatal_pm_pack" => "6", // Re-aim (door-3-l1): +unrecordable-seed halt
         "census:fatal_kernel_panic" => "1",
         "census:fatal_kernel_interrupts" => "2",
         // r_uart_rx: terminal-park sites in gauntlet sender_loop that
@@ -11365,8 +11367,8 @@ pub fn expected_count(path: &str) -> usize {
         "init/src/loader.rs" => 4_071, /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 780, // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
-        "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
-        "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
+        "pm/src/spawn_pool.rs" => 375, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof
+        "pm/src/proc_table.rs" => 279, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +name_field_pull_safe funnel guard
         "init/src/runtime.rs" => 521, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
         "pm/src/spawn_door.rs" => 1_332, // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
@@ -12452,3 +12454,12 @@ pub mod r_pm_register_r1;
 // Every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_rev_shell_envp_1;
+
+// `r_door_3_l1` — the corr/door-3-l1 corrective closing L-D3R-1 (the
+// rev/door-3-1 latent): the sentinel mint ruling is enforced at the
+// proc_table::record funnel (name_field_pull_safe), the pack-seed
+// replay halts on an unrecordable row, and a spawn_pool const proof
+// covers the BUDGET pull's raw slot words. spawn_door.rs untouched.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_door_3_l1;
