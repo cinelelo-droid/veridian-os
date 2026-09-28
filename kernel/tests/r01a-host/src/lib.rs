@@ -10684,6 +10684,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_shell_envp_1",
         // Re-aim (rev-shell-envp-r1-1): re-review pin file admitted sorted.
         "r_rev_shell_envp_r1_1",
+        "r_rev_shell_envp_r2_1", /* Re-aim (rev-shell-envp-r2-1): re-review pin file admitted sorted */
         // Re-aim (slot-498-rev-1): re-review pin file admitted sorted.
         "r_rev_slot_498",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
@@ -11196,6 +11197,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| shell-envp |", /* Re-aim (shell-envp): this lane's ledger row admitted sorted */
         "| shell-envp-r1 |", /* Re-aim (shell-envp-r1): this lane's ledger row admitted sorted */
         "| shell-envp-r2 |", /* Re-aim (shell-envp-r2): this lane's ledger row admitted sorted */
+        "| shell-envp-r2-rev |", /* Re-aim (rev-shell-envp-r2-1): this lane's ledger row admitted sorted */
         "| shell-r3-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3c-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
@@ -12582,6 +12584,7 @@ pub mod r_door_3_l2;
 // column on exported rows. n-SE-R1-1 documented accepted-hardening —
 // the bind-wide gate keeps stored==wire-clean as the invariant.
 pub mod r_shell_envp_r2;
+<<<<<<< HEAD
 // Re-aim (audit-merge-9): first-parent merge-fidelity audit over
 // df6ddcfa..c0acad37 (docs/audits/AUDIT-MERGE-9.md). Verdict
 // 0c/0M/0m/0n — all 24 merges clean on bytes; the window's only
@@ -12602,3 +12605,14 @@ pub mod r_rev_door_3_l2_1;
 // at END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_tcg_ci;
+
+// rev/shell-envp-r2-1 — hostile review of merged corr/shell-envp-r2
+// (REV-SHELL-ENVP-R2-1.md, verdict SOUND — 0c/0M/0m/3n): the cmd_run
+// wire gate covers every token reaching spawn_runv (sole call site,
+// all composers funnel through dispatch), order gate→clip→pm_open
+// verified, envp writer census re-verified gated at bind, `* ` mark
+// slot-aligned through mint/unset/restore. Notes pinned: n-SER2-1a
+// (non-UTF8 splices refuse earlier as `non-utf8 input dropped`),
+// n-SER2-1b (door decode_name charset a strict wire subset),
+// n-SER2-1c (`* ` marks enter $(env)/$(set) captures).
+pub mod r_rev_shell_envp_r2_1;

@@ -1,0 +1,63 @@
+TIMESTAMP: 2026-09-28T06:20:06Z
+BASE: origin/hoplite/parion-f1e092d0 @ 8b1c1da45fb4566c2dcb757737e5373370ef1aeb
+BRANCH: rev/shell-envp-r2-1
+VERDICT: SOUND — hostile review of merged corr/shell-envp-r2 (squash 3933290e, merge 8b1c1da4 = base tip). Read-only on production files; no production byte changed. R-SER1-1 verified CLOSED at mechanism level: (a) coverage total — spawn_runv has exactly one call site (cmd_run, shell/src/main.rs:644) and every line composer (eval, source, xargs, $( ) command substitution, case arms, for bodies, [[tool:...]] rows, traps, chain segments, interactive) funnels through dispatch → cmd_run; there is no alias verb; (b) order exact — name gate then member bound, token gate then clip arm, every 'run:' refusal precedes the single pm_open at :640 which precedes spawn_runv; over-bound+non-wire inputs report 'bad byte' (gate-first); (c) quoted metas de-mark to legal wire bytes in the glob pass before cmd_run (run 'a*b' reaches the verb intact — no regression); (d) $( ) fold only collapses c <= 0x20 — 0x7f, >=0x80, and valid-UTF-8 multibyte bytes splice verbatim into the command line and then hit the gate; sourced lines with tab-embedded tokens do too (split(' ') does not break on \t, so the byte lands inside a token); (e) envp leg writer census re-verified — u19_store( call sites = 4, all gated (u19_assign via u19_val_wire, for-var via its own pre-store gate at :7625) or restoring previously-gated bytes; NAME sides shape-locked to [A-Za-z_][A-Za-z0-9_]* by u19_name_shape everywhere including u23_for_parse; (f) 'run: bad byte' is the correct refusal class — matches the m-SE-1 '<verb>: bad byte' family already used by export/set/for; (g) pack probe in spawn_runv stays in place as unreachable-from-shell belt. n-SE-R1-2 disposition verified: '* ' mark is slot-aligned across mint-clear/reuse-keep/unset-shift/snapshot-carry/restore-rearm; shift/set -- belong to the positional frame and are untouched by design. Re-derived pins in r_shell_envp_r2.rs verified to assert post-fix truth. SHELL LoC live-recounted at 17007 == central cells (current_value 'shell:src/main.rs') — no drift. Disjunct census held at exactly 17 (no new || joined disjuncts). Findings: 0c/0M/0m/3n — n-SER2-1a: 'run: bad byte' covers UTF-8-valid bytes only; invalid-UTF-8 splices refuse earlier in dispatch as 'non-utf8 input dropped' (stronger, different class; the corrective doc's blanket claim is imprecise for that subset) — n-SER2-1b: door decode_name admits [A-Za-z0-9_-], a strict subset of the wire alphabet, so wire-legal names like 'a.b' still die door-side with generic 'malformed' AFTER pm_open (pre-existing asymmetry, fails closed, not a regression) — n-SER2-1c: '* ' marks enter $(env)/$(set) captures and a captured '*' in tmp: position mints an unquoted glob (was already reachable via stored values — cosmetic). Re-aims marked 'Re-aim (rev-shell-envp-r2-1)': lib.rs x3 (MODS/ROWS sorted inserts + END decl block), r_audit_merge4.rs central-table user census 82->83, r_evid1.rs fn_body terminator census 55->56, r_rev_door_3_l1_1.rs reaimed-pins census needle 'users, 82'->'users, 83'.
+GATES:
+[gate 1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$WT cargo test --manifest-path $WT/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6564 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.27s
+
+`| tail -60` was parsed out (52 of 11809 total lines shown, further truncated due to size limits).
+
+Exit code: 0
+[gate 2] bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+Exit code: 0
+[gate 3] cargo check -p veridian-kernel --target x86_64-unknown-none (plain, virtio, bringup-self-tests, iommu-program) + veridian-shared/shell/userland_rt/assistant/init/registry/bootcheck
+=== kernel check features='' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.12s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+=== kernel check features='virtio' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.60s
+=== kernel check features='bringup-self-tests' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.51s
+=== kernel check features='iommu-program' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.28s
+=== cargo check -p veridian-shared ===
+    Checking veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os/shared)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.42s
+=== cargo check -p shell ===
+    Checking userland_rt v0.1.0 (/home/ubuntu/repos/veridian-os/userland_rt)
+    Checking shell v0.1.0 (/home/ubuntu/repos/veridian-os/shell)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.11s
+=== cargo check -p userland_rt ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+=== cargo check -p assistant ===
+    Checking assistant-decode v0.1.0 (/home/ubuntu/repos/veridian-os/assist_engine/decode)
+    Checking assistant v0.1.0 (/home/ubuntu/repos/veridian-os/assistant)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.81s
+=== cargo check -p init ===
+warning: `init` (bin "init") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
+=== cargo check -p registry ===
+    Checking registry v0.1.0 (/home/ubuntu/repos/veridian-os/registry)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+=== cargo check -p bootcheck ===
+warning: `bootcheck` (lib) generated 2 warnings (run `cargo fix --lib -p bootcheck` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+
+Exit code: 0
+[gate 4] crate tests from /tmp with same env: veridian-vfs-core, microtensor-core, microtensor-kv-cache
+=== cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml ===
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s  (doc-tests veridian_vfs_proto)
+=== cargo test --manifest-path crates/microtensor-core/Cargo.toml ===
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml ===
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Exit code: 0
