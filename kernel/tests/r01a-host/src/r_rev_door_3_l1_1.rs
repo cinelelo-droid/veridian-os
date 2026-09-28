@@ -455,10 +455,12 @@ mod tests {
         // the re-aimed count is 82.
         // Re-aim (shell-envp-r2): this lane's pin file also reads the
         // central table — absorbed count is now 82.
+        // Re-aim (rev-shell-envp-r2-1): r_rev_shell_envp_r2_1 reads
+        // current_value — absorbed count is now 83.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 82"),
-            "r_audit_merge4 central-table user census not re-aimed to 82"
+                .contains("users, 83"),
+            "r_audit_merge4 central-table user census not re-aimed to 83"
         );
     }
 

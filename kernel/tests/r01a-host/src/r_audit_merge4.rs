@@ -290,7 +290,9 @@ mod tests {
         // the spawn_pool/spawn_door LoC cells -> 81.
         // Re-aim (shell-envp-r2): +1 — r_shell_envp_r2 reads
         // current_value (SHELL census cells) -> 82.
-        assert_eq!(users, 82, "central-table user census drifted");
+        // Re-aim (rev-shell-envp-r2-1): +1 — r_rev_shell_envp_r2_1 reads
+        // current_value (SHELL census cells) + successor_admits -> 83.
+        assert_eq!(users, 83, "central-table user census drifted");
 
     }
 
