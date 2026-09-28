@@ -282,7 +282,9 @@ mod tests {
         // the untouched-door census -> 77.
         // Re-aim (uart-rx-r1): +1 — r_uart_rx_r1 reads
         // census:gauntlet_elevated_settle_yields via current_value -> 78.
-        assert_eq!(users, 78, "central-table user census drifted");
+        // Re-aim (rev-door-3-l1-1): +1 — r_rev_door_3_l1_1 reads
+        // expected_count/current_value for the re-aim census -> 79.
+        assert_eq!(users, 79, "central-table user census drifted");
 
     }
 
