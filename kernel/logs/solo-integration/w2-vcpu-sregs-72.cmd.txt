@@ -1,6 +1,8 @@
 TIMESTAMP: 2026-09-28T22:44Z
+RUNNER:    tools/run-w2-sregs-kvm.sh --timeout 120 (RUN_ROOT=kernel/logs/kvm-sregs-72/sregs-exec)
 BASE:      wave1/integration a6ddd2b5 (origin)
 BRANCH: feat/w2-vcpu-sregs-72
+COMMITS:   dd03847d feat(w2-vcpu-sregs-72): SYS_VCPU_SREGS row 72 consumed at first K-capable phase (A-30-1)
 VERDICT:   PASS — SYS_VCPU_SREGS (row 72, A-30-1) consumed; KVM-Intel evidence produced
 
 SCOPE
