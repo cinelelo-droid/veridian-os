@@ -26,8 +26,11 @@
 #     spawns, program-ordered and provably before the claim can bind),
 #     then prove the post-claim surfaces via the UART-direct path:
 #     `U3WIRE`, `veridian> ` (console+shell serving), and injected
-#     `ls`/`ps` answers — `vfs:`/processes rows mean the registry
-#     lookup, vfs mount+serving, and pm door all work. bootcheck's
+#     `ls`/`ps` answers — the `vfs:`/`tmpfs:` namespace header LINES
+#     (success-only shape; the refusal `vfs: not registered` also
+#     carries the bare `vfs:` substring and never satisfies them, see
+#     M-TG-1 below) plus pm-door LIST rows mean the registry lookup,
+#     vfs mount+serving, and pm door all work. bootcheck's
 #     own markers are held in the ring in this mode — its evidence is
 #     transitively the absence of forbidden lines plus a live prompt
 #     (documented limit, see docs/tracku/TCG-GATE.md).
@@ -66,7 +69,11 @@ cd "$project_root"
 # --- configuration ----------------------------------------------------
 timeout_s="${TCG_SMOKE_TIMEOUT:-900}"
 kernel_features="${TCG_SMOKE_KERNEL_FEATURES:-r02b-i1-logical-topology,pci-program,iommu-program-confirm}"
-init_features="${TCG_SMOKE_INIT_FEATURES:-blk-conf-profile}"
+# init's feature set is declared by its manifest row (n-TG-3): derive
+# the default from `manifest.py members` so manifest drift propagates
+# to the gate build; the env override remains for experiments, and an
+# unreadable row resolves empty (the choreo arm then fails closed).
+init_features="${TCG_SMOKE_INIT_FEATURES:-$(python3 tools/manifest.py members 2>/dev/null | awk -F'|' '$1 == "init" {print $6}' || true)}"
 with_assistant=0
 skip_build=0
 keep_artifacts=0
@@ -121,22 +128,30 @@ die_harness() { say "HARNESS-FAIL: $*"; echo "harness_fail=$*" >> "$cmd_side"; e
 # threaded, and every entry is provably emitted before console's
 # provider thread can bind COM1 — so an ordered scan is a strict
 # proof regardless of claim mode.
+# Multi-print markers: spawn_driver_domain composes its line from
+# three print() calls ("[loader] Spawning driver domain '" + elf_name
+# + "'..."), and a racing domain's serial write can land BETWEEN the
+# calls — observed live as `'vfs_server.elf[VBLK] boot arg0=...`,
+# which voids any marker that spans a call boundary. Each fragment of
+# a `|`-joined entry below is exactly one print() call and therefore
+# atomic on the wire; matching requires the fragments at non-
+# decreasing line numbers (see wire_has_marker / scan_log).
 SMOKE_SPINE=(
     "[init] Initramfs loaded successfully at ring 3!"
     "[init] Found and spawning 'registry.elf' (Naming Server)..."
-    "[loader] Spawning driver domain 'virtio_blk_driver.elf'"
-    "[loader] Spawning driver domain 'vfs_server.elf'"
-    "[loader] Spawning driver domain 'console.elf'"
+    "[loader] Spawning driver domain '|virtio_blk_driver.elf|'..."
+    "[loader] Spawning driver domain '|vfs_server.elf|'..."
+    "[loader] Spawning driver domain '|console.elf|'..."
 )
 
 # Unclaimed-mode extended spine: post-console spawn prints race the
 # claim bind, so they are required only when the wire stays open.
 SMOKE_SPINE_EXT=(
-    "[loader] Spawning driver domain 'tmpfs.elf'"
-    "[loader] Spawning driver domain 'shell.elf'"
-    "[loader] Spawning driver domain 'bootcheck.elf'"
+    "[loader] Spawning driver domain '|tmpfs.elf|'..."
+    "[loader] Spawning driver domain '|shell.elf|'..."
+    "[loader] Spawning driver domain '|bootcheck.elf|'..."
     "[init] Found and spawning 'pm.elf' (process manager)..."
-    "[loader] Spawning driver domain 'pm.elf'"
+    "[loader] Spawning driver domain '|pm.elf|'..."
     "[SPAWN] delegation pack delivered"
     "[SPAWN] pm delegated (pack + registry endpoint)"
 )
@@ -179,27 +194,57 @@ UART_MARKERS=(
     "veridian> "
 )
 # Injected-probe answers (claimed mode): `ls` proves registry + vfs +
-# tmpfs serving; `ps` proves the pm door LIST path serves.
-PROBE_LS_MARKER="vfs:"
+# tmpfs serving; `ps` proves the pm door LIST path serves. M-TG-1:
+# the ls markers are the namespace HEADER lines — cmd_ls writes the
+# bare tag + ":\r\n" as a sole line ONLY on the serving path, while
+# the refusal path composes "vfs: not registered" on one line (which
+# still contains the bare "vfs:" substring). Answers therefore match
+# the anchored header line, never the substring.
+PROBE_LS_MARKERS=("vfs:" "tmpfs:")
 PROBE_PS_MARKER="processes (pm door LIST):"
 # How long to wait for probe answers once injected. The RX path
 # (UART DR IRQ -> rx drain -> ring -> shell READ) answers within a
 # minute on a healthy boot; the window exists so a wedged input path
 # surfaces as BOOT-FAIL quickly instead of riding the full timeout.
 probe_window_s="${TCG_SMOKE_PROBE_TIMEOUT:-300}"
+# m-TG-1: probes re-inject on this cadence inside the window until
+# both answers land — under TCG a still-registering service (pm spawns
+# last; vfs registers only after blk resolves + D1 mounts) is minutes
+# behind the prompt and a one-shot probe cannot tell it from a wedge.
+probe_retry_s="${TCG_SMOKE_PROBE_RETRY:-30}"
+
+# M-TG-1: an `ls` answer counts only when every namespace header lands
+# as its OWN line — "vfs:"/"tmpfs:" followed by nothing but CR. The
+# refusal line "vfs: not registered" carries the bare substring and
+# must never satisfy the probe.
+probe_ls_answered() {
+    local m
+    for m in "${PROBE_LS_MARKERS[@]}"; do
+        grep -aqE "^${m}[[:space:]]*$" "$log_path" || return 1
+    done
+}
 
 # Forbidden shapes: uppercase-only so OVMF's lowercase "failed to load
 # Boot0001" probe noise cannot false-positive; FATAL/PANIC prints are
-# the guarded wedge paths this gate exists to catch.
+# the guarded wedge paths this gate exists to catch. m-TG-3: "This is
+# fatal" covers the lowercase halting-exception discriminator prose
+# that the uppercase convention deliberately omits.
 FORBIDDEN_PATTERNS=(
     "FATAL"
     "PANIC"
     "panic"
     "FAIL"
     "unhandled"
+    "This is fatal"
 )
 
 # --- preflight --------------------------------------------------------
+# n-TG-6: bound the stray exit-1 class — a non-numeric tunable (e.g.
+# --timeout abc tripping $(( ))) is a HARNESS-FAIL (3), never an
+# undocumented bare `set -e` exit.
+for _numeric in timeout_s probe_window_s probe_retry_s memory_mib; do
+    [[ "${!_numeric}" =~ ^[0-9]+$ ]] || die_harness "non-numeric ${_numeric}=${!_numeric}"
+done
 command -v qemu-system-x86_64 >/dev/null || die_harness "qemu-system-x86_64 not found"
 command -v python3 >/dev/null            || die_harness "python3 not found"
 objcopy="$(command -v llvm-objcopy || command -v objcopy || true)"
@@ -320,6 +365,15 @@ rm -f "${serial_base}.in" "${serial_base}.out"
 mkfifo "${serial_base}.in" "${serial_base}.out"
 exec 8<>"${serial_base}.in"
 
+# intel-iommu device props (n-TG-2): `dma-translation` exists only on
+# QEMU >=7.x — probe `intel-iommu,help` exactly like
+# run-userland-tcg.sh so the gate exercises the same device model as
+# the lane's evidence runner on every QEMU build.
+iommu_props="intremap=on,caching-mode=on"
+if qemu-system-x86_64 -device intel-iommu,help 2>&1 | grep -q "dma-translation"; then
+    iommu_props="dma-translation=on,$iommu_props"
+fi
+
 qemu_args=(
     -accel tcg
     -cpu max
@@ -328,7 +382,7 @@ qemu_args=(
     -smp 1
     -no-reboot
     -no-shutdown
-    -device intel-iommu,intremap=on,caching-mode=on
+    -device "intel-iommu,$iommu_props"
     -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
     -drive "if=none,id=testdrv,format=raw,file=$blk_disk"
     -drive "format=raw,file=fat:rw:$esp_dir"
@@ -336,7 +390,13 @@ qemu_args=(
     -serial chardev:com1
 )
 if [[ "$show_display" -eq 0 ]]; then
-    qemu_args+=(-display none -vga none)
+    # `-display none` alone: suppressing the VGA device deletes its
+    # PCI function and shifts every auto-assigned slot down one
+    # (virtio-blk lands at 00:02.0 instead of the 00:03.0 the
+    # DRIVER_DOMAINS inventory record_id 0x1800 names — spawn then
+    # fails "does not resolve against inventory"). Match
+    # run-userland-tcg.sh's device layout.
+    qemu_args+=(-display none)
 fi
 qemu_args+=("${ovmf_args[@]}")
 
@@ -344,6 +404,15 @@ qemu_args+=("${ovmf_args[@]}")
     echo "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "BRANCH: $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
     echo "BASE: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
+    # n-TG-4: BASE is the checked-out commit, not the tested tree —
+    # record dirty-tree state and the effective flags so a --skip-build
+    # or dirty run cannot overclaim what actually ran.
+    if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
+        echo "TREE: dirty"
+    else
+        echo "TREE: clean"
+    fi
+    echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display esp=$esp_dir disk=$blk_disk"
     echo "COMMAND: qemu-system-x86_64 ${qemu_args[*]}"
     echo "TIMEOUT: ${timeout_s}s"
     echo "FEATURES: kernel=$kernel_features init=$init_features assistant=$with_assistant"
@@ -361,6 +430,13 @@ cat_pid=$!
 kill_qemu() {
     kill "$qpid" 2>/dev/null || true
     kill "$cat_pid" 2>/dev/null || true
+    # n-TG-1: bounded SIGTERM grace, then SIGKILL — a QEMU that ignores
+    # TERM must not wedge `wait` outside the --timeout bound.
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$qpid" 2>/dev/null || break
+        sleep 0.5
+    done
+    kill -9 "$qpid" 2>/dev/null || true
     wait "$qpid" 2>/dev/null || true
     wait "$cat_pid" 2>/dev/null || true
 }
@@ -369,38 +445,82 @@ trap kill_qemu EXIT INT TERM
 # scan_log <kind> <markers...> — writes findings to the sidecar.
 # kind=ordered: each marker must appear after the previous marker's
 # line; kind=presence: each marker must appear anywhere.
+# Fragment-aware marker matching: each `|`-joined fragment is one
+# atomic print() call. Every fragment must appear at a line >= its
+# predecessor's — an interleaved domain write lands strictly between
+# them, so only the non-decreasing order is provable. Returns the
+# matched span as "first_line last_line" on stdout (empty on miss).
+marker_span() {
+    local marker="$1" min_line="$2"
+    local frag line first_line="" last_line="" prev="$min_line"
+    local IFS='|'
+    for frag in $marker; do
+        line="$(grep -anF "$frag" "$log_path" | awk -F: -v p="$prev" '$1>=p{print $1;exit}' || true)"
+        [[ -n "$line" ]] || return 1
+        [[ -z "$first_line" ]] && first_line="$line"
+        last_line="$line"
+        prev="$line"
+    done
+    echo "$first_line $last_line"
+}
+
 scan_log() {
     local kind="$1"; shift
     local -a markers=("$@")
-    local prev_line=0 ok=1 m line
+    local prev_line=0 ok=1 m span first_line
     for m in "${markers[@]}"; do
-        line="$(grep -anF "$m" "$log_path" | awk -F: -v p="$prev_line" '$1>p{print $1;exit}' || true)"
-        if [[ -z "$line" ]]; then
-            echo "marker_missing=$m" >> "$cmd_side"
-            say "MISSING marker: $m"
+        span="$(marker_span "$m" $((prev_line + 1)))"
+        first_line="${span%% *}"
+        if [[ -z "$span" ]]; then
+            echo "marker_missing=${m//|/}" >> "$cmd_side"
+            say "MISSING marker: ${m//|/}"
             ok=0
-        elif [[ "$kind" == "ordered" && "$line" -le "$prev_line" ]]; then
-            echo "marker_out_of_order=$m@$line" >> "$cmd_side"
-            say "OUT-OF-ORDER marker: $m (line $line <= $prev_line)"
+        elif [[ "$kind" == "ordered" && "$first_line" -le "$prev_line" ]]; then
+            echo "marker_out_of_order=${m//|/}@$first_line" >> "$cmd_side"
+            say "OUT-OF-ORDER marker: ${m//|/} (line $first_line <= $prev_line)"
             ok=0
         else
-            prev_line="$line"
+            prev_line="$first_line"
         fi
     done
     return $((1 - ok))
 }
 
+# m-TG-3: halting exception handlers print `[EXCEPTION] #XX` then
+# halt_loop — but the unconditional int3 self-test emits exactly one
+# benign `[EXCEPTION] #BP` per boot, so the bare token can never be a
+# forbidden pattern (it would false-positive every healthy boot). The
+# scoped rule: any [EXCEPTION] line that is not #BP, or a SECOND #BP
+# (the self-test fires once), is a hit.
+exception_hit() {
+    grep -anF "[EXCEPTION]" "$log_path" | grep -avF "[EXCEPTION] #BP" | head -1 || true
+    local bp_count
+    bp_count="$(grep -acF "[EXCEPTION] #BP" "$log_path" || true)"
+    if [[ "${bp_count:-0}" -gt 1 ]]; then
+        grep -anF "[EXCEPTION] #BP" "$log_path" | head -1 || true
+    fi
+}
+
 forbidden_hit() {
-    grep -anF -f <(printf '%s\n' "${FORBIDDEN_PATTERNS[@]}") "$log_path" | head -1 || true
+    {
+        grep -anF -f <(printf '%s\n' "${FORBIDDEN_PATTERNS[@]}") "$log_path" || true
+        exception_hit
+    } | head -1 || true
 }
 
 wire_has() { grep -aqF "$1" "$log_path" 2>/dev/null; }
+# Marker variant: tolerates the atomic-fragment `|` encoding (racing
+# domain interleave) — presence only.
+wire_has_marker() { [[ -n "$(marker_span "$1" 1)" ]]; }
 
 deadline=$(( $(date +%s) + timeout_s ))
 verdict=""
 claim_mode="pending"
 probes_sent=0
 probe_deadline=0
+probe_next=0
+probe_retries=0
+probe_rx_bytes=0
 lf_sent=0
 while [[ $(date +%s) -lt $deadline ]]; do
     if ! kill -0 "$qpid" 2>/dev/null; then
@@ -434,20 +554,39 @@ while [[ $(date +%s) -lt $deadline ]]; do
     if [[ "$claim_mode" == "claimed" ]]; then
         all_seen=1
         for m in "${SMOKE_SPINE[@]}" "${UART_MARKERS[@]}"; do
-            wire_has "$m" || { all_seen=0; break; }
+            wire_has_marker "$m" || { all_seen=0; break; }
         done
+        now_s="$(date +%s)"
         if [[ "$all_seen" -eq 1 && "$probes_sent" -eq 0 ]]; then
             # Prompt is up — inject the pm/vfs probes. Commands ride the
             # console rx path; answers come back via console UART writes.
+            # rx_bytes is the m-TG-2 silence reference: RX is "silent"
+            # only if the log grows by zero bytes post-injection.
+            probe_rx_bytes="$(wc -c < "$log_path" | tr -d ' ')"
             printf 'ls\n' >&8 || true
             sleep 2
             printf 'ps\n' >&8 || true
             probes_sent=1
-            probe_deadline=$(( $(date +%s) + probe_window_s ))
-            echo "probes_injected=ls,ps" >> "$cmd_side"
+            probe_deadline=$(( now_s + probe_window_s ))
+            probe_next=$(( now_s + probe_retry_s ))
+            echo "probes_injected=ls,ps rx_bytes=$probe_rx_bytes" >> "$cmd_side"
             say "probes injected: ls, ps"
+        elif [[ "$probes_sent" -eq 1 && "$now_s" -ge "$probe_next" && "$now_s" -lt "$probe_deadline" ]]; then
+            # m-TG-1: bounded re-injection — re-ask whichever probe is
+            # still unanswered so TCG-slow registration resolves inside
+            # the window instead of reading as a wedge.
+            probe_next=$(( now_s + probe_retry_s ))
+            probe_retries=$(( probe_retries + 1 ))
+            if ! probe_ls_answered; then
+                printf 'ls\n' >&8 || true
+                sleep 1
+            fi
+            if ! wire_has "$PROBE_PS_MARKER"; then
+                printf 'ps\n' >&8 || true
+            fi
+            echo "probe_retry=$probe_retries" >> "$cmd_side"
         fi
-        if [[ "$probes_sent" -eq 1 ]] && wire_has "$PROBE_LS_MARKER" && wire_has "$PROBE_PS_MARKER"; then
+        if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER"; then
             verdict="markers-complete"
             break
         fi
@@ -458,7 +597,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
     else
         all_seen=1
         for m in "${SMOKE_SPINE[@]}" "${SMOKE_SPINE_EXT[@]}" "${PM_CHAIN[@]}" "${SMOKE_PRESENCE[@]}" "${CHOREO_EXPECT[@]}" "veridian> "; do
-            wire_has "$m" || { all_seen=0; break; }
+            wire_has_marker "$m" || { all_seen=0; break; }
         done
         if [[ "$all_seen" -eq 1 ]]; then
             claim_mode="unclaimed"
@@ -492,7 +631,14 @@ scan_log ordered "${SMOKE_SPINE[@]}" || fail=1
 
 if [[ "$claim_mode" == "claimed" ]]; then
     scan_log presence "${UART_MARKERS[@]}" || fail=1
-    scan_log presence "$PROBE_LS_MARKER" "$PROBE_PS_MARKER" || fail=1
+    # M-TG-1: the ls leg asserts the namespace header LINES, not the
+    # bare "vfs:" substring a refusal also emits.
+    if ! probe_ls_answered; then
+        echo "marker_missing=ls namespace headers (${PROBE_LS_MARKERS[*]} each as a sole line)" >> "$cmd_side"
+        say "MISSING marker: ls namespace header lines (${PROBE_LS_MARKERS[*]})"
+        fail=1
+    fi
+    scan_log presence "$PROBE_PS_MARKER" || fail=1
 else
     # Unclaimed (or the claim never bound): the full SYS_PRINT set is
     # required, plus the prompt.
@@ -509,9 +655,19 @@ if [[ "$verdict" == "qemu-exited" ]]; then
     fail=1
 fi
 if [[ "$verdict" == "probes-unanswered" ]]; then
-    say "probes unanswered for ${probe_window_s}s — guest UART RX path silent"
-    say "(console-side TX proved live by U3WIRE/prompt; suspect the IRQ4 -> rx-thread drain path)"
-    echo "rx_silent=1" >> "$cmd_side"
+    # m-TG-2: rx_silent is reserved for a wire that grew by ZERO bytes
+    # post-injection — an answered-but-unmatched run (service absent,
+    # fallback path, renamed marker) is a distinct sidecar class.
+    log_now="$(wc -c < "$log_path" | tr -d ' ')"
+    if [[ "$log_now" -le "$probe_rx_bytes" ]]; then
+        say "probes unanswered for ${probe_window_s}s — guest UART RX path silent"
+        say "(console-side TX proved live by U3WIRE/prompt; suspect the IRQ4 -> rx-thread drain path)"
+        echo "rx_silent=1" >> "$cmd_side"
+    else
+        say "probes unanswered for ${probe_window_s}s — RX answered but expected probe markers absent"
+        say "(post-injection traffic rules out a silent RX path; suspect service readiness — pm/vfs/blk registration under TCG, or a wedged domain masked by the held ring)"
+        echo "probe_answers_unmatched=1" >> "$cmd_side"
+    fi
     fail=1
 fi
 
@@ -526,13 +682,14 @@ fi
 # printed — the wedge point sits between the last spine hit and EOF.
 say "BOOT-FAIL — expected markers vs last wire state:"
 if [[ "$claim_mode" == "claimed" ]]; then
-    report_markers=("${SMOKE_SPINE[@]}" "${UART_MARKERS[@]}" "$PROBE_LS_MARKER" "$PROBE_PS_MARKER")
+    report_markers=("${SMOKE_SPINE[@]}" "${UART_MARKERS[@]}" "$PROBE_PS_MARKER")
+    probe_ls_answered || say "  expected-but-absent: ls namespace headers (${PROBE_LS_MARKERS[*]} each as a sole line)"
 else
     report_markers=("${SMOKE_SPINE[@]}" "${SMOKE_SPINE_EXT[@]}" "${PM_CHAIN[@]}"
                     "${SMOKE_PRESENCE[@]}" "${CHOREO_EXPECT[@]}" "veridian> ")
 fi
 for m in "${report_markers[@]}"; do
-    grep -aqF "$m" "$log_path" || say "  expected-but-absent: $m"
+    wire_has_marker "$m" || say "  expected-but-absent: ${m//|/}"
 done
 say "  last 10 lines on the wire:"
 tail -10 "$log_path" | sed 's/^/    | /'
