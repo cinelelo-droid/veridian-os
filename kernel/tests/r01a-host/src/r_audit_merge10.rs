@@ -169,7 +169,7 @@ mod tests {
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 86, "central-table user census live recount drifted");
+        assert_eq!(users, 87, "central-table user census live recount drifted"); // Re-aim (merge audit/pm-internals): r_audit_pmint joined the table -> 87.
 
         // The r_evid1 terminator census: fused to 56 inside 4cbeb349,
         // re-aimed to 57 by 74bd22af — single assert at live truth with
