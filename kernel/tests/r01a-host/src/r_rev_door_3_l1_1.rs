@@ -460,11 +460,12 @@ mod tests {
         // also landed between branch cut and merge -> 83).
         // Re-aim (rev-shell-envp-r2-1): r_rev_shell_envp_r2_1 reads
         // current_value — absorbed count is now 85.
-        // Re-aim (shell-ps): r_shell_ps reads successor_admits — 86.
+        // Re-aim (merge shell-ps): r_shell_ps uses successor_admits only —
+        // absorbed count unchanged at 85.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 86"),
-            "r_audit_merge4 central-table user census not re-aimed to 86"
+                .contains("users, 85"),
+            "r_audit_merge4 central-table user census not re-aimed to 85"
         );
     }
 
