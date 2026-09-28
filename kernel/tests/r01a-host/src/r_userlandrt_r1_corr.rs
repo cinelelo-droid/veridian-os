@@ -319,8 +319,9 @@ mod tests {
         }
     }
 
-    /// `| userland-rt-r1 |` is the ledger's LAST row — no trailing
-    /// non-row content.
+    /// `| userland-rt-r1 |` is the ledger's END row — Re-aim
+    /// (rev-userland-rt-r1): a successor lane's `| `-row is a legal
+    /// successor, admitted through successor_admits.
     #[test]
     fn ledger_row_is_last() {
         let led = u_ledger();
@@ -329,13 +330,9 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("ledger has no rows");
         assert!(
-            last_row.starts_with("| userland-rt-r1 |"),
-            "ledger last row is `{last_row}`, expected `| userland-rt-r1 |`"
-        );
-        let tail = &led[led.rfind(last_row).unwrap() + last_row.len()..];
-        assert!(
-            !tail.lines().any(|l| l.trim_start().starts_with("| ")),
-            "ledger content trails the lane row"
+            last_row.starts_with("| userland-rt-r1 |")
+                || crate::successor_admits(last_row),
+            "ledger last row is `{last_row}`, expected `| userland-rt-r1 |` or an admitted successor"
         );
     }
 
@@ -366,7 +363,13 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(last, Some("pub mod r_userlandrt_r1_corr;"), "lane mod not at END");
+        // Re-aim (rev-userland-rt-r1): a successor lane's decl may own
+        // END — own-END or an admitted successor via successor_admits.
+        assert!(
+            last == Some("pub mod r_userlandrt_r1_corr;")
+                || last.map_or(false, |l| crate::successor_admits(l)),
+            "lane mod not at END"
+        );
         // Live-count keys for every file this lane moved.
         for (path, want) in [
             ("userland_rt/src/lib.rs", 1_317usize),

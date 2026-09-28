@@ -10713,6 +10713,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_uart_rx_1",
         // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
         "r_rev_uart_rx_r1_1",
+        // Re-aim (rev-userland-rt-r1): re-review pin file admitted sorted.
+        "r_rev_urt_r1",
 
 
         "r_s1_corr",
@@ -11229,6 +11231,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-tcg-smoke-2 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
+        "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
         "| rev-wave5 |",
         "| sch-r1-corr |",
         "| sch-rev-1 |",
@@ -12799,3 +12802,11 @@ pub mod r_shellsurf_r1_corr;
 // cheap nits. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_userlandrt_r1_corr;
+
+// Re-aim (rev-userland-rt-r1): the rev/userland-rt-r1 hostile
+// re-review of merged corr/userland-rt-r1 (merge 007d8510, report
+// docs/corr/USERLAND-RT-R1.md) — verdict SOUND 0c/0M/0m/0L/5n, pins
+// at kernel/tests/r01a-host/src/r_rev_urt_r1.rs. Decl appended at
+// END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_urt_r1;
