@@ -100,9 +100,15 @@ terminal loop calls `pm_delegation::watch_pm()` (the former bare
    the watch takes the already-deleted path — the foreign teardown
    already did the death-proof the delete exists for: `PM_DELETED`,
    the notify, the handled marker. A never-armed probe keeps the bounded
-   blind-retry posture. Every refusal print carries its class and a
-   monotonic count and stops at `PM_REFUSAL_PRINT_BUDGET` (8) plus
-   one suppression marker — no class can flood the UART. The truly
+   blind-retry posture. The oracle is presence∧snapshot-bearing, not
+   pure presence: a hypothetical resident-but-snapshot-less record in
+   a *revocable* class would refuse identically to an erased one —
+   honest today because the only such class is irrevocable committed
+   EXITED. Every refusal print carries its class and a monotonic
+   count; printing stops at `PM_REFUSAL_PRINT_BUDGET` (8) — the
+   shared `delete_refusals` counter makes the cut a single global
+   first-crossing (stricter than per-class), with one suppression
+   marker — no class can flood the UART. The truly
    clean mechanism — a refusal reason on the wire, or
    `SYS_TCB_DELETE` treating an already-erased bound thread
    (dead-breadcrumb) as idempotent success — is a §13-adjacent
