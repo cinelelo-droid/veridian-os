@@ -402,7 +402,9 @@ mod tests {
         // the terminator — 51 -> 52.
         // Re-aim (rev-shell-envp-r1-1): r_rev_shell_envp_r1_1's fn_body
         // names the terminator — 52 -> 53.
-        assert_eq!(files, 53 /* Re-aim (rev-shell-envp-r1-1): r_rev_shell_envp_r1_1.rs's fn_body names the terminator — 52 -> 53 */ /* Re-aim (rev-door-3-l1-1): r_rev_door_3_l1_1's fn_body names the terminator — 51 -> 52 */ /* Re-aim (shell-envp-r1): r_shell_envp_r1.rs's fn_body names the terminator — 50 -> 51 */ /* Re-aim (rev-shell-envp-1): r_rev_shell_envp_1.rs's fn_body names the terminator — 49 -> 50 */ /* Re-aim (shell-envp): r_shell_envp.rs's fn_body names the terminator — 48 -> 49 */ /* Re-aim (pm-failure-domain-rev-1): r_rev_pm_failure_domain.rs names the terminator — 47 -> 48 */ /* Re-aim (u37): r_u37.rs carries the fn_body terminator — 46 -> 47 */ /* Re-aim (u4): r_u4.rs names the terminator pattern — 45 -> 46 */, "fn_body terminator-pattern surface drifted");
+        // Re-aim (shell-envp-r2): r_shell_envp_r2's fn_body names the
+        // terminator — 53 -> 54.
+        assert_eq!(files, 54 /* Re-aim (shell-envp-r2): r_shell_envp_r2.rs's fn_body names the terminator — 53 -> 54 */ /* Re-aim (rev-shell-envp-r1-1): r_rev_shell_envp_r1_1.rs's fn_body names the terminator — 52 -> 53 */ /* Re-aim (rev-door-3-l1-1): r_rev_door_3_l1_1's fn_body names the terminator — 51 -> 52 */ /* Re-aim (shell-envp-r1): r_shell_envp_r1.rs's fn_body names the terminator — 50 -> 51 */ /* Re-aim (rev-shell-envp-1): r_rev_shell_envp_1.rs's fn_body names the terminator — 49 -> 50 */ /* Re-aim (shell-envp): r_shell_envp.rs's fn_body names the terminator — 48 -> 49 */ /* Re-aim (pm-failure-domain-rev-1): r_rev_pm_failure_domain.rs names the terminator — 47 -> 48 */ /* Re-aim (u37): r_u37.rs carries the fn_body terminator — 46 -> 47 */ /* Re-aim (u4): r_u4.rs names the terminator pattern — 45 -> 46 */, "fn_body terminator-pattern surface drifted");
         // Re-aim (a-evid-corr): every find-slicer was repaired
         // indent-aware by the corrective — a regression reintroduces
         // the `.find(...)` over-slice and re-raises this count.

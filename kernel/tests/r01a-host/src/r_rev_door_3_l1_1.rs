@@ -419,10 +419,12 @@ mod tests {
         // branch cut and merge, so the absorbed count is 79.
         // Re-aim (merge rev/uart-rx-r1-1): rev/uart-rx-r1-1 landed too
         // — absorbed count is now 80.
+        // Re-aim (shell-envp-r2): this lane's pin file also reads the
+        // central table — absorbed count is now 81.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 80"),
-            "r_audit_merge4 central-table user census not re-aimed to 80"
+                .contains("users, 81"),
+            "r_audit_merge4 central-table user census not re-aimed to 81"
         );
     }
 
