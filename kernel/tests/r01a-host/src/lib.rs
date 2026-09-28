@@ -10693,6 +10693,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_tcg_gate_r1",
         // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
         "r_rev_uart_rx_1",
+        // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
+        "r_rev_uart_rx_r1_1",
 
 
         "r_s1_corr",
@@ -11219,6 +11221,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| uart-rx |",
         // Re-aim (uart-rx-r1): corrective ledger row admitted sorted.
         "| uart-rx-r1 |",
+        // Re-aim (rev-uart-rx-r1-1): review ledger row admitted sorted.
+        "| uart-rx-r1-rev |",
         "| ulib-r1-corr |",
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
@@ -11362,6 +11366,11 @@ pub fn current_value(key: &str) -> &'static str {
         // settles all run post-demote; the census counts only bodies
         // that still execute elevated (multi_process, shmem_ipc).
         "census:gauntlet_elevated_settle_yields" => "0", // Re-aim (uart-rx-r1): 6 -> 0 — dead settles removed, console path demotes before settling
+        // r_rev_uart_rx_r1_1 (n-URX-R1-1a): `while !…push { yield }`
+        // unbounded push-waits that survive anywhere in bootcheck —
+        // both are AMBIENT-128 payload producers (payload_shell c2p,
+        // payload_shmem c2p), outside the elevated wedge class.
+        "census:bootcheck_ambient_push_yield_waits" => "2", // Re-aim (rev-uart-rx-r1-1): new key — ambient survivors of the R-URX-1 shape
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -12540,3 +12549,8 @@ pub mod r_rev_door_3_l1_1;
 // tree by design. Notes: bind gate over-covers unexported locals;
 // bare export/env/set list shows no mark.
 pub mod r_rev_shell_envp_r1_1;
+// Re-aim (rev-uart-rx-r1-1): the rev-uart-rx-r1-1 decl appends at END —
+// hostile review of merged corr/uart-rx-r1 (docs/audits/
+// REV-UART-RX-R1-1.md): verdict SOUND — 0c/0M/0m/2n; both notes are
+// ambient-scope, pinned at current truth.
+pub mod r_rev_uart_rx_r1_1;
