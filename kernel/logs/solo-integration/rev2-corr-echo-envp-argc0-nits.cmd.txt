@@ -1,0 +1,31 @@
+TIMESTAMP: 2026-09-28T17:55:00Z
+BASE: e0ff3b94 (corr/echo-envp-argc0-nits head, PR #14; stacked on rev/echo-envp-argc0 0fb84004)
+BRANCH: rev2/corr-echo-envp-argc0-nits
+RUNNER: independent review lane — no QEMU TCG run this session (subject lane's committed serial re-verified offline)
+COMPARE: e0ff3b946d4b34f20ed125502919ed10b6d8dacf (PR #14 head, corr/echo-envp-argc0-nits)
+COMMITS UNDER REVIEW: e0ff3b94
+SCOPE: hostile independent review of corr/echo-envp-argc0-nits — the corrective closing rev/echo-envp-argc0's five nits (doc `msg words 1..5`; shell `if !bare` guard; setwise `seen` pid distinctness; per-cell census relabels; PR #3 body) plus the load-bearing `bare-flood` verifier stage + runner leg (9-mark export flood > RUNV budget, then `run --bare echo` must spawn to code=9; `--stage` default bare0 -> bare-flood). Read-only on production and the subject's pins — review lane changes tests/ledger/sidecar/doc only, plus census re-aim markers per convention.
+VERDICT: REVISE — 0c/0M/3m/1n (m-RCEN-1 `seen.add(fifth_pid)` absent — flood leg can't see the bare0 leg's pid, adjacent-leg recycle verifies; m-RCEN-2 flood spawn ACK searched unbounded to capture end — no `ack < next_prompt` window like every other leg, a flooded run that produced nothing verifies on a later run's spawned/wait pair; m-RCEN-3 flood premise never wire-attested — refusal output between the `for` echo and the run echo is skipped, stage passes on a never-flooded table; n-RCEN-4 doc + census drift — ECHO-ENVP-ARGC0.md still claims 6 legs / default `bare0` / "distinct from the previous leg's PID" / census rows 436 + SHELL 17_230, `fn disjunct_census_is_17` + "17 sanctioned END-successor disjuncts remain" + "disjunct census drifted from 17" messages all stale at 17->18)
+PINS: defect_m_rcen_1_flood_leg_reuses_bare0_pid FAILED (expected-red, nominal while m-RCEN-1 unfixed)
+PINS: defect_m_rcen_2_flood_ack_unbounded FAILED (expected-red, nominal while m-RCEN-2 unfixed)
+PINS: defect_m_rcen_3_flood_premise_unattested FAILED (expected-red, nominal while m-RCEN-3 unfixed)
+PINS: defect_n_rcen_4_doc_and_census_drift FAILED (expected-red, nominal while n-RCEN-4 unfixed)
+EVIDENCE: kernel/logs/solo-integration/corr-echo-envp-argc0-nits.serial.log sha256 da8510f8f9dc70024017cb594717b9a6658e10f5ef0d7c17e59aba03362a96e2 (matches subject sidecar TCG_SERIAL_SHA256); raw CRLF capture; exactly 1 '[uart] claimed'; TCG_INJECTION_OFFSET_RAW 33511
+EVIDENCE-REVERIFY: python3 tools/verify-echo-readback.py kernel/logs/solo-integration/corr-echo-envp-argc0-nits.serial.log --from-offset 33511 -> PASS: argument pid=9 code=3; bare pid=10 code=1; envp pid=11 code=30 pid=12 code=31; bare-RUN pid=13 code=9; flooded-bare pid=14 code=9
+EVIDENCE-REVERIFY (legacy, default moved to bare-flood): echo-envp-argc0.serial.log --stage bare0 --from-offset 33543 -> PASS; echo-readback-r1.serial.log --stage bare --from-offset 34041 -> PASS
+PROBES: defect wires on the committed verifier — flood leg reusing bare0's pid=12 with consistent wait -> ACCEPTED (m-RCEN-1); flooded `run --bare` echo + bare prompt + later run's spawned/wait -> ACCEPTED (m-RCEN-2); `export: variable table full` refusals between flood echo and run echo -> ACCEPTED (m-RCEN-3); canonical SESSION wire -> PASS; subject's own defect probes still reject.
+CLAIMS-HELD: n-EAA-1..5 all fixed as claimed (doc 1..5; `if !bare` guard incl. env_clipped refusal + correct envbuf/envp borrow hoisting; setwise `in seen` probes legs 2..6; per-cell census relabels; PR #3 body positive-leg attribution); runner flood leg + `--stage` re-scoping correct; all legacy serial verifications in pins re-scoped; census values re-derived (rows 438->439 with this row, SHELL 17_236, disjunct 18 — values accurate, only prose stale).
+
+GATES: host suite at this lane's head (expected-red: the four defect_* pins fail while unfixed — all other pins green); Python fixtures 7/7 OK; committed+legacy serial re-verifies PASS; no QEMU TCG run (subject serial re-verified offline); GitHub Actions billing-dead — local gates are the evidence
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+baseline at subject head e0ff3b94 (before this review's pins): test result: ok. 6854 passed; 0 failed; 19 ignored
+with this review's pins: test result: FAILED. 6858 passed; 4 failed; 19 ignored — the 4 failures are exactly the expected-red defect pins m-RCEN-1/2/3 + n-RCEN-4; all non-defect pins pass
+
+$ python3 tools/test-verify-echo-readback.py
+Ran 7 tests in 0.00Xs
+OK
+
+CENSUS: TRACK-U '| ' rows 438 -> 439 (this lane's END row); re-aims `Re-aim (rev2-corr-echo-envp-argc0-nits)` marked on r_audit_merge10/11/12/13/14 + r_corr_echo_envp_argc0_nits + r_echo_envp_argc0 + r_echo_readback_r1 + r_rev_echo_envp_argc0 + r_rev_probe_death_siblings + r_rev_registry_2_r1 (needle + recount) + r_rev_tcg_echo_readback_1 + r_rev_ts2_r3 + r_rev_user_elf_args + r_rev_vfs_reap; disjunct census unchanged 18 (this file adds no `||` disjuncts); lib.rs MODS/ROWS sorted inserts + END decl

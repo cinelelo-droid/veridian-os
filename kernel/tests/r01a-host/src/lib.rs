@@ -10661,6 +10661,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r2_corr",
         // Re-aim (registry-tidpin): this lane's pin file admitted sorted.
         "r_registry_tidpin",
+        // Re-aim (rev2-corr-echo-envp-argc0-nits): re-review pin file admitted sorted.
+        "r_rev2_corr_echo_envp_argc0_nits",
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -11299,6 +11301,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
         "| rev-wave5 |",
+        // Re-aim (rev2-corr-echo-envp-argc0-nits): re-review ledger row admitted sorted.
+        "| rev2-corr-echo-envp-argc0-nits |",
         "| sch-r1-corr |",
         "| sch-rev-1 |",
         "| shared-rev-1 |",
@@ -13052,3 +13056,11 @@ pub mod r_rev_echo_envp_argc0;
 // pid distinctness, mislabeled census comments, PR-prose misattribution).
 // Admitted at END per ledger convention.
 pub mod r_corr_echo_envp_argc0_nits;
+
+// ─── rev2/corr-echo-envp-argc0-nits: hostile independent review of the
+// corrective lane (PR #14 @ e0ff3b94), verdict doc
+// docs/tracku/REV2-CORR-ECHO-ENVP-ARGC0-NITS.md — REVISE, 0c/0M/3m/1n.
+// Pins at kernel/tests/r01a-host/src/r_rev2_corr_echo_envp_argc0_nits.rs.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev2_corr_echo_envp_argc0_nits;
