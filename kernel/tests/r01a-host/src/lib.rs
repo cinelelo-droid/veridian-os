@@ -10711,6 +10711,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shell_corr",
         "r_shell_envp", /* Re-aim (shell-envp): this lane's mod admitted sorted */
         "r_shell_envp_r1", /* Re-aim (shell-envp-r1): this lane's mod admitted sorted */
+        "r_shell_envp_r2", /* Re-aim (shell-envp-r2): this lane's mod admitted sorted */
         "r_shell_r3_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3c_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
@@ -11188,6 +11189,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| shared-rev-1 |",
         "| shell-envp |", /* Re-aim (shell-envp): this lane's ledger row admitted sorted */
         "| shell-envp-r1 |", /* Re-aim (shell-envp-r1): this lane's ledger row admitted sorted */
+        "| shell-envp-r2 |", /* Re-aim (shell-envp-r2): this lane's ledger row admitted sorted */
         "| shell-r3-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3c-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
@@ -11287,13 +11289,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 16987)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate
+        "census:SHELL" => "(SHELL, 17007)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "16_987", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987
+        "census:SHELL_k" => "17_007", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -12564,3 +12566,11 @@ pub mod r_rev_uart_rx_r1_1;
 // sides. Decl appended at END — every prior END-reaching reader
 // carries the successor_admits hatch.
 pub mod r_door_3_l2;
+// corr/shell-envp-r2 — closes R-SER1-1 (rev/shell-envp-r1-1, merged):
+// `cmd_run`'s name + argv tokens now gate `u19_val_wire` before the
+// bounds clip and before pm_open (`run: bad byte`, the typed class)
+// instead of dying generic `malformed` inside spawn_runv's pack
+// probe post-door. n-SE-R1-2 disposed: `u19_list` prints a `* ` mark
+// column on exported rows. n-SE-R1-1 documented accepted-hardening —
+// the bind-wide gate keeps stored==wire-clean as the invariant.
+pub mod r_shell_envp_r2;

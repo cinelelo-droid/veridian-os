@@ -1,0 +1,89 @@
+TIMESTAMP: 2026-09-28T05:52:46Z
+BASE: origin/hoplite/parion-f1e092d0 @ 9e81cc8deaa8928e7184567d22205fec38ef2760
+BRANCH: corr/shell-envp-r2
+VERDICT: R-SER1-1 CLOSED — cmd_run gates program name + argv tokens through u19_val_wire (0x20..=0x7e) BEFORE bounds clip and BEFORE pm_open; typed 'run: bad byte' refusal replaces generic 'malformed' after the door opened. n-SE-R1-2 DISPOSED (u19_list '* ' exported mark column). n-SE-R1-1 accepted-hardening documented in docs/corr/SHELL-ENVP-R2-CORRECTIVE.md. Host suite green modulo the pre-existing intentional L-D3L1-1 defect pin (r_rev_door_3_l1_1::defect_budget_proof_unhooked_from_staging fails by design until that lane lands).
+GATES:
+[gate 1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$WT cargo test --manifest-path $WT/kernel/tests/r01a-host/Cargo.toml --lib
+failures:
+
+---- r_rev_door_3_l1_1::tests::defect_budget_proof_unhooked_from_staging stdout ----
+
+thread 'r_rev_door_3_l1_1::tests::defect_budget_proof_unhooked_from_staging' (29493) panicked at src/r_rev_door_3_l1_1.rs:295:9:
+L-D3L1-1: arm_budget does not stage its band row from the same enumerator the compile-time proof sweeps — the proof re-derives a second copy of the staged list in another file, so staging-list drift escapes the build-time check
+
+
+failures:
+    r_rev_door_3_l1_1::tests::defect_budget_proof_unhooked_from_staging
+
+test result: FAILED. 6544 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.43s
+
+error: test failed, to rerun pass `--lib`
+
+
+Exit code: 101
+
+`| tail -15` was parsed out (15 of 11802 total lines shown).
+[gate 2] bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+[gate 3] cargo check -p veridian-kernel --target x86_64-unknown-none (plain, virtio, bringup-self-tests, iommu-program) + veridian-shared/shell/userland_rt/assistant/init/registry/bootcheck
+=== kernel check features='' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.21s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== kernel check features='virtio' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.79s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== kernel check features='bringup-self-tests' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.64s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== kernel check features='iommu-program' ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.32s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== veridian-shared ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== shell ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.05s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== userland_rt ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== assistant ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.11s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== init ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== registry ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== bootcheck ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.37s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+[gate 4] crate tests from /tmp (veridian-vfs-core, microtensor-core, microtensor-kv-cache)
+=== crates/veridian-vfs-core ===
+test crates/veridian-vfs-core/src/lib.rs - (line 73) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+=== crates/microtensor-core ===
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== crates/microtensor-kv-cache ===
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

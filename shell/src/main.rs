@@ -554,6 +554,16 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         Some(sp) => (arg[..sp].trim(), arg[sp + 1..].trim()),
         None => (arg, ""),
     };
+    // corr/shell-envp-r2 (R-SER1-1): the name and every argv token
+    // gate the wire alphabet BEFORE the bounds clip and BEFORE
+    // pm_open — the same `u19_val_wire` set the bind gate uses — so
+    // a `$( )`-spliced byte outside 0x20..=0x7e refuses the typed
+    // `run: bad byte` class here rather than generic `malformed`
+    // inside spawn_runv's pack probe after the door opened.
+    if !u19_val_wire(name.as_bytes()) {
+        refuse_line(con, "run: bad byte");
+        return;
+    }
     if name.is_empty() || name.len() > sc::SPAWN_MAX_NAME_BYTES {
         refuse_line(con, "run: name exceeds the 28-byte member bound");
         return;
@@ -563,6 +573,10 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     let mut argc = 1usize;
     let mut clipped = false;
     for tok in tail.split(' ').filter(|t| !t.is_empty()) {
+        if !u19_val_wire(tok.as_bytes()) {
+            refuse_line(con, "run: bad byte");
+            return;
+        }
         if argc >= sc::SPAWN_ARGV_MAX || tok.len() >= sc::SPAWN_ARG_BYTES {
             clipped = true;
             break;
@@ -8278,16 +8292,22 @@ fn u19_var_restore(name: &[u8], save: Option<([u8; SHELL_VAR_VAL_MAX], usize, bo
 }
 
 /// `NAME=VAL` rows in insertion order — the `env` / bare `set` /
-/// bare `export` list.
+/// bare `export` list. corr/shell-envp-r2 (n-SE-R1-2): an exported
+/// row carries a `* ` mark column so the bare list shows which vars
+/// `run` will ship; unmarked rows print unchanged.
 #[inline(never)]
 fn u19_list(con: u64) {
     let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
     let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
     let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
     let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+    let exported = unsafe { &*(&raw const SHELL_VAR_EXPORTED) };
     for i in 0..SHELL_VARS_MAX {
         if nlens[i] == 0 {
             continue;
+        }
+        if exported[i] {
+            con_write(con, b"* ");
         }
         con_write(con, &names[i][..nlens[i] as usize]);
         con_write(con, b"=");

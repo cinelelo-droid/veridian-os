@@ -24,6 +24,13 @@
 //! alphabet for purely-local use. n-SE-R1-2 (n): bare
 //! `export`/`env`/`set` list every slot without marking which are
 //! exported — cosmetic observability gap, no wire effect.
+//!
+//! Re-aim (shell-envp-r2): the corr/shell-envp-r2 corrective closed
+//! R-SER1-1 (the defect pin's asserted shape now holds — it passes
+//! at post-fix truth) and disposed n-SE-R1-2 (`u19_list` prints a
+//! `* ` mark column on exported rows — the note pin re-derived to
+//! the disposed shape below). n-SE-R1-1 stays accepted hardening,
+//! documented in docs/corr/SHELL-ENVP-R2-CORRECTIVE.md.
 
 #[cfg(test)]
 mod tests {
@@ -285,16 +292,17 @@ mod tests {
         assert!(!set.contains("u19_mark_exported"));
     }
 
-    /// DEFECT R-SER1-1 (minor) — asserts the FIXED shape; FAILS on
-    /// the current tree. `cmd_run`'s program name and argv tokens
-    /// carry post-expansion bytes into `spawn_runv` with no wire
-    /// gate: a `$(cmd)` splice (fold covers `c <= b' '` only) lands
-    /// ≥0x7f/DEL bytes verbatim in `name`/`tail`, the token passes
-    /// the length-only checks, `pm_open` binds the epoch, and the
-    /// client pack probe refuses generic `malformed` AFTER the door
-    /// opened — the placement + legibility wart m-SE-1 closed on
-    /// envp, verbatim on the sibling leg. Fix shape: `u19_val_wire`
-    /// on the name and each token, `run: bad byte`, before pm_open.
+    /// DEFECT R-SER1-1 (minor) — asserts the FIXED shape. Re-aim
+    /// (shell-envp-r2): the corrective landed — `cmd_run` gates the
+    /// name and each argv token through `u19_val_wire` before the
+    /// bounds clip and before `pm_open`, refusing the typed
+    /// `run: bad byte` class; this pin now PASSES at post-fix truth.
+    /// (Pre-fix: a `$(cmd)` splice — fold covers `c <= b' '` only —
+    /// landed ≥0x7f/DEL bytes verbatim in `name`/`tail`, the token
+    /// passed the length-only checks, `pm_open` bound the epoch, and
+    /// the client pack probe refused generic `malformed` AFTER the
+    /// door opened — the placement + legibility wart m-SE-1 closed
+    /// on envp, verbatim on the sibling leg.)
     #[test]
     fn defect_run_argv_charset_past_door() {
         let shell = read_anchor(SHELL);
@@ -338,16 +346,24 @@ mod tests {
         );
     }
 
-    /// n-SE-R1-2 — NOTE PIN: `u19_list` (bare `export`/`env`/`set`)
-    /// prints every live slot with no exported marker — the mark is
-    /// unobservable from the shell. Cosmetic; no wire effect.
+    /// n-SE-R1-2 — DISPOSED by corr/shell-envp-r2: `u19_list` (bare
+    /// `export`/`env`/`set`) now reads the SHELL_VAR_EXPORTED arena
+    /// and prints a `* ` mark column on exported rows — the mark is
+    /// observable; unmarked rows print `NAME=value` unchanged.
+    /// Re-aim (shell-envp-r2): note pin re-derived to the disposed
+    /// shape (was `!list.contains("exported")`).
     #[test]
-    fn note_bare_list_shows_no_mark() {
+    fn note_bare_list_shows_mark() {
         let shell = read_anchor(SHELL);
         let list = fn_body(&shell, "fn u19_list");
-        assert!(
-            !list.contains("exported"),
-            "u19_list learned the mark — n-SE-R1-2 disposed"
+        assert_in_order(
+            list,
+            &[
+                "let exported = unsafe { &*(&raw const SHELL_VAR_EXPORTED) };",
+                "if nlens[i] == 0 {\n            continue;",
+                "if exported[i] {\n            con_write(con, b\"* \");",
+                "con_write(con, &names[i][..nlens[i] as usize]);",
+            ],
         );
     }
 
