@@ -10756,6 +10756,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u40", /* Re-aim (u40) */
         "r_u4",
         "r_u5",
+        "r_uart_rx",
         "r_ulib_audit1",
         "r_ulib_corr",
         "r_ulib_r1_corr",
@@ -11186,6 +11187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-gate-r2 |",
         "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
+        "| uart-rx |",
         "| ulib-r1-corr |",
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
@@ -11315,6 +11317,10 @@ pub fn current_value(key: &str) -> &'static str {
         "census:fatal_pm_pack" => "5",
         "census:fatal_kernel_panic" => "1",
         "census:fatal_kernel_interrupts" => "2",
+        // r_uart_rx: terminal-park sites in gauntlet sender_loop that
+        // demote to ambient before spinning (the elevated yield-park
+        // wedge fix).
+        "census:gauntlet_park_at_ambient_sites" => "42",
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -12230,7 +12236,6 @@ pub mod r_rev_pm_failure_domain_r1;
 // (loader ×10, pm_loader ×2, kernel MSI mint ×1 — flagged cap-graph
 // machinery), residuals documented and pinned.
 pub mod r_least_privilege;
-
 // Re-aim (pm-failure-domain-r2): corr/pm-failure-domain-r2 — the
 // corrective for R-PFD-R1-1 (the delete re-poll had no permanent-
 // refusal class: a post-foreign-erase bound-probe refusal — the
@@ -12265,7 +12270,6 @@ pub mod r_rev_least_privilege;
 // SYS_FRAME_MAP/PROTECT doors. Review defect pins re-derived at the
 // corrected text.
 pub mod r_least_privilege_r1;
-
 // Re-aim (pm-failure-domain-r2-rev-1): rev/pm-failure-domain-r2-1 —
 // hostile re-review of the merged probe-bind corrective
 // (docs/audits/REV-PM-FAILURE-DOMAIN-R2.md). Verdict REVISE —
@@ -12308,7 +12312,6 @@ pub mod r_audit_merge8;
 // marker, emergency-path claim marker, fail-closed pending mode, and
 // the unwired OPTIONAL status.
 pub mod r_rev_tcg_gate;
-
 // Re-aim (cnode-gates): audit/cnode-gates — authoritative
 // capability-space gating matrix (docs/audits/CNODE-GATES.md):
 // every cap-taking verb enumerated at gate-code level with its
@@ -12366,7 +12369,6 @@ pub mod r_rev_cnode_gates_d1;
 // documented disclosures). Second-run shape (RX answered, pm/vfs/blk
 // absent) assessed as TCG readiness skew, not a product bug.
 pub mod r_tcg_gate_r1;
-
 // Re-aim (audit-door-2): the audit-door-2 decl appends at END —
 // every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_audit_door2;
@@ -12382,7 +12384,6 @@ pub mod r_audit_door2;
 // non-decreasing-only, non-fatal exceptions inside the forbidden
 // class, fragment glob expansion + header-only ls proof.
 pub mod r_rev_tcg_gate_r1;
-
 // Re-aim (door-3): the door-3 decl appends at END — the
 // successor_admits hatch covers every prior END-reaching reader.
 pub mod r_door_3;
@@ -12400,11 +12401,8 @@ pub mod r_door_3;
 // is contrived today — fix direction carried in TCG-GATE.md).
 pub mod r_tcg_gate_r2;
 // Re-aim (pm-register): the pm-register decl appends at END —
-// every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_pm_register;
-
 // Re-aim (rev-door-3-1): the rev-door-3-1 decl appends at END — the
-// successor_admits hatch covers every prior END-reaching reader.
 pub mod r_rev_door3_1;
 // shell-envp: feat/shell-envp — `run` stages the SHELL_VAR table as
 // the RUNV envp (`NAME=value` ARG pushes in table order, envc ≤
@@ -12419,3 +12417,4 @@ pub mod r_shell_envp;
 // created_cap_rights; pm_loader twin mint stays armed WRITE-only, pinned
 // at current truth as R-PMREG-1).
 pub mod r_rev_pm_register_1;
+pub mod r_uart_rx;

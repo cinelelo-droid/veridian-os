@@ -276,15 +276,31 @@ guest FIFO fills. Console TX (the `outb` path) is fully live.
 Scripted input demonstrably worked 3 days earlier on this box: the
 committed g17 log `kernel/logs/solo-integration/ai-g17-run/logs/
 track-g17-tcg.log` (commit a9a907a9, 2026-09-24) shows `irq4 fired` +
-`rx byte` + `rx drained` + echoed commands. The regression window
-contains the u4 claimed-UART print gate (86a6866c) and the class-rrc
-merge (5034c8e9 — fused SYS_IOPORT_ENABLE hold + epoch removal); a
-failing `interrupt_bind`/`irq_ack`/`ioport_enable` on the rx thread
-would park it with a `FAIL reason=` print that the claim gate itself
-diverts — so the wedge is self-masking on the wire. Recommended
-follow-up lane: bisect IRQ4 delivery/rx-thread bring-up against
-qemu pipe chardev, or run with the claim never armed to read the
-held ring's `[CONSOLE] FAIL reason=` line directly.
+`rx byte` + `rx drained` + echoed commands.
+
+**RESOLVED by corr/uart-rx — guest-side scheduler starvation, not a
+UART/IRQ defect and not QEMU-side.** The UART-claim-held-ring read
+(claim arm disabled) showed the wedge was `[init-tx] registry lookup
+returned failure` inside bootcheck's `sender_loop`, not a console
+`FAIL reason=` line. `sender_loop` self-elevates to pri 140; on
+failure it parked in `loop { yield_now() }` — under strict-priority
+pick an elevated yielder is re-picked forever, starving every
+ambient-128 thread including the console's IRQ4/RX drain, so injected
+bytes sat in the guest FIFO undrained. Live-gdb demote of the parked
+thread to 128 un-wedged the machine instantly (byte -> irq4 -> drain
+-> echo -> probes answered). The lookup failure itself raced the
+spawn settle: a `for _ in 0..10 yield` at 140 gives the spawned
+ambient-128 twins zero CPU, so the registry arm landed after the
+single-shot lookup. Fix on this lane: terminal parks demote to
+ambient first (`park_at_ambient`), the lookup became a bounded retry
+rendezvous (each retry's recv parks the caller and hands the ambient
+band CPU), and the Phase-9 soak demotes before its send loop. Gate
+green again on tip: probes answered, zero forbidden lines.
+
+The named suspects were eliminated: the u4 claim gate (86a6866c) only
+masks prints — it did not create the wedge, and it hid the real
+failure line; the class-rrc merge (5034c8e9) touched capability
+mutation/ioport epochs, not scheduler select.
 
 This is the gate doing its job: none of the host pins could see it.
 

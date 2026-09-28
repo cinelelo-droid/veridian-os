@@ -276,6 +276,11 @@ mod tests {
         // current_value (decode_name census) -> 74.
         assert_eq!(users, 74, "central-table user census drifted");
 
+        assert_eq!(users, 71, "central-table user census drifted");
+        // Re-aim (uart-rx): +1 r_uart_rx reads current_value for the
+        // gauntlet park_at_ambient site census -> 72.
+        assert_eq!(users, 72, "central-table user census drifted");
+
 
     }
 

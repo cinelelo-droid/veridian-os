@@ -215,8 +215,11 @@ mod tests {
             ],
         );
         let f = flat(fsl);
+        // Re-aim (uart-rx): the park demotes via park_at_ambient — a
+        // raw yield-park at gauntlet priority starves the ambient band
+        // (the corr/uart-rx TCG-gate wedge).
         assert!(
-            f.contains("if!validate_demand_paging(){loop{yield_now();}}"),
+            f.contains("if!validate_demand_paging(){park_at_ambient();}"),
             "the leg's park-on-false arm is gone"
         );
     }

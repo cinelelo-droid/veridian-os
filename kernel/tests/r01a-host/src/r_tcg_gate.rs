@@ -285,6 +285,15 @@ mod tests {
             last_mod.trim() == "pub mod r_tcg_gate;"
                 || crate::successor_admits(last_mod.trim()),
             "r_tcg_gate must be the lib.rs END decl or a successor"
+
+        assert_eq!(
+            last_mod.trim(),
+            "pub mod r_tcg_gate;",
+            "r_tcg_gate must be the lib.rs END decl"
+        // Re-aim (uart-rx): the END-decl pin is the admission hatch —
+        // a successor lane's decl carries it forward.
+                || successor_admits(last_mod.trim()),
+            "lib.rs END decl is not r_tcg_gate"
         );
         let ledger = read_anchor(TRACK_U);
         assert!(ledger.contains("| tcg-gate |"), "ledger row missing");
