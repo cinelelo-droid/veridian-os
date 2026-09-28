@@ -10443,6 +10443,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge11", /* Re-aim (audit-merge-11): this lane's mod admitted sorted */
         "r_audit_merge12", /* Re-aim (audit-merge-12): this lane's mod admitted sorted */
         "r_audit_merge13", /* Re-aim (audit-merge-13): this lane's mod admitted sorted */
+        "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11049,6 +11050,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-11 |", /* Re-aim (audit-merge-11): this lane's row admitted sorted */
         "| audit-merge-12 |", /* Re-aim (audit-merge-12): this lane's row admitted sorted */
         "| audit-merge-13 |", /* Re-aim (audit-merge-13): this lane's row admitted sorted */
+        "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12956,3 +12958,10 @@ pub mod r_audit_merge13;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_probe_death_siblings;
+// Re-aim (audit-merge-14): the audit-merge-14 pin mod appends at END
+// — first-parent merge-fidelity audit of 71999dcb..cdaca26a (4
+// merges, verdict 0c/0M/0m/2n; n-AM14-1 resolve-to-one-side on an
+// equivalent-variant assert at 938fc074, n-AM14-2 one dropped Re-aim
+// annotation in r_audit_door1 at cdaca26a). Decl appended at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_audit_merge14;
