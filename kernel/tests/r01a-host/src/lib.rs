@@ -10521,6 +10521,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_echo_bounds", /* Re-aim (echo-bounds): this lane's mod admitted sorted */
         "r_echo_envp_argc0", /* Re-aim (echo-envp-argc0): this lane's mod admitted sorted */
         "r_echo_readback_r1",
         "r_evid1",
@@ -11230,6 +11231,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| post-wavec-corr2-runner |",
+        "| echo-bounds |", /* Re-aim (echo-bounds): this lane's ledger row admitted sorted */
         "| echo-envp-argc0 |", /* Re-aim (echo-envp-argc0): this lane's ledger row admitted sorted */
         "| echo-readback-r1 |",
         "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
@@ -13031,3 +13033,15 @@ pub mod r_echo_readback_r1;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_echo_envp_argc0;
+
+// Re-aim (echo-bounds): the feat/echo-bounds lane wire-attests the
+// spawn contract bounds on the same claimed-COM1 echo gate —
+// argv-overflow refusal (`run echo a..h` -> `run: argv exceeds the
+// contract bounds`, no spawn ACK), the missing-expectation arm
+// (`run echo --envp` -> code=32), envp-overflow refusal after a
+// for-loop export flood, and post-unset recovery to code=1 on a
+// fresh pid. Pins at
+// kernel/tests/r01a-host/src/r_echo_bounds.rs. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_echo_bounds;

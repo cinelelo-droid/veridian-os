@@ -114,10 +114,97 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     bare0_wait, _ = next_line(rb"wait pid=" + fifth_pid + rb" exited code=9", bare0_ack + 1)
     if bare0_wait >= next_prompt:
         return False, "bare RUN PID-bound code=9 absent"
+    if stage == "bare0":
+        return True, (
+            f"argument pid={first_pid.decode()} code=3; bare pid={second_pid.decode()} code=1; "
+            f"envp pid={third_pid.decode()} code=30 pid={fourth_pid.decode()} code=31; "
+            f"bare-RUN pid={fifth_pid.decode()} code=9"
+        )
+    # echo-bounds legs: the contract bounds are refusal-shaped on the
+    # wire. argv-overflow must produce the typed refuse line and NO
+    # spawn ACK (a silent clip would spawn a truncated argv readback);
+    # the missing-expectation arm is a real child exit (code=32); the
+    # envp-overflow refuse is staged after a for-loop floods exports;
+    # recovery after unset re-runs the bare command to code=1.
+    av_cmd, _ = next_line(rb"veridian> run echo a b c d e f g h", bare0_wait + 1)
+    if av_cmd == len(lines):
+        return False, "argv bound command not echoed by shell"
+    next_prompt, _ = next_line(rb"veridian> .*", av_cmd + 1)
+    av_refuse, _ = next_line(
+        rb"run: argv exceeds the contract bounds \(8 entries, 32 bytes each\)",
+        av_cmd + 1,
+    )
+    if av_refuse >= next_prompt:
+        return False, "argv bound typed refusal absent"
+    av_ack, _ = next_line(rb"spawned echo pid=[0-9]+ state=live", av_cmd + 1)
+    if av_ack < next_prompt:
+        return False, "argv bound spawned a child (clip smuggled)"
+    if stage == "argv-bound":
+        return True, "argv bound refused pre-door"
+    miss_cmd, _ = next_line(rb"veridian> run echo --envp", av_refuse + 1)
+    if miss_cmd == len(lines):
+        return False, "envp missing-arg command not echoed by shell"
+    miss_ack, sixth = next_line(rb"spawned echo pid=([0-9]+) state=live", miss_cmd + 1)
+    next_prompt, _ = next_line(rb"veridian> .*", miss_cmd + 1)
+    if sixth is None or miss_ack >= next_prompt:
+        return False, "envp missing-arg spawn ACK absent"
+    sixth_pid = sixth.group(1)
+    if sixth_pid == fifth_pid:
+        return False, "envp missing-arg reused bare-RUN PID"
+    miss_wait, _ = next_line(rb"wait pid=" + sixth_pid + rb" exited code=32", miss_ack + 1)
+    if miss_wait >= next_prompt:
+        return False, "envp missing-arg PID-bound code=32 absent"
+    if stage == "envp-missing":
+        return True, f"envp missing-arg pid={sixth_pid.decode()} code=32"
+    over_for, _ = next_line(
+        rb"veridian> for v in 1 2 3 4 5 6 7 8; do export EN_V\$v=x; done", miss_wait + 1
+    )
+    if over_for == len(lines):
+        return False, "envp overflow export loop not echoed by shell"
+    # envp-over/recover legs inject two commands back-to-back; the
+    # second pre-buffers on the FIFO, so its echo lands bare and the
+    # belated prompt glues onto the command's first output line.
+    over_cmd, _ = next_line(rb"(?:veridian> )?run echo", over_for + 1)
+    if over_cmd == len(lines):
+        return False, "envp overflow run command not echoed by shell"
+    over_refuse, _ = next_line(
+        rb"(?:veridian> )?run: envp exceeds the contract bounds \(8 entries, 32 bytes each\)",
+        over_cmd + 1,
+    )
+    if over_refuse == len(lines):
+        return False, "envp overflow typed refusal absent"
+    next_prompt, _ = next_line(rb"veridian> .*", over_refuse + 1)
+    over_ack, _ = next_line(rb"spawned echo pid=[0-9]+ state=live", over_cmd + 1)
+    if over_ack < next_prompt:
+        return False, "envp overflow spawned a child (clip smuggled)"
+    if stage == "envp-over":
+        return True, "envp overflow refused pre-door"
+    rec_for, _ = next_line(
+        rb"veridian> for v in 1 2 3 4 5 6 7 8; do unset EN_V\$v; done", over_refuse + 1
+    )
+    if rec_for == len(lines):
+        return False, "envp recovery unset loop not echoed by shell"
+    rec_cmd, _ = next_line(rb"(?:veridian> )?run echo", rec_for + 1)
+    if rec_cmd == len(lines):
+        return False, "envp recovery run command not echoed by shell"
+    # The belated prompt may glue onto the ACK/wait lines, so this
+    # leg binds by position, not by prompt-window.
+    rec_ack, seventh = next_line(
+        rb"(?:veridian> )?spawned echo pid=([0-9]+) state=live", rec_cmd + 1
+    )
+    if seventh is None:
+        return False, "envp recovery spawn ACK absent"
+    seventh_pid = seventh.group(1)
+    if seventh_pid == sixth_pid:
+        return False, "envp recovery reused missing-arg PID"
+    rec_wait, _ = next_line(
+        rb"(?:veridian> )?wait pid=" + seventh_pid + rb" exited code=1", rec_ack + 1
+    )
+    if rec_wait == len(lines):
+        return False, "envp recovery PID-bound code=1 absent"
     return True, (
-        f"argument pid={first_pid.decode()} code=3; bare pid={second_pid.decode()} code=1; "
-        f"envp pid={third_pid.decode()} code=30 pid={fourth_pid.decode()} code=31; "
-        f"bare-RUN pid={fifth_pid.decode()} code=9"
+        f"argv bound refused; missing-arg pid={sixth_pid.decode()} code=32; "
+        f"envp overflow refused; recovery pid={seventh_pid.decode()} code=1"
     )
 
 
@@ -126,8 +213,11 @@ def main() -> int:
     parser.add_argument("log", type=Path)
     parser.add_argument(
         "--stage",
-        choices=("export", "args", "bare", "envp-pos", "envp-neg", "bare0"),
-        default="bare0",
+        choices=(
+            "export", "args", "bare", "envp-pos", "envp-neg", "bare0",
+            "argv-bound", "envp-missing", "envp-over", "envp-recover",
+        ),
+        default="envp-recover",
     )
     parser.add_argument("--from-offset", type=int, default=0)
     parser.add_argument("--quiet", action="store_true")

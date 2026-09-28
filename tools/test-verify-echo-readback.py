@@ -22,9 +22,22 @@ GOOD = (
     b"spawned echo pid=11 state=live\r\nwait pid=11 exited code=31\r\n"
     b"veridian> run --bare echo\r\nspawned echo pid=12 state=live\r\n"
     b"wait pid=12 exited code=9\r\n"
+    b"veridian> run echo a b c d e f g h\r\n"
+    b"run: argv exceeds the contract bounds (8 entries, 32 bytes each)\r\n"
+    b"veridian> run echo --envp\r\nspawned echo pid=14 state=live\r\n"
+    b"wait pid=14 exited code=32\r\n"
+    b"veridian> for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done\r\n"
+    b"run echo\r\n"  # second injected line pre-buffers: bare echo,
+    # belated prompt glues onto the refusal output
+    b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n"
+    b"veridian> for v in 1 2 3 4 5 6 7 8; do unset EN_V$v; done\r\n"
+    b"run echo\r\n"
+    b"veridian> spawned echo pid=15 state=live\r\n"
+    b"wait pid=15 exited code=1\r\n"
 )
 
-ALL_STAGES = ("export", "args", "bare", "envp-pos", "envp-neg", "bare0")
+ALL_STAGES = ("export", "args", "bare", "envp-pos", "envp-neg", "bare0",
+            "argv-bound", "envp-missing", "envp-over", "envp-recover")
 
 
 class EchoReadbackTest(unittest.TestCase):
@@ -65,8 +78,40 @@ class EchoReadbackTest(unittest.TestCase):
             GOOD.replace(b"pid=12 exited code=9", b"pid=12 exited code=1"),
             GOOD.replace(b"pid=12 exited code=9", b"pid=12 exited code=0"),
             GOOD.replace(b"wait pid=12 exited code=9\r\n", b""),
+            # echo-bounds legs: the argv/envp overflow refusals are
+            # child-free by contract — a spawned ACK in the refuse
+            # window is a smuggled clip; the missing-arg arm is a real
+            # code=32 child; recovery re-binds code=1 on a fresh pid.
+            GOOD.replace(b"veridian> run echo a b c d e f g h\r\n", b""),
+            GOOD.replace(b"run: argv exceeds the contract bounds (8 entries, 32 bytes each)\r\n", b""),
+            GOOD.replace(b"run: argv exceeds the contract bounds", b"run: argv silently clipped"),
+            GOOD.replace(b"veridian> run echo --envp\r\n", b""),
+            GOOD.replace(b"spawned echo pid=14 state=live", b"spawned echo pid=12 state=live"),
+            GOOD.replace(b"pid=14 exited code=32", b"pid=14 exited code=31"),
+            GOOD.replace(b"veridian> for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done\r\n", b""),
+            GOOD.replace(b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n", b""),
+            GOOD.replace(b"veridian> for v in 1 2 3 4 5 6 7 8; do unset EN_V$v; done\r\n", b""),
+            GOOD.replace(b"veridian> spawned echo pid=15 state=live", b"veridian> spawned echo pid=14 state=live"),
+            GOOD.replace(b"pid=15 exited code=1", b"pid=15 exited code=0"),
+            GOOD.replace(b"wait pid=15 exited code=1\r\n", b""),
         ):
-            self.assertFalse(verifier.verify(bad, "bare0")[0], bad)
+            self.assertFalse(verifier.verify(bad, "envp-recover")[0], bad)
+
+    def test_refusal_legs_reject_spawned_children(self):
+        # An ACK inside a refusal window is a smuggled clip, not a
+        # pass — every refuse leg must stay child-free.
+        smuggle = GOOD.replace(
+            b"run: argv exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+            b"spawned echo pid=14 state=live\r\n"
+            b"run: argv exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+        )
+        self.assertFalse(verifier.verify(smuggle, "envp-recover")[0])
+        smuggle = GOOD.replace(
+            b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+            b"spawned echo pid=16 state=live\r\n"
+            b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+        )
+        self.assertFalse(verifier.verify(smuggle, "envp-recover")[0])
 
     def test_refuses_stale_or_out_of_order_answers(self):
         self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args")[0])
