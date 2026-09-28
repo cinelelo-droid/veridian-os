@@ -477,13 +477,13 @@ mod tests {
             "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
         ] {
             assert!(
-                read_anchor(f).contains("rows, 432"), // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed needle: rows, 430) // Re-aim (tcg-echo-readback): live -> 432.
+                read_anchor(f).contains("rows, 433"), // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed needle: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): needle 432 -> 433.
                 "{f} row census not re-aimed"
             );
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 432, "TRACK-U |-row census live recount drifted"); // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432.
+        assert_eq!(rows, 433, "TRACK-U |-row census live recount drifted"); // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
     }

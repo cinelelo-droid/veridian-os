@@ -10727,6 +10727,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ts2_r2",
         // Re-aim (rev-ts2-r3): re-review pin file admitted sorted.
         "r_rev_ts2_r3",
+        // Re-aim (rev-tcg-echo-readback-1): review module admitted.
+        "r_rev_tcg_echo_readback_1",
         // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
         "r_rev_uart_rx_1",
         // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
@@ -11265,6 +11267,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-tcg-ci-1 |",
         // Re-aim (rev-tcg-ci-r1): re-review ledger row admitted sorted.
         "| rev-tcg-ci-r1 |",
+        // Re-aim (rev-tcg-echo-readback-1): review row admitted.
+        "| rev-tcg-echo-readback-1 |",
         // Re-aim (rev-tcg-smoke-2): review ledger row admitted sorted.
         "| rev-tcg-smoke-2 |",
         // Re-aim (rev-tcg-smoke-2-r1): re-review ledger row admitted sorted.
@@ -13003,3 +13007,6 @@ pub mod r_rev_registry_2_r1;
 pub mod r_rev_user_elf_args;
 
 pub mod r_tcg_echo_readback;
+
+// Re-aim (rev-tcg-echo-readback-1): review pin at END.
+pub mod r_rev_tcg_echo_readback_1;
