@@ -10738,6 +10738,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcb_corr",
         "r_tcb_r1_corr",
         "r_tcb_rev1",
+        // Re-aim (tcg-ci): this lane's pin file admitted sorted.
+        "r_tcg_ci",
         "r_tcg_gate",
         // Re-aim (tcg-gate-r1): corrective pin file admitted sorted.
         "r_tcg_gate_r1",
@@ -11217,6 +11219,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| sys-rev-1 |",
         "| tcb-r1-corr |",
         "| tcb-rev-1 |",
+        // Re-aim (tcg-ci): this lane's ledger row admitted sorted.
+        "| tcg-ci |",
         "| tcg-gate |",
         // Re-aim (tcg-gate-r1): corrective ledger row admitted sorted.
         "| tcg-gate-r1 |",
@@ -12584,7 +12588,6 @@ pub mod r_shell_envp_r2;
 // superseded line-texts are f92041bf's two in-merge census fusions
 // and the stale cells deduped by 0a38d615.
 pub mod r_audit_merge9;
-
 // `r_rev_door_3_l2_1` — the rev/door-3-l2-1 hostile review of merged
 // corr/door-3-l2 (verdict SOUND — 0c/0M/0m/0L/2n): enumerators sole
 // staging source, sweep domain ≡ production input domain, wire bytes
@@ -12592,3 +12595,10 @@ pub mod r_audit_merge9;
 // cells re-derived. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_rev_door_3_l2_1;
+// feat/tcg-ci — CI wiring for the TCG boot-smoke gate:
+// .github/workflows/tcg-smoke.yml runs tools/check-boot-smoke.sh on
+// every push + pull_request (dedicated workflow so the every-push
+// trigger does not widen host.yml's hoplite/** scope). Decl appended
+// at END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_tcg_ci;

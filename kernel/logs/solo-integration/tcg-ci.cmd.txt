@@ -1,0 +1,60 @@
+TIMESTAMP: 2026-09-28T06:14:54Z
+BASE: 9baa285f (origin/hoplite/parion-f1e092d0)
+BRANCH: feat/tcg-ci
+VERDICT: TCG boot-smoke gate wired into CI — new workflow
+  .github/workflows/tcg-smoke.yml runs tools/check-boot-smoke.sh
+  --timeout 1200 on every push (branches: ['**']) + every
+  pull_request, ubuntu-latest, pinned nightly-2026-09-02 toolchain with
+  x86_64-unknown-none + x86_64-unknown-uefi targets,
+  qemu-system-x86/ovmf/binutils installed via apt, cargo cache,
+  job timeout-minutes 60, failure-only actions/upload-artifact of
+  target/runs/boot-smoke-*/ (serial.log + build.log + cmd sidecar).
+  Dedicated workflow so the every-push trigger does not widen
+  host.yml's hoplite/** scope; check-abi-freeze.sh never calls the
+  gate (r_tcg_gate* invariant preserved). Script untouched; zero
+  production bytes.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     tail: test result: ok. 6559 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+     (r_tcg_ci: 3 tests — workflow_wires_the_gate,
+     wiring_boundaries_hold, lane_bookkeeping)
+
+  2. bash tools/check-abi-freeze.sh
+     tail:
+       PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+       PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+       PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.19s
+     cargo check ... --features virtio          tail: Finished in 3.41s
+     cargo check ... --features bringup-self-tests  tail: Finished in 2.65s
+     cargo check ... --features iommu-program      tail: Finished in 3.12s
+     cargo check -p veridian-shared -p shell -p userland_rt -p assistant \
+       -p init -p registry -p bootcheck -p pm --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.03s
+
+  4. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml
+     tail: test result: ok. 1191 passed; 0 failed
+     cargo test --manifest-path <repo>/crates/microtensor-core/Cargo.toml
+     tail: test result: ok. 63 passed; 0 failed
+     cargo test --manifest-path <repo>/crates/microtensor-kv-cache/Cargo.toml
+     tail: test result: ok. 15 passed; 0 failed
+
+  5. LIVE GATE RUN (the job's own command, local evidence):
+     ./tools/check-boot-smoke.sh --timeout 1200
+     tail:
+       [check-boot-smoke] fed LF to console evidence client (closes the READ-poll epoch)
+       [check-boot-smoke] UART claimed — switching to UART-direct evidence set
+       [check-boot-smoke] probes injected: ls, ps
+       [check-boot-smoke] qemu stop reason: markers-complete (mode: claimed)
+       [check-boot-smoke] PASS — boot smoke markers verified (mode=claimed), no forbidden lines
+     run sidecar fields: lf_injected=1, mode=claimed, probes_injected=ls,ps,
+     stop_reason=markers-complete, log_bytes=33537,
+     log_sha256=e80ce841043118a626f23f31138ec45e50c9dce55ab8c3fc9ad90d02a89e8199
+     VERDICT: PASS — evidence committed as
+     kernel/logs/solo-integration/tcg-ci.serial.log +
+     tcg-ci.boot-smoke.cmd.txt (git add -f; *.log is gitignored)
