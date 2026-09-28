@@ -478,6 +478,8 @@ mod tests {
         // central table — absorbed count 91.
         // Re-aim (tcg-smoke-2-r2): r_tcg_smoke2_r1 joins the table —
         // absorbed count 92.
+        // Re-aim (audit-merge-12): r_audit_merge12 reads the central
+        // table — absorbed count 92.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
                 .contains("users, 92"),

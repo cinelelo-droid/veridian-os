@@ -10441,6 +10441,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge9", /* Re-aim (audit-merge-9): this lane's mod admitted sorted */
         "r_audit_merge10", /* Re-aim (audit-merge-10): this lane's mod admitted sorted */
         "r_audit_merge11", /* Re-aim (audit-merge-11): this lane's mod admitted sorted */
+        "r_audit_merge12", /* Re-aim (audit-merge-12): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
@@ -11034,6 +11035,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-9 |", /* Re-aim (audit-merge-9): this lane's row admitted sorted */
         "| audit-merge-10 |", /* Re-aim (audit-merge-10): this lane's row admitted sorted */
         "| audit-merge-11 |", /* Re-aim (audit-merge-11): this lane's row admitted sorted */
+        "| audit-merge-12 |", /* Re-aim (audit-merge-12): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -11505,6 +11507,7 @@ pub fn expected_count(path: &str) -> usize {
         // userland_rt/src module census pins every file's LoC.
         "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
         "userland_rt/src/d3_len.rs" => 46,
+        "shell/src/main.rs" => 17_212, /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -12854,3 +12857,13 @@ pub mod r_rev_ss_r1;
 // now fails a pid shared by two distinct live rows). Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_ts2_r2_corr;
+
+// Re-aim (audit-merge-12): the audit-merge-12 pin mod appends at END
+// — first-parent merge-fidelity audit of 1280fc0e..0ec1ac02 (5
+// merges, verdict 0c/0M/4m/1n; F-AM12-1 double-assert union at
+// 326b2d55 healed by 38d8c985+1c5a97d1, F-AM12-2 dup scope-census
+// pair at 007d8510 healed by 14542dba, F-AM12-3 torn union-splice in
+// r_userlandrt_r1_corr at fa48eb71 healed by 538cadf5+fef54920,
+// F-AM12-4 same class at 13e356b5 healed by 0ec1ac02). Decl appended
+// successor_admits hatch.
+pub mod r_audit_merge12;
