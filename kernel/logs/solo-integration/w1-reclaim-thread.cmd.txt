@@ -53,7 +53,9 @@ GATES:
   --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
   TAIL: test result: ok. 6871 passed; 0 failed; 19 ignored (lane head);
   re-derived at the wave1/integration merge: test result: ok.
-  6887 passed; 0 failed; 19 ignored
+  6887 passed; 0 failed; 19 ignored; at the second integration merge
+  (integrator's feat+rev+corr of this lane + linux-guest-kvm):
+  test result: ok. 6913 passed; 0 failed; 19 ignored
 - ABI freeze: bash tools/check-abi-freeze.sh
   TAIL: PASS (amendment-backed drift): 8 drifted row(s) covered by
   1 new marker(s) / PASS: frozen surface identical to committed
@@ -68,22 +70,31 @@ GATES:
   iommu-program — all clean (only the standing core
   future-incompat note).
 
-CENSUS: TRACK-U `|` rows = 442 (one row appended at END);
-successor_admits MODS/ROWS own entries appended sorted per
-convention; measured census cells re-aimed at merged truth across
-the pin web (kernel/src 149,637→150,050 / unsafe 574→575 /
-asm 138→139 / space.rs 10,883→11,194) with // Re-aim
-(w1-reclaim-thread) markers; ABI frozen at 1.0 (§8 amendment
-A-G19-1 covers the two body drifts).
+CENSUS: TRACK-U `|` rows = 442 at lane head, 448 at merged truth
+(one row appended at END); successor_admits MODS/ROWS own entries
+appended sorted per convention; measured census cells re-aimed at
+merged truth across the pin web (kernel/src 149,637→150,082 /
+unsafe 574→575 / asm 138→139 / space.rs 10,883→11,226) with
+// Re-aim (w1-reclaim-thread) / (merge-w1-reclaim-thread) markers;
+ABI frozen at 1.0 (§8 amendment A-G19-1 covers the two body
+drifts).
 
 MERGE-ORDER DISCLOSURE: merged wave1/integration (sibling lanes
 dma-unmap-tcg + rev-w1-dma-unmap-tcg) — all conflicts clerical:
 TRACK-U census re-aimed 443->444, MODS union (r_w1_dma_unmap_tcg <
 r_w1_reclaim_thread), zero-production whitelist admits this lane's
 kernel/src + baked manifest paths, evid_rev1 naming bound +1
-(A-G19-1). The thread mechanism extends the existing
-deferred-reclaim machinery; every previously pinned surface is
-byte-identical (r19_*/r21_2/r35_2/r35_5/r36_6/p37_rev stay green).
+(A-G19-1). Second merge of wave1/integration tip b9735798
+(integrator's own feat+rev+corr merge of this lane +
+w1-linux-guest-kvm + rev): all conflicts resolved to theirs; their
+tip carried 6 stray '||||||| 83cfef9f' conflict-marker lines
+(lib.rs x5, TRACK-U x1 — the F-AM10-2 defect class) removed
+verbatim, and their unre-aimed corr delta re-aimed at merged truth
+(kernel/src 150,050->150,082 / space.rs 11,194->11,226 / rows
+443..445->448) per the measured-census convention. The thread
+mechanism extends the existing deferred-reclaim machinery; every
+previously pinned surface is byte-identical
+(r19_*/r21_2/r35_2/r35_5/r36_6/p37_rev stay green).
 CI note: GitHub Actions jobs fail in ~4s with zero steps on every
 push (runner provisioning outage — identical on the sibling PR);
 local gates above are the evidence.

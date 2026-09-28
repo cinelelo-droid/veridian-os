@@ -10510,6 +10510,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
+        // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
+        "r_corr_w1_reclaim_thread",
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -10751,6 +10753,9 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-vfs-reap): re-review pin file admitted sorted.
         "r_rev_vfs_reap",
         "r_rev_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
+        "r_rev_w1_linux_guest_kvm", /* Re-aim (merge-w1-linux-guest-kvm): review pin mod admitted sorted */
+        // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
+        "r_rev_w1_reclaim_thread",
 
 
         "r_s1_corr",
@@ -10879,6 +10884,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr",
         "r_vmm_rev1",
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
+        "r_w1_linux_guest_kvm", /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_wave4_corr",
@@ -11128,6 +11134,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
+        // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
+        "| corr-w1-reclaim-thread |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11193,6 +11201,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (least-privilege-r1): corrective ledger row admitted sorted.
         "| least-privilege-r1 |",
         "| least-privilege-rev-1 |", /* Re-aim (least-privilege-rev-1): this lane's ledger row admitted sorted */
+        "| linux-guest-kvm |", /* Re-aim (linux-guest-kvm): this lane's ledger row admitted sorted */
         "| llm-r1-corr |",
         "| llm-r1-rev |",
         "| llm-r2-corr |",
@@ -11309,6 +11318,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
+        // Re-aim (rev-w1-linux-guest-kvm): review ledger row admitted sorted.
+        "| rev-w1-linux-guest-kvm |",
+        // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
+        "| rev-w1-reclaim-thread |",
         "| rev-wave5 |",
         "| rev-w1-dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -11484,11 +11497,11 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "150_050", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "150_082", // Re-aim (merge-w1-reclaim-thread corr): +32 — unclaim rollback // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
 // Re-aim (merge class3-r2-corr): END-append union.
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "150_050", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "150_082", // Re-aim (merge-w1-reclaim-thread corr): +32 — unclaim rollback // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -13132,6 +13145,29 @@ pub mod r_w1_dma_unmap_tcg;
 // successor_admits hatch.
 pub mod r_rev_w1_dma_unmap_tcg;
 
+// W1 linux-guest-kvm (feat/w1-linux-guest-kvm): the KI-2 carrier leg —
+// the authored Buildroot linux-guest image + the domain-side vmm_smoke
+// machinery driven under KVM nested VMX on the K-Intel launch block
+// (`-accel kvm -cpu host` on vmx silicon). Executed legs recorded
+// verbatim (KVM-Intel probe pass; KV-U-1 ring-3 stall finding; the
+// carrier's TCG control serial); the /init leg and every carried leg
+// are authored-run-ready-parked behind the ring-3 wall and the
+// host-gated VMX run arm. Pins at
+// kernel/tests/r01a-host/src/r_w1_linux_guest_kvm.rs. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_w1_linux_guest_kvm;
+
+// W1 linux-guest-kvm review (rev/w1-linux-guest-kvm): hostile
+// independent review of lane linux-guest-kvm (PR #25) — re-derives
+// every claimed marker at committed-serial level, audits the parked
+// roster, the runner diff, KV-U-1/KV-SMP-1 characterizations, and
+// gate claims. Verdict SOUND — 0c/0M/2m/2n. Pins at
+// kernel/tests/r01a-host/src/r_rev_w1_linux_guest_kvm.rs (4
+// expected-red defect pins on the findings). Decl appended at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_rev_w1_linux_guest_kvm;
+
 // W1 reclaim-thread (G-19-1 / R-20-1) — the dedicated kernel reclaim
 // thread: doors keep claim + enqueue only, the thread runs the ratified
 // body/revalidate/free drain in an IF=1 non-IRQ context. Pins at
@@ -13140,3 +13176,26 @@ pub mod r_rev_w1_dma_unmap_tcg;
 // at END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_w1_reclaim_thread;
+
+// Hostile independent review of `feat/w1-reclaim-thread` — REVISE
+// 0c/1M/1m/1n (docs/reviews/REVIEW-W1-RECLAIM_THREAD.md): the suite is
+// red on the lane branch (the A-G19-1 amendment's surface sections
+// were never admitted by r_evid_rev1's naming bound — falsified
+// "6871/0" gate evidence), plus two cheap hygiene findings. Expected-red
+// defect pins at kernel/tests/r01a-host/src/r_rev_w1_reclaim_thread.rs;
+// sidecar at kernel/logs/solo-integration/rev-w1-reclaim-thread.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w1_reclaim_thread;
+
+// Corrective closing the review's three findings on `w1-reclaim-thread`:
+// the A-G19-1 amendment admitted by name in r_evid_rev1's bound
+// (F-W1-RECLAIM_THREAD-1), real un-claim roll-backs on both push-fail
+// arms plus a matching lane-doc claim (F-W1-RECLAIM_THREAD-2), and the
+// scoped-pop comment's true lock-order reason
+// (F-W1-RECLAIM_THREAD-3). Pins at
+// kernel/tests/r01a-host/src/r_corr_w1_reclaim_thread.rs; sidecar at
+// kernel/logs/solo-integration/corr-w1-reclaim-thread.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w1_reclaim_thread;

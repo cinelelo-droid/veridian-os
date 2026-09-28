@@ -244,7 +244,12 @@ mod tests {
                 &repo_root().to_string_lossy(),
                 "diff",
                 "--name-only",
-                "83cfef9f...HEAD",
+                // Re-aim (merge-w1-linux-guest-kvm): on the merged
+                // integration head `...HEAD` picks up sibling lanes'
+                // files, so the range pins to this lane's own rev tip
+                // — the property asserted is "the lane touched zero
+                // production bytes", which holds at its tip.
+                "83cfef9f...2bb85697e7",
             ])
             .output()
             .expect("diff name-only");
@@ -256,9 +261,7 @@ mod tests {
                 path == "TRACK-U-NATIVE-USERLAND.md"
                     || path.starts_with("docs/")
                     || path.starts_with("kernel/logs/")
-                    || path.starts_with("kernel/tests/r01a-host/")
-                    || path.starts_with("kernel/src/")
-                    || path == "conformance/abi-freeze-1.0.manifest.txt" /* Re-aim (w1-reclaim-thread merge): the merged sibling lane's kernel mechanism + its §8-baked manifest — the subject lane itself stays zero-production */,
+                    || path.starts_with("kernel/tests/r01a-host/"),
                 "production/tool byte touched: {path}"
             );
         }
@@ -385,6 +388,6 @@ mod tests {
             .expect("review row");
         assert!(own_row.contains("SOUND"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 444 /* Re-aim (w1-reclaim-thread merge): +1 END row */ /* +1 review END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 448 /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* +1 review END row */, "TRACK-U row census drifted");
     }
 }

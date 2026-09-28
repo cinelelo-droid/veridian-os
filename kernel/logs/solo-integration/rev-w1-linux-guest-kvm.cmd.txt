@@ -1,0 +1,77 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: a6e8f6a7 (feat/w1-linux-guest-kvm head, PR #25; lane base 83cfef9f
+  == origin/wave1/integration tip == origin/corr2/echo-gate-defaults-rev2)
+BRANCH: rev/w1-linux-guest-kvm
+SCOPE: hostile independent review of lane linux-guest-kvm (read-only on
+  production files and the lane's files — review artifacts only):
+  every claimed PASS/marker grepped verbatim in committed logs under
+  kernel/logs/kvm-linux-guest/; parked-leg roster audited per-leg vs
+  kernel/logs/r41-k/NOTES.md; KV-U-1/KV-SMP-1 "environment" labels
+  re-derived against the committed serials + kernel source
+  (scheduler.rs:3013-3024 LAPIC-oneshot first dispatch, timer.rs:55-83
+  t<=3 print cap, smp.rs:197-215 LegacyBootstrapDeadline::new(100_000)
+  legacy arm + smp.rs:1230 panic, vm.rs:1545 VMX run-arm refusal);
+  runner diff (--vendor auto|amd|intel, --linux-guest-carrier) audited
+  minimal; TCG control path confirmed untouched (no TCG surface in
+  the script — controls are the doc's manual QEMU invocations);
+  gates re-run; pin file r_rev_w1_linux_guest_kvm + lib.rs
+  END/MODS/ROWS admissions + TRACK-U END row + census re-aim 442->443
+  (18 cells / 16 files). Zero production bytes.
+
+VERDICT: SOUND — 0c/0M/2m/2n. Lane's PARTIAL stands on committed
+  evidence; every claimed marker verbatim; parked roster honest;
+  gates reproduce.
+
+FINDINGS (expected-red defect pins assert the fixed shapes):
+  F-W1-LINUX_GUEST_KVM-1 (m) — doc :99-103 + lane sidecar :48-49 +
+    TRACK-U :805 assert a `-d int,guest_errors` sideband
+    ("Invalid read at addr 0xFED40000", ~833 reads/s "for the whole
+    window") with NO committed capture: grep -r '0xFED40000|
+    Invalid read|guest_errors' kernel/logs/ -> empty. Sole basis for
+    "guest is executing / stall-loop not dead CPU"; committed serials
+    cannot distinguish entered-and-looping from never-entered (the
+    t<=3 [TIMER DEBUG] cap hides whether ticks continue past 3).
+  F-W1-LINUX_GUEST_KVM-2 (m) — KV-SMP-1 labeled "environment" but its
+    committed serial (linux-guest-carrier.kvm-intel.log :10219-10233)
+    shows AP1 at stage 16 (PerCpuInitialized) when the "terminal"
+    panic fired, then AP1 completing stages 17-19 + OnlinePublished
+    (online_mask=0x3) + "[SCHED] AP Core 1 scheduler idle loop
+    started" AFTER the panic — the legacy 100k-spin-pause deadline
+    (host-frequency-dependent, not wall-clock) killed a progressing
+    AP. Kernel deadline-policy marginal exposed by nested-KVM AP
+    timing, not pure environment. (AP2/AP3 never left Selected —
+    that half may be environment: nested-KVM SIPI delivery.)
+  F-W1-LINUX_GUEST_KVM-3 (n) — doc :15 claims "128/256/512 MiB"
+    reproduction; no committed serial shows <=130 MiB usable RAM
+    (committed: 135/136/142/143/159/391/415). The committed -smp4
+    -m256 carrier serial is the RELEASE build ([BUILD] Building
+    kernel (release) :67) — the claimed debug first-pass serial is
+    absent; doc :113-122 cites the same file for both.
+  F-W1-LINUX_GUEST_KVM-4 (n) — linux-guest-carrier.tcg.log (158
+    lines: 0 devices + 0 authority records -> "request does not
+    resolve against inventory; spawn denied", a pre-topology-feature
+    carrier shape) committed but never narrated in the doc.
+
+GATES: (re-run on this box)
+  bash tools/check-abi-freeze.sh -> PASS exit 0
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=~/repos/veridian-os \
+    cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> 6868 passed; 0 failed; 19 ignored (matches lane's claim)
+  scoped --lib linux_guest -> 5 passed; 0 failed
+  cargo check -p veridian-kernel (4 feature profiles:
+    default / r02b-i2-bootstrap-slot / hypervisor / pci-program)
+    -> all Finished clean (E0133 warnings only); kernel untouched
+    by lane regardless.
+  cargo test --lib (this branch) -> 6874 passed; 4 failed —
+    the 4 expected-red defect_* pins (defect_m_lgk1_uncommitted_evidence,
+    defect_m_lgk2_kv_smp1_environment_overclaim,
+    defect_n_lgk3_repro_claims_uncommitted,
+    defect_n_lgk4_orphan_tcg_log_unnarrated); every other test incl.
+    all re-aimed census cells (rows 443 across 19 files) passes.
+
+REVIEW LIMITS: no QEMU re-run (KVM box access is the lane session's);
+  re-derivation is committed-serial greps + source reads + local
+  gate re-runs. PR #25 CI: all 18 jobs failed with no logs
+  (BlobNotFound) — identical pattern on PR #24 -> repo-wide billing
+  block, consistent with the lane sidecar's CI NOTE.
