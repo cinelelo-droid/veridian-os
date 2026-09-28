@@ -1,0 +1,96 @@
+TIMESTAMP: 2026-09-28T22:05:00Z
+BASE: 5a1b6c42 (rev/w1-reclaim-thread tip — review commit atop lane head 0e9384d5)
+BRANCH: corr/w1-reclaim-thread
+VERDICT: closes rev/w1-reclaim-thread's REVISE 0c/1M/1m/1n — all three findings fixed; the three expected-red defect pins go green because the defects are actually fixed
+SCOPE: naming-bound admission (r_evid_rev1 :354), real roll-back mechanism (space.rs `unclaim_reclaim` + both push-fail arms), scoped-pop comment correction, lane doc re-aim, review addendum, corr pin file + END lib.rs decl + TRACK-U END row + this sidecar. No census/MODS/ROWS cells in other files touched — the integrator batches those.
+
+FIX F-W1-RECLAIM_THREAD-1 (major — suite red, gate evidence falsified):
+r_evid_rev1.rs's :354 naming bound now admits
+`A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md` BY NAME with a
+`Re-aim (w1-reclaim-thread)` marker — the bound is extended to cover
+the lane's own §8 surface table, never weakened.
+`r_evid_rev1::notes_pinned` and the defect pin
+`r_rev_w1_reclaim_thread::defect_m_wrt1_decision_surface_bound_unadmitted`
+both go green.
+
+FIX F-W1-RECLAIM_THREAD-2 (minor — inert roll-back arms + doc overclaim):
+New `unclaim_reclaim(handle)` in space.rs removes the claimed-set entry
+(swap_remove under CLAIMED_RECLAIM.lock()) and arms the orphan sweep via
+mark_orphan_work() — the REV-03 generic fallback re-drives the slot on
+the next round. Both push-fail arms now call it: claim_reclaim_batch's
+Claimed-push arm releases inside its CAP_SPACE hold (the CAP_SPACE ->
+CLAIMED edge already exists), and hand_claims_to_thread collects refused
+handles and un-claims them AFTER the RECLAIM_WORK guard drops (work and
+claimed share rank 70 — un-claiming under the hold would mint a
+same-rank edge). The inert enqueue_pending_reclaim call on an
+already-claimed handle (guaranteed AlreadyQueued) is gone; the single
+legitimate call in the Retain arm remains. Provably unreachable today —
+|RECLAIM_WORK| <= |CLAIMED_RECLAIM| <= MAX_DMA_DOMAINS — but a violated
+bound no longer strands the claim. docs/tracku/W1_RECLAIM_THREAD.md's
+bound paragraph rewritten to match the mechanism: pushes cannot fail
+under the shared bound; a violated bound releases the claim to the
+orphan sweep — it does not re-enqueue in place (that would hit
+AlreadyQueued and strand). The defect pin
+`defect_m_wrt2_push_fail_paths_roll_back` goes green.
+
+FIX F-W1-RECLAIM_THREAD-3 (nit — comment cites a nonexistent purge):
+reclaim_thread_round's scoped-pop comment now cites the real reason —
+the work queue and CAP_SPACE share no legal hold pair, so a guard held
+across the complete's CAP_SPACE.lock() would mint a reversed rank-70 ->
+rank-10 edge under the order monitor — not a RECLAIM_WORK scrub that
+deliberately does not exist. The defect pin
+`defect_n_wrt3_round_comment_no_purge_scrub_claim` goes green.
+
+PINS: kernel/tests/r01a-host/src/r_corr_w1_reclaim_thread.rs —
+`f1_amendment_admitted_by_name`, `f2_rollback_is_real`,
+`f3_comment_cites_lock_order`, `f2_lane_doc_matches_mechanism`,
+`evidence_and_bookkeeping` (END ledger row, MODS/ROWS/END lib.rs
+admissions, own sidecar fields, TRACK-U census 444 re-aimed with a
+Re-aim (corr-w1-reclaim-thread) marker).
+
+GATES: scoped host suite `--lib reclaim` (cd /tmp,
+RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT set): 89 passed, 1 failed —
+the sole failure is r_w1_reclaim_thread::evidence_and_bookkeeping's
+`rows, 443` census cell (now 444; integrator-batched per mission).
+`--lib evid`: 74 passed, 10 failed — all 10 are census/recount cells in
+other files (9 TRACK-U `rows, 443` cells + r_evid_corr's kernel/src
+LoC recount now 150,082 after the +32-LoC roll-back); integrator-batched.
+All three defect pins and r_evid_rev1::notes_pinned green. ABI freeze
+bash tools/check-abi-freeze.sh PASS; kernel cargo check x4 profiles
+PASS. No QEMU TCG run (host-model corrective lane; TCG parked).
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib reclaim
+test result: FAILED. 89 passed; 1 failed; 0 ignored — r_w1_reclaim_thread's `rows, 443` census cell only (integrator-batched); all 3 defect pins + all 5 corr pins green
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib evid
+test result: FAILED. 74 passed; 10 failed; 0 ignored — 10 integrator-batched census/recount cells in other files; r_evid_rev1::notes_pinned green (F-1 fixed)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 0e9384d5a66b) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 0e9384d5a66b — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none                                        -> PASS (Finished dev profile; future-incompat warnings only)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio                      -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests          -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program               -> PASS (same)
+
+CENSUS: TRACK-U `|` rows = 444 (corr row appended at END); own
+`rows, 444` cell re-aimed in r_corr_w1_reclaim_thread.rs with a
+Re-aim (corr-w1-reclaim-thread) marker. Census/MODS/ROWS cells in
+other files deliberately untouched — the integrator batches them:
+9 `rows, 443` cells (r_audit_merge10/11/12/13/14,
+r_corr_echo_gate_defaults, r_corr2_echo_gate_defaults, r_echo_bounds,
+r_echo_envp_argc0, r_echo_readback_r1, r_rev2_corr_echo_gate_defaults,
+r_rev_echo_gate_chain, r_rev_probe_death_siblings, r_rev_registry_2_r1,
+r_rev_ts2_r3, r_rev_tcg_echo_readback_1, r_rev_user_elf_args,
+r_rev_vfs_reap, r_w1_reclaim_thread — whichever of these the
+integrator's batch covers) plus r_evid_corr's kernel/src recount
+(150,050 -> 150,082 LoC, +32 for the roll-back).
+
+MERGE-ORDER DISCLOSURE: this lane adds ~32 LoC to kernel/src/cap/space.rs
+(the real roll-back); the integrator's census batch must fold that into
+the kernel/src recount cells alongside the TRACK-U 444. Otherwise none —
+no ABI drift, no reordered admits.

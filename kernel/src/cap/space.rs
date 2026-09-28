@@ -706,6 +706,24 @@ fn purge_pending_reclaim(slot_id: u64) {
     }
 }
 
+/// Roll back a claim whose hand-off the bounded queue refused: remove
+/// the claimed-set entry so the handle is not stranded, and arm the
+/// orphan sweep so the slot re-drives generically on the next round
+/// (the REV-03 fallback for work with no queue entry). Unreachable
+/// while the work queue and the claimed set share the
+/// `MAX_DMA_DOMAINS` bound — a queued entry still holds its
+/// claimed-set slot — but never a silent strand if the bound is
+/// broken.
+fn unclaim_reclaim(handle: ObjectHandle) {
+    {
+        let mut claimed = CLAIMED_RECLAIM.lock();
+        if let Some(pos) = claimed.iter().position(|h| *h == handle) {
+            claimed.swap_remove(pos);
+        }
+    }
+    mark_orphan_work();
+}
+
 /// REV-08 / ruling 12: a claimed drain entry's quiesce snapshot — the
 /// ONLY state the unlocked body may see or mutate. `pre_lifecycle` is
 /// the observed state the commit step compares before writeback, so a
@@ -1060,13 +1078,24 @@ fn hand_claims_to_thread(
     claimed: heapless::Vec<(ObjectHandle, DmaDomainClaim), MAX_DMA_DOMAINS>,
 ) -> usize {
     let mut handed = 0usize;
+    let mut refused: heapless::Vec<ObjectHandle, MAX_DMA_DOMAINS> =
+        heapless::Vec::new();
     {
         let mut work = RECLAIM_WORK.lock();
         for (handle, claim) in claimed {
-            if work.push((handle, claim)).is_ok() {
+            if work.push((handle, claim)).is_err() {
+                let _ = refused.push(handle);
+            } else {
                 handed += 1;
             }
         }
+    }
+    // Bounded == the claimed set, so a refusal cannot fire today —
+    // but a violated bound must not strand the claim. Roll each
+    // refused handle back OUTSIDE the work hold: the claimed-set
+    // entry is released and the orphan sweep re-drives the slot.
+    for handle in refused {
+        unclaim_reclaim(handle);
     }
     if handed > 0 {
         signal_reclaim_thread();
@@ -1106,9 +1135,11 @@ pub(crate) fn drain_pending_reclaim_via_thread() {
 fn reclaim_thread_round() -> usize {
     let mut freed = 0usize;
     loop {
-        // The pop's guard must drop before the body — the complete's
-        // free path purges RECLAIM_WORK and would deadlock on a guard
-        // still held from the scrutinee.
+        // The pop's guard must drop before the body — the work
+        // queue and CAP_SPACE share no legal hold pair, so a guard
+        // held across the complete's CAP_SPACE.lock() would mint a
+        // reversed edge (rank 70 held over a rank-10 acquire) under
+        // the order monitor.
         let popped = { RECLAIM_WORK.lock().pop() };
         let Some((handle, mut snapshot)) = popped else {
             break;
@@ -5104,11 +5135,12 @@ impl CapabilitySpace {
             match self.claim_drain_entry(handle) {
                 ClaimOutcome::Claimed(claim) => {
                     if claimed.push((handle, claim)).is_err() {
-                        // Capacity == slots: a claim can never outnumber
-                        // them — but a rolled-back claim must not be
-                        // orphaned either; re-enqueue it for the next
-                        // door.
-                        let _ = enqueue_pending_reclaim(handle, reason);
+                        // Capacity == the claimed set: a claim can
+                        // never outnumber slots, so the push cannot
+                        // fail — but if the bound is broken the
+                        // claimed-set entry must not strand: release
+                        // it so the orphan sweep re-drives the slot.
+                        unclaim_reclaim(handle);
                     }
                 }
                 ClaimOutcome::Retain => {
