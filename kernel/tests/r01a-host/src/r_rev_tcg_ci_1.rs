@@ -27,6 +27,12 @@
 //!   n-TC1-3  toolchain comment overclaims (the action does read
 //!            rust-toolchain.toml; the input is needed for the uefi
 //!            target).
+//!
+//! Re-aim (tcg-ci-r1): the corrective lane closed both minors in the
+//! workflow — the two defect pins below are re-derived in place at the
+//! repaired truth (RUN_ROOT relocated to runner.temp with a repointed
+//! upload glob; the upload also fires on `cancelled()`). The doc text
+//! above describes the tree as reviewed.
 
 #[cfg(test)]
 mod tests {
@@ -223,29 +229,51 @@ mod tests {
         assert!(saw_ps, "ps probe answer (pm door LIST) absent");
     }
 
-    /// m-TC1-1 DEFECT PIN — fails on this tree until fixed: the gate's
-    /// run dirs must not live inside the cached `target/` path. Either
-    /// the workflow relocates them via the script's RUN_ROOT env
-    /// override (and repoints the upload glob) or the cache `path:`
-    /// gains a `!target/runs` exclusion — otherwise restored stale
-    /// boot-smoke dirs pollute the failure-artifact glob and boot
-    /// residue accretes into the cargo cache.
+    /// m-TC1-1 DEFECT PIN — re-derived at repaired truth
+    /// /* Re-aim (tcg-ci-r1) */: run dirs must live outside the cached
+    /// `target/` path. The corrective chose the RUN_ROOT move — the
+    /// smoke step exports `RUN_ROOT` pointing at runner.temp and the
+    /// upload glob is repointed to match — because the alternative
+    /// (`!target/runs` in the cache `path:`) does not actually exclude:
+    /// actions/cache resolves `target` as an opaque directory entry
+    /// and negation patterns never prune its children. Without a
+    /// relocation, restored stale boot-smoke dirs pollute the
+    /// failure-artifact glob and boot residue accretes into the cargo
+    /// cache.
     #[test]
     fn defect_run_root_not_relocated() {
         let wf = read_anchor(WORKFLOW);
         assert!(
-            wf.contains("RUN_ROOT") || wf.contains("!target/runs"),
-            "m-TC1-1 open: run dirs still inside cached `target` — \
-             set RUN_ROOT outside it (e.g. ${{{{ runner.temp }}}}/runs) \
-             or add a !target/runs cache exclusion"
+            wf.contains("RUN_ROOT: ${{ runner.temp }}/runs"),
+            "m-TC1-1 regression: smoke step no longer exports RUN_ROOT \
+             outside the cached target tree"
+        );
+        // The upload glob must track the relocation — an evidence path
+        // still pointing inside `target/runs` means the fix is
+        // half-applied (either stale-glob pollution persists, or the
+        // artifact ships nothing at all).
+        assert!(
+            wf.contains("${{ runner.temp }}/runs/boot-smoke-*/"),
+            "m-TC1-1 regression: upload glob no longer matches RUN_ROOT"
+        );
+        // No `path:` may still point into target/runs (the upload glob's
+        // old location) — comment text may still mention the subtree.
+        let bad_path = wf
+            .lines()
+            .any(|l| l.trim_start().starts_with("path: target/runs"));
+        assert!(
+            !bad_path,
+            "m-TC1-1 regression: a path: still points into target/runs — \
+             run dirs again live under the cached tree"
         );
     }
 
-    /// m-TC1-2 DEFECT PIN — fails on this tree until fixed: the
-    /// evidence upload must also run on job cancellation — on
-    /// `timeout-minutes` expiry the job concludes `cancelled`, which
-    /// `if: failure()` does not match, so the hang path ships nothing.
-    /// Fix is `if: failure() || cancelled()`.
+    /// m-TC1-2 DEFECT PIN — re-derived at repaired truth
+    /// /* Re-aim (tcg-ci-r1) */: the evidence upload must also run on
+    /// job cancellation — on `timeout-minutes` expiry the job
+    /// concludes `cancelled`, which `if: failure()` alone does not
+    /// match, so the hang path would ship nothing. Repaired shape:
+    /// `if: failure() || cancelled()` on the upload-artifact step.
     #[test]
     fn defect_upload_skipped_on_cancel() {
         let wf = read_anchor(WORKFLOW);
@@ -257,11 +285,13 @@ mod tests {
                 head.rfind("if:").map(|i| &head[i..])
             })
             .expect("upload step if: condition missing");
-        assert!(
-            upload.contains("cancelled()"),
-            "m-TC1-2 open: evidence upload is failure()-only — \
-             cancelled (timeout/manual) runs ship no serial log"
-        );
+        for cond in ["failure()", "cancelled()"] {
+            assert!(
+                upload.contains(cond),
+                "m-TC1-2 regression: upload `if:` lost {cond} — \
+                 that conclusion ships no serial log"
+            );
+        }
     }
 
     /// Doc + ledger + END admission per lane convention.

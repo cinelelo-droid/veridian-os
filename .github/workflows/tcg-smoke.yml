@@ -8,7 +8,8 @@ name: tcg-smoke
 # the serial bring-up marker chain via tools/check-boot-smoke.sh —
 # marker modes, UART-claim diversion, and the probe protocol are
 # documented in docs/tracku/TCG-GATE.md; the wiring decision is recorded
-# in docs/tracku/TCG-CI.md.
+# in docs/tracku/TCG-CI.md and the corr/tcg-ci-r1 hardening in
+# docs/audits/REV-TCG-CI-1.md's disposition.
 #
 # Scope: push to ANY branch — lanes push lane branches and the
 # orchestrator merges to hoplite/**, so gating only hoplite/** would let
@@ -26,12 +27,21 @@ on:
   push:
     branches: ['**']
   pull_request:
+  workflow_dispatch: # n-TC1-2: re-run on demand (e.g. after OVMF/image drift)
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+
+# n-TC1-1: serialize runs per ref — a superseding push cancels the
+# in-flight TCG job instead of queueing a second 60-min run. Keyed on
+# github.ref so the pull_request merge-ref leg (refs/pull/N/merge) never
+# cancels the push leg for the same commit.
+concurrency:
+  group: tcg-smoke-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   tcg-boot-smoke:
@@ -45,10 +55,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
-          # The action's `toolchain` input is required — it does not read
-          # rust-toolchain.toml; keep channel/components/targets in sync.
-          # x86_64-unknown-uefi is required here: the gate builds
-          # veridian-bootloader, not just the kernel/userland targets.
+          # n-TC1-3: `toolchain` is pinned explicitly rather than left
+          # to the action's rust-toolchain.toml fallback — the manifest
+          # does not declare x86_64-unknown-uefi, which the gate
+          # requires (it builds veridian-bootloader, not just the
+          # kernel/userland targets). Keep channel/components/targets
+          # in sync with rust-toolchain.toml.
           toolchain: nightly-2026-09-02
           components: rust-src, llvm-tools-preview, rustfmt, clippy
           targets: x86_64-unknown-none, x86_64-unknown-uefi
@@ -73,17 +85,29 @@ jobs:
           # Same stack bound as the host suites — the release build walks
           # the same deep const-eval paths.
           RUST_MIN_STACK: "16777216"
+          # m-TC1-1: run dirs live outside the cached `target/` tree —
+          # runner.temp is per-job, so a cache restore cannot land stale
+          # boot-smoke-* dirs into the evidence glob and pass-run
+          # residue never accretes into the cargo cache. (The
+          # alternative — a `!target/runs` line in the cache `path:`
+          # block — does not exclude: actions/cache resolves `target`
+          # as an opaque directory entry and negations never prune its
+          # children, toolkit#2155.)
+          RUN_ROOT: ${{ runner.temp }}/runs
         # --timeout 1200: TCG boot-budget only (build time is excluded
         # from this bound). The 900s default measured on lane hardware
         # leaves no slack for a shared-hosted runner; 1200s is still
         # tight enough that a real wedge fails fast on the marker scan.
         run: tools/check-boot-smoke.sh --timeout 1200
-      - name: Upload serial evidence on failure
-        if: failure()
+      - name: Upload serial evidence on failure or cancellation
+        # m-TC1-2: `timeout-minutes` expiry (or a manual cancel)
+        # concludes `cancelled`, which `failure()` alone does not match
+        # — cover both so the hang path still ships evidence.
+        if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           # The whole run dir: serial.log (the wire), build.log, and the
           # boot-smoke.cmd.txt sidecar (stop_reason, marker_missing=...).
           name: tcg-boot-smoke-evidence
-          path: target/runs/boot-smoke-*/
+          path: ${{ runner.temp }}/runs/boot-smoke-*/
           if-no-files-found: warn
