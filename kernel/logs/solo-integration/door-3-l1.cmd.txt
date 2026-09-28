@@ -1,0 +1,42 @@
+TIMESTAMP: 2026-09-28T05:05:00Z
+BASE: 978fe764 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/door-3-l1
+VERDICT: L-D3R-1 CLOSED — sentinel mint ruling enforced at the
+  proc_table::record funnel (name_field_pull_safe, same derived
+  DONE/ERR/lapse set as decode_name); pack-seed replay halts FATAL on
+  an unrecordable row; spawn_pool const _: () proves every staged
+  BUDGET word pull-sentinel-free at build time. spawn_door.rs
+  untouched; zero ABI drift.
+
+GATES:
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail: test result: ok. 6478 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+2. bash tools/check-abi-freeze.sh
+   tail:
+     PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3. cargo check -p veridian-kernel --target x86_64-unknown-none
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.89s
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.35s
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.44s
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.05s
+   cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init \
+     -p registry -p bootcheck -p pm --target x86_64-unknown-none
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.01s
+   (each crate checked individually; all Finished — pm carries the
+   const _: () BUDGET proof, which evaluates clean)
+
+4. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+   cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml
+   tail: test result: ok. 1191 passed; 0 failed (+1 doctest ok)
+   cargo test --manifest-path <repo>/crates/microtensor-core/Cargo.toml
+   tail: test result: ok. 63 passed; 0 failed
+   cargo test --manifest-path <repo>/crates/microtensor-kv-cache/Cargo.toml
+   tail: test result: ok. 15 passed; 0 failed

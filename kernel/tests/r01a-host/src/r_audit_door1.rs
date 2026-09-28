@@ -220,8 +220,8 @@ mod tests {
             ("bootcheck/src/payload_registry.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */ /* Re-aim (wave-a-c5): moved out of init/src */ /* Re-aim (door9-corr): 1275 -> 1293 — merge-mangle repair (program_preflight body restored, duplicate op_run dropped) + F-DOOR-9 reserved-word check + owner-scoped stage lapse */
 
 
-            ("pm/src/proc_table.rs", 251 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */),
-            ("pm/src/spawn_pool.rs", 318), /* Re-aim (pm-domain): init->pm move */
+            ("pm/src/proc_table.rs", 279 /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */ /* Re-aim (door-3-l1): +28 — name_field_pull_safe funnel guard (L-D3R-1) */),
+            ("pm/src/spawn_pool.rs", 375), /* Re-aim (pm-domain): init->pm move */ /* Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof */
             ("registry/src/main.rs", 680 /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */), /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */ /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
             ("tmpfs/src/main.rs", 806),       /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */ /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */

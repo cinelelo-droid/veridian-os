@@ -155,10 +155,12 @@ mod tests {
         assert!(mount.contains("cnode_copy(PM_REGISTRY_ENDPOINT_SLOT, 0, PROBE_SLOT)"));
     }
 
-    /// M-PM-1 closed — all five mount arms are FATAL+halt, no early
+    /// M-PM-1 closed — all six mount arms are FATAL+halt, no early
     /// return survives, and registration is unreachable before mount:
     /// serve() runs strictly after mount() and the OP_REGISTER leg
     /// lives inside the serve call chain.
+    /// Re-aim (door-3-l1): +1 arm — the L-D3R-1 funnel guard makes an
+    /// unrecordable seed row halt the mount.
     #[test]
     fn mount_failure_domain_stays_fail_fast() {
         let mount = read_anchor(PM_MOUNT);
@@ -169,11 +171,12 @@ mod tests {
             "FATAL: delegation pack header map failed — halting",
             "FATAL: delegation pack malformed — halting",
             "FATAL: delegation pack frame map failed — halting",
+            "FATAL: delegation pack seed row unrecordable — halting", // Re-aim (door-3-l1)
         ] {
             assert!(body.contains(needle), "mount lost fatal arm `{needle}`");
         }
         assert!(!body.contains("return;"), "mount regained a silent return");
-        assert_eq!(body.matches("halt()").count(), 5, "mount must halt ×5");
+        assert_eq!(body.matches("halt()").count(), 6, "mount must halt ×6"); // Re-aim (door-3-l1): +1 — unrecordable seed row arm
         let main = read_anchor(PM_MAIN);
         let m = main.find("pack::mount();").expect("mount call gone");
         let s = main.find("spawn_door::serve()").expect("serve call gone");

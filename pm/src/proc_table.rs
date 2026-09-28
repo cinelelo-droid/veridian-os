@@ -106,7 +106,14 @@ impl ProcTable {
 
     /// Record a spawn: strips a trailing `.elf`, truncates to the
     /// name bound, assigns the next pid. Returns the pid, or `0` on a
-    /// full table (recording is evidence — never a spawn refusal).
+    /// full table (recording is evidence, never a spawn refusal) — or
+    /// when the packed name field carries a pull-sentinel word
+    /// (corr/door-3-l1, L-D3R-1): every proc-row producer funnels
+    /// through this record, so the `decode_name` mint gate's
+    /// derived-set ruling is enforced at the funnel — the pack-seed
+    /// replay and any future producer get the same refusal the
+    /// RUN/RUNV decode applies. An unrecordable name mints no row, so
+    /// its field words can never ride the LIST/STATUS pull.
     pub fn record(&mut self, name: &str, band_base: u64) -> u64 {
         if self.len >= PROC_TABLE_MAX {
             return 0;
@@ -115,6 +122,9 @@ impl ProcTable {
         let mut field = [0u8; PROC_NAME_BYTES];
         let n = stripped.len().min(PROC_NAME_BYTES);
         field[..n].copy_from_slice(&stripped.as_bytes()[..n]);
+        if !name_field_pull_safe(&field) {
+            return 0;
+        }
         let pid = self.next_pid;
         self.next_pid += 1;
         self.rows[self.len] = ProcRow {
@@ -148,6 +158,24 @@ impl ProcTable {
             _ => 0,
         }
     }
+}
+
+/// corr/door-3-l1 (L-D3R-1): does a packed 32-byte proc-row name
+/// field stay clear of the pull's stream-control words? The refused
+/// set is derived from the constants — a bare `SPAWN_OP_DONE` /
+/// `SPAWN_OP_ERR` word or the kernel lapse band — the same ruling
+/// `decode_name` applies to minted names (F-DOOR2-3). Applied at the
+/// record funnel so the pack-seed replay (and any future producer)
+/// cannot mint a row whose name words collide with stream control on
+/// every LIST/STATUS pull.
+fn name_field_pull_safe(field: &[u8; PROC_NAME_BYTES]) -> bool {
+    use veridian_shared::spawn_contract as sc;
+    use veridian_shared::syscall_abi::is_lapse_word;
+    !(0..PROC_NAME_BYTES / 8).any(|w| {
+        let word =
+            u64::from_le_bytes(field[w * 8..w * 8 + 8].try_into().unwrap());
+        word == sc::SPAWN_OP_DONE || word == sc::SPAWN_OP_ERR || is_lapse_word(word)
+    })
 }
 
 /// The init-owned table — `static mut` behind `addr_of!`/`addr_of_mut!`

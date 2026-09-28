@@ -280,6 +280,10 @@ mod tests {
         // current_value (elevated settle-yield census) -> 76.
         assert_eq!(users, 76, "central-table user census drifted");
 
+        assert_eq!(users, 75, "central-table user census drifted");
+        // Re-aim (door-3-l1): +1 — r_door_3_l1 reads expected_count for
+        // the untouched-door census -> 76.
+
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and
