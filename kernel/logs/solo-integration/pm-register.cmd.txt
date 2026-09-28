@@ -80,4 +80,12 @@ GATES:
       post-fix unclaimed diagnostic: [SPAWN] registered as pm,
         [REG] reply-failure tolerated: PASS, [CONSOLE] provider ready,
         veridian> all present
-      post-fix claimed-mode run: in progress (ps-probe leg)
+      post-fix claimed-mode run: BOOT-FAIL probes-unanswered
+        rx_silent=1 — the KNOWN pre-existing UART RX-drain
+        regression (TCG-GATE.md "First observed result": console
+        TX live, injected bytes consumed but never drained — no
+        irq4/rx byte). Unrelated to pm: under claim, pm's prints
+        divert to the held ring by design and the ps probe can
+        never be injected while RX is dead. pm's registration is
+        proved by the unclaimed run; claim-vs-unclaim does not
+        change pm's IPC semantics (only print visibility).

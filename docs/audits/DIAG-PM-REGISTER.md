@@ -15,7 +15,7 @@
 [SYSCALL] SYS_RECV: capability rights check failed                    ×10,290,784
 ```
 
-pm armed its door, failed all 64 OP_REGISTER attempts, dropped into the serve loop, and spun on a permanently-refused `SYS_RECV` — one kernel diagnostic per iteration, all swallowed by the held ring once the console claimed COM1. Ten-million-line flood in ~10 minutes of TCG time.
+pm armed its door, failed all 64 OP_REGISTER attempts, dropped into the serve loop, and spun on a permanently-refused `SYS_RECV` — one kernel diagnostic per iteration, all swallowed by the held ring once the console claimed COM1. Ten-million-line flood in ~10 minutes of TCG time. (Pre-fix excerpt committed at `kernel/logs/solo-integration/pm-register.evidence.txt`.)
 
 ## Findings
 
@@ -47,7 +47,9 @@ pm armed its door, failed all 64 OP_REGISTER attempts, dropped into the serve lo
 
 ## Post-fix wire (unclaimed diagnostic build, same smoke profile)
 
-`[SPAWN] door thread armed` → `[SPAWN] registered as pm` with **zero** `capability missing GRANT` / `SYS_RECV: capability rights check failed` lines attributable to pm, no `TCB retype expects` refusal, and the `ps` probe answered (`processes (pm door LIST)` row set) — the tcg-gate-r1 residual is resolved as *product defect fixed*, not gate tuning. The one `SYS_CNODE_MINT: source capability missing GRANT right` still on the wire is init's own negative test (`[init-tx] cnode mint negative test OK` follows it) — intentional.
+`[SPAWN] door thread armed` → `[SPAWN] registered as pm` with **zero** `capability missing GRANT` / `SYS_RECV: capability rights check failed` lines attributable to pm, no `TCB retype expects` refusal, and the bootcheck gauntlet leg `[REG] reply-failure tolerated: PASS` (a pre-fix `marker_missing`, denied by the same inheritance ceiling) now lands. All three pre-fix missing markers — pm registration, the bootcheck leg, `[CONSOLE] provider ready` — plus `veridian> ` are present; the tcg-gate-r1 residual is resolved as *product defect fixed*, not gate tuning. The one `SYS_CNODE_MINT: source capability missing GRANT right` still on the wire is init's own negative test (`[init-tx] cnode mint negative test OK` follows it) — intentional.
+
+**Remaining gate constraint (not pm):** under a claimed boot, pm's prints divert to the held ring by design — pm can never be observed there — and the `ps` probe cannot be injected at all on this tip because the pre-existing UART RX-drain regression (TCG-GATE.md "First observed result": `rx_silent=1`, bytes consumed but never drained, no `irq4`/`rx byte`) is still open. A post-fix claimed-mode run reproduces exactly that signature. Claim state does not change pm's IPC semantics — only print visibility — so the unclaimed run is the authoritative registration evidence.
 
 ## Pins
 

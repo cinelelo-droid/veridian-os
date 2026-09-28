@@ -229,9 +229,15 @@ intersects the authority's R/W/G into every retyped object — left
 pm's self-retyped door Endpoint without READ (SYS_RECV refused in the
 tight serve loop) and without GRANT (all 64 OP_REGISTER cap transfers
 refused). pm also passed `size_bits=0` to `retype_tcb` (kernel
-requires 11). Both fixed in-lane; pm registers (`[SPAWN] registered
-as pm`) and `ps` answers on the post-fix wire. `TCG_SMOKE_PROBE_TIMEOUT`
-needs no change — pm was never probe-window-bound. Full mechanism:
+requires 11). Both fixed in-lane; pm registers on the post-fix
+unclaimed wire (`[SPAWN] registered as pm`, `[REG] reply-failure
+tolerated: PASS` — bootcheck's same-defect leg — `[CONSOLE] provider
+ready`, `veridian> `). The claimed-mode `ps` probe still cannot answer
+under TCG on this tip because of the separate pre-existing RX-drain
+regression recorded below (`rx_silent=1` — input bytes consumed, never
+drained); that is unrelated to pm and unchanged by this lane.
+`TCG_SMOKE_PROBE_TIMEOUT` needs no change — pm was never
+probe-window-bound. Full mechanism:
 `docs/audits/DIAG-PM-REGISTER.md`.
 
 ## First observed result (lane-time run, base 1580fe7c)
