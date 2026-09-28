@@ -1,0 +1,35 @@
+TIMESTAMP: 2026-09-28T03:30Z
+BASE: 9f0afc4fc1daf84579cd3fa967920d9dba34bb42 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/door-3
+VERDICT: F-DOOR2-3 CLOSED — spawn_pull_word exact-word classifier (contract conformance; band words DATA, bare 0x77/0x78 still sentinel) + decode_name sentinel-name mint refusal (d3_wire_name_ok precedent — derived set SPAWN_OP_DONE/SPAWN_OP_ERR/is_lapse_word, typed malformed via existing None leg on RUN and RUNV). Exact-word alone was inert on reachable inputs (strict zero-tail → only bare-sentinel field words collide, sentinel under both rules) — the mint gate is the load-bearing half. Latents pinned: F-DOOR2-1/-2 (kernel zero-fill words:[0;MAX_MSG_WORDS] + declared-only copy bound on SYS_SEND/SYS_CALL), F-DOOR2-4 (registry_srv confined to bootcheck.elf .registry_srv.text — zero production-dir refs). Notes disposed: F-DOOR2-5 (adoption census holds 0 — deferred refactor lane), F-DOOR2-6 (trusted producer — kernel-attested sender), F-DOOR2-7 (display-only tag gap).
+GATES:
+
+=== GATE 1: r01a-host lib suite ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/worktrees/door-3 cargo test --manifest-path /home/ubuntu/worktrees/door-3/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6417 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out (post-rebase on 9f0afc4f + sidecar)
+
+=== GATE 2: abi freeze ===
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== GATE 3: cargo checks ===
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck
+    all Finished `dev` profile clean (warnings only)
+
+=== GATE 4: crate tests ===
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out (+1 doc-test)
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
