@@ -21,6 +21,18 @@ logs, per-root target dir, ordered marker chains CHAIN_EXEC / CHAIN_REFUSAL).
 Per KI-1's authored rule the verdict is the observed stream vs the
 expected table — here they match exactly.
 
+## Payload disclosure (corr F-W1-vmx-exec-kvm-2)
+
+KI-1's executed trigger is the checked-in traversal payload
+`vmm_smoke/payload/blob.bin` — CPUID / `OUT 0xe9` / RDMSR / WRMSR /
+`MOV [0x2000]` (EPT violation) / HLT, the A-29-1 exit matrix — not
+the authored KI-1 leg's named trigger: "the Phase-29-shape bare guest
+payload — the no-OS guest blob that reads the passed-through e1000's
+STATUS at the guest-chosen BAR GPA". The authored e1000-STATUS
+passthrough shape was never attempted on this lane (no vfio/`-device`
+passthrough leg exists on this host); the mission's compressed
+"successful vmlaunch marker chain" scope is what the runner exercises.
+
 ## REAL DEFECTS found and fixed (first-silicon execution)
 
 Prior consumers of these paths were census stubs — the code below had
@@ -31,7 +43,11 @@ never executed on hardware before this lane.
 is a *pause-iteration* cap, not wall-clock: TCG serializes AP bring-up so
 it never bit, but under KVM `-smp 4` the AP publish/discover handshake
 exceeds it — deterministic `[SMP] post-INIT AP timeout is terminal` panic
-on every boot (observed twice, identical). Minimal fix: raised to
+on every boot (observed twice, identical; re-derived once more on the
+corr lane — verbatim panic serial committed at
+`kernel/logs/kvm-vmx-exec/d-w1kvm1-panic/logs/w1-vmx-kvm.log`, panic at
+`smp.rs:1239` under the same QEMU-KVM `-smp 4` shape with the deadline
+reverted to `100_000`). Minimal fix: raised to
 `50_000_000` — the cap is only consumed on genuine AP failure; the loop
 exits early on `AP_BOOT_READY`. Pinned:
 `defect_d_w1kvm1_ap_deadline_raised`.

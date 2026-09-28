@@ -52,7 +52,12 @@ GATES:
   cargo check -p vmm_smoke -> rc=0
   Host suite (cd /tmp, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT set):
     cargo test --manifest-path .../r01a-host/Cargo.toml --lib
-    -> 6340 passed; 531 failed; 19 ignored
+    -> 6340 passed; 531 failed; 19 ignored (lane head, as recorded)
+    -> rederived-on-corr-head (corr/w1-vmx-exec-kvm, 2026-09-28):
+       6356 passed; 530 failed; 19 ignored — fresh full re-run on this
+       head; both review defect pins now green, every remaining red is
+       the integrator-batched census class (corr END decl/row
+       unadmitted + rows 443->444 cells).
     EXPECTED-RED class only: every failure is an integrator-batched
     census cell — END-decl/END-row admission (~380), kernel/src file
     count 246->247 (vmxrun.rs), kernel/src recount drift on

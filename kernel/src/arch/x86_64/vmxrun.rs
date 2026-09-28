@@ -24,6 +24,9 @@
 //! - Guest GPRs persist across entries: the exit frame is restored at
 //!   `vmresume` (SVM `frame:` parity — `VcpuBackendState::Vmx` keeps
 //!   the frame in the stash the exit handler fills).
+//! - One arm at a time owns the per-BSP session: `VMX_RUN_GATE`
+//!   serializes the whole `ensure_current_vmcs` → `advance_guest_rip`
+//!   window (corr F-W1-vmx-exec-kvm-1) — see the gate's own comment.
 //! - `staged_inject` stays latched (PG-41-1-5's posture kept): the
 //!   `VM_ENTRY_INTR_INFO` field keeps its single pinned zero write —
 //!   injection is not armed this lane.
@@ -38,6 +41,7 @@ use crate::vm::{
     VcpuObject, VmObject,
 };
 use core::sync::atomic::Ordering;
+use spin::Mutex;
 
 /// Per-step `ProbeFailed` payloads; the `ProbeFailed` arm additionally
 /// prints the stage name on serial — `as_str` collapses every
@@ -54,6 +58,25 @@ fn vmx_err_to_vmm(err: vmx::VmxError, step: &'static str) -> VmmError {
         _ => VmmError::ProbeFailed(step),
     }
 }
+
+/// BSP-wide run serialization (corr F-W1-vmx-exec-kvm-1): the VMX
+/// session singletons — `BSP_HOST`'s `current_vmcs_phys`/
+/// `vmcs_launched` and the `LAST_VMEXIT` stash — are per-BSP, not
+/// per-vCPU, while `run()`'s latch is per-vCPU. Without a wider gate
+/// two concurrent `SYS_VCPU_RUN`s can interleave mid-arm: a preempted
+/// arm's `ensure_current_vmcs`/`peek_last_vmexit`/entry sequence could
+/// observe another vCPU's session state, `vmresume` the displaced
+/// VMCS with its own stashed GPRs, and `GUEST_RIP`-advance the foreign
+/// VMCS (cross-vCPU corruption); the IRQ-masked `handle_vmexit`
+/// `LAST_VMEXIT` hold is the deadlock variant. Holding this mutex
+/// across the whole session-mutating window keeps each arm's
+/// vmload/entry/exit-record sequence atomic w.r.t. other arms.
+/// Lock-order: `vcpu.latch → VMX_RUN_GATE` (same direction as the
+/// arm's pre-existing `vcpu.latch → BSP_HOST`/`LAST_VMEXIT` edges),
+/// then `VMX_RUN_GATE → BSP_HOST/LAST_VMEXIT → PMM/SERIAL` — every
+/// target is a downstream leaf, and the gate is never taken in IRQ
+/// context (`handle_vmexit` does not touch it).
+static VMX_RUN_GATE: Mutex<()> = Mutex::new(());
 
 /// §9.4's VMX arm — entered with the vCPU latch held `Entered`,
 /// `kick_pending` already consumed by the generic entry (a parked-kick
@@ -101,6 +124,12 @@ pub(crate) fn vcpu_run(
     if cpu != 0 {
         return Err(VmmError::UnsupportedBackendFeature("vmx run arm is BSP-only"));
     }
+
+    // The typed gates above mutate nothing; everything below touches
+    // the per-BSP session. The guard's spin is preemptible (IF=1
+    // dispatch context), so a descheduled arm cannot deadlock the
+    // queue — it resumes, finishes, and releases.
+    let _run_gate = VMX_RUN_GATE.lock();
 
     vmx::init_bsp_vmxon().map_err(|e| vmx_err_to_vmm(e, "vmx enable chain failed"))?;
     vmx::ensure_vmx_stack().map_err(|e| vmx_err_to_vmm(e, "vmx stack alloc failed"))?;

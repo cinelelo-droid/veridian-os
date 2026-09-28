@@ -13109,3 +13109,13 @@ pub mod r_corr2_echo_gate_defaults;
 // successor_admits hatch.
 pub mod r_w1_vmx_exec_kvm;
 pub mod r_rev_w1_vmx_exec_kvm;
+
+// Corrective closing rev/w1-vmx-exec-kvm's REVISE findings: VMX_RUN_GATE
+// (BSP-wide serialization over the per-BSP VMX session window) at
+// source, lane-doc payload disclosure, nit bookkeeping, and the
+// committed d-W1KVM-1 panic serial. Pins at
+// kernel/tests/r01a-host/src/r_corr_w1_vmx_exec_kvm.rs; sidecar at
+// kernel/logs/solo-integration/corr-w1-vmx-exec-kvm.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w1_vmx_exec_kvm;

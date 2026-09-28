@@ -99,3 +99,17 @@ session across concurrent vCPUs, plus three bookkeeping imprecisions.
    committed exec log at lines 293-295 — the smoke reports the refusal
    verbatim instead of failing, consistent with provisioned
    unconditional-exit controls; the chain still requires the real exits.
+
+## Corrective addendum — `corr/w1-vmx-exec-kvm`
+
+Per-finding closure on this corrective head:
+
+| Finding | Closure |
+|---|---|
+| F-W1-vmx-exec-kvm-1 (M, kernel defect) | **Closed at source.** `vmxrun.rs` gains `static VMX_RUN_GATE: Mutex<()>` — a BSP-wide run serialization acquired in `vcpu_run` after the read-only typed gates and before `init_bsp_vmxon`, held through `ensure_current_vmcs` → `vmlaunch`/`vmresume` → `peek_last_vmexit` → `advance_guest_rip` (the whole `current_vmcs_phys`/`vmcs_launched`/`LAST_VMEXIT` session window). The preempted-arm `vmresume`-foreign-VMCS hazard is excluded: only the gate holder can make its VMCS current, observe the exit, and advance RIP. The deadlock variant is closed structurally — `handle_vmexit` runs inside the gate holder's own context (it is the entry-asm's exit path) and never takes the gate, so no IRQ-masked waiter can queue behind a preempted arm. Lock-order: `vcpu.latch → VMX_RUN_GATE → BSP_HOST/LAST_VMEXIT → PMM/SERIAL`, all downstream leaves; no §3.4 forbidden edge, no IRQ-context acquisition (gate spin at IF=1). Expected-red pin `defect_m_w1kvm1_bsp_vmx_run_unserialized` goes green on this head; the serialized arm is re-evidenced end-to-end under KVM nested-VMX — `kernel/logs/kvm-vmx-exec/corr-arm/logs/w1-vmx-kvm.log`, CHAIN_EXEC 43/43 in order. |
+| F-W1-vmx-exec-kvm-2 (m, doc) | **Closed.** The lane doc's new "Payload disclosure" section names the executed payload (`vmm_smoke/payload/blob.bin` — the CPUID/OUT 0xe9/RDMSR/WRMSR/EPT-fault/HLT A-29-1 traversal matrix) and discloses the delta vs the authored trigger (a no-OS guest blob reading the passed-through e1000's STATUS at a guest-chosen BAR GPA): the passthrough shape was never attempted — no vfio/`-device` leg exists in the runner — so the doc now says so instead of implying it. Pin `defect_m_w1kvm2_ki1_payload_undisclosed` goes green. |
+| nit: TRACK-U "7 tests" | **Closed.** The lane row's pins cell now reads "8 tests" (the module's real `#[test]` census). |
+| nit: sidecar tail 6340/531 | **Closed.** The lane sidecar carries a `rederived-on-corr-head` line with the fresh full host-suite counts from this head. |
+| nit: d-W1KVM-1 panic claim, no committed log | **Closed by evidence, not downgrade.** The deadline-reverted leg (`LegacyBootstrapDeadline::new(100_000)` restored on a scratch tree, same QEMU-KVM `-smp 4` shape) reproduced the panic verbatim — `[SMP] post-INIT AP timeout is terminal` at `smp.rs:1239` — committed at `kernel/logs/kvm-vmx-exec/d-w1kvm1-panic/logs/w1-vmx-kvm.log` (+ `.cmd.txt` provenance). The lane doc's claim now names the log. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w1_vmx_exec_kvm.rs` (8 tests); `pub mod r_corr_w1_vmx_exec_kvm;` at lib.rs END; TRACK-U END row (census 443→444); sidecar `kernel/logs/solo-integration/corr-w1-vmx-exec-kvm.cmd.txt`. Kernel diff is `vmxrun.rs` only (+gate +module-doc bullet); no ABI drift (`tools/check-abi-freeze.sh` rc=0).
