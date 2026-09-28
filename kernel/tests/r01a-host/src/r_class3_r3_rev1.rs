@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"151_270\"") /* Re-aim (w1-reclaim-thread) */, /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-            "central recount:kernel_loc drifted from 151_270" /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+            lib.contains("\"recount:kernel_loc\" => \"152_237 /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */\"") /* Re-aim (w1-reclaim-thread) */, /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+            "central recount:kernel_loc drifted from 152_237" /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel
@@ -354,8 +354,8 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1265 /* Re-aim (merge-w2-vcpu-sregs-72): +1 MAX plumbing */") /* Re-aim (corr-probe-death-siblings): -3 — retired probe/sweep sentinels */ /* Re-aim (pm-internals-r1-corr): +1 — checked rollback delete sentinel (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed exits */, // Re-aim (pm-failure-domain-r3): +1 presence-oracle sentinel // Re-aim (pm-failure-domain-r2): +3 probe arm/classify sentinels // Re-aim (pm-failure-domain-r1): +1 tested-delete sentinel // Re-aim (pm-failure-domain): watch's live-sentinel poll + runtime doc // Re-aim (pm-domain): door sites moved to pm (+36 net) // Re-aim (spawn-runv): +1 codec-test dirty-tail field
-            "u64::MAX census cell drifted from 1265"
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1273 /* Re-aim (merge-w2-vcpu-sregs-72): +1 MAX plumbing */ /* Re-aim (w2-sharedframe-d1): +8 — door u64::MAX refusals/sentinels */") /* Re-aim (corr-probe-death-siblings): -3 — retired probe/sweep sentinels */ /* Re-aim (pm-internals-r1-corr): +1 — checked rollback delete sentinel (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed exits */, // Re-aim (pm-failure-domain-r3): +1 presence-oracle sentinel // Re-aim (pm-failure-domain-r2): +3 probe arm/classify sentinels // Re-aim (pm-failure-domain-r1): +1 tested-delete sentinel // Re-aim (pm-failure-domain): watch's live-sentinel poll + runtime doc // Re-aim (pm-domain): door sites moved to pm (+36 net) // Re-aim (spawn-runv): +1 codec-test dirty-tail field
+            "u64::MAX census cell drifted from 1273"
 
         );
         assert!(

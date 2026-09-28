@@ -615,7 +615,7 @@ mod tests {
 
         // Pre-seed leaves so the destroy walk has real work.
         for i in 0..8 {
-            PageTableManager::new_for_process(root).map_page(pt_va(i), pt_pa(i));
+            PageTableManager::new_for_process(root).seed_page(pt_va(i), pt_pa(i));
         }
 
         const LATE_MAPS: u64 = 24;
@@ -625,7 +625,7 @@ mod tests {
                 barrier.wait();
                 om::arm();
                 for i in 8..8 + LATE_MAPS {
-                    PageTableManager::new_for_process(root).map_page(pt_va(i), pt_pa(i));
+                    PageTableManager::new_for_process(root).seed_page(pt_va(i), pt_pa(i));
                 }
                 om::disarm();
             });

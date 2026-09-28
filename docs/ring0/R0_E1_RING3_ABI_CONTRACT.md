@@ -304,7 +304,7 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
 | 9 | Interrupt | no | no | all | object_ref packs IRQ range |
 | 10 | Policy | no | no | all | scheduler-policy authority |
 | 11 | IoMem | yes | yes (12, foreign untyped only) | all | non-RAM/MMIO page |
-| 12 | SharedFrame | no | no | all | **deferred** — see §9 |
+| 12 | SharedFrame | yes | no | `R|W|G|V` | GPA-scoped delegated window over a GuestMemory's committed guest-RAM coverage — minted by `SYS_SHAREDFRAME_DERIVE`, driven by `SYS_SHAREDFRAME_MAP`/`_UNMAP` (A-D1-1) |
 | 13 | VirtioDevice | no | no | `R|W|G|V` (fixed at bind) | broker-installed pure **device handle**; the `VM_AUTHORITY_TAG` authority overload is retired — see `Authority` (18) |
 | 14 | Vm | yes | no | `R|W|G|V` | created by `SYS_VM_CREATE` |
 | 15 | Vcpu | yes | no | `R|W|G|V` | created by `SYS_VCPU_CREATE` |
@@ -317,7 +317,7 @@ Rights bits: `READ=1<<0`, `WRITE=1<<1`, `EXECUTE=1<<2`, `GRANT=1<<3`,
 
 Non-registry types carry addressing/authority data in `object_ref`
 (`IoPort`/`Interrupt` pack a range; `Policy`/`VirtioDevice`/`VSpace`/
-`SharedFrame`/`Null` have no registry generation).
+`Null` have no registry generation).
 
 `SYS_RETYPE` accepts only types `{Endpoint, Notification, CNode, Tcb,
 Frame, IoMem}` (each with fixed `size_bits`/`count=1`; CNode takes radix
@@ -529,7 +529,7 @@ invisible to the syscall contract).
 |---|---|
 | **Stable** (in use; numbers/discriminants fixed) | syscall numbers 0–39, 49; register convention §1; error codes `MAX`/`MAX-1`/`MAX-2`/`MAX-9`/`MAX-10`; cap types 0–11, 13; rights bits; boot slot layout §5; fault model §6; notification model §7; lifecycle §8 |
 | **Provisional** (contracted but flagged pending in ABI_POLICY) | VirtIO block 40–48 (device-facing, `virtio`-gated); VM block 50–59 (`SYS_VM_CREATE`..`SYS_VM_DERIVE_GMEM` + `SYS_ERR_VM_*`); DMA block 60–66 (+`SYS_ERR_DMA_*`); **device/broker block 70–79 (`SYS_DEVICE_CLAIM` + `SYS_ERR_DEVICE_*`) and `Authority` cap type 18 — Phase 23.3/ADR-0011, land with the Phase-24 implementation**; `SYS_VSPACE_MAP_ANON` (feature-gated concession); `SYS_VIRTIO_ROUNDTRIP_RESULT` (single-shot test verb); pending decisions: exit formats, queue/event model, snapshots, dirty tracking, huge pages, nested virt, APICv/AVIC |
-| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral stands: IPC has no authority to create mappings for SharedFrame; no syscall surface binds it (reaffirmed for R0.8 device models — R0.8 §7.3). Reserved syscall numbers 67–69, 72, 78–79 and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
+| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline (the D-1 first slice; 2 MiB-backed windows, UC/IoMem-backed pages, and nested/shadow sharing remain deferred). Reserved syscall numbers 67–69, 72, 78–79, 84+ and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
 
 ### Recorded dispositions (Phase 22.4e)
 

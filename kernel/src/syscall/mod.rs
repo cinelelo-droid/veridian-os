@@ -6973,6 +6973,127 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 _ => u64::MAX,
             }
         }
+        abi::SYS_SHAREDFRAME_DERIVE => {
+            // A-D1-1: RDI = GuestMemory CPtr (GRANT), RSI = dest CNode
+            // CPtr, RDX = dest slot, R10 = gpa_base, R9 = len_pages.
+            // Mint a GPA-scoped SharedFrame window cap as a CDT child
+            // of the gmem cap; the window must lie inside the gmem's
+            // committed guest-RAM coverage.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_DERIVE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_derive(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx as usize,
+                frame.r10,
+                frame.r9,
+            ) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_DERIVE: {:?}", err);
+                    err.as_return_code()
+                }
+            }
+        }
+        abi::SYS_SHAREDFRAME_MAP => {
+            // A-D1-1: RDI = SharedFrame CPtr (READ; +WRITE when the
+            // install maps writable), RSI = target VSpace PML4 phys
+            // (0 = caller's own), RDX = user vaddr, R10 = map flags,
+            // R9 = page index inside the window. Decode the vspace arg
+            // BEFORE the object hold — the decoder takes CAP_SPACE
+            // itself (the MAP_FRAME split verbatim).
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_MAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_vspace = if frame.rsi == 0 {
+                match scheduler::current_thread_idx() {
+                    Some(idx) => match scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root) {
+                        Some(root) if root != PhysAddr::ZERO => root,
+                        _ => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_SHAREDFRAME_MAP: caller has no VSpace root"
+                            );
+                            return u64::MAX;
+                        }
+                    },
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SHAREDFRAME_MAP: no current thread"
+                        );
+                        return u64::MAX;
+                    }
+                }
+            } else {
+                match decode_vspace_root_for_caller(frame.rsi, caller_root) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_MAP: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            };
+            let user_vaddr = frame.rdx;
+            if user_vaddr == 0 || user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET {
+                crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_MAP: vaddr outside user range");
+                return u64::MAX;
+            }
+            if (user_vaddr & 0xFFF) != 0 {
+                crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_MAP: vaddr not page-aligned");
+                return u64::MAX;
+            }
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_map(
+                caller_root,
+                frame.rdi,
+                target_vspace,
+                user_vaddr,
+                frame.r9,
+                frame.r10,
+            ) {
+                Ok(hpa) => {
+                    frame.rdx = hpa;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_MAP: {:?}", err);
+                    err.as_return_code()
+                }
+            }
+        }
+        abi::SYS_SHAREDFRAME_UNMAP => {
+            // A-D1-1: RDI = SharedFrame CPtr — owner+WRITE sweeps every
+            // install; non-owner+REVOKE sweeps only its own root's
+            // installs. Idempotent; RDX = installs removed.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_UNMAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_unmap(caller_root, frame.rdi) {
+                Ok(removed) => {
+                    frame.rdx = removed;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_UNMAP: {:?}", err);
+                    err.as_return_code()
+                }
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

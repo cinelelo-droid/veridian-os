@@ -131,7 +131,7 @@ mod tests {
         let va = VirtAddr::new(0x0000_0040_0000);
         vmm::register_vspace(vspace, crate::cnode_h(&*space, root));
         let mut pt = PageTableManager::new_for_process(vspace);
-        pt.map_page(va, frame_phys);
+        pt.seed_page(va, frame_phys);
 
         // The mapper exits: its frame cap dies, F survives via root2.
         space
@@ -194,7 +194,7 @@ mod tests {
         let stack_va = 0x0000_7F00_0000u64;
         vmm::register_vspace(vspace, crate::cap::capability::ObjectHandle::NONE);
         let mut pt = PageTableManager::new_for_process(vspace);
-        pt.map_page(VirtAddr::new(stack_va), stack_phys);
+        pt.seed_page(VirtAddr::new(stack_va), stack_phys);
 
         // A thread with a provisioned stack in that VSpace.
         *scheduler::THREADS[5].lock() = Some(scheduler::ThreadEntry {
@@ -228,7 +228,7 @@ mod tests {
         let stack2_va = 0x0000_7F10_0000u64;
         vmm::register_vspace(vspace2, crate::cap::capability::ObjectHandle::NONE);
         PageTableManager::new_for_process(vspace2)
-            .map_page(VirtAddr::new(stack2_va), stack2_phys);
+            .seed_page(VirtAddr::new(stack2_va), stack2_phys);
         *scheduler::THREADS[6].lock() = Some(scheduler::ThreadEntry {
             tcb: {
                 let mut t = scheduler::TestTcb::new();

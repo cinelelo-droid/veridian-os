@@ -432,14 +432,14 @@ mod tests {
         let total = space.matches("vspace_registration_state_at(").count()
             + syscall.matches("vspace_registration_state_at(").count()
             + sched.matches("vspace_registration_state_at(").count();
-        assert_eq!(total, 5, "the consult census drifted — re-audit the doors");
+        assert_eq!(total, 6, "the consult census drifted — re-audit the doors"); // Re-aim (w2-sharedframe-d1): +1 — sweep_shared_installs consults registration state
         // `vspace_is_registered(_at)(` gate sites: CONFIGURE + MAP_FRAME
         // decoded arm (syscall:2) + the stale-binding decode (space:1).
         let is_reg = space.matches("vspace_is_registered(").count()
             + space.matches("vspace_is_registered_at(").count()
             + syscall.matches("vspace_is_registered(").count()
             + syscall.matches("vspace_is_registered_at(").count();
-        assert_eq!(is_reg, 3, "the is_registered gate census drifted");
+        assert_eq!(is_reg, 4, "the is_registered gate census drifted"); // Re-aim (w2-sharedframe-d1): +1 — sharedframe_map's registered-target gate
     }
 
     /// F-MEM-1-2 — `copy_to_user_in_vspace`. Re-aim (a-mem-corr):

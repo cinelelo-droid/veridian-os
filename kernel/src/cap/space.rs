@@ -215,6 +215,19 @@ const MAX_REGISTRY_VCPUS: usize = vm::MAX_VCPUS;
 const MAX_REGISTRY_GMEMS: usize = vm::MAX_GMEMS;
 // R0.6 (Phase 18 / A1): DmaDomain object registry.
 const MAX_REGISTRY_DMA_DOMAINS: usize = MAX_DMA_DOMAINS;
+// A-D1-1: SharedFrame window objects — one delegated GPA window per
+// outstanding delegation; the bound is the gmem table's multiple.
+const MAX_REGISTRY_SHARED_FRAMES: usize = 64;
+
+/// A-D1-1: the largest SharedFrame window, in 4 KiB pages (4 MiB).
+/// Derive refuses a wider span so the coverage scan and the unmap sweep
+/// stay bounded.
+pub(crate) const SHAREDFRAME_MAX_PAGES: u32 = 1024;
+
+/// A-D1-1: installed-mapping records a SharedFrame object tracks — one
+/// per `SYS_SHAREDFRAME_MAP` commit; bounded like `MAX_MAPPINGS` but
+/// scaled to the delegated window.
+const MAX_SHARED_INSTALLS: usize = 64;
 
 /// F-30-06-1 / 31.8: `destroy_cspace` Phase-2 candidate-table bound.
 /// Sized past the whole registry population (256+256+256+256+256+12288
@@ -376,6 +389,136 @@ impl FrameObject {
     }
 }
 
+/// A-D1-1: one installed user-space translation a `SharedFrame` window
+/// carries — the paired bookkeeping record to the backing `FrameObject`'s
+/// own `FrameMapping` entry. Both sides are written inside the same
+/// `SYS_SHAREDFRAME_MAP` commit and both are consulted on teardown: the
+/// frame record lets `unmap_frame_translations` sweep the PTE when the
+/// *frame* dies; this record lets `free_sharedframe` / `SYS_SHAREDFRAME_UNMAP`
+/// sweep it when the *window* dies or is rolled back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SharedInstall {
+    /// The `FrameObject` backing page this install was resolved through
+    /// (generation-exact registry identity — a recycled slot can never
+    /// be torn down as our record).
+    pub frame: ObjectHandle,
+    pub vspace_root: PhysAddr,
+    /// The vspace incarnation this record was minted against — same
+    /// consult key as `FrameMapping::vspace_generation`.
+    pub vspace_generation: u64,
+    pub user_vaddr: u64,
+    pub map_flags: u64,
+    /// The CSpace root that ran `SYS_SHAREDFRAME_MAP` — the unmap door's
+    /// non-owner sweep keys on it.
+    pub mapper_cspace_root: ObjectHandle,
+}
+
+/// A-D1-1 `SharedFrame` — a GPA-scoped delegated window over one
+/// `GuestMemory` (R0_14 D-1 / R0_8 §7.3 / ADR-0002). The window grants
+/// its holder install/uninstall authority over `[gpa_base,
+/// gpa_base + len_pages·4KiB)` of the bound gmem's current mappings —
+/// and nothing outside it. Backing resolution is map-time only: the
+/// object binds the gmem instance (id + generation) it was derived
+/// against and re-resolves each mapped page's HPA against the gmem's
+/// live interval table at `SYS_SHAREDFRAME_MAP` — no HPA is pinned at
+/// derive.
+pub struct SharedFrameObject {
+    /// Registry id of the bound `GuestMemoryObject`.
+    gmem_id: u64,
+    /// The gmem slot generation this window was minted against — a
+    /// recycled gmem can never satisfy map's liveness consult.
+    gmem_generation: u32,
+    /// First guest-physical address of the delegated span (4 KiB
+    /// aligned, verified inside the bound gmem's committed coverage at
+    /// derive).
+    gpa_base: u64,
+    /// Span length in 4 KiB pages.
+    len_pages: u32,
+    /// The CSpace root that derived the window — the unmap door's
+    /// owner-sweep authority and the IPC cross-root transfer key.
+    owner_cspace_root: ObjectHandle,
+    /// Installed user-space translations (`SYS_SHAREDFRAME_MAP` commits).
+    installed: [Option<SharedInstall>; MAX_SHARED_INSTALLS],
+}
+
+impl SharedFrameObject {
+    pub(crate) fn new(
+        gmem_id: u64,
+        gmem_generation: u32,
+        gpa_base: u64,
+        len_pages: u32,
+        owner_cspace_root: ObjectHandle,
+    ) -> Self {
+        Self {
+            gmem_id,
+            gmem_generation,
+            gpa_base,
+            len_pages,
+            owner_cspace_root,
+            installed: [None; MAX_SHARED_INSTALLS],
+        }
+    }
+
+    pub(crate) fn gmem_handle(&self) -> ObjectHandle {
+        ObjectHandle {
+            id: self.gmem_id,
+            generation: self.gmem_generation,
+        }
+    }
+
+    pub(crate) fn gpa_base(&self) -> u64 {
+        self.gpa_base
+    }
+
+    pub(crate) fn len_pages(&self) -> u32 {
+        self.len_pages
+    }
+
+    /// One past the last gpa of the window (cannot overflow: derive
+    /// bounds the span by `SHAREDFRAME_MAX_PAGES` under the guest-phys
+    /// limit).
+    pub(crate) fn gpa_end(&self) -> u64 {
+        self.gpa_base + self.len_pages as u64 * 4096
+    }
+
+    pub(crate) fn owner_cspace_root(&self) -> ObjectHandle {
+        self.owner_cspace_root
+    }
+
+    pub(crate) fn installed(&self) -> &[Option<SharedInstall>; MAX_SHARED_INSTALLS] {
+        &self.installed
+    }
+
+    /// Same capacity discipline as `FrameObject::has_mapping_capacity`:
+    /// checked BEFORE the PTE is committed — a PTE without a record is a
+    /// translation the reclaim machinery cannot see.
+    pub(crate) fn has_install_capacity(&self) -> bool {
+        self.installed.iter().any(|slot| slot.is_none())
+    }
+
+    pub(crate) fn add_install(&mut self, install: SharedInstall) -> Result<(), &'static str> {
+        for slot in self.installed.iter_mut() {
+            if slot.is_none() {
+                *slot = Some(install);
+                return Ok(());
+            }
+        }
+        Err("shared-frame install record capacity reached")
+    }
+
+    pub(crate) fn remove_install_exact(&mut self, install: SharedInstall) -> bool {
+        for slot in self.installed.iter_mut() {
+            if let Some(m) = slot {
+                if *m == install {
+                    *slot = None;
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct TcbObject {
     _phys_base: PhysAddr,
@@ -506,6 +649,8 @@ pub struct CapabilitySpace {
     vcpus: [RegistrySlot<VcpuObject>; MAX_REGISTRY_VCPUS],
     gmems: [RegistrySlot<GuestMemoryObject>; MAX_REGISTRY_GMEMS],
     dma_domains: [RegistrySlot<DmaDomainObject>; MAX_REGISTRY_DMA_DOMAINS],
+    /// A-D1-1: SharedFrame window objects (GPA-scoped gmem delegations).
+    shared_frames: [RegistrySlot<SharedFrameObject>; MAX_REGISTRY_SHARED_FRAMES],
     /// R0.8 §2.4 (Phase 24.3): the profile each root CNode was created
     /// with — the `SYS_DEVICE_CLAIM` caller gate (SystemManager only)
     /// and the claim-target-is-a-root check read it. One record per
@@ -517,7 +662,7 @@ pub struct CapabilitySpace {
     orphan_cursor: usize,
 }
 
-/// Total registry slots across all ten tables: the flat index space the
+/// Total registry slots across all eleven tables: the flat index space the
 /// orphan sweep's persistent cursor walks.
 const REGISTRY_SLOTS_TOTAL: usize = MAX_REGISTRY_CNODES
     + MAX_REGISTRY_UNTYPEDS
@@ -528,7 +673,8 @@ const REGISTRY_SLOTS_TOTAL: usize = MAX_REGISTRY_CNODES
     + MAX_REGISTRY_VMS
     + MAX_REGISTRY_VCPUS
     + MAX_REGISTRY_GMEMS
-    + MAX_REGISTRY_DMA_DOMAINS;
+    + MAX_REGISTRY_DMA_DOMAINS
+    + MAX_REGISTRY_SHARED_FRAMES;
 
 /// R-19-3 §3.7: registry slots visited per destroy-triggered sweep call.
 /// Bounded so the destroy path's worst case stays O(budget); the whole
@@ -1576,6 +1722,7 @@ impl CapabilitySpace {
             vcpus: [const { RegistrySlot::empty() }; MAX_REGISTRY_VCPUS],
             gmems: [const { RegistrySlot::empty() }; MAX_REGISTRY_GMEMS],
             dma_domains: [const { RegistrySlot::empty() }; MAX_REGISTRY_DMA_DOMAINS],
+            shared_frames: [const { RegistrySlot::empty() }; MAX_REGISTRY_SHARED_FRAMES],
             root_profiles: [None; MAX_REGISTRY_CNODES],
             orphan_cursor: 0,
         }
@@ -1667,6 +1814,13 @@ impl CapabilitySpace {
 
     fn alloc_frame(&mut self, frame: FrameObject) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.frames, frame)
+    }
+
+    fn alloc_sharedframe(
+        &mut self,
+        sf: SharedFrameObject,
+    ) -> Result<ObjectHandle, &'static str> {
+        Self::alloc_object(&mut self.shared_frames, sf)
     }
 
     pub(crate) fn cnode(&self, id: u64) -> Option<&CNode> {
@@ -1797,6 +1951,7 @@ impl CapabilitySpace {
             TableId::Vcpu => live(&self.vcpus, id),
             TableId::Gmem => live(&self.gmems, id),
             TableId::DmaDomain => live(&self.dma_domains, id),
+            TableId::SharedFrame => live(&self.shared_frames, id),
         }
     }
 
@@ -1833,6 +1988,9 @@ impl CapabilitySpace {
                 .map(|s| s.object.is_some() && s.generation == cap.object_gen)
                 .unwrap_or(false),
             Some(TableId::DmaDomain) => Self::slot(&self.dma_domains, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::SharedFrame) => Self::slot(&self.shared_frames, cap.object_ref)
                 .map(|s| s.object.is_some() && s.generation == cap.object_gen)
                 .unwrap_or(false),
         }
@@ -1904,10 +2062,14 @@ impl CapabilitySpace {
         // R0.5 policy (`shared/src/r05_vm_policy.rs`): EXECUTE is never a
         // legal right on Vm-family caps — fail closed at the insert funnel.
         // R0.6 A16-D-4: same rule for `DmaDomain`.
-        if (cap.cap_type.is_vm_family() || cap.cap_type.is_dma_domain())
+        // A-D1-1: same rule for `SharedFrame` — a delegated GPA window
+        // carries no executable object.
+        if (cap.cap_type.is_vm_family()
+            || cap.cap_type.is_dma_domain()
+            || cap.cap_type.is_shared_frame())
             && cap.has_right(CapRights::EXECUTE)
         {
-            return Err("EXECUTE is never legal on Vm-family or DmaDomain capabilities");
+            return Err("EXECUTE is never legal on Vm-family, DmaDomain, or SharedFrame capabilities");
         }
 
         // R0.8 §6 (R0_E1 §4 row 18): an `Authority` cap's rights are fixed
@@ -4200,6 +4362,20 @@ impl CapabilitySpace {
 
     pub(crate) fn gmem_object_mut(&mut self, id: u64) -> Option<&mut GuestMemoryObject> {
         Self::get_object_mut(&mut self.gmems, id)
+    }
+
+    pub(crate) fn sharedframe_object(&self, id: u64) -> Option<&SharedFrameObject> {
+        Self::get_object(&self.shared_frames, id)
+    }
+
+    pub(crate) fn sharedframe_object_mut(&mut self, id: u64) -> Option<&mut SharedFrameObject> {
+        Self::get_object_mut(&mut self.shared_frames, id)
+    }
+
+    /// A-D1-1: the generation-exact owner stamp the IPC transfer rule
+    /// reads (mirrors `frame_owner_cspace_root`).
+    pub(crate) fn sharedframe_owner_cspace_root(&self, id: u64) -> Option<ObjectHandle> {
+        Self::get_object(&self.shared_frames, id).map(|sf| sf.owner_cspace_root())
     }
 
     pub(crate) fn frame_object(&self, id: u64) -> Option<&FrameObject> {
@@ -6738,6 +6914,562 @@ impl CapabilitySpace {
         gmem.map_iomem(gpa, hpa, size_bits, perms)
     }
 
+    /// A-D1-1 `SYS_SHAREDFRAME_DERIVE` — mint a GPA-scoped `SharedFrame`
+    /// window cap as a CDT child of a GRANT-held `GuestMemory` cap (the
+    /// legitimate creation path the deferred spec requires). The window
+    /// must lie wholly inside the bound gmem's CURRENT committed guest-RAM
+    /// coverage — no HPA is pinned: resolution happens per page at
+    /// `SYS_SHAREDFRAME_MAP` against whatever the gmem's interval table
+    /// maps then. `len_pages` is bounded by `SHAREDFRAME_MAX_PAGES`; the
+    /// derived cap's rights are the A-19-4 child mask —
+    /// `created_cap_rights(SharedFrame, gmem_cap.rights)` — so a
+    /// READ-only gmem cap yields a READ-only window.
+    pub(crate) fn sharedframe_derive(
+        &mut self,
+        root_cnode: ObjectHandle,
+        gmem_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+        gpa_base: u64,
+        len_pages: u64,
+    ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let gmem_cap = self
+            .lookup_slot_cap(root_cnode_id, gmem_cptr)
+            .ok_or(VmmError::GmemNotFound)?;
+        if gmem_cap.cap_type != CapType::GuestMemory || !gmem_cap.has_right(CapRights::GRANT) {
+            return Err(VmmError::CapSpace(
+                "shared-frame derive requires a GuestMemory cap with GRANT",
+            ));
+        }
+        Self::require_valid_cdt(&gmem_cap)?;
+
+        // F-VMM-1-1: same canonical gpa bound the map doors carry —
+        // page-aligned base, nonzero bounded length, range inside the
+        // architectural guest-phys limit.
+        if gpa_base & 0xFFF != 0 {
+            return Err(VmmError::InvalidGpa);
+        }
+        if len_pages == 0 || len_pages > SHAREDFRAME_MAX_PAGES as u64 {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame window length out of range",
+            ));
+        }
+        vm::gpa_range_within_limit(gpa_base, len_pages * 4096)?;
+
+        // The window must sit inside the bound gmem's committed guest-RAM
+        // coverage — every 4 KiB page of the span must be backed by a
+        // non-UC interval NOW (a UC interval is a claim-minted IoMem
+        // page — MMIO windows stay out of this slice; a hole derives a
+        // window that could only fail at map time). Bounded: ≤1024 pages
+        // × interval count.
+        let gmem = self
+            .gmem_object(gmem_cap.object_ref)
+            .ok_or(VmmError::GmemNotFound)?;
+        for page in 0..len_pages {
+            let gpa = gpa_base + page * 4096;
+            let covered = gmem
+                .mappings
+                .iter()
+                .any(|iv| !iv.uc && iv.covers_gpa(gpa));
+            if !covered {
+                return Err(VmmError::InvalidMapping(
+                    "shared-frame window is not covered by committed guest-RAM",
+                ));
+            }
+        }
+
+        let dest_cnode_cap = self
+            .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
+            .map_err(VmmError::CapSpace)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
+            .map_err(VmmError::CapSpace)?;
+
+        let handle = self
+            .alloc_sharedframe(SharedFrameObject::new(
+                gmem_cap.object_ref,
+                gmem_cap.object_gen,
+                gpa_base,
+                len_pages as u32,
+                root_cnode,
+            ))
+            .map_err(VmmError::CapSpace)?;
+
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(gmem_cap.cdt_node, gmem_cap.cdt_gen)
+            .map_err(VmmError::CapSpace)?;
+        let mut sf_cap = Capability::for_object(
+            CapType::SharedFrame,
+            created_cap_rights(CapType::SharedFrame, gmem_cap.rights),
+            handle,
+        );
+        sf_cap.cdt_node = cdt_node;
+        sf_cap.cdt_gen = cdt_gen;
+        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, sf_cap)
+            .map_err(VmmError::CapSpace)
+    }
+
+    /// A-D1-1 `SYS_SHAREDFRAME_MAP` — install one page of the window into
+    /// a user VSpace. The sf cap must be live with `READ` (+ `WRITE` when
+    /// the installed PTE maps writable); `EXECUTE` flags refuse outright
+    /// (a SharedFrame never installs executable translations — the right
+    /// is absent from the family mask). The target vspace is decoded by
+    /// the door (rsi==0 → the caller's own; otherwise the usual
+    /// own-or-TCB-WRITE rule) and re-checked `Registered` inside this
+    /// hold — the same serializing hold `destroy_vspace` takes, so the
+    /// root cannot tombstone mid-map.
+    ///
+    /// Backing resolution is at map time: the page's gpa resolves through
+    /// the bound gmem's CURRENT interval table to an HPA, which must be
+    /// the `phys_base` of a live 4 KiB `FrameObject` (2 MiB-backed and
+    /// UC/IoMem intervals are outside this slice — refuse). The commit
+    /// writes BOTH bookkeeping records inside the hold: a `FrameMapping`
+    /// on the backing frame (so `unmap_frame_translations` tears the PTE
+    /// down if the frame dies) and a `SharedInstall` on the window (so
+    /// `SYS_SHAREDFRAME_UNMAP` / `free_sharedframe` sweep it). Returns
+    /// the installed HPA.
+    pub(crate) fn sharedframe_map(
+        &mut self,
+        root_cnode: ObjectHandle,
+        sf_cptr: u64,
+        target_vspace: PhysAddr,
+        user_vaddr: u64,
+        page_index: u64,
+        map_flags: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let sf_cap = self
+            .lookup_slot_cap(root_cnode.id, sf_cptr)
+            .ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;
+        if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::READ) {
+            return Err(VmmError::CapSpace("shared-frame cap missing READ"));
+        }
+        Self::require_valid_cdt(&sf_cap)?;
+        if !self.cap_names_live_object(&sf_cap) {
+            return Err(VmmError::CapSpace("shared-frame cap is stale"));
+        }
+        if (map_flags & !crate::syscall::FRAME_MAP_KNOWN_BITS) != 0 {
+            return Err(VmmError::InvalidArgument("unknown map flags"));
+        }
+        if (map_flags & crate::syscall::FRAME_MAP_EXEC) != 0 {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame installs are never executable",
+            ));
+        }
+        if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0
+            && !sf_cap.has_right(CapRights::WRITE)
+        {
+            return Err(VmmError::CapSpace(
+                "shared-frame writable install requires WRITE on the cap",
+            ));
+        }
+
+        let sf_id = sf_cap.object_ref;
+        let (gmem_handle, gpa) = {
+            let sf = self
+                .sharedframe_object(sf_id)
+                .ok_or(VmmError::CapSpace("shared-frame object not found"))?;
+            if page_index >= sf.len_pages() as u64 {
+                return Err(VmmError::InvalidArgument(
+                    "shared-frame page index outside the window",
+                ));
+            }
+            (sf.gmem_handle(), sf.gpa_base() + page_index * 4096)
+        };
+
+        // The bound gmem must still be the exact instance the window was
+        // minted against — a dead/recycled gmem ends the window's
+        // authority (ADR-0002: revocation-of-source ends future use).
+        if !self.slot_matches_handle(CapType::GuestMemory, gmem_handle) {
+            return Err(VmmError::GmemNotFound);
+        }
+        let hpa = {
+            let gmem = self.gmem_object(gmem_handle.id).ok_or(VmmError::GmemNotFound)?;
+            let mut resolved = None;
+            for iv in gmem.mappings.iter() {
+                if !iv.uc && iv.covers_gpa(gpa) {
+                    resolved = Some(iv.hpa_base + (gpa - iv.gpa_base));
+                    break;
+                }
+            }
+            match resolved {
+                Some(hpa) => hpa,
+                None => {
+                    return Err(VmmError::InvalidMapping(
+                        "window page is not backed by committed guest-RAM",
+                    ))
+                }
+            }
+        };
+
+        // The HPA must be the phys_base of a live 4 KiB FrameObject —
+        // every committed guest-RAM page comes from a Frame cap, and a
+        // frame-aligned base keeps both bookkeeping records under the
+        // existing teardown consults (the frame-death sweep compares
+        // translate() to `frame.phys_base`). Mid-extent hits on 2 MiB
+        // frames are refused in this slice.
+        let frame_handle = self
+            .frames
+            .iter()
+            .enumerate()
+            .find(|(_, slot)| {
+                slot.object.as_ref().is_some_and(|f| {
+                    f.phys_base().as_u64() == hpa
+                        && f.size_bits() == crate::syscall::FRAME_OBJECT_SIZE_BITS_4K
+                })
+            })
+            .map(|(i, slot)| ObjectHandle {
+                id: (i + 1) as u64,
+                generation: slot.generation,
+            });
+        let Some(frame_handle) = frame_handle else {
+            return Err(VmmError::InvalidMapping(
+                "window page is not backed by a live 4 KiB frame",
+            ));
+        };
+        if !crate::mm::vmm::vspace_is_registered(target_vspace) {
+            return Err(VmmError::CapSpace("target VSpace is not registered"));
+        }
+        {
+            let frame = self
+                .frame_object(frame_handle.id)
+                .ok_or(VmmError::CapSpace("backing frame object not found"))?;
+            if frame
+                .mappings()
+                .iter()
+                .flatten()
+                .any(|m| m.vspace_root == target_vspace && m.user_vaddr == user_vaddr)
+            {
+                return Err(VmmError::InvalidMapping(
+                    "frame already mapped at target virtual address",
+                ));
+            }
+            // F-20-5: both record capacities are checked BEFORE the PTE
+            // commits — a PTE without its records is untraceable.
+            if !frame.has_mapping_capacity() {
+                return Err(VmmError::InvalidMapping(
+                    "frame mapping record capacity reached",
+                ));
+            }
+        }
+        if !self
+            .sharedframe_object(sf_id)
+            .is_some_and(|sf| sf.has_install_capacity())
+        {
+            return Err(VmmError::InvalidMapping(
+                "shared-frame install record capacity reached",
+            ));
+        }
+
+        let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(target_vspace);
+        if vmm
+            .translate(crate::mm::address::VirtAddr::new(user_vaddr))
+            .is_some()
+        {
+            return Err(VmmError::InvalidMapping(
+                "virtual address already mapped",
+            ));
+        }
+        let mut pte_flags = crate::mm::vmm::PageFlags::PRESENT
+            | crate::mm::vmm::PageFlags::USER
+            | crate::mm::vmm::PageFlags::NO_EXECUTE;
+        if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+            pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
+        }
+        vmm.map_page(
+            crate::mm::address::VirtAddr::new(user_vaddr),
+            PhysAddr::new(hpa),
+            pte_flags,
+        )
+        .map_err(|_| VmmError::InvalidMapping("page table allocation failed"))?;
+
+        let vspace_generation = crate::mm::vmm::vspace_generation_of(target_vspace);
+        // A committed PTE without the frame record is the fail-closed
+        // hazard — the pre-checks above make both inserts infallible;
+        // on the defensive Err arm the PTE is torn down in place.
+        if self
+            .frame_object_mut(frame_handle.id)
+            .ok_or(VmmError::CapSpace("backing frame object vanished"))
+            .and_then(|frame| {
+                frame
+                    .add_mapping(target_vspace, user_vaddr, map_flags, root_cnode)
+                    .map_err(|_| VmmError::InvalidMapping("frame mapping record capacity reached"))
+            })
+            .is_err()
+        {
+            let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+            return Err(VmmError::InvalidMapping(
+                "frame mapping record capacity reached",
+            ));
+        }
+        let install = SharedInstall {
+            frame: frame_handle,
+            vspace_root: target_vspace,
+            vspace_generation,
+            user_vaddr,
+            map_flags,
+            mapper_cspace_root: root_cnode,
+        };
+        let sf = self
+            .sharedframe_object_mut(sf_id)
+            .ok_or(VmmError::CapSpace("shared-frame object vanished"))?;
+        if sf.add_install(install).is_err() {
+            // Unreachable after the pre-check under this hold — unwind
+            // both committed halves rather than leave a record-less PTE.
+            let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+            if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                frame.remove_mapping_exact(FrameMapping {
+                    vspace_root: target_vspace,
+                    vspace_generation,
+                    user_vaddr,
+                    map_flags,
+                    mapper_cspace_root: root_cnode,
+                    shootdown_pending: false,
+                });
+            }
+            return Err(VmmError::InvalidMapping(
+                "shared-frame install record capacity reached",
+            ));
+        }
+        Ok(hpa)
+    }
+
+    /// A-D1-1 `SYS_SHAREDFRAME_UNMAP` — batch-uninstall the window's
+    /// user-space translations. Owner discipline (ADR-0002): the
+    /// `owner_cspace_root` caller with `WRITE` sweeps every install; a
+    /// non-owner with `REVOKE` sweeps only the installs its own root
+    /// recorded as `mapper_cspace_root`. Each removal follows the
+    /// `unmap_frame_translations` consult: a Destroyed owner is stale
+    /// bookkeeping (records drop), a NeverRegistered one fails closed,
+    /// a shootdown failure marks the frame record pending and refuses —
+    /// committed removals persist and the door is idempotent. Returns
+    /// the number of installs removed.
+    pub(crate) fn sharedframe_unmap(
+        &mut self,
+        root_cnode: ObjectHandle,
+        sf_cptr: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let sf_cap = self
+            .lookup_slot_cap(root_cnode.id, sf_cptr)
+            .ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;
+        if sf_cap.cap_type != CapType::SharedFrame {
+            return Err(VmmError::CapSpace("capability is not a SharedFrame"));
+        }
+        Self::require_valid_cdt(&sf_cap)?;
+        if !self.cap_names_live_object(&sf_cap) {
+            return Err(VmmError::CapSpace("shared-frame cap is stale"));
+        }
+        let sf_id = sf_cap.object_ref;
+        let owner = self
+            .sharedframe_object(sf_id)
+            .map(|sf| sf.owner_cspace_root())
+            .ok_or(VmmError::CapSpace("shared-frame object not found"))?;
+        let mapper_filter = if owner == root_cnode {
+            if !sf_cap.has_right(CapRights::WRITE) {
+                return Err(VmmError::CapSpace(
+                    "shared-frame owner unmap requires WRITE on the cap",
+                ));
+            }
+            None
+        } else {
+            if !sf_cap.has_right(CapRights::REVOKE) {
+                return Err(VmmError::CapSpace(
+                    "shared-frame unmap across CSpace roots requires REVOKE",
+                ));
+            }
+            Some(root_cnode)
+        };
+        match self.sweep_shared_installs(sf_id, mapper_filter) {
+            Ok(removed) => Ok(removed as u64),
+            Err(()) => Err(VmmError::InvalidMapping(
+                "an installed translation could not be removed",
+            )),
+        }
+    }
+
+    /// A-D1-1: sweep one SharedFrame's install records with the same
+    /// consult discipline `unmap_frame_translations` carries — each
+    /// record's (vspace_root, vspace_generation) consult classifies the
+    /// owner; a live registered vspace gets translate→phys-match→unmap
+    /// before BOTH records drop. `mapper` restricts the sweep to records
+    /// installed by that root (the non-owner REVOKE leg); `None` sweeps
+    /// all. Returns the removal count, or `Err(())` if any in-scope
+    /// record could not be resolved — the survivor stays recorded and
+    /// the sweep is re-runnable.
+    fn sweep_shared_installs(
+        &mut self,
+        sf_id: u64,
+        mapper: Option<ObjectHandle>,
+    ) -> Result<u32, ()> {
+        let Some(sf) = self.sharedframe_object(sf_id) else {
+            return Err(());
+        };
+        let mut pending: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> = heapless::Vec::new();
+        for opt in sf.installed().iter() {
+            if let Some(m) = opt {
+                if mapper.is_some_and(|who| m.mapper_cspace_root != who) {
+                    continue;
+                }
+                if pending.push(*m).is_err() {
+                    return Err(());
+                }
+            }
+        }
+        let mut removed = 0u32;
+        let mut blocked = false;
+        for &m in pending.iter() {
+            // The backing frame must be the exact instance the install
+            // resolved — a dead or recycled slot turns the record stale:
+            // the frame's own teardown already swept (or never had) the
+            // translation, so drop the install record only.
+            let frame_live = self.slot_matches_handle(CapType::Frame, m.frame);
+            match crate::mm::vmm::vspace_registration_state_at(
+                m.vspace_root,
+                m.vspace_generation,
+            ) {
+                crate::mm::vmm::VSpaceRegistration::Destroyed => {
+                    // Dead owner — the page tables died with it; both
+                    // records are stale bookkeeping.
+                    self.drop_shared_install_records(sf_id, m);
+                    removed += 1;
+                    continue;
+                }
+                crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
+                    // C2-N1: unproven lifecycle — fail closed, retain.
+                    blocked = true;
+                    continue;
+                }
+                crate::mm::vmm::VSpaceRegistration::Registered => {}
+            }
+            if !frame_live {
+                if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+                    sf.remove_install_exact(m);
+                }
+                removed += 1;
+                continue;
+            }
+            // A shootdown-pending frame record has its PTE already
+            // cleared — re-drive the acknowledged shootdown instead of
+            // the translate path (F-20-4 verbatim).
+            let pending_shootdown = self
+                .frame_object(m.frame.id)
+                .map(|f| {
+                    f.mappings().iter().flatten().any(|fm| {
+                        fm.vspace_root == m.vspace_root
+                            && fm.user_vaddr == m.user_vaddr
+                            && fm.shootdown_pending
+                    })
+                })
+                .unwrap_or(false);
+            if pending_shootdown {
+                match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                    m.vspace_root,
+                    crate::mm::address::VirtAddr::new(m.user_vaddr),
+                ) {
+                    Ok(()) => {
+                        self.drop_shared_install_records(sf_id, m);
+                        removed += 1;
+                    }
+                    Err(_) => blocked = true,
+                }
+                continue;
+            }
+            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
+            let frame_phys = self
+                .frame_object(m.frame.id)
+                .map(|f| f.phys_base())
+                .unwrap_or(PhysAddr::ZERO);
+            match vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
+                Some(p) if p == frame_phys => match vmm
+                    .unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))
+                {
+                    Ok(_) | Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                        self.drop_shared_install_records(sf_id, m);
+                        removed += 1;
+                    }
+                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                        // R0.1D + F-20-4: PTE cleared, shootdown unproven
+                        // — mark the frame record pending so the next
+                        // pass re-drives it; the window stays live.
+                        if let Some(frame) = self.frame_object_mut(m.frame.id) {
+                            frame.mark_mapping_pending(m.vspace_root, m.user_vaddr);
+                        }
+                        blocked = true;
+                    }
+                },
+                _ => {
+                    // PTE absent or rebound to a different page: stale
+                    // bookkeeping — drop both records without touching
+                    // the tables.
+                    self.drop_shared_install_records(sf_id, m);
+                    removed += 1;
+                }
+            }
+        }
+        if blocked {
+            Err(())
+        } else {
+            Ok(removed)
+        }
+    }
+
+    /// A-D1-1 helper: drop the paired records one install carried — the
+    /// window-side `SharedInstall` and the frame-side `FrameMapping`
+    /// (matched on the full recorded tuple, so a shootdown-pending mark
+    /// is rebuilt first when present).
+    fn drop_shared_install_records(&mut self, sf_id: u64, m: SharedInstall) {
+        let pending = self
+            .frame_object(m.frame.id)
+            .map(|f| {
+                f.mappings().iter().flatten().any(|fm| {
+                    fm.vspace_root == m.vspace_root
+                        && fm.user_vaddr == m.user_vaddr
+                        && fm.shootdown_pending
+                })
+            })
+            .unwrap_or(false);
+        if let Some(frame) = self.frame_object_mut(m.frame.id) {
+            frame.remove_mapping_exact(FrameMapping {
+                vspace_root: m.vspace_root,
+                vspace_generation: m.vspace_generation,
+                user_vaddr: m.user_vaddr,
+                map_flags: m.map_flags,
+                mapper_cspace_root: m.mapper_cspace_root,
+                shootdown_pending: pending,
+            });
+        }
+        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+            sf.remove_install_exact(m);
+        }
+    }
+
+    /// A-D1-1: free a `SharedFrame` object — sweep every install under
+    /// the unmap consult discipline FIRST (never free under a live or
+    /// unproven PTE), then clear the slot. `false` retains the object
+    /// for the next reclaim pass.
+    fn free_sharedframe(&mut self, handle: ObjectHandle, report: &mut DestroyCspaceReport) -> bool {
+        if !self.slot_matches_handle(CapType::SharedFrame, handle) {
+            return false;
+        }
+        let obj_id = handle.id;
+        if self.sweep_shared_installs(obj_id, None).is_err() {
+            return false;
+        }
+        let Some(slot) = self.shared_frames.get_mut((obj_id - 1) as usize) else {
+            return false;
+        };
+        slot.object = None;
+        let _ = report.events.push((CapType::SharedFrame, obj_id, 5));
+        true
+    }
+
     /// A-30-2 (row 73) `SYS_GMEM_MAP_RANGE` — bulk guest-RAM map over a
     /// caller-owned *window* CNode: `window_cptr` resolves a CNode whose
     /// `slot_base .. slot_base + page_count` slots hold 4 KiB `Frame`
@@ -7683,8 +8415,12 @@ impl CapabilitySpace {
     /// Atomically derive and deposit up to three IPC capabilities.
     ///
     /// All structural, authority, destination, and CDT-capacity checks happen
-    /// before any receiver slot becomes visible. SharedFrame is excluded here:
-    /// its map/unmap side effects require a separate transaction protocol.
+    /// before any receiver slot becomes visible. A-D1-1: SharedFrame now
+    /// transfers under ADR-0002 — the deposit moves the capability only
+    /// (no mapping is created and no vspace is touched); the delivered
+    /// window's install/uninstall doors are the only paths that commit
+    /// side effects, and the cross-root rule is the Frame family's:
+    /// a foreign `owner_cspace_root` delivers only on a REVOKE-bearing cap.
     /// REV-01: `receiver_root` is the exact registry handle of the
     /// receiver's root CNode — a recycled slot is never a deposit target.
     /// SEND leg: the delivered copy is the resident cap verbatim.
@@ -7802,7 +8538,15 @@ impl CapabilitySpace {
                 return Err("IPC capability missing GRANT right");
             }
             if cap.cap_type == CapType::SharedFrame {
-                return Err("SharedFrame IPC transfer requires a separate transaction");
+                // A-D1-1 / ADR-0002: cap-only transfer — no mapping is
+                // created and no vspace is touched on this path; a
+                // foreign-owner window delivers only with REVOKE.
+                let owner_root = self
+                    .sharedframe_owner_cspace_root(cap.object_ref)
+                    .ok_or("invalid shared-frame object in IPC transfer")?;
+                if owner_root != receiver_root && !cap.has_right(CapRights::REVOKE) {
+                    return Err("SharedFrame IPC transfer across CSpaces requires REVOKE");
+                }
             }
             if cap.cap_type == CapType::Frame {
                 let owner_root = self
@@ -8220,6 +8964,7 @@ impl CapabilitySpace {
             TableId::Vcpu => Self::slot(&self.vcpus, id).map(|s| s.generation),
             TableId::Gmem => Self::slot(&self.gmems, id).map(|s| s.generation),
             TableId::DmaDomain => Self::slot(&self.dma_domains, id).map(|s| s.generation),
+            TableId::SharedFrame => Self::slot(&self.shared_frames, id).map(|s| s.generation),
         }
     }
 
@@ -8417,6 +9162,36 @@ impl CapabilitySpace {
     pub(crate) fn test_alloc_dma_domain(&mut self) -> Result<ObjectHandle, &'static str> {
         self.alloc_dma_domain()
             .map_err(|_| "DmaDomain allocation failed")
+    }
+
+    /// A-D1-1 test helper: allocate a `SharedFrame` window object without
+    /// installing a cap (object-layer assertions read it back through
+    /// `sharedframe_object`/`test_slot_generation`).
+    #[cfg(test)]
+    pub(crate) fn test_alloc_sharedframe(
+        &mut self,
+        gmem_id: u64,
+        gmem_generation: u32,
+        gpa_base: u64,
+        len_pages: u32,
+        owner_cspace_root: ObjectHandle,
+    ) -> Result<ObjectHandle, &'static str> {
+        self.alloc_sharedframe(SharedFrameObject::new(
+            gmem_id,
+            gmem_generation,
+            gpa_base,
+            len_pages,
+            owner_cspace_root,
+        ))
+        .map_err(|_| "SharedFrame allocation failed")
+    }
+
+    /// A-D1-1 test helper: live `SharedInstall` count on a window.
+    #[cfg(test)]
+    pub(crate) fn test_sharedframe_install_count(&self, id: u64) -> usize {
+        self.sharedframe_object(id)
+            .map(|sf| sf.installed().iter().flatten().count())
+            .unwrap_or(0)
     }
 
     /// R-19-1 test helper: free a `DmaDomain` object while leaving any caps
@@ -8666,6 +9441,7 @@ impl CapabilitySpace {
             TableId::Vcpu => Self::slot(&self.vcpus, id)?.parent,
             TableId::Gmem => Self::slot(&self.gmems, id)?.parent,
             TableId::DmaDomain => Self::slot(&self.dma_domains, id)?.parent,
+            TableId::SharedFrame => Self::slot(&self.shared_frames, id)?.parent,
         })
     }
 
@@ -8689,6 +9465,9 @@ impl CapabilitySpace {
             TableId::Gmem => Self::slot_mut(&mut self.gmems, id).map(|s| s.parent = parent),
             TableId::DmaDomain => {
                 Self::slot_mut(&mut self.dma_domains, id).map(|s| s.parent = parent)
+            }
+            TableId::SharedFrame => {
+                Self::slot_mut(&mut self.shared_frames, id).map(|s| s.parent = parent)
             }
         };
     }
@@ -9718,6 +10497,15 @@ impl CapabilitySpace {
                             mark_orphan_work();
                         }
                     }
+                    CapType::SharedFrame => {
+                        if space.object_referenced_valid(CapType::SharedFrame, handle) {
+                            continue;
+                        }
+                        if !space.free_sharedframe(handle, &mut report) {
+                            report.retained += 1;
+                            mark_orphan_work();
+                        }
+                    }
                     CapType::CNode => {
                         if Some(obj_id) == destroy_root {
                             continue;
@@ -10338,6 +11126,7 @@ impl CapabilitySpace {
             }
             CapType::Frame | CapType::IoMem => self.free_frame_object(cap_type, handle, report),
             CapType::Untyped => self.free_untyped_object(handle, report),
+            CapType::SharedFrame => self.free_sharedframe(handle, report),
             _ => false,
         }
     }
@@ -10375,6 +11164,7 @@ impl CapabilitySpace {
         probe!(vcpus, CapType::Vcpu);
         probe!(gmems, CapType::GuestMemory);
         probe!(dma_domains, CapType::DmaDomain);
+        probe!(shared_frames, CapType::SharedFrame);
         if off < self.frames.len() {
             let slot = &self.frames[off];
             let frame = slot.object.as_ref()?;
@@ -10550,7 +11340,11 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
 const fn is_cdt_scoped_object(cap_type: CapType) -> bool {
     matches!(
         cap_type,
-        CapType::Vm | CapType::Vcpu | CapType::GuestMemory | CapType::DmaDomain
+        CapType::Vm
+            | CapType::Vcpu
+            | CapType::GuestMemory
+            | CapType::DmaDomain
+            | CapType::SharedFrame
     )
 }
 
@@ -10578,6 +11372,7 @@ impl CapabilitySpace {
             Some(TableId::Vcpu) => matches(&self.vcpus, handle),
             Some(TableId::Gmem) => matches(&self.gmems, handle),
             Some(TableId::DmaDomain) => matches(&self.dma_domains, handle),
+            Some(TableId::SharedFrame) => matches(&self.shared_frames, handle),
             None => false,
         }
     }
@@ -10693,6 +11488,7 @@ impl CapabilitySpace {
             || self.vcpus.iter().any(|s| s.has_parent(parent))
             || self.gmems.iter().any(|s| s.has_parent(parent))
             || self.dma_domains.iter().any(|s| s.has_parent(parent))
+            || self.shared_frames.iter().any(|s| s.has_parent(parent))
     }
 
     /// B-4: the `prepare → run` window leaves `run_state == Parked` while

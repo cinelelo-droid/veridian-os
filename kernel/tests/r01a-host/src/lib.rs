@@ -733,6 +733,37 @@ pub mod mm {
             ring.cursor = (cursor + 1) % DESTROYED_VSPACE_TOMBSTONES;
         }
 
+        /// A-D1-1 mirror of production `PageFlags` (vmm.rs) — same
+        /// newtype+consts+BitOr shape so the mounted `cap/space.rs`
+        /// builds PTE flag sets verbatim. The model records no flag
+        /// bits; only the type needs to resolve.
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        pub struct PageFlags(u64);
+
+        #[allow(dead_code)]
+        impl PageFlags {
+            pub const NONE: Self = Self(0);
+            pub const PRESENT: Self = Self(1 << 0);
+            pub const WRITABLE: Self = Self(1 << 1);
+            pub const USER: Self = Self(1 << 2);
+            pub const WRITE_THROUGH: Self = Self(1 << 3);
+            pub const NO_CACHE: Self = Self(1 << 4);
+            pub const ACCESSED: Self = Self(1 << 5);
+            pub const DIRTY: Self = Self(1 << 6);
+            pub const HUGE_PAGE: Self = Self(1 << 7);
+            pub const PAT: Self = Self(1 << 7);
+            pub const GLOBAL: Self = Self(1 << 8);
+            pub const NO_EXECUTE: Self = Self(1u64 << 63);
+        }
+
+        impl core::ops::BitOr for PageFlags {
+            type Output = Self;
+            #[inline]
+            fn bitor(self, rhs: Self) -> Self {
+                Self(self.0 | rhs.0)
+            }
+        }
+
         pub struct PageTableManager {
             pml4_phys: PhysAddr,
         }
@@ -742,9 +773,23 @@ pub mod mm {
                 Self { pml4_phys }
             }
 
+            /// A-D1-1 mirror: `SYS_SHAREDFRAME_MAP` calls the production
+            /// 3-arg `map_page` (flags + `Result`) — the model records no
+            /// PTE flag bits, so flags are validated upstream in
+            /// cap::space and dropped here.
+            pub fn map_page(
+                &mut self,
+                virt: VirtAddr,
+                phys: PhysAddr,
+                _flags: PageFlags,
+            ) -> Result<(), &'static str> {
+                self.seed_page(virt, phys);
+                Ok(())
+            }
+
             /// Seed a translation (tests stand in for `SYS_FRAME_MAP`).
             /// Serialized under `PAGE_TABLE_EDIT_LOCK` like production.
-            pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr) {
+            pub fn seed_page(&mut self, virt: VirtAddr, phys: PhysAddr) {
                 let _edit = PAGE_TABLE_EDIT_LOCK.lock();
                 let seq = EDIT_SEQ.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
                 TRANSLATIONS
@@ -10891,6 +10936,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
         "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
@@ -11412,6 +11458,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
         "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
@@ -11507,11 +11554,11 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "151_270", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_237", // Re-aim (w2-sharedframe-d1): +967 kernel/src LoC // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
 // Re-aim (merge class3-r2-corr): END-append union.
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "151_270", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_237", // Re-aim (w2-sharedframe-d1): +967 kernel/src LoC // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -13243,3 +13290,10 @@ pub mod r_w2_vcpu_sregs_72;
 // kernel/logs/solo-integration/rev-w2-vcpu-sregs-72.cmd.txt. Decl
 // appended at END — the successor_admits hatch admits it.
 pub mod r_rev_w2_vcpu_sregs_72;
+
+// W2 SharedFrame D-1 lane — A-D1-1 first slice: CapType::SharedFrame
+// (12) activated with derive/map/unmap doors over registry-backed
+// windows. Pins at kernel/tests/r01a-host/src/r_w2_sharedframe_d1.rs.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w2_sharedframe_d1;
