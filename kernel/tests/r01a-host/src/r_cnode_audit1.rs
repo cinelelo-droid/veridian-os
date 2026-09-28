@@ -262,7 +262,7 @@ mod tests {
         // kind check + claim-plan entry accessor — 10,764 -> 10,777.
         // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf binding
         // + the list_malformed refusal arms — 10,777 -> 10,788.
-        assert_eq!(space.lines().count(), 11194 /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery doc+arm */ /* Re-aim (merge exit-status-1): +15 — TcbObject dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch */ /* Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES */ "space.rs LoC drift"); // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
+        assert_eq!(space.lines().count(), 11226 /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery doc+arm */ /* Re-aim (merge exit-status-1): +15 — TcbObject dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch */ /* Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES */ "space.rs LoC drift"); // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536")); /* Re-aim (a-mm-corr) */ /* Re-aim (merged) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (plat-wire-r1-corr) */

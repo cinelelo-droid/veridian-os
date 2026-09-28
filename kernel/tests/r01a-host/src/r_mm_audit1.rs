@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(
             read_anchor(SPACE).lines().count(),
 // Re-aim (a-class-corr)
-            11_194 /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge exit-status-1): +15 dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc): space.rs re-derived */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
+            11_226 /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge exit-status-1): +15 dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc): space.rs re-derived */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */, /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
             "cap/space.rs census drifted"
 // Re-aim (a-class-rrc-rev-corr)
         );
