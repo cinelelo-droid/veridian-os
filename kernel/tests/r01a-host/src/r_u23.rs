@@ -242,7 +242,8 @@ mod tests {
         // is verbatim.
         let d = flat(fn_body(&shell, "fn u23_delim"));
             // Re-aim (u30): `esac` joined the delimiter set.
-            assert!(d.contains("h==b\"then\"||h==b\"else\"||h==b\"fi\"||h==b\"do\"||h==b\"done\"||h==b\"in\"||h==b\"esac\""));
+            // Re-aim (shell-surface-r1-corr): `elif` joined — F-SS-9.
+            assert!(d.contains("h==b\"then\"||h==b\"else\"||h==b\"elif\"||h==b\"fi\"||h==b\"do\"||h==b\"done\"||h==b\"in\"||h==b\"esac\""));
 // Re-aim (u30): `esac` joined the delimiter set.
     }
 
@@ -502,7 +503,8 @@ mod tests {
             "\"break\"=>cmd_break(con),",
             "\"continue\"=>cmd_continue(con),",
             // Re-aim (u30): `case`/`esac` join the stray family.
-            "\"if\"|\"for\"|\"while\"|\"then\"|\"else\"|\"fi\"|\"do\"|\"done\"|\"in\"|\"case\"|\"esac\"=>{",
+            // Re-aim (shell-surface-r1-corr): `elif` joins — F-SS-9.
+            "\"if\"|\"for\"|\"while\"|\"then\"|\"else\"|\"elif\"|\"fi\"|\"do\"|\"done\"|\"in\"|\"case\"|\"esac\"=>{",
 // Re-aim (u30): `case`/`esac` join the stray family.
             "refuse_line(con,\":stray\");",
         ] {

@@ -179,7 +179,8 @@ mod tests {
             ev.matches("assert_eq!(files, 58").count(),
             1,
             "terminator census not at merged truth 58"
-        ); /* Re-aim (audit-shell-surface): r_audit_shellsurf joins the
+        );
+        /* Re-aim (audit-shell-surface): r_audit_shellsurf joins the
               terminator set — merged truth 57 -> 58 (three counters
               this lane moves: this needle, the live recount below,
               and the TRACK-U |-row census 402 -> 403) */
@@ -208,7 +209,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
+        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted"); // Re-aim (shell-surface-r1-corr): held at 58 — r_shellsurf_r1_corr doesn't carry the pattern literal
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6141 — unchanged this window).
@@ -312,6 +313,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(rows, 412, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; Re-aim (audit-merge-11): +1 -> 412
+        assert_eq!(rows, 411, "TRACK-U |-row census drifted"); // Re-aim chain: ->409, audit-userland-rt->410, shell-surface-r1-corr->411
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

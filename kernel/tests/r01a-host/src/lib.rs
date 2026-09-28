@@ -10735,6 +10735,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_rev1",
         "r_shell_ro_gate_rev1", /* Re-aim (merge shell-r3) */
+        // Re-aim (shell-surface-r1-corr): corrective pin file admitted sorted.
+        "r_shellsurf_r1_corr",
         // Re-aim (shellverbs-r1-corr): corrective pin file admitted at END.
         "r_shellverbs_r1_corr",
         // Re-aim (shellverbs-rev-1): review pin file admitted at END.
@@ -11239,6 +11241,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-rev-1 |",
         "| shell-ro-gate-rev-1 |", /* Re-aim (merge shell-r3) */
+        // Re-aim (shell-surface-r1-corr): corrective ledger row admitted sorted.
+        "| shell-surface-r1-corr |",
         // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
         "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
         "| shellverbs-rev-1 |",
@@ -11341,13 +11345,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 17007)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark
+        "census:SHELL" => "(SHELL, 17212)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate // Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark // Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "17_007", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007
+        "census:SHELL_k" => "17_212", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -12776,3 +12780,11 @@ pub mod r_rev_pmint_r1;
 // healed by ea4a246b). Decl appended at END — every prior
 // END-reaching reader carries the successor_admits hatch.
 pub mod r_audit_merge11;
+
+// Re-aim (shell-surface-r1-corr): the corr/shell-surface-r1
+// corrective's pin mod appends at END — closes every F-SS finding of
+// AUDIT-SHELL-SURFACE.md (docs/corr/SHELL-SURFACE-R1.md): checked !n
+// fold, `pipe: nested` + `subst: nested` refusal classes, the
+// read-style capture gate on edit/ask/tool, scan-time quoted-$(
+// judgment, and all seven n-notes. Decl appended at END — every prior
+pub mod r_shellsurf_r1_corr;

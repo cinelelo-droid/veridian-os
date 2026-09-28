@@ -194,15 +194,15 @@ mod tests {
         assert!(wire.contains("val.iter().all(|&b| (0x20..=0x7e).contains(&b))"));
     }
 
-    /// Post-fix census truth: SHELL LoC = 17_007 (+20 over the
-    /// reviewed tree's 16_987), and the central table agrees with a
-    /// live recount.
+    /// Post-fix census truth — Re-aim (shell-surface-r1-corr):
+    /// SHELL LoC = 17_212 (+205 — F-SS-1..5 closures + n-notes);
+    /// the central table agrees with a live recount.
     #[test]
     fn census_cells_at_post_fix_truth() {
         let shell = read_anchor(SHELL);
-        assert_eq!(shell.lines().count(), 17_007, "SHELL LoC drifted");
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17007)");
-        assert_eq!(crate::current_value("census:SHELL_k"), "17_007");
+        assert_eq!(shell.lines().count(), 17_212, "SHELL LoC drifted");
+        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17212)"); /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */
+        assert_eq!(crate::current_value("census:SHELL_k"), "17_212"); /* Re-aim (shell-surface-r1-corr) */
     }
 
     /// Re-aims verified at post-fix truth: the review pin file's
@@ -222,7 +222,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge4.rs",
         ] {
             let s = read_anchor(f);
-            assert!(s.contains("17007") || s.contains("17_007"), "{f} SHELL cell stale");
+            assert!(s.contains("17212") || s.contains("17_212"), "{f} SHELL cell stale"); // Re-aim (shell-surface-r1-corr)
         }
     }
 

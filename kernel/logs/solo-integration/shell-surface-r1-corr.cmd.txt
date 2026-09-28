@@ -1,0 +1,74 @@
+# solo-integration sidecar — corr/shell-surface-r1
+TIMESTAMP: 2026-09-28T08:31Z
+RUNNER: devin (lane corr/shell-surface-r1)
+BASE: origin/hoplite/parion-f1e092d0 @ ea4a246b (fetched at lane start)
+BRANCH: corr/shell-surface-r1
+COMMITS: shell-surface-r1: ×N
+SCOPE: close all 12 findings of docs/audits/AUDIT-SHELL-SURFACE.md
+  in shell/src/main.rs (+205 LoC, 17007 -> 17212):
+  F-SS-1 checked !n fold; F-SS-2 `pipe: nested` typed refusal
+  (single-buffer capture model — refusal over save/restore);
+  F-SS-3 `subst: nested` under armed pipe; F-SS-4 read-style
+  capture gate on edit/propose (edit: no-stdin / confirm: no-stdin);
+  F-SS-5 quoted-$( judged at scan time; F-SS-6..12 n-notes
+  (var-restore journal, per-word stat drain, push_str_lim clamp,
+  elif stray-class, rows floor, U25 live-state doc, line_over
+  refusal + getopts class comment).
+METHOD: mechanism edits in shell/src/main.rs; audit defect pins
+  re-derived at repaired truth (Re-aim (shell-surface-r1-corr));
+  new pin file r_shellsurf_r1_corr.rs (8 tests) + lib.rs END decl
+  + sorted MODS/ROWS admits + TRACK-U ledger END row +
+  docs/corr/SHELL-SURFACE-R1.md.
+PINS: kernel/tests/r01a-host/src/r_shellsurf_r1_corr.rs
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    (+ features virtio, bringup-self-tests, iommu-program)
+  cargo check --target x86_64-unknown-none: veridian-shared, shell,
+    userland_rt, assistant, init, registry, bootcheck, pm
+  crate tests from /tmp: veridian-vfs-core, microtensor-core,
+    microtensor-kv-cache
+VERDICT:
+  Corrective landed — all 12 F-SS findings closed by mechanism on
+  corr/shell-surface-r1; pins + doc + ledger + sidecar carried.
+  Host suite 6668/1: the single failure is the PRE-EXISTING
+  r_audit_userlandrt F-AURT-1 defect pin (asserts the fix shape on
+  the unfixed userland_rt tree — expected red until its corrective
+  lane lands, documented on the audit-userland-rt row).
+
+== gate 1: host pin suite (r01a-host) ==
+test result: FAILED. 6668 passed; 1 failed; 19 ignored; 0 measured; 0
+filtered out; finished in 12.88s
+failures: r_audit_userlandrt::tests::defect_pins (pre-existing
+F-AURT-1 defect pin — asserts fix shape on the unfixed tree)
+
+== gate 2: abi-freeze ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit
+3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+== gate 3: cargo check --target x86_64-unknown-none ==
+veridian-kernel (default): Finished
+veridian-kernel (virtio): Finished
+veridian-kernel (bringup-self-tests): Finished
+veridian-kernel (iommu-program): Finished
+veridian-shared: Finished
+shell: Finished
+userland_rt: Finished
+assistant: Finished
+init: Finished
+registry: Finished
+bootcheck: Finished
+pm: Finished
+
+== gate 4: crate tests ==
+veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+veridian-vfs-core (doc/extra): test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed

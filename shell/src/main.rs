@@ -57,7 +57,7 @@ use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, halt, lookup_service,
     next_word, park, print_dec, print_hex, pull_bounded, register_service,
-    spawn_pull_word, spawn_wait, toolcall, PullDrain, SpawnWait,
+    spawn_pull_word, spawn_wait, toolcall, PullDrain, PullWord, SpawnWait,
 };
 
 #[panic_handler]
@@ -509,7 +509,12 @@ fn push_str(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
 /// an over-long field lands `+trunc` like `build_dec_tail`'s honest
 /// bound).
 fn push_str_lim(buf: &mut [u8], n: usize, s: &[u8], clip: &mut bool) -> usize {
-    let room = buf.len().saturating_sub(n.min(buf.len()));
+    // corr/shell-surface-r1 (F-SS-8): the `n <= buf.len()`
+    // precondition is now enforced, not assumed — an over-cursor
+    // call clamps to the end (room 0, the whole tail records in
+    // `clip`) instead of slicing out of bounds.
+    let n = n.min(buf.len());
+    let room = buf.len() - n;
     let w = s.len().min(room);
     buf[n..n + w].copy_from_slice(&s[..w]);
     *clip |= w < s.len();
@@ -1898,8 +1903,18 @@ fn fs_stat_typed(ep: u64, name: &str) -> Result<(u64, u64), u64> {
     }
     let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
     let ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    // Drain to DONE so the pull disarms before the next op.
-    let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    // Drain to DONE so the pull disarms before the next op —
+    // corr/shell-surface-r1 (F-SS-7): one NEXT per staged word, not
+    // a fixed count: an over-delivering provider's extra words
+    // drain too (the staged window is finite, so the loop is
+    // bounded by construction); DONE/ERR/lapse ends it like
+    // `pull_bounded`'s word classes.
+    loop {
+        match d3_pull_word(next_word(ep)) {
+            PullWord::Data => {}
+            PullWord::Sentinel | PullWord::Lapsed => break,
+        }
+    }
     if fs_is_err(len) {
         Err(len)
     } else if fs_is_err(ty) {
@@ -4017,8 +4032,18 @@ fn fs_stat_pair(ep: u64, name: &str) -> Result<(u64, u64), u64> {
     }
     let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
     let ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    // Drain to DONE so the pull disarms before the next op.
-    let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    // Drain to DONE so the pull disarms before the next op —
+    // corr/shell-surface-r1 (F-SS-7): one NEXT per staged word, not
+    // a fixed count: an over-delivering provider's extra words
+    // drain too (the staged window is finite, so the loop is
+    // bounded by construction); DONE/ERR/lapse ends it like
+    // `pull_bounded`'s word classes.
+    loop {
+        match d3_pull_word(next_word(ep)) {
+            PullWord::Data => {}
+            PullWord::Sentinel | PullWord::Lapsed => break,
+        }
+    }
     if fs_is_err(len) {
         Err(len)
     } else if fs_is_err(ty) {
@@ -5539,9 +5564,25 @@ fn pipe_in() -> Option<&'static [u8]> {
 //     carrying segment refuses before its own dispatch),
 //   * a `$(` inside a `$(...)` span → `subst: too deep` (ONE level;
 //     the connector scan's depth walk refuses it at parse),
-//   * `$(` with no closing `)` → `subst: unclosed` — both grammar
-//     refusals run INSIDE the connector scan, before any segment of
-//     the line dispatches: a half-parsed line never runs.
+//   * a `$(` expanding while an outer PIPELINE is armed →
+//     `subst: nested` (corr/shell-surface-r1 F-SS-3 — the inner
+//     dispatch's con_write would write the outer stage's PIPE_OUT
+//     while the splice got empty: refused, never silently spliced),
+//   * `$(` with no closing `)` → `subst: unclosed` — the grammar
+//     refusals run INSIDE the connector scan (the quoted arm
+//     included since F-SS-5: `$(` is `$`-syntax quotes never
+//     suppress), before any segment of the line dispatches: a
+//     half-parsed line never runs.
+//
+// Live-state rule (corr/shell-surface-r1 F-SS-11 — the documented
+// divergence, named not hidden): `$(...)`'s inner dispatch is the
+// SAME shell, not a subshell — `set`/`export`/`unset`/`NAME=VAL`,
+// `cd`-style positionals, `trap` installs, `history -c`, and the
+// `read`/`getopts` var writes inside a substitution all persist
+// past the splice. `CMD_FAILED` is the one state restored (above);
+// everything else is live. Interactive verbs can't hide inside
+// either — `edit`/`ask`/`tool`'s prompt paths refuse `no-stdin`
+// under `SUBST_CAP` (F-SS-4).
 //
 // Eval contexts: `$(` is honored at expansion, before any verb's
 // dispatch — so no context can carry a raw `$(` past it. The one
@@ -5561,8 +5602,9 @@ fn pipe_in() -> Option<&'static [u8]> {
 
 /// Captured-output bound — one `$(cmd)`'s staged con_write bytes.
 /// A distinct bound from `PIPE_MAX` (the pipeline's stage buffer
-/// stays its own pool — a substitution mid-pipe must not eat the
-/// pipe's staging).
+/// stays its own pool; corr/shell-surface-r1 F-SS-3 makes the
+/// pairing structural — a `$(` under an armed pipe refuses
+/// `subst: nested` instead of racing the two buffers).
 const SUBST_MAX_OUT: usize = 4096;
 
 /// Capture arm — set while a `$(...)`'s inner dispatch_line runs.
@@ -6227,13 +6269,53 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
     let mut n = 0usize;
     let mut quote = 0u8;
     let mut comment = false;
+    // corr/shell-surface-r1 (F-SS-12): an over-LINE_CAP byte used to
+    // drop silently — every caller feeds ≤LINE_CAP today, so this
+    // arms only on a contract violation, and the line refuses
+    // `line: too long` instead of dispatching a truncated shape.
+    let mut line_over = false;
     let mut i = 0usize;
     while i < line.len() {
         let b = line[i];
         if quote != 0 {
             if b == quote {
                 quote = 0;
-            } else if lens[n] < LINE_CAP {
+                i += 1;
+                continue;
+            }
+            // corr/shell-surface-r1 (F-SS-5): a `$(` inside quotes is
+            // live substitution syntax under the uniform-$ rule —
+            // judge its grammar HERE like the unquoted arm so
+            // `subst: unclosed`/`subst: too deep` refuse the whole
+            // line before any segment dispatches (a half-parsed
+            // line never runs); the cleared span stores verbatim.
+            if b == b'$' && line.get(i + 1) == Some(&b'(') {
+                match u25_subst_close(line, i) {
+                    U25Close::TooDeep => {
+                        u25_err(con, b"too deep");
+                        print("[SHELL] subst too-deep\n");
+                        return true;
+                    }
+                    U25Close::Unclosed => {
+                        u25_err(con, b"unclosed");
+                        print("[SHELL] subst unclosed\n");
+                        return true;
+                    }
+                    U25Close::Closed(close) => {
+                        for &c in &line[i..=close] {
+                            if lens[n] < LINE_CAP {
+                                segs[n][lens[n]] = u27_qmark(c);
+                                lens[n] += 1;
+                            } else {
+                                line_over = true;
+                            }
+                        }
+                        i = close + 1;
+                        continue;
+                    }
+                }
+            }
+            if lens[n] < LINE_CAP {
                 // U27: a quoted glob meta stores its private
                 // sentinel (0x02/0x03/0x04 — unreachable from the
                 // printable console) so the glob pass can tell
@@ -6241,6 +6323,8 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
                 // gone; every byte de-marks at glob emit.
                 segs[n][lens[n]] = u27_qmark(b);
                 lens[n] += 1;
+            } else {
+                line_over = true;
             }
             i += 1;
             continue;
@@ -6260,7 +6344,9 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
         // scan's). The grammar is judged HERE — before the segment
         // loop runs — so `subst: unclosed`/`subst: too deep` refuse
         // the whole line with zero dispatches: a half-parsed line
-        // never runs.
+        // never runs. corr/shell-surface-r1 (F-SS-5): the quoted
+        // arm above runs the SAME judgment — `$(` is `$`-syntax,
+        // which quotes never suppress.
         if b == b'$' && line.get(i + 1) == Some(&b'(') {
             match u25_subst_close(line, i) {
                 U25Close::TooDeep => {
@@ -6278,6 +6364,8 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
                         if lens[n] < LINE_CAP {
                             segs[n][lens[n]] = c;
                             lens[n] += 1;
+                        } else {
+                            line_over = true;
                         }
                     }
                     i = close + 1;
@@ -6312,6 +6400,8 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
             if lens[n] < LINE_CAP {
                 segs[n][lens[n]] = 0x01;
                 lens[n] += 1;
+            } else {
+                line_over = true;
             }
             i += 1;
             continue;
@@ -6319,11 +6409,23 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
         if lens[n] < LINE_CAP {
             segs[n][lens[n]] = b;
             lens[n] += 1;
+        } else {
+            line_over = true;
         }
         i += 1;
     }
     if comment {
         print("[SHELL] comment\n");
+    }
+    // corr/shell-surface-r1 (F-SS-12): a dropped byte means the
+    // caller broke the ≤LINE_CAP input contract — refuse the WHOLE
+    // line typed rather than dispatch a truncated command (the
+    // census below can't see a shape that isn't what was written).
+    if line_over {
+        con_write(con, b"line");
+        refuse_line(con, ": too long");
+        print("[SHELL] line too-long\n");
+        return true;
     }
     // U23: the control-flow parse census — `if`/`for`/`while` construct
     // spans are validated wholesale BEFORE anything dispatches (a
@@ -6537,8 +6639,11 @@ fn u23_rest(seg: &[u8], kw: usize) -> &[u8] {
 }
 
 /// Delimiter keywords — never a top-level verb.
+/// corr/shell-surface-r1 (F-SS-9): `elif` joins the set — a stray
+/// `elif` used to miss both refusal classes and land in
+/// `unknown command` while every sibling refused `<kw>: stray`.
 fn u23_delim(h: &[u8]) -> bool {
-    h == b"then" || h == b"else" || h == b"fi" || h == b"do" || h == b"done" || h == b"in" || h == b"esac"
+    h == b"then" || h == b"else" || h == b"elif" || h == b"fi" || h == b"do" || h == b"done" || h == b"in" || h == b"esac"
 }
 
 /// `<verb>: <tail>` as a typed refusal — the census's emission shape.
@@ -6899,6 +7004,11 @@ fn u30_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Option<usize> {
             print("[SHELL] subst too-deep\n");
             None
         }
+        Err(U19ExpandErr::SubstNested) => {
+            u25_err(con, b"nested");
+            print("[SHELL] subst nested\n");
+            None
+        }
         Err(U19ExpandErr::SubstCap) => {
             u25_err(con, b"output cap");
             print("[SHELL] subst output-cap\n");
@@ -7232,6 +7342,11 @@ fn u23_run_segment(con: u64, seg: &[u8]) -> (bool, bool) {
             print("[SHELL] subst too-deep\n");
             return (true, false);
         }
+        Err(U19ExpandErr::SubstNested) => {
+            u25_err(con, b"nested");
+            print("[SHELL] subst nested\n");
+            return (true, false);
+        }
         Err(U19ExpandErr::SubstCap) => {
             u25_err(con, b"output cap");
             print("[SHELL] subst output-cap\n");
@@ -7358,6 +7473,21 @@ fn u23_run_segment(con: u64, seg: &[u8]) -> (bool, bool) {
         print("[SHELL] pipe refused verb=");
         print(core::str::from_utf8(v).unwrap_or("?"));
         print("\n");
+        return (true, false);
+    }
+    // corr/shell-surface-r1 (F-SS-2): the PIPE_* statics hold ONE
+    // pipeline — reaching this executor through a nested
+    // `dispatch_line` while an outer stage is still armed (xargs
+    // composing `eval`/`time`/`source`, or an ERR trap inside
+    // `source`-in-`xargs`) would let the reset below clobber the
+    // outer capture and leak the inner last stage to the wire.
+    // Refuse `pipe: nested` typed — no reset runs against live
+    // state, and a nested non-pipeline segment still composes into
+    // the outer stage's capture like always.
+    if unsafe { PIPE_CAP || PIPE_IN_ACTIVE } {
+        fail();
+        con_write(con, b"pipe: nested\r\n");
+        print("[SHELL] pipe nested\n");
         return (true, false);
     }
     // Execute left-to-right: a non-last stage's con_write output
@@ -7568,6 +7698,11 @@ fn u23_exec(
             Err(U19ExpandErr::SubstTooDeep) => {
                 u25_err(con, b"too deep");
                 print("[SHELL] subst too-deep\n");
+                return true;
+            }
+            Err(U19ExpandErr::SubstNested) => {
+                u25_err(con, b"nested");
+                print("[SHELL] subst nested\n");
                 return true;
             }
             Err(U19ExpandErr::SubstCap) => {
@@ -8282,8 +8417,14 @@ fn u19_var_snapshot(name: &[u8]) -> Option<([u8; SHELL_VAR_VAL_MAX], usize, bool
 fn u19_var_restore(name: &[u8], save: Option<([u8; SHELL_VAR_VAL_MAX], usize, bool)>) {
     match save {
         Some((buf, len, exp)) => {
-            let _ = u19_store(name, &buf[..len]);
-            if exp {
+            // corr/shell-surface-r1 (F-SS-6): the store CAN miss now
+            // — a body that `unset` `name` and filled the table
+            // makes the restore mint a slot, and a full table
+            // refuses. Void exit-path restore can't surface a
+            // refusal; journal the drop instead of swallowing it.
+            if !u19_store(name, &buf[..len]) {
+                print("[SHELL] var restore dropped\n");
+            } else if exp {
                 u19_mark_exported(name);
             }
         }
@@ -9217,6 +9358,11 @@ enum U19ExpandErr {
     /// `$(` nested inside a `$(...)` span or an already-armed
     /// capture — ONE level is the bound.
     SubstTooDeep,
+    /// corr/shell-surface-r1 (F-SS-3): a `$(` expanding while an
+    /// outer PIPELINE is mid-stage — arming `SUBST_CAP` there would
+    /// splice empty AND let the inner dispatch write the outer
+    /// stage's `PIPE_*` statics, so it refuses `subst: nested`.
+    SubstNested,
     /// The substitution's captured output passed `SUBST_MAX_OUT`.
     SubstCap,
     /// U33: `$((expr))`'s evaluator refused — the `arith: <tag>`
@@ -9380,6 +9526,18 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
             Some(b'(') => {
                 if unsafe { SUBST_CAP } {
                     return Err(U19ExpandErr::SubstTooDeep);
+                }
+                // corr/shell-surface-r1 (F-SS-3): never arm a
+                // capture while an outer PIPELINE is mid-stage —
+                // the inner dispatch's con_write would write the
+                // outer stage's PIPE_OUT while this splice got
+                // nothing. `pipe: nested` already refuses the
+                // inner-pipeline arm; a `$(` at u23_run_segment's
+                // top expands before any pipe statics arm, so the
+                // only reach here is a nested `dispatch_line` leg
+                // (xargs/eval/time/source/trap text).
+                if unsafe { PIPE_CAP || PIPE_IN_ACTIVE } {
+                    return Err(U19ExpandErr::SubstNested);
                 }
                 let close = match u25_subst_close(seg, i) {
                     U25Close::Closed(c) => c,
@@ -12319,6 +12477,17 @@ fn con_write_escaped(con: u64, line: &[u8]) {
 
 impl toolcall::ConfirmGate for ShellConfirmGate {
     fn propose(&mut self, line: &[u8]) -> toolcall::GateVerdict {
+        // corr/shell-surface-r1 (F-SS-4): a confirm prompt needs
+        // real console stdin — under a capture (mid-pipe output,
+        // `$( )`, `[[tool:script]]`) `con_read_line` would hang on
+        // bytes that never come while the prompt corrupts the
+        // capture buffer. `read`'s gate verbatim: typed `no-stdin`
+        // evidence in the capture, then Deny — never a blind prompt.
+        if unsafe { PIPE_CAP || SUBST_CAP || SCRIPT_CAP } {
+            let _ = con_write(self.con, b"confirm: no-stdin\r\n");
+            print("[SHELL] confirm no-stdin\n");
+            return toolcall::GateVerdict::Deny;
+        }
         let _ = con_write(self.con, b"\r\nassist-run: ");
         con_write_escaped(self.con, line);
         let _ = con_write(self.con, b"\r\nconfirm? [y/n] ");
@@ -12657,6 +12826,12 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
                 w = push_str(out, w, &m[..l]);
                 break;
             }
+            if rows == 0 {
+                // corr/shell-surface-r1 (F-SS-10): no row staged to
+                // trade for the marker — stop rather than underflow
+                // `rows` into an out-of-bounds `starts` read.
+                break;
+            }
             rows -= 1;
             w = starts[rows];
             more += 1;
@@ -12742,6 +12917,12 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
             l = push_str(&mut m, l, b" more\n");
             if w + l <= out.len() {
                 w = push_str(out, w, &m[..l]);
+                break;
+            }
+            if rows == 0 {
+                // corr/shell-surface-r1 (F-SS-10): no row staged to
+                // trade for the marker — stop rather than underflow
+                // `rows` into an out-of-bounds `starts` read.
                 break;
             }
             rows -= 1;
@@ -13219,6 +13400,17 @@ fn ed_stage(
 /// buffer; see the U20 banner for the command set + conventions.
 #[inline(never)]
 fn cmd_edit(con: u64, arg: Option<&str>) {
+    // corr/shell-surface-r1 (F-SS-4): `edit`'s sub-REPL needs real
+    // console stdin — under a capture (mid-pipe output, `$( )`,
+    // `[[tool:script]]`) there is none, and the prompt/editing
+    // bytes would land in the capture buffer blind. The `read`
+    // gate's own shape: `<verb>: no-stdin` before any REPL arms.
+    if unsafe { PIPE_CAP || SUBST_CAP || SCRIPT_CAP } {
+        fail();
+        con_write(con, b"edit: no-stdin\r\n");
+        print("[SHELL] edit no-stdin\n");
+        return;
+    }
     let Some(name) = arg else {
         refuse_line(con, "usage: edit <tmp:path>");
         return;
@@ -13808,8 +14000,8 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "[" => cmd_test(con, arg, true),
         "break" => cmd_break(con),
         "continue" => cmd_continue(con),
-        "if" | "for" | "while" | "then" | "else" | "fi" | "do" | "done"
-        | "in" | "case" | "esac" => {
+        "if" | "for" | "while" | "then" | "else" | "elif" | "fi" | "do"
+        | "done" | "in" | "case" | "esac" => {
             con_write(con, name.as_bytes());
             refuse_line(con, ": stray");
         }
@@ -14663,9 +14855,20 @@ fn u28_expand(line: &[u8], out: &mut [u8; LINE_CAP]) -> U28Expand {
         }
     } else if !spec.is_empty() && spec.iter().all(|&b| b.is_ascii_digit()) {
         // `!n` — the absolute entry number `history` prints.
+        // corr/shell-surface-r1 (F-SS-1): the fold is CHECKED — an
+        // unchecked `*10+digit` wraps mod 2^64 on an over-long
+        // spec and could wrap-dispatch a stored command the
+        // operator never named. Overflow refuses like any
+        // out-of-range index: `history: no such entry`.
         let mut n = 0usize;
         for &b in spec {
-            n = n * 10 + (b - b'0') as usize;
+            let Some(v) = n
+                .checked_mul(10)
+                .and_then(|v| v.checked_add((b - b'0') as usize))
+            else {
+                return U28Expand::Refuse(": no such entry");
+            };
+            n = v;
         }
         match u28_entry(n) {
             Some(s) => s,
@@ -16432,9 +16635,11 @@ fn cmd_xargs(con: u64, arg: Option<&str>) -> bool {
 //     non-silent prints `getopts: option requires an argument --
 //     <c>` + name=`?` + OPTARG unset; silent binds name=`:` +
 //     OPTARG=<c>.
-//   * Class: ReadOnly — it IS the var-table sanction (OPTIND/
-//     OPTARG/name writes through `u19_assign` — `read`/`set`/
-//     `export`/`unset`'s own class).
+//   * Class: Mutating — it IS the var-table sanction (OPTIND/
+//     OPTARG/name writes through `u19_assign`, and `read`/`set`/
+//     `export`/`unset`'s own table-mutation class since
+//     a-shell-r3cc-corr). corr/shell-surface-r1 (F-SS-12): the
+//     stale ReadOnly claim contradicted `script_head_class`.
 //   * Pipe seats: `trap` joins U21_PRODUCE_ONLY (the list form
 //     emits rows like `env`/`history`; a `| trap` consume leg
 //     refuses census-side `pipe: err unsupported`); `getopts`
