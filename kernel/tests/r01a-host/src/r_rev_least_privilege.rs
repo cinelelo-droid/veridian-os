@@ -46,7 +46,13 @@ mod tests {
             ("CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,", "CapRights::WRITE.0"),
             ("CHILD_CSPACE_MBX_RSP_NOTIF_SLOT,", "CapRights::READ.0"),
             ("the domain's only slot-0 use", "CapRights::WRITE.0"),
-            ("SYS_RETYPE is the only verb", "CapRights::WRITE.0"),
+            // Re-aim (pm-register): the bootstrap untyped's R/W/G are
+            // the created_cap_rights inheritance ceiling — re-derived
+            // to R|W|G (the multi-line literal keeps WRITE inside RW).
+            (
+                "SYS_RETYPE is the only verb",
+                "CapRights::RW.0\n                | libveridian::types::CapRights::GRANT.0"
+            ),
             ("drivers signal it", "CapRights::RW.0"),
             ("drivers wait on it", "CapRights::RW.0"),
             ("interrupt_bind needs", "CapRights::RW.0"),

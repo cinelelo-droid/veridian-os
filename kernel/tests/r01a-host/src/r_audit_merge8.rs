@@ -192,7 +192,8 @@ mod tests {
         /* Re-aim (merge pm-failure-domain-r3): r3's +40 re-derived the cell to 6129 */
         /* Re-aim (cnode-gates-d1): runtime.rs +1 (tcb_cptr param) -> 6130 */
         // Re-aim (r3-nits): +2 -> 6132.
-        assert!(c6.contains("assert_eq!(total, 6_132,"), "init/src total != 6132");
+        // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6141.
+        assert!(c6.contains("assert_eq!(total, 6_141,"), "init/src total != 6141");
         assert!(c6.contains("Re-aim (least-privilege): +19"));
         assert!(c6.contains("Re-aim (pm-failure-domain-r2): +132"));
         // Live recount over the pinned file set.
@@ -214,14 +215,15 @@ mod tests {
         }
         // Re-aim (merge pm-failure-domain-r3): pm_delegation 738->778 -> 6129.
         // Re-aim (cnode-gates-d1): +1 — runtime.rs tcb_cptr param -> 6130.
-        assert_eq!(total, 6_132, "init/src live LoC != merged census");
+        // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6141.
+        assert_eq!(total, 6_141, "init/src live LoC != merged census");
 
         // expected_count cells the window re-derived, verified live.
         for (path, want) in [
             ("init/src/main.rs", 465usize),
             ("init/src/pm_delegation.rs", 780),
             ("init/src/runtime.rs", 521), // Re-aim (cnode-gates-d1): +1 tcb_cptr param
-            ("init/src/loader.rs", 4_062),
+            ("init/src/loader.rs", 4_071), // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
             ("pm/src/spawn_door.rs", 1_317),
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");

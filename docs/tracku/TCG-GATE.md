@@ -220,6 +220,20 @@ The gate's classification is correct either way —
 `probe_answers_unmatched=1` BOOT-FAIL is the honest verdict until pm
 registers.
 
+**Residual resolved** (diag/pm-register): neither hypothesis — it was
+a wedge, not TCG slowness, and the held ring was masking it exactly
+as predicted. An unclaimed diagnostic boot recovered pm's prints: the
+`grant_untyped` bootstrap Untyped had been narrowed to WRITE-only
+(least-privilege sweep), which — because `created_cap_rights`
+intersects the authority's R/W/G into every retyped object — left
+pm's self-retyped door Endpoint without READ (SYS_RECV refused in the
+tight serve loop) and without GRANT (all 64 OP_REGISTER cap transfers
+refused). pm also passed `size_bits=0` to `retype_tcb` (kernel
+requires 11). Both fixed in-lane; pm registers (`[SPAWN] registered
+as pm`) and `ps` answers on the post-fix wire. `TCG_SMOKE_PROBE_TIMEOUT`
+needs no change — pm was never probe-window-bound. Full mechanism:
+`docs/audits/DIAG-PM-REGISTER.md`.
+
 ## First observed result (lane-time run, base 1580fe7c)
 
 **BOOT-FAIL `probes-unanswered` — and the failure looks like a real

@@ -1,0 +1,83 @@
+# pm-register — evidence lane closing the tcg-gate-r1 residual
+# (pm/+spawn never registered within a 900s TCG probe window; the
+# claim gate's held-ring masking made wedge-vs-slowness inseparable).
+# lane: diag/pm-register off hoplite/parion-f1e092d0 (head 0f4cfe4d)
+
+TIMESTAMP: 2026-09-28T03:30Z
+BASE: 0f4cfe4d
+BRANCH: diag/pm-register
+COMMITS: pm-register: ×N
+SCOPE: init/src/loader.rs (grant_untyped bootstrap Untyped mint
+       WRITE -> R|W|G — created_cap_rights inheritance ceiling),
+       pm/src/runtime.rs (retype_tcb size_bits 0 -> TCB_SIZE_BITS),
+       docs/audits/DIAG-PM-REGISTER.md,
+       docs/tracku/TCG-GATE.md (residual -> resolved),
+       kernel/tests/r01a-host/src/r_pm_register.rs (5 tests),
+       r_least_privilege.rs mint pin re-derived (Re-aim pm-register),
+       lib.rs MODS/ROWS/END + loader.rs census cell,
+       TRACK-U-NATIVE-USERLAND.md row at END.
+
+VERDICT: WEDGE — two product defects, both fixed in-lane.
+  D-PMREG-1 (critical): WRITE-only bootstrap untyped => every object
+    pm retyped landed W|X|V (no READ: SYS_RECV refused in a tight
+    loop, 10.2M denied lines into the held ring; no GRANT: all 64
+    OP_REGISTER cap transfers refused => "serving unregistered").
+    Same ceiling silently denied bootcheck's self-retyped gauntlet
+    EPs/notifs. Fixed: mint re-derived to RW|GRANT.
+  D-PMREG-2 (minor): pm retype_tcb passed size_bits=0 (kernel wants
+    TCB_SIZE_BITS=11) => door tid-liveness probe never armed.
+  Not TCG slowness; TCG_SMOKE_PROBE_TIMEOUT unchanged.
+
+EVIDENCE (unclaimed diagnostic boot, uart_claim_poll early-return —
+  diagnostic patch NEVER committed, pre-fix base 4d2ce807-era tree):
+  [SPAWN] door thread armed
+  [SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer x64
+  [SPAWN] registry register failed; serving unregistered
+  [SYSCALL] SYS_RETYPE: TCB retype expects size_bits=11
+  [SYSCALL] SYS_RECV: capability rights check failed x10,290,784
+  (run sidecar: target/runs/boot-smoke-20260928-024152/boot-smoke.cmd.txt;
+   log /home/ubuntu/diag-pm-serial.log truncated after excerpt —
+   verbatim excerpt: /home/ubuntu/pm-register-evidence-pre.txt)
+
+EVIDENCE (post-fix, same unclaimed diagnostic build):
+  [SPAWN] delegation pack mapped (frames+seeds)
+  [SPAWN] door thread armed
+  [SPAWN] registered as pm
+  (no pm-attributable GRANT/SYS_RECV refusals; the one
+   SYS_CNODE_MINT GRANT refusal on the wire is init's own
+   negative test — "[init-tx] cnode mint negative test OK")
+
+GATES:
+  (1) cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+      cargo test --manifest-path
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      tail: "test result: ok. 6402 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 6.49s"
+      (baseline was 6348 pre-merge-window; +54 = r_pm_register's 5 +
+       audit-door-2's pins merged while this lane ran)
+  (2) bash tools/check-abi-freeze.sh
+      tail: "PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s) /
+      PASS: no manifest-touching commits since latest gated manifest
+      commit 3bb2feb4a4e3 — provenance walk empty /
+      PASS: frozen surface identical to committed manifest (regen
+      provenance verified)"
+  (3) cargo check -p veridian-kernel --target x86_64-unknown-none
+      tail: "Finished `dev` profile ... in 1.26s" (also +virtio 3.37s,
+      +bringup-self-tests 2.55s, +iommu-program 3.04s — all Finished)
+      + veridian-shared 10.78s, shell 0.94s, userland_rt 0.02s,
+      assistant 0.81s, init 0.14s, registry 0.05s, bootcheck 0.18s,
+      pm 0.11s — all Finished, no new warnings
+  (4) cd /tmp (same env) crate tests:
+      vfs-core: "test result: ok. 1191 passed; 0 failed" (+1 doctest)
+      microtensor-core: "test result: ok. 63 passed; 0 failed"
+      microtensor-kv-cache: "test result: ok. 15 passed; 0 failed"
+  (5) TCG evidence runs (tools/check-boot-smoke.sh):
+      pre-fix diagnostic (claim unarmed): BOOT-FAIL qemu-exited —
+        pm wedge captured (marker_missing [SPAWN] registered as pm,
+        [REG] reply-failure tolerated: PASS, [CONSOLE] provider ready)
+      post-fix unclaimed diagnostic: [SPAWN] registered as pm,
+        [REG] reply-failure tolerated: PASS, [CONSOLE] provider ready,
+        veridian> all present
+      post-fix claimed-mode run: in progress (ps-probe leg)

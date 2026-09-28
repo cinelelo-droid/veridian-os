@@ -78,13 +78,20 @@ mod tests {
             w.contains("libveridian::types::CapRights::WRITE.0,"),
             "domain self-cnode mint drifted off WRITE"
         );
+        // Re-aim (pm-register): the untyped's R/W/G bits are the
+        // created_cap_rights inheritance ceiling — WRITE-only made
+        // every retyped IPC object rights-crippled (SYS_RECV needs
+        // READ, IPC deposit needs GRANT). The cell re-derives to
+        // R|W|G; the window widens past the provenance comment.
         let ut = loader
             .find("Failed to inject bootstrap Untyped")
             .expect("domain untyped arm gone");
-        let w = &loader[ut - 400..ut];
+        let w = &loader[ut - 900..ut];
         assert!(
-            w.contains("libveridian::types::CapRights::WRITE.0,"),
-            "domain bootstrap-untyped mint drifted off WRITE"
+            w.contains(
+                "libveridian::types::CapRights::RW.0\n                | libveridian::types::CapRights::GRANT.0,"
+            ),
+            "domain bootstrap-untyped mint drifted off R|W|G"
         );
 
         // Domain-service doorbells: req/rsp/irq all RW.
@@ -221,9 +228,12 @@ mod tests {
         // (r01b3 EP + self EP + both service EPs) plus the scratch
         // frame's delegation GRANT — the only narrowed mint that
         // retains it, because GRANT is the vision→llm deposit itself.
+        // Re-aim (pm-register): +1 — the grant_untyped bootstrap
+        // untyped is R|W|G (its GRANT is the created_cap_rights
+        // inheritance ceiling, not a verb on the untyped itself).
         assert_eq!(
             loader.matches("libveridian::types::CapRights::GRANT.0").count(),
-            5,
+            6,
             "GRANT-bearing mint census in the loader drifted"
         );
         let msi = space.find("fn interrupt_msi_bind").expect("msi bind gone");
