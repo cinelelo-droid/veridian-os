@@ -640,7 +640,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 150_082 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */, 575, 139), /* Re-aim (merge succ-table): verified at merged truth */ // Re-aim (merge wave-a-c1): +111 — class-2-r3's production edits (evicted-gated park, owner-verdict drain, queue bound) were not re-derived at their merge; measured at merged truth. // Re-aim (class3-corr): kernel/src recount re-derived at post-corrective truth (sched retained-record + timer-arm edits).            "kernel/src recount drifted — re-derive at merged truth" /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+            (247, 150_618 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */, 590, 140), /* Re-aim (merge succ-table): verified at merged truth */ // Re-aim (merge wave-a-c1): +111 — class-2-r3's production edits (evicted-gated park, owner-verdict drain, queue bound) were not re-derived at their merge; measured at merged truth. // Re-aim (class3-corr): kernel/src recount re-derived at post-corrective truth (sched retained-record + timer-arm edits).            "kernel/src recount drifted — re-derive at merged truth" /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         );
     }
 }

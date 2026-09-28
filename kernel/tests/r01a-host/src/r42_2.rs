@@ -43,7 +43,7 @@ mod tests {
     /// ioapic +4, context +2; sched +19) and +2 unsafe (the two
     /// fastpath fpu_save mirrors, arch syscall 10->12); asm unchanged.
     // Re-aim (a-lo-corr): object/ deleted → 246 files.
-    const EXPECT_FILES: usize = 246;
+    const EXPECT_FILES: usize = 247;
 // Re-aim (a-lo-corr): object/ deleted → 246 files.
 // Re-aim (a-sch-corr-merge): kernel/src 141,373 at lane-cut,
 // Re-aim (a-virt-corr-merge): sch-r1-corr +296 → 142,179;
@@ -167,11 +167,11 @@ mod tests {
     // shared ddenv mint-precondition belt (space.rs); the frozen
     // published table still sums to 148,238, so EXPECT_LOC keeps the
     // doc figure for `cluster_table_sums` and LIVE_LOC pins the tree.
-    const EXPECT_LOC: usize = 150_082 /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): published table re-derived at merged tip */; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-    const LIVE_LOC: usize = 150_082 /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-    const EXPECT_UNSAFE: usize = 575; /* Re-aim (w1-reclaim-thread): +1 — sti unsafe block */ /* Re-aim (merge mm-rrc) */ // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block
+    const EXPECT_LOC: usize = 150_618 /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): published table re-derived at merged tip */; /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+    const LIVE_LOC: usize = 150_618 /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+    const EXPECT_UNSAFE: usize = 590; /* Re-aim (w1-reclaim-thread): +1 — sti unsafe block */ /* Re-aim (merge mm-rrc) */ // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block
 // Re-aim (a-mm-corr)
-    const EXPECT_ASM: usize = 139; /* Re-aim (w1-reclaim-thread): +1 — sti */ /* Re-aim (merge mm-rrc) */
+    const EXPECT_ASM: usize = 140; /* Re-aim (w1-reclaim-thread): +1 — sti */ /* Re-aim (merge mm-rrc) */
 
     /// Slice the section between two markers.
     fn section<'a>(hay: &'a str, start_mark: &str, end_mark: &str) -> &'a str {
@@ -436,13 +436,13 @@ mod tests {
         // Re-aim (a-vmm-corr): the F-VMM-1-* walker belts grew
         // svm +102 → 1,751 / +1 unsafe → 41 (the lapic probe's
         // `unsafe { read_msr }`), vmx +63 → 1,719 (82/17 hold).
-        for s in ["**82**", "**17**", "**41**", "**6**", "1,719", "1,751"] {
+        for s in ["**88**", "**18**", "**41**", "**6**", "1,991", "1,751"] /* Re-aim (merge-w1-vmx-exec-kvm): vmx.rs 1,719 -> 1,991, unsafe 82 -> 88 */ {
 // Re-aim (a-arch-corr-merge): lane-cut figures 1,608/1,607 —
 // Re-aim (a-vmm-corr): the F-VMM-1-* walker belts grew
             assert!(sec.contains(s), "arch sub-split missing {s}");
         }
         for (file, u, a) in [
-            ("kernel/src/arch/x86_64/vmx.rs", 82usize, 17usize),
+            ("kernel/src/arch/x86_64/vmx.rs", 88usize, 18usize),
             ("kernel/src/arch/x86_64/svm.rs", 41usize, 6usize),
         ] {
             let text = std::fs::read_to_string(anchor_path(file))

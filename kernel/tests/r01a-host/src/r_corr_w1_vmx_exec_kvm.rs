@@ -240,7 +240,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 444, /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */
+            rows, 451, /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */
             "TRACK-U row census drifted"
         );
     }

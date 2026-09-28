@@ -156,6 +156,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 448 /* Re-aim (merge-w1-reclaim-thread): merged ledger */ /* Re-aim (rev-w1-linux-guest-kvm): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 451 /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */ /* Re-aim (rev-w1-linux-guest-kvm): +1 END row */, "TRACK-U row census drifted");
     }
 }

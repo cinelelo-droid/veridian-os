@@ -44,7 +44,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
-| `kernel/src` `.rs` files | 248 | **246** | −2 |
+| `kernel/src` `.rs` files | 248 | **247** | −1 |
 | `kernel/src` LoC | 140,384 | **148,753** | **+8,369** | <!-- Re-aim (merge mm-rrc): cells re-derived at merged tip -->
 | lexical unsafe sites | 556 | **574** | +18 |
 | `asm!` invocations | 132 | **138** | +6 |
@@ -513,7 +513,7 @@ carries +0 `unsafe` +0 `asm!`.
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,620 | **282** | **88** | splits in §3.1 | <!-- Re-aim (w1-reclaim-thread): 16,621 -> 16,620 (−1 — allow(dead_code) attr lifted for kernel threads) --> <!-- Re-aim (exit-status-1): 16,610 -> 16,621 (+11 — park_faulted FAULTED record) -->
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 25 | 17,156 | **297** | **89** | splits in §3.1 | <!-- Re-aim (merge-w1-vmx-exec-kvm): 16,620 -> 17,156 (+536 — VMX_RUN_GATE BSP-wide mutex + vmxrun.rs new file + smp.rs deadline fix), unsafe 282 -> 297, asm 88 -> 89 --> <!-- Re-aim (w1-reclaim-thread): 16,621 -> 16,620 (−1 — allow(dead_code) attr lifted for kernel threads) --> <!-- Re-aim (exit-status-1): 16,610 -> 16,621 (+11 — park_faulted FAULTED record) -->
 | `mm/` | 10 | 5,886 | 64 | 19 | `vmm` 24/10, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 | <!-- Re-aim (merge mm-rrc): cells re-derived at merged tip -->
 | `syscall/` | 5 | 9,424 |  47 | 0 | <!-- Re-aim (w1-reclaim-thread): 9,420 -> 9,424 (+4 — door comments at the two drain call sites) --> `mod` 36, `telemetry` 7, `helpers` 4 | <!-- Re-aim (cnode-gates-d1): 9,371 -> 9,420 (+49 — d-CG-1 cap-arg gates + isolation + tid consistency checks in mod.rs) --> <!-- Re-aim (exit-status-r1-corr): 9,264 -> 9,279 (+15 — delete_thread_door arm rewrite + 2 abi KILLED-reason consts) --> <!-- Re-aim (exit-status-1): 9,205 -> 9,264 (+59 — PROCESS_EXIT/TCB_DELETE arm recorders + SYS_TCB_EXIT_STATUS arm + abi consts) --> <!-- Re-aim (merge class-2): cells re-derived at merged tip --> <!-- Re-aim (class2-r2-corr): 9,100 -> 9,176 — ORPHANED_MSI_ROUTES queue + drain + sweep park (R-2) --> <!-- Re-aim (a-class2-corr): 9,086 -> 9,100 — derived MAX_MSG_WORDS refusals + MsiRoute field --> <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): LoC re-derived at merged tip (single-hold sweep + fused holds) --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 --> <!-- Re-aim (wave4-r2-corr): +29 mod LoC — W4CR-1 poll restoration --> <!-- Re-aim (merge exit-status-1): 9,279 -> 9,363 (+84 — base-side post-branch growth in mod.rs arms) --> <!-- Re-aim (class3-r3-corr): 9,363 -> 9,371 (+8 — keyed release_pending_exit rollback call) -->
 | `iommu/` | 14 | 8,573 |  47 | 2 | <!-- Re-aim (merge class-2): cells re-derived at merged tip --> <!-- Re-aim (a-class2-corr): 8,443 -> 8,530 — F-CLASS-2-2 owner-tag machinery + fused quiesce gate --> <!-- Re-aim (class2-r2-corr): 8,530 -> 8,546 — in-lock quiesce write (R-1) + refuse-at-MAX (R-4) --> `intel_vtd` 24, `amd_vi` 21, `mod` 2 | <!-- Re-aim (merge exit-status-1): 8,546 -> 8,573 (+27 — base-side class2-r3 iommu growth landed after branch cut) -->
@@ -528,23 +528,23 @@ carries +0 `unsafe` +0 `asm!`.
 | `platform/` | 55 | 42,652 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,041 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots | <!-- Re-aim (a-class-rrc-corr): cells re-derived -->
 | top-level (`kernel/src/*.rs`) | 7 | 5,850 | 72 | 15 | <!-- Re-aim (w1-reclaim-thread): 5,844 -> 5,850 (+6 — spawn_reclaim_thread before scheduler::start) --> `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 | <!-- Re-aim (exit-status-1): 5,842 -> 5,844 (+2 — self-test wire-up) -->
-| **total** | **246** | **150,082** |  **575** | **139** | sums re-derived in-pin | <!-- Re-aim (w1-reclaim-thread): 149,637 -> 150,050 (+413 — reclaim thread mechanism: RECLAIM_WORK + claim/thread split + sched substrate), unsafe 574 -> 575, asm 138 -> 139 --> <!-- Re-aim (merge-w1-reclaim-thread): 150,050 -> 150,082 (+32 — unclaim_reclaim rollback mechanism in space.rs, corr lane) --> <!-- Re-aim (corr-registry-2-r1): 149,631 -> 149,637 (+6 — F-ARG2-1 inert reply-leg delivery) --> <!-- Re-aim (cnode-gates-d1): 149,582 -> 149,631 (+49 — d-CG-1) --> <!-- Re-aim (exit-status-r1-corr): 149,205 -> 149,294 (+89) --> <!-- Re-aim (exit-status-1): 149,011 -> 149,205 (+194) --> <!-- Re-aim (merge class-2): cells re-derived at merged tip --> <!-- Re-aim (class2-r2-corr): 148,868 -> 148,960 --> <!-- Re-aim (a-class2-corr): 148,753 -> 148,868 --> <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): cells re-derived — epoch machinery + probe deletion net −100 --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 --> <!-- Re-aim (merge exit-status-1): 149,294 -> 149,448 (+154 merged-tip re-derivation) --> <!-- Re-aim (merge class3-r2): 149,448 -> 149,520 (+72) --> <!-- Re-aim (class3-r3-corr): 149,520 -> 149,582 (+62) -->
+| **total** | **247** | **150,618** |  **590** | **140** | <!-- Re-aim (merge-w1-vmx-exec-kvm): 150,082 -> 150,618 (+536 — VMX run-gate + vmxrun + smp deadline), files 246 -> 247, unsafe 575 -> 590, asm 139 -> 140 --> sums re-derived in-pin | <!-- Re-aim (w1-reclaim-thread): 149,637 -> 150,050 (+413 — reclaim thread mechanism: RECLAIM_WORK + claim/thread split + sched substrate), unsafe 574 -> 575, asm 138 -> 139 --> <!-- Re-aim (merge-w1-reclaim-thread): 150,050 -> 150,082 (+32 — unclaim_reclaim rollback mechanism in space.rs, corr lane) --> <!-- Re-aim (corr-registry-2-r1): 149,631 -> 149,637 (+6 — F-ARG2-1 inert reply-leg delivery) --> <!-- Re-aim (cnode-gates-d1): 149,582 -> 149,631 (+49 — d-CG-1) --> <!-- Re-aim (exit-status-r1-corr): 149,205 -> 149,294 (+89) --> <!-- Re-aim (exit-status-1): 149,011 -> 149,205 (+194) --> <!-- Re-aim (merge class-2): cells re-derived at merged tip --> <!-- Re-aim (class2-r2-corr): 148,868 -> 148,960 --> <!-- Re-aim (a-class2-corr): 148,753 -> 148,868 --> <!-- Re-aim (a-class-rrc-corr): cells re-derived --> <!-- Re-aim (a-class-rrc-rev-corr): cells re-derived — epoch machinery + probe deletion net −100 --> <!-- Re-aim (a-class-rrc-rev-c-corr): cells re-derived — fused single-path enable + cap-epoch removal net −3 --> <!-- Re-aim (merge exit-status-1): 149,294 -> 149,448 (+154 merged-tip re-derivation) --> <!-- Re-aim (merge class3-r2): 149,448 -> 149,520 (+72) --> <!-- Re-aim (class3-r3-corr): 149,520 -> 149,582 (+62) -->
 
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
 | sub-cluster | file set | unsafe | asm |
 | --- | --- | ---: | ---: |
-| VMX (kept mechanism) | `x86_64/vmx.rs` (1,719 lines) | **82** | **17** |
+| VMX (kept mechanism) | `x86_64/vmx.rs` (1,991 lines); `x86_64/vmxrun.rs` (246 lines) | **88** | **18** |
 | SVM (kept mechanism) | `x86_64/svm.rs` (1,751 lines) | **41** | **6** |
-| SMP / AP bootstrap | `smp.rs` (2,493) 58/10; `bootstrap_slot.rs` 4/0; `bootstrap_deadline.rs` 3/1; `smp_bootstrap_model.rs` 0/0 | 65 | 11 |
+| SMP / AP bootstrap | `smp.rs` (2,502) 58/10; `bootstrap_slot.rs` 4/0; `bootstrap_deadline.rs` 3/1; `smp_bootstrap_model.rs` 0/0 | 65 | 11 |
 | IDT / interrupts / PIC / GDT / TSS | `idt.rs` 9/5; `interrupts.rs` 21/10; `pic.rs` 3/1; `gdt.rs` 1/4; `tss.rs` 5/0 | 39 | 20 |
 | context switch / FPU | `context.rs` | 12 | 16 |
 | timers | `pre_if_hpet.rs` 6/2; `pre_if_pm_timer.rs` 3/2; `timer.rs` 4/1; `hpet_temp_enable.rs` 0/0; `tsc_hpet_calibration.rs` 0/0 | 13 | 5 |
 | IOAPIC | `ioapic.rs` | 5 | 0 |
 | syscall entry (arch side) | `x86_64/syscall.rs` | 12 | 8 |
 | module roots + hypervisor façade | `arch/mod.rs` 1/0; `x86_64/mod.rs` 12/5; `hypervisor/{mod,backend,cpu}.rs` 0/0 | 13 | 5 |
-| **arch total** | 24 files, 16,617 LoC | **282** | **88** |
+| **arch total** | 25 files, 17,153 LoC | **297** | **89** |
 
 ## 4. Ring-0 device knowledge vs the roadmap's whitelist
 

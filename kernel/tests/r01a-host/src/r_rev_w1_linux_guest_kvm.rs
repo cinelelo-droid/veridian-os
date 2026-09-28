@@ -201,7 +201,7 @@ mod tests {
         // the bound the panic arm enforces is the legacy spin-pause
         // deadline, not a wall-clock budget — kernel-bound by construction
         let smp = read_anchor(SMP);
-        assert!(smp.contains("LegacyBootstrapDeadline::new(100_000)"));
+        assert!(smp.contains("LegacyBootstrapDeadline::new(50_000_000)") /* Re-aim (merge-w1-vmx-exec-kvm): deadline widened by vmx lane fix */);
     }
 
     /// Runner diff stays minimal and authored: vendor autodetect with
@@ -447,6 +447,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 448 /* Re-aim (merge-w1-reclaim-thread): merged ledger */ /* Re-aim (rev-w1-linux-guest-kvm): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 451 /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */ /* Re-aim (rev-w1-linux-guest-kvm): +1 END row */, "TRACK-U row census drifted");
     }
 }
