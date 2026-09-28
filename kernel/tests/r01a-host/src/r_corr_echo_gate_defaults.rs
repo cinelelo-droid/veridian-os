@@ -1,0 +1,170 @@
+//! Corrective pins closing the rev/echo-gate-chain findings m-EGC-1
+//! (runner binds the mutable --stage default), n-EGC-2 (offset still
+//! opt-in on this surface) and n-EGC-3 (offsetless tool-surface
+//! callers) — pre-convergence, so the crossing lands as a semantic
+//! union instead of a silent ours/theirs pick.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+    use crate::successor_admits;
+    use std::process::Command;
+
+    const VERIFY: &str = "tools/verify-echo-readback.py";
+    const RUNNER: &str = "tools/check-boot-smoke.sh";
+    const FIXTURES: &str = "tools/test-verify-echo-readback.py";
+    const SRC: &str = "kernel/tests/r01a-host/src";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-echo-gate-defaults.cmd.txt";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    /// m-EGC-1 + n-EGC-2/3 mechanism fixes are load-bearing: no runner
+    /// verify call binds the mutable stage default, the offset is
+    /// mandatory on both tool surfaces, and no in-tree caller invokes
+    /// the verifier without one.
+    #[test]
+    fn egc_fixes_are_load_bearing() {
+        let runner = read_anchor(RUNNER);
+        let stageless = runner
+            .lines()
+            .filter(|line| line.contains("python3 tools/verify-echo-readback.py"))
+            .filter(|line| !line.contains("--stage"))
+            .count();
+        assert_eq!(stageless, 0, "{stageless} runner verify calls bind the default");
+        // The three calls that bound the default now name envp-recover.
+        let recover_explicit = runner
+            .lines()
+            .filter(|line| {
+                line.contains("python3 tools/verify-echo-readback.py")
+                    && line.contains("--stage envp-recover")
+            })
+            .count();
+        assert_eq!(recover_explicit, 3);
+        let verifier = read_anchor(VERIFY);
+        assert!(!verifier.contains("from_offset: int = 0"));
+        assert!(!verifier.contains("from_offset: int ="));
+        assert!(verifier.contains("--from-offset\", type=int, required=True"));
+        assert!(
+            verifier.contains("from_offset may straddle mid-line"),
+            "straddle binding must be disclosed next to first_line"
+        );
+        // No subprocess invocation of the verifier lacks --from-offset.
+        for f in [
+            "r_echo_bounds.rs",
+            "r_echo_envp_argc0.rs",
+            "r_echo_readback_r1.rs",
+            "r_post_wavec_corr2_runner.rs",
+            "r_tcg_echo_readback.rs",
+        ] {
+            let src = read_anchor(&format!("{SRC}/{f}"));
+            let calls = src
+                .split("verify-echo-readback.py")
+                .skip(1)
+                .map(|s| s.split(".output()").next().unwrap_or("").to_string())
+                .collect::<Vec<_>>();
+            for call in &calls {
+                assert!(
+                    call.contains("--from-offset"),
+                    "{f} invokes the verifier without --from-offset"
+                );
+            }
+        }
+        // The fixture suite is green under the mandatory signature.
+        let fixtures = Command::new("python3")
+            .arg(repo_root().join(FIXTURES))
+            .output()
+            .expect("verifier fixtures");
+        assert!(
+            fixtures.status.success(),
+            "{}",
+            String::from_utf8_lossy(&fixtures.stderr)
+        );
+    }
+
+    /// Surface behavior re-derived: an offsetless CLI call fails closed
+    /// at argparse, an offsetless verify() call raises TypeError, and
+    /// the committed serial triad still re-verifies at its recorded
+    /// offsets.
+    #[test]
+    fn mandatory_surface_and_serial_triad() {
+        let serial = repo_root()
+            .join("kernel/logs/solo-integration/echo-bounds.serial.log");
+        let refused = Command::new("python3")
+            .arg(repo_root().join(VERIFY))
+            .arg(&serial)
+            .output()
+            .expect("offsetless verifier call");
+        assert!(!refused.status.success(), "offsetless CLI call accepted");
+        let two_arg = Command::new("python3")
+            .arg("-c")
+            .arg("import runpy,sys; verify=runpy.run_path(sys.argv[1])['verify']; verify(b'', 'export')")
+            .arg(repo_root().join(VERIFY))
+            .output()
+            .expect("two-arg verify() call");
+        assert!(
+            !two_arg.status.success(),
+            "two-arg verify() accepted — offset default survives"
+        );
+        for (serial, stage, offset, want) in [
+            (
+                "kernel/logs/solo-integration/echo-readback-r1.serial.log",
+                "bare",
+                "34041",
+                "bare pid=10 code=1",
+            ),
+            (
+                "kernel/logs/solo-integration/echo-envp-argc0.serial.log",
+                "bare0",
+                "33543",
+                "bare-RUN pid=13 code=9",
+            ),
+            (
+                "kernel/logs/solo-integration/echo-bounds.serial.log",
+                "envp-recover",
+                "33116",
+                "recovery pid=15 code=1",
+            ),
+        ] {
+            let output = Command::new("python3")
+                .arg(repo_root().join(VERIFY))
+                .arg(repo_root().join(serial))
+                .args(["--stage", stage, "--from-offset"])
+                .arg(offset)
+                .output()
+                .expect("serial re-verify");
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(output.status.success(), "{serial}: {stdout}");
+            assert!(stdout.contains(want), "{serial} verdict line lost {want}");
+        }
+    }
+
+    /// Lane bookkeeping: END ledger row, sidecar fields, lib.rs
+    /// admissions, census re-aim.
+    #[test]
+    fn evidence_and_bookkeeping() {
+        let ledger = read_anchor(TRACKER);
+        let row = ledger
+            .lines()
+            .filter(|line| line.starts_with("| "))
+            .last()
+            .expect("Track U row");
+        assert!(row.starts_with("| corr-echo-gate-defaults |") || successor_admits(row));
+        let lib = read_anchor(LIB);
+        assert!(lib.contains("\"r_corr_echo_gate_defaults\","));
+        assert!(lib.contains("\"| corr-echo-gate-defaults |\","));
+        let last_mod = lib
+            .lines()
+            .filter(|line| line.trim_start().starts_with("pub mod "))
+            .last()
+            .unwrap();
+        assert!(last_mod == "pub mod r_corr_echo_gate_defaults;" || successor_admits(last_mod));
+        assert!(successor_admits("pub mod r_corr_echo_gate_defaults;"));
+        assert!(successor_admits("| corr-echo-gate-defaults |"));
+        let sidecar = read_anchor(SIDECAR);
+        for needle in ["BASE:", "BRANCH: corr/echo-gate-defaults", "GATES:"] {
+            assert!(sidecar.contains(needle), "missing sidecar field {needle}");
+        }
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(rows, 439, "TRACK-U row census drifted");
+    }
+}

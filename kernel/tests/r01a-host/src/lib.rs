@@ -10507,6 +10507,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib2",
         "r_contrib3",
         "r_contrib4",
+        "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11115,6 +11116,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -13060,3 +13062,13 @@ pub mod r_echo_bounds;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_echo_gate_chain;
+
+// Corrective closing the review's m-EGC-1/n-EGC-2/n-EGC-3 on this
+// stack: the runner names --stage envp-recover at all three
+// default-bound calls, the offset is mandatory on the signature and
+// the CLI (with the straddle binding disclosed), and no in-tree
+// caller invokes the verifier offsetless. Pins at
+// kernel/tests/r01a-host/src/r_corr_echo_gate_defaults.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_echo_gate_defaults;

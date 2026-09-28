@@ -15,6 +15,7 @@ mod tests {
             "return False, \"export command echo is not unique to the current injection\"",
             "line.startswith((b\"export:\", b\"usage: export\"))",
             "return False, \"export refused by shell\"",
+            "--from-offset\", type=int, required=True", // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
@@ -27,12 +28,14 @@ mod tests {
             "echo \"echo_injection_offset=$echo_injection_offset\" >> \"$cmd_side\"",
             "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage export --quiet",
             "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage args --quiet",
-            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --quiet",
+            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage envp-recover --quiet", /* Re-aim (corr-echo-gate-defaults): the runner names its stage explicitly */
         ] {
             assert!(runner.contains(needle), "runner lost {needle}");
         }
         let fixtures = Command::new("python3")
             .arg(repo_root().join("tools/test-verify-echo-readback.py"))
+            // The fixture runner is not the verifier CLI — it takes no
+            // --from-offset flag; every verifier invocation carries it.
             .output()
             .expect("verifier fixtures");
         assert!(
@@ -67,6 +70,8 @@ mod tests {
             .arg(&serial_path)
             .arg("--stage")
             .arg("bare") /* Re-aim (echo-envp-argc0): verifier default stage moved to bare0 — this lane's committed serial carries its own 3-leg chain, re-verified at --stage bare (the lane's scope, not weakened: every claimed marker still bound) */
+            .arg("--from-offset")
+            .arg("0") // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -104,7 +109,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            438 /* Re-aim (rev-echo-gate-chain): +1 END row */
+            439 /* Re-aim (corr-echo-gate-defaults): +1 END row */
         );
     }
 }

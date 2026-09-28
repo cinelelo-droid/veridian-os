@@ -46,11 +46,14 @@ mod tests {
             "rb\"(?:veridian> )?run echo\"",
             "rb\"(?:veridian> )?spawned echo pid=([0-9]+) state=live\"",
             "default=\"envp-recover\"",
+            "--from-offset\", type=int, required=True", // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
         let fixtures = Command::new("python3")
             .arg(repo_root().join("tools/test-verify-echo-readback.py"))
+            // The fixture runner is not the verifier CLI — it takes no
+            // --from-offset flag; every verifier invocation carries it.
             .output()
             .expect("verifier fixtures");
         assert!(
@@ -87,6 +90,8 @@ mod tests {
         let verified = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
+            .arg("--from-offset")
+            .arg("0") // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -122,7 +127,7 @@ mod tests {
         assert!(successor_admits("| echo-bounds |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            438 /* Re-aim (rev-echo-gate-chain): +1 END row */
+            439 /* Re-aim (corr-echo-gate-defaults): +1 END row */
         );
     }
 }
