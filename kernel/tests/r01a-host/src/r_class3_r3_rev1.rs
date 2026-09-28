@@ -329,7 +329,7 @@ mod tests {
     }
 
     /// Merged-truth cells the corrective re-derived: kernel/src LoC
-    /// 149_582 (+62), u64::MAX census 1219, write-site census 12, and
+    /// 149_631 (+62), u64::MAX census 1219, write-site census 12, and /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
     /// the ABI §13 record-class row covering the SYS_PROCESS_EXIT
     /// body-sha drift (keyed release call — wire unchanged). (Kept off
     /// the central-table helpers so the census-users pin stays put.)
@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"149_582\""),
-            "central recount:kernel_loc drifted from 149_582"
+            lib.contains("\"recount:kernel_loc\" => \"149_631\""), /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
+            "central recount:kernel_loc drifted from 149_631" /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel
@@ -354,8 +354,8 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1257"), // Re-aim (pm-failure-domain-r3): +1 presence-oracle sentinel // Re-aim (pm-failure-domain-r2): +3 probe arm/classify sentinels // Re-aim (pm-failure-domain-r1): +1 tested-delete sentinel // Re-aim (pm-failure-domain): watch's live-sentinel poll + runtime doc // Re-aim (pm-domain): door sites moved to pm (+36 net) // Re-aim (spawn-runv): +1 codec-test dirty-tail field
-            "u64::MAX census cell drifted from 1257"
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1263") /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed exits */, // Re-aim (pm-failure-domain-r3): +1 presence-oracle sentinel // Re-aim (pm-failure-domain-r2): +3 probe arm/classify sentinels // Re-aim (pm-failure-domain-r1): +1 tested-delete sentinel // Re-aim (pm-failure-domain): watch's live-sentinel poll + runtime doc // Re-aim (pm-domain): door sites moved to pm (+36 net) // Re-aim (spawn-runv): +1 codec-test dirty-tail field
+            "u64::MAX census cell drifted from 1263"
 
         );
         assert!(

@@ -401,9 +401,15 @@ mod tests {
             "\"threadincarnationchangedsincethecapabilityprobe\""
         ));
         // SYS_TCB_MIGRATE binds the pair and hands it through.
+        // Re-aim (cnode-gates-d1): the (idx, gen) pair now comes from
+        // the target's bound Tcb cap — the raw-TID probe was the
+        // d-CG-1 defect.
         let md = read_anchor(SYSCALL_MOD_RS);
         assert!(md.contains("SYS_TCB_MIGRATE => {"));
-        assert!(md.contains("thread_idx_by_tid(target_tid)"));
+        let tm = &md[md.find("SYS_TCB_MIGRATE => {").expect("migrate arm")..];
+        let tm = &tm[..tm.find("\n        SYS_").expect("next arm")];
+        assert!(tm.contains("bound_tcb_thread_idx(&tcb_cap)"));
+        assert!(!tm.contains("thread_idx_by_tid"));
         // the sweep's unbind is (idx, gen)-exact.
         let sp = flat(&read_anchor(SPACE_RS));
         assert!(sp.contains(

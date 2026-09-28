@@ -1113,7 +1113,7 @@ pub(crate) fn r01c2_receiver_loop(endpoint_cptr: u64) -> ! {
     loop {
         match R01C2_COMMAND.swap(0, Ordering::AcqRel) {
             R01C2_COMMAND_AP3 => {
-                if tcb_migrate(thread_id(), 3) == u64::MAX {
+                if tcb_migrate(BOOTCHECK_RX_TWIN_TCB_SLOT, thread_id(), 3) == u64::MAX {
                     print("[R01C2] receiver self-migration to AP3 failed\n");
                     loop {
                         yield_now();
@@ -1128,7 +1128,7 @@ pub(crate) fn r01c2_receiver_loop(endpoint_cptr: u64) -> ! {
                 }
             }
             R01C2_COMMAND_BSP => {
-                if tcb_migrate(thread_id(), 0) == u64::MAX {
+                if tcb_migrate(BOOTCHECK_RX_TWIN_TCB_SLOT, thread_id(), 0) == u64::MAX {
                     print("[R01C2] receiver self-migration to BSP failed\n");
                     loop {
                         yield_now();
@@ -1142,7 +1142,7 @@ pub(crate) fn r01c2_receiver_loop(endpoint_cptr: u64) -> ! {
                 }
             }
             R01C2_COMMAND_TIMEOUT => {
-                if tcb_migrate(thread_id(), 2) == u64::MAX {
+                if tcb_migrate(BOOTCHECK_RX_TWIN_TCB_SLOT, thread_id(), 2) == u64::MAX {
                     print("[R01C2] receiver timeout migration request failed\n");
                     loop {
                         yield_now();
@@ -1175,7 +1175,7 @@ pub(crate) fn r01c2_worker_loop() -> ! {
     }
     loop {
         if R01C2_WORKER_COMMAND.swap(0, Ordering::AcqRel) == 1 {
-            if tcb_migrate(thread_id(), 3) == u64::MAX {
+            if tcb_migrate(BOOTCHECK_WORKER_TWIN_TCB_SLOT, thread_id(), 3) == u64::MAX {
                 print("[R01C2] worker self-migration to AP3 failed\n");
                 loop {
                     yield_now();
@@ -1190,7 +1190,7 @@ pub(crate) fn r01c2_worker_loop() -> ! {
         if R01C2_CONTENTION_ARMED.load(Ordering::Acquire)
             && R01C2_WORKER_PHASE.load(Ordering::Acquire) == 1
         {
-            if tcb_migrate(thread_id(), 0) == u64::MAX {
+            if tcb_migrate(BOOTCHECK_WORKER_TWIN_TCB_SLOT, thread_id(), 0) == u64::MAX {
                 print("[R01C2] worker self-migration to BSP failed\n");
                 loop {
                     yield_now();
@@ -2533,13 +2533,17 @@ extern "C" fn ai_daemon_entry() -> ! {
                     print_u64(dst as u64);
                     print("\n");
 
+                    // d-CG-1: the receiver twin's own Tcb cap (slot 44,
+                    // bound at spawn_role_twins in this domain's shared
+                    // CSpace) names the target — same-root, so the
+                    // isolation gate passes without REVOKE.
                     let ret = unsafe {
                         syscall(
                             SYS_TCB_MIGRATE,
                             CPTR_POLICY_CAP,
                             rx_tid,
                             dst as u64,
-                            0,
+                            BOOTCHECK_RX_TWIN_TCB_SLOT,
                             0,
                         )
                     };
@@ -2572,7 +2576,7 @@ extern "C" fn ai_daemon_entry() -> ! {
                     SYS_POLICY_INJECT,
                     CPTR_POLICY_CAP,
                     &rules as *const PolicyRules as u64,
-                    0,
+                    BOOTCHECK_RX_TWIN_TCB_SLOT,
                     0,
                     0,
                 )

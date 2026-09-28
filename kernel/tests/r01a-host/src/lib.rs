@@ -10478,6 +10478,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cnode_audit1",
         "r_cnode_corr",
         "r_cnode_gates",
+        "r_cnode_gates_d1",
         "r_cnode_rev1",
         "r_comp_audit1",
         "r_comp_corr",
@@ -10988,6 +10989,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| class3-r3-rev-1 |", /* Re-aim (class3-r3-rev-1): this lane's ledger row admitted sorted */
         "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-gates |",
+        "| cnode-gates-d1 |",
         "| cnode-r1-corr |",
         "| cnode-rev-1 |",
         "| comp-r1-corr |",
@@ -11257,12 +11259,12 @@ pub fn current_value(key: &str) -> &'static str {
         "help:census_row" => " edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname\"",
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
-        // kernel/src recount (246, 149_582, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
-        "recount:kernel_loc" => "149_582", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
+        // kernel/src recount (246, 149_631, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
+        "recount:kernel_loc" => "149_631", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
 
 // Re-aim (merge class3-r2-corr): END-append union.
-        // kernel/src recount (246, 149_582, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
-        "recount:kernel_loc" => "149_582", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
+        // kernel/src recount (246, 149_631, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
+        "recount:kernel_loc" => "149_631", // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -11317,7 +11319,7 @@ pub fn expected_count(path: &str) -> usize {
         "init/src/pm_delegation.rs" => 778, // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
-        "init/src/runtime.rs" => 520, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper
+        "init/src/runtime.rs" => 521, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
         "pm/src/spawn_door.rs" => 1_317, // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         other => panic!("expected_count: unlisted path `{other}`"),
@@ -12283,6 +12285,17 @@ pub mod r_rev_tcg_gate;
 // fix needs an ABI change); MOVE's no-source-right and REVOKE's
 // rightless contracts re-pinned as intentional.
 pub mod r_cnode_gates;
+
+// Re-aim (cnode-gates-d1): corr/cnode-gates-d1 — the d-CG-1
+// corrective. The orchestrator-authorized ABI amendment (§13
+// `cnode-gates-d1`) adds a Tcb+WRITE cptr arg to SYS_POLICY_INJECT
+// (RDX) and SYS_TCB_MIGRATE (R10); both doors resolve the target
+// (idx, gen) through bound_tcb_thread_idx and gate on
+// ensure_tcb_target_isolation — the raw-TID lookup is gone, the wire
+// tid fields reduced to fail-closed consistency checks. Callers
+// thread the cap through (libveridian, init, bootcheck runtime +
+// gauntlet twins at slots 44/45).
+pub mod r_cnode_gates_d1;
 // Re-aim (pm-failure-domain-r3): the r2-review corrective —
 // R-PFD-R2-1 fixed by presence-proving permanence
 // (SYS_TCB_FAULT_GET_SNAPSHOT resolves pm's bound (idx, gen) only

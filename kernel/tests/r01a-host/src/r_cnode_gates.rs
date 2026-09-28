@@ -15,7 +15,8 @@
 //! Verdict: one under-gated pair — `SYS_POLICY_INJECT` /
 //! `SYS_TCB_MIGRATE` gate on `Policy WRITE` but target a thread by
 //! raw TID: no `Tcb` cap, no `ensure_tcb_target_isolation`
-//! (d-CG-1 — pinned, not patched: a fix needs an ABI change).
+//! (d-CG-1 — pinned at truth; FIXED by corr/cnode-gates-d1 — the pin
+//! below is re-derived at the fixed shape).
 //! `SYS_CNODE_MOVE` no-source-right and `SYS_CNODE_REVOKE`
 //! rightless are intentional (contract: MOVE does not consult GRANT;
 //! REVOKE's blast radius is the caller's own derivation subtree).
@@ -293,12 +294,13 @@ mod tests {
         }
     }
 
-    /// §6 d-CG-1 defect pin: POLICY_INJECT and TCB_MIGRATE gate Policy
-    /// WRITE but target a thread by raw TID — no Tcb cap, no
-    /// ensure_tcb_target_isolation. Pinned at truth: if a fix lands
-    /// (a Tcb-cap arg or a same-root filter) these asserts fail and the
-    /// pin re-derives. NOT patched in this audit lane — the fix needs
-    /// an ABI change.
+    /// §6 d-CG-1 defect pin — Re-aim (cnode-gates-d1): FIXED.
+    /// Re-derived at merged truth: POLICY_INJECT and TCB_MIGRATE now
+    /// take a `Tcb`+WRITE cptr (RDX / R10), resolve the target via
+    /// `bound_tcb_thread_idx`, and gate on
+    /// `ensure_tcb_target_isolation` — the raw-TID lookup path is gone
+    /// and the wire tid fields are fail-closed consistency checks only.
+    /// The full new-gate pin lives in `r_cnode_gates_d1`.
     #[test]
     fn policy_tid_targeted_doors_lack_target_cap() {
         let sc = read_anchor(SYSCALL);
@@ -307,22 +309,24 @@ mod tests {
             pi.contains("lookup_typed_cptr(policy_cptr, CapType::Policy, CapRights::WRITE)"),
             "POLICY_INJECT lost its Policy WRITE gate"
         );
+        // Re-aim (cnode-gates-d1): defect → fix — the raw-TID lookup
+        // is gone, the cap + isolation gate is in.
         assert!(
-            pi.contains("thread_idx_by_tid(rules.target_tid)"),
-            "POLICY_INJECT no longer targets by raw TID — re-derive d-CG-1"
+            !pi.contains("thread_idx_by_tid(rules.target_tid)"),
+            "POLICY_INJECT still targets by raw TID — d-CG-1 unfixed"
         );
         assert!(
-            !pi.contains("ensure_tcb_target_isolation") && !pi.contains("CapType::Tcb"),
-            "POLICY_INJECT gained a target-cap/isolation check — d-CG-1 fixed, re-derive"
+            pi.contains("ensure_tcb_target_isolation") && pi.contains("CapType::Tcb"),
+            "POLICY_INJECT lost the d-CG-1 target-cap/isolation check"
         );
         let tm = arm_body(&sc, "SYS_TCB_MIGRATE");
         assert!(
-            tm.contains("CapType::Policy") && tm.contains("thread_idx_by_tid(target_tid)"),
+            tm.contains("CapType::Policy") && !tm.contains("thread_idx_by_tid(target_tid)"),
             "TCB_MIGRATE gate shape drifted"
         );
         assert!(
-            !tm.contains("ensure_tcb_target_isolation") && !tm.contains("CapType::Tcb"),
-            "TCB_MIGRATE gained a target-cap/isolation check — d-CG-1 fixed, re-derive"
+            tm.contains("ensure_tcb_target_isolation") && tm.contains("CapType::Tcb"),
+            "TCB_MIGRATE lost the d-CG-1 target-cap/isolation check"
         );
     }
 
