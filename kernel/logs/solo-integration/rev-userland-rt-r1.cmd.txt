@@ -1,0 +1,84 @@
+TIMESTAMP: 2026-09-28T09:35Z
+BASE: 14542dba (origin/hoplite/parion-f1e092d0 tip — post
+  corr/userland-rt-r1 merge 007d8510 + dup-census collapse)
+BRANCH: rev/userland-rt-r1
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo +nightly-2026-09-02 check -p veridian-kernel \
+    --target x86_64-unknown-none (+ features virtio,
+    bringup-self-tests, iommu-program)
+  cargo check --target x86_64-unknown-none: veridian-shared, shell,
+    userland_rt, assistant, init, registry, bootcheck, pm, tmpfs,
+    vfs_server, console, llm_agent, vision_agent, tcg_driver,
+    e1000_claim_stub, virtio-blk-driver + user/* (ask, bench,
+    bulkread, bye, fetch, filereader, fsbind, fsprobe, hello, pmprobe)
+  crate tests from /tmp: veridian-vfs-core, microtensor-core,
+    microtensor-kv-cache
+VERDICT:
+  SOUND — 0c/0M/0m/0L/5n. All four attack axes verified at
+  mechanism level on the merged tree, defect pins re-run failing
+  on parent 1c5a97d1, merge diff byte-identical to lane tip
+  2b725d8f. Nits n-RURT-1..5 bound in docs/audits/REV-USERLAND-RT-R1.md
+  (corr-doc misquote of the rejected fix shape; "four" vs five
+  trampolines; retry-into-NAME_TAKEN latent edge; merge-time dup
+  census healed by 14542dba; r_d3_audit1 substring-non-
+  discriminating needle). Zero production bytes. Suite fully
+  green at this base (prior shellsurf expected-reds healed by
+  merge 326b2d55). Zero wire/ABI drift — abi-freeze PASS.
+
+== gate 1: host pin suite (r01a-host) ==
+test result: ok. 6703 passed; 0 failed; 19 ignored; 0 measured;
+0 filtered out; finished in 9.41s
+(fully green — r_audit_shellsurf defect pins now PASS at this
+base, repaired by the merged corr/shell-surface-r1 326b2d55;
+r_audit_userlandrt::defect_pins also passes, re-derived to
+repaired truth; verified FAILING on parent worktree 1c5a97d1 —
+6 pass / 1 fail at F-AURT-1)
+
+== gate 2: abi-freeze ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest
+commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+== gate 3: cargo check --target x86_64-unknown-none ==
+veridian-kernel (default): Finished
+veridian-kernel (virtio): Finished
+veridian-kernel (bringup-self-tests): Finished
+veridian-kernel (iommu-program): Finished
+veridian-shared: Finished
+shell: Finished
+userland_rt: Finished
+assistant: Finished
+init: Finished
+registry: Finished
+bootcheck: Finished
+pm: Finished
+tmpfs: Finished
+vfs_server: Finished
+console: Finished
+llm_agent: Finished
+vision_agent: Finished
+tcg_driver: Finished
+e1000_claim_stub: Finished
+virtio-blk-driver: Finished
+user/ask: Finished
+user/bench: Finished
+user/bulkread: Finished
+user/bye: Finished
+user/fetch: Finished
+user/filereader: Finished
+user/fsbind: Finished
+user/fsprobe: Finished
+user/hello: Finished
+user/pmprobe: Finished
+
+== gate 4: crate tests ==
+veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+veridian-vfs-core (doc/extra): test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed
