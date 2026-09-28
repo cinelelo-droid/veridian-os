@@ -1,0 +1,89 @@
+name: tcg-smoke
+
+# tcg-ci — the runtime leg of the gate set. Every host gate (r01a-host
+# pins, abi-freeze, cargo check/test) validates *source shape*; the last
+# three criticals (PM_PACK_SCRATCH_SLOT collision, GRANT-less sentinel,
+# slot-498 dual claim) were runtime-only and invisible to all of them.
+# This job boots the default manifest profile under QEMU TCG and asserts
+# the serial bring-up marker chain via tools/check-boot-smoke.sh —
+# marker modes, UART-claim diversion, and the probe protocol are
+# documented in docs/tracku/TCG-GATE.md; the wiring decision is recorded
+# in docs/tracku/TCG-CI.md.
+#
+# Scope: push to ANY branch — lanes push lane branches and the
+# orchestrator merges to hoplite/**, so gating only hoplite/** would let
+# a runtime defect land undetected until merge. pull_request covers the
+# review path. Kept out of host.yml so the TCG job's trigger policy does
+# not widen the host suite's.
+#
+# `-accel tcg` is pinned inside the script — the run is KVM-free and
+# identical to lane evidence runs, so ubuntu-latest works unmodified.
+#
+# Supply-chain posture mirrors host.yml: every action pinned by full
+# commit SHA, permissions least-privilege.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tcg-boot-smoke:
+    runs-on: ubuntu-latest
+    # Whole-job bound: cold release build (bootloader + kernel + init +
+    # every manifest member) dominates; the script's own --timeout bounds
+    # only the boot wait. 60 min covers a cold build + TCG boot with
+    # headroom; cached runs finish far sooner.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+        with:
+          # The action's `toolchain` input is required — it does not read
+          # rust-toolchain.toml; keep channel/components/targets in sync.
+          # x86_64-unknown-uefi is required here: the gate builds
+          # veridian-bootloader, not just the kernel/userland targets.
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none, x86_64-unknown-uefi
+      - name: Install QEMU + OVMF + objcopy
+        # qemu-system-x86_64 (script pins -accel tcg), the OVMF 4M pflash
+        # pair at /usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd, and objcopy for
+        # the kernel.bin strip (llvm-objcopy resolves first if present).
+        run: >-
+          sudo apt-get update &&
+          sudo apt-get install -y qemu-system-x86 ovmf binutils
+      - name: Cache cargo
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-tcg-smoke-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-tcg-smoke-
+      - name: TCG boot smoke
+        env:
+          # Same stack bound as the host suites — the release build walks
+          # the same deep const-eval paths.
+          RUST_MIN_STACK: "16777216"
+        # --timeout 1200: TCG boot-budget only (build time is excluded
+        # from this bound). The 900s default measured on lane hardware
+        # leaves no slack for a shared-hosted runner; 1200s is still
+        # tight enough that a real wedge fails fast on the marker scan.
+        run: tools/check-boot-smoke.sh --timeout 1200
+      - name: Upload serial evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          # The whole run dir: serial.log (the wire), build.log, and the
+          # boot-smoke.cmd.txt sidecar (stop_reason, marker_missing=...).
+          name: tcg-boot-smoke-evidence
+          path: target/runs/boot-smoke-*/
+          if-no-files-found: warn

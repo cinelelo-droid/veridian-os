@@ -1,0 +1,17 @@
+TIMESTAMP: 2026-09-28T06:16:47Z
+BRANCH: feat/tcg-ci
+BASE: 9baa285fe6b2592f91dd3dfef9fb80ab5bf1d7b2
+TREE: dirty
+FLAGS: timeout=1200 skip_build=0 keep=0 memory=256M display=0 esp=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-061528/esp disk=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-061528/d1.img
+COMMAND: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -no-reboot -no-shutdown -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=none,id=testdrv,format=raw,file=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-061528/d1.img -drive format=raw,file=fat:rw:/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-061528/esp -chardev pipe,id=com1,path=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-061528/serial.com1 -serial chardev:com1 -display none -drive if=pflash,format=raw,unit=0,file=/usr/share/OVMF/OVMF_CODE_4M.fd,readonly=on -drive if=pflash,format=raw,unit=1,file=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-061528/OVMF_VARS.fd
+TIMEOUT: 1200s
+FEATURES: kernel=r02b-i1-logical-topology,pci-program,iommu-program-confirm init=blk-conf-profile assistant=0
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-061528/serial.com1 (-serial chardev:com1)
+QEMU_PID: 17015
+lf_injected=1
+mode=claimed
+probes_injected=ls,ps rx_bytes=32876
+stop_reason=markers-complete
+log_bytes=33537
+log_sha256=e80ce841043118a626f23f31138ec45e50c9dce55ab8c3fc9ad90d02a89e8199
+VERDICT: PASS
