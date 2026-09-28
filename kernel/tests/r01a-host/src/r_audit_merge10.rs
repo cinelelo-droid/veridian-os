@@ -300,12 +300,15 @@ mod tests {
 
         // TRACK-U row growth: 395 at 9baa285f -> 396/397/398 across the
         // three merges -> 399 with this lane's END row.
+        // Re-aim (merge audit/merge-10): +3 rows landed between branch
+        // cut and merge (shell-ps, tcg-ci-r1, rev-tcg-ci-1... live is
+        // 402 incl. this lane).
         let track = read_anchor(TRACKER);
         let rows = track
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 399, "TRACK-U |-row census drifted");
+        assert_eq!(rows, 402, "TRACK-U |-row census drifted");
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

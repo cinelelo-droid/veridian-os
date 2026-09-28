@@ -462,7 +462,6 @@ mod tests {
         // current_value — absorbed count is now 85.
         // Re-aim (merge shell-ps): r_shell_ps uses successor_admits only —
         // absorbed count unchanged at 85.
-        // Re-aim (audit-merge-10): r_audit_merge10 reads the table — 86.
         // Re-aim (audit-merge-10): r_audit_merge10 reads expected_count
         // — absorbed count is now 86.
         assert!(
