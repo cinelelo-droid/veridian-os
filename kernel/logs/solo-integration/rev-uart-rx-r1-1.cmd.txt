@@ -1,0 +1,66 @@
+# rev-uart-rx-r1-1 — hostile review of merged corr/uart-rx-r1
+# (merge 3f990620 of 3903dc65 `uart-rx-r1: ×1` on hoplite/parion-f1e092d0).
+# Verdict SOUND — 0c/0M/0m/2n; see docs/audits/REV-UART-RX-R1-1.md.
+# lane: rev/uart-rx-r1-1 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-28T05:45Z
+RUNNER: devin (session devin-ff17bbd885e24f4f9ecaafaf5cf877e6)
+BASE: hoplite/parion-f1e092d0 @ b115732c (origin tip at branch time)
+BRANCH: rev/uart-rx-r1-1
+COMMITS: rev-uart-rx-r1-1: ×N
+SCOPE: review-only — zero production bytes. docs/audits/
+       REV-UART-RX-R1-1.md, kernel/tests/r01a-host/src/
+       r_rev_uart_rx_r1_1.rs (7 tests), lib.rs MODS/ROWS/END +
+       new census key (census:bootcheck_ambient_push_yield_waits=2),
+       r_audit_merge4 user census 78->79, TRACK-U row at END.
+
+VERDICT: SOUND — 0c/0M/0m/2n. CON_PUSH_TRIES adequate + legible
+       lapse; demote covers every elevated kb-ring producer; both
+       removed settles were dead (rendezvous + latched signal are
+       the real syncs); demote-failure arms loud+terminal; elevated
+       unbounded yield-wait census = 0. Notes: n-URX-R1-1a ambient
+       payload survivors (pinned at 2), n-URX-R1-1b double-failure
+       residual (unreachable, now loud).
+
+GATES:
+
+=== gate 1: r01a-host --lib ===
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+test result: ok. 6512 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.93s
+
+=== gate 2: abi freeze ===
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== gate 3: cargo check (kernel 4 profiles + 7 crates) ===
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.87s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.53s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.57s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.04s
+$ cargo check -p veridian-shared  ->  Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.68s
+$ cargo check -p shell            ->  Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.10s
+$ cargo check -p userland_rt      ->  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+$ cargo check -p assistant        ->  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.81s
+$ cargo check -p init             ->  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+$ cargo check -p registry         ->  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+$ cargo check -p bootcheck        ->  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+
+=== gate 4: crate tests ===
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml      (from /tmp, same env)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml       (from /tmp, same env)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml   (from /tmp, same env)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
