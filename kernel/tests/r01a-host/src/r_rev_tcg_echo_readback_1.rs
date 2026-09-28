@@ -27,10 +27,11 @@ mod tests {
         let path = crate::source_pins::repo_root().join(VERIFY);
         let output = Command::new("python3")
             .arg("-c")
-            .arg("import runpy,sys; verify=runpy.run_path(sys.argv[1])['verify']; ok,reason=verify(sys.argv[2].encode(),sys.argv[3]); print(reason); sys.exit(1 if ok else 0)")
+            .arg("import runpy,sys; verify=runpy.run_path(sys.argv[1])['verify']; ok,reason=verify(sys.argv[2].encode(),sys.argv[3],int(sys.argv[4])); print(reason); sys.exit(1 if ok else 0)")
             .arg(path)
             .arg(wire)
             .arg(stage)
+            .arg("0") // Re-aim (corr-echo-gate-defaults): offset mandatory positionally
             .output()
             .expect("python3 verifier fixture");
         assert!(
@@ -93,6 +94,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 438 /* Re-aim (rev-echo-gate-chain): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 439 /* Re-aim (corr-echo-gate-defaults): +1 END row */, "TRACK-U row census drifted"); // Re-aim (corr-echo-gate-defaults): -> 439.
     }
 }

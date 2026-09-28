@@ -43,7 +43,7 @@ ALL_STAGES = ("export", "args", "bare", "envp-pos", "envp-neg", "bare0",
 class EchoReadbackTest(unittest.TestCase):
     def test_complete_session(self):
         for stage in ALL_STAGES:
-            self.assertTrue(verifier.verify(GOOD, stage)[0], stage)
+            self.assertTrue(verifier.verify(GOOD, stage, 0)[0], stage)
 
     def test_refuses_absent_or_mismatched_markers(self):
         for bad in (
@@ -95,7 +95,7 @@ class EchoReadbackTest(unittest.TestCase):
             GOOD.replace(b"pid=15 exited code=1", b"pid=15 exited code=0"),
             GOOD.replace(b"wait pid=15 exited code=1\r\n", b""),
         ):
-            self.assertFalse(verifier.verify(bad, "envp-recover")[0], bad)
+            self.assertFalse(verifier.verify(bad, "envp-recover", 0)[0], bad)
 
     def test_refusal_legs_reject_spawned_children(self):
         # An ACK inside a refusal window is a smuggled clip, not a
@@ -105,18 +105,18 @@ class EchoReadbackTest(unittest.TestCase):
             b"spawned echo pid=14 state=live\r\n"
             b"run: argv exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
         )
-        self.assertFalse(verifier.verify(smuggle, "envp-recover")[0])
+        self.assertFalse(verifier.verify(smuggle, "envp-recover", 0)[0])
         smuggle = GOOD.replace(
             b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
             b"spawned echo pid=16 state=live\r\n"
             b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
         )
-        self.assertFalse(verifier.verify(smuggle, "envp-recover")[0])
+        self.assertFalse(verifier.verify(smuggle, "envp-recover", 0)[0])
 
     def test_refuses_stale_or_out_of_order_answers(self):
-        self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args")[0])
-        self.assertFalse(verifier.verify(GOOD.replace(b"wait pid=8 exited code=3\r\n", b"") + b"wait pid=8 exited code=3\r\n", "bare0")[0])
-        self.assertFalse(verifier.verify(GOOD.replace(b"spawned echo pid=8 state=live\r\n", b"veridian> \r\nspawned echo pid=8 state=live\r\n"), "args")[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args", 0)[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"wait pid=8 exited code=3\r\n", b"") + b"wait pid=8 exited code=3\r\n", "bare0", 0)[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"spawned echo pid=8 state=live\r\n", b"veridian> \r\nspawned echo pid=8 state=live\r\n"), "args", 0)[0])
 
     def test_refused_export_and_latest_injection(self):
         refused = GOOD.replace(
@@ -124,8 +124,8 @@ class EchoReadbackTest(unittest.TestCase):
             b"export: variable table full (16 vars)\r\nveridian> run echo a b",
         )
         for stage in ALL_STAGES:
-            self.assertFalse(verifier.verify(refused, stage)[0], stage)
-        self.assertFalse(verifier.verify(GOOD + b"veridian> export ECHO_V=lit\r\n", "bare0")[0])
+            self.assertFalse(verifier.verify(refused, stage, 0)[0], stage)
+        self.assertFalse(verifier.verify(GOOD + b"veridian> export ECHO_V=lit\r\n", "bare0", 0)[0])
 
     def test_refused_export_cannot_pass_on_stale_re_echo(self):
         stale = GOOD.replace(
@@ -134,13 +134,13 @@ class EchoReadbackTest(unittest.TestCase):
             b"veridian> export ECHO_V=lit\r\nveridian> run echo a b",
         )
         for stage in ALL_STAGES:
-            self.assertFalse(verifier.verify(stale, stage)[0], stage)
+            self.assertFalse(verifier.verify(stale, stage, 0)[0], stage)
         clean_recall = GOOD.replace(
             b"veridian> run echo a b",
             b"veridian> export ECHO_V=lit\r\nveridian> run echo a b",
         )
         for stage in ALL_STAGES:
-            self.assertFalse(verifier.verify(clean_recall, stage)[0], stage)
+            self.assertFalse(verifier.verify(clean_recall, stage, 0)[0], stage)
 
     def test_offset_binds_current_injection_across_partial_prompt(self):
         old = GOOD + b"veridian> "

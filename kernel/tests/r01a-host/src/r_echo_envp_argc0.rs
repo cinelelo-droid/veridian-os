@@ -73,11 +73,14 @@ mod tests {
             "if stage == \"envp-neg\":",
             "\"argv-bound\", \"envp-missing\", \"envp-over\", \"envp-recover\",", // Re-aim (echo-bounds): stage chain extended
             "default=\"envp-recover\"", // Re-aim (echo-bounds): chain end
+            "--from-offset\", type=int, required=True", // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
         let fixtures = Command::new("python3")
             .arg(repo_root().join("tools/test-verify-echo-readback.py"))
+            // The fixture runner is not the verifier CLI — it takes no
+            // --from-offset flag; every verifier invocation carries it.
             .output()
             .expect("verifier fixtures");
         assert!(
@@ -116,6 +119,8 @@ mod tests {
             .arg(&serial_path)
             .arg("--stage")
             .arg("bare0") // Re-aim (echo-bounds): default moved to envp-recover
+            .arg("--from-offset")
+            .arg("0") // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
             .output()
             .expect("committed serial verifier");
         assert!(
@@ -153,7 +158,7 @@ mod tests {
         assert!(successor_admits("| echo-envp-argc0 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            438 /* Re-aim (rev-echo-gate-chain): +1 END row */ /* Re-aim (echo-bounds): +1 END row */
+            439 /* Re-aim (corr-echo-gate-defaults): +1 END row */ /* Re-aim (echo-bounds): +1 END row */
         );
     }
 }

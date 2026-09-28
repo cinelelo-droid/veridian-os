@@ -39,10 +39,11 @@ mod tests {
         assert!(runner.contains("wire_has \"U3WIRE\""));
         assert!(runner.contains("printf '\\n' >&8"));
         assert!(!runner.contains("wire_has \"[CONSOLE] irq4 armed\""));
+        assert!(verifier.contains("--from-offset\", type=int, required=True")); // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
         for sent in [
             "printf 'run echo a b\\n' >&8",
             "printf 'run echo\\n' >&8",
-            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --quiet",
+            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage envp-recover --quiet", /* Re-aim (corr-echo-gate-defaults): the runner names its stage explicitly */
         ] {
             assert!(runner.contains(sent), "missing active send/check {sent}");
         }
@@ -51,6 +52,8 @@ mod tests {
         assert!(verifier.contains("if first_pid == second_pid:"));
         let fixtures = Command::new("python3")
             .arg(repo_root().join("tools/test-verify-echo-readback.py"))
+            // The fixture runner is not the verifier CLI — it takes no
+            // --from-offset flag; every verifier invocation carries it.
             .output()
             .expect("verifier fixtures");
         assert!(
@@ -73,6 +76,8 @@ mod tests {
             .arg(repo_root().join(serial))
             .arg("--stage")
             .arg("bare") /* Re-aim (echo-envp-argc0): verifier default stage moved to bare0 — this lane's committed serial carries its own 3-leg chain, re-verified at --stage bare (the lane's scope, not weakened: every claimed marker still bound) */
+            .arg("--from-offset")
+            .arg("0") // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
             .output()
             .expect("serial verifier");
         assert!(

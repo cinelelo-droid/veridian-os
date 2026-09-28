@@ -8,8 +8,8 @@ mod tests {
 
     const RUNNER: &str = "tools/check-boot-smoke.sh";
     const WRAPPER: &str = "tools/check-echo-readback.sh";
-    const VERIFIER: &str = "tools/verify-echo-readback.py";
-    const TEST: &str = "tools/test-verify-echo-readback.py";
+    const VERIFIER: &str = "tools/verify-echo-readback.py"; // --from-offset mandatory on the CLI surface
+    const TEST: &str = "tools/test-verify-echo-readback.py"; // fixture runner — no --from-offset surface
     const SIDECAR: &str = "kernel/logs/solo-integration/tcg-echo-readback.cmd.txt";
     const SERIAL: &str = "kernel/logs/solo-integration/tcg-echo-readback.serial.log";
 
@@ -29,7 +29,7 @@ mod tests {
             "printf 'run echo\\n' >&8",
             "echo_injection_offset=\"$(wc -c < \"$log_path\" | tr -d ' ')\"",
             "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage args --quiet",
-            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --quiet",
+            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage envp-recover --quiet", /* Re-aim (corr-echo-gate-defaults): the runner names its stage explicitly */
             "verdict=\"echo-readback-complete\"",
             "[[ \"$echo_readback\" -eq 0 ]] || fail=1",
         ] {
@@ -77,6 +77,8 @@ mod tests {
             .arg(read_anchor_path(SERIAL))
             .arg("--stage")
             .arg("bare") /* Re-aim (echo-envp-argc0): verifier default stage moved to bare0 — this lane's committed serial carries its own 3-leg chain, re-verified at --stage bare (the lane's scope, not weakened: every claimed marker still bound) */
+            .arg("--from-offset")
+            .arg("0") // Re-aim (corr-echo-gate-defaults): offset mandatory on the CLI surface
             .output()
             .expect("serial verifier");
         assert!(
