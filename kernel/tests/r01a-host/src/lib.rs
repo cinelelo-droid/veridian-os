@@ -10699,6 +10699,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_spawn_runv",
         // Re-aim (spawn-runv-r1-rev): re-review pin file admitted sorted.
         "r_rev_spawn_runv_r1",
+        // Re-aim (rev-shell-surface-r1): review pin file admitted sorted.
+        "r_rev_ss_r1",
         // Re-aim (rev-tcg-ci-1): review pin file admitted sorted.
         "r_rev_tcg_ci_1",
         // Re-aim (rev-tcg-ci-r1): re-review pin file admitted sorted.
@@ -11220,6 +11222,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-shell-envp-1 |",
         // Re-aim (rev-shell-envp-r1-1): re-review ledger row admitted sorted.
         "| rev-shell-envp-r1-1 |",
+        // Re-aim (rev-shell-surface-r1): review ledger row admitted sorted.
+        "| rev-shell-surface-r1 |",
 
         // Re-aim (rev-tcg-ci-1): review ledger row admitted sorted.
         "| rev-tcg-ci-1 |",
@@ -12799,3 +12803,11 @@ pub mod r_shellsurf_r1_corr;
 // cheap nits. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_userlandrt_r1_corr;
+
+// Re-aim (rev-shell-surface-r1): hostile review of the merged
+// corr/shell-surface-r1 corrective — pipe-nested guard reachability,
+// SubstNested expand-site coverage, the single checked !n fold, the
+// no-stdin gate reach, and parent-tree pin discrimination. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_ss_r1;
