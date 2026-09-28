@@ -80,7 +80,10 @@ mod tests {
                 "\".global_start\"",
                 "\"_start:\"",
                 "\"movqwordptr[rip+{slot}],rdi\"",
-                "\"jmp{entry}\"",
+                // Re-aim (userland-rt-r1): `call {entry}` — the call's
+                // push gives rust_entry the ≡8 SysV entry alignment
+                // the kernel's ≡0 stack would not deliver (F-AURT-4).
+                "\"call{entry}\"",
             ],
         );
         assert!(asm.contains("slot=symENTRY_RDI"));

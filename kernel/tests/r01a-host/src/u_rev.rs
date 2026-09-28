@@ -250,11 +250,16 @@ mod tests {
         for src in [
             include_str!("../../../../console/src/main.rs"),
             include_str!("../../../../vfs_server/src/main.rs"),
-            include_str!("../../../../assistant/src/main.rs"),
         ] {
             assert!(src.contains("cnode_revoke(out[13])"));
             assert!(src.contains("cnode_revoke(out[13 + i as usize])"));
         }
+        // Re-aim (userland-rt-r1): assistant's deposit revoke rides
+        // the shared helper — same loop-top leg, owned centrally.
+        assert!(
+            include_str!("../../../../assistant/src/main.rs")
+                .contains("userland_rt::door_revoke_deposits(&out)")
+        );
         // The registry keeps a successful REGISTER's cap_slots[0] but
         // revokes every refusal path's deposits.
         let registry = include_str!("../../../../registry/src/main.rs");

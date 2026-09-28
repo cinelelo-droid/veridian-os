@@ -73,12 +73,23 @@ mod tests {
                 1,
                 "{f}: recv-bound loop count drifted"
             );
-            // Per-message deposit-window leg `out[12]` (check + revoke).
-            assert_eq!(
-                src.matches("out[12]").count(),
-                2,
-                "{f}: deposit revoke leg drifted"
-            );
+            // Per-message deposit-window leg `out[12]` (check +
+            // revoke). Re-aim (userland-rt-r1): assistant's revoke
+            // leg moved into the shared `door_revoke_deposits`
+            // helper — its `out[12]` census is 0-by-helper (A-AURT-12).
+            if f == "assistant" {
+                assert_eq!(
+                    src.matches("userland_rt::door_revoke_deposits(&out)").count(),
+                    1,
+                    "assistant: shared deposit revoke leg drifted"
+                );
+            } else {
+                assert_eq!(
+                    src.matches("out[12]").count(),
+                    2,
+                    "{f}: deposit revoke leg drifted"
+                );
+            }
         }
         // spawn door + registry crate run ipc_reply_recv directly.
         assert_eq!(
@@ -226,16 +237,16 @@ mod tests {
             ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
             ("tmpfs/src/main.rs", 806),       /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */ /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
-            ("assistant/src/main.rs", 3527),
-            ("userland_rt/src/lib.rs", 1242 /* Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc */ /* Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) */), /* Re-aim (spawn-runv): +20 ddenv_args */ /* Re-aim (pm-wait): +104 — SpawnWait + SPAWN_WAIT_POLLS + spawn_wait bounded STATUS readback */
-            ("userland_rt/src/toolcall.rs", 3948),
+            ("assistant/src/main.rs", 3519), /* Re-aim (userland-rt-r1): -8 — the door loop's revoke/request legs ride the shared helpers (A-AURT-12) */
+            ("userland_rt/src/lib.rs", 1317 /* Re-aim (userland-rt-r1): +75 — scoped register helper + DoorHello::Rebound + call-trampoline + nits */ /* Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc */ /* Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) */), /* Re-aim (spawn-runv): +20 ddenv_args */ /* Re-aim (pm-wait): +104 — SpawnWait + SPAWN_WAIT_POLLS + spawn_wait bounded STATUS readback */
+            ("userland_rt/src/toolcall.rs", 3966), /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */
             ("shared/src/assist_toolcall.rs", 3660),
             ("shared/src/spawn_contract.rs", 604 /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */ /* Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal */), /* Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments */
             ("shared/src/d3_session.rs", 244),
             ("shared/src/d3_contract.rs", 512 /* Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + ATTR_* consts + ERR_PERMISSION */),
             ("shared/src/console_contract.rs", 334),
-            ("llm_agent/src/main.rs", 997 /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */), /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */ /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
-            ("vision_agent/src/main.rs", 168 /* Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER */),
+            ("llm_agent/src/main.rs", 976 /* Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class */ /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */), /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */ /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
+            ("vision_agent/src/main.rs", 150 /* Re-aim (userland-rt-r1): -18 — self-REGISTER onto the shared scoped helper */ /* Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER */),
             ("libveridian/src/ipc.rs", 190 /* Re-aim (registry-tidpin): +32 — REGISTER_MEMBER_NAME_BYTES + member_words */), /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */ /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */
             ("libveridian/src/types.rs", 193),
             ("init/src/main.rs", crate::expected_count("init/src/main.rs")), /* Re-aim (wave-a-c2): 6156 -> 4514 — the payload twins moved into bootcheck/src/payload_*.rs */ /* Re-aim (wave-a-c3): -> ~1035 — the validate gauntlet + role twins moved to bootcheck/src/gauntlet.rs */

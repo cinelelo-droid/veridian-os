@@ -2,10 +2,7 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use libveridian::ipc::{
-    LookupRequest, OP_LOOKUP, OP_PROCESS, OP_REGISTER, REGISTER_SCOPE_BOOT_CLASS, RegisterRequest,
-    ServiceName,
-};
+use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_PROCESS, ServiceName};
 use libveridian::syscalls::{ipc_call, print, vspace_map_frame, yield_now};
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SCRATCH_FRAME_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
@@ -45,28 +42,13 @@ pub extern "C" fn _start() -> ! {
     // scoped (the documented exception shape: it exists as the
     // binding's rendezvous, and nothing in-tree resolves it by name —
     // only the registry's member consult reads its owner field).
-    let mut reg_msg = MessageRegisters::new();
-    reg_msg.words[0] = OP_REGISTER;
-    let req = RegisterRequest {
-        name: ServiceName::from_str("vision_agent"),
-    };
-    let req_words = req.name.into_words();
-    reg_msg.words[1] = req_words[0];
-    reg_msg.words[2] = req_words[1];
-    reg_msg.words[3] = req_words[2];
-    reg_msg.words[4] = req_words[3];
-    reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;
-    reg_msg.info.length = 6;
-    reg_msg.cap_transfer[0] = Some(Capability {
-        cap_type: CapType::Endpoint,
-        object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
-        rights: CapRights::ALL,
-        badge: 0,
-    });
-    reg_msg.info.extra_caps = 1;
-    let mut out = RecvOutput::new();
-    ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &reg_msg, &mut out, 0);
-    if out.words[0] == 0 {
+    if userland_rt::register_service_boot_class(
+        CHILD_CSPACE_REGISTRY_SLOT,
+        "vision_agent",
+        CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        None,
+        LOOKUP_RETRIES,
+    ) {
         print("[vision_agent] registered 'vision_agent' (member binding)\n");
     } else {
         // A refused self-claim leaves the member binding absent — the

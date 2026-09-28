@@ -222,19 +222,23 @@ mod tests {
     /// Census claims verified: `REGISTER_SCOPE_BOOT_CLASS` is claimed
     /// at exactly two call sites — llm_agent membered (length 8) and
     /// vision_agent member-less (length 6, "the sole member-less
-    /// scoped row"). Every other in-tree REGISTER caller declares
-    /// length <= 5, so no third scoped row can exist.
+    /// scoped row"). Re-aim (userland-rt-r1): both sites emit through
+    /// the shared `register_service_boot_class` helper now; every
+    /// other in-tree REGISTER caller still declares length <= 5.
     #[test]
     fn scoped_row_census_verified() {
+        // Re-aim (userland-rt-r1): both claims ride the shared
+        // `register_service_boot_class` helper — llm membered,
+        // vision member-less — the emitted words[5]/words[6..8]
+        // shape is pinned inside userland_rt.
         let llm = read_anchor(LLM);
-        assert!(llm.contains("reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;"));
-        assert!(llm.contains("reg_msg.words[6] = member[0];") && llm.contains("reg_msg.words[7] = member[1];"));
-        assert!(llm.contains("reg_msg.info.length = 8;"), "llm must declare the full membered frame");
+        assert!(llm.contains("userland_rt::register_service_boot_class("));
+        assert!(llm.contains("Some(\"vision_agent\")"), "llm must keep the membered frame");
         let vis = read_anchor(VISION);
-        assert!(vis.contains("reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;"));
+        assert!(vis.contains("userland_rt::register_service_boot_class("));
         assert!(
-            vis.contains("reg_msg.info.length = 6;"),
-            "vision's claim must stay member-less (length 6)"
+            !vis.contains("Some(\""),
+            "vision's claim must stay member-less (scope word only)"
         );
         // No other file may hold a scope claim — census every file
         // that issues OP_REGISTER besides the two claimants.

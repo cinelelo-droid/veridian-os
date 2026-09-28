@@ -198,7 +198,7 @@ core::arch::global_asm!(
     ".global _start",
     "_start:",
     "mov qword ptr [rip + {slot}], rdi",
-    "jmp {entry}",
+    "call {entry}",
     slot = sym ENTRY_RDI,
     entry = sym rust_entry,
 );

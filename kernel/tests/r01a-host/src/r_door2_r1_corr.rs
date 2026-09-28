@@ -71,14 +71,14 @@ mod tests {
             .expect("LOOKUP mint missing");
         assert!(gate < mint, "the badge gate must precede the mint");
         let l = read_anchor(LLM);
+        // Re-aim (userland-rt-r1): the scoped+membered claim moved
+        // onto the shared helper — the words[5] scope and the
+        // words[6..8] member pair land inside
+        // `register_service_boot_class`, narrowing resolvers to
+        // {owner tid, vision_agent's owner tid} as before.
         for needle in [
-            "reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;",
-            // Re-aim (registry-tidpin): the member pair extends the
-            // declared length to 8 — the pin narrows resolvers to
-            // {owner tid, vision_agent's owner tid}.
-            "reg_msg.info.length = 8;",
-            "ServiceName::from_str(\"vision_agent\")",
-            "reg_msg.words[6] = member[0];",
+            "userland_rt::register_service_boot_class(",
+            "Some(\"vision_agent\")",
         ] {
             assert!(l.contains(needle), "llm scoped REGISTER missing: {needle}");
         }
@@ -159,7 +159,7 @@ mod tests {
         let v = read_anchor(VISION);
         assert!(v.contains("msg.words[0] = OP_PROCESS;"));
         assert!(v.contains("msg.info.extra_caps = 1;"));
-        assert_eq!(v.lines().count(), 168, "vision_agent source drifted"); // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
+        assert_eq!(v.lines().count(), 150, "vision_agent source drifted"); // Re-aim (userland-rt-r1): -18 — self-REGISTER migrated to the shared scoped helper // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
         let s = read_anchor(LLM);
         assert_eq!(s.matches("SYS_REPLY").count(), 0, "reply channel added");
         assert_eq!(s.matches("ipc_receive").count(), 2, "recv surface grew");

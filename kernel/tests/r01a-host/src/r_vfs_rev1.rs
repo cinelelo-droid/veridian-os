@@ -539,7 +539,10 @@ mod tests {
         // The 8-word send helpers — every vfs/tmpfs door call rides
         // one of these.
         let lib = code(&read_anchor(LIBRT));
-        assert_eq!(count(&lib, "info.length=8"), 2, "call_words moved");
+        // Re-aim (userland-rt-r1): +1 — the scoped REGISTER's
+        // length-8 membered declaration joins the two call_words
+        // sends (F-AURT-1).
+        assert_eq!(count(&lib, "info.length=8"), 3, "call_words moved");
         assert_eq!(count(&lib, "info.length=5"), 2, "registry sends moved");
         let blk = code(&read_anchor(BLK));
         assert_eq!(count(&blk, "info.length=8"), 1, "blk call_words moved");

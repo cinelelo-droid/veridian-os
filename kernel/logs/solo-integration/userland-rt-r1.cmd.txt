@@ -1,0 +1,12 @@
+TIMESTAMP: 2026-09-28T08:40Z
+BASE: 1251a9d8 (origin/hoplite/parion-f1e092d0 tip — post rev-pm-internals-r1 merge)
+BRANCH: corr/userland-rt-r1
+VERDICT: all 4 minors closed + nits 4 closed / 6 deferred — docs/corr/USERLAND-RT-R1.md.
+  F-AURT-1 register_service_scoped/boot_class + both claimants migrated;
+  F-AURT-2 masked packed-word decode + FAULTED armored; F-AURT-3
+  DoorHello::Rebound; F-AURT-4 call-trampoline alignment. Pre-existing
+  reds on base: r_audit_shellsurf defect pins x5 (not this lane).
+
+GATES:
+
+(verbatim tails appended below after the final gate runs)

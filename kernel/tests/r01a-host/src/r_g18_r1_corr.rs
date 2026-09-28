@@ -923,7 +923,7 @@ mod tests {
         // Re-aim (g22): SCRIPT_CAP tee + exec_script /* Re-aim (merge shell-r3) */
         // Re-aim (u33): +626 — the u33 evaluator + expr/let builtins
         // Re-aim (u5): +21 — SLOT_EPOCH + direct-index find_sid + epoch mint.
-        assert_eq!(count("assistant/src/main.rs"), 3_527 /* Re-aim (a-wave4-corr): +1 assistant LoC */);
+        assert_eq!(count("assistant/src/main.rs"), 3_519 /* Re-aim (userland-rt-r1): -8 — door legs on the shared helpers */ /* Re-aim (a-wave4-corr): +1 assistant LoC */);
     }
 }
 // Re-aim (init-r1-corr)

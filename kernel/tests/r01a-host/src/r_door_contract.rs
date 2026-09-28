@@ -328,13 +328,19 @@ mod tests {
             (read_anchor(VFS), "vfs_server"),
             (read_anchor(TMPFS), "tmpfs"),
             (read_anchor(CONSOLE), "console"),
-            (read_anchor(ASSISTANT), "assistant"),
         ] {
             assert!(
                 f.contains("out[12] > 0") && f.contains("cnode_revoke(out[13"),
                 "{name} lost the loop-top deposit revoke"
             );
         }
+        // Re-aim (userland-rt-r1): assistant's loop-top revoke runs
+        // through the shared helper — the same contract leg by
+        // construction (A-AURT-12).
+        assert!(
+            read_anchor(ASSISTANT).contains("userland_rt::door_revoke_deposits(&out)"),
+            "assistant lost the loop-top deposit revoke"
+        );
         let spawn = read_anchor(SPAWN_DOOR);
         for needle in ["fn revoke_deposits(out: &RecvOutput)", "revoke_deposits(&out)"] {
             assert!(spawn.contains(needle), "spawn_door lost `{needle}`");
@@ -382,13 +388,14 @@ mod tests {
             assert!(urt.contains(needle), "userland_rt helper bypasses `{needle}`");
         }
         // Adoption is a later lane: no door source touches the new
-        // surface yet.
+        // surface yet. Re-aim (userland-rt-r1): assistant adopted
+        // `door_revoke_deposits`/`door_request` — out of the
+        // un-adopted census (A-AURT-12).
         for (f, name) in [
             (read_anchor(VFS), "vfs_server"),
             (read_anchor(TMPFS), "tmpfs"),
             (read_anchor(CONSOLE), "console"),
             (read_anchor(SPAWN_DOOR), "spawn_door"),
-            (read_anchor(ASSISTANT), "assistant"),
         ] {
             for banned in [
                 "door_contract",

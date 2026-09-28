@@ -10,7 +10,7 @@
 //! `#[unsafe(no_mangle)] pub extern "C" fn rust_entry() -> !` and a
 //! `#[panic_handler]`. The `.weak _start` below stores `rdi` into
 //! `ENTRY_RDI` as its first instruction (before any Rust code can
-//! clobber it) and jumps `rust_entry`. A domain that still ships its
+//! clobber it) and calls `rust_entry`. A domain that still ships its
 //! own `.global _start` (vfs_server's entry text is source-pinned by
 //! r28_2) wins the link over this weak definition — both prologues
 //! land on the same `rust_entry` contract, so the choice is identical
@@ -32,7 +32,9 @@ pub mod d3_len;
 
 use core::ffi::c_void;
 use libveridian::ddenv::{Ddenv, DdenvArgs, DDENV_ARGS_MAGIC, DDENV_ARGS_VERSION, DDENV_MAGIC, DDENV_VERSION};
-use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
+use libveridian::ipc::{
+    RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER, REGISTER_SCOPE_BOOT_CLASS,
+};
 use libveridian::syscalls::{cnode_revoke, decode_cap_transfer_window, print, tcb_bind_thread, yield_now};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract;
@@ -83,7 +85,10 @@ macro_rules! domain_entry_asm {
             ".weak _start",
             "_start:",
             "mov qword ptr [rip + {slot}], rdi",
-            "jmp {entry}",
+            // The kernel enters `_start` with rsp≡0 mod 16; a `call`
+            // pushes 8 so `rust_entry` sees the ≡8 SysV callee
+            // convention a `jmp` would not deliver.
+            "call {entry}",
             slot = sym ::userland_rt::ENTRY_RDI,
             entry = sym rust_entry,
         );
@@ -337,7 +342,10 @@ pub fn call_deadline_us(
     out.sender_tid = 0;
     out.words[0] = ret;
     out.extra_caps_count = caps_count;
-    if caps_count > 0 {
+    // On a pre-delivery refusal r9/r12 pass through unmodified —
+    // `cap_slot` would echo the stack cptrs pointer, not a delivered
+    // capability — so the slot is only published when the call landed.
+    if caps_count > 0 && !is_lapse_word(ret) {
         out.cap_slots[0] = cap_slot;
     }
     ret
@@ -675,7 +683,7 @@ pub fn lookup_service(registry: u64, name: &str, retries: u32) -> u64 {
             yield_now();
             continue;
         }
-        if out.words[0] == 0 && out.extra_caps_count > 0 {
+        if out.extra_caps_count > 0 {
             return out.cap_slots[0];
         }
         yield_now();
@@ -686,7 +694,32 @@ pub fn lookup_service(registry: u64, name: &str, retries: u32) -> u64 {
 /// `OP_REGISTER` on a registry door — the service-door EP copy travels
 /// in `cap_transfer[0]` (the 27.4/28.2 wire shape). `true` on the
 /// registry's status-0 reply inside `retries` deadline-armed calls.
+/// Unscoped claim — the length-5 row a resolver matches on its name
+/// alone; scoped registrants go through `register_service_scoped`.
 pub fn register_service(registry: u64, name: &str, service_ep: u64, retries: u32) -> bool {
+    register_service_scoped(registry, name, service_ep, 0, None, retries)
+}
+
+/// `OP_REGISTER` with the post-Wave-C scope/member words — the wire
+/// shape the unscoped helper cannot express:
+///   * `scope` — the `REGISTER_SCOPE_*` class (e.g.
+///     `REGISTER_SCOPE_BOOT_CLASS`); nonzero declares words[5],
+///   * `member` — an optional second service name whose owner tid
+///     joins the caller's tid in the registry's resolver set; when
+///     `Some`, `words[6..8]` carry its `member_words()` pair and the
+///     declared length is 8 (scope-only is 6, unscoped 5).
+///
+/// A member on an unscoped claim (`scope == 0`) is a contract
+/// violation the registry refuses BAD_REQUEST — the helper writes the
+/// declared shape verbatim and lets the door answer for it.
+pub fn register_service_scoped(
+    registry: u64,
+    name: &str,
+    service_ep: u64,
+    scope: u64,
+    member: Option<&str>,
+    retries: u32,
+) -> bool {
     let mut reg_msg = MessageRegisters::new();
     reg_msg.words[0] = OP_REGISTER;
     let req = RegisterRequest {
@@ -698,6 +731,18 @@ pub fn register_service(registry: u64, name: &str, service_ep: u64, retries: u32
     reg_msg.words[3] = req_words[2];
     reg_msg.words[4] = req_words[3];
     reg_msg.info.length = 5;
+    if scope != 0 || member.is_some() {
+        reg_msg.words[5] = scope;
+        reg_msg.info.length = 6;
+    }
+    if let Some(member_name) = member {
+        let member_words = ServiceName::from_str(member_name)
+            .member_words()
+            .expect("member name fits the 16-byte wire field");
+        reg_msg.words[6] = member_words[0];
+        reg_msg.words[7] = member_words[1];
+        reg_msg.info.length = 8;
+    }
     reg_msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Endpoint,
         object_ref: service_ep,
@@ -713,6 +758,25 @@ pub fn register_service(registry: u64, name: &str, service_ep: u64, retries: u32
         yield_now();
     }
     false
+}
+
+/// `register_service_scoped`'s boot-class convenience — the claim
+/// shape the agent pair declares (scope word only, optional member).
+pub fn register_service_boot_class(
+    registry: u64,
+    name: &str,
+    service_ep: u64,
+    member: Option<&str>,
+    retries: u32,
+) -> bool {
+    register_service_scoped(
+        registry,
+        name,
+        service_ep,
+        REGISTER_SCOPE_BOOT_CLASS,
+        member,
+        retries,
+    )
 }
 
 // ── run-held provider sessions (F-SHELL-1-2) ───────────────────────
@@ -974,6 +1038,13 @@ pub enum DoorHello {
     /// Bound (fresh bind or the bound owner's idempotent re-HELLO) —
     /// reply the alphabet's ACK with the negotiated version.
     Bound,
+    /// Rebound over a proven-dead owner — the reap leg `gate` names
+    /// `Reap` ran inside HELLO admission: the dead holder's epoch was
+    /// released and `tid` bound in its place. The reply shape is the
+    /// same ACK as `Bound`; the distinction exists so a door can
+    /// observe (or pin) that a reap-and-rebind just ran rather than a
+    /// clean admission.
+    Rebound,
     /// A foreign tid on a live (or probe-unproven) epoch.
     Busy,
 }
@@ -1024,7 +1095,7 @@ impl DoorEpoch {
         }
         if probe_dead(self.owner) {
             self.owner = tid;
-            return DoorHello::Bound;
+            return DoorHello::Rebound;
         }
         DoorHello::Busy
     }
@@ -1203,12 +1274,16 @@ pub fn spawn_wait(ep: u64, pid: u64) -> SpawnWait {
             return SpawnWait::Lapsed;
         }
         // The ACK arms the one-row pull — `SPAWN_ROW_WORDS` exactly.
-        let mut row = [0u64; 6];
+        let mut row = [0u64; spawn_contract::SPAWN_ROW_WORDS];
         match pull_bounded(
             || call_words(ep, &[spawn_contract::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
             spawn_contract::SPAWN_ROW_WORDS,
             spawn_pull_word,
-            |i, w| row[i] = w,
+            |i, w| {
+                if let Some(slot) = row.get_mut(i) {
+                    *slot = w;
+                }
+            },
         ) {
             PullDrain::Done { tail, .. } => {
                 let (tc, tcode) = spawn_contract::spawn_reply_split(tail);

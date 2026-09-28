@@ -227,7 +227,7 @@ mod tests {
             v.contains("msg.info.extra_caps = 1;"),
             "vision_agent deposit count drifted"
         );
-        assert_eq!(v.lines().count(), 168, "vision_agent source drifted"); // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
+        assert_eq!(v.lines().count(), 150, "vision_agent source drifted"); // Re-aim (userland-rt-r1): -18 — self-REGISTER migrated to the shared scoped helper // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
         let s = read_anchor(LLM);
         assert_eq!(
             s.matches("SYS_REPLY").count(),

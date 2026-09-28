@@ -106,9 +106,12 @@ mod tests {
                 "{p}: LoC drifted from audited tip"
             );
         }
-        // Exact audited values — the new keys added for this census.
-        assert_eq!(crate::expected_count(URT), 1242);
-        assert_eq!(crate::expected_count(TC), 3948);
+        // Exact values — re-aim (userland-rt-r1): +75 lib
+        // (register_service_scoped/boot_class + DoorHello::Rebound +
+        // A-AURT-5/6/11 repairs + call-trampoline doc), +18 toolcall
+        // (packed-row decode + FAULTED arms + fault census).
+        assert_eq!(crate::expected_count(URT), 1317);
+        assert_eq!(crate::expected_count(TC), 3966);
         assert_eq!(crate::expected_count(D3L), 46);
     }
 
@@ -256,7 +259,9 @@ mod tests {
             "reg_msg.cap_transfer[0] = Some(Capability",
             "cap_type: CapType::Endpoint",
             "reg_msg.info.extra_caps = 1",
-            "out.words[0] == 0 && out.extra_caps_count > 0",
+            // Re-aim (userland-rt-r1 / A-AURT-11): the dead words[0]
+            // recheck is gone — a delivered cap IS the success read.
+            "out.extra_caps_count > 0",
         ] {
             assert!(urt.contains(needle), "registry wire shape drifted: {needle}");
         }
@@ -268,12 +273,15 @@ mod tests {
         ] {
             assert!(registry.contains(needle), "registry wire truth drifted: {needle}");
         }
-        // The scoped registrants still hand-roll the extension — the
-        // gap the helper can't cover (F-AURT-1 evidence at truth).
+        // Re-aim (userland-rt-r1): both hand-rolled scoped sites
+        // migrated onto the shared helper — the scope/member words
+        // now emit from `register_service_boot_class` (F-AURT-1
+        // closed at truth, not just in shape).
         let llm = read_anchor(LLM);
         let vision = read_anchor(VISION);
-        assert!(llm.contains("words[5] = REGISTER_SCOPE_BOOT_CLASS"), "llm scoped register evidence missing");
-        assert!(vision.contains("words[5] = REGISTER_SCOPE_BOOT_CLASS"), "vision scoped register evidence missing");
+        assert!(llm.contains("userland_rt::register_service_boot_class("), "llm scoped register evidence missing");
+        assert!(llm.contains("Some(\"vision_agent\")"), "llm member claim missing");
+        assert!(vision.contains("userland_rt::register_service_boot_class("), "vision scoped register evidence missing");
 
         // spawn_wait decodes the pack correctly (the same-crate
         // reference shape F-AURT-2 points at).
@@ -364,13 +372,12 @@ mod tests {
         ] {
             assert!(shell.contains(needle), "shell consumer shape drifted: {needle}");
         }
-        // The door helpers' unadoption evidence: assistant hand-rolls
-        // its deposit-revoke/request path (A-AURT-12 at truth).
+        // Re-aim (userland-rt-r1): A-AURT-12 closed — assistant's
+        // door loop rides the shared deposit-revoke/request legs.
         let assistant = read_anchor(ASSISTANT);
         assert!(
-            !assistant.contains("door_revoke_deposits"),
-            "A-AURT-12: assistant adopted door_revoke_deposits — the \
-             unadopted-helper observation is stale"
+            assistant.contains("door_revoke_deposits"),
+            "A-AURT-12: assistant lost the shared revoke leg — adoption drifted"
         );
 
         // Lifecycle paths at audited shape.

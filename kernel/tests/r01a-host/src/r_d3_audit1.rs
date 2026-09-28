@@ -228,7 +228,10 @@ mod tests {
         // The resolver channel: OP_LOOKUP deposits at cap_slots[0].
         let urt = flat(&read_anchor(URT));
         assert!(
-            urt.contains("ifout.words[0]==0&&out.extra_caps_count>0{returnout.cap_slots[0];}"),
+            // Re-aim (userland-rt-r1): A-AURT-6 — the words[0]==0
+            // guard folded out; the deposit arm now keys on the
+            // kernel-declared extra_caps_count alone.
+            urt.contains("ifout.extra_caps_count>0{returnout.cap_slots[0];}"),
             "lookup_service's deposit arm moved"
         );
         // bulkread resolves "blk" and its calls land on the door.

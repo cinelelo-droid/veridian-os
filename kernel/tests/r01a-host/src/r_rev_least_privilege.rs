@@ -277,17 +277,21 @@ mod tests {
             ("pm/src/spawn_door.rs", "rights: CapRights::ALL"),
             ("userland_rt/src/lib.rs", "rights: CapRights::ALL"),
             ("vfs_server/src/main.rs", "rights: CapRights::ALL"),
-            ("llm_agent/src/main.rs", "rights: CapRights::ALL"),
             ("crates/virtio-blk-driver/src/main.rs", "rights: CapRights::ALL"),
             ("conformance/blk-tcg-client/src/main.rs", "rights: CapRights::ALL"),
         ] {
             let src = read_anchor(path);
             assert!(src.contains(needle), "dead-metadata residual gone in {path}");
         }
+        // Re-aim (userland-rt-r1): llm's dead-metadata literal moved
+        // into the shared marshal inside userland_rt; vision keeps
+        // only the OP_PROCESS deposit's write.
+        let urt = read_anchor("userland_rt/src/lib.rs");
+        assert!(urt.contains("rights: CapRights::ALL"), "shared marshal residual gone");
         let vision = read_anchor("vision_agent/src/main.rs");
         assert_eq!(
             vision.matches("rights: CapRights::ALL").count(),
-            2,
+            1,
             "vision dead-metadata pair drifted"
         );
     }
@@ -366,7 +370,7 @@ mod tests {
             "LEAST-PRIVILEGE.md stale '20' census back — m-LP-2 regressed"
         );
         assert!(
-            doc.contains("29 `CapRights::ALL` literals remain"),
+            doc.contains("27 `CapRights::ALL` literals remain"), // Re-aim (userland-rt-r1): -2 — agent REGISTERs consolidated
             "corrected census figure missing — re-derive m-LP-2"
         );
         assert!(

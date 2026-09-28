@@ -188,7 +188,7 @@ mod tests {
 // Re-aim (a-vfs-corr): +39 — the per-arm declared-
 // Re-aim (a-vfs2-corr): tmpfs length-bound arms re-derived.
             // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
-            (VISION, 168) /* Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER */,
+            (VISION, 150) /* Re-aim (userland-rt-r1): -18 — self-REGISTER onto the shared scoped helper */ /* Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER */,
 // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
             // Re-aim (u2): +78 — the U-2 lazy sweep leg (sweep_cursor,
             // sweep_bounded, SWEEP_BUDGET) + the file doc header.

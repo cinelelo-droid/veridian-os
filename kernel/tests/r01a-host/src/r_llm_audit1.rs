@@ -1440,7 +1440,7 @@ mod tests {
         let llm_agent = [
             // Re-aim (a-llm-corr): +51 — claim epoch/counter +
             // retire_job_ptrs drain.
-            ("llm_agent/src/main.rs", 997 /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */), // Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap // Re-aim (class3-corr): +6 — Option-unwrap selftest call sites (F-C3C-3) // Re-aim (door2-corr): +58 — F-DOOR-5 accepted-sender shape + deposit release
+            ("llm_agent/src/main.rs", 976 /* Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class */ /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */), // Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap // Re-aim (class3-corr): +6 — Option-unwrap selftest call sites (F-C3C-3) // Re-aim (door2-corr): +58 — F-DOOR-5 accepted-sender shape + deposit release
 // Re-aim (a-llm-corr): +51 — claim epoch/counter +
             ("llm_agent/src/microtensor.rs", 748), // Re-aim (class3-r1-corr): +4 — checked group-count add (R-CLASS3-3) // Re-aim (class3-corr): +11 — Option-returning from_int4_parts (F-C3C-3)
             ("llm_agent/src/kv_cache_smoke.rs", 14),
@@ -1451,7 +1451,7 @@ mod tests {
             assert_eq!(count(f), n, "{f} line count drifted");
             total += n;
         }
-        assert_eq!(total, 1_773, "llm_agent cluster total drifted"); // Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER // Re-aim (class3-r1-corr): +4 — R-CLASS3-3 // Re-aim (class3-corr): +17 — F-C3C-3 Option conversion // Re-aim (door2-corr): +58 — F-DOOR-5 handshake hardening
+        assert_eq!(total, 1_752, "llm_agent cluster total drifted"); // Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class // Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER // Re-aim (class3-r1-corr): +4 — R-CLASS3-3 // Re-aim (class3-corr): +17 — F-C3C-3 Option conversion // Re-aim (door2-corr): +58 — F-DOOR-5 handshake hardening
 // Re-aim (a-llm-corr + ai-g18): the corr grew the grammar
 // Re-aim (g18-r1-corr): the honest-bound restatement +
 // Re-aim (llm-r1-corr): the `$(` close-scan twin +
@@ -1469,7 +1469,7 @@ mod tests {
         // Re-aim (g18-r1-corr): the honest-bound restatement +
         // ctx-bound row-prefix arm — merged truth 1,285 / 2,477.
         // Re-aim (u5): +21 — SLOT_EPOCH table + direct-index find_sid.
-        assert_eq!(count("assistant/src/main.rs"), 3_527 /* Re-aim (a-wave4-corr): +1 assistant LoC */);
+        assert_eq!(count("assistant/src/main.rs"), 3_519 /* Re-aim (userland-rt-r1): -8 — door legs on the shared helpers */ /* Re-aim (a-wave4-corr): +1 assistant LoC */);
         // Re-aim (llm-r1-corr): the `$(` close-scan twin +
         // inner-alphabet census + depth-tagged gate (+141), and
         // the toolcall gate-consult comment names it (+3).
