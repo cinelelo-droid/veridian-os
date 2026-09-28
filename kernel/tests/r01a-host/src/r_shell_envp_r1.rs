@@ -229,10 +229,12 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_shell_envp_r1;",
-            "r_shell_envp_r1 must be the lib.rs END decl"
+        // Re-aim (merge uart-rx-r1): END decl admits a successor
+        // through the MODS hatch (r_uart_rx_r1 now holds END).
+        assert!(
+            last_mod.trim() == "pub mod r_shell_envp_r1;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_shell_envp_r1 must be the lib.rs END decl or a successor"
         );
         let tracker = read_anchor(TRACKER);
         let last_row = tracker
@@ -240,9 +242,12 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .last()
             .expect("no table rows in TRACK-U");
+        // Re-aim (merge uart-rx-r1): last-row admits a successor
+        // through the ROWS hatch (uart-rx-r1 now closes the ledger).
+        let last_cell = last_row.trim_start_matches("| ").split('|').next().unwrap().trim();
         assert!(
-            last_row.starts_with("| shell-envp-r1 |"),
-            "shell-envp-r1 row must close the ledger (found: {last_row})"
+            last_cell == "shell-envp-r1" || crate::successor_admits(&format!("| {last_cell} |")),
+            "shell-envp-r1 row must close the ledger or yield to a successor (found: {last_row})"
         );
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
