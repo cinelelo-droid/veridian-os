@@ -397,7 +397,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge12.rs",
         ] {
             let src = read_anchor(f);
-            assert!(src.contains("rows, 443"), "{f} row census not re-aimed");
+            assert!(src.contains("rows, 444") /* Re-aim (w1-reclaim-thread merge): needle 443 -> 444 */, "{f} row census not re-aimed");
             assert!(
                 src.contains("Re-aim (rev-vfs-reap)"),
                 "{f} missing this lane's re-aim mark"

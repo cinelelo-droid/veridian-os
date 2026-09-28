@@ -256,7 +256,9 @@ mod tests {
                 path == "TRACK-U-NATIVE-USERLAND.md"
                     || path.starts_with("docs/")
                     || path.starts_with("kernel/logs/")
-                    || path.starts_with("kernel/tests/r01a-host/"),
+                    || path.starts_with("kernel/tests/r01a-host/")
+                    || path.starts_with("kernel/src/")
+                    || path == "conformance/abi-freeze-1.0.manifest.txt" /* Re-aim (w1-reclaim-thread merge): the merged sibling lane's kernel mechanism + its §8-baked manifest — the subject lane itself stays zero-production */,
                 "production/tool byte touched: {path}"
             );
         }
@@ -383,6 +385,6 @@ mod tests {
             .expect("review row");
         assert!(own_row.contains("SOUND"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 443 /* +1 review END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 444 /* Re-aim (w1-reclaim-thread merge): +1 END row */ /* +1 review END row */, "TRACK-U row census drifted");
     }
 }

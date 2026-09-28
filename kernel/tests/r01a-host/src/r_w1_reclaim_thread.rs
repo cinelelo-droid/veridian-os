@@ -486,7 +486,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 442, /* +1 END row over corr2-echo-gate-defaults' 441 */
+            rows, 444, /* Re-aim (merge-w1-dma-unmap-tcg): +2 sibling END rows over this lane's 442 */
             "TRACK-U row census drifted"
         );
     }
