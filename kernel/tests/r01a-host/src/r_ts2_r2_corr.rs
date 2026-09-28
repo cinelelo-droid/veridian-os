@@ -197,15 +197,15 @@ mod tests {
             "corrective pins carry no lane Re-aim mark"
         );
         for (path, needle) in [
-            ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 93"),
+            ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 94"),
             (
                 "kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs",
-                "users, 93",
+                "users, 94",
             ),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 93"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 419"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 93"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 419"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 94"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 420"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 94"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 420"),
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 17"),
         ] {
             assert!(

@@ -10443,6 +10443,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge11", /* Re-aim (audit-merge-11): this lane's mod admitted sorted */
         "r_audit_merge12", /* Re-aim (audit-merge-12): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
+        "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_arch_corr",
@@ -11040,6 +11041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
+        "| audit-registry-2 |", /* Re-aim (audit-registry-2): this lane's ledger row admitted sorted */
         "| audit-sched-1 |",
         "| audit-shared-1 |",
         "| audit-shell-1 |",
@@ -12867,3 +12869,16 @@ pub mod r_ts2_r2_corr;
 // F-AM12-4 same class at 13e356b5 healed by 0ec1ac02). Decl appended
 // successor_admits hatch.
 pub mod r_audit_merge12;
+
+// Re-aim (audit-registry-2): the audit/registry-2 lane pin mod
+// appends at END — second hostile audit of registry/ post-Wave-C
+// (composed scope words + member pin + leases/tombstones +
+// NOTIFY_EXIT + pm-failure-domain probe), verdict REVISE
+// 0c/1M/2m/4n; F-ARG2-1 type-blind deposit brokers verbatim
+// GRANT caps via the reply leg's Endpoint|Notification-only
+// narrowing, F-ARG2-2 member pin binds name-not-identity
+// (death-rebind hijack), F-ARG2-3 "pm only reporter" false
+// (whole badge-0 class passes the gate). Three defect pins red
+// by design. Decl appended at END — every prior END-reaching
+// reader carries the successor_admits hatch.
+pub mod r_audit_registry2;

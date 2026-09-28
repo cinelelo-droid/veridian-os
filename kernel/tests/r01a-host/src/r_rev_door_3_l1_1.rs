@@ -479,11 +479,13 @@ mod tests {
         // Re-aim (tcg-smoke-2-r2): r_tcg_smoke2_r1 joins the table —
         // absorbed count 92.
         // Re-aim (audit-merge-12): r_audit_merge12 reads the central
-        // table — absorbed count 92.
+        // table — absorbed count 93.
+        // Re-aim (audit-registry-2): r_audit_registry2 reads
+        // expected_count — absorbed count 94.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 93"),
-            "r_audit_merge4 central-table user census not re-aimed to 92"
+                .contains("users, 94"),
+            "r_audit_merge4 central-table user census not re-aimed to 94"
         );
     }
 

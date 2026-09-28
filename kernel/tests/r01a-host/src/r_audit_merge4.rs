@@ -312,7 +312,7 @@ mod tests {
         // expected_count for the userland_rt module census -> 89.
         // Re-aim (audit-merge-11): +1 — r_audit_merge11 reads
         // expected_count (merged-truth cells) -> 90.
-        assert_eq!(users, 93, "central-table user census drifted"); // Re-aim (userland-rt-r1): r_userlandrt_r1_corr reads the central table -> 91 // Re-aim (audit-merge-12): r_audit_merge12 reads the central table -> 93
+        assert_eq!(users, 94, "central-table user census drifted"); // Re-aim (userland-rt-r1): r_userlandrt_r1_corr reads the central table -> 91 // Re-aim (audit-merge-12): r_audit_merge12 reads the central table -> 93 // Re-aim (audit-registry-2): r_audit_registry2 reads expected_count -> 94
 
     }
 

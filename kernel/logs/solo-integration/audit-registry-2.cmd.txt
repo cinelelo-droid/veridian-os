@@ -1,0 +1,65 @@
+LANE: audit/registry-2 — second hostile audit of registry/ post-Wave-C (composed surface)
+TIMESTAMP: 2026-09-28T10:45Z
+BASE: a6b89d80 (origin/hoplite/parion-f1e092d0)
+BRANCH: audit/registry-2
+VERDICT: REVISE — 0c/1M/2m/4n. F-ARG2-1 (Major): REGISTER stores out.cap_slots[0] type-blind (registry/src/main.rs:406) and reply_leg_delivered_cap (kernel/src/cap/space.rs:7279) narrows only Endpoint|Notification — every other cap type delivers verbatim, GRANT intact; 12 grant_untyped specs hold R|W|G bootstrap untypeds (init/src/loader.rs:3186-3204), so a registrar brokers retype authority to any LOOKUP caller on an unscoped row, badged programs included. F-ARG2-2 (m): member pin binds name not identity (member_owner :269-277) — claim_tombstone (:186-202) accepts any badge-0 claimant over a membered tombstone, silently transferring member-owner resolve authority (in-tree: vision_agent pins llm_agent's membered row). F-ARG2-3 (m): OP_NOTIFY_EXIT's only gate is out.badge != 0 (:559) — whole badge-0 class (pm door, init's notify_pm_exit watch, every service domain) can drive the m-WAVE4-3 probe side effect on an arbitrary tid; the scratch-TCB re-proof keeps a live owner untombstoneable (status 7). Nits: member-row scope unconstrained (carried M-RT-2); words[1] under-declared on NOTIFY_EXIT (carried F-DOOR2-2); member-field asymmetry on unmembered tombs; carried N-RT-1/N-RT-2. Closed: member-owner never mints past resolve; reclaim preserves scope+member not authority (OR-tighten + member-equality); LOOKUP tombstone/live ordering (one row per name; tombstone answers NOT_FOUND in place); deposit hygiene kept-gate; tombstone consult before capacity drain (R-RL-2).
+
+GATES:
+
+--- gate 1: host suite
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    ---- r_audit_registry2::tests::defect_f_arg2_3_janitor_gate stdout ----
+    thread 'r_audit_registry2::tests::defect_f_arg2_3_janitor_gate' panicked at src/r_audit_registry2.rs:266:9:
+    F-ARG2-3: OP_NOTIFY_EXIT's only caller gate is out.badge != 0 — the whole badge-0 class ... (verbatim defect-pin panic tails elided in summary; all three are the expected reds)
+    failures:
+        r_audit_registry2::tests::defect_f_arg2_1_deposit_type_blind
+        r_audit_registry2::tests::defect_f_arg2_2_member_name_rebind
+        r_audit_registry2::tests::defect_f_arg2_3_janitor_gate
+    test result: FAILED. 6734 passed; 3 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.51s
+  (baseline at a6b89d80: 6730 passed / 0 failed / 19 ignored; +4 lane tests green, +3 defect pins red by design)
+
+--- gate 2: ABI freeze
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+--- gate 3: kernel check x4 profiles
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.17s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.49s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.52s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.96s
+  (all four profiles clean; only the standing core future-incompat warning)
+
+--- gate 4: scoped crates
+$ cargo check --target x86_64-unknown-none -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck -p pm
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.02s
+  (all scoped crates clean; only pre-existing warnings)
+
+--- gate 5: crate tests from /tmp
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/Cargo.toml -p veridian-vfs-proto -p microtensor-core -p microtensor-kv-cache
+    test result: ok. 63 passed; 0 failed; 0 ignored (veridian-vfs-proto lib)
+    test result: ok. 15 passed; 0 failed; 0 ignored
+    test result: ok. 1191 passed; 0 failed; 0 ignored
+    test result: ok. 1 passed; 0 failed; 0 ignored
+  (RUST_MIN_STACK required — inprocess_transport test overflows the default stack, same as host suite)
+
+NOTES:
+- Expected reds: r_audit_registry2::tests::defect_f_arg2_1_deposit_type_blind,
+  defect_f_arg2_2_member_name_rebind, defect_f_arg2_3_janitor_gate — defect pins
+  assert the corrective shapes and fail on the un-fixed tree by design
+  (r_audit_userlandrt precedent). No other test regressed.
+- Re-aims (marked `Re-aim (audit-registry-2)`): lib.rs ×3 (MODS sorted insert
+  after r_audit_pmint, ROWS sorted insert after | audit-plat-1 |, END decl
+  block); central-table user census 93->94 — r_audit_merge4, r_audit_merge10,
+  r_audit_merge11, r_audit_merge12 asserts + r_rev_door_3_l1_1 absorbed needle
+  + r_ts2_r2_corr needle table; TRACK-U |-row census 419->420 — am10/am11/am12.
+- Terminator census untouched (58): this pin file builds no `\n    fn ` needle.
+- Disjunct census untouched (17): keys added to the central table only, no
+  `||` disjuncts. Zero production bytes changed. No §13/ABI wire amendments.
+- Crate-test package name: workspace package is veridian-vfs-proto (dir
+  crates/veridian-vfs-core), used -p veridian-vfs-proto.
