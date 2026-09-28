@@ -229,10 +229,12 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_shell_envp_r1;",
-            "r_shell_envp_r1 must be the lib.rs END decl"
+        // Re-aim (rev-shell-envp-r1-1): successor-admitting hatch —
+        // a later lane's decl appends past this one at END.
+        assert!(
+            last_mod.trim() == "pub mod r_shell_envp_r1;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_shell_envp_r1 must be the lib.rs END decl or a successor"
         );
         let tracker = read_anchor(TRACKER);
         let last_row = tracker
@@ -240,9 +242,11 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .last()
             .expect("no table rows in TRACK-U");
+        // Re-aim (rev-shell-envp-r1-1): successor-admitting hatch.
         assert!(
-            last_row.starts_with("| shell-envp-r1 |"),
-            "shell-envp-r1 row must close the ledger (found: {last_row})"
+            last_row.starts_with("| shell-envp-r1 |")
+                || crate::successor_admits(last_row.trim()),
+            "shell-envp-r1 row must close the ledger or a successor (found: {last_row})"
         );
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {

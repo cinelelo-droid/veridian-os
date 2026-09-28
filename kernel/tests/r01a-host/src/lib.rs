@@ -10678,6 +10678,8 @@ pub fn successor_admits(label: &str) -> bool {
 
         // Re-aim (rev-shell-envp-1): review pin file admitted sorted.
         "r_rev_shell_envp_1",
+        // Re-aim (rev-shell-envp-r1-1): re-review pin file admitted sorted.
+        "r_rev_shell_envp_r1_1",
         // Re-aim (slot-498-rev-1): re-review pin file admitted sorted.
         "r_rev_slot_498",
         // Re-aim (spawn-runv-rev-1): review pin file admitted sorted.
@@ -11167,6 +11169,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-pm-register-r1-1 |",
         // Re-aim (rev-shell-envp-1): review ledger row admitted sorted.
         "| rev-shell-envp-1 |",
+        // Re-aim (rev-shell-envp-r1-1): re-review ledger row admitted sorted.
+        "| rev-shell-envp-r1-1 |",
 
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
@@ -12500,3 +12504,15 @@ pub mod r_door_3_l1;
 // `export`-ed vars (m-SE-2 fixed, n-SE-1 disposed — bookkeeping
 // binds stay shell-local).
 pub mod r_shell_envp_r1;
+// Re-aim (rev-shell-envp-r1-1): the rev-shell-envp-r1-1 decl appends
+// at END — hostile review of merged corr/shell-envp-r1
+// (REV-SHELL-ENVP-R1-1.md, REVISE 0c/0M/1m/2n): bind-time charset
+// gate + per-slot export mark verified at mechanism level (every
+// write path censused, mark lifecycle + RO containment exact, clip
+// before pm_open, envc=0 intact, zero ABI drift). Filed: R-SER1-1
+// (m) — run's name+argv tokens still reach spawn_runv's pack probe
+// ungated (generic `malformed` past pm_open, the m-SE-1 placement
+// wart on the sibling leg); its defect pin fails on the current
+// tree by design. Notes: bind gate over-covers unexported locals;
+// bare export/env/set list shows no mark.
+pub mod r_rev_shell_envp_r1_1;

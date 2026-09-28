@@ -1,0 +1,52 @@
+rev-shell-envp-r1-1 — hostile review of merged corr/shell-envp-r1 (read-only on production files)
+
+TIMESTAMP: 2026-09-28 (UTC)
+BASE:      origin/hoplite/parion-f1e092d0 @ 5e1594c4 (the corr/shell-envp-r1 merge; squash acb7cf73)
+BRANCH:    rev/shell-envp-r1-1
+VERDICT:   REVISE — 0c/0M/1m/2n
+           R-SER1-1 (m): cmd_run's name + argv tokens reach spawn_runv's pack probe ungated —
+           a `$( )`-spliced byte outside 0x20..=0x7e refuses generic `malformed` AFTER pm_open
+           (m-SE-1 placement/legibility wart on the sibling leg; fails closed, wire clean).
+           n-SE-R1-1: bind gate over-covers unexported locals (accepted hardening).
+           n-SE-R1-2: u19_list shows every slot, no exported marker (cosmetic).
+
+GATES (verbatim tails):
+
+[1] r01a-host suite — cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+    failures:
+        r_rev_shell_envp_r1_1::tests::defect_run_argv_charset_past_door
+        r_rev_uart_rx_1::tests::defect_con_simulate_type_unbounded_elevated_wait
+
+    test result: FAILED. 6510 passed; 2 failed; 19 ignored; 0 measured; 0 filtered out
+
+    Both failures are INTENTIONAL defect pins asserting the defect on the current tree:
+    defect_run_argv_charset_past_door = R-SER1-1 (this lane), and the pre-existing
+    R-URX-1 pin from rev/uart-rx-1. All other pins green.
+
+[2] bash tools/check-abi-freeze.sh
+
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check --target x86_64-unknown-none (all Finished, exit 0; warnings are pre-existing)
+
+    veridian-kernel (default):           Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.96s
+    veridian-kernel --features virtio:   Finished `dev` profile in 3.39s
+    veridian-kernel --features bringup-self-tests: Finished `dev` profile in 2.60s
+    veridian-kernel --features iommu-program:      Finished `dev` profile in 3.12s
+    veridian-shared:  Finished `dev` profile in 0.07s
+    shell:            Finished `dev` profile in 0.98s
+    userland_rt:      Finished `dev` profile in 0.08s
+    assistant:        Finished `dev` profile in 1.04s
+    init:             Finished `dev` profile in 0.22s
+    registry:         Finished `dev` profile in 0.12s
+    bootcheck:        Finished `dev` profile in 0.27s
+
+[4] crate tests — cd /tmp, same env, cargo test --manifest-path <wt>/crates/<crate>/Cargo.toml
+
+    veridian-vfs-core:    test result: ok. 1191 passed; 0 failed (+1 doc-test ok)
+    microtensor-core:     test result: ok. 63 passed; 0 failed
+    microtensor-kv-cache: test result: ok. 15 passed; 0 failed
