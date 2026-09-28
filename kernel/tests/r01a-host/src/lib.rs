@@ -10647,6 +10647,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_cnode_gates_d1",
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
+        "r_rev_door_3_l2_1", /* Re-aim (rev-door-3-l2-1): re-review pin file admitted sorted */
         // Re-aim (door-8-rev-1): review pin file admitted sorted.
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
@@ -11040,6 +11041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
+        "| door-3-l2-rev |", /* Re-aim (rev-door-3-l2-1): this lane's ledger row admitted sorted */
         "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
         "| door-8-r1 |", /* Re-aim (door-8-r1): this lane's ledger row admitted sorted */
         "| door-8-r1-rev-1 |", /* Re-aim (door-8-r1-rev-1): this lane's ledger row admitted sorted */
@@ -12564,3 +12566,11 @@ pub mod r_rev_uart_rx_r1_1;
 // sides. Decl appended at END — every prior END-reaching reader
 // carries the successor_admits hatch.
 pub mod r_door_3_l2;
+
+// `r_rev_door_3_l2_1` — the rev/door-3-l2-1 hostile review of merged
+// corr/door-3-l2 (verdict SOUND — 0c/0M/0m/0L/2n): enumerators sole
+// staging source, sweep domain ≡ production input domain, wire bytes
+// identical, boundary intra-crate, drift probes re-executed live, LoC
+// cells re-derived. Decl appended at END — every prior END-reaching
+// reader carries the successor_admits hatch.
+pub mod r_rev_door_3_l2_1;

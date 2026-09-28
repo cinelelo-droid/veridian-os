@@ -453,10 +453,12 @@ mod tests {
         // — absorbed count is now 80.
         // Re-aim (door-3-l2): r_door_3_l2 reads expected_count —
         // the re-aimed count is 81.
+        // Re-aim (rev-door-3-l2-1): r_rev_door_3_l2_1 reads
+        // expected_count — the re-aimed count is 82.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 81"),
-            "r_audit_merge4 central-table user census not re-aimed to 81"
+                .contains("users, 82"),
+            "r_audit_merge4 central-table user census not re-aimed to 82"
         );
     }
 
