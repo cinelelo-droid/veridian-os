@@ -47,7 +47,7 @@ auto-detects the mode from the wire:
 
 | Proof | Marker | Path |
 |---|---|---|
-| init spine, program order, provably pre-claim | `Initramfs loaded` → `Found and spawning 'registry.elf'` → `Spawning driver domain '{virtio_blk_driver,vfs_server,console}.elf'` | `SYS_PRINT` (claim can't bind before console's provider thread exists). Multi-print markers are `\|`-fragment encoded — see below |
+| init spine, program order, provably pre-claim | `[PCI] device bdf=0000:00:03.0` → `Initramfs loaded` → `Found and spawning 'registry.elf'` → `Spawning driver domain '{virtio_blk_driver,vfs_server,console}.elf'` | `SYS_PRINT` (claim can't bind before console's provider thread exists). The leading BDF line pins the virtio-blk slot itself — a device/NIC/order drift fails as a named missing marker instead of the silent claim-deny cascade (REV-TCG-GATE-R1 m-R1-1, closed by corr/tcg-gate-r2; parity with run-userland-tcg.sh's CHAIN_A). Multi-print markers are `\|`-fragment encoded — see below |
 | console UART serving | `U3WIRE` banner, `veridian> ` prompt | console `outb` — claim-proof |
 | registry + vfs + tmpfs serving | injected `ls` answers `vfs:`/`tmpfs:` namespaces as **sole header lines** | shell `con_write` → console → wire; success-only shape — the refusal `vfs: not registered` carries the bare `vfs:` substring but never satisfies the anchored-line marker (REV-TCG-GATE M-TG-1, closed by corr/tcg-gate-r1) |
 | pm door serving | injected `ps` answers `processes (pm door LIST):` | pm door LIST → shell → console → wire |
@@ -94,8 +94,14 @@ tolerated: PASS`, `[D3] vfs server: mount ok`, `[VFS] serving`,
 
 ### forbidden scan (both modes)
 
-Any line containing `FATAL`, `PANIC`, `panic`, `FAIL`, `unhandled`, or
-`This is fatal` fails the run even when every marker completed.
+Any line containing `FATAL`, `PANIC`, `panic`, `FAIL`, `unhandled`,
+`This is fatal`, `spawn denied`, `spawn deferred`, or `claim failed`
+fails the run even when every marker completed. The three denial
+tokens close a directness gap: the spawn spine markers print at
+`spawn_driver_domain` ENTRY and prove attempt, not success — a denied
+domain still satisfies its marker, so the denial print is forbidden
+outright (REV-TCG-GATE-R1 m-R1-2, closed by corr/tcg-gate-r2; the
+tokens were already forbidden by run-userland-tcg.sh's own rules).
 Uppercase shapes only for the generic words — OVMF emits lowercase
 `failed to load Boot0001` probe noise on every healthy boot, so
 `failed` is not forbidden but `FAIL` (the userland verdict word) is.
@@ -109,7 +115,14 @@ than a pattern: any `[EXCEPTION]` line that is not `#BP` — or a second
 can never be a pattern: the unconditional `int3` self-test
 (`[KERN] Testing breakpoint exception`) emits exactly one benign
 `#BP` line on every healthy boot, so a wholesale pattern would
-false-positive every pass.
+false-positive every pass. Covered-vector note (REV-TCG-GATE-R1
+n-R1-1, disposition recorded): the rule's net also catches NON-fatal
+kernel exceptions — #DB/#OF/NMI are print+return dispositions like
+#BP — which over-detects; that is the correct bias for a gate and is
+deliberate, not an oversight. The rule's window is pre-claim only in
+claimed mode (post-claim `[EXCEPTION]` prints sit in the held ring);
+a spliced token escapes any line-scan but starves the markers —
+fail-closed.
 
 ## Exit codes
 
@@ -188,7 +201,16 @@ fail-closed flake is now closed by corr/tcg-gate-r1: multi-print
 markers are encoded as `|`-joined atomic fragments (one `print()`
 call each), matched at non-decreasing line numbers, so an
 interleaved write can no longer void the marker or starve probe
-injection.
+injection. Fragment-splitting is via `read -a` under `IFS='|'` — the
+earlier `for frag in $marker` also pathname-globbed bracketed
+fragments against the cwd (REV-TCG-GATE-R1 n-R1-3, closed by
+corr/tcg-gate-r2). Residual recorded (n-R1-2): the non-decreasing
+span does not require fragments from the same event — shared
+frag1/frag3 plus an elf name printed in a choreo path could
+composite a spawn marker that never printed (contrived today — every
+DRIVER_DOMAINS entry is attempted in sweep order and denials don't
+name the elf); if it ever matters, bound `last_line - first_line`
+or make frag1 domain-unique.
 
 Second-run shape disposed (REV-TCG-GATE note, investigated live on
 this lane): "RX answered but pm/vfs/blk registered absent" was TWO

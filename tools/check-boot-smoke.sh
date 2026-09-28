@@ -137,6 +137,15 @@ die_harness() { say "HARNESS-FAIL: $*"; echo "harness_fail=$*" >> "$cmd_side"; e
 # atomic on the wire; matching requires the fragments at non-
 # decreasing line numbers (see wire_has_marker / scan_log).
 SMOKE_SPINE=(
+    # m-R1-1: the virtio-blk PCI slot is pinned, not emergent — the
+    # kernel's enumeration print (`serial_println!`, ecam.rs) is a
+    # single atomic SYS_PRINT line emitted before init runs (and long
+    # before any UART claim can bind), so it is on the wire in BOTH
+    # modes. Asserting the 00:03.0 BDF line in the ordered spine makes
+    # a device/NIC/order drift fail with a named missing marker
+    # instead of the silent claim-deny cascade that spawned the -vga
+    # incident (parity with run-userland-tcg.sh CHAIN_A's bdf leg).
+    "[PCI] device bdf=0000:00:03.0"
     "[init] Initramfs loaded successfully at ring 3!"
     "[init] Found and spawning 'registry.elf' (Naming Server)..."
     "[loader] Spawning driver domain '|virtio_blk_driver.elf|'..."
@@ -236,6 +245,15 @@ FORBIDDEN_PATTERNS=(
     "FAIL"
     "unhandled"
     "This is fatal"
+    # m-R1-2: the spawn spine markers print at spawn_driver_domain
+    # ENTRY — they prove attempt, not success. A denial/deferral/claim
+    # failure is therefore a forbidden line outright (runner parity:
+    # run-userland-tcg.sh forbids the same three tokens). All pre-claim
+    # spawns print these via SYS_PRINT, so the wire carries them in
+    # both modes; on the default profile no denial is legitimate.
+    "spawn denied"
+    "spawn deferred"
+    "claim failed"
 )
 
 # --- preflight --------------------------------------------------------
@@ -453,8 +471,14 @@ trap kill_qemu EXIT INT TERM
 marker_span() {
     local marker="$1" min_line="$2"
     local frag line first_line="" last_line="" prev="$min_line"
+    # n-R1-3: split via `read -a`, not an unquoted `for` expansion —
+    # the old form also pathname-globbed the bracketed fragments
+    # ([loader], [init], ...) against the cwd, a confusing fail-closed
+    # flake. read honors IFS and never glob-expands.
     local IFS='|'
-    for frag in $marker; do
+    local -a frags
+    read -ra frags <<< "$marker"
+    for frag in "${frags[@]}"; do
         line="$(grep -anF "$frag" "$log_path" | awk -F: -v p="$prev" '$1>=p{print $1;exit}' || true)"
         [[ -n "$line" ]] || return 1
         [[ -z "$first_line" ]] && first_line="$line"

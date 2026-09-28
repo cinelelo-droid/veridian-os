@@ -1,0 +1,76 @@
+TIMESTAMP: 2026-09-28T03:34:00Z
+BASE: 9f0afc4f (origin/hoplite/parion-f1e092d0 tip at fetch — merge of rev/tcg-gate-r1-1)
+BRANCH: corr/tcg-gate-r2
+VERDICT: REV minors closed — m-R1-1 + m-R1-2 fixed in tools/check-boot-smoke.sh;
+         n-R1-3 fixed (read -ra frags <<< "$marker"), n-R1-1 + n-R1-2 documented
+         not-fixed in docs/tracku/TCG-GATE.md. Live TCG run (600s probe window):
+         BOOT-FAIL probes-unanswered — reproduces the known pm-under-TCG
+         residual (marker_missing=processes (pm door LIST)); the tightened
+         assertions all held: [PCI] device bdf=0000:00:03.0 on the wire x3
+         (pre-init enum + pci-program + iommu-program-confirm passes), zero
+         spawn-denied / spawn-deferred / claim-failed tokens, ls+ps probes
+         answered. The gate fails closed exactly where it should.
+
+GATES:
+
+1) host pin suite (from /tmp, RUST_MIN_STACK=16777216,
+   R01A_HOST_REPO_ROOT=<worktree>):
+     test result: ok. 6414 passed; 0 failed; 19 ignored; 0 measured;
+                  0 filtered out; finished in 6.53s
+
+2) check-abi-freeze:
+     PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check matrix:
+     veridian-kernel --target x86_64-unknown-none            Finished
+     veridian-kernel --features virtio                       Finished
+     veridian-kernel --features bringup-self-tests           Finished
+     veridian-kernel --features iommu-program                Finished
+     veridian-shared / shell / userland_rt / assistant /
+     init / registry / bootcheck                             Finished (each)
+
+4) crate tests (from /tmp):
+     veridian-vfs-core     1191 passed; 0 failed
+     microtensor-core        63 passed; 0 failed
+     microtensor-kv-cache    15 passed; 0 failed
+
+5) live TCG boot smoke:
+     TCG_SMOKE_PROBE_TIMEOUT=600 bash tools/check-boot-smoke.sh --keep --skip-build \
+       --log kernel/logs/solo-integration/tcg-gate-r2.serial.log
+
+     [check-boot-smoke] fed LF to console evidence client (closes the READ-poll epoch)
+     [check-boot-smoke] UART claimed — switching to UART-direct evidence set
+     [check-boot-smoke] probes injected: ls, ps
+     qemu-system-x86_64: terminating on signal 15 from pid 17659 (bash)
+     [check-boot-smoke] qemu stop reason: probes-unanswered (mode: claimed)
+     [check-boot-smoke] MISSING marker: processes (pm door LIST):
+     [check-boot-smoke] probes unanswered for 600s — RX answered but expected probe markers absent
+     [check-boot-smoke] (post-injection traffic rules out a silent RX path; suspect service readiness — pm/vfs/blk registration under TCG, or a wedged domain masked by the held ring)
+     [check-boot-smoke] BOOT-FAIL — expected markers vs last wire state:
+     [check-boot-smoke]   expected-but-absent: processes (pm door LIST):
+     [check-boot-smoke]   last 10 lines on the wire:
+         | domains by registry probe (no thread door - R-U-6):
+         |   blk        registered
+         |   vfs        registered
+         |   console    registered
+         |   assistant  absent
+         |   shell      registered
+         |   tmpfs      registered
+         |   pm         absent
+         |   spawn      absent
+         | veridian>
+
+   New assertions exercised live:
+     serial log line 141:  [PCI] device bdf=0000:00:03.0 vendor=1af4 device=1042
+                           class=01 subclass=00 prog_if=00 rev=01 header=00
+                           command=0007 status=0010
+     (also lines 156, 250 — three emission passes, ordered spine marker held)
+     forbidden scan: zero occurrences of 'spawn denied', 'spawn deferred',
+                     'claim failed' in 502-line serial capture
+
+   pm residual is pre-existing and unchanged by this lane: pm spawns late
+   under TCG and missed the 600s probe window — identical signature to
+   rev-tcg-gate-r1-1's live run (300s window). Honest BOOT-FAIL(2); not a
+   regression of the tightened gate.

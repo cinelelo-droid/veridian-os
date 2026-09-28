@@ -164,26 +164,33 @@ mod tests {
         assert!(loader.contains("elf_name: \"virtio_blk_driver.elf\""));
     }
 
-    /// m-R1-1 (open): the virtio-blk slot is unpinned — the device line
-    /// carries no `addr=` and the gate asserts no PCI-enum BDF line, so
-    /// layout drift reproduces the 0x1800 deny silently. A corrective
-    /// that pins `addr=0x3` or asserts the enum marker edits this pin.
+    /// m-R1-1: the virtio-blk slot was unpinned — the device line
+    /// carried no `addr=` and the gate asserted no PCI-enum BDF line,
+    /// so layout drift reproduced the 0x1800 deny silently. CLOSED by
+    /// corr/tcg-gate-r2 via the marker-assertion arm (not `addr=`):
+    /// `[PCI] device bdf=0000:00:03.0` leads the ordered spine — the
+    /// kernel's ecam.rs `serial_println!` emits it pre-init in both
+    /// claim modes, so a slot drift fails as a named missing marker.
+    /* Re-aim (tcg-gate-r2): defect pin re-derived at merged truth —
+       binds the FIXED shape; the BDF enum assert must stay. */
     #[test]
     fn defect_virtio_slot_unpinned() {
         let script = read_anchor(SCRIPT);
-        let dev = script
-            .find("-device virtio-blk-pci")
-            .expect("virtio-blk device line gone");
-        let eol = script[dev..].find('\n').expect("device line unterminated");
-        let line = &script[dev..dev + eol];
         assert!(
-            !line.contains("addr="),
-            "virtio-blk gained an explicit addr — close m-R1-1"
+            script.contains("\"[PCI] device bdf=0000:00:03.0\""),
+            "gate lost the PCI-enum BDF marker — m-R1-1 regression"
         );
+        // It must sit in the ORDERED spine (named missing marker, not
+        // an optional presence probe).
+        let spine = script.find("SMOKE_SPINE=(").expect("spine gone");
+        let spine_end = spine + script[spine..].find("\n)").expect("spine unterminated");
         assert!(
-            !script.contains("0000:00:03.0"),
-            "gate asserts a PCI-enum BDF marker — close m-R1-1"
+            script[spine..spine_end].contains("[PCI] device bdf=0000:00:03.0"),
+            "BDF marker not in SMOKE_SPINE — re-derive m-R1-1"
         );
+        // Source truth: the enum line is one atomic print pre-init.
+        let ecam = read_anchor("kernel/src/pci/ecam.rs");
+        assert!(ecam.contains("[PCI] device bdf={}"));
         // The runner's parity layout is likewise unpinned (recorded).
         let runner = read_anchor(RUNNER);
         let rdev = runner
@@ -191,12 +198,15 @@ mod tests {
             .expect("runner virtio line gone");
         let reol = runner[rdev..].find('"').expect("runner device unterminated");
         assert!(!runner[rdev..rdev + reol].contains("addr="));
+        assert!(runner.contains("[PCI] device bdf=0000:00:03.0"));
     }
 
-    /// m-R1-2 (open): the spawn marker prints at spawn_driver_domain
-    /// ENTRY — before every denial check — so it proves attempt, not
-    /// success, and FORBIDDEN_PATTERNS lacks `spawn denied` (which the
-    /// sibling runner forbids). Transitive coverage holds today.
+    /// m-R1-2: the spawn marker prints at spawn_driver_domain ENTRY —
+    /// before every denial check — so it proves attempt, not success
+    /// (that half is inherent and stays pinned). CLOSED by
+    /// corr/tcg-gate-r2: `spawn denied`/`spawn deferred`/`claim failed`
+    /// joined FORBIDDEN_PATTERNS (runner parity), so a denial is a
+    /// forbidden line outright instead of only transitive starvation.
     #[test]
     fn defect_spawn_marker_is_attempt_not_success() {
         let loader = read_anchor(LOADER);
@@ -214,16 +224,17 @@ mod tests {
             marker < first_deny,
             "spawn marker moved after a denial check — re-derive m-R1-2"
         );
-        // The gate's forbidden set still lacks the denial tokens the
-        // runner scans for.
+        /* Re-aim (tcg-gate-r2): CLOSED — the denial tokens joined
+           FORBIDDEN_PATTERNS; the gate now asserts them like the
+           runner does. The pin binds the fixed shape. */
         let script = read_anchor(SCRIPT);
         let fp = script.find("FORBIDDEN_PATTERNS=(").expect("patterns gone");
         let fend = script[fp..].find("\n)").expect("patterns unterminated");
         let block = &script[fp..fp + fend];
         for tok in ["spawn denied", "spawn deferred", "claim failed"] {
             assert!(
-                !block.contains(tok),
-                "{tok} joined FORBIDDEN_PATTERNS — close m-R1-2"
+                block.contains(&format!("\"{tok}\"")),
+                "{tok} dropped from FORBIDDEN_PATTERNS — m-R1-2 regression"
             );
         }
         let runner = read_anchor(RUNNER);
@@ -282,14 +293,27 @@ mod tests {
         assert!(loader.contains("print(\" bundle installed\\n\");"));
     }
 
-    /// n-R1-3 (open): the fragment loop glob-expands bracket fragments
-    /// (`for frag in $marker` unquoted under IFS='|'), and the ls proof
-    /// is header-only — fs_ls's error arm prints a non-forbidden line.
+    /// n-R1-3: the fragment loop glob-expanded bracket fragments
+    /// (`for frag in $marker` unquoted under IFS='|'). CLOSED by
+    /// corr/tcg-gate-r2: the split is `read -ra frags` — IFS splitting
+    /// with no pathname expansion. The header-only ls proof part is
+    /// carried as a documented residual (fs_ls's error arm prints a
+    /// typed non-forbidden line; asserting a dirent row would
+    /// strengthen it — cosmetic).
+    /* Re-aim (tcg-gate-r2): defect pin re-derived at merged truth —
+       binds the read-split shape; unquoted iteration must not return. */
     #[test]
     fn defect_fragment_glob_and_header_only_ls() {
         let script = read_anchor(SCRIPT);
         assert!(script.contains("local IFS='|'"));
-        assert!(script.contains("for frag in $marker;"), "fragment loop quoted — re-derive n-R1-3");
+        assert!(
+            !script.contains("for frag in $marker"),
+            "unquoted fragment iteration back — n-R1-3 regression"
+        );
+        assert!(
+            script.contains("read -ra frags"),
+            "fragment split is not read-based — re-derive n-R1-3"
+        );
         let shell = read_anchor(SHELL);
         // fs_ls error arm still prints a typed (non-forbidden) line —
         // header line alone remains the probe's whole proof of LIST.
