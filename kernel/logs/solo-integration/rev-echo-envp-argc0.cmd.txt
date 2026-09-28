@@ -1,0 +1,44 @@
+TIMESTAMP: 2026-09-28T16:40:00Z
+BASE: 78f96618e051ded00113a7d8148fb214889f31d0 (merge-base with hoplite/parion-f1e092d0)
+BRANCH: rev/echo-envp-argc0
+RUNNER: independent review lane — no QEMU TCG run this session (parent session owns the live TCG gate)
+COMPARE: 7abc68ea7c690dbc9c82f7781fbd0d1372d17542 (PR #3 head, feat/echo-envp-argc0)
+COMMITS UNDER REVIEW: 7abc68ea
+SCOPE: echo-envp-argc0 lane closing echo-readback-r1's two scoped-out runtime gaps (envp CONTENT attestation via echo --envp arms 30/31/32; bare-RUN argc=0 wire-attested via spawn_run -> SPAWN_OP_RUN -> spawn_named(None) -> code=9); read-only on production files — review lane changes tests/docs/ledger/sidecar only
+VERDICT: SOUND — 0c/0M/0m/5n (n-EAA-1 doc packs RUN name into 'msg words 1..4' — words[1..5]/name_w0..w3 actual; n-EAA-2 run --bare stages/budget-checks the envp table it never ships — typed refusal, gate-unreachable; n-EAA-3 PID distinctness is pairwise-adjacent only while the doc claims a stale/recycled child cannot satisfy a stage — deployment-unreachable under monotone next_pid; n-EAA-4 census Re-aim comments carry LoC deltas on row-count and libveridian cells; n-EAA-5 PR-body prose misattributes wrong-envp to the negative leg — it fails the positive leg; PR prose only, unpinned)
+PINS: defect_n_eaa_1_run_name_word_range_off_by_one FAILED (expected-red, nominal while n-EAA-1 unfixed)
+PINS: defect_n_eaa_2_bare_run_stages_unsent_envp FAILED (expected-red, nominal while n-EAA-2 unfixed)
+PINS: defect_n_eaa_3_pid_distinctness_pairwise_only FAILED (expected-red, nominal while n-EAA-3 unfixed)
+PINS: defect_n_eaa_4_census_reaim_comments_mislabeled FAILED (expected-red, nominal while n-EAA-4 unfixed)
+EVIDENCE: kernel/logs/solo-integration/echo-envp-argc0.serial.log sha256 0a7d20eee0c33a46c2d2fba93e451402572bc4dc1255ded93d5b3982388cca63 (matches lane sidecar TCG_SERIAL_SHA256); 34008 bytes, 506 CRLF + 11 bare LF (raw, unnormalized); exactly 1 '[uart] claimed'; TCG_INJECTION_OFFSET_RAW 33543 lands mid-line inside the forming 'veridian> ' prompt
+EVIDENCE-REVERIFY: python3 tools/verify-echo-readback.py kernel/logs/solo-integration/echo-envp-argc0.serial.log --from-offset 33543 -> PASS: argument pid=9 code=3; bare pid=10 code=1; envp pid=11 code=30 pid=12 code=31; bare-RUN pid=13 code=9
+EVIDENCE-REVERIFY (legacy, default moved to bare0): echo-readback-r1.serial.log --stage bare --from-offset 34041 -> PASS; tcg-echo-readback.serial.log --stage bare -> PASS; track-u-elf-args/logs/post-wavec-corr2-echo.serial.log --stage bare -> PASS
+PROBES: 16 adversarial verify() wires — code aliases (300/90), leg swaps (31-on-pos / 30-on-neg / in-band 8-for-9), bare0 ACK after prompt, duplicated cmd echo, adjacent pid reuse — all rejected; non-adjacent pid reuse accepted (n-EAA-3, pinned); stage-scoped early returns verified (envp-pos halts before envp-neg)
+CARRIED-NITS: n-ERR1-1 (from_offset opt-in default), n-ERR1-2 (mid-line offset straddle — reproduced again at 33543), n-ERR1-3 ('anywhere in the capture' prose) persist on this lane's base — disclosed on rev/echo-readback-r1, covered by sibling stack corr/echo-verifier-nits (PR #6), not re-pinned here. n-UEA-REV-2 closed by this lane.
+
+GATES: host suite 6846 passed / 4 failed (expected-red n-EAA-1/2/3/4 defect pins only) / 19 ignored; fixtures 6/6 OK; ABI freeze PASS; cargo check kernel x4 profiles + 9 userland crates PASS; no QEMU TCG run (parent session owns the live gate)
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-review cargo test --manifest-path /home/ubuntu/repos/veridian-review/kernel/tests/r01a-host/Cargo.toml --lib
+baseline at lane head 7abc68ea (before this review's pins): test result: ok. 6841 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.16s
+with this review's pins: test result: FAILED. 6846 passed; 4 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.70s — the 4 failures are exactly the expected-red defect pins n-EAA-1/2/3/4; all non-defect pins pass
+
+$ python3 tools/test-verify-echo-readback.py
+Ran 6 tests in 0.001s
+OK
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none            -> PASS (Finished dev profile; future-incompat warnings only)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio            -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program     -> PASS (same)
+$ cargo check -p veridian-shared -p init -p libveridian -p echo -p shell -p pm -p vfs_server -p tmpfs -p registry --target x86_64-unknown-none -> PASS (Finished dev profile in 1.08s)
+
+CENSUS: TRACK-U '| ' rows 436 -> 437 (this lane's END row); central-table users unchanged 102; disjunct census unchanged 17; re-aims equal-or-greater only
+CLAIMS (8 properties, all HELD at mechanism level): (1) echo --envp scans delivered DdenvArgs envp verbatim, 30/31/32 outside the argc band — content-sensitive in both directions; (2) spawn_run packs SPAWN_OP_RUN + name into words[1..5], info.length=8, malformed name refused pre-send; (3) pm RUN arm has no epoch_ver gate (v1 op), op_run -> spawn_named(None) yields argc=0/envc=0 record -> exit 9, n-UEA-REV-2 closed; (4) shell --bare boundary strip + empty-tail argv-smuggling refusal; (5) verifier legs cmd-echo/ACK/pre-prompt/pid-bound-wait chained with unique codes 30/31/9; (6) runner stage chain bare->envp-pos->envp-neg->bare0 gated --from-offset, gate tag on full pass only; (7) committed serial raw + offset/sha256 re-verified; (8) bookkeeping: ledger row at END rows 436, MODS/ROWS sorted, END decl, census numbers exact (SHELL 17230, echo 149, libveridian 1732)
+NO QEMU TCG run in this review — evidence is the committed serial re-verified offline; GitHub Actions known-broken (billing), local gates are the evidence
