@@ -66,9 +66,9 @@ mod tests {
             "exited code=30",
             "exited code=31",
             "exited code=9",
-            "envp positive reused bare PID",
-            "envp negative reused positive PID",
-            "bare RUN reused envp-negative PID",
+            "envp positive reused an earlier PID", /* Re-aim (corr2-echo-bounds-m-eb1): setwise pid freshness */
+            "envp negative reused an earlier PID", /* Re-aim (corr2-echo-bounds-m-eb1): setwise pid freshness */
+            "bare RUN reused an earlier PID", /* Re-aim (corr2-echo-bounds-m-eb1): setwise pid freshness */
             "if stage == \"envp-pos\":",
             "if stage == \"envp-neg\":",
             "\"argv-bound\", \"envp-missing\", \"envp-over\", \"envp-recover\",", // Re-aim (echo-bounds): stage chain extended
@@ -153,7 +153,7 @@ mod tests {
         assert!(successor_admits("| echo-envp-argc0 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            440 /* Re-aim (rev2-corr-echo-bounds-m-eb1): +1 END row */ // Re-aim (rev-echo-bounds): -> 438. // Re-aim (corr-echo-bounds-m-eb1): -> 439.
+            441 /* Re-aim (corr2-echo-bounds-m-eb1): +1 END row */ // Re-aim (rev-echo-bounds): -> 438. // Re-aim (corr-echo-bounds-m-eb1): -> 439.
         );
     }
 }

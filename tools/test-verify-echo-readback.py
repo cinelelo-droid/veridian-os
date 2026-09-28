@@ -129,6 +129,38 @@ class EchoReadbackTest(unittest.TestCase):
         )
         self.assertFalse(verifier.verify(stale_refuse, "envp-recover")[0])
 
+    def test_envp_over_child_free_region_runs_to_next_injection(self):
+        # The belated prompt marks only the command's FIRST output
+        # line; a smuggled child's ACK may land on any later line of
+        # the same output region, bare or prompt-glued.
+        for stage in ("envp-over", "envp-recover"):
+            post_prompt = GOOD.replace(
+                b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+                b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n"
+                b"spawned echo pid=16 state=live\r\nwait pid=16 exited code=30\r\n",
+            )
+            self.assertFalse(verifier.verify(post_prompt, stage)[0], stage)
+            glued_ack = GOOD.replace(
+                b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+                b"run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n"
+                b"veridian> spawned echo pid=16 state=live\r\nwait pid=16 exited code=30\r\n",
+            )
+            self.assertFalse(verifier.verify(glued_ack, stage)[0], stage)
+
+    def test_pid_freshness_is_setwise_across_legs(self):
+        # A recovery ACK replaying ANY earlier leg's pid is a
+        # stale-transcript splice, not a fresh pid.
+        replay = GOOD.replace(
+            b"veridian> spawned echo pid=15 state=live\r\nwait pid=15 exited code=1",
+            b"veridian> spawned echo pid=8 state=live\r\nwait pid=8 exited code=1",
+        )
+        self.assertFalse(verifier.verify(replay, "envp-recover")[0])
+        replay = GOOD.replace(
+            b"veridian> spawned echo pid=15 state=live\r\nwait pid=15 exited code=1",
+            b"veridian> spawned echo pid=12 state=live\r\nwait pid=12 exited code=1",
+        )
+        self.assertFalse(verifier.verify(replay, "envp-recover")[0])
+
     def test_refuses_stale_or_out_of_order_answers(self):
         self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args")[0])
         self.assertFalse(verifier.verify(GOOD.replace(b"wait pid=8 exited code=3\r\n", b"") + b"wait pid=8 exited code=3\r\n", "bare0")[0])

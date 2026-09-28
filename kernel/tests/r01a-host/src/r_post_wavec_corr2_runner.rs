@@ -48,7 +48,7 @@ mod tests {
         }
         assert!(verifier.contains("rb\"wait pid=\" + first_pid + rb\" exited code=3\""));
         assert!(verifier.contains("rb\"wait pid=\" + second_pid + rb\" exited code=1\""));
-        assert!(verifier.contains("if first_pid == second_pid:"));
+        assert!(verifier.contains("if second_pid in seen:")); // Re-aim (corr2-echo-bounds-m-eb1): setwise pid freshness
         let fixtures = Command::new("python3")
             .arg(repo_root().join("tools/test-verify-echo-readback.py"))
             .output()

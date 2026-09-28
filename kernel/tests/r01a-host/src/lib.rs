@@ -10507,6 +10507,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib2",
         "r_contrib3",
         "r_contrib4",
+        "r_corr2_echo_bounds_m_eb1", /* Re-aim (corr2-echo-bounds-m-eb1): this lane's pin mod admitted sorted */
         "r_corr_echo_bounds_m_eb1", /* Re-aim (corr-echo-bounds-m-eb1): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -11118,6 +11119,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        "| corr2-echo-bounds-m-eb1 |", /* Re-aim (corr2-echo-bounds-m-eb1): this lane's ledger row admitted sorted */
         "| corr-echo-bounds-m-eb1 |", /* Re-aim (corr-echo-bounds-m-eb1): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -13079,3 +13081,12 @@ pub mod r_corr_echo_bounds_m_eb1;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev2_corr_echo_bounds_m_eb1;
+
+// Corrective closing the re-review's m-REV2-EB1-1/n-REV2-EB1-2: the
+// envp-over child-free probe bounds by the next injected echo (the
+// unset loop), not the belated prompt, and per-leg pid freshness is
+// setwise across all earlier legs. Pins at
+// kernel/tests/r01a-host/src/r_corr2_echo_bounds_m_eb1.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr2_echo_bounds_m_eb1;
