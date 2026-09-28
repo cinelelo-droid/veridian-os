@@ -10429,6 +10429,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_rev",
         "r_arch_audit1",
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
+        "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
@@ -10944,6 +10945,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
+        "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
         "| audit-evid-1 |",
         "| audit-fp-1 |",
         "| audit-init-1 |",
@@ -12342,3 +12344,7 @@ pub mod r_rev_cnode_gates_d1;
 // documented disclosures). Second-run shape (RX answered, pm/vfs/blk
 // absent) assessed as TCG readiness skew, not a product bug.
 pub mod r_tcg_gate_r1;
+
+// Re-aim (audit-door-2): the audit-door-2 decl appends at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_audit_door2;
