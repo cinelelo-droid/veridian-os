@@ -10660,6 +10660,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r2_corr",
         // Re-aim (registry-tidpin): this lane's pin file admitted sorted.
         "r_registry_tidpin",
+        // Re-aim (rev2-corr-bookkeeping-nits): review pin file admitted sorted.
+        "r_rev2_corr_bookkeeping_nits",
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -11297,6 +11299,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
         "| rev-wave5 |",
+        "| rev2-corr-bookkeeping-nits |", /* Re-aim (rev2-corr-bookkeeping-nits): review ledger row admitted sorted */
         "| sch-r1-corr |",
         "| sch-rev-1 |",
         "| shared-rev-1 |",
@@ -13047,3 +13050,11 @@ pub mod r_corr_echo_verifier_nits;
 // at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_bookkeeping_nits;
+
+// Hostile independent review of the corr-bookkeeping-nits lane —
+// verdict SOUND 0c/0M/0m/1n (docs/tracku/
+// REV2-CORR-BOOKKEEPING-NITS.md). Pins at
+// kernel/tests/r01a-host/src/r_rev2_corr_bookkeeping_nits.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev2_corr_bookkeeping_nits;
