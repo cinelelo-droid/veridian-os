@@ -223,10 +223,7 @@ mod tests {
             ("init/src/main.rs", 465usize),
             ("init/src/pm_delegation.rs", 780),
             ("init/src/runtime.rs", 521), // Re-aim (cnode-gates-d1): +1 tcb_cptr param
-            ("init/src/loader.rs", 4_062),
             ("pm/src/spawn_door.rs", 1_332), // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal
-
-            ("pm/src/spawn_door.rs", 1_317),
             ("init/src/loader.rs", 4_071), // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
