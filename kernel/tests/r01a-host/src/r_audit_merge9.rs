@@ -231,13 +231,13 @@ mod tests {
         assert_eq!(asserted, users, "central-table user census pin != live recount");
 
         // f92041bf's second contested census: r_evid1 carries a single
-        // assert at merged truth (re-aimed 52 -> 55 by later merges
+        // assert at merged truth (re-aimed 52 -> 56 by later merges
         // with the unioned Re-aim chain).
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert_eq!(
-            ev.matches("assert_eq!(files, 55").count(),
+            ev.matches("assert_eq!(files, 56").count(),
             1,
-            "terminator census not at merged truth 55"
+            "terminator census not at merged truth 56"
         );
         // Live recount of the same carrier set — the needle is built,
         // not literal, so this pin file does not join the census.
@@ -262,9 +262,9 @@ mod tests {
                 }
             }
         }
-        // Re-aim (merge audit/merge-9): live truth moved to 55
-        // (rev-shell-envp-r1-1 + door-3-l2 + shell-envp-r2 carriers).
-        assert_eq!(files, 55, "fn_body terminator-pattern live recount drifted");
+        // Re-aim (merge audit/merge-9): live truth moved to 56
+        // (rev-shell-envp-r1-1 + door-3-l2 + shell-envp-r2 + door-3-l2-rev carriers).
+        assert_eq!(files, 56, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6141 at tip after the pm-register +9).
