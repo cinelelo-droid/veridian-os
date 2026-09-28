@@ -497,7 +497,7 @@ mod tests {
         // needle kept verbatim: .contains("users, 98"))
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 101"), // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100)
+                .contains("users, 102"), // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101)
             "r_audit_merge4 central-table user census not re-aimed"
         ); // absorbed needles: .contains("users, 94") .contains("users, 95") .contains("users, 96") .contains("users, 97") .contains("users, 98")
     }

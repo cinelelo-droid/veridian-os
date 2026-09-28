@@ -462,7 +462,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge13.rs",
         ] {
             let src = read_anchor(f);
-            assert!(src.contains("users, 101"), "{f} user census not re-aimed"); // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 99)
+            assert!(src.contains("users, 102"), "{f} user census not re-aimed"); // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 99) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101)
             assert!(
                 src.contains("Re-aim (rev-registry-2-r1)"),
                 "{f} missing this lane's re-aim mark"
@@ -477,13 +477,13 @@ mod tests {
             "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
         ] {
             assert!(
-                read_anchor(f).contains("rows, 430"), // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428)
+                read_anchor(f).contains("rows, 431"), // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed needle: rows, 430)
                 "{f} row census not re-aimed"
             );
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 430, "TRACK-U |-row census live recount drifted"); // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428)
+        assert_eq!(rows, 431, "TRACK-U |-row census live recount drifted"); // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430)
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
     }
