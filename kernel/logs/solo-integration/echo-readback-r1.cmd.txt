@@ -1,6 +1,9 @@
 TIMESTAMP: 2026-09-28 UTC
 BASE: 325619bb
 BRANCH: devin/1790601984-echo-verifier
+RUNNER: tools/check-echo-readback.sh --keep --timeout 1800
+COMMITS: 2d717162 (verifier, gate, pins, serial evidence)
+SCOPE: export refusal and current-injection binding in claimed-COM1 echo readback; no ABI or kernel production change
 VERDICT: PASS for local gates; independent review pending
 GATES: Python verifier fixtures 5/5 PASS; host 6839 passed / 0 failed / 19 ignored including the evidence pin; ABI freeze PASS; kernel default/virtio/bringup-self-tests/iommu-program and echo/shell/pm/vfs_server/tmpfs cargo checks PASS; veridian-vfs-proto 1191, microtensor-core 63, microtensor-kv-cache 15 library tests PASS; new QEMU TCG PASS with current-injection offset.
 TCG_COMMAND: tools/check-echo-readback.sh --keep --timeout 1800
