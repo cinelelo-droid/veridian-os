@@ -10666,6 +10666,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pm_failure_domain_r3",
         // Re-aim (rev-pm-register-1): review pin file admitted sorted.
         "r_rev_pm_register_1",
+        // Re-aim (rev-pm-register-r1-1): review pin file admitted sorted.
+        "r_rev_pm_register_r1_1",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11156,7 +11158,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
         "| rev-pm-register-1 |",
-
+        // Re-aim (rev-pm-register-r1-1): review ledger row admitted sorted.
+        "| rev-pm-register-r1-1 |",
         // Re-aim (rev-shell-envp-1): review ledger row admitted sorted.
         "| rev-shell-envp-1 |",
         "| rev-wave5 |",
@@ -12452,3 +12455,13 @@ pub mod r_pm_register_r1;
 // Every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_rev_shell_envp_1;
+
+// Re-aim (rev-pm-register-r1-1): the rev-pm-register-r1-1 decl
+// appends at END — hostile review of merged corr/pm-register-r1
+// (REV-PM-REGISTER-R1-1.md, SOUND 0c/0M/0m/1n): twin mint literal-
+// identical to the init-side R|W|G repair, grant_untyped guard
+// intact, re-derived pins sharp and unweakened, no other WRITE-only
+// bootstrap-untyped mint in tree, dispositions honest. Nit:
+// pin comments cite the self-CNode WRITE literal at 1082 chars
+// back (live: 1161 — conclusion still correct).
+pub mod r_rev_pm_register_r1_1;

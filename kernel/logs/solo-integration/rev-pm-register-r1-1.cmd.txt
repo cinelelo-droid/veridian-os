@@ -1,0 +1,79 @@
+# rev-pm-register-r1-1 — hostile review of merged corr/pm-register-r1
+# (R-PMREG-1 corrective: pm_loader twin bootstrap-untyped mint
+#  WRITE-only -> R|W|G under the grant_untyped arm).
+# lane: rev/pm-register-r1-1 off hoplite/parion-f1e092d0 (tip 978fe764)
+
+TIMESTAMP: 2026-09-28T04:50Z
+BASE: 978fe764
+BRANCH: rev/pm-register-r1-1
+COMMITS: rev-pm-register-r1-1: ×N
+SCOPE: review-only — zero production bytes moved. Reviewed squash
+       9d336025 + merge a2025ace. Deliverables:
+       docs/audits/REV-PM-REGISTER-R1-1.md (verdict SOUND 0c/0M/0m/1n),
+       kernel/tests/r01a-host/src/r_rev_pm_register_r1_1.rs (6 tests),
+       lib.rs MODS/ROWS sorted inserts + END decl, TRACK-U row at END,
+       this sidecar.
+
+VERDICT: SOUND — 0c/0M/0m/1n.
+  Twin mint literal-identical to init-side R|W|G repair (same source
+  CPTR, slot 1, badge 0, same spec.grant_untyped arm); guard still
+  narrows what it claims (spec predicate — the only program spec
+  stays grant_untyped:false, M-U-2b). Ceiling reasoning re-verified
+  at created_cap_rights (capability.rs:318): authority R|W|G lands
+  children at family&(auth|!{R,W,G})|(family&REVOKE) — identical to
+  the pre-narrowing ALL mint's children for every retypable family;
+  X|V stay dropped on the untyped cap itself.
+  Pin sharpness: all three re-derived pins assert the exact two-line
+  RW|GRANT literal AND !contains(WRITE.0) — needles absent/false at
+  pre-fix 4a81f5eb; strictness kept (two-line literal needle); the
+  self-CNode WRITE literal sits 1161 chars back, outside the 900
+  window — the !contains conjunct is sound.
+  Class closed: exactly two cnode_mint sites source
+  CPTR_BOOTSTRAP_UNTYPED (init/src/loader.rs:3187,
+  pm/src/pm_loader.rs:352), both R|W|G; every other untyped-CPTR
+  reference is a SYS_RETYPE use; provision_bootcheck_authority's
+  FRAME-untyped mint is ALL (pre-narrowing shape, not the class).
+  Dispositions honest: R-PMREG-2 delegation widening verified against
+  resolve_source_grantable (space.rs:2437) + IPC-transfer GRANT gate
+  (space.rs:1796); R-PMREG-3 site name + exact 10,290,784 figure +
+  REVOKE note landed in-file; R-PMREG-4 init-tx attribution consistent
+  with ok_or("invalid source capability pointer").
+  n-PMREG-R1-1 (nit): pin comments cite the self-CNode WRITE literal
+  at "1082 chars back"; live distance is 1161 — the conclusion
+  (outside the 900 window) is still correct. Doc-precision only.
+
+GATES:
+  (1) cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+      cargo test --manifest-path
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      tail: "test result: ok. 6478 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 7.17s"
+      (6472 at merge a2025ace + 6 new r_rev_pm_register_r1_1 tests;
+      an earlier pre-sidecar run showed the only failure as this
+      lane's own self-referential deliverables_present pin — expected)
+  (2) bash tools/check-abi-freeze.sh
+      tail: "PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated manifest
+      commit 3bb2feb4a4e3 — provenance walk empty
+      PASS: frozen surface identical to committed manifest (regen
+      provenance verified)"
+  (3) cargo check -p veridian-kernel --target x86_64-unknown-none
+      [--features virtio | --features bringup-self-tests |
+       --features iommu-program]
+      tails: "Finished `dev` profile [unoptimized + debuginfo]
+      target(s)" x4 (3.10s tip build + 3 feature profiles ok)
+      + cargo check -p veridian-shared / shell / userland_rt /
+      assistant / init / registry / bootcheck / pm — all Finished.
+  (4) crate tests from /tmp, same env:
+      veridian-vfs-core: "test result: ok. 1191 passed; 0 failed"
+      (+1 doctest pass)
+      microtensor-core:  "test result: ok. 63 passed; 0 failed"
+      microtensor-kv-cache: "test result: ok. 15 passed; 0 failed"
+
+NOTES:
+  No TCG evidence — no KVM on this box; review is static/mechanism
+  level, same standard as rev/pm-register-1. Zero `||` disjuncts
+  added (disjunct-admission census held at 17); zero central-table
+  census additions; zero production bytes moved.
