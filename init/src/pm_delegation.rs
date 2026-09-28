@@ -42,7 +42,8 @@ use crate::tar::TarArchive;
 use veridian_shared::pm_pack::*;
 use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::syscall_abi::{
-    EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED, FRAME_MAP_WRITE, SYS_CALL,
+    EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED, FRAME_MAP_WRITE,
+    FaultSnapshotAbi, SYS_CALL,
 };
 
 // ── pm's spec — init-root slots (all freed door/pool territory) ────
@@ -54,8 +55,8 @@ const PM_TCB_SLOT: u64 = 1060;
 /// pm's claim-anchor base — claims-free, so never consumed; occupies
 /// the vacated door-stack band head for self-documentation.
 const PM_ANCHOR_BASE: u64 = 1061;
-/// The watch's delete-refusal probe — a scratch TCB in init's root at
-/// the first free slot of the vacated door band past
+/// The watch's delete-refusal classifier — a scratch TCB in init's
+/// root at the first free slot of the vacated door band past
 /// `PM_PACK_SCRATCH_SLOT`. R-PFD-R1-1: `SYS_TCB_DELETE`'s
 /// refusal reason never reaches userland — the wire carries only
 /// 0/MAX and the class string survives only on the kernel-side
@@ -65,16 +66,18 @@ const PM_ANCHOR_BASE: u64 = 1061;
 /// scratch-TCB liveness bind (a bare retype-default TCB is read-only
 /// on the probed thread — the registry/tmpfs/spawn-door probe
 /// pattern). A live parked pm binds: the refusal was a transient
-/// door gate, so the delete is re-polled. An erased pm refuses
-/// "target tid not found" and a reaper-committed pm refuses "dying
-/// or gone" — both terminal for the door: any erase sweeps EVERY cap
-/// bound to pm's (idx, gen) including init's slot-1060 cap
-/// (`unbind_all_tcb_objects_bound_to`), and a COMMITTED pending exit
-/// is the reaper's own lifecycle (the door refuses
-/// `pending_exit_committed` until the exempt erase lands, after
-/// which the bound probe refuses forever). A confirmed probe refusal
-/// takes the already-deleted path — the foreign teardown already did
-/// the death-proof the delete exists for.
+/// door gate, so the delete is re-polled. A refused probe is split
+/// on PRESENCE (R-PFD-R2-1 — a bare `dying` read can sit inside a
+/// foreign deleter's mark→fail-restore window, which no yield count
+/// can bound): the watch re-reads the bound cap's recorded
+/// (idx, gen) via `SYS_TCB_FAULT_GET_SNAPSHOT`, which resolves only
+/// while pm's incarnation still occupies its slot. A resolve means
+/// the mark is mid-flight — transient; a refuse means the erase's
+/// binding sweep dead-bound the cap (erased — terminal) or pm's
+/// standing class is the snapshot-less committed exit (the reaper's
+/// own lifecycle — permanent by irrevocability). A presence-proven
+/// permanent verdict takes the already-deleted path — the foreign
+/// teardown already did the death-proof the delete exists for.
 const PM_PROBE_TCB_SLOT: u64 = 1063;
 /// pm's own staging span in init's root — the vacated spawn-pool
 /// band (the pool's slots are pm-root territory now, so init reuses
@@ -505,16 +508,20 @@ pub(crate) fn spawn_pm(archive: &TarArchive) {
 //   carries only 0/MAX, so the watch re-asks the bound probe's
 //   question by TID via `tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)` —
 //   binds iff pm's tid is live and un-dying. A refusal on a still-
-//   live pm is a transient gate: re-poll next yield. A refusal on a
-//   gone-or-committed pm (two consecutive probe refusals — one
-//   intervening yield covers a foreign deleter's transient `dying`
-//   mark) is PERMANENT: pm's (idx, gen) was already erased by a
-//   non-door eraser (which swept slot 1060's binding) or is owned by
-//   the reaper's exempt erase, so this delete can never land and the
-//   foreign teardown did the death-proof — the watch takes the
-//   already-deleted path (PM_DELETED + notify + handled) instead of
-//   flooding a refusal line once per yield forever. See
-//   docs/tracku/PM-FAILURE-DOMAIN.md for the per-class landing.
+//   live pm is a transient gate: re-poll next yield. A refused probe
+//   is split on presence (R-PFD-R2-1): `SYS_TCB_FAULT_GET_SNAPSHOT`
+//   on the slot-1060 cap resolves the recorded (idx, gen) only while
+//   pm's incarnation still occupies its slot — a resolve means a
+//   foreign deleter's `dying` mark is still in flight (transient:
+//   re-poll — the mark's own bound closes the window, so no yield
+//   count is trusted), and a refuse means the erase already
+//   committed (the sweep dead-bound the cap) or pm is committed to
+//   the reaper's exempt erase — either way PERMANENT, so this delete
+//   can never land and the foreign teardown did the death-proof: the
+//   watch takes the already-deleted path (PM_DELETED + notify +
+//   handled) instead of flooding a refusal line once per yield
+//   forever. See docs/tracku/PM-FAILURE-DOMAIN.md for the per-class
+//   landing.
 // * UNWEDGE — `OP_NOTIFY_EXIT` on init's badge-0 registry endpoint
 //   reports the dead tid; the registry re-proves it and tombstones
 //   the `pm` row, so the next LOOKUP gets a clean NOT_FOUND instead
@@ -543,7 +550,7 @@ static mut PM_TID: u64 = 0;
 /// `pm` lease is live until the erase lands.
 static mut PM_LOST: bool = false;
 /// Handled latch — set after `tcb_delete` returns success OR after a
-/// probe-confirmed permanent refusal (R-PFD-R1-1: a foreign erase /
+/// presence-proven permanent refusal (R-PFD-R1-1: a foreign erase /
 /// reaper-committed pm can never be deleted by this door again), so
 /// a refused delete is re-polled on later passes instead of being
 /// lost behind a consumed latch (R-PFD-1).
@@ -624,21 +631,27 @@ fn print_hex32(v: u64) {
 /// and every later LOOKUP fails clean instead of minting a cap that
 /// wedges its holder on an unserved door. The delete is a failable
 /// door whose refusals come in two classes (R-PFD-R1-1): TRANSIENT
-/// for a still-live pm (a mid-flight gate — re-poll next yield) and
-/// PERMANENT for a gone-or-reaper-committed pm (a foreign teardown
-/// already owns the death-proof — take the already-deleted path).
-/// The wire carries only 0/MAX, so the class is probed by re-asking
-/// the bound probe's question by TID via the armed scratch TCB. The
-/// handled marker and the notify fire only on a confirmed delete or
-/// a confirmed-permanent refusal. Never returns; the transition is
-/// handled once, then the loop idles on.
+/// for a still-live pm (a mid-flight gate or a foreign deleter's
+/// in-flight `dying` mark — re-poll next yield) and PERMANENT for a
+/// gone-or-reaper-committed pm (a foreign teardown already owns the
+/// death-proof — take the already-deleted path). The wire carries
+/// only 0/MAX, so the class is probed in two steps: the armed
+/// scratch TCB re-asks the bound probe's question by TID (live vs
+/// marked-or-gone), then — a bare refusal being ambiguous between a
+/// committed teardown and a mark window no yield count can bound
+/// (R-PFD-R2-1) — the bound cap's own presence is re-read via
+/// `SYS_TCB_FAULT_GET_SNAPSHOT`, which resolves the recorded
+/// (idx, gen) only while pm's incarnation still occupies its slot.
+/// The handled marker and the notify fire only on a confirmed
+/// delete or a presence-proven permanent refusal. Never returns;
+/// the transition is handled once, then the loop idles on.
 #[allow(unsafe_code)]
 pub(crate) fn watch_pm() -> ! {
-    // Refusal bookkeeping — both live across passes: a monotonic
-    // transient/unclassified refusal count (bounded print) and the
-    // probe-confirm latch for the permanent class.
+    // Refusal bookkeeping — a monotonic transient/unclassified/marked
+    // refusal count, bounded-printed. Permanence needs no latch of
+    // its own (R-PFD-R2-1): it is presence-proven fresh each pass,
+    // not confirmed across a yield count.
     let mut delete_refusals = 0u64;
-    let mut probe_refused = false;
     loop {
         let tid = unsafe { *core::ptr::addr_of!(PM_TID) };
         let mut lost = unsafe { *core::ptr::addr_of!(PM_LOST) };
@@ -667,14 +680,16 @@ pub(crate) fn watch_pm() -> ! {
         // notify and the handled marker. R-PFD-R1-1: a refusal is
         // classified before it retries — the wire carries only 0/MAX,
         // so the armed scratch-TCB probe re-asks the bound probe's
-        // question by TID. A live pm means a transient gate; a gone-
-        // or-committed pm (confirmed across one yield, covering a
-        // foreign deleter's transient `dying` mark) means the delete
-        // can never land — the foreign teardown already did the
-        // death-proof, so the watch takes the already-deleted path.
-        // Every refusal print carries its class + a monotonic count
-        // and is bounded by PM_REFUSAL_PRINT_BUDGET — no per-yield
-        // flood on any class.
+        // question by TID. A live pm means a transient gate; a
+        // refused probe splits on presence (R-PFD-R2-1 — a bare
+        // `dying` read can sit inside a mark window no yield count
+        // can bound): present-and-faulted means the mark is in
+        // flight, not-resolving means the erase committed or pm is
+        // reaper-owned — either way the delete can never land — the
+        // foreign teardown already did the death-proof, so the watch
+        // takes the already-deleted path. Every refusal print carries
+        // its class + a monotonic count and is bounded by
+        // PM_REFUSAL_PRINT_BUDGET — no per-yield flood on any class.
         if tid != 0 && lost && !deleted {
             if tcb_delete(PM_TCB_SLOT) != u64::MAX {
                 unsafe {
@@ -686,7 +701,6 @@ pub(crate) fn watch_pm() -> ! {
                 // Classification unavailable — the probe never armed
                 // at spawn — so a refusal's class is unknowable from
                 // userland: keep the blind retry with the same bound.
-                probe_refused = false;
                 delete_refusals += 1;
                 if delete_refusals <= PM_REFUSAL_PRINT_BUDGET {
                     print("[init] pm delete refused — unclassified (probe unarmed); retrying next yield, refusals=0x");
@@ -701,7 +715,6 @@ pub(crate) fn watch_pm() -> ! {
                 // window, held switch slot, migration, vCPU latch,
                 // committed-exit pre-reap window) — re-poll next
                 // yield.
-                probe_refused = false;
                 delete_refusals += 1;
                 if delete_refusals <= PM_REFUSAL_PRINT_BUDGET {
                     print("[init] pm delete refused — transient gate (probe: pm thread live); retrying next yield, refusals=0x");
@@ -710,27 +723,54 @@ pub(crate) fn watch_pm() -> ! {
                 } else if delete_refusals == PM_REFUSAL_PRINT_BUDGET + 1 {
                     print("[init] pm delete still refused — transient-gate prints past budget suppressed; retry continues silently\n");
                 }
-            } else if probe_refused {
-                // PERMANENT class, confirmed on the second consecutive
-                // probe refusal: pm's (idx, gen) is already erased
-                // (the sweep took slot 1060's binding) or committed
-                // to the reaper's exempt erase — either way this
-                // delete can never land and the foreign teardown owns
-                // the death-proof the delete exists for. Take the
-                // already-deleted path: latch, notify, handled.
-                unsafe {
-                    *core::ptr::addr_of_mut!(PM_DELETED) = true;
-                }
-                print("[init] pm delete refused permanently — pm already erased or reaper-committed; foreign teardown owns the proof\n");
-                notify_pm_exit(tid);
-                print("[init] pm failure handled — spawn surface closed\n");
             } else {
-                // First probe refusal — a foreign deleter's `dying`
-                // mark could still be mid-flight and fail-restore, so
-                // the permanent verdict waits one pass for
-                // confirmation.
-                probe_refused = true;
-                print("[init] pm delete refused — probe: pm thread gone or reaper-bound; confirming next yield\n");
+                // The probe refused — pm's tid is erased, dying-
+                // marked, or reaper-committed. R-PFD-R2-1: the mark
+                // alone is never the verdict — a foreign deleter's
+                // `dying` spans its lock-free mark→purge→capture→gate
+                // stretch, which no yield count can bound, so a
+                // two-pass confirm can latch inside one
+                // mark→fail→restore window. Presence is the proof
+                // instead: `SYS_TCB_FAULT_GET_SNAPSHOT` resolves the
+                // bound cap's recorded (idx, gen) only while pm's
+                // incarnation still occupies its slot — a live marked
+                // pm can never reach the permanent leg. The window's
+                // own bound closes the classification: a restore
+                // makes the next probe bind (transient), a commit
+                // dead-binds the cap (permanent).
+                let mut snap = FaultSnapshotAbi::default();
+                if tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX {
+                    // TRANSIENT-MARK: pm's faulted incarnation is
+                    // present — the refusal rides a foreign delete
+                    // still in flight. Re-poll next yield; the mark
+                    // restores (the probe rebinds) or the erase
+                    // commits (the cap dead-binds → permanent).
+                    delete_refusals += 1;
+                    if delete_refusals <= PM_REFUSAL_PRINT_BUDGET {
+                        print("[init] pm delete refused — transient mark (probe: pm thread present, dying-marked); retrying next yield, refusals=0x");
+                        print_hex32(delete_refusals);
+                        print("\n");
+                    } else if delete_refusals == PM_REFUSAL_PRINT_BUDGET + 1 {
+                        print("[init] pm delete still refused — transient-mark prints past budget suppressed; retry continues silently\n");
+                    }
+                } else {
+                    // PERMANENT class, presence-proven: pm's (idx,
+                    // gen) no longer resolves — the erase's binding
+                    // sweep dead-bound the cap — or pm is present
+                    // only as a committed exit (the snapshot-less
+                    // EXITED class, whose mark is irrevocable and
+                    // whose teardown is the reaper's own exempt
+                    // erase). Either way this delete can never land
+                    // and the foreign teardown owns the death-proof
+                    // the delete exists for. Take the
+                    // already-deleted path: latch, notify, handled.
+                    unsafe {
+                        *core::ptr::addr_of_mut!(PM_DELETED) = true;
+                    }
+                    print("[init] pm delete refused permanently — pm already erased or reaper-committed; foreign teardown owns the proof\n");
+                    notify_pm_exit(tid);
+                    print("[init] pm failure handled — spawn surface closed\n");
+                }
             }
         }
         yield_now();

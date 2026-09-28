@@ -28,10 +28,14 @@
 //!     `tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)`. Live pm binds →
 //!     TRANSIENT class (a mid-flight door gate — switch-out window,
 //!     switch slot, migration, vCPU latch) → bounded re-poll. Refused
-//!     probe → pm's tid is erased or reaper-committed ("target tid
-//!     not found" / "dying or gone") → PERMANENT class after one
-//!     confirm pass (a foreign deleter's transient `dying` mark can
-//!     fail-restore). The confirmed-permanent leg takes the
+//!     probe → pm's tid is erased, dying-marked, or reaper-committed
+//!     — split on presence by `SYS_TCB_FAULT_GET_SNAPSHOT` on the
+//!     slot-1060 cap (Re-aim (pm-failure-domain-r3): the two-pass/
+//!     one-yield confirm was a heuristic — a mark window has no
+//!     yield bound; presence-proven is the convergent mechanism).
+//!     Resolving pm's (idx, gen) → TRANSIENT-MARK → bounded re-poll;
+//!     failing to resolve → the erase committed or pm is
+//!     reaper-owned → PERMANENT. The presence-proven leg takes the
 //!     already-deleted path — PM_DELETED + notify_pm_exit + the
 //!     handled marker — because the foreign teardown already did the
 //!     death-proof the delete exists for.
@@ -131,38 +135,37 @@ mod tests {
         }
     }
 
-    /// R-PFD-R1-1 terminal path: a confirmed probe refusal takes the
+    /// R-PFD-R1-1 terminal path: a probe refusal takes the
     /// already-deleted handling — PM_DELETED, the notify, the handled
-    /// marker — and the confirm is two-pass (one intervening yield)
-    /// so a foreign deleter's transient `dying` mark cannot false-
-    /// latch the permanent class.
+    /// marker — only when it is presence-proven permanent.
+    /// Re-aim (pm-failure-domain-r3): the two-pass/one-yield confirm
+    /// latch is gone — a foreign deleter's mark window has no yield
+    /// bound, so permanence is proven by the bound cap's recorded
+    /// (idx, gen) no longer resolving (erase committed or pm
+    /// reaper-owned), which a live marked pm can never produce.
     #[test]
     fn permanent_refusal_takes_already_deleted_path() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        // Two-pass confirm: the latch exists per-pass and the
-        // permanent leg is gated on it.
+        // Presence oracle: a refused probe re-reads pm's bound cap
+        // via SYS_TCB_FAULT_GET_SNAPSHOT — a resolve means the mark
+        // window is still open (transient-mark re-poll); a refuse
+        // means the erase committed or pm is the committed exit.
+        let snap = watch
+            .find("tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX")
+            .expect("no presence oracle on the probe-refused leg");
         assert!(
-            flat(&watch).contains(&flat("let mut probe_refused = false;")),
-            "the confirm latch is missing"
-        );
-        let first = watch
-            .find("probe_refused = true")
-            .expect("no first-refusal confirm arm");
-        let term = watch
-            .find("} else if probe_refused {")
-            .expect("no confirmed-permanent leg");
-        assert!(
-            term > watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap(),
-            "the permanent leg must follow the probe"
+            snap > watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap(),
+            "the presence read must follow the refused probe"
         );
         assert!(
-            first > term,
-            "the first-refusal arm must sit in the probe-refused else leg"
+            !watch.contains("probe_refused"),
+            "the two-pass confirm latch survived — permanence must be presence-proven"
         );
-        // The permanent leg: latch → distinct print → notify →
-        // handled — PM_DELETED without a delete success.
-        let leg = &watch[term..];
+        // The permanent leg (the snapshot-refuse else): latch →
+        // distinct print → notify → handled — PM_DELETED without a
+        // delete success.
+        let leg = &watch[snap..];
         let mark = leg.find("PM_DELETED) = true").expect("no terminal latch");
         let print = leg
             .find("pm delete refused permanently")
@@ -198,34 +201,42 @@ mod tests {
         );
         let watch = section(&src, "fn watch_pm", "\n}\n");
         // Every per-refusal print sits inside a budget gate.
+        // Re-aim (pm-failure-domain-r3): three counted classes now —
+        // unarmed, transient-gate, transient-mark (R-PFD-R2-2: the
+        // unbudgeted first-refusal confirm print is gone).
         assert_eq!(
             watch.matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET").count(),
-            2,
+            3,
             "each printing retry class must be budget-gated"
         );
         assert_eq!(
             watch
                 .matches("delete_refusals == PM_REFUSAL_PRINT_BUDGET + 1")
                 .count(),
-            2,
+            3,
             "each class needs its one-shot suppression marker"
         );
         // The class-carrying prints exist and carry the count.
         for k in [
             "pm delete refused — transient gate (probe: pm thread live); retrying next yield, refusals=0x",
             "pm delete refused — unclassified (probe unarmed); retrying next yield, refusals=0x",
+            "pm delete refused — transient mark (probe: pm thread present, dying-marked); retrying next yield, refusals=0x",
             "pm delete still refused",
-            "pm delete refused — probe: pm thread gone or reaper-bound; confirming next yield",
             "pm delete refused permanently — pm already erased or reaper-committed; foreign teardown owns the proof",
         ] {
             assert!(watch.contains(k), "class-carrying print missing: {k}");
         }
         assert_eq!(
             watch.matches("print_hex32(delete_refusals)").count(),
-            2,
+            3,
             "the refusal count must be printed per class"
         );
-        // The pre-fix class-blind unbounded line is gone.
+        // The unbudgeted confirm print and the pre-fix class-blind
+        // unbounded line are both gone.
+        assert!(
+            !watch.contains("confirming next yield"),
+            "the unbudgeted confirm print returned — R-PFD-R2-2 regressed"
+        );
         assert!(
             !watch.contains("pm delete refused — retrying next yield\\n"),
             "the class-blind unbounded refusal print returned"
@@ -272,7 +283,9 @@ mod tests {
     fn doc_census_corrected_and_cleaner_path_documented() {
         let doc = read_anchor(DOC);
         for k in [
-            "probe-confirmed already-deleted path",
+            // Re-aim (pm-failure-domain-r3): permanence is presence-
+            // proven, not probe-confirm-counted.
+            "presence-proven already-deleted path",
             "the erase already ran in-stamp",
             "the foreign eraser owns the death-proof",
             "the committed exit is the reaper's own lifecycle",

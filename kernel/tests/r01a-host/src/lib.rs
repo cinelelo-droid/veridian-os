@@ -10624,6 +10624,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pm_failure_domain_r1",
         // Re-aim (pm-failure-domain-r2): r2 corrective pin file admitted sorted.
         "r_pm_failure_domain_r2",
+        // Re-aim (pm-failure-domain-r3): r3 corrective pin file admitted sorted.
+        "r_pm_failure_domain_r3",
         "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
@@ -11096,6 +11098,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-failure-domain-r2 |",
         // Re-aim (pm-failure-domain-r2-rev-1): re-review ledger row admitted sorted.
         "| pm-failure-domain-r2-rev-1 |",
+        // Re-aim (pm-failure-domain-r3): r3 corrective ledger row admitted sorted.
+        "| pm-failure-domain-r3 |",
         // Re-aim (pm-failure-domain-rev-1): review ledger row admitted sorted.
         "| pm-failure-domain-rev-1 |",
 
@@ -11310,7 +11314,7 @@ pub fn expected_count(path: &str) -> usize {
         // final truth (Wave A terminal shape, measured at the c6 base).
         "init/src/loader.rs" => 4_062, // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
-        "init/src/pm_delegation.rs" => 738, // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
+        "init/src/pm_delegation.rs" => 778, // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
         "init/src/runtime.rs" => 520, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper
@@ -12279,3 +12283,13 @@ pub mod r_rev_tcg_gate;
 // fix needs an ABI change); MOVE's no-source-right and REVOKE's
 // rightless contracts re-pinned as intentional.
 pub mod r_cnode_gates;
+// Re-aim (pm-failure-domain-r3): the r2-review corrective —
+// R-PFD-R2-1 fixed by presence-proving permanence
+// (SYS_TCB_FAULT_GET_SNAPSHOT resolves pm's bound (idx, gen) only
+// while the incarnation occupies its slot; a live marked pm can
+// never latch PERMANENT), R-PFD-R2-2 fixed by counting every
+// refusal print under PM_REFUSAL_PRINT_BUDGET, R-PFD-R2-3 fixed by
+// correcting the pack survey to the probe-inclusive band
+// 1064..1129. docs/audits/REV-PM-FAILURE-DOMAIN-R2.md,
+// docs/tracku/PM-FAILURE-DOMAIN.md.
+pub mod r_pm_failure_domain_r3;
