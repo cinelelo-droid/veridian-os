@@ -10690,6 +10690,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_spawn_runv",
         // Re-aim (spawn-runv-r1-rev): re-review pin file admitted sorted.
         "r_rev_spawn_runv_r1",
+        // Re-aim (rev-tcg-ci-1): review pin file admitted sorted.
+        "r_rev_tcg_ci_1",
         // Re-aim (tcg-gate-rev-1): review pin file admitted sorted.
         "r_rev_tcg_gate",
         // Re-aim (tcg-gate-r1-rev-1): re-review pin file admitted sorted.
@@ -11187,6 +11189,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-shell-envp-r1-1): re-review ledger row admitted sorted.
         "| rev-shell-envp-r1-1 |",
 
+        // Re-aim (rev-tcg-ci-1): review ledger row admitted sorted.
+        "| rev-tcg-ci-1 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
         "| rev-wave5 |",
@@ -12602,3 +12606,12 @@ pub mod r_rev_door_3_l2_1;
 // at END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_tcg_ci;
+// `r_rev_tcg_ci_1` — the rev/tcg-ci-1 hostile review of the merged
+// tcg-ci CI wiring (verdict SOUND — 0c/0M/2m/3n + external Actions
+// billing blocker): exit-code propagation, timeout-layer coherence,
+// every-push scope, no silent-skip vector, SHA pins + least privilege,
+// serial-evidence probe answers; defect pins d-TC1-1 (run dirs inside
+// cached target/) + d-TC1-2 (upload skipped on cancel) assert the fix
+// shape and fail on this tree. Decl appended at END — every prior
+// END-reaching reader carries the successor_admits hatch.
+pub mod r_rev_tcg_ci_1;
