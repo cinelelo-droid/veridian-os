@@ -257,15 +257,14 @@ mod tests {
             src.contains("fault snapshot is not available"),
             "the snapshot-None refuse leg moved — re-derive R-PFD-R3-1"
         );
-        // The current contract wording stays "presence-proven": the
-        // sharpened phrase is absent today.
-        for path in [INIT_PM, "docs/tracku/PM-FAILURE-DOMAIN.md"] {
-            let doc = read_anchor(path);
-            assert!(
-                !doc.contains("snapshot-bearing"),
-                "R-PFD-R3-1 wording landed — retire this nit pin"
-            );
-        }
+        // Re-aim (merge cnode-gates-d1 window): R-PFD-R3-1 wording
+        // landed — PM-FAILURE-DOMAIN.md now says the oracle is
+        // presence∧snapshot-bearing. Assert the fixed truth.
+        let doc = read_anchor("docs/tracku/PM-FAILURE-DOMAIN.md");
+        assert!(
+            doc.contains("snapshot-bearing"),
+            "R-PFD-R3-1 wording regressed"
+        );
     }
 
     /// R-PFD-R3-2 (n): the suppression marker is a global

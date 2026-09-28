@@ -563,7 +563,9 @@ static mut PM_PROBE_ARMED: bool = false;
 /// Transient-refusal print bound (R-PFD-R1-2): a refusal print
 /// carries its class and a monotonic count for the first
 /// `PM_REFUSAL_PRINT_BUDGET` refusals, then one suppression marker —
-/// a stuck gate can stall the delete but can never flood the UART.
+/// the shared `delete_refusals` counter makes the cut a single global
+/// first-crossing across classes (R-PFD-R3-2) — a stuck gate can
+/// stall the delete but can never flood the UART.
 const PM_REFUSAL_PRINT_BUDGET: u64 = 8;
 
 /// The watch's notify deadline — the door's own `notify_registry_exit`

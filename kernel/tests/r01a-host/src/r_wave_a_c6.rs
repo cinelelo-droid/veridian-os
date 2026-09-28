@@ -115,7 +115,8 @@ mod tests {
         // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-
         // proven permanent verdict + budgeted refusal prints in
         // pm_delegation.rs.
-        assert_eq!(total, 6_130, "init/src total LoC drifted ({total})"); // Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param
+        // Re-aim (r3-nits): +2 — R-PFD-R3-2 doc line in pm_delegation.
+        assert_eq!(total, 6_132, "init/src total LoC drifted ({total})"); // Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"
