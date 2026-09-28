@@ -1,0 +1,79 @@
+TIMESTAMP: 2026-09-28T09:55Z
+BASE: 42c65dfde8bfc5791d541ade20dde2a1986ff89a (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/tcg-smoke-2-r2
+VERDICT: PASS — REV-TCG-SMOKE-2-R1's m-TS2R1-1 closed (the r1 serial
+log is content-pinned and the r1 sidecar binds log_sha256= to the
+committed log's recomputed sha256) and both notes bound where honest
+(n-TS2R1-1 tree-wide `b" state=live` producer census; n-TS2R1-2
+live-pid uniqueness across distinct ps rows). Live TCG gate:
+markers-complete under the extended census.
+
+Lane corr/tcg-smoke-2-r2 — close REV-TCG-SMOKE-2-R1's m-TS2R1-1 (the
+lane's own serial evidence class re-opened by the minor) and bind the
+two notes:
+
+  m-TS2R1-1 CLOSED: r_tcg_smoke2_r1.rs's lane_bookkeeping no longer
+    pins the r1 serial log by `anchor_path().is_file()` alone — it
+    read_anchors the committed tcg-smoke-2-r1.serial.log and asserts
+    the probe answers live in it (`spawned bye pid=8 state=live`,
+    `wait pid=8 exited code=7`, `run nosuchprobe: no-such-program`,
+    all seven `  pid N live <name>` rows), and the r1 sidecar binds
+    a log_sha256= digest the re-derived r_rev_ts2_r1 defect pin verifies
+    by recomputing sha256sum of the committed log — a stale, empty,
+    or forged r1 log fails the pins.
+  n-TS2R1-1 BOUND: the `b" state=live` sole-producer census is
+    tree-wide — occurrences of the literal counted byte-wise across
+    every .rs outside kernel/tests (non-UTF-8 kernel/src/test.rs
+    cannot hide a producer) == 1, keyed in the central table as
+    census:state_live_b_literal. The SHELL producer-site asserts stay.
+  n-TS2R1-2 BOUND: probe_ps_census_dup_pid() bounds live-pid
+    uniqueness across DISTINCT live rows — `sort -u` dedupes a
+    re-asked `ps` first (identical re-printed rows stay legal), then
+    `awk '{print $2}' | sort | uniq -d` fails any pid shared by two
+    different live rows, surfaced as `ps_census_dup_pid=`.
+    probe_ps_census_bounded is now the extra-name AND dup-pid
+    conjunct, surfaced in the failure block and the report line.
+
+r_rev_ts2_r1's defect + nit pins were re-derived at repaired truth —
+CLOSED/BOUND wording, `Re-aim (tcg-smoke-2-r2)` marks, sha256sum
+recompute — never weakened. The new lane pin r_ts2_r2_corr.rs pins
+the repair shapes, the moved census cells (central-table users 92,
+TRACK-U rows 416, disjunct census held at 17, terminator held at 58),
+the r2 evidence, and the bookkeeping rows.
+
+GATES:
+  - host suite (cd /tmp; RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib):
+      6706 passed; 0 failed; 19 ignored. All r_rev_ts2_r1 pins PASS at
+      repaired truth (defect + nits re-derived); all 6 r_ts2_r2_corr
+      pins PASS; r_audit_pmint::tests::defect_pins is green on this
+      base tip (the F-PMINT-1 expected-red at the r1 lane's base was
+      healed by a successor lane).
+  - tools/check-abi-freeze.sh:
+      PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+      PASS: frozen surface identical to committed manifest (regen provenance verified)
+  - cargo check -p veridian-kernel --target x86_64-unknown-none:
+      Finished `dev` profile (default / virtio / bringup-self-tests / iommu-program — all four profiles clean)
+  - scoped crates (shared, shell, userland_rt, assistant, init, registry, bootcheck, pm):
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.21s
+  - crate tests from /tmp (RUST_MIN_STACK=16777216):
+      veridian-vfs-core: 1192 passed, 0 failed
+      microtensor-core:   63 passed, 0 failed
+      microtensor-kv-cache: 15 passed, 0 failed
+  - live TCG gate: TCG_SMOKE_PROBE_TIMEOUT=600 ./tools/check-boot-smoke.sh --keep
+    --log kernel/logs/solo-integration/tcg-smoke-2-r2.serial.log
+    Tail:
+      [check-boot-smoke] probes injected: ls, ps, run bye 7, run nosuchprobe
+      [check-boot-smoke] qemu stop reason: markers-complete (mode: claimed)
+      [check-boot-smoke] PASS — boot smoke markers verified (mode=claimed), no forbidden lines
+    Serial evidence (tcg-smoke-2-r2.serial.log) carries:
+      spawned bye pid=8 state=live
+      wait pid=8 exited code=7
+      run nosuchprobe: no-such-program
+      + seven `  pid N live <name>` census rows (registry, virtio_blk_driver,
+        vfs_server, console, tmpfs, shell, bootcheck) and no extras.
+    Result: PASS — the repaired markers bind on live TCG output, and the
+    new dup-pid bound passes on the real table.
+
+log_sha256=157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8  tcg-smoke-2-r2.serial.log

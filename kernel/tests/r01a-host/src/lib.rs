@@ -10772,6 +10772,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (tcg-smoke-2-r1): corrective pin file admitted sorted.
         "r_tcg_smoke2_r1",
         "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
+        "r_ts2_r2_corr", /* Re-aim (tcg-smoke-2-r2): corrective mod admitted sorted */
         "r_u13",
         "r_u14",
         "r_u15",
@@ -11283,6 +11284,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-smoke-2 |",
         // Re-aim (tcg-smoke-2-r1): corrective ledger row admitted sorted.
         "| tcg-smoke-2-r1 |",
+        // Re-aim (tcg-smoke-2-r2): corrective ledger row admitted sorted.
+        "| tcg-smoke-2-r2 |",
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| uart-rx |",
         // Re-aim (uart-rx-r1): corrective ledger row admitted sorted.
@@ -11439,6 +11442,11 @@ pub fn current_value(key: &str) -> &'static str {
         // both are AMBIENT-128 payload producers (payload_shell c2p,
         // payload_shmem c2p), outside the elevated wedge class.
         "census:bootcheck_ambient_push_yield_waits" => "2", // Re-aim (rev-uart-rx-r1-1): new key — ambient survivors of the R-URX-1 shape
+        // r_tcg_smoke2_r1 (n-TS2R1-1): `b" state=live` literal
+        // producers counted tree-wide — every .rs outside the pin
+        // harness (kernel/tests carries it in doc comments and
+        // needles only, never on the wire).
+        "census:state_live_b_literal" => "1", // Re-aim (tcg-smoke-2-r2): new key — tree-wide literal census
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -12814,3 +12822,14 @@ pub mod r_userlandrt_r1_corr;
 // design; n-TS2R1-1/2 bound at current truth. Decl appended at END —
 // every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_rev_ts2_r1;
+
+// Re-aim (tcg-smoke-2-r2): the corr/tcg-smoke-2-r2 corrective closes
+// REV-TCG-SMOKE-2-R1's m-TS2R1-1 (the r1 serial log is read_anchor'd
+// with the probe answers asserted and the r1 sidecar binds
+// log_sha256= to the committed log's sha256) and binds n-TS2R1-1
+// (sole-producer census widened to a tree-wide `b" state=live`
+// literal count via central-table key) and n-TS2R1-2 (the ps census
+// now fails a pid shared by two distinct live rows). Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_ts2_r2_corr;

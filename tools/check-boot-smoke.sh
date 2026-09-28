@@ -330,7 +330,21 @@ probe_ps_census_extra() {
     done < <(grep -aoE '  pid [0-9]+ live [^[:space:]]+' "$log_path" \
              | awk '{print $4}' | sort -u || true)
 }
-probe_ps_census_bounded() { [[ -z "$(probe_ps_census_extra)" ]]; }
+# n-TS2R1-2: the name-set bound detects foreign names, not foreign
+# rows — a live row under an extra/duplicate pid carrying a seeded
+# name (`  pid 99 live registry`, a domain recorded live twice)
+# passes the name bound. Bound the pid set too: across DISTINCT live
+# rows each pid must be unique (identical re-printed rows — a
+# re-asked `ps` repeating the same table — dedupe first and stay
+# legal). Prints each pid that carries two different live rows;
+# surfaced as ps_census_dup_pid=.
+probe_ps_census_dup_pid() {
+    grep -aoE '  pid [0-9]+ live [^[:space:]]+' "$log_path" \
+        | sort -u | awk '{print $2}' | sort | uniq -d || true
+}
+probe_ps_census_bounded() {
+    [[ -z "$(probe_ps_census_extra)" && -z "$(probe_ps_census_dup_pid)" ]]
+}
 
 # Forbidden shapes: uppercase-only so OVMF's lowercase "failed to load
 # Boot0001" probe noise cannot false-positive; FATAL/PANIC prints are
@@ -840,8 +854,17 @@ if [[ "$claim_mode" == "claimed" ]]; then
     # mis-recorded `live`) fails loud instead of passing silently.
     if ! probe_ps_census_bounded; then
         ps_extra="$(probe_ps_census_extra | paste -sd, -)"
-        say "UNEXPECTED ps live rows outside seed census: $ps_extra"
-        echo "ps_census_extra=$ps_extra" >> "$cmd_side"
+        if [[ -n "$ps_extra" ]]; then
+            say "UNEXPECTED ps live rows outside seed census: $ps_extra"
+            echo "ps_census_extra=$ps_extra" >> "$cmd_side"
+        fi
+        # n-TS2R1-2: a pid shared by two distinct live rows fails the
+        # same `ps` class under its own sidecar key.
+        ps_dup="$(probe_ps_census_dup_pid | paste -sd, -)"
+        if [[ -n "$ps_dup" ]]; then
+            say "UNEXPECTED ps live rows sharing a pid: $ps_dup"
+            echo "ps_census_dup_pid=$ps_dup" >> "$cmd_side"
+        fi
         fail=1
     fi
 else
@@ -913,7 +936,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
     probe_ps_rows_answered || say "  expected-but-absent: ps live proc rows (${PROBE_PS_ROWS[*]})"
     probe_run_exit_answered || say "  expected-but-absent: wait pid=N exited code=7 (pid-bound to a spawned ACK)"
     probe_bogus_answered || say "  expected-but-absent: $PROBE_BOGUS_LINE"
-    probe_ps_census_bounded || say "  unexpected-present: ps live rows $(probe_ps_census_extra | paste -sd, -)"
+    probe_ps_census_bounded || say "  unexpected-present: ps live rows $(probe_ps_census_extra | paste -sd, -) dup-pids $(probe_ps_census_dup_pid | paste -sd, -)"
 else
     report_markers=("${SMOKE_SPINE[@]}" "${SMOKE_SPINE_EXT[@]}" "${PM_CHAIN[@]}"
                     "${SMOKE_PRESENCE[@]}" "${CHOREO_EXPECT[@]}" "veridian> ")

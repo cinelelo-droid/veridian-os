@@ -41,11 +41,19 @@
 //!            `SPAWN_WAIT_POLLS` bound; a slower host fails loud as
 //!            `run-exit`. The fix lives in userland_rt/pm, not the
 //!            gate.
+//!
+//!   Re-aim (tcg-smoke-2-r2): m-TS2R1-1 closed — the r1 serial log is
+//!            content-pinned (probe answers asserted) and the r1
+//!            sidecar binds log_sha256=; n-TS2R1-1 bound — the
+//!            sole-producer census is tree-wide over the
+//!            `b" state=live` literal (census:state_live_b_literal);
+//!            n-TS2R1-2 bound — the ps census also fails a pid
+//!            shared by two distinct live rows.
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor};
-    use crate::successor_admits;
+    use crate::source_pins::{read_anchor, repo_root};
+    use crate::{current_value, successor_admits};
 
     const SCRIPT: &str = "tools/check-boot-smoke.sh";
     const SHELL: &str = "shell/src/main.rs";
@@ -55,7 +63,6 @@ mod tests {
     const DOC: &str = "docs/tracku/TCG-SMOKE-2.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/tcg-smoke-2-r1.cmd.txt";
-    const SERIAL: &str = "kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     /// m-TS2-1 closed: the spawn marker carries the ACK-tail-only
@@ -84,6 +91,43 @@ mod tests {
         assert!(
             shell.contains("let live = b\" state=live\\r\\n\";"),
             "ACK tail write lost the state=live fragment"
+        );
+        /* Re-aim (tcg-smoke-2-r2): n-TS2R1-1 — the census guards the
+           producer SET, not just the producer site: count the
+           `b" state=live` literal over every .rs outside the pin
+           harness (kernel/tests carries it only inside doc comments
+           and needle strings — never on the wire). A producer landing
+           in pm/kernel/init, or assembled under a different literal
+           shape anywhere in the tree, now moves this cell. */
+        let mut producers = 0usize;
+        let mut stack = vec![repo_root()];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("tree unreadable") {
+                let p = e.expect("dirent").path();
+                let s = p.to_string_lossy().replace('\\', "/");
+                if p.is_dir() {
+                    if !s.contains("/.git")
+                        && !s.ends_with("/target")
+                        && !s.contains("kernel/tests")
+                    {
+                        stack.push(p);
+                    }
+                } else if s.ends_with(".rs") && !s.contains("kernel/tests") {
+                    // byte-wise: a non-UTF-8 .rs (kernel/src/test.rs)
+                    // can't hide a producer either.
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    producers += bytes
+                        .windows(b"b\" state=live".len())
+                        .filter(|w| *w == b"b\" state=live")
+                        .count();
+                }
+            }
+        }
+        assert_eq!(
+            producers.to_string(),
+            current_value("census:state_live_b_literal"),
+            "the ` state=live` wire fragment gained a producer tree-wide — \
+             the marker is borrowable again"
         );
     }
 
@@ -225,11 +269,37 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
-        // The lane ships its live TCG run evidence (force-added past
-        // the *.log gitignore, per evidence-runs convention).
-        assert!(
-            anchor_path(SERIAL).is_file(),
-            "live serial log missing — the lane ships its run evidence"
-        );
+        /* Re-aim (tcg-smoke-2-r2): m-TS2R1-1 closed — the lane's own
+           serial evidence is content-pinned like the reviewed log it
+           repaired: read_anchor the committed r1 log and assert the
+           probe answers live in it (existence-only pinning cannot
+           return). The sidecar's `log_sha256=` binding is pinned by
+           r_ts2_r2_corr + the re-derived r_rev_ts2_r1 defect pin. */
+        let serial =
+            read_anchor("kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log");
+        for needle in [
+            "spawned bye pid=8 state=live",
+            "wait pid=8 exited code=7",
+            "run nosuchprobe: no-such-program",
+        ] {
+            assert!(serial.contains(needle), "r1 serial lost {needle:?}");
+        }
+        for row in [
+            "registry",
+            "virtio_blk_driver",
+            "vfs_server",
+            "console",
+            "tmpfs",
+            "shell",
+            "bootcheck",
+        ] {
+            let suffix = format!(" live {row}");
+            assert!(
+                serial
+                    .lines()
+                    .any(|l| l.trim_end().starts_with("  pid ") && l.trim_end().ends_with(&suffix)),
+                "r1 serial lost the live row for {row}"
+            );
+        }
     }
 }
