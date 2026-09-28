@@ -109,7 +109,10 @@ mod tests {
         // pm_delegation.rs.
         // Re-aim (least-privilege): +19 — ten ALL-mint narrowings +
         // provenance comments in loader.rs.
-        assert_eq!(total, 5_957, "init/src total LoC drifted ({total})");
+        // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal
+        // classification probe + bounded class prints in
+        // pm_delegation.rs.
+        assert_eq!(total, 6_089, "init/src total LoC drifted ({total})");
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"

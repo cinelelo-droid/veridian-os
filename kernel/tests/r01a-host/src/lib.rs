@@ -10618,6 +10618,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pm_failure_domain", /* Re-aim (pm-failure-domain): this lane's mod admitted sorted */
         // Re-aim (pm-failure-domain-r1): r1 corrective pin file admitted sorted.
         "r_pm_failure_domain_r1",
+        // Re-aim (pm-failure-domain-r2): r2 corrective pin file admitted sorted.
+        "r_pm_failure_domain_r2",
         "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
@@ -11075,6 +11077,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-failure-domain-r1 |",
         // Re-aim (pm-failure-domain-r1-rev-1): re-review ledger row admitted sorted.
         "| pm-failure-domain-r1-rev-1 |",
+        // Re-aim (pm-failure-domain-r2): r2 corrective ledger row admitted sorted.
+        "| pm-failure-domain-r2 |",
         // Re-aim (pm-failure-domain-rev-1): review ledger row admitted sorted.
         "| pm-failure-domain-rev-1 |",
 
@@ -11288,7 +11292,7 @@ pub fn expected_count(path: &str) -> usize {
         // final truth (Wave A terminal shape, measured at the c6 base).
         "init/src/loader.rs" => 4_062, // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
-        "init/src/pm_delegation.rs" => 606, // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
+        "init/src/pm_delegation.rs" => 738, // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 318, // Re-aim (pm-domain): init->pm move
         "pm/src/proc_table.rs" => 251, // Re-aim (pm-domain): init->pm move
         "init/src/runtime.rs" => 520, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper
@@ -12169,3 +12173,20 @@ pub mod r_rev_pm_failure_domain_r1;
 // (loader ×10, pm_loader ×2, kernel MSI mint ×1 — flagged cap-graph
 // machinery), residuals documented and pinned.
 pub mod r_least_privilege;
+
+// Re-aim (pm-failure-domain-r2): corr/pm-failure-domain-r2 — the
+// corrective for R-PFD-R1-1 (the delete re-poll had no permanent-
+// refusal class: a post-foreign-erase bound-probe refusal — the
+// binding sweep dead-binds slot 1060 — or a reaper-committed pm
+// would spin the class-blind refusal print once per yield forever,
+// PM_DELETED/notify/handled never firing). Fixed init-side with no
+// wire/ABI change: a spawn-armed scratch-TCB probe at init-root
+// slot 1063 (PM_PROBE_TCB_SLOT) re-asks the bound probe's question
+// by TID on each refusal — live pm binds (transient gate, bounded
+// re-poll), gone-or-committed pm refuses twice consecutively
+// (permanent: the foreign teardown owns the death-proof) → the
+// watch takes the already-deleted path. Refusal prints carry their
+// class + a monotonic count under PM_REFUSAL_PRINT_BUDGET plus one
+// suppression marker; the doc's KILLED/EXITED census rows are
+// corrected to the real per-class path.
+pub mod r_pm_failure_domain_r2;

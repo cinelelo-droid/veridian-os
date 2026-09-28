@@ -29,10 +29,12 @@ the rest.
 
 Landed: **A, bounded**. init watches; on a terminal pm record it
 deletes pm's thread (the death-proof the registry's janitor arm
-needs — retried once per yield until the failable delete lands,
-with the handled marker and the notify gated on it) and reports
-the tid via `OP_NOTIFY_EXIT`; the `pm` row tombstones and every
-later LOOKUP answers NOT_FOUND. No respawn — justified below.
+needs — retried once per yield while the refusal stays transient;
+a probe-confirmed permanent refusal — pm already erased by a
+foreign eraser or committed to the reaper — takes the same
+already-deleted handling) and reports the tid via `OP_NOTIFY_EXIT`;
+the `pm` row tombstones and every later LOOKUP answers NOT_FOUND.
+No respawn — justified below.
 
 ## The mechanism
 
@@ -68,6 +70,36 @@ terminal loop calls `pm_delegation::watch_pm()` (the former bare
    until it lands (the yield gives the parked thread's core the
    time to finish its save); a refusal prints distinctly and only a
    confirmed delete fires the notify and the handled marker.
+   Refusals are classified, not retried blind (R-PFD-R1-1 fix): the
+   wire carries only 0/MAX — the refusal reason survives only on
+   the kernel-side `[SYSCALL]` line — so the watch re-asks the
+   bound probe's question by TID instead. `spawn_pm` mints a
+   scratch TCB at init-root slot 1063 (`PM_PROBE_TCB_SLOT`, the
+   first free slot of the vacated door band past
+   `PM_PACK_SCRATCH_SLOT`) and arms it by binding to the live
+   `pm_tid`; on each refusal the watch calls
+   `tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)`. A live pm binds —
+   the refusal was a transient gate (the list above) and the delete
+   is re-polled next yield. A refused probe means pm's tid is gone
+   or reaper-bound — the two permanence classes: a foreign erase
+   sweeps EVERY cap bound to pm's (idx, gen) including slot 1060
+   (`unbind_all_tcb_objects_bound_to`), so the bound probe refuses
+   forever; and a COMMITTED pending exit is the reaper's own
+   lifecycle, refused at `pending_exit_committed` until the exempt
+   erase lands, after which the bound probe refuses forever. The
+   permanent verdict confirms across one yield (a foreign deleter's
+   transient `dying` mark can fail-restore), then the watch takes
+   the already-deleted path — the foreign teardown already did the
+   death-proof the delete exists for: `PM_DELETED`, the notify, the
+   handled marker. A never-armed probe keeps the bounded
+   blind-retry posture. Every refusal print carries its class and a
+   monotonic count and stops at `PM_REFUSAL_PRINT_BUDGET` (8) plus
+   one suppression marker — no class can flood the UART. The truly
+   clean mechanism — a refusal reason on the wire, or
+   `SYS_TCB_DELETE` treating an already-erased bound thread
+   (dead-breadcrumb) as idempotent success — is a §13-adjacent
+   door-semantics amendment, documented here and deliberately not
+   taken without orchestrator sign-off.
 3. **UNWEDGE.** `OP_NOTIFY_EXIT` on init's own badge-0 registry
    endpoint cap (`CPTR_REGISTRY_ENDPOINT`), deadline-armed at the
    door's own bound — 400 ms per blocking leg (r15 is re-armed at
@@ -84,11 +116,12 @@ terminal loop calls `pm_delegation::watch_pm()` (the former bare
    (tombstone + deposit revoke of *all* pm-owned rows without
    consult traffic).
 4. **Twice-latched.** `PM_LOST` latches the death report;
-   `PM_DELETED` latches only after the delete lands, and only then
-   do the notify and the handled marker fire. Afterwards the loop
-   idles exactly as before. `PM_TID == 0` (pm never spawned) keeps
-   the watch inert. Boundary: a terminal record is not irrevocable
-   — `SYS_TCB_FAULT_REPLY` can take a `Faulted` thread back to
+   `PM_DELETED` latches only after the delete lands or a permanent
+   refusal is probe-confirmed, and only then do the notify and the
+   handled marker fire. Afterwards the loop idles exactly as
+   before. `PM_TID == 0` (pm never spawned) keeps the watch inert.
+   Boundary: a terminal record is not irrevocable —
+   `SYS_TCB_FAULT_REPLY` can take a `Faulted` thread back to
    `Ready`, so the latch assumes death-is-permanent; unreachable
    today because init holds pm's only TCB cap (slot 1060) and never
    fault-replies.
@@ -142,9 +175,9 @@ own roots, not pm's.
 
 | pm terminal state | watch sees | watch does |
 |---|---|---|
-| panic / ring-3 fault | FAULTED record | marker → TCB_DELETE (retried per yield until it lands) → NOTIFY_EXIT → tombstone |
-| kernel teardown / kill | KILLED record | same |
-| clean exit | EXITED record | same (unreachable today) |
+| panic / ring-3 fault | FAULTED record | marker → TCB_DELETE (retried per yield while the refusal stays a transient gate — the only refusal class FAULTED can raise today) → NOTIFY_EXIT → tombstone |
+| kernel teardown / kill | KILLED record | marker → TCB_DELETE refuses permanently (the erase already ran in-stamp; the binding sweep dead-bound slot 1060) → probe-confirmed already-deleted path → NOTIFY_EXIT → tombstone (the foreign eraser owns the death-proof) |
+| clean exit | EXITED record | marker → TCB_DELETE refuses permanently (the committed exit is the reaper's own lifecycle; its exempt erase dead-binds the cap) → probe-confirmed already-deleted path → NOTIFY_EXIT → tombstone (unreachable today — no pm-side `process_exit` call site) |
 | parked pre-serve (`park()`) | none — thread live | nothing (never registered; lookups already clean) |
 | live-lock in `serve` | none — undetectable | nothing (§13-class residual) |
 | never spawned | n/a | watch inert (`PM_TID == 0`) |
