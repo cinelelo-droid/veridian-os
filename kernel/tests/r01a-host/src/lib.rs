@@ -10689,6 +10689,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pmint_r1",
         // Re-aim (rev-probe-death-siblings): review pin file admitted sorted.
         "r_rev_probe_death_siblings",
+        // Re-aim (rev-registry-2-r1): review pin file admitted sorted.
+        "r_rev_registry_2_r1",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11247,6 +11249,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-pm-register-r1-1 |",
         // Re-aim (rev-probe-death-siblings): review ledger row admitted sorted.
         "| rev-probe-death-siblings |",
+        // Re-aim (rev-registry-2-r1): review ledger row admitted sorted.
+        "| rev-registry-2-r1 |",
         // Re-aim (rev-shell-envp-1): review ledger row admitted sorted.
         "| rev-shell-envp-1 |",
         // Re-aim (rev-shell-envp-r1-1): re-review ledger row admitted sorted.
@@ -12974,3 +12978,11 @@ pub mod r_audit_merge14;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch. Re-aim (rev-probe-death-siblings).
 pub mod r_rev_probe_death_siblings;
+// Re-aim (rev-registry-2-r1): the rev/registry-2-r1 hostile review of
+// merged corr/registry-2-r1 (lane squash d67c6c7f, merge 4348e769 —
+// closes AUDIT-REGISTRY-2's F-ARG2-1/2/3; report
+// docs/audits/REV-REGISTRY-2-R1.md) — verdict SOUND 0c/0M/0m/4n, pins
+// at kernel/tests/r01a-host/src/r_rev_registry_2_r1.rs. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_registry_2_r1;

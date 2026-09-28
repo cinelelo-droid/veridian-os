@@ -606,12 +606,12 @@ mod tests {
                 }
             }
         }
-        assert_eq!(users, 100, "central-table user census drifted"); // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99)
+        assert_eq!(users, 101, "central-table user census drifted"); // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100)
         let track = read_anchor(TRACKER);
         let rows = track
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 429, "TRACK-U |-row census drifted"); // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428)
+        assert_eq!(rows, 430, "TRACK-U |-row census drifted"); // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429)
     }
 }
