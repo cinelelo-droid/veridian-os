@@ -10508,6 +10508,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib3",
         "r_contrib4",
         "r_corr_bookkeeping_nits", /* Re-aim (corr-bookkeeping-nits): this lane's pin mod admitted sorted */
+        // Re-aim (corr2-bookkeeping-nits): this lane's mod admitted sorted.
+        "r_corr2_bookkeeping_nits",
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11236,6 +11238,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| post-wavec-corr2-runner |",
         "| corr-bookkeeping-nits |", /* Re-aim (corr-bookkeeping-nits): this lane's ledger row admitted sorted */
+        // Re-aim (corr2-bookkeeping-nits): this lane's ledger row admitted sorted.
+        "| corr2-bookkeeping-nits |",
         "| corr-echo-verifier-nits |", /* Re-aim (corr-echo-verifier-nits): this lane's ledger row admitted sorted */
         "| echo-readback-r1 |",
         "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
@@ -13058,3 +13062,12 @@ pub mod r_corr_bookkeeping_nits;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev2_corr_bookkeeping_nits;
+
+// Corrective closing the re-review's n-RBN1-1: the repaired
+// corr-echo-verifier-nits.cmd.txt GATES field records the finished
+// 6852/0/19 result instead of "host suite pending — see lane PR".
+// Record-only lane — zero production/tool bytes. Pins at
+// kernel/tests/r01a-host/src/r_corr2_bookkeeping_nits.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr2_bookkeeping_nits;
