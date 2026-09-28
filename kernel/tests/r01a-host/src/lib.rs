@@ -10750,6 +10750,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_user_elf_args",
         // Re-aim (rev-vfs-reap): re-review pin file admitted sorted.
         "r_rev_vfs_reap",
+        "r_rev_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -10877,6 +10878,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_audit1",
         "r_vmm_corr",
         "r_vmm_rev1",
+        "r_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_wave4_corr",
@@ -11125,6 +11127,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
+        "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11307,6 +11310,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
         "| rev-wave5 |",
+        "| rev-w1-dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
         "| sch-r1-corr |",
@@ -13107,6 +13111,26 @@ pub mod r_rev2_corr_echo_gate_defaults;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr2_echo_gate_defaults;
+
+// W1 dma-unmap-tcg: the TCG unmap→reclaim consumer leg — the R0_14
+// audit's named carry ("the TCG leg rides the first in-tree consumer")
+// run verbatim under QEMU-TCG and the serial committed at
+// kernel/logs/tcg-dma-unmap/. Pins at
+// kernel/tests/r01a-host/src/r_w1_dma_unmap_tcg.rs; lane doc at
+// docs/tracku/W1_DMA_UNMAP_TCG.md; sidecar at
+// kernel/logs/solo-integration/dma-unmap-tcg.cmd.txt. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w1_dma_unmap_tcg;
+
+// rev-w1-dma-unmap-tcg: hostile independent review of
+// feat/w1-dma-unmap-tcg (PR #23) — SOUND 0c/0M/0m/2n; review doc at
+// docs/reviews/REVIEW-W1-DMA_UNMAP_TCG.md; pins at
+// kernel/tests/r01a-host/src/r_rev_w1_dma_unmap_tcg.rs; sidecar at
+// kernel/logs/solo-integration/rev-w1-dma-unmap-tcg.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w1_dma_unmap_tcg;
 
 // W1 reclaim-thread (G-19-1 / R-20-1) — the dedicated kernel reclaim
 // thread: doors keep claim + enqueue only, the thread runs the ratified

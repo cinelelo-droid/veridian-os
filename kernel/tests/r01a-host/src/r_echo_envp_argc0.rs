@@ -158,7 +158,7 @@ mod tests {
         assert!(successor_admits("| echo-envp-argc0 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            442 /* Re-aim (corr2-echo-gate-defaults): +1 END row */ /* Re-aim (w1-reclaim-thread): +1 END row */ /* Re-aim (echo-bounds): +1 END row */
+            444 /* Re-aim (corr2-echo-gate-defaults): +1 END row */ /* Re-aim (w1-reclaim-thread): +1 END row */ /* Re-aim (echo-bounds): +1 END row */
         );
     }
 }

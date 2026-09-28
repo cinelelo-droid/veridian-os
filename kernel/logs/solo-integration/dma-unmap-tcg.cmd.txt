@@ -1,0 +1,94 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 83cfef9f (origin/wave1/integration == origin/corr2/echo-gate-defaults-rev2 tip)
+BRANCH: feat/w1-dma-unmap-tcg
+VERDICT: the R0_14 gate audit's named carry run verbatim under TCG —
+  "**TCG unmap→reclaim consumer** (zero in-tree `virtio_dma_unmap`
+  callers post-39.4) — the TCG leg rides the first in-tree consumer".
+  The first in-tree consumer is 41-ev's `vblk_ev_unmap_reclaim` arc
+  (vmm_smoke/src/pt_leg.rs), driven by the established
+  tools/run-r38-2-tcg.sh under --init-features ptvblk: every
+  iteration's serial carries the leg's named bounds in order
+  (live map → ev unmap ok → ev remap ok → ev unmap-stale ok →
+  ev unmap-zero refused → live armed). Evidence class TCG.
+SCOPE: evidence-only — zero production/tool bytes. Committed:
+  kernel/logs/tcg-dma-unmap/ (r1/r2/r3 serial + runner cmd.txt
+  sidecar), docs/tracku/W1_DMA_UNMAP_TCG.md,
+  kernel/tests/r01a-host/src/r_w1_dma_unmap_tcg.rs +
+  `pub mod r_w1_dma_unmap_tcg;` at lib.rs END, one TRACK-U END row
+  (census 441→442; MODS/ROWS admissions + `rows, N` cells left to the
+  integrator's batch per the W1 convention).
+
+DOWNSTREAM WEDGE — recorded verbatim, not this lane's bound:
+  iter{1,2,3}_marker_chains=broken in the runner sidecar. Every
+  missing marker is downstream of this lane's leg; the cause is one
+  deterministic line, identical across iterations:
+    [CAP] retype_into_slot: untyped failure source=1 dest_slot=499
+      requested_type=Notification size_bits=6 count=1 base=0xc800000
+      watermark=4194304 size=4194304 free=0
+      error=insufficient memory in Untyped region
+    [init-choreo] FATAL: doorbell retype failed - pending choreo
+      program undelivered; sync-parked drivers wedge
+  wave-a-c4 (ce06c7ec) delivers the choreo program via a Notification
+  retype at init slot CHOREO_DOORBELL_SLOT=499
+  (init/src/loader.rs deliver_bootcheck_choreo). The ptvblk fixture's
+  4 MiB root untyped pool is fully carved at that point (free=0 —
+  preexisting: r41-ev's pre-c4 ptvblk-ir1 logs show the same
+  watermark with four tolerated retype failures each), so the new
+  must-succeed consumer has zero headroom and its handler is FATAL.
+  Absent verbatim: pt vblk gen1 handle dead, pt vblk attach,
+  pt fault domain/attach, pt leg complete, all [init-pt]
+  revoke/re-claim/choreography complete arcs. No serial-interleave
+  signature — no DQ-34-6(i) retry fired; the break is evidence.
+  This lane is the first ptvblk TCG exercise of the doorbell path
+  (wave-a-c4's sidecar: "TCG: not run this lane"). Finding for the
+  integrator — not fixed here (evidence-only).
+
+GATES:
+
+== gate 1: host pin suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 6458 passed; 410 failed; 19 ignored; 0 measured; 0 filtered out
+  — every failure is the W1 batched re-aim class on this head:
+  END-row/END-mod/census/successor-list pins whose
+  successor_admits hatches do not yet name this lane (the
+  integrator's batch re-aims them). This lane's own pins:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_w1_dma_unmap_tcg
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+exit=0
+
+== gate 3: kernel check x4 feature profiles ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features ""
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+== gate 4: other touched workspace members ==
+none — docs/logs/host-pins only (r01a-host compiles under gate 1).
+
+== gate 5: the TCG leg itself ==
+$ tools/run-r38-2-tcg.sh --run-root kernel/logs/tcg-dma-unmap --init-features ptvblk --intremap 1 --smp 1 --repeat 3 --timeout 300
+backend=QEMU-TCG (qemu-system-x86_64 6.2.0, -accel tcg -cpu
+  qemu64,+svm,+npt, q35, intel-iommu intremap=on, virtio-blk-pci
+  iommu_platform, OVMF_CODE_4M, COM1 stdio, -display none)
+iter{1,2,3}_exit_status=124 (timeout is the designed exit)
+iter{1,2,3}_marker_chains=broken (downstream wedge — see above)
+exit_status=0
+serial verbatim per iteration:
+  [vmm_smoke] pt vblk live map iova=0x40020000
+  [vmm_smoke] pt vblk ev unmap iova=0x40020000 ok
+  [vmm_smoke] pt vblk ev remap iova=0x40020000 ok
+  [vmm_smoke] pt vblk ev unmap-stale iova=0x40021000 ok
+  [vmm_smoke] pt vblk ev unmap-zero refused
+  [vmm_smoke] pt vblk live armed
+  [vmm_smoke] pt legs done
+full sidecar: kernel/logs/tcg-dma-unmap/r38-2-pttcg.cmd.txt
