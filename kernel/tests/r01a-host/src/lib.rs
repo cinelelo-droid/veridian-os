@@ -10662,6 +10662,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (pm-failure-domain-r2-rev-1): re-review pin file admitted sorted.
         "r_rev_pm_failure_domain_r2",
         "r_rev_pm_failure_domain_r3",
+        // Re-aim (rev-pm-register-1): review pin file admitted sorted.
+        "r_rev_pm_register_1",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11145,6 +11147,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
+        // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
+        "| rev-pm-register-1 |",
         "| rev-wave5 |",
         "| sch-r1-corr |",
         "| sch-rev-1 |",
@@ -12410,3 +12414,8 @@ pub mod r_rev_door3_1;
 // `[BYE] env K=V` end-to-end. Decl appended at END — every prior
 // END-reaching reader carries the successor_admits hatch.
 pub mod r_shell_envp;
+// Re-aim (rev-pm-register-1): hostile review of merged diag/pm-register
+// (verdict SOUND 0c/0M/1m/3n — R|W|G mint provably minimal under
+// created_cap_rights; pm_loader twin mint stays armed WRITE-only, pinned
+// at current truth as R-PMREG-1).
+pub mod r_rev_pm_register_1;
