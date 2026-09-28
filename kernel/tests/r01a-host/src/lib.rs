@@ -10512,6 +10512,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
+        "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -10756,6 +10757,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w1_linux_guest_kvm", /* Re-aim (merge-w1-linux-guest-kvm): review pin mod admitted sorted */
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
+        "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -10887,6 +10889,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w1_linux_guest_kvm", /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
+        "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11136,6 +11139,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
+        "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11318,12 +11322,13 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
+        "| rev-w1-dma-unmap-tcg |", /* Re-aim (merge-w1-vmx-exec-kvm): resorted — rev-w1-* before rev-wave5 */
         // Re-aim (rev-w1-linux-guest-kvm): review ledger row admitted sorted.
         "| rev-w1-linux-guest-kvm |",
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
+        "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
         "| rev-wave5 |",
-        "| rev-w1-dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
         "| sch-r1-corr |",
@@ -11403,6 +11408,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| vfscore-r2-corr |", /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
+        "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -13199,3 +13205,19 @@ pub mod r_rev_w1_reclaim_thread;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w1_reclaim_thread;
+// W1 VMX-exec-KVM lane — KI-1/KI-5/KI-6 real-VMX legs under nested
+// KVM. Pins at kernel/tests/r01a-host/src/r_w1_vmx_exec_kvm.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w1_vmx_exec_kvm;
+pub mod r_rev_w1_vmx_exec_kvm;
+
+// Corrective closing rev/w1-vmx-exec-kvm's REVISE findings: VMX_RUN_GATE
+// (BSP-wide serialization over the per-BSP VMX session window) at
+// source, lane-doc payload disclosure, nit bookkeeping, and the
+// committed d-W1KVM-1 panic serial. Pins at
+// kernel/tests/r01a-host/src/r_corr_w1_vmx_exec_kvm.rs; sidecar at
+// kernel/logs/solo-integration/corr-w1-vmx-exec-kvm.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w1_vmx_exec_kvm;

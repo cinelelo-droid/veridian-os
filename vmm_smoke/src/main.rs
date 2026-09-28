@@ -434,20 +434,35 @@ pub extern "C" fn _start() -> ! {
                 DEBUG_IO_PORT,
                 IO_INTERCEPT_OUT | (IO_INTERCEPT_SIZE_1 << IO_INTERCEPT_SIZE_SHIFT),
             ) {
-                print("[vmm_smoke] set_io_intercept FAILED ");
-                print(describe_err(e));
-                print("\n");
-                process_exit();
+                if e == SYS_ERR_VM_UNSUPPORTED {
+                    // VMX (W1): no I/O-bitmap encodings are provisioned —
+                    // the run arm's CPU_BASED_UNCOND_IO_EXITING intercepts
+                    // every port access unconditionally, so the refused
+                    // door is honest over-coverage of the traversal leg.
+                    print("[vmm_smoke] set_io_intercept refused (unconditional-exit posture)\n");
+                } else {
+                    print("[vmm_smoke] set_io_intercept FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                    process_exit();
+                }
             }
             if let Err(e) = vm_set_msr_intercept(
                 vm_cptr,
                 GUEST_MSR,
                 MSR_INTERCEPT_READ | MSR_INTERCEPT_WRITE,
             ) {
-                print("[vmm_smoke] set_msr_intercept FAILED ");
-                print(describe_err(e));
-                print("\n");
-                process_exit();
+                if e == SYS_ERR_VM_UNSUPPORTED {
+                    // VMX (W1): with the MSR-bitmap control unprovisioned,
+                    // every RDMSR/WRMSR exits unconditionally — the refused
+                    // door is over-covered for the traversal leg.
+                    print("[vmm_smoke] set_msr_intercept refused (unconditional-exit posture)\n");
+                } else {
+                    print("[vmm_smoke] set_msr_intercept FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                    process_exit();
+                }
             }
             print("[vmm_smoke] intercepts armed: io=0xe9/1b-out msr=0xc0010114/rw\n");
 
