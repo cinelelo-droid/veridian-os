@@ -483,10 +483,13 @@ mod tests {
         // Re-aim (audit-vfs-server): r_audit_vfssrv reads
         // expected_count for the vfs_server census — absorbed
         // count 92.
+        // table — absorbed count 93.
+        // Re-aim (audit-registry-2): r_audit_registry2 reads
+        // expected_count — absorbed count 95.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 94"),
-            "r_audit_merge4 central-table user census not re-aimed to 94"
+                .contains("users, 95"),
+            "r_audit_merge4 central-table user census not re-aimed to 95"
         );
     }
 
