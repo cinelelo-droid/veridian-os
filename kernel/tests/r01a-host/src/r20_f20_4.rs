@@ -101,7 +101,7 @@ mod tests {
         let vspace = PhysAddr::new(0x0300_0000);
         let va = VirtAddr::new(0x0000_0040_0000);
         vmm::register_vspace(vspace, crate::cap::capability::ObjectHandle::NONE);
-        PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        PageTableManager::new_for_process(vspace).seed_page(va, frame_phys);
         let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)
@@ -166,7 +166,7 @@ mod tests {
         let vspace = PhysAddr::new(0x0301_0000);
         let va = VirtAddr::new(0x0000_0040_0000);
         vmm::register_vspace(vspace, crate::cap::capability::ObjectHandle::NONE);
-        PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        PageTableManager::new_for_process(vspace).seed_page(va, frame_phys);
         let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)

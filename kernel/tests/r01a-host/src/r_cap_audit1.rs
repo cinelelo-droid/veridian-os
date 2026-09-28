@@ -404,7 +404,7 @@ mod tests {
         // (the definition itself is `fn insert_cap_slot(` — no `self.`).
         assert_eq!(
             count_occurrences(&space, "self.insert_cap_slot("),
-            24,
+            25, // Re-aim (w2-sharedframe-d1): +1 — sharedframe_derive commits through the funnel
             "funnel call-site count drifted — re-derive the census"
         );
         // The three non-funnel cnode inserts (F-CAP-1-12) are exactly:
@@ -492,7 +492,7 @@ mod tests {
         for anchor in [
             "Authority capabilities are not transferable over IPC",
             "IPC capability missing GRANT right",
-            "SharedFrame IPC transfer requires a separate transaction",
+            "SharedFrame IPC transfer across CSpaces requires REVOKE", // Re-aim (w2-sharedframe-d1): A-D1-1 lifted the refuse-all — ADR-0002 cap-only deposit under the Frame REVOKE rule
             "Frame IPC transfer across CSpaces requires REVOKE",
             "IPC source capability became stale before commit",
             "device binding propagation failed",
@@ -526,8 +526,9 @@ mod tests {
         assert!(space.contains("fn cap_edge_valid_with"));
         assert!(space.contains("is_valid_at(cap.cdt_node, cap.cdt_gen)"));
         // Funnel: EXECUTE ban + Authority R|W cap + root-edge stamping.
+        // Re-aim (w2-sharedframe-d1): EXECUTE funnel now spans SharedFrame.
         assert!(flat_space.contains(
-            "(cap.cap_type.is_vm_family()||cap.cap_type.is_dma_domain())&&cap.has_right(CapRights::EXECUTE)"
+            "(cap.cap_type.is_vm_family()||cap.cap_type.is_dma_domain()||cap.cap_type.is_shared_frame())&&cap.has_right(CapRights::EXECUTE)"
         ));
         assert!(space.contains("fn ensure_root_cdt_node"));
         // Untyped pinning: ParentRef + has_live_child_with_parent +

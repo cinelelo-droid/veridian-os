@@ -205,6 +205,6 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 451 /* Re-aim (merge-w1-vmx-exec-kvm): merged census */ /* Re-aim (w1-vmx-exec-kvm): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 452 /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */ /* Re-aim (w1-vmx-exec-kvm): +1 END row */, "TRACK-U row census drifted");
     }
 }

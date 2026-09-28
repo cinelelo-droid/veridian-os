@@ -219,7 +219,7 @@ mod tests {
             "Authority capabilities are not transferable over IPC",
             "device-resource capability deposits only into the owning root",
             "IPC capability missing GRANT right",
-            "SharedFrame IPC transfer requires a separate transaction",
+            "SharedFrame IPC transfer across CSpaces requires REVOKE", // Re-aim (w2-sharedframe-d1): A-D1-1 lifted the refuse-all
             "Frame IPC transfer across CSpaces requires REVOKE",
         ] {
             assert!(dep.contains(needle), "deposit gate lost `{needle}`");

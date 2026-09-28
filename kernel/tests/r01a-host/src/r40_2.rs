@@ -38,8 +38,8 @@ mod tests {
             "SYS_ERR_DMA_UNSUPPORTED",
             "u64::MAX",
             "0 dead rows",
-            "86 `pub const SYS_*` names over 80 rows",
-            "80 dispatch arm-pattern members",
+            "89 `pub const SYS_*` names over 83 rows", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
+            "84 dispatch arm-pattern members", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
         ] {
             assert!(doc.contains(needle), "freeze doc missing: {needle}");
         }

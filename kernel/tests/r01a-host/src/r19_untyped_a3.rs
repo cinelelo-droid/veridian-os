@@ -251,7 +251,7 @@ mod tests {
         let vspace_root = PhysAddr::new(0x500_000);
         vmm::register_vspace(vspace_root, crate::cnode_h(&*space, root));
         vmm::PageTableManager::new_for_process(vspace_root)
-            .map_page(VirtAddr::new(0x40_0000), hpa);
+            .seed_page(VirtAddr::new(0x40_0000), hpa);
         let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)

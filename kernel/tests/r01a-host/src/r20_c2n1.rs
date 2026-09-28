@@ -126,7 +126,7 @@ mod tests {
         vmm::register_vspace(root, crate::cap::capability::ObjectHandle::NONE);
         // One leaf so the walk would have something to free if it ran.
         PageTableManager::new_for_process(root)
-            .map_page(VirtAddr::new(0x4000_0000), PhysAddr::new(0x0C00_0000));
+            .seed_page(VirtAddr::new(0x4000_0000), PhysAddr::new(0x0C00_0000));
 
         vmm::destroy_vspace(root, vmm::vspace_generation_of(root), &space).expect("first destroy");
         let _ = PMM.lock().take_free_log();
@@ -196,7 +196,7 @@ mod tests {
         let (frame_id, frame_phys) = fresh_frame(&mut space, root, 1, 2, 0xA0_0000);
         let vspace = PhysAddr::new(0x0300_0000); // never registered
         let va = VirtAddr::new(0x0000_0040_0000);
-        PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        PageTableManager::new_for_process(vspace).seed_page(va, frame_phys);
         let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)
@@ -239,7 +239,7 @@ mod tests {
         let vspace = PhysAddr::new(0x0300_0000);
         let va = VirtAddr::new(0x0000_0040_0000);
         vmm::register_vspace(vspace, crate::cap::capability::ObjectHandle::NONE);
-        PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        PageTableManager::new_for_process(vspace).seed_page(va, frame_phys);
         let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)
@@ -274,7 +274,7 @@ mod tests {
         let s_d = PhysAddr::new(0x0088_8000);
         let va_d = 0x0000_7F00_0000u64;
         vmm::register_vspace(v_d, crate::cap::capability::ObjectHandle::NONE);
-        PageTableManager::new_for_process(v_d).map_page(VirtAddr::new(va_d), s_d);
+        PageTableManager::new_for_process(v_d).seed_page(VirtAddr::new(va_d), s_d);
         *scheduler::THREADS[5].lock() = Some(scheduler::ThreadEntry {
             tcb: {
                 let mut t = scheduler::TestTcb::new();
@@ -293,7 +293,7 @@ mod tests {
         let v_n = PhysAddr::new(0x0301_0000);
         let s_n = PhysAddr::new(0x0089_0000);
         let va_n = 0x0000_7F10_0000u64;
-        PageTableManager::new_for_process(v_n).map_page(VirtAddr::new(va_n), s_n);
+        PageTableManager::new_for_process(v_n).seed_page(VirtAddr::new(va_n), s_n);
         *scheduler::THREADS[6].lock() = Some(scheduler::ThreadEntry {
             tcb: {
                 let mut t = scheduler::TestTcb::new();

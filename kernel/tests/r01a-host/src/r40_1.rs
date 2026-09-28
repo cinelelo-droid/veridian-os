@@ -80,7 +80,7 @@ mod tests {
     fn dispatch_arm_set_is_the_frozen_77() {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
-        assert_eq!(members.len(), 81, "arm members: {members:?}");
+        assert_eq!(members.len(), 84 /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */, "arm members: {members:?}");
         let expected: Vec<&str> = vec![
             "SYS_SEND", "SYS_RECV", "SYS_RETYPE", "SYS_CNODE_COPY",
             "SYS_FRAME_MAP", "SYS_FRAME_UNMAP", "SYS_FRAME_PROTECT",
@@ -116,8 +116,10 @@ mod tests {
             "SYS_DEVICE_CLAIM",
             "SYS_INTERRUPT_MSI_BIND", "SYS_DEVICE_CFG",
             "SYS_TCB_EXIT_STATUS", /* Re-aim (exit-status-1): ADR-0013 row 80 */
+            "SYS_SHAREDFRAME_DERIVE", "SYS_SHAREDFRAME_MAP",
+            "SYS_SHAREDFRAME_UNMAP", /* Re-aim (w2-sharedframe-d1): A-D1-1 rows 81–83 */
         ];
-        assert_eq!(expected.len(), 81 /* Re-aim (exit-status-1) */);
+        assert_eq!(expected.len(), 84 /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 */);
         let mut got = members.clone();
         got.sort();
         let mut want = expected.clone();
@@ -304,9 +306,9 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 87 /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
-        assert_eq!(rows.len(), 81 /* Re-aim (exit-status-1) */, "distinct rows");
-        for r in 0..=80u64 /* Re-aim (exit-status-1) */ {
+        assert_eq!(total, 90 /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */, "row consts: {rows:#?}");
+        assert_eq!(rows.len(), 84 /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */, "distinct rows");
+        for r in 0..=83u64 /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ {
             assert!(rows.contains_key(&r), "row {r} missing");
         }
         let dual: Vec<u64> = rows

@@ -110,6 +110,9 @@
 //! | `SYS_VCPU_REGS` | vcpu_cptr | op | reg_id | val_in | — | — | — | 0 (RDX=value, ops 0/3) / MAX |
 //! | `SYS_DEVICE_CFG` | dev_cptr | offset | dir | value | — | — | — | 0 (RDX=dword, dir 0) / MAX |
 //! | `SYS_INTERRUPT_MSI_BIND` | dev_cptr | tbl_idx | notif_cptr | badge | out_slot | — | — | 0 (RDX=msg addr, R8=msg data) / MAX |
+//! | `SYS_SHAREDFRAME_DERIVE` | gmem_cptr | dest_cn | dest_slot | gpa_base | len_pages | — | — | 0 / MAX |
+//! | `SYS_SHAREDFRAME_MAP` | sf_cptr | vspace (0=own) | user_vaddr | map_flags | page_idx | — | — | 0 (RDX=hpa) / MAX |
+//! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -122,6 +125,13 @@
 //! `SYS_TCB_EXIT_STATUS`. `SYS_TCB_EXIT_STATUS` takes row 80 — the
 //! first past the device/broker block (the `_` arm's domain) — as the
 //! §8 amendment's additive allocation.
+//!
+//! A-D1-1: `SYS_SHAREDFRAME_DERIVE`/`_MAP`/`_UNMAP` take rows 81–83 —
+//! contiguous additive allocations for the SharedFrame window
+//! (capability minted as a GuestMemory CDT child; `MAP` installs one
+//! page's PTE plus its paired bookkeeping records inside the
+//! capability-space hold; `UNMAP` batch-sweeps installs under the
+//! frame-teardown consult discipline).
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -440,6 +450,36 @@ pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 /// the holder. Returns the status word in RAX, or MAX when no record
 /// exists (alive thread, already reaped, foreign/unbound cap).
 pub const SYS_TCB_EXIT_STATUS: u64 = 80;
+
+/// A-D1-1 (SharedFrame): mint a GPA-scoped delegated window cap as a
+/// CDT child of a GRANT-held `GuestMemory` cap. The window covers a
+/// span of the bound gmem's committed guest-RAM coverage; no HPA is
+/// pinned — resolution happens per page at `SYS_SHAREDFRAME_MAP`.
+/// RDI = gmem CPtr, RSI = dest CNode CPtr, RDX = dest slot,
+/// R10 = gpa_base (4 KiB-aligned), R9 = len_pages (1..=1024).
+/// RAX = 0 / MAX.
+pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
+/// A-D1-1: install one window page into a user VSpace — RDI =
+/// shared-frame CPtr (READ; +WRITE when the install maps writable),
+/// RSI = target VSpace PML4 phys (0 = caller's own), RDX = user vaddr
+/// (4 KiB-aligned, canonical, currently unmapped), R10 = map flags
+/// (FRAME_MAP_WRITE; FRAME_MAP_EXEC refuses — a SharedFrame never
+/// installs executable translations), R9 = page index inside the
+/// window. The page's HPA resolves through the bound gmem's current
+/// interval table and must be the phys_base of a live 4 KiB
+/// FrameObject; the commit writes the PTE plus both bookkeeping
+/// records (frame `FrameMapping` + window `SharedInstall`) inside the
+/// capability-space hold. RAX = 0 (RDX = installed HPA) / MAX.
+pub const SYS_SHAREDFRAME_MAP: u64 = 82;
+/// A-D1-1: batch-uninstall the window's user-space translations —
+/// RDI = shared-frame CPtr. The `owner_cspace_root` caller with WRITE
+/// sweeps every install; a non-owner with REVOKE sweeps only the
+/// installs its own CSpace root recorded as mapper. Each removal runs
+/// the frame-teardown consult: dead owners drop stale records,
+/// unproven ones fail closed, shootdown failures mark pending and
+/// refuse; committed removals persist and the door is idempotent.
+/// RAX = 0 (RDX = installs removed) / MAX.
+pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
 
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a

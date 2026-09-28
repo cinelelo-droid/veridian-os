@@ -281,6 +281,32 @@ pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 /// returns the kernel-carried status word (`class<<32 | code`) or MAX.
 pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 
+/// A-D1-1 (SharedFrame): rows 81–83 — additive allocations past the
+/// exit-status row, minting and driving the GPA-scoped delegated
+/// window `CapType::SharedFrame` carries.
+/// `SYS_SHAREDFRAME_DERIVE` — RDI = gmem CPtr (GRANT), RSI = dest CNode
+/// CPtr, RDX = dest slot, R10 = gpa_base (4 KiB-aligned), R9 =
+/// len_pages (1..=1024): mint a window cap covering a span of the
+/// bound gmem's committed guest-RAM coverage as a CDT child of the
+/// gmem cap. RAX = 0 / MAX.
+pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
+/// `SYS_SHAREDFRAME_MAP` — RDI = shared-frame CPtr (READ; +WRITE when
+/// the install maps writable), RSI = target VSpace PML4 phys (0 =
+/// caller's own), RDX = user vaddr (4 KiB-aligned, canonical),
+/// R10 = map flags (FRAME_MAP_WRITE; FRAME_MAP_EXEC refuses), R9 =
+/// page index inside the window. Installs ONE page: resolves the
+/// page's HPA through the bound gmem's current interval table — the
+/// backing must be a live 4 KiB FrameObject — commits the PTE and
+/// both bookkeeping records (frame `FrameMapping` + window
+/// `SharedInstall`) inside the hold. RAX = 0 (RDX = installed HPA) /
+/// MAX.
+pub const SYS_SHAREDFRAME_MAP: u64 = 82;
+/// `SYS_SHAREDFRAME_UNMAP` — RDI = shared-frame CPtr. The
+/// `owner_cspace_root` caller with WRITE sweeps every install of the
+/// window; a non-owner with REVOKE sweeps only the installs its root
+/// recorded. Idempotent. RAX = 0 (RDX = installs removed) / MAX.
+pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
+
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;

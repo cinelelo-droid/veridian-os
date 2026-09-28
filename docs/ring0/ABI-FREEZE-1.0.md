@@ -48,15 +48,19 @@ does not have to re-litigate them.
 
 - **74 implemented rows** — rows **0–66, 70, 71, 73–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim.
+  shape of §3–§4 verbatim. Four more implemented rows exist outside the
+  §3 table space — row **80** `SYS_TCB_EXIT_STATUS` (ADR-0013) and rows
+  **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1) — each armed
+  by its §13 amendment; their semantics live in the amendment records,
+  not §3.
 - **6 reserved-typed rows** — rows **67–69, 72, 78, 79**: the two
   reserved alternation arms return `SYS_ERR_DMA_UNSUPPORTED`
   (`u64::MAX-6`). Frozen *as a refusal shape*: the typed refusal is the
   contract for these numbers. (Amended at a-shared-corr — rows
   72/78/79 joined the typed refusal arm, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥80 and any undeclared
-  number).
+  only numbers outside the declared set (≥84 and any undeclared
+  number; rows 80–83 were served-armed by ADR-0013 and A-D1-1, §13).
 - **2 named-not-consumed slots** — recorded in their slots, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere) and **A-30-1
@@ -67,11 +71,12 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **86 `pub const SYS_*` names over 80 rows** — the six
+Const twin: **89 `pub const SYS_*` names over 83 rows** — the six
 `SYS_DEVICE_RESERVED_*` aliases dual-name the reserved rows
 (deliberate allocation history; `abi_gates` asserts twin parity).
-**80 dispatch arm-pattern members** in the frozen `match` (amended at
-a-shared-corr — the 72/78/79 reserved-door alternation arm, §13).
+**84 dispatch arm-pattern members** in the frozen `match` (amended at
+a-shared-corr — the 72/78/79 reserved-door alternation arm; at
+A-D1-1 — the three SharedFrame door arms, §13).
 
 ## 3. Per-row freeze table
 
@@ -264,7 +269,7 @@ stays contract-internal (P40-R1) and is *not* gated here.
 
 | Wire | Verdict | Version / window | Frozen content |
 |---|---|---|---|
-| `syscall_abi.rs` (const twin) | frozen | — | 86 `SYS_*` names / 80 rows; error band MAX-1..=MAX-18; `VCPU_REG_*` 0–19; `CAP_TYPE_*` 0–18; rights bits; `AGENT_MEM_UNTYPED_SLOTS` |
+| `syscall_abi.rs` (const twin) | frozen | — | 89 `SYS_*` names / 83 rows; error band MAX-1..=MAX-18; `VCPU_REG_*` 0–19; `CAP_TYPE_*` 0–18; rights bits; `AGENT_MEM_UNTYPED_SLOTS` |
 | `d3_contract.rs` (D3 device ops) | frozen at v1 | served v1 | ops 0x30–0x39 {HELLO, LOAD_RANGE, CHUNK, STORE_CHUNK, STORE_RANGE, DONE, ACK, ERR, NEXT, CLOSE}; A-31-BLK v1.1 semantics |
 | `d3_contract.rs` (D3_VFS ops) | frozen at v2 | window [1,2] | ops 0x40–0x4B + typed `D3_OP_ERR|(code<<32)`; `D3_VFS_ERR_*` 1..=13; `D3_VFS_ATTR_*` attr alphabet (tmpfs-exec); `D3_VFS_MAX_SESSIONS`=4, `D3_VFS_MAX_FDS`=8 (A-U6-VFS v2) |
 | `d3_session.rs` | frozen (D3-adjacent) | — | multi-session table discipline: bind/find/release, per-session fds[8] + pull cursor; internals contract-internal |
@@ -368,7 +373,7 @@ gate as a new ABI surface; no new door is opened here.
 | Finding | Disposition |
 |---|---|
 | F-40-1-1 (L) | corrected in contract §2 — band is `MAX-1..=MAX-18` |
-| F-40-1-2 (L) | corrected in contract §3.5 tail — §3.7 allocates 70–77; only unallocated numbers (72 pending its named amendment, 78–79, ≥80) take the `_`→MAX arm (superseded at a-shared-corr: 72/78/79 re-typed to `SYS_ERR_DMA_UNSUPPORTED`, §13; the `_` arm now serves only ≥80 and undeclared numbers) |
+| F-40-1-2 (L) | corrected in contract §3.5 tail — §3.7 allocates 70–77; only unallocated numbers (72 pending its named amendment, 78–79, ≥80) take the `_`→MAX arm (superseded at a-shared-corr: 72/78/79 re-typed to `SYS_ERR_DMA_UNSUPPORTED`, §13; the `_` arm now serves only ≥84 and undeclared numbers, superseded again at A-D1-1 §13) |
 | F-40-1-3 (L) | corrected in contract §9 feature list — 42/43 named under `pci-program`, 45 under `iommu-program`; §5 matrix pins the full per-row truth |
 | F-40-1-4 (M) | **pinned per-row in §5** — the freeze explicitly freezes the fail-open degrade shape; no corrective row named (the shape is the ratified wire) |
 | F-40-1-5 (M) | **known divergence — recorded verbatim**: `SYS_VIRTIO_DMA_UNMAP` unmaps the IOMMU iova and flushes but never clears the recorded `entry.window` (`virtio/handoff.rs:362` `get_or_insert` — first window wins, no removal path). The freeze pins the residual-record shape *as-is* today; a corrective row may rewrite the residual's lifecycle in a later phase (flagged for a 41.x follow-up). This clause asserts the divergence *exists* — its resolution is not frozen here. (Re-dispositioned at 40.7 — **carried-to-owner: a 41.x corrective row**, the 40.5 sign-off's verbatim assignment; PLAN-PHASE40's Carries table names it.) (Re-dispositioned at 41.6 — **owner row id named verbatim**: **`41-corr`** (scheduled — post-freeze §8-gated fix; subject: `entry.window` clear on UNMAP), per P42-R4(b) resolved at `0131c321`; PLAN-PHASE41's Carries table names it — the fix remains a §8-gated change whenever its lane lands.) |
@@ -460,6 +465,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 ---
 
 | registry-lease (Track U wave C — lease/death cleanup) | feat/registry-lease | `libveridian/src/ipc.rs` — `OP_NOTIFY_EXIT` `4` adjoined to the registry wire alphabet (janitor death hint: `words[1]` carries a caller-claimed dead tid the registry re-proves with its own scratch-TCB probe before any lease falls); `registry/src/main.rs` — tombstone lease lifecycle + the notify arm (unwatched internals); `init/src/spawn_door.rs` — `notify_registry_exit` deadline-armed report + `sweep_dead_domains` janitor pass (unwatched internals) | §8 additive userland wire surface — a new op adjoining the frozen REGISTER/LOOKUP/PROCESS set on the registry's own alphabet; no existing op's wire shape or status word changed — every refusal is a new typed status on the new op alone |
+| w2-sharedframe-d1 (A-D1-1 SharedFrame delegated window — first D-1 slice) | feat/w2-sharedframe-d1 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_SHAREDFRAME_DERIVE` `81`, `SYS_SHAREDFRAME_MAP` `82`, `SYS_SHAREDFRAME_UNMAP` `83` adjoined contiguous past `SYS_TCB_EXIT_STATUS` `80` (const rows + `//!` register-map rows + A-D1-1 note). `kernel/src/syscall/mod.rs` — three new dispatch `match` arm/`body` rows in previously-`_`-arm space (`match`-site count unchanged). `kernel/src/cap/capability.rs` + `kernel/src/cap/space.rs` — `TableId::SharedFrame` + `SHARED_FRAME_FAMILY` (`R|W|G|V`) mask + `shared_frames` registry table + `SharedFrameObject`/`SharedInstall` records + the three door bodies + `free_sharedframe` reclaim arm + IPC deposit rule lift to the Frame-family cross-root rule (kernel-internal, unwatched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — cap-type row 12 re-classified + the Deferred ledger re-scoped. `docs/ring0/decisions/A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md` + the §2/§7/§10 doc-hash row re-aims for this amendment | **§8 amendment** — three additive served rows in previously-`_`-arm `u64::MAX` space activating the frozen-reserved `CapType::SharedFrame = 12` discriminant (D-1, the deferred 1.x item): `DERIVE` mints a GPA-scoped window cap as a CDT child of a GRANT-held GuestMemory cap (window bounded to the gmem's committed guest-RAM coverage, no HPA pinned at mint); `MAP` installs one page — gmem-interval-resolved HPA must be a live 4 KiB `FrameObject` — committing the PTE plus the paired `FrameMapping`/`SharedInstall` records inside the `CAP_SPACE` hold; `UNMAP` batch-sweeps installs under the frame-teardown consult (owner+WRITE sweeps all; non-owner+REVOKE sweeps its own installs). ADR-0002 honored verbatim: IPC moves the capability only — no mapping is created on `SYS_SEND` — and capability revocation blocks future ops while the recorded sweep, not revocation itself, removes installed mappings |
 | cnode-gates-d1 (d-CG-1 corrective — cap-gated policy doors) | corr/cnode-gates-d1 | `kernel/src/syscall/mod.rs` — two dispatch arm bodies (dispatch `body` sha256 drift only): `SYS_POLICY_INJECT` reads `frame.rdx` as a `Tcb`+WRITE cptr and `SYS_TCB_MIGRATE` reads `frame.r10` as a `Tcb`+WRITE cptr — both resolve the target `(idx, generation)` through `bound_tcb_thread_idx` and gate on `ensure_tcb_target_isolation` like every sibling TCB door; the raw `thread_idx_by_tid` lookup is gone — the wire tid fields (`rsi` / `rules.target_tid`) survive only as fail-closed consistency checks that must equal the cap's bound tid. `docs/ring0/ABI-FREEZE-1.0.md` §3.1 row 35 + row 37 text re-aimed (plus `shared/src/syscall_abi.rs` `//!` register-map and `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` contract rows — doc-hygiene, no manifest rows for those) and the doc-hash row for this amendment | **§8 amendment** — both doors gain a `tcb_cptr` argument in a previously spare register word (RDX arg-3 for 35, R10 arg-4 for 37 — both proven unread pre-amendment: neither arm touched the register): the capability, not a bare TID, is now the authority for target selection; same-root or REVOKE-right isolation applies; every other row's wire shape is unchanged |
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),

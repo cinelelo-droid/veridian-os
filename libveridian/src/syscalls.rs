@@ -860,6 +860,112 @@ pub fn vm_derive_gmem(vm_cptr: u64, dest_slot: u64) -> Result<(), u64> {
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
+/// A-D1-1 (row 81): mint a GPA-scoped `SharedFrame` window cap as a CDT
+/// child of a GRANT-held `GuestMemory` cap, installed at `dest_slot` of
+/// `dest_cnode_cptr` (0 = caller's root CNode). The window
+/// `[gpa_base, gpa_base + len_pages * 4096)` must lie wholly inside the
+/// bound gmem's committed guest-RAM coverage; `len_pages` is 1..=1024,
+/// `gpa_base` 4 KiB-aligned. No HPA is pinned — resolution happens per
+/// page at `sharedframe_map`.
+#[inline(always)]
+pub fn sharedframe_derive(
+    gmem_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: u64,
+    gpa_base: u64,
+    len_pages: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall7(
+            SYS_SHAREDFRAME_DERIVE,
+            gmem_cptr,
+            dest_cnode_cptr,
+            dest_slot,
+            gpa_base,
+            0,
+            len_pages,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// A-D1-1 (row 82): install one page of the window — page `page_index`
+/// (0-based inside the minted span) — into `target_vspace` (0 = caller's
+/// own) at `user_vaddr` (4 KiB-aligned, canonical, unmapped). `map_flags`
+/// is `FRAME_MAP_*`: WRITE needs WRITE on the cap, EXEC refuses
+/// outright. The page's HPA resolves through the bound gmem's current
+/// interval table and must be the phys_base of a live 4 KiB
+/// `FrameObject`. On success returns the installed HPA; the commit
+/// wrote the PTE plus the paired frame/window bookkeeping records
+/// inside the kernel's capability-space hold.
+#[inline(always)]
+pub fn sharedframe_map(
+    sf_cptr: u64,
+    target_vspace: u64,
+    user_vaddr: u64,
+    map_flags: u64,
+    page_index: u64,
+) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut hpa: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SHAREDFRAME_MAP => ret,
+            in("rdi") sf_cptr,
+            in("rsi") target_vspace,
+            // rdx is kernel-written across the boundary (installed
+            // HPA) — inout so LLVM cannot cache a stale value.
+            inout("rdx") user_vaddr => hpa,
+            inout("r10") map_flags => _,
+            inout("r8") 0u64 => _,
+            inout("r9") page_index => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 { Ok(hpa) } else { Err(ret) }
+}
+
+/// A-D1-1 (row 83): batch-uninstall the window's user-space
+/// translations. The `owner_cspace_root` caller with WRITE sweeps every
+/// install; a non-owner with REVOKE sweeps only the installs its own
+/// root recorded. Idempotent — committed removals persist across a
+/// refused call. On success returns the number of installs removed.
+#[inline(always)]
+pub fn sharedframe_unmap(sf_cptr: u64) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut removed: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SHAREDFRAME_UNMAP => ret,
+            in("rdi") sf_cptr,
+            inout("rsi") 0u64 => _,
+            // rdx is kernel-written across the boundary (installs
+            // removed) — inout so LLVM cannot cache a stale value.
+            inout("rdx") 0u64 => removed,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 { Ok(removed) } else { Err(ret) }
+}
+
 /// Retype a 4 KiB frame from an `Untyped` cap.
 #[inline(always)]
 pub fn retype(

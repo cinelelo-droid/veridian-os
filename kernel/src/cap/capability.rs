@@ -67,6 +67,8 @@ pub enum TableId {
     Gmem,
     /// `dma_domains` table.
     DmaDomain,
+    /// `shared_frames` table (A-D1-1).
+    SharedFrame,
 }
 
 /// Access rights that can be held on a capability.
@@ -102,6 +104,13 @@ impl CapRights {
     /// The legal-rights mask for R0.6 `DmaDomain` (A16-D-4):
     /// `READ|WRITE|GRANT|REVOKE`. `EXECUTE` is rejected at the insert funnel.
     pub const DMA_DOMAIN_FAMILY: Self =
+        Self(Self::READ.0 | Self::WRITE.0 | Self::GRANT.0 | Self::REVOKE.0);
+
+    /// The legal-rights mask for A-D1-1 `SharedFrame`:
+    /// `READ|WRITE|GRANT|REVOKE`. `EXECUTE` is never legal — a delegated
+    /// GPA-scoped window is data, not an executable object; the insert
+    /// funnel and the map door both refuse it.
+    pub const SHARED_FRAME_FAMILY: Self =
         Self(Self::READ.0 | Self::WRITE.0 | Self::GRANT.0 | Self::REVOKE.0);
 
     #[allow(dead_code)]
@@ -203,7 +212,11 @@ pub enum CapType {
     Policy = 10,
     /// Memory-mapped I/O capability.
     IoMem = 11,
-    /// Zero-Copy IPC Shared/Transferred Frame.
+    /// A-D1-1 (R0_14 D-1 / ADR-0002): GPA-scoped delegated window over a
+    /// `GuestMemory` — a registry-backed object created only by
+    /// `SYS_SHAREDFRAME_DERIVE` as a CDT child of a GRANT-held gmem cap,
+    /// giving a holder install/uninstall authority over a bounded
+    /// guest-physical span without holding the whole guest's memory cap.
     SharedFrame = 12,
     /// VirtIO Device capability bound to Broker-authorized DmaDomain.
     ///
@@ -268,6 +281,14 @@ impl CapType {
         matches!(self, Self::Authority)
     }
 
+    /// A-D1-1 `SharedFrame` cap. Its legal rights set is
+    /// `READ|WRITE|GRANT|REVOKE` — `EXECUTE` is never legal (refused at
+    /// the insert funnel and at `SYS_SHAREDFRAME_MAP`).
+    #[inline]
+    pub const fn is_shared_frame(self) -> bool {
+        matches!(self, Self::SharedFrame)
+    }
+
     /// A-19-4 (§3.8): the legal-rights mask for the first capability of a
     /// newly created object of this type. Vm-family and `DmaDomain` caps
     /// are `R|W|G|V` (`EXECUTE` is never legal — the insert funnel
@@ -279,6 +300,8 @@ impl CapType {
             CapRights::VM_FAMILY
         } else if self.is_dma_domain() {
             CapRights::DMA_DOMAIN_FAMILY
+        } else if self.is_shared_frame() {
+            CapRights::SHARED_FRAME_FAMILY
         } else if self.is_authority() {
             CapRights::RW
         } else {
@@ -302,6 +325,7 @@ impl CapType {
             Self::Vcpu => Some(TableId::Vcpu),
             Self::GuestMemory => Some(TableId::Gmem),
             Self::DmaDomain => Some(TableId::DmaDomain),
+            Self::SharedFrame => Some(TableId::SharedFrame),
             _ => None,
         }
     }
@@ -381,7 +405,7 @@ pub struct Capability {
 
 impl Capability {
     /// Create a capability for a *non-registry* type (`IoPort`,
-    /// `Interrupt`, `Policy`, `SharedFrame`, `VirtioDevice`, `VSpace`,
+    /// `Interrupt`, `Policy`, `VirtioDevice`, `VSpace`,
     /// `Null`). For registry objects use `for_object`.
     pub fn new(cap_type: CapType, rights: CapRights, object_ref: u64) -> Self {
         Self {

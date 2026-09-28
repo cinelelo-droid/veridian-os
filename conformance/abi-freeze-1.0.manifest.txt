@@ -99,6 +99,9 @@ SYS_INTERRUPT_MSI_BIND: u64 = 77
 SYS_DEVICE_RESERVED_78: u64 = 78
 SYS_DEVICE_RESERVED_79: u64 = 79
 SYS_TCB_EXIT_STATUS: u64 = 80
+SYS_SHAREDFRAME_DERIVE: u64 = 81
+SYS_SHAREDFRAME_MAP: u64 = 82
+SYS_SHAREDFRAME_UNMAP: u64 = 83
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -361,6 +364,9 @@ SYS_INTERRUPT_MSI_BIND: u64 = 77
 SYS_DEVICE_RESERVED_78: u64 = 78
 SYS_DEVICE_RESERVED_79: u64 = 79
 SYS_TCB_EXIT_STATUS: u64 = 80
+SYS_SHAREDFRAME_DERIVE: u64 = 81
+SYS_SHAREDFRAME_MAP: u64 = 82
+SYS_SHAREDFRAME_UNMAP: u64 = 83
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -589,6 +595,9 @@ arm SYS_DEVICE_CLAIM
 arm SYS_INTERRUPT_MSI_BIND
 arm SYS_DEVICE_CFG
 arm SYS_TCB_EXIT_STATUS
+arm SYS_SHAREDFRAME_DERIVE
+arm SYS_SHAREDFRAME_MAP
+arm SYS_SHAREDFRAME_UNMAP
 body SYS_SEND sha256:275c3d56f262acd4
 body SYS_RECV sha256:328fc2434c853305
 body SYS_RETYPE sha256:097cdba7095ee6e5
@@ -666,6 +675,9 @@ body SYS_DEVICE_CLAIM sha256:00938e8f8ac09442
 body SYS_INTERRUPT_MSI_BIND sha256:20574d3c4e21fe58
 body SYS_DEVICE_CFG sha256:7449ebfa9929e77a
 body SYS_TCB_EXIT_STATUS sha256:c4c92954587d7852
+body SYS_SHAREDFRAME_DERIVE sha256:72528598530267a8
+body SYS_SHAREDFRAME_MAP sha256:5a45a3b21a15941d
+body SYS_SHAREDFRAME_UNMAP sha256:00e8f57ce1385360
 tail SYS_RETYPE -> u64::MAX
 tail SYS_CNODE_COPY -> u64::MAX
 tail SYS_FRAME_MAP -> u64::MAX
@@ -717,8 +729,8 @@ tail SYS_VIRTIO_DMA_UNMAP -> 0
 tail SYS_VIRTIO_BIND -> u64::MAX
 reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
-arms = 77
-members = 81
+arms = 80
+members = 84
 match-sites = 1
 
 [consts shared/src/d3_contract.rs]
@@ -1444,7 +1456,7 @@ vspace-map-anon absent | 39 | u64::MAX (cfg-paired arm)
 no vCPU backend built | 50–59 | SYS_ERR_VM_* typed verdicts (runtime, arm unconditional)
 
 [wires docs/ring0/ABI-FREEZE-1.0.md §7]
-syscall_abi.rs (const twin) | frozen | — | 86 SYS_* names / 80 rows; error band MAX-1..=MAX-18; VCPU_REG_* 0–19; CAP_TYPE_* 0–18; rights bits; AGENT_MEM_UNTYPED_SLOTS
+syscall_abi.rs (const twin) | frozen | — | 89 SYS_* names / 83 rows; error band MAX-1..=MAX-18; VCPU_REG_* 0–19; CAP_TYPE_* 0–18; rights bits; AGENT_MEM_UNTYPED_SLOTS
 d3_contract.rs (D3 device ops) | frozen at v1 | served v1 | ops 0x30–0x39 {HELLO, LOAD_RANGE, CHUNK, STORE_CHUNK, STORE_RANGE, DONE, ACK, ERR, NEXT, CLOSE}; A-31-BLK v1.1 semantics
 d3_contract.rs (D3_VFS ops) | frozen at v2 | window [1,2] | ops 0x40–0x4B + typed D3_OP_ERR | (code<<32); D3_VFS_ERR_* 1..=13; D3_VFS_ATTR_* attr alphabet (tmpfs-exec); D3_VFS_MAX_SESSIONS=4, D3_VFS_MAX_FDS=8 (A-U6-VFS v2)
 d3_session.rs | frozen (D3-adjacent) | — | multi-session table discipline: bind/find/release, per-session fds[8] + pull cursor; internals contract-internal
@@ -1465,7 +1477,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:ac95905eb05b51df
+§2 sha256:7de1c37f3fd4e29e
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1473,7 +1485,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 §7-prose sha256:535b0115d20cdbeb
 §8 sha256:c615a6ee19920b20
 §9 sha256:4673221798c2cde7
-§10 sha256:ce8c3669e13ee6a1
+§10 sha256:cd22b14a819d55ad
 §11 sha256:421e66726ab8df91
 §12 sha256:4fbd1f4016a73375
 §13-prose sha256:4738cf46713911dd
@@ -1512,9 +1524,11 @@ tmpfs-exec (Track-U Wave B ruling 5) | feat/tmpfs-exec | shared/src/d3_contract.
 spawn-runv (Track U Wave B1 — RUNV argv/envp transport) | feat/spawn-runv | shared/src/spawn_contract.rs — SPAWN_OP_RUNV 0x7B [op, name_w0..w3, argc, envc] and SPAWN_OP_ARG 0x7C [op, seq, str_w0..w3] adjoined (request band 0x70..=0x7C); RUNV arms a bounded inbound staged-entry sequence, each string packed little-endian across 4 words, NUL-terminated, printable-ASCII, ≤32 bytes; hard caps SPAWN_ARGV_MAX/SPAWN_ENVP_MAX 8 + SPAWN_ARG_BYTES 32 + request/entry geometry SPAWN_RUNV_WORDS 7, SPAWN_ARG_WORDS 6, SPAWN_ARG_FIELD_WORDS 4; SPAWN_VERSION 2→3 (SPAWN_VERSION_MAX 3, MIN unchanged) and SPAWN_REQUEST_OPS_V3 adjoined; entry codec spawn_entry_pack/spawn_entry_decode adjoined. shared/src/ddenv.rs — DDENV_VERSION 2→3; DdenvArgs record appended at offset 1104 (+528 bytes → Ddenv 1632B; page-fit unchanged) gated by DDENV_ARGS_MAGIC "ARGV"/DDENV_ARGS_VERSION 1 with argc/envc + argv/envp 8×32B fields and arg/env accessor fns. init/src/spawn_door.rs — RUNV/ARG dispatch arms + ArgStage (bounds-check before spawn; malformed → typed SPAWN_ERR_* refusal, never partial spawn; refuse arms revoke deposits). init/src/loader.rs — spawn_driver_domain gains args: Option<&DdenvArgs>; the DDENV leg stamps env.args before the write (userland-internal doors — not kernel-syscall rows). libveridian/src/syscalls.rs — spawn_runv builder. shell/src/main.rs — run verb rides RUNV (argv[0]=name + tail tokens); user/fetch — argv[1] path override consumer. docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment | §8 amendment — RUNV/ARG adjoin in previously unreserved op space (0x7B/0x7C); every existing op's wire shape is unchanged (RUN still [op, name_w0..w3]). The version gate makes pre-v3 sessions refuse RUNV/ARG with SPAWN_ERR_UNSUPPORTED_VERSION rather than mis-parse, and RUNV's entries ride the door's established staged-word discipline (reverse-direction mirror of the NEXT pull — bounded, sequence-checked). DDENV's args record occupies tail space inside the same single mapped page — additive, magic+version-gated, argc==0 is the honest no-argv record
 wave-a-c5 (Track U Wave A step 5) | feat/wave-a-c5 | shared/src/slot_layout.rs — three pub const rows adjoined: BOOTCHECK_REGISTRY_ENDPOINT_SLOT 51, BOOTCHECK_REGISTRY_AGENT_TCB_SLOT 201, BOOTCHECK_REG_DOOMED_TCB_SLOT 141 — literal-equal aliases of the CPTR_REGISTRY_ENDPOINT/AGENT_TCB_SLOT provisioning sources and the doomed-probe TCB slot the moved leg already carried | §8 additive contract-internal surface — userland-only slot numbers delivered into the bootcheck domain's own CSpace; no kernel door, no wire value, no existing row's shape changed
 registry-lease (Track U wave C — lease/death cleanup) | feat/registry-lease | libveridian/src/ipc.rs — OP_NOTIFY_EXIT 4 adjoined to the registry wire alphabet (janitor death hint: words[1] carries a caller-claimed dead tid the registry re-proves with its own scratch-TCB probe before any lease falls); registry/src/main.rs — tombstone lease lifecycle + the notify arm (unwatched internals); init/src/spawn_door.rs — notify_registry_exit deadline-armed report + sweep_dead_domains janitor pass (unwatched internals) | §8 additive userland wire surface — a new op adjoining the frozen REGISTER/LOOKUP/PROCESS set on the registry's own alphabet; no existing op's wire shape or status word changed — every refusal is a new typed status on the new op alone
+w2-sharedframe-d1 (A-D1-1 SharedFrame delegated window — first D-1 slice) | feat/w2-sharedframe-d1 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_SHAREDFRAME_DERIVE 81, SYS_SHAREDFRAME_MAP 82, SYS_SHAREDFRAME_UNMAP 83 adjoined contiguous past SYS_TCB_EXIT_STATUS 80 (const rows + //! register-map rows + A-D1-1 note). kernel/src/syscall/mod.rs — three new dispatch match arm/body rows in previously-_-arm space (match-site count unchanged). kernel/src/cap/capability.rs + kernel/src/cap/space.rs — TableId::SharedFrame + SHARED_FRAME_FAMILY (R | W | G | V) mask + shared_frames registry table + SharedFrameObject/SharedInstall records + the three door bodies + free_sharedframe reclaim arm + IPC deposit rule lift to the Frame-family cross-root rule (kernel-internal, unwatched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — cap-type row 12 re-classified + the Deferred ledger re-scoped. docs/ring0/decisions/A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md + the §2/§7/§10 doc-hash row re-aims for this amendment | §8 amendment — three additive served rows in previously-_-arm u64::MAX space activating the frozen-reserved CapType::SharedFrame = 12 discriminant (D-1, the deferred 1.x item): DERIVE mints a GPA-scoped window cap as a CDT child of a GRANT-held GuestMemory cap (window bounded to the gmem's committed guest-RAM coverage, no HPA pinned at mint); MAP installs one page — gmem-interval-resolved HPA must be a live 4 KiB FrameObject — committing the PTE plus the paired FrameMapping/SharedInstall records inside the CAP_SPACE hold; UNMAP batch-sweeps installs under the frame-teardown consult (owner+WRITE sweeps all; non-owner+REVOKE sweeps its own installs). ADR-0002 honored verbatim: IPC moves the capability only — no mapping is created on SYS_SEND — and capability revocation blocks future ops while the recorded sweep, not revocation itself, removes installed mappings
 cnode-gates-d1 (d-CG-1 corrective — cap-gated policy doors) | corr/cnode-gates-d1 | kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_POLICY_INJECT reads frame.rdx as a Tcb+WRITE cptr and SYS_TCB_MIGRATE reads frame.r10 as a Tcb+WRITE cptr — both resolve the target (idx, generation) through bound_tcb_thread_idx and gate on ensure_tcb_target_isolation like every sibling TCB door; the raw thread_idx_by_tid lookup is gone — the wire tid fields (rsi / rules.target_tid) survive only as fail-closed consistency checks that must equal the cap's bound tid. docs/ring0/ABI-FREEZE-1.0.md §3.1 row 35 + row 37 text re-aimed (plus shared/src/syscall_abi.rs //! register-map and docs/ring0/R0_E1_RING3_ABI_CONTRACT.md contract rows — doc-hygiene, no manifest rows for those) and the doc-hash row for this amendment | §8 amendment — both doors gain a tcb_cptr argument in a previously spare register word (RDX arg-3 for 35, R10 arg-4 for 37 — both proven unread pre-amendment: neither arm touched the register): the capability, not a bare TID, is now the authority for target selection; same-root or REVOKE-right isolation applies; every other row's wire shape is unchanged
 
 [decisions docs/ring0/decisions]
+A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md sha256:7d2a02922b851910
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
 A-U5-1-ASSIST-EPOCH-TAG.md sha256:3e1ce82d986ff31e
