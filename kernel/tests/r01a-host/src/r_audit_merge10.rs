@@ -169,7 +169,7 @@ mod tests {
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 91, "central-table user census live recount drifted"); // Re-aim chain: ->88, audit-userland-rt -> 89. // Re-aim (audit-merge-11): r_audit_merge11 joins the table -> 90. // Re-aim (userland-rt-r1): r_userlandrt_r1_corr joins -> 91.
+        assert_eq!(users, 92, "central-table user census live recount drifted"); // Re-aim chain: ->88, audit-userland-rt -> 89. // Re-aim (audit-merge-11): r_audit_merge11 joins the table -> 90. // Re-aim (userland-rt-r1): r_userlandrt_r1_corr joins -> 91. // Re-aim (audit-vfs-server): r_audit_vfssrv joins -> 92.
 
         // The r_evid1 terminator census: fused to 56 inside 4cbeb349,
         // re-aimed to 57 by 74bd22af — single assert at live truth with
@@ -263,7 +263,7 @@ mod tests {
         // the fused needle (re-aimed 85 -> 86 for this lane) and zero
         // marker lines survive.
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 91\")")); // Re-aim (merge audit/userland-rt): absorbed needle 89 // Re-aim (audit-merge-11): absorbed needle 90 // Re-aim (userland-rt-r1): absorbed needle 91
+        assert!(rd3.contains(".contains(\"users, 92\")")); // Re-aim (merge audit/userland-rt): absorbed needle 89 // Re-aim (audit-merge-11): absorbed needle 90 // Re-aim (userland-rt-r1): absorbed needle 91 // Re-aim (audit-vfs-server): absorbed needle 92
         assert!(rd3.contains("Re-aim (rev-door-3-l2-1)"));
         assert!(rd3.contains("Re-aim (rev-shell-envp-r2-1)"));
 
@@ -312,7 +312,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 417, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; Re-aim (audit-merge-11): ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415
+        assert_eq!(rows, 418, "TRACK-U |-row census drifted"); // Re-aim chain: ->410, rev-pmint-r1->411; Re-aim (audit-merge-11): ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418 (tip also gained a row since 417)
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
