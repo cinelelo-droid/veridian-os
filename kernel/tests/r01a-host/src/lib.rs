@@ -10672,6 +10672,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_spawn_runv_r1",
         // Re-aim (tcg-gate-rev-1): review pin file admitted sorted.
         "r_rev_tcg_gate",
+        // Re-aim (tcg-gate-r1-rev-1): re-review pin file admitted sorted.
+        "r_rev_tcg_gate_r1",
 
 
         "r_s1_corr",
@@ -11160,6 +11162,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-gate |",
         // Re-aim (tcg-gate-r1): corrective ledger row admitted sorted.
         "| tcg-gate-r1 |",
+        // Re-aim (tcg-gate-r1-rev-1): re-review ledger row admitted sorted.
+        "| tcg-gate-r1-rev-1 |",
         "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| ulib-r1-corr |",
@@ -12342,3 +12346,15 @@ pub mod r_rev_cnode_gates_d1;
 // documented disclosures). Second-run shape (RX answered, pm/vfs/blk
 // absent) assessed as TCG readiness skew, not a product bug.
 pub mod r_tcg_gate_r1;
+// Re-aim (tcg-gate-r1-rev-1): rev/tcg-gate-r1-1 — hostile re-review of
+// merged corr/tcg-gate-r1 (REV-TCG-GATE-R1.md, SOUND 0c/0M/2m/3n):
+// anchored namespace-header markers verified refusal-proof (chunk
+// bound + emission order), bounded re-injection holds, rx_silent
+// zero-growth gate holds, scoped exception_hit verified against the
+// unconditional int3 self-test + non-fatal #BP disposition, -display
+// none layout verified live; open residuals pinned: virtio-blk slot
+// unpinned (no addr=), spawn markers prove attempt-not-success +
+// `spawn denied` absent from FORBIDDEN_PATTERNS, fragment matching
+// non-decreasing-only, non-fatal exceptions inside the forbidden
+// class, fragment glob expansion + header-only ls proof.
+pub mod r_rev_tcg_gate_r1;
