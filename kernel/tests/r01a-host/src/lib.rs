@@ -10510,6 +10510,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
+        // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
+        "r_corr_w1_reclaim_thread",
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11127,6 +11129,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
+        // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
+        "| corr-w1-reclaim-thread |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -13131,3 +13135,15 @@ pub mod r_w1_reclaim_thread;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w1_reclaim_thread;
+
+// Corrective closing the review's three findings on `w1-reclaim-thread`:
+// the A-G19-1 amendment admitted by name in r_evid_rev1's bound
+// (F-W1-RECLAIM_THREAD-1), real un-claim roll-backs on both push-fail
+// arms plus a matching lane-doc claim (F-W1-RECLAIM_THREAD-2), and the
+// scoped-pop comment's true lock-order reason
+// (F-W1-RECLAIM_THREAD-3). Pins at
+// kernel/tests/r01a-host/src/r_corr_w1_reclaim_thread.rs; sidecar at
+// kernel/logs/solo-integration/corr-w1-reclaim-thread.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w1_reclaim_thread;

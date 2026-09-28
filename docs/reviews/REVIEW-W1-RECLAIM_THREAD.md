@@ -175,3 +175,43 @@ rationale describes a purge that does not exist. Expected-red pin:
 census re-aims all survive hostile re-verification, but the branch ships a red
 host suite behind a falsified `6871/0` gate claim (F-1 must be re-aimed before
 merge; F-2/F-3 are cheap hygiene).
+
+## corr addendum — `corr/w1-reclaim-thread`
+
+Corrective lane closing all three findings; per-finding disposition:
+
+- **F-W1-RECLAIM_THREAD-1 (major) — closed.** The naming bound at
+  `r_evid_rev1.rs:354` now admits
+  `A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md` by name with a
+  `Re-aim (w1-reclaim-thread)` marker — the same admission mechanism the
+  bound requires of the A-M38-2 / ADR-0013 predecessors. The pin is
+  extended, not weakened. `r_evid_rev1::tests::notes_pinned` and the
+  review's `defect_m_wrt1_decision_surface_bound_unadmitted` both go
+  green.
+- **F-W1-RECLAIM_THREAD-2 (minor) — closed.** New `unclaim_reclaim`
+  helper is a real roll-back: it removes the stranded
+  `CLAIMED_RECLAIM` entry and arms the orphan sweep (the REV-03 generic
+  fallback re-drives the slot). `claim_reclaim_batch`'s claimed
+  push-fail arm calls it inside the existing CAP_SPACE→CLAIMED edge;
+  `hand_claims_to_thread` collects refused handles and un-claims them
+  after the RECLAIM_WORK guard drops (no same-rank work→claimed edge).
+  The inert `enqueue_pending_reclaim` second call-site is gone, and the
+  lane doc's bound paragraph now states the true mechanism — pushes
+  cannot fail under the shared bound, and a violated bound releases
+  the claim rather than re-enqueueing in place.
+  `defect_m_wrt2_push_fail_paths_roll_back` goes green.
+- **F-W1-RECLAIM_THREAD-3 (nit) — closed.** The scoped-pop comment now
+  cites the actual reason: the work queue and CAP_SPACE share no legal
+  hold pair, so a held guard across `complete_drain_entry`'s
+  `CAP_SPACE.lock()` would mint a reversed rank-70→10 edge under the
+  order monitor. `defect_n_wrt3_round_comment_no_purge_scrub_claim`
+  goes green.
+
+Census disclosure: TRACK-U `|` rows 443→444 (corr row appended at END);
+the `rows, 443` measured cells in the other pin files are left to the
+integrator's batch re-aim per wave convention. Kernel production bytes:
+`kernel/src/cap/space.rs` only. No ABI drift — freeze at 1.0 holds
+(check-abi-freeze re-run PASS). Closure pins:
+`kernel/tests/r01a-host/src/r_corr_w1_reclaim_thread.rs`; gates +
+verbatim tails:
+`kernel/logs/solo-integration/corr-w1-reclaim-thread.cmd.txt`.

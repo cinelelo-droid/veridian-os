@@ -109,9 +109,14 @@ Host proof: `no_new_lock_edge_and_no_rank_violation` arms the order
 monitor across a real door+round and asserts zero rank violations and
 zero `* -> RECLAIM_WORK` edges.
 
-Bound: queue capacity == `MAX_DMA_DOMAINS` == claim capacity — a claim
-can never outnumber slots, so the push cannot fail (a defensive
-roll-back re-enqueues regardless).
+Bound: queue capacity == `MAX_DMA_DOMAINS` == claim capacity — every
+queued entry still holds its `CLAIMED_RECLAIM` slot, so the work queue
+can never be full while a fresh claim arrives and neither push can
+fail. The defensive arm on a violated bound releases the claim instead:
+`unclaim_reclaim` drops the claimed-set entry and arms the orphan
+sweep, which re-drives the slot generically. It does not re-enqueue —
+an in-place re-enqueue of a claimed handle would hit the claimed-set
+dedup (`AlreadyQueued`) and strand.
 
 ## Bounded-poll semantics
 
