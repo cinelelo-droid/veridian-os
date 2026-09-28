@@ -28,11 +28,9 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     export, _ = next_line(rb"veridian> export ECHO_V=lit", max(claim + 1, first_line))
     if export == len(lines):
         return False, "current export command not echoed by shell"
-    while True:
-        later_export, _ = next_line(rb"veridian> export ECHO_V=lit", export + 1)
-        if later_export == len(lines):
-            break
-        export = later_export
+    later_export, _ = next_line(rb"veridian> export ECHO_V=lit", export + 1)
+    if later_export != len(lines):
+        return False, "export command echo is not unique to the current injection"
     prompt, _ = next_line(rb"veridian> (?:run echo a b)?", export + 1)
     if prompt == len(lines):
         return False, "export has not returned to prompt"

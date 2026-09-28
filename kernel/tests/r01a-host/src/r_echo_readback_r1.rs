@@ -11,12 +11,17 @@ mod tests {
         for needle in [
             "if from_offset < 0 or from_offset > len(serial):",
             "first_line = serial[:from_offset].count(b\"\\n\")",
-            "export = later_export",
+            "later_export, _ = next_line(rb\"veridian> export ECHO_V=lit\", export + 1)",
+            "return False, \"export command echo is not unique to the current injection\"",
             "line.startswith((b\"export:\", b\"usage: export\"))",
             "return False, \"export refused by shell\"",
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
+        assert!(
+            !verifier.contains("export = later_export"),
+            "last-occurrence export binding returned"
+        );
         for needle in [
             "echo_injection_offset=\"$(wc -c < \"$log_path\" | tr -d ' ')\"",
             "echo \"echo_injection_offset=$echo_injection_offset\" >> \"$cmd_side\"",
@@ -67,6 +72,23 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&verified.stdout)
         );
+        let offset = sidecar
+            .lines()
+            .find_map(|line| line.strip_prefix("TCG_INJECTION_OFFSET_RAW: "))
+            .expect("sidecar injection offset")
+            .trim();
+        let bound = Command::new("python3")
+            .arg(repo_root().join("tools/verify-echo-readback.py"))
+            .arg(&serial_path)
+            .arg("--from-offset")
+            .arg(offset)
+            .output()
+            .expect("offset-bound serial verifier");
+        assert!(
+            bound.status.success(),
+            "committed serial must pass at the recorded injection offset: {}",
+            String::from_utf8_lossy(&bound.stdout)
+        );
         let digest = Command::new("sha256sum")
             .arg(&serial_path)
             .output()
@@ -74,7 +96,6 @@ mod tests {
         assert!(digest.status.success());
         let hash = String::from_utf8_lossy(&digest.stdout);
         assert!(sidecar.contains(&format!("TCG_SERIAL_SHA256: {}", &hash[..64])));
-        assert!(sidecar.contains("TCG_INJECTION_OFFSET_RAW: 33511"));
         assert!(successor_admits("pub mod r_echo_readback_r1;"));
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
