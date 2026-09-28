@@ -455,7 +455,8 @@ mod tests {
     }
 
     /// Lane bookkeeping: END ledger row, END lib.rs decl, sidecar
-    /// fields, lane doc, TRACK-U census (+1 END row, 442 rows).
+    /// fields, lane doc, TRACK-U census (+1 END row, 443 rows —
+    /// Re-aim (rev-w1-reclaim-thread): the review lane appended its row).
     #[test]
     fn evidence_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
@@ -486,7 +487,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 442, /* +1 END row over corr2-echo-gate-defaults' 441 */
+            rows, 443, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
             "TRACK-U row census drifted"
         );
     }

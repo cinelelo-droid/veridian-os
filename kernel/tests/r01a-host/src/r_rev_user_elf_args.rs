@@ -368,7 +368,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 442 /* Re-aim (corr2-echo-gate-defaults): +1 END row */ /* Re-aim (w1-reclaim-thread): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        assert_eq!(rows, 443 /* Re-aim (corr2-echo-gate-defaults): +1 END row */ /* Re-aim (w1-reclaim-thread): +1 END row */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (rev-user-elf-args): +1 -> 428 — this lane's END row. Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 428) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
     }
 
     /// Deliverables per lane convention: MODS/ROWS sorted admits,

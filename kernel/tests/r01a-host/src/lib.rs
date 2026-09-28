@@ -10750,6 +10750,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_user_elf_args",
         // Re-aim (rev-vfs-reap): re-review pin file admitted sorted.
         "r_rev_vfs_reap",
+        // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
+        "r_rev_w1_reclaim_thread",
 
 
         "r_s1_corr",
@@ -11306,6 +11308,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
+        // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
+        "| rev-w1-reclaim-thread |",
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13116,3 +13120,14 @@ pub mod r_corr2_echo_gate_defaults;
 // at END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_w1_reclaim_thread;
+
+// Hostile independent review of `feat/w1-reclaim-thread` — REVISE
+// 0c/1M/1m/1n (docs/reviews/REVIEW-W1-RECLAIM_THREAD.md): the suite is
+// red on the lane branch (the A-G19-1 amendment's surface sections
+// were never admitted by r_evid_rev1's naming bound — falsified
+// "6871/0" gate evidence), plus two cheap hygiene findings. Expected-red
+// defect pins at kernel/tests/r01a-host/src/r_rev_w1_reclaim_thread.rs;
+// sidecar at kernel/logs/solo-integration/rev-w1-reclaim-thread.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w1_reclaim_thread;
