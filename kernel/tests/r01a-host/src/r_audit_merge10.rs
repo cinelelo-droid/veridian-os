@@ -311,7 +311,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 408, "TRACK-U |-row census drifted"); // Re-aim chain: ...->407, audit-shell-surface->408
+        assert_eq!(rows, 409, "TRACK-U |-row census drifted"); // Re-aim chain: ->407, shell-surface->408, tcg-smoke-2-r1->409
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

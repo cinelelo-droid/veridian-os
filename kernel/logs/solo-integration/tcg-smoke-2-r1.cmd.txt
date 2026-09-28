@@ -1,0 +1,71 @@
+TIMESTAMP: 2026-09-28T08:15Z
+BASE: 4d0698b06be3226e04ccece27119695c21bd3857 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/tcg-smoke-2-r1
+VERDICT: PASS — all REV-TCG-SMOKE-2-1 findings closed (m-TS2-1, m-TS2-2, n-TS2-1, n-TS2-2, n-TS2-3); n-TS2-4 deferred (userland_rt, documented). Live TCG gate: markers-complete under the repaired marker set.
+
+Lane corr/tcg-smoke-2-r1 — close REV-TCG-SMOKE-2-1 findings on the merged
+tools/check-boot-smoke.sh:
+
+  m-TS2-1 CLOSED: run-spawn marker re-bound to
+    PROBE_RUN_SPAWN_MARKER="spawned |bye| pid=| state=live"
+    The ` state=live` tail fragment is produced only by the spawn ACK tail
+    write (shell/src/main.rs `b" state=live\r\n"`), so `spawned ` can no
+    longer borrow boot-banner or command-echo lines. The exit verdict is
+    pid-bound separately: probe_run_exit_answered() extracts the pid from
+    `spawned bye pid=<N> state=live` and requires
+    `wait pid=<N> exited code=7` on the same anchored tail line.
+  m-TS2-2 CLOSED: r_tcg_smoke2.rs serial pin switched from existence-only
+    anchor_path() to read_anchor() asserting the committed log contains the
+    probe answers: `spawned bye pid=`, ` state=live`, ` exited code=7`,
+    `run nosuchprobe: no-such-program`, and all seven `  pid N live <name>`
+    ps rows.
+  n-TS2-1 CLOSED: exit verdict is now bound to the same pid as the spawn
+    ACK (probe_run_exit_answered, above).
+  n-TS2-2 CLOSED: bogus-command evidence is the whole anchored refusal
+    line PROBE_BOGUS_LINE="run nosuchprobe: no-such-program"; the
+    `no-such-program`/`:` fragments can no longer float free.
+  n-TS2-3 CLOSED: probe_ps_census_bounded() asserts the ps table carries
+    no live rows beyond the expected names ∪ {bye} — unexpected extras
+    fail as `ps_census_extra=<names>` and type as shell_probe_fail=ps.
+  n-TS2-4 DEFERRED: SPAWN_WAIT_POLLS (pm registration under TCG) is a
+    userland_rt scheduling property, out of scope for a tools/gate lane;
+    deferral documented in docs/tracku/TCG-SMOKE-2.md Limits.
+
+r_rev_tcg_smoke2_1 defect pins re-derived to assert the repaired truth
+(m-TS2-1 marker line, m-TS2-2 read_anchor content pin, nit needle shapes,
+repaired completion conjunct). New lane pin r_tcg_smoke2_r1 pins the
+repair, the evidence log, and the bookkeeping rows.
+
+GATES:
+  - host suite (cd /tmp; RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib):
+      6634 passed; 1 failed — r_audit_pmint::tests::defect_pins (pre-existing
+      F-PMINT-1 defect pin, other lane's finding; unchanged by this lane).
+      Both r_rev_tcg_smoke2_1 defect pins now PASS (repaired truth asserted);
+      all 5 r_tcg_smoke2_r1 pins PASS.
+  - tools/check-abi-freeze.sh:
+      PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+      PASS: frozen surface identical to committed manifest (regen provenance verified)
+  - cargo check -p veridian-kernel --target x86_64-unknown-none:
+      Finished `dev` profile (default / virtio / bringup-self-tests / iommu-program — all four profiles clean)
+  - scoped crates (shared, shell, userland_rt, assistant, init, registry, bootcheck, pm):
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.00s
+  - crate tests from /tmp (RUST_MIN_STACK=16777216):
+      veridian-vfs-core: 1192 passed, 0 failed
+      microtensor-core:   63 passed, 0 failed
+      microtensor-kv-cache: 15 passed, 0 failed
+  - live TCG gate: TCG_SMOKE_PROBE_TIMEOUT=600 ./tools/check-boot-smoke.sh --keep
+    --log kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log
+    Tail:
+      [check-boot-smoke] probes injected: ls, ps, run bye 7, run nosuchprobe
+      [check-boot-smoke] qemu stop reason: markers-complete (mode: claimed)
+      [check-boot-smoke] PASS — boot smoke markers verified (mode=claimed), no forbidden lines
+    Serial evidence (tcg-smoke-2-r1.serial.log) carries:
+      spawned bye pid=8 state=live
+      wait pid=8 exited code=7
+      run nosuchprobe: no-such-program
+      + seven `  pid N live <name>` census rows (registry, virtio_blk_driver,
+        vfs_server, console, tmpfs, shell, bootcheck) and no extras.
+    Result: PASS — the repaired markers all bind on live TCG output, including
+    the new ` state=live` ACK fragment and pid-bound exit verdict.

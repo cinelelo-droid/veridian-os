@@ -12,46 +12,34 @@
 //! real RUNV+exit, and `no-such-program` only past the door's typed
 //! member-resolve refusal; the committed serial log's sha256 matches
 //! the boot-smoke sidecar. Sound pins hold the verified machinery;
-//! defect pins assert the FIXED shape and fail on this tree — a
-//! corrective edits the gate/pins, not this file:
+//! the defect pins asserted the FIXED shape and failed on the
+//! pre-corrective tree — corr/tcg-smoke-2-r1 landed the fixes and
+//! re-derived these pins at repaired truth:
 //!
-//!   m-TS2-1  `PROBE_RUN_SPAWN_MARKER="spawned |bye| pid="` is not
-//!            bound to the spawn-ACK write: `spawned ` matches
-//!            pre-prompt boot lines, `bye` matches the injected
-//!            command's own echo (`veridian> run bye 7` is the first
-//!            `bye` on the wire, serial log:495), and ` pid=` matches
-//!            the wait verdict's own `wait pid=` (:497). A mangled or
-//!            absent `spawned bye pid=N state=live` line still
-//!            satisfies the leg whenever a `wait pid=` lands — the
-//!            documented "one fragment per con_write ⇒ splice can
-//!            never false-positive" claim does not hold here, and
-//!            `shell_probe_fail=run-spawn` can never name that shape.
-//!            Fix: give the marker a fragment only the ACK tail
-//!            produces (` state=live`).
-//!   m-TS2-2  the committed serial evidence is pinned by `is_file()`
-//!            alone — `r_tcg_smoke2.rs` never reads a byte of
-//!            tcg-smoke-2.serial.log, so a stale/empty log passes
-//!            every host pin. Fix: `read_anchor` the log and assert
-//!            the probe answers live in it.
-//!   n-TS2-1  `wait pid=| exited code=7` splits one atomic con_write
-//!            into two fragments (no tolerance gained) and never binds
-//!            the wait pid to the spawned pid — a `running`/`lapsed`
-//!            verdict plus a later ` exited code=7` composes.
-//!   n-TS2-2  the bogus marker's `: `/`no-such-program` fragments can
-//!            source from other lines (`pm: door absent …` supplies
-//!            `: `; another run's `run <name>: no-such-program` the
-//!            tail) — a stray refusal can complete the leg, but only
-//!            when the run leg already fails independently.
-//!   n-TS2-3  `probe_ps_rows_answered` is a ≥7 lower bound, not an
-//!            exact census — an extra live row (pm self-row, a dead
-//!            domain mis-recorded live, a live `bye` on a retried
-//!            pull) passes silently; the row regex anchors the tail
-//!            only.
-//!   n-TS2-4  TCG-timing residual: the exit leg needs `bye` dead
-//!            inside `spawn_wait`'s in-guest `SPAWN_WAIT_POLLS` repoll
-//!            bound — a slower host prints `running`/`lapsed` and
-//!            fails loud (run-exit); retries spawn a fresh pid rather
-//!            than re-poll, so recovery is probabilistic.
+//!   m-TS2-1  `PROBE_RUN_SPAWN_MARKER="spawned |bye| pid="` was not
+//!            bound to the spawn-ACK write: `spawned ` matched
+//!            pre-prompt boot lines, `bye` the injected command's own
+//!            echo (`veridian> run bye 7` is the first `bye` on the
+//!            wire, serial log:495), and ` pid=` the wait verdict's
+//!            own `wait pid=` (:497). CLOSED — the marker now carries
+//!            ` state=live` (sole producer: the ACK tail write).
+//!   m-TS2-2  the committed serial evidence was pinned by
+//!            `is_file()` alone — a stale/empty log passed every host
+//!            pin. CLOSED — `r_tcg_smoke2.rs` `read_anchor`s the log
+//!            and asserts every probe answer lives in it.
+//!   n-TS2-1  CLOSED — the exit verdict is matched on ONE line with
+//!            its pid bound to a `spawned bye pid=N state=live` ACK;
+//!            a `running`/`lapsed` verdict plus a later
+//!            ` exited code=7` can no longer compose.
+//!   n-TS2-2  CLOSED — the bogus refusal is a single tail-anchored
+//!            line (`run nosuchprobe: no-such-program`); the `: `/refusal
+//!            fragments can no longer float across lines.
+//!   n-TS2-3  CLOSED — the ps census is bounded: a live row outside
+//!            the seed set + `bye` fails loud via `ps_census_extra=`.
+//!   n-TS2-4  DEFERRED (documented, TCG-SMOKE-2.md): TCG-timing
+//!            residual — the exit leg needs `bye` dead inside
+//!            `spawn_wait`'s in-guest `SPAWN_WAIT_POLLS` repoll bound;
+//!            a slower host fails loud as `run-exit`.
 
 #[cfg(test)]
 mod tests {
@@ -229,10 +217,11 @@ mod tests {
             "run-exit must be the elif under run-spawn — distinct classes"
         );
         // Completion requires every leg — no partial-pass shape.
+        /* Re-aim (tcg-smoke-2-r1): n-TS2-3 conjuncted the bounded
+           census into the ps leg of the completion predicate. */
         assert!(
-            script.contains(
-                "probe_ps_rows_answered && probe_run_answered && probe_bogus_answered"
-            ),
+            script.contains("probe_ps_rows_answered && probe_ps_census_bounded")
+                && script.contains("probe_run_answered && probe_bogus_answered"),
             "completion predicate dropped a shell-probe leg"
         );
         // The held RX fd serves probes only: every `>&8` write precedes
@@ -245,11 +234,15 @@ mod tests {
         );
     }
 
-    /// m-TS2-1 defect pin (FAILS until fixed): the spawn marker must
-    /// carry a fragment only the ACK tail write produces. On this tree
-    /// `spawned ` matches boot lines, `bye` matches the command echo,
-    /// and ` pid=` matches `wait pid=` — the leg must pin
-    /// ` state=live` (sole producer: the ACK tail write).
+    /// m-TS2-1 defect pin — CLOSED by corr/tcg-smoke-2-r1: the spawn
+    /// marker carries ` state=live`, a fragment only the ACK tail
+    /// write produces (sole producer: shell's
+    /// `b" pid="…" state=live\r\n"` tail). Before the fix `spawned `
+    /// matched boot lines, `bye` the command echo, and ` pid=`
+    /// `wait pid=` — a mangled/absent ACK still passed whenever any
+    /// `wait pid=` landed.
+    /* Re-aim (tcg-smoke-2-r1): defect pin re-derived at merged truth —
+       binds the FIXED shape; the ` state=live` fragment must stay. */
     #[test]
     fn defect_spawn_marker_not_bound_to_ack() {
         let script = read_anchor(SCRIPT);
@@ -260,13 +253,16 @@ mod tests {
         let line = &script[m..line_end];
         assert!(
             line.contains("state=live"),
-            "m-TS2-1: spawn marker still borrowable from echo + wait verdict"
+            "m-TS2-1 regression: spawn marker borrowable from echo + wait verdict"
         );
     }
 
-    /// m-TS2-2 defect pin (FAILS until fixed): the lane's core evidence
-    /// must be content-pinned — `r_tcg_smoke2.rs` must `read_anchor`
-    /// the committed serial log, not just `anchor_path().is_file()` it.
+    /// m-TS2-2 defect pin — CLOSED by corr/tcg-smoke-2-r1: the lane's
+    /// core evidence is now content-pinned — `r_tcg_smoke2.rs`
+    /// `read_anchor`s the committed serial log and asserts the probe
+    /// answers live in it, not `anchor_path().is_file()` alone.
+    /* Re-aim (tcg-smoke-2-r1): defect pin re-derived at merged truth —
+       binds the FIXED shape; the read_anchor content pin must stay. */
     #[test]
     fn defect_serial_log_content_pinned() {
         let pins = read_anchor(REVIEWED_PINS);
@@ -274,24 +270,39 @@ mod tests {
             pins
                 .lines()
                 .any(|l| l.contains("read_anchor(") && l.contains("serial.log")),
-            "m-TS2-2: serial log still pinned for existence only"
+            "m-TS2-2 regression: serial log pinned for existence only"
+        );
+        // The content pin asserts the answers, not just the read —
+        // the run leg's verdict + refusal must be among them.
+        assert!(
+            pins.contains("run nosuchprobe: no-such-program")
+                && pins.contains("exited code=7"),
+            "m-TS2-2: content pin does not assert the probe answers"
         );
     }
 
-    /// Nit bindings at current truth: the exit marker splits one
-    /// atomic write and never binds pids (n-TS2-1); the bogus marker's
-    /// `: ` fragment is satisfiable by the transient absent answer
-    /// (n-TS2-2); the ps-row check is a per-row lower bound with a
-    /// tail-only anchor (n-TS2-3); `SPAWN_WAIT_POLLS` is the in-guest
-    /// repoll bound a slow `bye` can outlive into `running`/`lapsed`
-    /// (n-TS2-4). A corrective may re-shape these — re-derive in place.
+    /// Nit bindings — re-derived at repaired truth by
+    /// corr/tcg-smoke-2-r1: the exit verdict is matched on ONE line
+    /// with its pid bound to a `spawned bye pid=N state=live` ACK
+    /// (n-TS2-1); the bogus refusal is a single tail-anchored line,
+    /// unsatisfiable by the transient `: ` fragment or another run's
+    /// refusal tail (n-TS2-2); the ps census is bounded — a live row
+    /// outside the seed set + `bye` fails loud (n-TS2-3).
+    /// `SPAWN_WAIT_POLLS` stays the in-guest repoll bound a slow `bye`
+    /// can outlive into `running`/`lapsed` (n-TS2-4 — deferred,
+    /// documented in TCG-SMOKE-2.md).
     #[test]
     fn nits_bound_at_current_truth() {
         let script = read_anchor(SCRIPT);
+        /* Re-aim (tcg-smoke-2-r1): nit pins re-derived at merged
+           truth — bind the repaired shapes. */
         for needle in [
-            "PROBE_RUN_EXIT_MARKER=\"wait pid=| exited code=7\"",
-            "PROBE_BOGUS_MARKER=\"run |nosuchprobe|: |no-such-program\"",
-            "for n in \"${PROBE_PS_ROWS[@]}\"; do",
+            "probe_run_exit_answered()",
+            "spawned bye pid=[0-9]+ state=live[[:space:]]*$",
+            "wait pid=${pid} exited code=7[[:space:]]*$",
+            "PROBE_BOGUS_LINE=\"run nosuchprobe: no-such-program\"",
+            "probe_ps_census_bounded()",
+            "for n in \"${PROBE_PS_ROWS[@]}\" bye; do",
         ] {
             assert!(script.contains(needle), "nit shape drifted: {needle:?}");
         }

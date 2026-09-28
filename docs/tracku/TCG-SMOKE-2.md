@@ -33,12 +33,33 @@ evidence surface), the gate writes verb commands into the same held
 the verdict is a real exit-status decode (`exited code=7`); `hello`
 parks live and could only ever report `running`.
 
-Answers are matched as **atomic-fragment markers** (one `|`-fragment
-per `con_write`, matched at non-decreasing line numbers via the
-existing `marker_span` machinery) — a splice between writes can never
-false-positive. `ps` rows are anchored whole-line greps
-(`pid [0-9]+ live <name>`): a dead domain's `exit`/`fault` row or a
-truncated pull can never satisfy them.
+Answers are bound to the writes that produce them (corr/tcg-smoke-2-r1
+re-derived the shapes per REV-TCG-SMOKE-2-1):
+
+* the spawn ACK keeps the atomic-fragment encoding but now carries a
+  ` state=live` fragment — the sole producer is the ACK tail write
+  (`spawned |bye| pid=| state=live`); without it `spawned `/`bye`/
+  ` pid=` were all borrowable (boot lines, the command's own echo,
+  the wait verdict) so the leg could pass with the ACK line mangled
+  or absent (m-TS2-1);
+* the exit verdict is asserted on ONE line, pid-bound to a spawned
+  ACK (`wait pid=N exited code=7` where N is a pid a
+  `spawned bye pid=N state=live` line actually carried) — the write
+  is already atomic, and a `running`/`lapsed` verdict plus an
+  unrelated later ` exited code=7` can no longer compose a pass
+  cross-line or cross-pid (n-TS2-1);
+* the bogus refusal is a single tail-anchored line
+  (`run nosuchprobe: no-such-program`) — the command echo and stray
+  `: `/refusal fragments on other lines can never satisfy it
+  (n-TS2-2);
+* `ps` rows are anchored whole-line greps (`pid [0-9]+ live <name>`),
+  and the census is now bounded, not just floored: a live row whose
+  name is outside the seed set + `bye` fails loud as
+  `ps_census_extra=<name>` (n-TS2-3 — a pm self-row or a dead domain
+  mis-recorded `live` used to pass silently inside the ≥7 bound).
+
+A splice inside a write still cannot false-positive: it destroys the
+line's bytes and the leg re-asks on the retry cadence.
 
 Every unanswered leg re-injects on the 30s retry cadence inside the
 probe window. Under TCG, pm registers minutes behind the prompt —
@@ -52,9 +73,10 @@ lands its answer inside the window or the run fails.
 A lapsed window now names each unanswered leg in the sidecar:
 
 * `shell_probe_fail=ls` — namespace headers never landed;
-* `shell_probe_fail=ps` — LIST header or a live seed row missing;
-* `shell_probe_fail=run-spawn` — no `spawned bye pid=` ACK at all
-  (the RUNV path never served);
+* `shell_probe_fail=ps` — LIST header missing, a live seed row
+  missing, or a live row outside the seed census;
+* `shell_probe_fail=run-spawn` — no `spawned bye pid=N state=live`
+  ACK at all (the RUNV path never served);
 * `shell_probe_fail=run-exit` — spawned but the `exited code=7`
   verdict never landed (spawn ACK'd; STATUS readback/reap broke);
 * `shell_probe_fail=bogus-refusal` — the typed `no-such-program`
@@ -73,5 +95,14 @@ make the wedge leg self-naming instead of a generic blob.
 * A spawned program's own `SYS_PRINT` output (`[BYE] ...`, `[HELLO]
   ...`) stays in the held ring — the wire evidence is the shell's
   door-verdict lines, not the child's prints.
+* n-TS2-4 (deferred, recorded from REV-TCG-SMOKE-2-1): the exit leg
+  needs `bye` dead inside `spawn_wait`'s in-guest `SPAWN_WAIT_POLLS`
+  repoll bound — on a slower TCG host every repoll prints
+  `wait pid=N running`/`lapsed` and the leg fails loud as `run-exit`.
+  Retries spawn a fresh pid rather than re-poll the original, so
+  recovery is probabilistic — a bounded-flake posture by design; the
+  committed run shows the bound holds on the reference box. Fixing it
+  means changing the in-guest poll bound (userland_rt/pm), not the
+  gate — out of this lane's scope.
 * One boot, one profile, TCG only — no KVM/hardware evidence is
   claimed or claimable on this box.

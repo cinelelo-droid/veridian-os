@@ -40,7 +40,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::source_pins::read_anchor;
     use crate::successor_admits;
 
     const SCRIPT: &str = "tools/check-boot-smoke.sh";
@@ -75,9 +75,13 @@ mod tests {
             "\"bootcheck\"",
             "PROBE_RUN_CMD=\"run bye 7\"",
             "PROBE_BOGUS_CMD=\"run nosuchprobe\"",
-            "PROBE_RUN_SPAWN_MARKER=\"spawned |bye| pid=\"",
-            "PROBE_RUN_EXIT_MARKER=\"wait pid=| exited code=7\"",
-            "PROBE_BOGUS_MARKER=\"run |nosuchprobe|: |no-such-program\"",
+            // Re-aim (tcg-smoke-2-r1): m-TS2-1 binds the spawn marker
+            // to the ACK tail's sole-producer ` state=live` fragment;
+            // n-TS2-1/n-TS2-2 re-shape the exit/bogus legs into
+            // single-line predicates.
+            "PROBE_RUN_SPAWN_MARKER=\"spawned |bye| pid=| state=live\"",
+            "probe_run_exit_answered()",
+            "PROBE_BOGUS_LINE=\"run nosuchprobe: no-such-program\"",
         ] {
             assert!(script.contains(needle), "script missing {needle:?}");
         }
@@ -170,10 +174,11 @@ mod tests {
             assert!(script.contains(needle), "script missing {needle:?}");
         }
         // Completion requires ALL legs — no partial-pass shape.
+        // Re-aim (tcg-smoke-2-r1): n-TS2-3 added the bounded census to
+        // the ps leg; the predicate now conjuncts it.
         assert!(
-            script.contains(
-                "probe_ps_rows_answered && probe_run_answered && probe_bogus_answered"
-            ),
+            script.contains("probe_ps_rows_answered && probe_ps_census_bounded")
+                && script.contains("probe_run_answered && probe_bogus_answered"),
             "completion predicate dropped a shell-probe leg"
         );
         // No fixed sleeps stand in for evidence: the run legs ride the
@@ -321,10 +326,40 @@ mod tests {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
         // The live serial evidence rides the lane (force-added past
-        // the *.log gitignore, per evidence-runs convention).
-        assert!(
-            anchor_path("kernel/logs/solo-integration/tcg-smoke-2.serial.log").is_file(),
-            "live serial log missing — the lane ships its run evidence"
-        );
+        // the *.log gitignore, per evidence-runs convention) — and it
+        // is content-pinned, not just existence-pinned. Re-aim
+        // (tcg-smoke-2-r1): m-TS2-2 closed — the log must carry every
+        // probe answer the lane asserts (a stale/empty/truncated log
+        // can no longer pass).
+        let serial = read_anchor("kernel/logs/solo-integration/tcg-smoke-2.serial.log");
+        for needle in [
+            "spawned bye pid=",
+            " state=live",
+            " exited code=7",
+            "run nosuchprobe: no-such-program",
+        ] {
+            assert!(
+                serial.contains(needle),
+                "serial evidence lost {needle:?}"
+            );
+        }
+        // All seven live seed rows, in the pm-door LIST shape.
+        for row in [
+            "registry",
+            "virtio_blk_driver",
+            "vfs_server",
+            "console",
+            "tmpfs",
+            "shell",
+            "bootcheck",
+        ] {
+            let suffix = format!(" live {row}");
+            assert!(
+                serial
+                    .lines()
+                    .any(|l| l.trim_end().starts_with("  pid ") && l.trim_end().ends_with(&suffix)),
+                "serial evidence lost the live row for {row}"
+            );
+        }
     }
 }
