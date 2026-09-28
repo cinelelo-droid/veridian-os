@@ -17,12 +17,11 @@
 //! `words[6..8]` (declared `length >= 8`, scope word required) carry a
 //! 16-byte NUL-padded service name. A membered scoped row resolves
 //! only for the registrar's own kernel-written `sender_tid` or the
-//! member name's owner tid — the tid→name binding the review called
-//! missing is supplied by the member domain's own REGISTER (the
-//! binding rebinds on a member re-registration, and a dead member
-//! tid can never equal a live caller's tid, so no probe is spent on
-//! it). A scoped row with no member keeps the boot-class bound
+//! member's BOUND owner tid — recorded once at bind and never
+//! rebound (a bound dead tid admits nobody; kernel tids never
+//! recycle). A scoped row with no member keeps the boot-class bound
 //! (every badge-0 caller) — the documented exception shape.
+//! Re-aim (corr-registry-2-r1): F-ARG2-1 inert reply-leg deposits; F-ARG2-2 bound member_tid provenance; F-ARG2-3 janitor=pm-owner gate.
 //! R-U-7 stands verbatim: a stale door fails typed on CALL anyway,
 //! so this is hygiene — correctness never depended on the sweep.
 //!
@@ -74,6 +73,7 @@ use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters,
     REGISTRY_PROBE_TCB_SLOT, RecvOutput,
 };
+use veridian_shared::spawn_contract::SPAWN_SERVICE_NAME;
 
 const MAX_SERVICES: usize = 32;
 /// U-2: the lazy leg's per-op probe bound — each mutating op walks at
@@ -101,7 +101,14 @@ struct Registry {
     // Re-aim (registry-tidpin): +`member` — a membered scoped row
     // resolves only for its owner tid or the tid the member name
     // binds; `[0; 16]` keeps the boot-class bound.
-    services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES],
+    // Re-aim (corr-registry-2-r1) / F-ARG2-2: +`member_tid` — the
+    // pin's provenance: the member name's owner tid recorded ONCE
+    // (at REGISTER when the member already resolves, else at the
+    // first consult that finds it live) and never rebound. A tomb
+    // carries it across the death boundary — kernel tids are never
+    // recycled, so reclaiming a dead member's name can never move
+    // the pin to the claimant's tid; 0 = never bound.
+    services: [(ServiceName, u64, u64, bool, [u8; 16], u64); MAX_SERVICES],
     count: usize,
     // U-2: the lazy leg's rotating cursor — the next unprobed row.
     // Releases shrink `count` and swap-remove pulls an unprobed row
@@ -115,7 +122,7 @@ impl Registry {
         Self {
             // Re-aim (door2-r1-corr): +scope field
             // Re-aim (registry-tidpin): +member field
-            services: [(ServiceName([0; 32]), 0, 0, false, [0; 16]); MAX_SERVICES],
+            services: [(ServiceName([0; 32]), 0, 0, false, [0; 16], 0); MAX_SERVICES],
             count: 0,
             sweep_cursor: 0,
         }
@@ -128,13 +135,15 @@ impl Registry {
         owner_tid: u64,
         boot_class_only: bool,
         member: [u8; 16],
+        member_tid: u64,
     ) -> bool {
         if self.count >= MAX_SERVICES {
             return false;
         }
         // Re-aim (door2-r1-corr): +scope field
         // Re-aim (registry-tidpin): +member field
-        self.services[self.count] = (name, cap, owner_tid, boot_class_only, member);
+        // Re-aim (corr-registry-2-r1): +member_tid provenance
+        self.services[self.count] = (name, cap, owner_tid, boot_class_only, member, member_tid);
         self.count += 1;
         true
     }
@@ -183,6 +192,11 @@ impl Registry {
     /// differs from a membered tombstone's (a membered name reclaims
     /// only under the same pin; a boot-class tombstone accepts a
     /// membered claim, which is a narrowing).
+    /// Re-aim (corr-registry-2-r1) / F-ARG2-2: the bound member tid
+    /// joins the preserved pin — the arm passes the tomb's own
+    /// bound tid when one exists (provenance survives the death
+    /// boundary) or a fresh bind computed like a new REGISTER's
+    /// when the pin never bound (member unresolved at death).
     fn claim_tombstone(
         &mut self,
         i: usize,
@@ -190,6 +204,7 @@ impl Registry {
         owner_tid: u64,
         boot_class_only: bool,
         member: [u8; 16],
+        member_tid: u64,
     ) {
         self.services[i] = (
             self.services[i].0,
@@ -197,6 +212,7 @@ impl Registry {
             owner_tid,
             self.services[i].3 || boot_class_only,
             member,
+            member_tid,
         );
         print("[registry] lease reclaimed tombstone\n");
     }
@@ -276,6 +292,21 @@ impl Registry {
             .map(|i| self.services[i].2)
     }
 
+    /// Re-aim (corr-registry-2-r1) / F-ARG2-3: the janitor identity
+    /// for the NOTIFY_EXIT caller gate — the live owner of pm's
+    /// service row (pm publishes `SPAWN_SERVICE_NAME` at spawn).
+    /// `member_owner` binds nobody on a tombstone or a dead row, so
+    /// a dead or unregistered pm leaves the gate fail-closed — the
+    /// sweep and per-hit consults still drain dead rows meanwhile.
+    /// (init's advisory `notify_pm_exit` report is refused by the
+    /// gate: its delivery is best-effort and the consult/sweep legs
+    /// already cover the `pm` row it names.)
+    fn janitor_tid(&self) -> Option<u64> {
+        let mut member = [0u8; 16];
+        member[..SPAWN_SERVICE_NAME.len()].copy_from_slice(SPAWN_SERVICE_NAME.as_bytes());
+        self.member_owner(&member)
+    }
+
     // Re-aim (door2-r1-corr): returns the row's resolve scope beside
     // the cap so the OP_LOOKUP arm can refuse the mint to badged
     // callers — the caller-class gate lives at the arm, where the
@@ -283,7 +314,10 @@ impl Registry {
     // Re-aim (registry-tidpin): returns owner tid + member beside the
     // scope so the arm's pin gate can bind the caller's kernel-written
     // `sender_tid`.
-    fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, u64, bool, [u8; 16])> {
+    // Re-aim (corr-registry-2-r1) / F-ARG2-2: +the bound member tid —
+    // the arm's pin gate compares against the recorded provenance,
+    // not a live name resolve.
+    fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, u64, bool, [u8; 16], u64)> {
         let target = name.to_str();
         for i in 0..self.count {
             if self.services[i].0.to_str() == target {
@@ -306,11 +340,23 @@ impl Registry {
                     self.tombstone(i);
                     return None;
                 }
+                // Re-aim (corr-registry-2-r1) / F-ARG2-2: lazy pin
+                // bind — a membered row whose member registered
+                // AFTER the row binds that owner's tid on the first
+                // consult that finds it live; the bind is one-way
+                // (`!= 0` holds it forever — tids are never
+                // recycled, so a name reclaimer can never move a
+                // bound pin onto itself).
+                if self.services[i].4 != [0; 16] && self.services[i].5 == 0 {
+                    let bound = self.member_owner(&self.services[i].4).unwrap_or(0);
+                    self.services[i].5 = bound;
+                }
                 return Some((
                     self.services[i].1,
                     self.services[i].2,
                     self.services[i].3,
                     self.services[i].4,
+                    self.services[i].5,
                 ));
             }
         }
@@ -403,6 +449,19 @@ pub extern "C" fn _start() -> ! {
                     if registry.lookup(&req.name, probe_armed).is_some() {
                         status = 6; // NAME_TAKEN
                     } else if out.extra_caps_count > 0 {
+                        // Re-aim (corr-registry-2-r1) / F-ARG2-1:
+                        // the deposit stays type-blind at this layer
+                        // — a no_std domain has no CapType consult
+                        // for a received cap — but it brokers
+                        // nothing onward: the kernel's reply leg
+                        // mints every non-Endpoint|Notification
+                        // delivery `rights ∩ {NONE}`
+                        // (`reply_leg_delivered_cap`), so a stored
+                        // non-channel cap (e.g. a GRANT-bearing
+                        // Untyped) replies out INERT to any LOOKUP
+                        // caller. CapType discrimination lives in
+                        // the kernel's delivery arm, the only layer
+                        // that can read it.
                         let cap_cptr = out.cap_slots[0];
                         // Re-aim (door2-r1-corr / F-R-DOOR2-REV1-1):
                         // REGISTER's optional extension word claims the
@@ -447,6 +506,17 @@ pub extern "C" fn _start() -> ! {
                         } else if msg.info.length == 7 && msg.words[6] != 0 {
                             status = 2; // BAD_REQUEST — half-declared member
                         }
+                        // Re-aim (corr-registry-2-r1) / F-ARG2-2:
+                        // bind the member pin's provenance — the
+                        // member name's live owner tid, 0 when the
+                        // member hasn't registered yet (a later
+                        // consult binds it once, then it never
+                        // rebinds).
+                        let member_tid = if member != [0; 16] {
+                            registry.member_owner(&member).unwrap_or(0)
+                        } else {
+                            0
+                        };
                         if status == 0 {
                         // registry-lease: a tombstone holding this
                         // name binds the reclaim — the dead lease's
@@ -481,8 +551,28 @@ pub extern "C" fn _start() -> ! {
                                 // the scope-preservation rule bars.
                                 status = 8; // TOMBSTONE_SCOPE
                             } else {
+                                // Re-aim (corr-registry-2-r1) /
+                                // F-ARG2-2: a membered tomb carries
+                                // its bound member tid across the
+                                // death boundary — the pin's
+                                // provenance, not the member NAME's
+                                // live owner, so reclaiming the dead
+                                // member's name can never inherit
+                                // resolve authority (tids never
+                                // recycle; a bound dead tid admits
+                                // nobody). A tomb that never bound
+                                // takes the fresh eager bind above.
                                 registry.claim_tombstone(
-                                    tomb, cap_cptr, out.sender_tid, boot_class_only, member,
+                                    tomb,
+                                    cap_cptr,
+                                    out.sender_tid,
+                                    boot_class_only,
+                                    member,
+                                    if registry.services[tomb].5 != 0 {
+                                        registry.services[tomb].5
+                                    } else {
+                                        member_tid
+                                    },
                                 );
                             }
                         } else {
@@ -493,9 +583,14 @@ pub extern "C" fn _start() -> ! {
                             if probe_armed && registry.count >= MAX_SERVICES {
                                 registry.sweep_dead();
                             }
-                            if !registry
-                                .register(req.name, cap_cptr, out.sender_tid, boot_class_only, member)
-                            {
+                            if !registry.register(
+                                req.name,
+                                cap_cptr,
+                                out.sender_tid,
+                                boot_class_only,
+                                member,
+                                member_tid,
+                            ) {
                                 status = 3; // REGISTRY_FULL
                             }
                         }
@@ -530,14 +625,20 @@ pub extern "C" fn _start() -> ! {
                     // past the badge-0 class. A refusal still answers
                     // NOT_FOUND identically to a missing row — the pin
                     // is not an oracle.
+                    // Re-aim (corr-registry-2-r1) / F-ARG2-2: the pin
+                    // compares the caller's kernel-written sender_tid
+                    // against the BOUND member tid — the provenance
+                    // recorded once at bind time, not a live
+                    // name->owner resolve, so reclaiming the dead
+                    // member's name transfers nothing (a bound dead
+                    // tid admits nobody; kernel tids never recycle).
                     match registry.lookup(&req.name, probe_armed) {
-                        Some((cap, owner_tid, boot_class_only, member))
+                        Some((cap, owner_tid, boot_class_only, member, member_tid))
                             if !boot_class_only
                                 || (out.badge == 0
                                     && (member == [0; 16]
                                         || out.sender_tid == owner_tid
-                                        || registry.member_owner(&member)
-                                            == Some(out.sender_tid))) =>
+                                        || out.sender_tid == member_tid)) =>
                         {
                             status = 0; // OK
                             reply_cap = Some(cap);
@@ -559,8 +660,21 @@ pub extern "C" fn _start() -> ! {
                 // proof, no clear) earns the typed LEASE_OWNER_LIVE
                 // refusal, so a non-owner can never clear another's
                 // lease.
+                // Re-aim (corr-registry-2-r1) / F-ARG2-3: badge-0
+                // was the WHOLE caller gate — every service domain
+                // (and init's advisory watch) could drive the
+                // m-WAVE4-3 probe against an arbitrary tid (a
+                // successful bind rewrites the live target's
+                // priority to the scratch TCB's 128). The caller
+                // must now BE the janitor — the live owner of the
+                // `pm` row, kernel-written sender_tid, never
+                // forgeable. pm dead or unregistered -> the consult
+                // binds nobody -> fail-closed; the lazy sweep and
+                // per-hit consults still drain the rows it names.
                 if out.badge != 0 {
                     status = 9; // NOTIFY_DENIED — badged callers hold no janitor authority
+                } else if registry.janitor_tid() != Some(out.sender_tid) {
+                    status = 9; // NOTIFY_DENIED — not the registered janitor
                 } else {
                     let dead_tid = msg.words[1];
                     if dead_tid == 0 || dead_tid == TOMBSTONE_TID {

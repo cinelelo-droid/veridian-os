@@ -222,7 +222,7 @@ mod tests {
             .find("registry.services[tomb].3&&!boot_class_only{status=8;")
             .expect("TOMBSTONE_SCOPE refusal moved");
         let append = reg
-            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only,member)") // Re-aim (registry-tidpin): +member arg
+            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only,member,member_tid,)") // Re-aim (registry-tidpin): +member arg // Re-aim (corr-registry-2-r1): +member_tid arg
             .expect("append path moved");
         assert!(
             consult < scope_refusal && scope_refusal < drain && drain < append,

@@ -263,11 +263,16 @@ mod tests {
         // Re-aim (a-cap-corr): m-REV-3-1/F-CAP-1-3 resolved — the mask
         // is per-type `Endpoint|Notification → ∩{WRITE}`; a mint
         // refusal propagates `None`.
+        // Re-aim (corr-registry-2-r1): F-ARG2-1 — the non-channel arm
+        // mints `rights ∩ {NONE}` instead of cloning verbatim: the
+        // delivered copy is inert (the reply still commits, so the
+        // caller unblocks; GRANT-less mints can't occur past the
+        // resident-GRANT gate).
         let body = &space[start..start + 1500.min(space.len() - start)];
         assert!(
             flat(body).contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}")
         );
-        assert!(flat(body).contains("_=>Some(cap.clone()),"));
+        assert!(flat(body).contains("_=>cap.mint(CapRights::NONE,0),"));
         // The refusal arm inside the deposit faults rather than
         // delivering verbatim — fail-closed.
         let leg = space.find("fn deposit_ipc_caps_leg(").unwrap();
@@ -343,11 +348,13 @@ mod tests {
     }
 
     /// Post-state: every `Capability::mint` call site in the kernel is
-    /// enumerated — 3 production sites (copy arm, mint arm,
-    /// `reply_leg_delivered_cap`) + 5 self-test uses (2 in `cap/mod.rs`,
-    /// 3 in `capability.rs`'s badge-subrange tests). Re-aimed
-    /// (cap-r1-corr): F-CAP-REV-1-1 moved the reply narrowing's mint
-    /// from `helpers.rs` into the deposit as `reply_leg_delivered_cap`.
+    /// enumerated — 4 production sites (copy arm, mint arm,
+    /// `reply_leg_delivered_cap`'s two masks) + 5 self-test uses (2 in
+    /// `cap/mod.rs`, 3 in `capability.rs`'s badge-subrange tests).
+    /// Re-aimed (cap-r1-corr): F-CAP-REV-1-1 moved the reply
+    /// narrowing's mint from `helpers.rs` into the deposit as
+    /// `reply_leg_delivered_cap`. Re-aim (corr-registry-2-r1): +1 —
+    /// F-ARG2-1's inert non-channel mint.
     #[test]
     fn every_mint_call_site_enumerated() {
         let space = read_anchor(CAPSPACE);
@@ -356,9 +363,10 @@ mod tests {
         let capability = read_anchor(CAPABILITY);
         // space.rs: copy arm (`.mint(source_cap.rights, source_cap.badge)`)
         // + mint arm (`.mint(new_rights, badge)`) + the reply leg's
-        // delivered-copy mint (`cap.mint(CapRights::WRITE, cap.badge)`)
-        // = 3 production sites.
-        assert_eq!(count_occurrences(&space, ".mint("), 3);
+        // delivered-copy mints (`cap.mint(CapRights::WRITE, cap.badge)`
+        // + the F-ARG2-1 inert `cap.mint(CapRights::NONE, 0)`)
+        // = 4 production sites. Re-aim (corr-registry-2-r1): +1.
+        assert_eq!(count_occurrences(&space, ".mint("), 4);
         // helpers.rs: no mint site — the reply narrowing moved into
         // the deposit (F-CAP-REV-1-1).
         assert_eq!(count_occurrences(&helpers, ".mint("), 0);

@@ -278,7 +278,7 @@ mod tests {
             ("shell/src/main.rs", 17_212),
             ("llm_agent/src/main.rs", 976),
             ("vfs_server/src/main.rs", 1_215),
-            ("registry/src/main.rs", 680),
+            ("registry/src/main.rs", 794), // Re-aim (corr-registry-2-r1): member_tid rows
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(

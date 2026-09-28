@@ -154,6 +154,10 @@ mod tests {
     /// refusal faulting the deposit via `ok_or`. The reply leg is the
     /// sole narrowing leg — `ipc_reply_deposit_and_commit` has exactly
     /// one call site (SYS_REPLY_RECV).
+    /// Re-aim (corr-registry-2-r1): F-ARG2-1 — the verbatim clone arm
+    /// is gone: every non-channel type now mints `rights ∩ {NONE}`
+    /// (inert delivery — the reply still commits; the brokering hole
+    /// is closed).
     #[test]
     fn rev_per_type_mask_and_none_drop() {
         let space = read_anchor(CAPSPACE);
@@ -164,7 +168,7 @@ mod tests {
         );
         for needle in [
             "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>Some(cap.clone()),",
+            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery
         ] {
             assert!(body.contains(needle), "reply mask lost `{needle}`");
         }
@@ -480,13 +484,16 @@ mod tests {
     /// not an IPC delivery path — the send legs intentionally deposit
     /// verbatim. Re-aim (cap-r1-corr): F-CAP-REV-1-1 moved the reply
     /// narrowing's mint into the deposit (`reply_leg_delivered_cap`) —
-    /// space.rs counts 3, helpers.rs 0.
+    /// space.rs counts 4, helpers.rs 0. (Re-aim
+    /// (corr-registry-2-r1): +1 — F-ARG2-1's inert non-channel mint
+    /// `cap.mint(CapRights::NONE, 0)` — still a narrowing-deposit
+    /// mint, not a delegation verb.)
     #[test]
     fn rev_mint_callers_are_delegation_verbs() {
         let fspace = flat(&read_anchor(CAPSPACE));
         assert_eq!(
             fspace.matches(".mint(").count(),
-            3,
+            4,
             "a new production mint() site — does it skip reply narrowing?"
         );
         let helpers = read_anchor(HELPERS);

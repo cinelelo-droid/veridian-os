@@ -83,7 +83,7 @@ mod tests {
             "cnode_revoke(self.services[i].1)",
             "fntombstone_index(&self,name:&ServiceName)",
             "self.services[i].2==TOMBSTONE_TID&&self.services[i].0.to_str()==target",
-            "fnclaim_tombstone(&mutself,i:usize,cap:u64,owner_tid:u64,boot_class_only:bool,member:[u8;16],)", // Re-aim (registry-tidpin): +member arg
+            "fnclaim_tombstone(&mutself,i:usize,cap:u64,owner_tid:u64,boot_class_only:bool,member:[u8;16],member_tid:u64,)", // Re-aim (registry-tidpin): +member arg // Re-aim (corr-registry-2-r1): +member_tid arg
             "self.services[i].3||boot_class_only",
         ] {
             assert!(reg.contains(needle), "tombstone machinery lost `{needle}`");
@@ -100,7 +100,7 @@ mod tests {
             .find("registry.claim_tombstone(")
             .expect("claim missing");
         let append = reg
-            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only,member)") // Re-aim (registry-tidpin): +member arg
+            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only,member,member_tid,)") // Re-aim (registry-tidpin): +member arg // Re-aim (corr-registry-2-r1): +member_tid arg
             .expect("append path moved");
         assert!(
             consult < scope_refusal && scope_refusal < claim && claim < append,
@@ -123,7 +123,7 @@ mod tests {
         // Re-aim (registry-tidpin): the serve tuple gained owner_tid
         // + member so the arm's pin gate can bind them.
         let serve = reg
-            .find("returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,));")
+            .find("returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,self.services[i].5,));") // Re-aim (corr-registry-2-r1): +bound member tid
             .expect("serve moved");
         assert!(
             tomb < probe && probe < serve,

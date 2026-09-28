@@ -206,7 +206,7 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         // The lease is exactly the row — no separate lease field.
         assert!(
-            reg.contains("services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES],") /* Re-aim (registry-tidpin): +member */ /* Re-aim (door2-r1-corr): +scope */,
+            reg.contains("services: [(ServiceName, u64, u64, bool, [u8; 16], u64); MAX_SERVICES],") /* Re-aim (registry-tidpin): +member */ /* Re-aim (door2-r1-corr): +scope */ /* Re-aim (corr-registry-2-r1): +member_tid */,
             "row shape drifted — the (name, cap, owner_tid) triple is the lease"
         );
         let body = flat(&fn_body(&reg, "fn release(&mut self, i: usize)"));
@@ -236,13 +236,13 @@ mod tests {
             // Re-aim (registry-lease): the consult tombstones — same
             // miss, the scope word survives to bind the reclaim.
             "self.tombstone(i);returnNone;",
-            "returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,));", // Re-aim (registry-tidpin): lookup returns (cap, owner, scope, member) // Re-aim (door2-r1-corr): lookup returns (cap, scope)
+            "returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,self.services[i].5,));", // Re-aim (registry-tidpin): lookup returns (cap, owner, scope, member) // Re-aim (door2-r1-corr): lookup returns (cap, scope) // Re-aim (corr-registry-2-r1): +bound member tid
         ] {
             assert!(body.contains(needle), "lookup leg lost `{needle}`");
         }
         // Ordering: the release-and-miss leg precedes the serve.
         let miss = body.find("self.tombstone(i);returnNone;").unwrap(); // Re-aim (registry-lease): tombstone, not release
-        let serve = body.find("returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,));").unwrap(); // Re-aim (registry-tidpin): 4-tuple serve
+        let serve = body.find("returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,self.services[i].5,));").unwrap(); // Re-aim (registry-tidpin): 4-tuple serve // Re-aim (corr-registry-2-r1): +bound member tid
         assert!(miss < serve, "the dead-owner leg must precede the serve");
     }
 
@@ -426,7 +426,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_631 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
+            (246, 149_637 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 574, 138) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }

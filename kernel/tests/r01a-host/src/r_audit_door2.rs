@@ -64,7 +64,7 @@ mod tests {
         assert_eq!(reg.matches("ipc_reply_recv").count(), 2, "registry reply-recv drifted");
         assert_eq!(reg.matches("tcb_bind_thread").count(), 8, "registry probe census drifted");
         assert_eq!(reg.matches("msg.info.length").count(), 5, "registry length consults drifted");
-        assert_eq!(reg.matches("member_owner").count(), 2, "registry member resolve drifted");
+        assert_eq!(reg.matches("member_owner").count(), 5, "registry member resolve drifted"); // Re-aim (corr-registry-2-r1): +3 — janitor_tid consult + lazy bind + eager bind
         assert_eq!(reg.matches("claim_tombstone").count(), 2, "registry tombstone claim drifted");
         for needle in [
             "OP_NOTIFY_EXIT",
@@ -212,7 +212,7 @@ mod tests {
             ("pm/src/spawn_pool.rs", 398), // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead constants out, F-PMINT-5 doc relabels + F-PMINT-6 guard in // Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators
             ("pm/src/proc_table.rs", 310), // Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned field + mark_* gates + F-PMINT-7 empty-name refusal // Re-aim (door-3-l1): +28 — name_field_pull_safe funnel guard (L-D3R-1)
             ("pm/src/pm_loader.rs", 634), /* Re-aim (pm-internals-r1-corr): +19 — F-PMINT-1 vaddr_here guard + checked_add copy offsets restored to parent idiom */ /* Re-aim (pm-register-r1): +9 — twin bootstrap-untyped mint re-derived to R|W|G + provenance comment (R-PMREG-1) */
-            ("registry/src/main.rs", 680),
+            ("registry/src/main.rs", 794), // Re-aim (corr-registry-2-r1): +114 — member_tid + janitor gate + F-ARG2-1 arm doc
             ("bootcheck/src/payload_registry.rs", 384),
             ("tmpfs/src/main.rs", 806),
             ("shared/src/door_contract.rs", 324),

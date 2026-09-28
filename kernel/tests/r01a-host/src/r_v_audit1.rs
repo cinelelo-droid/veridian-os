@@ -243,7 +243,7 @@ mod tests {
         for needle in [
             "fnreply_leg_delivered_cap(cap:&Capability)->Option<Capability>{",
             "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>Some(cap.clone()),",
+            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery,
             "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?",
         ] {
             assert!(space.contains(needle), "reply mask lost `{needle}`");
@@ -429,7 +429,7 @@ mod tests {
             "constMAX_SERVICES:usize=32;",
             // Re-aim (a-lo-corr): rows carry owner_tid for the
             // dead-holder sweep (F-LO-1-8).
-            "self.services[self.count]=(name,cap,owner_tid,boot_class_only,member);self.count+=1;", // Re-aim (door2-r1-corr): +scope // Re-aim (registry-tidpin): +member
+            "self.services[self.count]=(name,cap,owner_tid,boot_class_only,member,member_tid);self.count+=1;", // Re-aim (door2-r1-corr): +scope // Re-aim (registry-tidpin): +member // Re-aim (corr-registry-2-r1): +member_tid
             "self.services[i].0.to_str()==target",
             "ifout.badge!=0{",
         ] {

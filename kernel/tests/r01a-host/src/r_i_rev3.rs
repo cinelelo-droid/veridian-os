@@ -133,7 +133,7 @@ mod tests {
         );
         for needle in [
             "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>Some(cap.clone()),",
+            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery,
         ] {
             assert!(body.contains(needle), "reply mask lost `{needle}`");
         }

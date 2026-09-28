@@ -60,10 +60,10 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         assert!(
             reg.contains(
-                "if !boot_class_only\n                                || (out.badge == 0\n                                    && (member == [0; 16]\n                                        || out.sender_tid == owner_tid\n                                        || registry.member_owner(&member)\n                                            == Some(out.sender_tid)))"
+                "if !boot_class_only\n                                || (out.badge == 0\n                                    && (member == [0; 16]\n                                        || out.sender_tid == owner_tid\n                                        || out.sender_tid == member_tid))"
             ),
             "LOOKUP pin gate shape changed — the member arm must stay inside the badge-0 conjunct"
-        );
+        ); // Re-aim (corr-registry-2-r1): F-ARG2-2 bound-tid compare — marker outside the disjunct census's body window
         assert!(
             reg.contains("_ => status = 1, // NOT_FOUND (missing or out of caller class)"),
             "pin refusal must answer NOT_FOUND identically to a missing row"
@@ -153,7 +153,7 @@ mod tests {
             "claim_tombstone must keep the scope OR-fold"
         );
         assert!(
-            reg.contains("member,\n        );"),
+            reg.contains("member,\n            member_tid,\n        );"), // Re-aim (corr-registry-2-r1): +bound member tid write
             "claim_tombstone must write the claim's member verbatim"
         );
     }

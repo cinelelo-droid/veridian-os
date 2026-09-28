@@ -67,24 +67,26 @@ mod tests {
         panic!("{needle} body unterminated")
     }
 
-    /// The row is a 5-tuple: name, cap, owner tid, scope, member —
-    /// and every writer/reader site carries the field.
+    /// The row is a 6-tuple: name, cap, owner tid, scope, member,
+    /// bound member tid — and every writer/reader site carries the
+    /// fields. (Re-aim (corr-registry-2-r1): F-ARG2-2 added the
+    /// bound member_tid provenance field.)
     #[test]
     fn member_field_on_the_row() {
         let reg = read_anchor(REGISTRY);
         for needle in [
-            "services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES],",
-            "services: [(ServiceName([0; 32]), 0, 0, false, [0; 16]); MAX_SERVICES],",
+            "services: [(ServiceName, u64, u64, bool, [u8; 16], u64); MAX_SERVICES],",
+            "services: [(ServiceName([0; 32]), 0, 0, false, [0; 16], 0); MAX_SERVICES],",
             "fn member_owner(&self, member: &[u8; 16]) -> Option<u64>",
             "self.services[i].2 != TOMBSTONE_TID && self.services[i].0.to_str() == target",
-            "fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, u64, bool, [u8; 16])>",
+            "fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, u64, bool, [u8; 16], u64)>",
         ] {
             assert!(reg.contains(needle), "member-field needle missing: {needle}");
         }
-        // The serve tuple is (cap, owner, scope, member).
+        // The serve tuple is (cap, owner, scope, member, member_tid).
         let f = flat(&reg);
         assert!(
-            f.contains("returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,));"),
+            f.contains("returnSome((self.services[i].1,self.services[i].2,self.services[i].3,self.services[i].4,self.services[i].5,));"),
             "the lookup serve dropped the owner/member fields"
         );
     }
@@ -127,9 +129,12 @@ mod tests {
     }
 
     /// The pin gate: a membered scoped row mints only for the owner
-    /// tid or the member's owner tid, all under the badge-0 class
-    /// bound; a member-less scoped row keeps the class-wide bound;
-    /// unscoped rows short-circuit `!boot_class_only` unchanged.
+    /// tid or the member's BOUND owner tid, all under the badge-0
+    /// class bound; a member-less scoped row keeps the class-wide
+    /// bound; unscoped rows short-circuit `!boot_class_only`
+    /// unchanged. (Re-aim (corr-registry-2-r1): F-ARG2-2 — the
+    /// member disjunct now compares against the recorded bound
+    /// member_tid provenance, not a live name->owner resolve.)
     #[test]
     fn lookup_pin_gate() {
         let reg = read_anchor(REGISTRY);
@@ -138,8 +143,7 @@ mod tests {
             "|| (out.badge == 0",
             "member == [0; 16]",
             "out.sender_tid == owner_tid",
-            "registry.member_owner(&member)",
-            "== Some(out.sender_tid)",
+            "out.sender_tid == member_tid",
         ] {
             assert!(reg.contains(needle), "pin gate needle missing: {needle}");
         }
@@ -170,7 +174,7 @@ mod tests {
         for needle in [
             "registry.services[tomb].4!=[0;16]",
             "member!=registry.services[tomb].4",
-            "fnclaim_tombstone(&mutself,i:usize,cap:u64,owner_tid:u64,boot_class_only:bool,member:[u8;16],)",
+            "fnclaim_tombstone(&mutself,i:usize,cap:u64,owner_tid:u64,boot_class_only:bool,member:[u8;16],member_tid:u64,)", // Re-aim (corr-registry-2-r1): +member_tid arg
             "self.services[i].3||boot_class_only",
         ] {
             assert!(reg.contains(needle), "tombstone member rule lost `{needle}`");
