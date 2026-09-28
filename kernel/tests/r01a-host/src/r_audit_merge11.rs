@@ -1,0 +1,428 @@
+//! r_audit_merge11 — lane audit-merge-11 (audit/merge-11): the
+//! first-parent merge-fidelity audit over `d99fc782..ea4a246b`
+//! (8 merges: b268b2ed feat/tcg-smoke-2, f37bdba4 audit/pm-internals,
+//! 3d817c74 rev/tcg-ci-r1, 18aaf1d5 rev/tcg-smoke-2, 980234a8
+//! corr/pm-internals-r1, 58868683 audit/shell-surface, 41e2c168
+//! corr/tcg-smoke-2-r1, 3bd07e76 audit/userland-rt — plus eight paired
+//! janitorial/re-aim commits: acf08f03 (boundary pair for the
+//! audit-merge-10 merge), d8bd0143, 0f3e6ab0, 8184faf3, 3829fbb8,
+//! 3219cc5e, 4d0698b0, ea4a246b). Zero chain-internal merges — every
+//! P2 tip is a single squashed lane commit.
+//!
+//!   * Result: all 8 merges clean on bytes at the pair — zero file
+//!     drops, zero uncontested tears in either direction, zero
+//!     resolve-to-one-side contests; the only superseded line-texts are
+//!     contested-census re-derivations (r_audit_merge10 TRACK-U rows,
+//!     r_audit_merge4 users, r_rev_door_3_l1_1 absorbed needles) all
+//!     fused at merged truth by the merge or its pair.
+//!   * Verdict 0c/0M/2m/0n — two committed-red-pin classes, both healed
+//!     in-window: F-AM11-1 — four early merges committed r_audit_merge10
+//!     census asserts stale (TRACK-U at b268b2ed/3d817c74/18aaf1d5,
+//!     users+rd3+TRACK-U at f37bdba4), all healed by paired re-aims;
+//!     F-AM11-2 — 3bd07e76 committed a double-assert union in
+//!     r_audit_merge10 (doubled `assert_eq!(users, 88)` + doubled rd3
+//!     needle check), healed by ea4a246b to single asserts at 89.
+//!   * `| audit-merge-11 |` is the `## U-ledger` END row and
+//!     `kernel/logs/solo-integration/audit-merge-11.cmd.txt` holds the
+//!     verbatim gate tails.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-merge-11.cmd.txt";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const SRC: &str = "kernel/tests/r01a-host/src";
+    const REPORT: &str = "docs/audits/AUDIT-MERGE-11.md";
+
+    /// The audit's own result table — every first-parent merge id, the
+    /// paired janitorial commits, the merged lane tips, and the verdict
+    /// bound as report literals.
+    #[test]
+    fn merge_survival_table() {
+        let r = read_anchor(REPORT);
+        for needle in [
+            // merges (first-parent order)
+            "b268b2ed", "f37bdba4", "3d817c74", "18aaf1d5", "980234a8",
+            "58868683", "41e2c168", "3bd07e76",
+            // paired janitorial/re-aim commits
+            "acf08f03", "d8bd0143", "0f3e6ab0", "8184faf3", "3829fbb8",
+            "3219cc5e", "4d0698b0", "ea4a246b",
+            // lane tips
+            "eb06d217", "f73aeaed", "1b02fdb1", "40f1e97e", "6573a93c",
+            "1343dfec", "7d127ee7", "f1b1dceb",
+            "0c/0M/2m/0n",
+        ] {
+            assert!(r.contains(needle), "AUDIT-MERGE-11.md missing {needle}");
+        }
+        // 8 merge rows in the verdict table (sha cells).
+        let rows = r
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .filter(|l| {
+                let mut cells = l.split('|');
+                cells.nth(1).is_some_and(|c| {
+                    let c = c.trim();
+                    c.len() == 8 && c.chars().all(|ch| ch.is_ascii_hexdigit())
+                })
+            })
+            .count();
+        assert_eq!(rows, 8, "first-parent verdict-table row count drifted");
+    }
+
+    /// Every lane merged in the window landed its pin file, `pub mod`
+    /// decl, MODS admit, ROWS admit, ledger row, doc, and 5-field
+    /// sidecar — the bookkeeping-surface conflicts dropped nothing.
+    #[test]
+    fn window_lanes_admitted() {
+        let lib = read_anchor(LIB);
+        let track = read_anchor(TRACKER);
+        for (lane, pin) in [
+            ("tcg-smoke-2", "r_tcg_smoke2"),
+            ("audit-pm-internals", "r_audit_pmint"),
+            ("rev-tcg-ci-r1", "r_rev_tcg_ci_r1"),
+            ("rev-tcg-smoke-2", "r_rev_tcg_smoke2_1"),
+            ("pm-internals-r1-corr", "r_pmint_r1_corr"),
+            ("audit-shell-surface", "r_audit_shellsurf"),
+            ("tcg-smoke-2-r1", "r_tcg_smoke2_r1"),
+            ("audit-userland-rt", "r_audit_userlandrt"),
+        ] {
+            let path = format!("{SRC}/{pin}.rs");
+            let _ = read_anchor(&path);
+            let decl = format!("pub mod {pin};");
+            assert!(lib.contains(&decl), "lib.rs missing {decl}");
+            let admit = format!("\"{pin}\"");
+            assert!(lib.contains(&admit), "MODS missing {admit}");
+            let row = format!("\"| {lane} |\"");
+            assert!(lib.contains(&row), "ROWS missing {row}");
+            let trow = format!("| {lane} |");
+            assert!(
+                track.matches(&trow).count() == 1,
+                "TRACK-U {trow} row count != 1"
+            );
+        }
+        // Lane docs + sidecars (tcg-smoke-2 ships the TCG serial log too).
+        for f in [
+            "docs/tracku/TCG-SMOKE-2.md",
+            "docs/audits/AUDIT-PM-INTERNALS.md",
+            "docs/audits/REV-TCG-CI-R1.md",
+            "docs/audits/REV-TCG-SMOKE-2-1.md",
+            "docs/corr/PM-INTERNALS-R1.md",
+            "docs/audits/AUDIT-SHELL-SURFACE.md",
+            "docs/audits/AUDIT-USERLAND-RT.md",
+            "kernel/logs/solo-integration/tcg-smoke-2.cmd.txt",
+            "kernel/logs/solo-integration/tcg-smoke-2.serial.log",
+            "kernel/logs/solo-integration/audit-pm-internals.cmd.txt",
+            "kernel/logs/solo-integration/rev-tcg-ci-r1.cmd.txt",
+            "kernel/logs/solo-integration/rev-tcg-smoke-2.cmd.txt",
+            "kernel/logs/solo-integration/pm-internals-r1-corr.cmd.txt",
+            "kernel/logs/solo-integration/audit-shell-surface.cmd.txt",
+            "kernel/logs/solo-integration/tcg-smoke-2-r1.cmd.txt",
+            "kernel/logs/solo-integration/audit-userland-rt.cmd.txt",
+        ] {
+            let _ = read_anchor(f);
+        }
+        for sc in [
+            "kernel/logs/solo-integration/tcg-smoke-2.cmd.txt",
+            "kernel/logs/solo-integration/audit-pm-internals.cmd.txt",
+            "kernel/logs/solo-integration/rev-tcg-ci-r1.cmd.txt",
+            "kernel/logs/solo-integration/rev-tcg-smoke-2.cmd.txt",
+            "kernel/logs/solo-integration/pm-internals-r1-corr.cmd.txt",
+            "kernel/logs/solo-integration/audit-shell-surface.cmd.txt",
+            "kernel/logs/solo-integration/tcg-smoke-2-r1.cmd.txt",
+            "kernel/logs/solo-integration/audit-userland-rt.cmd.txt",
+        ] {
+            let s = read_anchor(sc);
+            for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
+                assert!(s.contains(needle), "{sc} missing {needle}");
+            }
+        }
+    }
+
+    /// The window's contested-file unions and re-derivations, pinned at
+    /// merged truth: central-table users single-assert at live recount,
+    /// terminator census at 58, init/src total, expected_count cells
+    /// live, the double-assert union collapsed (single assert site in
+    /// r_audit_merge10), TRACK-U row growth, and the disjunct census.
+    /* Re-aim (audit-merge-11): this pin file itself reads
+       expected_count — the users census re-derives to 90. */
+    #[test]
+    fn merge_unions_verified() {
+        // The `users` contested census chain: fused in-merge at merged
+        // truth every time this window — 86→87 (f37bdba4), 87→88
+        // (980234a8), 88→89 (3bd07e76); this lane's pin file reads the
+        // central table -> 90. Single assert, and the asserted literal
+        // binds the live recount.
+        let am4 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs");
+        assert_eq!(
+            am4.matches("assert_eq!(users,").count(),
+            1,
+            "users census double-assert regression"
+        );
+        assert!(am4.contains("Re-aim (audit-pm-internals): +1"));
+        assert!(am4.contains("Re-aim (pm-internals-r1-corr): +1"));
+        assert!(am4.contains("Re-aim (audit-userland-rt): +1"));
+        // Same scan shape as r_audit_merge4 — r_*.rs files under SRC
+        // that name the central table.
+        let src_root = repo_root().join(SRC);
+        let mut stack = vec![src_root];
+        let mut users = 0usize;
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                let name = p.file_name().unwrap().to_string_lossy();
+                if !(name.starts_with("r_") && name.ends_with(".rs")) {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&p).expect("rs unreadable");
+                if text.contains("current_value")
+                    || text.contains("expected_count")
+                    || text.contains("expected_str_len")
+                    || text.contains("SUCCESSORS_SIZES")
+                {
+                    users += 1;
+                }
+            }
+        }
+        let asserted: usize = am4
+            .split("assert_eq!(users, ")
+            .nth(1)
+            .and_then(|s| s.split(',').next())
+            .and_then(|s| s.trim().parse().ok())
+            .expect("users census assert missing");
+        assert_eq!(asserted, users, "central-table user census pin != live recount");
+        assert_eq!(users, 90, "central-table user census live recount drifted"); // Re-aim (audit-merge-11): this lane's pin file joins the table -> 90.
+
+        // The r_evid1 terminator census: fused to 58 inside 58868683
+        // (r_audit_shellsurf joins the carrier set) — single assert at
+        // live truth with the unioned Re-aim chain preserved.
+        let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
+        assert_eq!(
+            ev.matches("assert_eq!(files, 58").count(),
+            1,
+            "terminator census not at merged truth 58"
+        );
+        assert!(ev.contains("Re-aim (audit-shell-surface)"));
+        // Live recount of the carrier set — the needle is built, not
+        // literal, so this pin file does not join the census.
+        let needle = "\\n".to_owned() + "    fn ";
+        let src_root = repo_root().join(SRC);
+        let mut stack = vec![src_root];
+        let mut files = 0usize;
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                let name = p.file_name().unwrap().to_string_lossy();
+                if name == "r_evid1.rs" || name == "r_evid_corr.rs" {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&p).expect("rs unreadable");
+                if text.contains(&needle) {
+                    files += 1;
+                }
+            }
+        }
+        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
+
+        // init/src total: bind r_wave_a_c6's asserted literal to a live
+        // recount (6141 — unchanged this window).
+        let c6 = read_anchor("kernel/tests/r01a-host/src/r_wave_a_c6.rs");
+        assert_eq!(
+            c6.matches("assert_eq!(total,").count(),
+            1,
+            "init/src total double-assert regression"
+        );
+        let asserted: usize = c6
+            .split("assert_eq!(total, ")
+            .nth(1)
+            .and_then(|s| s.split(',').next())
+            .and_then(|s| s.trim().replace('_', "").parse().ok())
+            .expect("init/src total assert missing");
+        let init_src = repo_root().join("init/src");
+        let mut total = 0usize;
+        let mut stack = vec![init_src];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("init/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    total += std::fs::read_to_string(&p)
+                        .expect("rs unreadable")
+                        .lines()
+                        .count();
+                }
+            }
+        }
+        assert_eq!(asserted, total, "init/src live LoC != merged census");
+
+        // expected_count cells at live truth.
+        for (path, want) in [
+            ("init/src/main.rs", 465usize),
+            ("init/src/pm_delegation.rs", 780),
+            ("init/src/runtime.rs", 521),
+            ("pm/src/spawn_door.rs", 1_338),
+            ("init/src/loader.rs", 4_071),
+        ] {
+            assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
+            assert_eq!(
+                read_anchor(path).lines().count(),
+                want,
+                "{path} live LoC != expected_count cell"
+            );
+        }
+
+        // F-AM11-2 repair: the audit-userland-rt merge committed a
+        // double-assert union in r_audit_merge10 (two adjacent
+        // `assert_eq!(users, 88)` + two adjacent rd3-needle asserts);
+        // ea4a246b collapsed each to a single assert — assert the fused
+        // shape holds: exactly one real `assert_eq!(users, ` site in the
+        // file (the other literal is the `.split` needle) and the rd3
+        // needle check is single (re-aimed 89 -> 90 for this lane).
+        let am10 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge10.rs");
+        assert_eq!(
+            am10.matches("assert_eq!(users, ").count(),
+            2,
+            "r_audit_merge10 users double-assert union regressed"
+        );
+        assert_eq!(
+            am10.matches("assert!(rd3.contains(\".contains(\\\"users,")
+                .count(),
+            1,
+            "r_audit_merge10 rd3-needle double-assert union regressed"
+        );
+        let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
+        assert!(rd3.contains(".contains(\"users, 90\")")); // Re-aim (audit-merge-11): absorbed needle 90
+        assert!(rd3.contains("Re-aim (audit-pm-internals)"));
+        assert!(rd3.contains("Re-aim (pm-internals-r1-corr)"));
+        assert!(rd3.contains("Re-aim (audit-userland-rt)"));
+
+        // Zero committed conflict markers in the audited texts
+        // (line-anchored; the manifest-pinned ABI-FREEZE base-marker is
+        // asserted separately below).
+        for f in [
+            TRACKER,
+            LIB,
+            "kernel/tests/r01a-host/src/r_audit_merge4.rs",
+            "kernel/tests/r01a-host/src/r_evid1.rs",
+            "kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge10.rs",
+            "kernel/tests/r01a-host/src/r_tcg_smoke2.rs",
+            "kernel/tests/r01a-host/src/r_audit_pmint.rs",
+            "kernel/tests/r01a-host/src/r_rev_tcg_ci_r1.rs",
+            "kernel/tests/r01a-host/src/r_rev_tcg_smoke2_1.rs",
+            "kernel/tests/r01a-host/src/r_pmint_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_audit_shellsurf.rs",
+            "kernel/tests/r01a-host/src/r_tcg_smoke2_r1.rs",
+            "kernel/tests/r01a-host/src/r_audit_userlandrt.rs",
+            "docs/audits/AUDIT-PM-INTERNALS.md",
+            "docs/audits/REV-TCG-CI-R1.md",
+            "docs/audits/REV-TCG-SMOKE-2-1.md",
+            "docs/corr/PM-INTERNALS-R1.md",
+            "docs/audits/AUDIT-SHELL-SURFACE.md",
+            "docs/audits/AUDIT-USERLAND-RT.md",
+            "docs/tracku/TCG-SMOKE-2.md",
+            REPORT,
+        ] {
+            let t = read_anchor(f);
+            for marker in ["<<<<<<< ", ">>>>>>> ", "||||||| "] {
+                assert!(
+                    !t.lines().any(|l| l.starts_with(marker)),
+                    "conflict marker residual in {f}"
+                );
+            }
+        }
+        // The ABI-FREEZE diff3 base-marker residual is manifest-pinned:
+        // assert it is still there (removal fails the freeze check).
+        let freeze = read_anchor("docs/ring0/ABI-FREEZE-1.0.md");
+        assert!(
+            freeze.lines().any(|l| l == "||||||| ee1cbf3a"),
+            "manifest-pinned ABI-FREEZE base-marker lost"
+        );
+
+        // TRACK-U row growth: 402 at acf08f03 -> +1 per merge -> 410 at
+        // 3bd07e76 -> 411 with this lane's END row.
+        let track = read_anchor(TRACKER);
+        let rows = track
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .count();
+        assert_eq!(rows, 411, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-11): this lane's END row -> 411.
+
+        // Disjunct-admission census untouched at 17 — this lane adds no
+        // `||`-joined disjuncts.
+        let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
+        assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
+    }
+
+    /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and
+    /// ROWS members present, ledger row at END, sidecar with gate tails.
+    #[test]
+    fn lane_bookkeeping() {
+        let lib = read_anchor(LIB);
+        let last_mod = lib
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with("pub mod "))
+            .expect("no pub mod in lib.rs");
+        assert!(
+            last_mod.trim() == "pub mod r_audit_merge11;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_audit_merge11 must be the lib.rs END decl or a successor"
+        );
+        for needle in ["\"r_audit_merge11\"", "\"| audit-merge-11 |\""] {
+            assert!(lib.contains(needle), "successor_admits missing {needle}");
+        }
+        let tr = read_anchor(TRACKER);
+        let last = tr.trim_end().lines().last().expect("ledger empty");
+        assert!(
+            last.starts_with("| audit-merge-11 |") || crate::successor_admits(last),
+            "audit-merge-11 must be the ledger END row"
+        );
+        let sc = read_anchor(SIDECAR);
+        assert!(sc.contains("test result"), "sidecar missing gate tails");
+    }
+
+    /// `Re-aim (audit-merge-11)` marker census — every hand edit this
+    /// lane made outside its own pin file is marked: 3 in lib.rs (MODS
+    /// insert, ROWS insert, END-decl block) + 1 on the r_audit_merge4
+    /// users-census re-aim + 1 on the r_rev_door_3_l1_1 absorbed-count
+    /// re-aim + 3 on the r_audit_merge10 re-aims (users recount, rd3
+    /// needle check, TRACK-U census).
+    #[test]
+    fn reaim_census() {
+        let lib = read_anchor(LIB);
+        assert_eq!(
+            lib.matches("Re-aim (audit-merge-11)").count(),
+            3,
+            "Re-aim (audit-merge-11) marker census in lib.rs drifted"
+        );
+        let am4 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs");
+        assert_eq!(
+            am4.matches("Re-aim (audit-merge-11)").count(),
+            1,
+            "Re-aim (audit-merge-11) marker census in r_audit_merge4 drifted"
+        );
+        let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
+        assert_eq!(
+            rd3.matches("Re-aim (audit-merge-11)").count(),
+            1,
+            "Re-aim (audit-merge-11) marker census in r_rev_door_3_l1_1 drifted"
+        );
+        let am10 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge10.rs");
+        assert_eq!(
+            am10.matches("Re-aim (audit-merge-11)").count(),
+            3,
+            "Re-aim (audit-merge-11) marker census in r_audit_merge10 drifted"
+        );
+    }
+}
