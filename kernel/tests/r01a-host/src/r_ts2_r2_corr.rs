@@ -30,6 +30,11 @@
 //!     `| tcg-smoke-2-r2 |` is the ledger's LAST row, and the r2
 //!     sidecar carries the convention fields plus `log_sha256=`
 //!     matching the committed r2 serial log.
+//!   * Re-aim (corr/ts2-r3): m-TS2R2-2 closed — the r2 serial log's
+//!     digest gained the literal binding the r1 log already carried:
+//!     `R2_SHA` is hardcoded below and `r2_serial_evidence_content_pinned`
+//!     compares the produced log's recomputed sha256 against the
+//!     literal, not only against the sidecar's declared row.
 
 #[cfg(test)]
 mod tests {
@@ -48,6 +53,16 @@ mod tests {
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const R1_SHA: &str =
         "5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d";
+    /// The committed r2 log's pinned digest — Re-aim (corr/ts2-r3),
+    /// m-TS2R2-2: the same literal binding the r1 log carries, so an
+    /// edited log cannot be masked by re-rolling the sidecar. The
+    /// literal anchors the frozen committed artifact byte-for-byte; a
+    /// fresh TCG run's log is not byte-stable (racing-domain write
+    /// interleave, rebuild-dependent byte counts), so the gate keeps
+    /// emitting the sidecar `log_sha256=` consistency row for produced
+    /// logs while this literal pins the committed evidence.
+    const R2_SHA: &str =
+        "157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8";
 
     fn sha256_of(path: &str) -> String {
         let out = std::process::Command::new("sha256sum")
@@ -216,7 +231,12 @@ mod tests {
     }
 
     /// The lane's own evidence: r2 serial log content-pinned like the
-    /// r1 log it repaired, and the r2 sidecar binds its sha256.
+    /// r1 log it repaired, its digest literal-bound (`R2_SHA`), and
+    /// the r2 sidecar bound to that literal.
+    /* Re-aim (corr/ts2-r3): m-TS2R2-2 — the produced log's digest is
+       compared against the R2_SHA literal, not only against the
+       sidecar's declared row: sha256(log) == literal and sidecar ==
+       literal, so neither artifact re-rolls alone. */
     #[test]
     fn r2_serial_evidence_content_pinned() {
         let serial = read_anchor(R2_SERIAL);
@@ -229,10 +249,19 @@ mod tests {
         ] {
             assert!(serial.contains(needle), "r2 serial lost {needle:?}");
         }
+        // The produced log's digest IS the literal — an edited or
+        // re-rolled r2 log fails here regardless of sidecar state.
+        assert_eq!(
+            sha256_of(R2_SERIAL),
+            R2_SHA,
+            "committed r2 serial log digest drifted from the pinned literal"
+        );
+        // The r2 sidecar's declared digest binds the same literal — a
+        // stale or re-rolled sidecar fails here.
         assert_eq!(
             sidecar_declared_sha(R2_SIDECAR),
-            sha256_of(R2_SERIAL),
-            "r2 sidecar log_sha256 != committed r2 log digest"
+            R2_SHA,
+            "r2 sidecar log_sha256 != pinned r2 log digest"
         );
     }
 
