@@ -173,8 +173,17 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     )
     if over_refuse == len(lines):
         return False, "envp overflow typed refusal absent"
-    next_prompt, _ = next_line(rb"veridian> .*", over_refuse + 1)
-    over_ack, _ = next_line(rb"spawned echo pid=[0-9]+ state=live", over_cmd + 1)
+    # The refusal must land inside the command's own window: the belated
+    # prompt glues onto the refusal line itself, so the glued refusal is
+    # also the first prompt-prefixed line after the command echo.
+    next_prompt, _ = next_line(rb"veridian> .*", over_cmd + 1)
+    if over_refuse > next_prompt:
+        return False, "envp overflow typed refusal outside the command window"
+    # A smuggled clip's ACK may itself carry the glued prompt, so the
+    # child-free probe tolerates the same prefix.
+    over_ack, _ = next_line(
+        rb"(?:veridian> )?spawned echo pid=[0-9]+ state=live", over_cmd + 1
+    )
     if over_ack < next_prompt:
         return False, "envp overflow spawned a child (clip smuggled)"
     if stage == "envp-over":

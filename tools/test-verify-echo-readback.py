@@ -112,6 +112,22 @@ class EchoReadbackTest(unittest.TestCase):
             b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
         )
         self.assertFalse(verifier.verify(smuggle, "envp-recover")[0])
+        # The glued form of the smuggle carries the belated prompt on the
+        # ACK itself; it must fail the same way.
+        smuggle = GOOD.replace(
+            b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+            b"veridian> spawned echo pid=16 state=live\r\n"
+            b"run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+        )
+        self.assertFalse(verifier.verify(smuggle, "envp-recover")[0])
+        # A refusal landing after the command's own prompt window is a
+        # stale answer, not this command's typed refusal.
+        stale_refuse = GOOD.replace(
+            b"veridian> run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+            b"veridian> \r\n"
+            b"run: envp exceeds the contract bounds (8 entries, 32 bytes each)\r\n",
+        )
+        self.assertFalse(verifier.verify(stale_refuse, "envp-recover")[0])
 
     def test_refuses_stale_or_out_of_order_answers(self):
         self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args")[0])

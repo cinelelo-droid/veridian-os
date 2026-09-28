@@ -122,7 +122,7 @@ mod tests {
         assert!(successor_admits("| echo-bounds |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            438 /* Re-aim (rev-echo-bounds): +1 END row */
+            439 /* Re-aim (corr-echo-bounds-m-eb1): +1 END row */
         );
     }
 }

@@ -30,7 +30,7 @@ log_sha256=e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c
 PASS: argv bound refused; missing-arg pid=14 code=32; envp overflow refused; recovery pid=15 code=1
 echo_gate=pid-bound-3-1-30-31-9-32+bounds-refusals+recover
 VERDICT: PASS
-GATES: Python verifier fixtures 7/7 PASS; host suite pending in this sidecar revision — see lane PR gates; ABI freeze PASS; kernel/userland cargo checks PASS; QEMU TCG PASS bound to injection offset 33116.
+GATES: Python verifier fixtures 7/7 PASS; host suite 6843 passed; 0 failed; 19 ignored; exit 0; ABI freeze PASS; kernel/userland cargo checks PASS; QEMU TCG PASS bound to injection offset 33116.
 TCG_COMMAND: tools/check-echo-readback.sh --keep --timeout 1800 --log kernel/logs/solo-integration/echo-bounds.serial.log
 TCG_CONFIG: -accel tcg -cpu max -machine q35 -display none -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -chardev pipe,id=com1
 TCG_RAW_SERIAL_SHA256: e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c
