@@ -388,6 +388,6 @@ mod tests {
             .expect("review row");
         assert!(own_row.contains("SOUND"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 445 /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* +1 review END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 448 /* Re-aim (merge-w1-reclaim-thread): merged ledger */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* +1 review END row */, "TRACK-U row census drifted");
     }
 }
