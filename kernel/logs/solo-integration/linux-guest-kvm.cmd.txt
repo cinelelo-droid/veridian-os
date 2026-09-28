@@ -120,3 +120,10 @@ MERGE-ORDER DISCLOSURE: none — script/docs/logs/pins only; no kernel
 bytes. The two environment findings (KV-U-1 ring-3 stall, AP-timeout
 FATAL at -smp 4 under nested KVM) are recorded in the lane doc for the
 architect; they are box/environment-level, not caused by this lane.
+
+CI NOTE (verbatim, PR #25): all 18 checks failed in ~3s with the GitHub
+Actions annotation "The job was not started because recent account
+payments have failed or your spending limit needs to be increased" —
+account-level billing block, no code ran. Not caused by this lane;
+requires the repo owner to resolve billing. Local gates above are the
+authoritative evidence for this branch.
