@@ -203,9 +203,9 @@ mod tests {
                 "users, 92",
             ),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 92"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 416"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 418"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 92"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 416"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 418"),
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 17"),
         ] {
             assert!(
