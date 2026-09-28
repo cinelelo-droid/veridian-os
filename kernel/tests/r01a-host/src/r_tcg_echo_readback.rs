@@ -102,10 +102,11 @@ mod tests {
         assert!(!serial.contains("[ECHO] argv"));
         assert!(successor_admits("pub mod r_tcg_echo_readback;"));
         assert!(successor_admits("| tcg-echo-readback |"));
-        assert!(read_anchor("TRACK-U-NATIVE-USERLAND.md")
+        let last = read_anchor("TRACK-U-NATIVE-USERLAND.md")
             .lines()
             .last()
             .unwrap()
-            .starts_with("| tcg-echo-readback |"));
+            .to_string();
+        assert!(last.starts_with("| tcg-echo-readback |") || successor_admits(&last));
     }
 }

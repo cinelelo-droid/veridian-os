@@ -1,0 +1,17 @@
+TIMESTAMP: 2026-09-28T13:14:01Z
+BASE: 4e64a47f324068df40669d6f31104c126584ae59
+BRANCH: rev/tcg-echo-readback-1
+COMPARE: 54e4a3d9ebaf042fb3f36af105fb7686cd04f33a
+VERDICT: REVISE 0c/1M/1m/2n
+SERIAL_SHA256: d51710fb9e5e2fee04f0b50a8c62519ac73e0354ff94ae52ccd8f74f16c7dac5
+TCG: inspected committed QEMU TCG claimed-COM1 serial and sidecar; TREE: dirty in original run; no new guest boot in review
+PINS: defect_echo_export_refusal_must_not_pass_envp_readback FAILED (expected-red)
+PINS: defect_echo_old_session_cannot_answer_new_injection FAILED (expected-red)
+CORR2: defect_post_wavec_corr2_trigger_is_wire_invisible FAILED (expected-red, pre-existing)
+CORR2: defect_post_wavec_corr2_chains_require_retired_reap_events FAILED (expected-red, pre-existing)
+GATES: host (neutral cwd, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=review worktree, CARGO_TARGET_DIR=original target) 6830 passed; 4 failed (2 new expected-red + 2 corr2 expected-red); 19 ignored; exit 101 as designed
+GATES: bash tools/check-abi-freeze.sh PASS (frozen surface identical; provenance verified)
+GATES: cargo check -p veridian-kernel --target x86_64-unknown-none PASS (539 warnings)
+GATES: python3 tools/test-verify-echo-readback.py 3 passed; bash -n tools/check-boot-smoke.sh tools/check-echo-readback.sh PASS; rustfmt --check on new/edited echo host pins PASS; git diff --check PASS
+GATES: cargo clippy --manifest-path kernel/tests/r01a-host/Cargo.toml --lib --tests FAILED (exit 101; 6 errors in unchanged shared/src/sched_gate.rs, kernel/src/mm/pmm.rs, r41_ev.rs, r42_rev.rs, r_v_audit1.rs, r_v1_corr.rs; no new pin lint errors)
+CENSUS: 433 Track-U rows; 102 central-table users; host green count 6829+1; no source implementation edits
