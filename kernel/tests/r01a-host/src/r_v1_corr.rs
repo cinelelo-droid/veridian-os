@@ -127,7 +127,7 @@ mod tests {
         for needle in [
             "fnreply_leg_delivered_cap(cap:&Capability)->Option<Capability>{",
             "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>Some(cap.clone()),",
+            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery,
             "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?",
         ] {
             assert!(space.contains(needle), "reply mask lost `{needle}`");
@@ -315,7 +315,7 @@ mod tests {
         // Append-on-success inside register() itself is still the
         // shape — the dedup is the single arm-level gate.
         assert!(
-            registry.contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only,member);self.count+=1;") /* Re-aim (registry-tidpin): +member */ /* Re-aim (door2-r1-corr): +scope */,
+            registry.contains("self.services[self.count]=(name,cap,owner_tid,boot_class_only,member,member_tid);self.count+=1;") /* Re-aim (registry-tidpin): +member */ /* Re-aim (door2-r1-corr): +scope */ /* Re-aim (corr-registry-2-r1): +member_tid */,
             "register()'s append moved"
         );
         // Verbatim record: no unregister op — amendment-adjacent.

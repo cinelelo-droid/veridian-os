@@ -45,8 +45,10 @@
 //!     survives on the delivered copy);
 //!   * FUNCTIONAL: Notification narrows on the reply leg too
 //!     (m-REV-3-1 stays closed);
-//!   * FUNCTIONAL: non-channel caps deposit verbatim on the reply
-//!     leg (`_ => Some(cap.clone())` arm);
+//!   * FUNCTIONAL: non-channel caps reply-deposit as INERT copies
+//!     (F-ARG2-1: `_ => cap.mint(CapRights::NONE, 0)` — the reply
+//!     still commits, the brokering hole is closed; re-aim
+//!     (corr-registry-2-r1));
 //!   * the lookup_service deliverability chain anchors across
 //!     registry → kernel → vfs;
 //!   * the frame-free ordering + `frames_pinned` accounting;
@@ -293,11 +295,15 @@ mod tests {
         assert_eq!(delivered.rights, CapRights::WRITE);
     }
 
-    /// FUNCTIONAL: non-channel caps deposit verbatim on the reply leg —
-    /// the `_ => Some(cap.clone())` arm — a CNode cap arrives with its
-    /// resident rights intact.
+    /// FUNCTIONAL: non-channel caps deposit INERT on the reply leg —
+    /// the `_ => cap.mint(CapRights::NONE, 0)` arm (F-ARG2-1): a CNode
+    /// cap arrives with rights `∩ {NONE}` — the reply commits, the
+    /// delivered copy is unusable on every verb.
+    /// Renamed (corr-registry-2-r1): was
+    /// `reply_leg_non_channel_deposits_verbatim` (verbatim GRANT was
+    /// the F-ARG2-1 brokering hole).
     #[test]
-    fn reply_leg_non_channel_deposits_verbatim() {
+    fn reply_leg_non_channel_delivered_inert() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         CDT.lock().init(2048);
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
@@ -335,8 +341,8 @@ mod tests {
         assert_eq!(delivered.cap_type, CapType::CNode);
         assert_eq!(
             delivered.rights,
-            CapRights::ALL,
-            "non-channel reply caps deposit verbatim"
+            CapRights::NONE,
+            "non-channel reply caps deposit inert (F-ARG2-1)"
         );
     }
 

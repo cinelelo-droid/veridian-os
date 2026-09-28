@@ -51,9 +51,11 @@ mod tests {
             // Re-aim (registry-tidpin): +member field — the row is a
             // 5-tuple; the LOOKUP gate is the member-pin disjunct under
             // the badge-0 class bound.
-            "services: [(ServiceName, u64, u64, bool, [u8; 16]); MAX_SERVICES]",
+            // Re-aim (corr-registry-2-r1): +member_tid field — 6-tuple
+            // now (F-ARG2-2 provenance); the arm passes the bound tid.
+            "services: [(ServiceName, u64, u64, bool, [u8; 16], u64); MAX_SERVICES]",
             "msg.info.length >= 6 && msg.words[5] != 0",
-            "register(req.name, cap_cptr, out.sender_tid, boot_class_only, member)",
+            "boot_class_only,\n                                member,\n                                member_tid,",
             "if !boot_class_only",
             "|| (out.badge == 0",
             "out.sender_tid == owner_tid",

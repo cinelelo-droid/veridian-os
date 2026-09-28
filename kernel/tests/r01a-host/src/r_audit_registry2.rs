@@ -85,8 +85,10 @@ mod tests {
         &rest[..end]
     }
 
-    /// File census: the audited registry is the single 680-line
-    /// crate entry at the central-table key.
+    /// File census: the audited registry is the single crate
+    /// entry at the central-table key (794 lines post
+    /// corr/registry-2-r1 — member_tid field + janitor gate +
+    /// reply-leg doc).
     #[test]
     fn registry_census() {
         let dir = repo_root().join("registry/src");
@@ -105,7 +107,9 @@ mod tests {
         );
         // Re-aim (audit-registry-2): this pin file reads the
         // central table — census user 94.
-        assert_eq!(crate::expected_count(REGISTRY), 680);
+        // Re-aim (corr-registry-2-r1): 680 -> 794 — member_tid
+        // field + binds, janitor_tid gate, F-ARG2-1 arm doc.
+        assert_eq!(crate::expected_count(REGISTRY), 794);
     }
 
     /// Verified-good invariants — the composed-surface properties
@@ -133,12 +137,14 @@ mod tests {
         );
 
         // LOOKUP resolve gate: badge-0 bound first, then
-        // member-empty OR sender==owner OR member-owner consult.
+        // member-empty OR sender==owner OR the bound member tid
+        // (Re-aim (corr-registry-2-r1) / F-ARG2-2: provenance, not
+        // a live member-owner resolve).
         for needle in [
             "out.badge == 0",
             "member == [0; 16]",
             "out.sender_tid == owner_tid",
-            "registry.member_owner(&member)",
+            "out.sender_tid == member_tid",
             "_ => status = 1",
         ] {
             assert!(lookup_arm.contains(needle), "LOOKUP gate missing {needle}");
@@ -204,8 +210,13 @@ mod tests {
             && loader.contains("grant_untyped: true")
     }
 
-    /// Defect pins — each FAILS on this tree until the mechanism-
-    /// level corrective lands (AUDIT-REGISTRY-2.md detail).
+    /// Defect pins — asserted at the repaired shape; each went
+    /// green when the mechanism-level corrective landed (lane
+    /// corr/registry-2-r1, AUDIT-REGISTRY-2.md detail).
+    /// Re-aim (corr-registry-2-r1): all three flips landed — the
+    /// kernel reply leg mints non-channel deliveries inert, the
+    /// member pin binds provenance (member_tid), and NOTIFY_EXIT
+    /// gates on the live janitor (pm row owner).
     #[test]
     fn defect_f_arg2_1_deposit_type_blind() {
         let reg = read_anchor(REGISTRY);
@@ -213,6 +224,10 @@ mod tests {
         // The deposit must not land verbatim: a CapType consult on
         // the delivered deposit — refusing non-Endpoint rows or
         // carrying a kernel-stamped type — has to appear in the arm.
+        // Re-aim (corr-registry-2-r1): closed kernel-side — the
+        // reply leg mints every non-channel delivery
+        // `rights ∩ {NONE}`; the arm carries the CapType doc noting
+        // where the type consult lives.
         assert!(
             register_arm.contains("CapType")
                 || register_arm.contains("cap_type"),

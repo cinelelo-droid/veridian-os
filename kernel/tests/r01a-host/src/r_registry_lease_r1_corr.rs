@@ -72,7 +72,7 @@ mod tests {
             .find("ifprobe_armed&&registry.count>=MAX_SERVICES{registry.sweep_dead();}")
             .expect("capacity drain moved");
         let append = reg
-            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only,member)") // Re-aim (registry-tidpin): +member arg
+            .find("registry.register(req.name,cap_cptr,out.sender_tid,boot_class_only,member,member_tid,)") // Re-aim (registry-tidpin): +member arg // Re-aim (corr-registry-2-r1): +member_tid arg
             .expect("append path moved");
         assert!(
             consult < refusal && refusal < claim && claim < drain && drain < append,

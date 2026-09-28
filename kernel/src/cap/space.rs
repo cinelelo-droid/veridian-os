@@ -7260,28 +7260,34 @@ impl CapabilitySpace {
     ///   * `Notification → rights ∩ {WRITE}` (m-REV-3-1): the same
     ///     send-back rule — SYS_WAIT's READ gate would otherwise let a
     ///     resolver drain the service's armed signals.
-    /// Every other type deposits verbatim — non-channel types have
-    /// no READ-gated receive door, so a verbatim deposit grants no
-    /// drain surface the channel narrowing exists to close (they
-    /// still need GRANT for their own onward deposit). The standing
-    /// deposit gates ahead of this arm cover the rest: the
-    /// `Authority` ban, the `SharedFrame` reject, `OwningRoot`
-    /// device-binding confinement, and the cross-root `Frame`
-    /// REVOKE requirement all refuse upstream of delivery. WRITE
-    /// survives — the resolver's designed need (send/call on the
-    /// service's request door). A mint refusal returns `None` and
-    /// the deposit faults — the delivered copy is never the
-    /// resident's verbatim rights (unreachable while the GRANT and
-    /// Authority gates stand; fail-closed by construction). The
-    /// mint's blank CDT coordinates are overwritten by the freshly
-    /// derived child at install, so the delivered copy lands as a
-    /// proper CDT descendant of the source.
+    /// Every other type delivers INERT — `rights ∩ {NONE}`,
+    /// badge 0 (Re-aim (corr-registry-2-r1) / F-ARG2-1): a verbatim
+    /// delivery let a service broker whatever authority its deposit
+    /// held — a GRANT-bearing `Untyped` replied out carried retype
+    /// authority to every requester of that row (the registrar
+    /// brokering defect). An inert copy can't send, can't retype,
+    /// can't be re-deposited — every verb refuses it typed — yet the
+    /// reply still commits, so the caller unblocks with a dud cap
+    /// rather than hanging on a refusal. Non-channel types have
+    /// no READ-gated receive door, so inert delivery loses no
+    /// designed use. The standing deposit gates ahead of this arm cover the
+    /// rest: the `Authority` ban, the `SharedFrame` reject,
+    /// `OwningRoot` device-binding confinement, and the cross-root
+    /// `Frame` REVOKE requirement all refuse upstream of delivery.
+    /// WRITE survives on channel types — the resolver's designed
+    /// need (send/call on the service's request door). A mint
+    /// refusal returns `None` and the deposit faults — the delivered
+    /// copy is never the resident's verbatim rights (unreachable
+    /// while the GRANT and Authority gates stand; fail-closed by
+    /// construction). The mint's blank CDT coordinates are
+    /// overwritten by the freshly derived child at install, so the
+    /// delivered copy lands as a proper CDT descendant of the source.
     fn reply_leg_delivered_cap(cap: &Capability) -> Option<Capability> {
         match cap.cap_type {
             CapType::Endpoint | CapType::Notification => {
                 cap.mint(CapRights::WRITE, cap.badge)
             }
-            _ => Some(cap.clone()),
+            _ => cap.mint(CapRights::NONE, 0),
         }
     }
 
