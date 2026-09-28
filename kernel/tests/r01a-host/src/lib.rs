@@ -10438,6 +10438,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge6", /* Re-aim (audit-merge-6): this lane's mod admitted sorted */
         "r_audit_merge7", /* Re-aim (audit-merge-7): this lane's mod admitted sorted */
         "r_audit_merge8", /* Re-aim (audit-merge-8): this lane's mod admitted sorted */
+        "r_audit_merge9", /* Re-aim (audit-merge-9): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10994,6 +10995,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-6 |", /* Re-aim (audit-merge-6): this lane's row admitted sorted */
         "| audit-merge-7 |", /* Re-aim (audit-merge-7): this lane's row admitted sorted */
         "| audit-merge-8 |", /* Re-aim (audit-merge-8): this lane's row admitted sorted */
+        "| audit-merge-9 |", /* Re-aim (audit-merge-9): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -12574,3 +12576,9 @@ pub mod r_door_3_l2;
 // column on exported rows. n-SE-R1-1 documented accepted-hardening —
 // the bind-wide gate keeps stored==wire-clean as the invariant.
 pub mod r_shell_envp_r2;
+// Re-aim (audit-merge-9): first-parent merge-fidelity audit over
+// df6ddcfa..c0acad37 (docs/audits/AUDIT-MERGE-9.md). Verdict
+// 0c/0M/0m/0n — all 24 merges clean on bytes; the window's only
+// superseded line-texts are f92041bf's two in-merge census fusions
+// and the stale cells deduped by 0a38d615.
+pub mod r_audit_merge9;

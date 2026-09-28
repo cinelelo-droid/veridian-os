@@ -290,7 +290,9 @@ mod tests {
         // the spawn_pool/spawn_door LoC cells -> 81.
         // Re-aim (shell-envp-r2): +1 — r_shell_envp_r2 reads
         // current_value (SHELL census cells) -> 82.
-        assert_eq!(users, 82, "central-table user census drifted");
+        // Re-aim (audit-merge-9): +1 — r_audit_merge9 reads
+        // expected_count (merged-truth cells) -> 83.
+        assert_eq!(users, 83, "central-table user census drifted");
 
     }
 
