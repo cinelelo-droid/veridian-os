@@ -199,7 +199,7 @@ mod tests {
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
             // Re-aim (a-vfs2-corr): d3_len.rs module landed.
-            (URT_LIB, 1237), // Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) // Re-aim (spawn-runv): +20 ddenv_args typed reader // Re-aim (pm-wait): +104 — SpawnWait + spawn_wait bounded STATUS readback
+            (URT_LIB, 1242), // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc // Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) // Re-aim (spawn-runv): +20 ddenv_args typed reader // Re-aim (pm-wait): +104 — SpawnWait + spawn_wait bounded STATUS readback
 // Re-aim (g22): the script arm + census rows landed (+193).
 // Re-aim (g20): the 'seq walk's repair arm + the
 // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import

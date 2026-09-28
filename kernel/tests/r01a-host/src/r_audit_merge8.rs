@@ -222,7 +222,7 @@ mod tests {
             ("init/src/pm_delegation.rs", 780),
             ("init/src/runtime.rs", 521), // Re-aim (cnode-gates-d1): +1 tcb_cptr param
             ("init/src/loader.rs", 4_062),
-            ("pm/src/spawn_door.rs", 1_317),
+            ("pm/src/spawn_door.rs", 1_332), // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(

@@ -363,16 +363,16 @@ mod tests {
                 PW::Data
             }
         };
+        // Re-aim (door-3): the production classifier is exact-word
+        // — a word merely naming the class in its low 32 is DATA;
+        // only the bare sentinel word terminates (F-DOOR2-3).
         let spawn_pull_word = |w: u64| {
             if w == u64::MAX || w == u64::MAX - 1 {
                 PW::Lapsed
+            } else if w == 0x78 || w == 0x77 {
+                PW::Sentinel
             } else {
-                let (class, _) = (w & 0xffff_ffff, w >> 32);
-                if class == 0x78 || class == 0x77 {
-                    PW::Sentinel
-                } else {
-                    PW::Data
-                }
+                PW::Data
             }
         };
         // Armed d3 window (want=2): a file named "5" as the second
@@ -407,15 +407,18 @@ mod tests {
             &mut |_, _| {},
         );
         assert_eq!(d, PD::Lapsed { got: 3 });
-        // pid 120 (0x78 = DONE class) mid-row → Ambiguous, refused.
-        let mut it = [119u64, 2, 3, 4, 5, 6].into_iter();
+        // Re-aim (door-3): a class-band word (0x77 in the low 32
+        // with nonzero high bits — the typed-ERR shape) is DATA
+        // under exact-word — stored, not a terminator; the bare
+        // `0x77` word at index 3 ends the window (F-DOOR2-3).
+        let mut it = [119u64 | (7u64 << 32), 2, 3, 0x77, 5, 6].into_iter();
         let d = pull_bounded(
             &mut || it.next().unwrap(),
             6,
             spawn_pull_word,
             &mut |_, _| {},
         );
-        assert_eq!(d, PD::Ambiguous { got: 0, word: 119 });
+        assert_eq!(d, PD::Ambiguous { got: 3, word: 0x77 });
         // A typed ERR word (0x37|code<<32) inside an armed window is
         // Sentinel-class — cat's old bare-0x37 fold missed it.
         let typed = 0x37u64 | (12u64 << 32);

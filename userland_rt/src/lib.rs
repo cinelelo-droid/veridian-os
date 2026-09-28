@@ -500,20 +500,25 @@ pub fn d3_pull_word(w: u64) -> PullWord {
 }
 
 /// The pm reply alphabet's pull-word class: `SPAWN_OP_DONE` /
-/// `SPAWN_OP_ERR` low-32 control words; the kernel's error band
-/// (`LAPSE_BAND_FLOOR ..= u64::MAX` — the same F-D3-A-2 widening,
-/// floored at `SYS_ERR_IPC_CANCELLED` since F-SHARED-1-1) is
-/// transport lapses.
+/// `SPAWN_OP_ERR` are stream control under the contract's
+/// EXACT-WORD rule (`door_contract`'s pull-wire ruling — the same
+/// exact `==` `d3_pull_word` rides via `d3_vfs_is_err`): a word
+/// that merely names the class — a typed `SPAWN_OP_ERR |
+/// code<<32`, or a staged row word with 0x77/0x78 in its low 32 —
+/// is DATA, never a terminator (F-DOOR2-3). The bare-word half of
+/// that collision class is refused at the mint gate instead —
+/// `spawn_door::decode_name` rejects a name whose packed field
+/// word IS a pull sentinel, so no proc row stages one on the wire.
+/// The kernel's error band (`LAPSE_BAND_FLOOR ..= u64::MAX` — the
+/// same F-D3-A-2 widening, floored at `SYS_ERR_IPC_CANCELLED`
+/// since F-SHARED-1-1) is transport lapses.
 pub fn spawn_pull_word(w: u64) -> PullWord {
     if is_lapse_word(w) {
         PullWord::Lapsed
+    } else if w == spawn_contract::SPAWN_OP_DONE || w == spawn_contract::SPAWN_OP_ERR {
+        PullWord::Sentinel
     } else {
-        let (class, _) = spawn_contract::spawn_reply_split(w);
-        if class == spawn_contract::SPAWN_OP_DONE || class == spawn_contract::SPAWN_OP_ERR {
-            PullWord::Sentinel
-        } else {
-            PullWord::Data
-        }
+        PullWord::Data
     }
 }
 
