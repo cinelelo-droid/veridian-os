@@ -10699,6 +10699,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_tcg_gate",
         // Re-aim (tcg-gate-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_tcg_gate_r1",
+        // Re-aim (rev-tcg-smoke-2): review pin file admitted sorted.
+        "r_rev_tcg_smoke2_1",
         // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
         "r_rev_uart_rx_1",
         // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
@@ -11201,6 +11203,8 @@ pub fn successor_admits(label: &str) -> bool {
 
         // Re-aim (rev-tcg-ci-1): review ledger row admitted sorted.
         "| rev-tcg-ci-1 |",
+        // Re-aim (rev-tcg-smoke-2): review ledger row admitted sorted.
+        "| rev-tcg-smoke-2 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
         "| rev-wave5 |",
@@ -12680,3 +12684,15 @@ pub mod r_tcg_smoke2;
 // (docs/audits/AUDIT-PM-INTERNALS.md). Verdict 0c/2M/2m/5n; the
 // F-PMINT-* defect pins fail on the unfixed tree by design. Every
 pub mod r_audit_pmint;
+
+// Re-aim (rev-tcg-smoke-2): the rev/tcg-smoke-2 hostile review of
+// merged feat/tcg-smoke-2 (REV-TCG-SMOKE-2-1.md, verdict SOUND
+// 0c/0M/2m/4n): sound pins hold ps-row LIST provenance, fresh-log
+// truncation, marker_span fail-closed mid-fragment, the complete
+// typed failure alphabet, and the &8 lifecycle; defect pins m-TS2-1
+// (spawn marker bound to the ACK tail via ` state=live`) and
+// m-TS2-2 (serial-log content pinned, not just is_file) assert the
+// fix shape and fail on this tree; n-TS2-1..4 bound at current truth.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_tcg_smoke2_1;
