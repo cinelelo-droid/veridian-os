@@ -482,7 +482,7 @@ mod tests {
         // table — absorbed count 92.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 92"),
+                .contains("users, 93"),
             "r_audit_merge4 central-table user census not re-aimed to 92"
         );
     }

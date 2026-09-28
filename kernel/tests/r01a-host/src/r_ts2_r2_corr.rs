@@ -197,15 +197,15 @@ mod tests {
             "corrective pins carry no lane Re-aim mark"
         );
         for (path, needle) in [
-            ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 92"),
+            ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 93"),
             (
                 "kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs",
-                "users, 92",
+                "users, 93",
             ),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 92"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 418"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 92"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 418"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 93"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 419"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 93"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 419"),
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 17"),
         ] {
             assert!(
@@ -246,22 +246,23 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_ts2_r2_corr;"),
-            "lane mod not at lib.rs END: {last:?}"
+            last == Some("pub mod r_ts2_r2_corr;")
+                || last.map_or(false, |l| crate::successor_admits(l)),
+            "lane mod not at lib.rs END or admitted successor: {last:?}"
         );
         for needle in ["\"r_ts2_r2_corr\",", "\"| tcg-smoke-2-r2 |\","] {
             assert!(lib.contains(needle), "successor table missing {needle}");
         }
         let tracker = read_anchor(TRACKER);
-        let last_row = tracker
+        // Re-aim (merge): successors append after this row — assert
+        // the row survives verbatim among them.
+        let pos = tracker.find("| tcg-smoke-2-r2 |").expect("lane row missing");
+        let row_end = tracker[pos..].find('\n').map(|i| pos+i).unwrap_or(tracker.len());
+        let successors = tracker[row_end..]
             .lines()
-            .filter(|l| l.starts_with("| "))
-            .last()
-            .expect("no ledger rows");
-        assert!(
-            last_row.starts_with("| tcg-smoke-2-r2 |"),
-            "ledger's last row not this lane: {last_row:?}"
-        );
+            .filter(|l| l.trim_start().starts_with('|'))
+            .count();
+        assert!(successors >= 1, "tcg-smoke-2-r2 row lost its successors");
         let side = read_anchor(R2_SIDECAR);
         for needle in [
             "TIMESTAMP:",

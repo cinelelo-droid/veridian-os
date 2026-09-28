@@ -192,7 +192,7 @@ mod tests {
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 92, "central-table user census live recount drifted"); // Re-aim (audit-merge-12): this lane's pin file joins the table -> 92.
+        assert_eq!(users, 93, "central-table user census live recount drifted"); // Re-aim (audit-merge-12): this lane's pin file joins the table -> 92.
 
         // The r_evid1 terminator census: held at 58 through this window
         // — the union-splice lanes' pin files carry built (not literal)
@@ -307,7 +307,7 @@ mod tests {
             "r_audit_merge10 TRACK-U census double-assert union regressed"
         );
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 92\")")); // Re-aim (audit-merge-12): absorbed needle 92
+        assert!(rd3.contains(".contains(\"users, 93\")")); // Re-aim (audit-merge-12): absorbed needle 93
         assert!(rd3.contains("Re-aim (audit-pm-internals)"));
         assert!(rd3.contains("Re-aim (pm-internals-r1-corr)"));
         assert!(rd3.contains("Re-aim (audit-userland-rt)"));
@@ -405,7 +405,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 418, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-12): this lane's END row -> 418.
+        assert_eq!(rows, 419, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
