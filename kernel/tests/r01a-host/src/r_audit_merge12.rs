@@ -307,7 +307,7 @@ mod tests {
             "r_audit_merge10 TRACK-U census double-assert union regressed"
         );
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 93\")")); // Re-aim (audit-merge-12): absorbed needle 94
+        assert!(rd3.contains(".contains(\"users, 94\")")); // Re-aim (audit-merge-12): absorbed needle 94
         assert!(rd3.contains("Re-aim (audit-pm-internals)"));
         assert!(rd3.contains("Re-aim (pm-internals-r1-corr)"));
         assert!(rd3.contains("Re-aim (audit-userland-rt)"));

@@ -486,8 +486,7 @@ mod tests {
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
                 .contains("users, 94"),
-            "r_audit_merge4 central-table user census not re-aimed to 92"
-                .contains("users, 94"),
+            "r_audit_merge4 central-table user census not re-aimed to 94"
         );
     }
 
