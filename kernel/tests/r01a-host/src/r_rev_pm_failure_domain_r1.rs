@@ -179,26 +179,28 @@ mod tests {
         }
     }
 
-    /// DEFECT R-PFD-R1-1 (m) — the re-poll has no permanent-refusal
-    /// class: every MAX funnels into the same else leg, but post-erase
-    /// bound-probe refusals can never resolve. The pin binds the
-    /// current undifferentiated shape AND the kernel-side permanence
-    /// evidence — a corrective that classifies terminal refusals (or
-    /// bounds the retry) flips it.
+    /// DEFECT R-PFD-R1-1 (m) — FIXED (Re-aim (pm-failure-domain-r2)):
+    /// the pin now asserts the post-fix truth. The re-poll gained a
+    /// permanent-refusal class: a refused delete is classified by a
+    /// spawn-armed scratch-TCB tid probe (`PM_PROBE_TCB_SLOT`), a
+    /// confirmed gone-or-committed pm takes the already-deleted path
+    /// (PM_DELETED + notify + handled), and every refusal print is
+    /// class-carrying and budget-bounded. The undifferentiated
+    /// single-print shape this pin bound is gone.
     #[test]
     fn repoll_never_terminates_on_post_erase_refusals() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        // Exactly one undifferentiated refusal sink: every MAX, class
-        // blind, retries next yield.
-        assert_eq!(
-            watch.matches("pm delete refused").count(),
-            1,
-            "a corrective distinguishing refusal classes flips this"
+        // Re-aim (pm-failure-domain-r2): the single class-blind
+        // refusal sink is replaced by the classified legs — the old
+        // shape asserts buggy truth and must never return.
+        assert!(
+            !watch.contains("pm delete refused — retrying next yield\\n"),
+            "the undifferentiated refusal sink returned — R-PFD-R1-1 regressed"
         );
         assert!(
-            !watch.contains("permanent") && !watch.contains("already erased"),
-            "a terminal-refusal classification flips this"
+            watch.contains("permanently") && watch.contains("already erased"),
+            "the terminal-refusal classification is missing"
         );
         // Permanence evidence: any erase sweeps EVERY TCB object bound
         // to (idx, gen) — init's slot-1060 cap included — so a
@@ -228,12 +230,17 @@ mod tests {
             s.contains("committed pending exit") && s.contains("delete_thread_reaping"),
             "the reaper-owned erase path is the EXITED-class mechanism"
         );
-        // The doc's census claims KILLED/EXITED get the same
-        // delete-lands handling — the claim the finding refutes.
+        // Re-aim (pm-failure-domain-r2): the doc's census no longer
+        // claims KILLED/EXITED get the same delete-lands handling —
+        // the corrected rows name the real per-class path.
         let doc = read_anchor(DOC);
         assert!(
             doc.contains("kernel teardown / kill") && doc.contains("clean exit"),
-            "census rows claiming uniform handling missing"
+            "census rows missing"
+        );
+        assert!(
+            !doc.contains("| same |") && !doc.contains("| same (unreachable today) |"),
+            "the 'same handling' census rows this finding refuted are back"
         );
     }
 

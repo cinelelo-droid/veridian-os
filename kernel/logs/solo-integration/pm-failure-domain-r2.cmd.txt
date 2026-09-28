@@ -1,0 +1,56 @@
+TIMESTAMP: 2026-09-28T00:19:27Z
+BASE: cd0b47b23606e3e617eac48d378f06e13af46688 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/pm-failure-domain-r2
+VERDICT: FIXED — R-PFD-R1-1 closed. The watch's delete re-poll gained a
+permanent-refusal class without any wire/ABI change: spawn_pm mints a
+scratch TCB probe at init-root slot 1063 (PM_PROBE_TCB_SLOT) and arms it
+by binding to the live pm_tid (PM_PROBE_ARMED). Each refused tcb_delete
+re-asks the bound probe's question by TID via
+tcb_bind_thread(PM_PROBE_TCB_SLOT, tid) — a live pm binds (transient
+door gate → bounded re-poll); a refused probe (tid gone or
+reaper-committed) confirmed across one yield takes the already-deleted
+path (PM_DELETED + notify_pm_exit + handled marker) — the foreign
+erase/reaper owns the death-proof. Refusal prints carry their class and
+a monotonic count under PM_REFUSAL_PRINT_BUDGET (8) + one suppression
+marker (R-PFD-R1-2); a never-armed probe keeps the bounded blind-retry
+posture. PM-FAILURE-DOMAIN.md's KILLED/EXITED census rows corrected to
+the real per-class path; the cleaner mechanism (refusal reason on the
+wire / dead-breadcrumb idempotent success) documented as §13-adjacent,
+deliberately not taken.
+GATES:
+
+[1] host pin suite
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6289 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+[2] abi freeze
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.83s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.37s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.54s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.06s
+$ cargo check -p veridian-shared  → Finished
+$ cargo check -p shell            → Finished
+$ cargo check -p userland_rt      → Finished
+$ cargo check -p assistant        → Finished
+$ cargo check -p init             → Finished (1 pre-existing deprecation warning)
+$ cargo check -p registry         → Finished
+$ cargo check -p bootcheck        → Finished
+$ cargo check -p pm               → Finished
+
+[4] crate tests (from /tmp, same env)
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed  (+1 doctest)
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed
