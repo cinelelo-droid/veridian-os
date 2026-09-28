@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Host contract tests for the serial readback predicate."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+
+spec = importlib.util.spec_from_file_location(
+    "echo_readback", Path(__file__).with_name("verify-echo-readback.py")
+)
+verifier = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(verifier)
+
+GOOD = (
+    b"[uart] claimed by 17\r\nveridian> export ECHO_V=lit\r\n"
+    b"veridian> run echo a b\r\nspawned echo pid=8 state=live\r\n"
+    b"wait pid=8 exited code=3\r\nveridian> run echo\r\n"
+    b"spawned echo pid=9 state=live\r\nwait pid=9 exited code=1\r\n"
+)
+
+
+class EchoReadbackTest(unittest.TestCase):
+    def test_complete_session(self):
+        for stage in ("export", "args", "bare"):
+            self.assertTrue(verifier.verify(GOOD, stage)[0], stage)
+
+    def test_refuses_absent_or_mismatched_markers(self):
+        for bad in (
+            GOOD.replace(b"[uart] claimed by 17\r\n", b""),
+            GOOD.replace(b"[uart] claimed by 17\r\n", b"") + b"[uart] claimed by 17\r\n",
+            GOOD.replace(b"export ECHO_V=lit", b"export ECHO_V=no"),
+            GOOD.replace(b"veridian> run echo a b", b"veridian> run echo a"),
+            GOOD.replace(b"spawned echo pid=8 state=live\r\n", b""),
+            GOOD.replace(b"pid=8 exited code=3", b"pid=80 exited code=3"),
+            GOOD.replace(b"pid=8 exited code=3", b"pid=8 running code=3"),
+            GOOD.replace(b"pid=8 exited code=3", b"pid=8 exited code=1"),
+            GOOD.replace(b"spawned echo pid=9 state=live", b"spawned echo pid=8 state=live"),
+            GOOD.replace(b"pid=9 exited code=1", b"pid=19 exited code=1"),
+            GOOD.replace(b"pid=9 exited code=1", b"pid=9 exited code=3"),
+            GOOD.replace(b"spawned echo pid=9 state=live\r\n", b""),
+            GOOD.replace(b"wait pid=9 exited code=1\r\n", b""),
+        ):
+            self.assertFalse(verifier.verify(bad, "bare")[0], bad)
+
+    def test_refuses_stale_or_out_of_order_answers(self):
+        self.assertFalse(verifier.verify(GOOD.replace(b"veridian> run echo a b\r\n", b""), "args")[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"wait pid=8 exited code=3\r\n", b"") + b"wait pid=8 exited code=3\r\n", "bare")[0])
+        self.assertFalse(verifier.verify(GOOD.replace(b"spawned echo pid=8 state=live\r\n", b"veridian> \r\nspawned echo pid=8 state=live\r\n"), "args")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

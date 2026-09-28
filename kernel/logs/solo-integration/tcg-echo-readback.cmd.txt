@@ -1,0 +1,25 @@
+TIMESTAMP: 2026-09-28T13:02:53Z
+BRANCH: feat/tcg-echo-readback
+BASE: 54e4a3d9ebaf042fb3f36af105fb7686cd04f33a
+TREE: dirty
+FLAGS: timeout=1800 skip_build=0 keep=1 memory=256M display=0 echo_readback=1 esp=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-130250/esp disk=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-130250/d1.img
+COMMAND: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -no-reboot -no-shutdown -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=none,id=testdrv,format=raw,file=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-130250/d1.img -drive format=raw,file=fat:rw:/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-130250/esp -chardev pipe,id=com1,path=kernel/logs/solo-integration/tcg-echo-readback.serial.com1 -serial chardev:com1 -display none -drive if=pflash,format=raw,unit=0,file=/usr/share/OVMF/OVMF_CODE_4M.fd,readonly=on -drive if=pflash,format=raw,unit=1,file=/home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-130250/OVMF_VARS.fd
+TIMEOUT: 1800s
+FEATURES: kernel=r02b-i1-logical-topology,pci-program,iommu-program-confirm init=blk-conf-profile assistant=0
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/tcg-echo-readback.serial.com1 (-serial chardev:com1)
+QEMU_PID: 44148
+lf_injected=1
+mode=claimed
+probes_injected=ls,ps,run bye 7,run nosuchprobe rx_bytes=32662
+echo_injected=export ECHO_V=lit
+echo_injected=run echo a b
+echo_injected=run echo
+stop_reason=echo-readback-complete
+log_bytes=33645
+log_sha256=d51710fb9e5e2fee04f0b50a8c62519ac73e0354ff94ae52ccd8f74f16c7dac5
+SERIAL_SHA256: d51710fb9e5e2fee04f0b50a8c62519ac73e0354ff94ae52ccd8f74f16c7dac5
+SERIAL: kernel/logs/solo-integration/tcg-echo-readback.serial.log
+PASS: argument pid=9 code=3; bare pid=10 code=1
+echo_gate=pid-bound-3-and-1
+VERDICT: PASS
+GATES: host 6829 passed/0 failed/19 ignored; ABI freeze PASS; kernel cargo check default, virtio, bringup-self-tests, iommu-program PASS; scoped crate cargo check PASS; crate tests vfs-core 1191+1, microtensor-core 63, microtensor-kv-cache 15 PASS; live QEMU TCG claimed COM1 pid=9 code=3, pid=10 code=1 PASS
