@@ -14,17 +14,19 @@
 //! (verified this lane). The minor re-opens m-TS2-2's evidence class
 //! on the corrective's own serial log:
 //!
-//!   m-TS2R1-1 (defect pin, FAILS until fixed) — the lane's own
-//!            `tcg-smoke-2-r1.serial.log` is pinned by
-//!            `anchor_path().is_file()` alone and the sidecar binds no
-//!            `log_sha256=` — a stale/empty/forged r1 log passes every
-//!            host pin, the exact class closed for the reviewed log.
-//!   n-TS2R1-1  the sole-producer census counts `b" state=live`
-//!            literals in `shell/src/main.rs` only — a producer in
-//!            another file or a differently-shaped literal evades it.
-//!   n-TS2R1-2  `probe_ps_census_extra` bounds live rows by NAME — a
-//!            live row under an extra/duplicate pid carrying a seeded
-//!            name (`  pid 99 live registry`) passes.
+//!   m-TS2R1-1  CLOSED by corr/tcg-smoke-2-r2 — the lane's own
+//!            `tcg-smoke-2-r1.serial.log` is now content-pinned
+//!            (`read_anchor` + probe-answer asserts in
+//!            `r_tcg_smoke2_r1.rs`) and the r1 sidecar binds
+//!            `log_sha256=` to the committed log's sha256.
+//!   n-TS2R1-1  BOUND by corr/tcg-smoke-2-r2 — the sole-producer
+//!            census now counts the `b" state=live` literal
+//!            tree-wide (census:state_live_b_literal) — a producer
+//!            in another file or a differently-shaped literal moves
+//!            the central-table cell.
+//!   n-TS2R1-2  BOUND by corr/tcg-smoke-2-r2 — the ps census also
+//!            fails a pid shared by two distinct live rows
+//!            (`ps_census_dup_pid=`).
 
 #[cfg(test)]
 mod tests {
@@ -207,10 +209,14 @@ mod tests {
         assert!(trunc < splice, "serial log must truncate before splice");
     }
 
-    /// m-TS2R1-1 defect pin (FAILS until fixed): the lane's own serial
-    /// evidence must be content-pinned like the reviewed log it
-    /// repaired — `read_anchor` the r1 log asserting the probe answers,
-    /// and bind `log_sha256=` in the sidecar.
+    /// m-TS2R1-1 defect pin — CLOSED by corr/tcg-smoke-2-r2: the
+    /// lane's own serial evidence is now content-pinned like the
+    /// reviewed log it repaired — `r_tcg_smoke2_r1.rs` `read_anchor`s
+    /// the r1 log asserting the probe answers, and the r1 sidecar
+    /// binds `log_sha256=` to the committed log's sha256.
+    /* Re-aim (tcg-smoke-2-r2): defect pin re-derived at repaired
+       truth — binds the FIXED shape; the content pin and the sha256
+       evidence binding must stay. */
     #[test]
     fn defect_r1_serial_evidence_unpinned() {
         let pins = read_anchor(CORR_PINS);
@@ -229,19 +235,44 @@ mod tests {
             sidecar.contains("log_sha256="),
             "m-TS2R1-1: r1 sidecar binds no log sha256"
         );
+        // The bound sha must be the committed log's own digest — a
+        // re-rolled sidecar value or a swapped/truncated log fails.
+        let declared = sidecar
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("log_sha256="))
+            .filter_map(|v| v.split_whitespace().next())
+            .find(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+            .expect("no log_sha256= digest row in r1 sidecar");
+        let out = std::process::Command::new("sha256sum")
+            .arg(anchor_path(SERIAL))
+            .output()
+            .expect("sha256sum failed to run");
+        let actual = String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .next()
+            .expect("sha256sum empty output")
+            .to_string();
+        assert_eq!(
+            declared, actual,
+            "m-TS2R1-1: sidecar log_sha256 != committed r1 log digest"
+        );
     }
 
-    /// Nit bindings at current truth: the sole-producer census is
-    /// scoped to the `b" state=live` literal in SHELL only (n-TS2R1-1),
-    /// and the census bound compares row NAMES against seeds ∪ `bye`,
-    /// not pid sets (n-TS2R1-2). A corrective may re-shape these —
-    /// re-derive in place.
+    /// Nit bindings — re-derived at repaired truth by
+    /// corr/tcg-smoke-2-r2: the sole-producer census is now tree-wide
+    /// over the `b" state=live` literal (n-TS2R1-1 bound — a producer
+    /// in another file moves the central-table cell, not just the
+    /// SHELL count), and the ps census binds live-pid uniqueness
+    /// across distinct rows (n-TS2R1-2 bound — a pid shared by two
+    /// live rows fails as `ps_census_dup_pid=`).
+    /* Re-aim (tcg-smoke-2-r2): nit pins re-derived at repaired
+       truth — bind the widened shapes. */
     #[test]
     fn nits_bound_at_current_truth() {
         let corr = read_anchor(CORR_PINS);
         for needle in [
-            "shell.matches(\"b\\\" state=live\").count()",
-            "anchor_path(SERIAL).is_file()",
+            "census:state_live_b_literal",
+            "read_anchor(\"kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log\")",
         ] {
             assert!(corr.contains(needle), "corr pins lost {needle:?}");
         }
@@ -249,6 +280,8 @@ mod tests {
         for needle in [
             "[[ \"$name\" == \"$n\" ]]",
             "| awk '{print $4}' | sort -u",
+            "probe_ps_census_dup_pid()",
+            "ps_census_dup_pid=",
         ] {
             assert!(script.contains(needle), "census bound shape drifted: {needle:?}");
         }

@@ -69,3 +69,7 @@ GATES:
         vfs_server, console, tmpfs, shell, bootcheck) and no extras.
     Result: PASS — the repaired markers all bind on live TCG output, including
     the new ` state=live` ACK fragment and pid-bound exit verdict.
+
+log_sha256=5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d  tcg-smoke-2-r1.serial.log
+  (Re-aim binding added by corr/tcg-smoke-2-r2 — m-TS2R1-1: sidecar binds
+   the committed log's sha256, recomputed not transcribed.)
