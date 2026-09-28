@@ -10445,6 +10445,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
         "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
+        "r_audit_vfssrv", /* Re-aim (audit-vfs-server): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -11052,6 +11053,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-urt-1 |",
         "| audit-userland-rt |", /* Re-aim (audit-userland-rt): this lane's ledger row admitted sorted */
         "| audit-vfs-1 |",
+        "| audit-vfs-server |", /* Re-aim (audit-vfs-server): this lane's ledger row admitted sorted */
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
         "| audit-vmm-1 |",
@@ -11512,6 +11514,10 @@ pub fn expected_count(path: &str) -> usize {
         "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
         "userland_rt/src/d3_len.rs" => 46,
         "shell/src/main.rs" => 17_212, /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
+        // Re-aim (audit-vfs-server): new census key — the
+        // vfs_server/src module census pins the crate's only
+        // source file at its audited LoC.
+        "vfs_server/src/main.rs" => 1241,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -12880,3 +12886,11 @@ pub mod r_audit_merge12;
 // every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_rev_ts2_r2;
+
+// Re-aim (audit-vfs-server): the audit/vfs-server hostile audit pin
+// mod appends at END — F-AVS-1 (M) live-session reap via the
+// bind-as-oracle sweep, F-AVS-2 (m) global-fd >= 8 dead handles,
+// F-AVS-3 (m) write-leg tail over-read panic, + 11 nits
+// (docs/audits/AUDIT-VFS-SERVER.md). Decl appended at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_audit_vfssrv;
