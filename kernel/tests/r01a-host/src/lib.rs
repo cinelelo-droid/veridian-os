@@ -10721,6 +10721,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u40", /* Re-aim (u40) */
         "r_u4",
         "r_u5",
+        "r_uart_rx",
         "r_ulib_audit1",
         "r_ulib_corr",
         "r_ulib_r1_corr",
@@ -11119,6 +11120,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcb-rev-1 |",
         "| tcg-gate |",
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
+        "| uart-rx |",
         "| ulib-r1-corr |",
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
@@ -11248,6 +11250,10 @@ pub fn current_value(key: &str) -> &'static str {
         "census:fatal_pm_pack" => "5",
         "census:fatal_kernel_panic" => "1",
         "census:fatal_kernel_interrupts" => "2",
+        // r_uart_rx: terminal-park sites in gauntlet sender_loop that
+        // demote to ambient before spinning (the elevated yield-park
+        // wedge fix).
+        "census:gauntlet_park_at_ambient_sites" => "42",
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -12140,3 +12146,4 @@ pub mod r_rev_pm_failure_domain;
 // best-effort vspace reclaim.
 pub mod r_pm_failure_domain_r1;
 pub mod r_tcg_gate;
+pub mod r_uart_rx;

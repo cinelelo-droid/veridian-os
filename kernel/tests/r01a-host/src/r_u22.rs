@@ -299,9 +299,12 @@ mod tests {
         // Failure discipline: the leg's false return parks init in a
         // yield loop — `[init-tx] sender online` is the strict
         // post-everything marker.
+        // Re-aim (uart-rx): the park now demotes via park_at_ambient —
+        // a raw yield-park at gauntlet priority starves the ambient
+        // band (the corr/uart-rx TCG-gate wedge).
         let f = flat(fsl);
         assert!(
-            f.contains("if!validate_vm_pager_exception_ipc(){loop{yield_now();}}"),
+            f.contains("if!validate_vm_pager_exception_ipc(){park_at_ambient();}"),
             "the leg's park-on-false arm is gone"
         );
         // Re-aim (wave-a-c3): the domain spawn loop still precedes the

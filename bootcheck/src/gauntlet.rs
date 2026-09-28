@@ -54,6 +54,16 @@ const INIT_IMAGE_BASE: u64 = 0x400000;
 // Keep these outside loader.rs FRAME_ALLOC_START ranges used by initramfs agents.
 const P8_INIT_IMAGE_FRAME_BASE: u64 = 3100;
 const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
+// uart-rx (corr/uart-rx): the gauntlet self-elevates to GAUNTLET_PRIORITY
+// for measured phases; the spawned twins and the console's RX drain all
+// live at AMBIENT_PRIORITY. A bare `loop { yield_now() }` at the elevated
+// level re-picks the yielder under strict-priority select — a parked
+// failure wedges the whole machine and starves the UART drain (the TCG
+// smoke gate's `probes-unanswered` regression). Parking must restore
+// ambient first; the settle retry bound bounds the spawn rendezvous.
+const GAUNTLET_PRIORITY: u64 = 140;
+const AMBIENT_PRIORITY: u64 = 128;
+const LOOKUP_SETTLE_TRIES: u64 = 64;
 const CROSS_REQ_LABEL: u64 = 0xC300;
 const CROSS_RESP_LABEL: u64 = 0xC301;
 const R01B3_REQ_LABEL: u64 = 0x5230_3142_335F_5251;
@@ -1795,18 +1805,37 @@ fn validate_multi_process() -> bool {
         fail!("[init-tx] registry reply ep retype failed\n");
     }
     let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
-    if send_words_with_caps(CPTR_TEST_REGISTRY_ENDPOINT, 0, &lookup_payload, &caps) == u64::MAX {
-        fail!("[init-tx] registry lookup send failed\n");
-    }
+    // uart-rx (corr/uart-rx): the yield-settle above cannot release the
+    // CPU to the spawned registry/echo twins — they run at ambient
+    // priority while this caller holds its Phase-1 elevation, and a bare
+    // yield at the higher priority re-picks the yielder under
+    // strict-priority select. The spawned peers therefore race the first
+    // lookup and the single-shot UNKNOWN was a scheduling artifact. A
+    // bounded lookup retry is a real rendezvous: each attempt parks the
+    // caller on the reply endpoint (BlockedOnReceive), which is where
+    // the ambient band finally runs and the registration lands.
+    let mut out;
+    let mut lookup_tries = 0u64;
+    loop {
+        if send_words_with_caps(CPTR_TEST_REGISTRY_ENDPOINT, 0, &lookup_payload, &caps)
+            == u64::MAX
+        {
+            fail!("[init-tx] registry lookup send failed\n");
+        }
 
-    // Wait for reply from registry on CPTR_TEST_REGISTRY_REPLY_ENDPOINT
-    let mut out = RecvOutput::new();
-    if recv_word(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out) == u64::MAX {
-        fail!("[init-tx] registry lookup recv failed\n");
-    }
+        // Wait for reply from registry on CPTR_TEST_REGISTRY_REPLY_ENDPOINT
+        out = RecvOutput::new();
+        if recv_word(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out) == u64::MAX {
+            fail!("[init-tx] registry lookup recv failed\n");
+        }
 
-    if out.words[0] != 0 {
-        fail!("[init-tx] registry lookup returned failure\n");
+        if out.words[0] == 0 {
+            break;
+        }
+        lookup_tries += 1;
+        if lookup_tries == LOOKUP_SETTLE_TRIES {
+            fail!("[init-tx] registry lookup returned failure\n");
+        }
     }
 
     if out.extra_caps_count == 0 {
@@ -1844,255 +1873,189 @@ fn validate_multi_process() -> bool {
     true
 }
 
+/// uart-rx (corr/uart-rx): a `loop { yield_now() }` park under the
+/// Phase-1 self-elevation never releases the CPU — strict-priority
+/// select re-picks the 140 yielder over every ambient-128 thread,
+/// including the console's UART-RX drain (the TCG gate's injected bytes
+/// then starve in the FIFO: `probes-unanswered`). A terminal park must
+/// first drop back to ambient so the spin becomes a real yield and the
+/// machine stays live even on a failed check.
+fn park_at_ambient() -> ! {
+    let _ = tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY);
+    loop {
+        yield_now();
+    }
+}
+
 pub(crate) fn sender_loop(endpoint_cptr: u64) -> ! {
     if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
         if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
-            loop {
-                yield_now();
-            }
+            park_at_ambient();
         }
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
 
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if retype_tcb(CPTR_AUX_TCB_TEST) == u64::MAX {
         print("[init-tx] tcb test retype failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if retype_tcb(CPTR_AUX_TCB_MANAGED) == u64::MAX {
         print("[init-tx] tcb managed retype failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_bind_current(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb bind failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
-    if tcb_set_priority(CPTR_AUX_TCB, 140) == u64::MAX {
+    if tcb_set_priority(CPTR_AUX_TCB, GAUNTLET_PRIORITY) == u64::MAX {
         print("[init-tx] tcb set-priority failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     let self_tid = thread_id();
     if self_tid == u64::MAX {
         print("[init-tx] failed to query self tid\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_bind_thread(CPTR_AUX_TCB, self_tid) == u64::MAX {
         print("[init-tx] tcb bind-thread failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_suspend(CPTR_AUX_TCB_TEST) != u64::MAX {
         print("[init-tx] tcb suspend accepted unbound target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_start(CPTR_AUX_TCB_TEST) != u64::MAX {
         print("[init-tx] tcb start accepted unbound target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_bind_thread(CPTR_AUX_TCB_TEST, self_tid) == u64::MAX {
         print("[init-tx] tcb test bind-thread failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_configure(CPTR_AUX_TCB_TEST, 0x400000, 0x7000_0000_0000, 0, 0) != u64::MAX {
         print("[init-tx] tcb configure accepted running target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_start(CPTR_AUX_TCB_TEST) != u64::MAX {
         print("[init-tx] tcb start accepted running target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_create(CPTR_AUX_TCB_MANAGED, 2) == u64::MAX {
         print("[init-tx] tcb create failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_create(CPTR_AUX_TCB_MANAGED, 3) != u64::MAX {
         print("[init-tx] tcb create accepted already-bound target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_start(CPTR_AUX_TCB_MANAGED) != u64::MAX {
         print("[init-tx] tcb start accepted non-configured target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_configure(CPTR_AUX_TCB_MANAGED, 0x400000, 0x7000_0000_0000, 0, 0) == u64::MAX {
         print("[init-tx] tcb configure managed target failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_delete(CPTR_AUX_TCB_MANAGED) == u64::MAX {
         print("[init-tx] tcb delete failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_delete(CPTR_AUX_TCB_MANAGED) != u64::MAX {
         print("[init-tx] tcb delete accepted unbound target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if tcb_resume(CPTR_AUX_TCB) != u64::MAX {
         print("[init-tx] tcb resume accepted non-suspended target\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if retype_frame_4k() == u64::MAX {
         print("[init-tx] frame retype failed\n");
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_frame_mapping() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_frame_multi_mapping() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_frame_cross_root_sharing() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
 
     // -- Phase 2: CSpace operations (NEW) --
     if !validate_cnode_mint() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_cnode_move() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
 
     // -- Phase 3: IPC cap transfer (NEW) --
     // Use direct endpoint (slot 2) before revoking it.
     if !validate_ipc_cap_transfer(CPTR_IPC_ENDPOINT) {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
 
     // -- Phase 4: CSpace revoke --
     if !validate_cnode_revoke() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_cspace_stress() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
 
     // -- Phase 5: Notification and Fault Handling --
     if !validate_notification() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_fault_handling() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
 
     // -- Phase 6: Multi-process Echo Server --
     // A-c5: moved with the registry twin — unconditional (the
     // `experimental-multiprocess` flag folded default-on here).
     if !validate_multi_process() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_ioport_and_interrupts() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_fastpath_ipc() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_iomem() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_ai_daemon_and_telemetry() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_demand_paging() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_vm_pager_exception_ipc() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_keyboard_driver() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_shared_memory_ipc() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
     if !validate_console_and_shell() {
-        loop {
-            yield_now();
-        }
+        park_at_ambient();
     }
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
+    // uart-rx (corr/uart-rx): the measured battery is over — restore
+    // ambient priority before the soak so a persistent send error can
+    // never re-enter an elevated spin that starves the UART RX drain.
+    let _ = tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY);
     print("[init-tx] sender online\n");
     let mut seq = 0u64;
     loop {

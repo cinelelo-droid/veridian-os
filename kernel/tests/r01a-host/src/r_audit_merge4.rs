@@ -268,7 +268,9 @@ mod tests {
         // expected_count("pm/src/spawn_door.rs") -> 70.
         // Re-aim (tcg-gate): +1 r_tcg_gate reads current_value for the
         // FATAL-print censuses -> 71.
-        assert_eq!(users, 71, "central-table user census drifted");
+        // Re-aim (uart-rx): +1 r_uart_rx reads current_value for the
+        // gauntlet park_at_ambient site census -> 72.
+        assert_eq!(users, 72, "central-table user census drifted");
 
 
     }
