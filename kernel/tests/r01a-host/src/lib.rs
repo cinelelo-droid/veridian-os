@@ -10687,6 +10687,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_tcg_gate",
         // Re-aim (tcg-gate-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_tcg_gate_r1",
+        // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
+        "r_rev_uart_rx_1",
 
 
         "r_s1_corr",
@@ -11162,6 +11164,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-pm-register-r1-1 |",
         // Re-aim (rev-shell-envp-1): review ledger row admitted sorted.
         "| rev-shell-envp-1 |",
+
+        // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
+        "| rev-uart-rx-1 |",
         "| rev-wave5 |",
         "| sch-r1-corr |",
         "| sch-rev-1 |",
@@ -11333,6 +11338,12 @@ pub fn current_value(key: &str) -> &'static str {
         // demote to ambient before spinning (the elevated yield-park
         // wedge fix).
         "census:gauntlet_park_at_ambient_sites" => "42",
+        // r_rev_uart_rx_1: `for _ in 0..N { yield_now(); }` settle
+        // loops inside the GAUNTLET_PRIORITY-elevated call window
+        // (validate_multi_process, validate_shared_memory_ipc,
+        // con_simulate_type, validate_console_and_shell) — dead
+        // waiting at 140 (R-URX-2), pinned at current truth.
+        "census:gauntlet_elevated_settle_yields" => "6",
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -12455,7 +12466,6 @@ pub mod r_pm_register_r1;
 // Every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_rev_shell_envp_1;
-
 // Re-aim (rev-pm-register-r1-1): the rev-pm-register-r1-1 decl
 // appends at END — hostile review of merged corr/pm-register-r1
 // (REV-PM-REGISTER-R1-1.md, SOUND 0c/0M/0m/1n): twin mint literal-
@@ -12465,3 +12475,8 @@ pub mod r_rev_shell_envp_1;
 // pin comments cite the self-CNode WRITE literal at 1082 chars
 // back (live: 1161 — conclusion still correct).
 pub mod r_rev_pm_register_r1_1;
+// Re-aim (rev-uart-rx-1): hostile re-review of merged corr/uart-rx
+// (docs/audits/REV-UART-RX-1.md). Verdict REVISE — 0c/0M/1L/1m/2n;
+// R-URX-1 defect pin (con_simulate_type's unbounded elevated
+// yield-wait) fails on the current tree by design.
+pub mod r_rev_uart_rx_1;
