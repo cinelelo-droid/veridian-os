@@ -305,10 +305,12 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_rev_door3_1;",
-            "r_rev_door3_1 must be the lib.rs END decl"
+        // Re-aim (merge shell-envp): END decl admits a successor
+        // through the MODS hatch (r_shell_envp now holds END).
+        assert!(
+            last_mod.trim() == "pub mod r_rev_door3_1;"
+                || crate::successor_admits(last_mod.trim()),
+            "r_rev_door3_1 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_rev_door3_1\"", "\"| rev-door-3-1 |\""] {
             assert!(lib.contains(needle), "successor_admits missing {needle}");
