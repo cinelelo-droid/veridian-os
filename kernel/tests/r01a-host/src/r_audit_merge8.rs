@@ -210,12 +210,13 @@ mod tests {
                 }
             }
         }
-        assert_eq!(total, 6_089, "init/src live LoC != merged census");
+        // Re-aim (merge pm-failure-domain-r3): pm_delegation 738->778 -> 6129.
+        assert_eq!(total, 6_129, "init/src live LoC != merged census");
 
         // expected_count cells the window re-derived, verified live.
         for (path, want) in [
             ("init/src/main.rs", 465usize),
-            ("init/src/pm_delegation.rs", 738),
+            ("init/src/pm_delegation.rs", 778),
             ("init/src/runtime.rs", 520),
             ("init/src/loader.rs", 4_062),
             ("pm/src/spawn_door.rs", 1_317),
