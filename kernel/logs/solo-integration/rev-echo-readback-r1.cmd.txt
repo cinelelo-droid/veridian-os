@@ -1,0 +1,41 @@
+TIMESTAMP: 2026-09-28T15:05:00Z
+BASE: 4e64a47f324068df40669d6f31104c126584ae59 (merge-base with hoplite/parion-f1e092d0)
+BRANCH: rev/echo-readback-r1
+RUNNER: independent review lane — no QEMU TCG run this session (parent session owns the live TCG gate)
+COMPARE: 78f96618e051ded00113a7d8148fb214889f31d0 (PR #2 head, devin/1790601984-echo-verifier)
+COMMITS UNDER REVIEW: 2d717162, d827317c, 33c9cd13, 78f96618
+SCOPE: echo-readback-r1 corrective lane closing REVIEW-TCG-ECHO-READBACK-1 M-TER1-1 (refused export could PASS) and m-TER1-2 (prior session bytes answering a later injection); read-only on production files — review lane changes tests/docs/ledger/sidecar only
+VERDICT: SOUND — 0c/0M/0m/3n (n-ERR1-1 offsetless verify() default retains pre-fix semantics; n-ERR1-2 mid-line offset straddle binds the in-progress line, deployment-unreachable; n-ERR1-3 'anywhere in the capture' prose overstates the post-bound scan)
+PINS: defect_n_err1_1_offset_default_keeps_stale_semantics FAILED (expected-red, nominal while n-ERR1-1 unfixed)
+PINS: defect_n_err1_2_midline_straddle_undisclosed FAILED (expected-red, nominal while n-ERR1-2 unfixed)
+PINS: defect_n_err1_3_uniqueness_scope_overstated FAILED (expected-red, nominal while n-ERR1-3 unfixed)
+EVIDENCE: kernel/logs/solo-integration/echo-readback-r1.serial.log sha256 168978018f8eb1eae204f140ad7ae3ce6e2330962be92e04fb43066205c9fd4a (matches lane sidecar TCG_SERIAL_SHA256); 34227 bytes, 509 CRLF + 8 bare LF (raw, unnormalized); exactly 1 '[uart] claimed'; TCG_INJECTION_OFFSET_RAW 34041 lands mid-line inside the forming 'veridian> ' prompt
+EVIDENCE-REVERIFY: python3 tools/verify-echo-readback.py kernel/logs/solo-integration/echo-readback-r1.serial.log --from-offset 34041 -> PASS: argument pid=9 code=3; bare pid=10 code=1
+SHARPNESS: 6 fixtures re-run against the pre-fix verifier (merge-base 4e64a47f copy) -> 2 FAIL + 1 ERROR (non-pass), as required for a load-bearing corrective
+
+GATES: host suite 6844 passed / 3 failed (expected-red n-ERR1-1/2/3 defect pins only) / 19 ignored; fixtures 6/6 OK; ABI freeze PASS; cargo check kernel ×4 profiles + 8 userland crates PASS; no QEMU TCG run (parent session owns the live gate)
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-review cargo test --manifest-path /home/ubuntu/repos/veridian-review/kernel/tests/r01a-host/Cargo.toml --lib
+baseline at lane head 78f96618 (before this review's pins): test result: ok. 6839 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 8.31s
+with this review's pins: test result: FAILED. 6844 passed; 3 failed; 19 ignored; 0 measured; 0 filtered out — the 3 failures are exactly the expected-red defect pins n-ERR1-1/2/3; all non-defect pins pass
+
+$ python3 tools/test-verify-echo-readback.py
+Ran 6 tests in 0.001s
+OK
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none            -> PASS (Finished dev profile; future-incompat warnings only)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio            -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program     -> PASS (same)
+$ cargo check -p veridian-shared -p init -p libveridian -p echo -p shell -p pm -p vfs_server -p tmpfs --target x86_64-unknown-none -> PASS (Finished dev profile in 4.35s)
+
+CENSUS: TRACK-U '| ' rows 435 -> 436 (this lane's END row); central-table users unchanged 102; disjunct census unchanged 17; re-aims equal-or-greater only
+CLAIMS (6 corrective properties, all HELD at mechanism level): (1) runner records wc -c offset immediately before export injection and every verify call passes --from-offset; (2) refusal window lines[export+1:prompt] rejects the complete 'export:'/'usage: export' column-0 alphabet; (3) first-post-offset echo binding + post-bound uniqueness rejection (scan region is post-bound — see n-ERR1-3); (4) committed serial raw byte-for-byte, sha256+offset re-verified; (5) 6 fixtures cover the claimed scenarios and are sharp on the pre-fix verifier; (6) host pin re-asserts mechanism and re-verifies the serial at the sidecar offset
+NO QEMU TCG run in this review — evidence is the committed serial re-verified offline; GitHub Actions known-broken (billing), local gates are the evidence

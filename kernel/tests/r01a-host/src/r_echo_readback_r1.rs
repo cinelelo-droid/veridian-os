@@ -100,7 +100,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            435
+            436 // Re-aim (rev-echo-readback-r1): -> 436.
         );
     }
 }
