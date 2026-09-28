@@ -10765,6 +10765,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u4",
         "r_u5",
         "r_uart_rx",
+        // Re-aim (uart-rx-r1): corrective pin file admitted sorted.
+        "r_uart_rx_r1",
         "r_ulib_audit1",
         "r_ulib_corr",
         "r_ulib_r1_corr",
@@ -11205,6 +11207,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| uart-rx |",
+        // Re-aim (uart-rx-r1): corrective ledger row admitted sorted.
+        "| uart-rx-r1 |",
         "| ulib-r1-corr |",
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
@@ -11337,13 +11341,17 @@ pub fn current_value(key: &str) -> &'static str {
         // r_uart_rx: terminal-park sites in gauntlet sender_loop that
         // demote to ambient before spinning (the elevated yield-park
         // wedge fix).
-        "census:gauntlet_park_at_ambient_sites" => "42",
-        // r_rev_uart_rx_1: `for _ in 0..N { yield_now(); }` settle
-        // loops inside the GAUNTLET_PRIORITY-elevated call window
-        // (validate_multi_process, validate_shared_memory_ipc,
-        // con_simulate_type, validate_console_and_shell) — dead
-        // waiting at 140 (R-URX-2), pinned at current truth.
-        "census:gauntlet_elevated_settle_yields" => "6",
+        "census:gauntlet_park_at_ambient_sites" => "43", // Re-aim (uart-rx-r1): 42 -> 43 — the Phase-9 demote-failure arm now parks via the helper
+        // r_rev_uart_rx_1 / r_uart_rx_r1: `for _ in 0..N {
+        // yield_now(); }` settle loops inside the
+        // GAUNTLET_PRIORITY-elevated call window — dead waiting at 140
+        // (R-URX-2). Post-fix truth: the two superseded settles
+        // (validate_multi_process pre-lookup, validate_shared_memory_ipc
+        // pre-shmem) are removed and validate_console_and_shell demotes
+        // to ambient before its interactive phase, so the surviving
+        // settles all run post-demote; the census counts only bodies
+        // that still execute elevated (multi_process, shmem_ipc).
+        "census:gauntlet_elevated_settle_yields" => "0", // Re-aim (uart-rx-r1): 6 -> 0 — dead settles removed, console path demotes before settling
         _ => panic!("current_value: unknown key `{key}`"),
     }
 }
@@ -12480,3 +12488,10 @@ pub mod r_rev_pm_register_r1_1;
 // R-URX-1 defect pin (con_simulate_type's unbounded elevated
 // yield-wait) fails on the current tree by design.
 pub mod r_rev_uart_rx_1;
+// Re-aim (uart-rx-r1): the uart-rx-r1 decl appends at END —
+// corrective closing rev/uart-rx-1's R-URX-1 + R-URX-2 (bounded
+// con_simulate_type push retry, console-path ambient demote, dead
+// settles removed, demote-failure checks made loud/terminal).
+// Every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_uart_rx_r1;
