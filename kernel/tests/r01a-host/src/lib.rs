@@ -10676,6 +10676,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pm_register_1",
         // Re-aim (rev-pm-register-r1-1): review pin file admitted sorted.
         "r_rev_pm_register_r1_1",
+        // Re-aim (rev-pm-internals-r1): review pin file admitted sorted.
+        "r_rev_pmint_r1",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11196,6 +11198,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-class-rrc-rev-c |",
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
         "| rev-door-3-l1-1 |", /* Re-aim (rev-door-3-l1-1): re-review ledger row admitted sorted */
+        // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
+        "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
         "| rev-pm-register-1 |",
         // Re-aim (rev-pm-register-r1-1): review ledger row admitted sorted.
@@ -12716,3 +12720,14 @@ pub mod r_rev_tcg_smoke2_1;
 // (docs/corr/PM-INTERNALS-R1.md); fix-shape pins lock the guard,
 // the provenance discrimination, and the checked arithmetic.
 pub mod r_pmint_r1_corr;
+
+// Re-aim (rev-pm-internals-r1): the rev/pm-internals-r1 hostile
+// review of merged corr/pm-internals-r1 (merge 980234a8,
+// docs/audits/REV-PM-INTERNALS-R1.md, verdict SOUND 0c/0M/0m/2n):
+// mechanism pins hold the two-producer `spawned` closed set, the
+// provenance-before-geometry op_kill order, parent-idiom parity,
+// the closed ERR alphabet, delete-then-notify rollback ordering,
+// and the PM_STAGE_SPAN==SPAWN_POOL_BASE band-0 collision witness;
+// n-PMIR-1/2 bound at current truth. Decl appended at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_rev_pmint_r1;
