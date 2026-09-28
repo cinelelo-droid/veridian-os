@@ -352,17 +352,16 @@ mod tests {
             assert!(lib.contains(needle), "successor table missing {needle}");
         }
         let tracker = read_anchor(TRACKER);
-        let pos = tracker
-            .find("| probe-death-siblings |")
-            .expect("lane row missing");
-        let row_end = tracker[pos..]
-            .find('\n')
-            .map(|i| pos + i)
-            .unwrap_or(tracker.len());
-        assert_eq!(
-            row_end,
-            tracker.trim_end().len(),
-            "probe-death-siblings row is not the ledger's END row"
+        assert!(
+            tracker.contains("| probe-death-siblings |"),
+            "lane row missing"
+        );
+        // Re-aim (rev-registry-2-r1): END-row pin hatched — a later
+        // lane's END row is a legal successor (m-TS2R2-1 class).
+        let last = tracker.trim_end().lines().last().expect("ledger empty");
+        assert!(
+            last.starts_with("| probe-death-siblings |") || successor_admits(last),
+            "probe-death-siblings row is not the ledger's END row or an admitted successor"
         );
         let side = read_anchor(SIDECAR);
         for needle in [

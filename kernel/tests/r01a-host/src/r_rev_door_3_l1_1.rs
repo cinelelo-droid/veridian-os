@@ -494,9 +494,9 @@ mod tests {
         // needle kept verbatim: .contains("users, 95"))
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 98"),
+                .contains("users, 99"),
             "r_audit_merge4 central-table user census not re-aimed"
-        ); // absorbed needles: .contains("users, 94") .contains("users, 95") .contains("users, 96") .contains("users, 97")
+        ); // Re-aim (rev-registry-2-r1): needle -> users, 99. // absorbed needles: .contains("users, 94") .contains("users, 95") .contains("users, 96") .contains("users, 97") .contains("users, 98")
     }
 
     /// Report pins: the review doc carries the verdict and findings.
