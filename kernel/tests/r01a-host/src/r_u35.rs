@@ -245,7 +245,7 @@ mod tests {
             // Re-aim (a-shell-r3cc-corr): +1 — SCRIPT_RO, the
             // dispatch-gate flag (mutable state, no minted
             // authority — restores on every exit path).
-            count(&shell, "static mut") == 46 || count(&shell, "static mut") == 47 /* Re-aim (merge u40): +U40_MKTEMP_CTR */,
+            count(&shell, "static mut") == 47 || count(&shell, "static mut") == 48 /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED */ /* Re-aim (merge u40): +U40_MKTEMP_CTR */,
             "a mutable static was added — tee/xargs must ride the existing capture state"
         );
     }

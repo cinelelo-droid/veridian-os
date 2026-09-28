@@ -538,9 +538,11 @@ fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
 /// contract's ARG pushes — `run` is the RUNV transport's real
 /// consumer. Token budget SPAWN_ARGV_MAX-1, each ≤ SPAWN_ARG_BYTES.
 /// feat/shell-envp: envp rides the same contract — every live
-/// SHELL_VAR slot becomes one `NAME=value` ARG push (table order,
-/// envc ≤ SPAWN_ENVP_MAX), so `export K=V`/`set K=V` ahead of `run`
-/// is the child's environment.
+/// EXPORTED SHELL_VAR slot becomes one `NAME=value` ARG push (table
+/// order, envc ≤ SPAWN_ENVP_MAX). corr/shell-envp-r1 (m-SE-2 +
+/// n-SE-1): `export K=V`/`export K` ahead of `run` is the child's
+/// environment — `set`/`read`/`let`/`getopts`/`for` binds stay
+/// shell-local under the POSIX split.
 #[inline(never)]
 fn cmd_run(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
@@ -572,25 +574,33 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         refuse_line(con, "run: argv exceeds the contract bounds (8 entries, 32 bytes each)");
         return;
     }
-    // feat/shell-envp: `run` propagates the shell's variable table —
-    // `set`/`export` share the one SHELL_VAR store ("the table IS the
-    // shell's env"), so every live slot stages one `NAME=value` entry
-    // in table order. The bounds are the contract's own (envc ≤
-    // SPAWN_ENVP_MAX, each entry's text < SPAWN_ARG_BYTES); an
-    // over-budget env refuses the run exactly like an over-budget
-    // argv. The console's printable-ASCII line discipline keeps every
-    // stored byte inside the wire alphabet, so the only refusal class
-    // left is the bounds one.
+    // feat/shell-envp + corr/shell-envp-r1: `run` propagates the
+    // table's EXPORTED slots — the POSIX split (m-SE-2/n-SE-1):
+    // only `export`-marked live slots stage one `NAME=value` entry
+    // each, in table order, so bookkeeping binds (OPTIND/OPTARG, the
+    // `for` var, `read` captures) can never exhaust the 8-entry wire
+    // budget nor leak into a child's envp. The bounds are the
+    // contract's own (envc ≤ SPAWN_ENVP_MAX, each entry's text <
+    // SPAWN_ARG_BYTES); an over-budget env refuses the run exactly
+    // like an over-budget argv. m-SE-1: every stored value byte is
+    // gated to the wire alphabet at bind time (`u19_assign`'s
+    // `bad byte` class, the `for` var's own gate) — the console's
+    // printable-ASCII discipline is no longer load-bearing, so the
+    // only refusal class left at staging is the bounds one.
     let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
     let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
     let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
     let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+    let exported = unsafe { &*(&raw const SHELL_VAR_EXPORTED) };
     let mut envbuf = [[0u8; sc::SPAWN_ARG_BYTES]; sc::SPAWN_ENVP_MAX];
     let mut envlens = [0u8; sc::SPAWN_ENVP_MAX];
     let mut envc = 0usize;
     let mut env_clipped = false;
     for i in 0..SHELL_VARS_MAX {
         if nlens[i] == 0 {
+            continue;
+        }
+        if !exported[i] {
             continue;
         }
         let n = nlens[i] as usize;
@@ -7593,6 +7603,19 @@ fn u23_exec(
         let mut wi = 0usize;
         while wi < nw {
             let (o, l) = ws[wi];
+            // corr/shell-envp-r1 (m-SE-1): the loop var bypasses
+            // `u19_assign`, so its word gates the wire alphabet here
+            // — a `$( )`- or glob-spliced byte outside 0x20..=0x7e
+            // refuses `for: bad byte` (the script runner's class)
+            // instead of lodging in the table.
+            if !u19_val_wire(&rest[o as usize..(o + l) as usize]) {
+                u23_refuse(con, b"for", ": bad byte");
+                unsafe { LOOP_ACTIVE = false; }
+                if let Some(save) = ro_save {
+                    u19_var_restore(nm, save);
+                }
+                return true;
+            }
             if !u19_store(nm, &rest[o as usize..(o + l) as usize]) {
                 u23_refuse(con, b"for", ": variable table full (16 vars)");
                 unsafe { LOOP_ACTIVE = false; }
@@ -8058,6 +8081,13 @@ static mut SHELL_VAR_VALS: [[u8; SHELL_VAR_VAL_MAX]; SHELL_VARS_MAX] =
     [[0; SHELL_VAR_VAL_MAX]; SHELL_VARS_MAX];
 static mut SHELL_VAR_NLENS: [u8; SHELL_VARS_MAX] = [0; SHELL_VARS_MAX];
 static mut SHELL_VAR_VLENS: [u8; SHELL_VARS_MAX] = [0; SHELL_VARS_MAX];
+/// Per-slot export mark — the POSIX split (corr/shell-envp-r1,
+/// m-SE-2 + n-SE-1): `run`'s envp stages marked slots only, so
+/// bookkeeping binds (`read`/`let`/`getopts`, the `for` var) can
+/// never exhaust the 8-entry wire budget nor leak into a child's
+/// envp. A plain re-assign keeps the mark — POSIX's export
+/// attribute survives `NAME=v`.
+static mut SHELL_VAR_EXPORTED: [bool; SHELL_VARS_MAX] = [false; SHELL_VARS_MAX];
 
 /// `[A-Za-z_][A-Za-z0-9_]*` — chars only; the 24-byte bound is a
 /// separate refusal class so `set LONG…=v` names the bound, not
@@ -8113,6 +8143,17 @@ fn u19_assign(con: u64, verb: &str, name: &[u8], val: &[u8]) -> bool {
         refuse_line(con, ": value exceeds the 64-byte bound");
         return false;
     }
+    // corr/shell-envp-r1 (m-SE-1): a value byte outside the wire
+    // alphabet refuses AT BIND — `<verb>: bad byte`, the script
+    // runner's own class — so `read`'s pipe rows and `$(cmd)`
+    // splices can never lodge a byte `run`'s envp can't carry
+    // (before this gate that refusal surfaced inside spawn_runv's
+    // pack probe as generic `malformed` AFTER pm_open).
+    if !u19_val_wire(val) {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": bad byte");
+        return false;
+    }
     if !u19_store(name, val) {
         con_write(con, verb.as_bytes());
         refuse_line(con, ": variable table full (16 vars)");
@@ -8129,12 +8170,12 @@ fn u19_assign(con: u64, verb: &str, name: &[u8], val: &[u8]) -> bool {
 /// Callers validate name/val lengths first; `false` is the table-
 /// full verdict (overwrites reuse the slot and always fit).
 fn u19_store(name: &[u8], val: &[u8]) -> bool {
-    let i = match u19_slot(name) {
-        Some(i) => i,
+    let (i, fresh) = match u19_slot(name) {
+        Some(i) => (i, false),
         None => {
             let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
             match (0..SHELL_VARS_MAX).find(|&i| nlens[i] == 0) {
-                Some(i) => i,
+                Some(i) => (i, true),
                 None => return false,
             }
         }
@@ -8147,7 +8188,28 @@ fn u19_store(name: &[u8], val: &[u8]) -> bool {
     nlens[i] = name.len() as u8;
     vals[i][..val.len()].copy_from_slice(val);
     vlens[i] = val.len() as u8;
+    if fresh {
+        // A minted slot starts shell-local (m-SE-2) — only `export`
+        // arms the mark; `for`/`restore` writes never mint one.
+        let exp = unsafe { &mut *(&raw mut SHELL_VAR_EXPORTED) };
+        exp[i] = false;
+    }
     true
+}
+
+/// The envp wire alphabet — the contract's printable-ASCII field
+/// (0x20..=0x7E) verbatim, gated at bind time (m-SE-1).
+fn u19_val_wire(val: &[u8]) -> bool {
+    val.iter().all(|&b| (0x20..=0x7e).contains(&b))
+}
+
+/// Arm `name`'s export mark — `run` stages marked slots only
+/// (m-SE-2). No-op on a miss: `cmd_export` binds before marking.
+fn u19_mark_exported(name: &[u8]) {
+    if let Some(i) = u19_slot(name) {
+        let exp = unsafe { &mut *(&raw mut SHELL_VAR_EXPORTED) };
+        exp[i] = true;
+    }
 }
 
 /// Remove `name` — a miss is a silent success (the unset
@@ -8161,14 +8223,17 @@ fn u19_unset(name: &[u8]) {
     let vals = unsafe { &mut *(&raw mut SHELL_VAR_VALS) };
     let nlens = unsafe { &mut *(&raw mut SHELL_VAR_NLENS) };
     let vlens = unsafe { &mut *(&raw mut SHELL_VAR_VLENS) };
+    let exp = unsafe { &mut *(&raw mut SHELL_VAR_EXPORTED) };
     for j in i..SHELL_VARS_MAX - 1 {
         names[j] = names[j + 1];
         vals[j] = vals[j + 1];
         nlens[j] = nlens[j + 1];
         vlens[j] = vlens[j + 1];
+        exp[j] = exp[j + 1];
     }
     nlens[SHELL_VARS_MAX - 1] = 0;
     vlens[SHELL_VARS_MAX - 1] = 0;
+    exp[SHELL_VARS_MAX - 1] = false;
     print("[SHELL] var unset ");
     print(core::str::from_utf8(name).unwrap_or("?"));
     print("\n");
@@ -8176,32 +8241,37 @@ fn u19_unset(name: &[u8]) {
 
 /// a-shell-ro-gate-corr (R-SHELL-RO-GATE-REV-1-1): under
 /// `SCRIPT_RO` the `for` executor snapshots the loop variable's
-/// prior slot — `Some((bytes, len))` when the name was bound,
-/// `None` when it was absent — and `u19_var_restore` puts that
-/// state back on every exit path so a ReadOnly script leaves
+/// prior slot — `Some((bytes, len, exported))` when the name was
+/// bound, `None` when it was absent — and `u19_var_restore` puts
+/// that state back on every exit path so a ReadOnly script leaves
 /// `SHELL_VAR` exactly as it found it. Interactive `for` keeps
 /// POSIX's persistent binding (the snapshot only arms under the
-/// flag).
+/// flag). corr/shell-envp-r1: the export mark rides the snapshot —
+/// a body `unset`+remint otherwise loses it.
 #[inline(never)]
-fn u19_var_snapshot(name: &[u8]) -> Option<([u8; SHELL_VAR_VAL_MAX], usize)> {
+fn u19_var_snapshot(name: &[u8]) -> Option<([u8; SHELL_VAR_VAL_MAX], usize, bool)> {
     let i = u19_slot(name)?;
     let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
     let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+    let exp = unsafe { &*(&raw const SHELL_VAR_EXPORTED) };
     let vlen = vlens[i] as usize;
     let mut buf = [0u8; SHELL_VAR_VAL_MAX];
     buf[..vlen].copy_from_slice(&vals[i][..vlen]);
-    Some((buf, vlen))
+    Some((buf, vlen, exp[i]))
 }
 
-/// Restore a `u19_var_snapshot` — rewrite the saved bytes when
-/// the slot existed (the post-loop `u19_store` reuses `name`'s
-/// live slot, so it cannot run out of table), `u19_unset` when
-/// the loop minted the name.
+/// Restore a `u19_var_snapshot` — rewrite the saved bytes (and
+/// re-arm the export mark) when the slot existed (the post-loop
+/// `u19_store` reuses `name`'s live slot, so it cannot run out of
+/// table), `u19_unset` when the loop minted the name.
 #[inline(never)]
-fn u19_var_restore(name: &[u8], save: Option<([u8; SHELL_VAR_VAL_MAX], usize)>) {
+fn u19_var_restore(name: &[u8], save: Option<([u8; SHELL_VAR_VAL_MAX], usize, bool)>) {
     match save {
-        Some((buf, len)) => {
+        Some((buf, len, exp)) => {
             let _ = u19_store(name, &buf[..len]);
+            if exp {
+                u19_mark_exported(name);
+            }
         }
         None => u19_unset(name),
     }
@@ -8252,8 +8322,12 @@ fn cmd_set(con: u64, arg: Option<&str>) {
     u19_assign(con, "set", n.as_bytes(), v.as_bytes());
 }
 
-/// `export` — `set`'s twin (there is no separate export table —
-/// the table IS the shell's env).
+/// `export` — the POSIX mark leg (corr/shell-envp-r1, m-SE-2):
+/// `export NAME=V` assigns AND arms the var for `run` envp
+/// propagation; `export NAME` arms an existing binding, or mints
+/// `NAME=` marked (create-on-export, the dash shape); bare `export`
+/// lists the table. `set`/`read`/`let`/`getopts`/`for` binds stay
+/// shell-local — a re-assign keeps a slot's mark.
 #[inline(never)]
 fn cmd_export(con: u64, arg: Option<&str>) {
     let arg = arg.unwrap_or("").trim();
@@ -8261,11 +8335,22 @@ fn cmd_export(con: u64, arg: Option<&str>) {
         u19_list(con);
         return;
     }
-    let Some((n, v)) = arg.split_once('=') else {
-        refuse_line(con, "usage: export <name=val>");
-        return;
-    };
-    u19_assign(con, "export", n.as_bytes(), v.as_bytes());
+    match arg.split_once('=') {
+        Some((n, v)) => {
+            if u19_assign(con, "export", n.as_bytes(), v.as_bytes()) {
+                u19_mark_exported(n.as_bytes());
+            }
+        }
+        None => {
+            if arg.contains(' ') {
+                refuse_line(con, "usage: export <name=val>");
+            } else if u19_slot(arg.as_bytes()).is_some() {
+                u19_mark_exported(arg.as_bytes());
+            } else if u19_assign(con, "export", arg.as_bytes(), b"") {
+                u19_mark_exported(arg.as_bytes());
+            }
+        }
+    }
 }
 
 /// `unset <name>` — remove one var (miss is a silent success).

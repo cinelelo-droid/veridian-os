@@ -1132,7 +1132,7 @@ mod tests {
             // Re-aim (u32): +5 — the POS_* positional-frame arenas
             // (bounded LINE_CAP argv arena + off/len/argc/base; same
             // mutable-state-not-authority shape).
-            47, /* Re-aim (merge u40): +1 U40_MKTEMP_CTR */ /* Re-aim (g22) */ /* Re-aim (u31) */ /* Re-aim (u32) */ /* Re-aim (merge shell-r3) */
+            48, /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED — the export mark arena */ /* Re-aim (merge u40): +1 U40_MKTEMP_CTR */ /* Re-aim (g22) */ /* Re-aim (u31) */ /* Re-aim (u32) */ /* Re-aim (merge shell-r3) */
 // Re-aim (g22): +4 — the SCRIPT_CAP tee bounds (bounded
 // Re-aim (u31): +1 — EVAL_DEPTH (the eval recursion guard;
 // Re-aim (u32): +5 — the POS_* positional-frame arenas

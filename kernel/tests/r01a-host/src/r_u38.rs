@@ -209,7 +209,7 @@ mod tests {
         );
         let shell = read_anchor(SHELL_MAIN);
         assert!(
-            count(&shell, "static mut") == 46 || count(&shell, "static mut") == 47 /* Re-aim (merge u40): +U40_MKTEMP_CTR */, /* Re-aim (merge shell-r3) */
+            count(&shell, "static mut") == 47 || count(&shell, "static mut") == 48 /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED */ /* Re-aim (merge u40): +U40_MKTEMP_CTR */, /* Re-aim (merge shell-r3) */
             "static mut census drifted — sed reuses SORT_* buffers"
         );
     }

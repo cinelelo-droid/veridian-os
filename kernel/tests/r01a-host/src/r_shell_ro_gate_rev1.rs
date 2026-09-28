@@ -433,12 +433,16 @@ mod tests {
         // Snapshot/restore pair — capture existing slot or absence,
         // write back or unset.
         let snap = fn_body(&sh, "fn u19_var_snapshot(name: &[u8])");
-        for n in ["u19_slot(name)?", "copy_from_slice", "Some((buf, vlen))"] {
+        for n in [
+            "u19_slot(name)?",
+            "copy_from_slice",
+            "Some((buf, vlen, exp[i]))", /* Re-aim (shell-envp-r1): snapshot carries the export mark */
+        ] {
             assert!(snap.contains(n), "u19_var_snapshot needle {n} drifted");
         }
         let rst = fn_body(&sh, "fn u19_var_restore(name: &[u8]");
         for n in [
-            "Some((buf, len))",
+            "Some((buf, len, exp))", /* Re-aim (shell-envp-r1): restore re-arms the export mark */
             "u19_store(name, &buf[..len])",
             "None => u19_unset(name)",
         ] {
@@ -672,7 +676,7 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 16_902usize /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): +71 — run wait readback + verdict */ /* Re-aim (merge spawn-runv): +18 RUNV merged */) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
+            (SHELL, 16_987usize /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): +71 — run wait readback + verdict */ /* Re-aim (merge spawn-runv): +18 RUNV merged */) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
 
             (TOOLCALL, 3_660usize) /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */,
             (RUNTIME, 3_948usize) /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */,

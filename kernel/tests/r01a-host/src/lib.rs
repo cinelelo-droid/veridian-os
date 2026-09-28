@@ -10699,6 +10699,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shared_rev1",
         "r_shell_corr",
         "r_shell_envp", /* Re-aim (shell-envp): this lane's mod admitted sorted */
+        "r_shell_envp_r1", /* Re-aim (shell-envp-r1): this lane's mod admitted sorted */
         "r_shell_r3_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3c_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
@@ -11164,6 +11165,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sch-rev-1 |",
         "| shared-rev-1 |",
         "| shell-envp |", /* Re-aim (shell-envp): this lane's ledger row admitted sorted */
+        "| shell-envp-r1 |", /* Re-aim (shell-envp-r1): this lane's ledger row admitted sorted */
         "| shell-r3-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3c-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
@@ -11259,13 +11261,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 16902)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table
+        "census:SHELL" => "(SHELL, 16987)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table // Re-aim (shell-envp-r1): +85 — export mark + bind-time charset gate
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "16_902", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902
+        "census:SHELL_k" => "16_987", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -12452,3 +12454,11 @@ pub mod r_pm_register_r1;
 // Every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_rev_shell_envp_1;
+
+// corr/shell-envp-r1 — closes rev/shell-envp-1's two minors: value
+// bytes gate the wire alphabet at bind (`u19_assign` → u19_val_wire
+// `<verb>: bad byte`; the `for` var gates pre-store), and the
+// per-slot SHELL_VAR_EXPORTED mark bounds envp propagation to
+// `export`-ed vars (m-SE-2 fixed, n-SE-1 disposed — bookkeeping
+// binds stay shell-local).
+pub mod r_shell_envp_r1;
