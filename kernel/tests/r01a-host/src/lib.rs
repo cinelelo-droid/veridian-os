@@ -12584,7 +12584,6 @@ pub mod r_door_3_l2;
 // column on exported rows. n-SE-R1-1 documented accepted-hardening —
 // the bind-wide gate keeps stored==wire-clean as the invariant.
 pub mod r_shell_envp_r2;
-<<<<<<< HEAD
 // Re-aim (audit-merge-9): first-parent merge-fidelity audit over
 // df6ddcfa..c0acad37 (docs/audits/AUDIT-MERGE-9.md). Verdict
 // 0c/0M/0m/0n — all 24 merges clean on bytes; the window's only
