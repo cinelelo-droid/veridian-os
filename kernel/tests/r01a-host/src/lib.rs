@@ -10695,6 +10695,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_spawn_runv_r1",
         // Re-aim (rev-tcg-ci-1): review pin file admitted sorted.
         "r_rev_tcg_ci_1",
+        // Re-aim (rev-tcg-ci-r1): re-review pin file admitted sorted.
+        "r_rev_tcg_ci_r1",
         // Re-aim (tcg-gate-rev-1): review pin file admitted sorted.
         "r_rev_tcg_gate",
         // Re-aim (tcg-gate-r1-rev-1): re-review pin file admitted sorted.
@@ -11201,6 +11203,8 @@ pub fn successor_admits(label: &str) -> bool {
 
         // Re-aim (rev-tcg-ci-1): review ledger row admitted sorted.
         "| rev-tcg-ci-1 |",
+        // Re-aim (rev-tcg-ci-r1): re-review ledger row admitted sorted.
+        "| rev-tcg-ci-r1 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
         "| rev-wave5 |",
@@ -12680,3 +12684,12 @@ pub mod r_tcg_smoke2;
 // (docs/audits/AUDIT-PM-INTERNALS.md). Verdict 0c/2M/2m/5n; the
 // F-PMINT-* defect pins fail on the unfixed tree by design. Every
 pub mod r_audit_pmint;
+// `r_rev_tcg_ci_r1` — the rev/tcg-ci-r1 hostile re-review of the
+// merged corr/tcg-ci-r1 corrective (verdict SOUND — 0c/0M/0m/3n +
+// carried billing blocker): RUN_ROOT env-chain single-binding proof,
+// prefix-exact upload glob, failure()||cancelled() gate shape,
+// ref-keyed concurrency, re-derived-pin discrimination provenance;
+// nits n-TC1R1-1..3 filed in docs/audits/REV-TCG-CI-R1.md. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_tcg_ci_r1;

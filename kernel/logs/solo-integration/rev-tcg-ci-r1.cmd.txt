@@ -1,0 +1,77 @@
+TIMESTAMP: 2026-09-28T07:45:00Z
+BASE: a3311b65 (origin/hoplite/parion-f1e092d0 tip at branch-cut; the
+  corr/tcg-ci-r1 merge itself — lane commit ed88b4de `tcg-ci-r1: ×1`)
+BRANCH: rev/tcg-ci-r1
+VERDICT: SOUND — 0c/0M/0m/3n + carried external Actions-billing blocker.
+  Hostile re-review of the merged tcg-ci-r1 corrective in
+  .github/workflows/tcg-smoke.yml (report of record
+  docs/audits/REV-TCG-CI-R1.md). Mechanism-level verification:
+  (a) RUN_ROOT reaches the script — `run_root="${RUN_ROOT:-$project_root/target/runs}"`
+      is the sole `run_root=` binding (script:85), `boot_dir` derives
+      every evidence path from it; only `cargo_target` stays in `target/`
+      (build output — the cache's purpose).
+  (b) upload glob `${{ runner.temp }}/runs/boot-smoke-*/` is
+      prefix-exact against the exported RUN_ROOT — zero divergence.
+  (c) runner.temp is per-job/pre-created on ubuntu-latest, valid in
+      `env:` and `with:` contexts.
+  (d) `failure() || cancelled()` cannot fire on green runs (no success()
+      in the gate); a skipped smoke step yields an empty glob ->
+      `if-no-files-found: warn`, no garbage artifact.
+  (e) `tcg-smoke-${{ github.ref }}` keys the PR merge-ref leg
+      (refs/pull/N/merge) apart from every refs/heads/* push — no
+      cross-leg/trunk cancellation possible.
+  (f) re-derived pins verified non-vacuous against the pre-fix blob
+      (c3282cbe): every asserted needle absent on old yaml, `path:
+      target/runs` + bare `if: failure()` present — the pins fail on
+      the defective tree and pass on the repaired one.
+  Nits filed: n-TC1R1-1 (r_tcg_ci.rs's re-aimed needle
+    `runs/boot-smoke-*/` is a substring of the pre-fix
+    `target/runs/boot-smoke-*/` — relocation discrimination now carried
+    solely by r_tcg_ci_r1/r_rev_tcg_ci_1; adequate, pinned as
+    provenance), n-TC1R1-2 (supersede-cancelled runs ship truncated
+    tcg-boot-smoke-evidence — indistinguishable by name from hang
+    evidence; no status function can discriminate), n-TC1R1-3 (per-ref
+    cancel-in-progress can starve the trunk gate under merge bursts;
+    newest tip still gated — standard CI-supersede trade-off).
+  External blocker (account billing — every Actions job dies at
+    scheduling) unchanged and out of repo scope: the corrected
+    workflow has still never executed; verified by shape only.
+  Merge fidelity: `git diff c3282cbe a3311b65` byte-equal to the lane
+  diff (7 files, 364+/34-); tools/check-boot-smoke.sh untouched.
+  Re-aims `Re-aim (rev-tcg-ci-r1)`: lib.rs ×3 (MODS/ROWS sorted
+  inserts + END decl block). Zero production bytes (docs+tests only),
+  zero `||` disjuncts (census held at 17), zero new central-table keys.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     tail: test result: ok. 6605 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+     (pre-sidecar run showed the sole expected failure —
+      r_rev_tcg_ci_r1::tests::lane_bookkeeping on the missing sidecar,
+      all other 6604 incl. the 5 mechanism pins passing — then
+      all-pass once this file landed)
+
+  2. bash tools/check-abi-freeze.sh
+     tail:
+       PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+       PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+       PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     cargo check ... --features virtio              tail: Finished in 0.08s
+     cargo check ... --features bringup-self-tests  tail: Finished in 0.08s
+     cargo check ... --features iommu-program       tail: Finished in 0.08s
+     (incremental re-run timings; the cold run compiled clean with only
+      the pre-existing core future-incompat note)
+     cargo check -p veridian-shared -p shell -p userland_rt -p assistant \
+       -p init -p registry -p bootcheck -p pm --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+
+  4. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml
+     tail: test result: ok. 1191 passed; 0 failed (+1 doctest)
+     cargo test --manifest-path <repo>/crates/microtensor-core/Cargo.toml
+     tail: test result: ok. 63 passed; 0 failed
+     cargo test --manifest-path <repo>/crates/microtensor-kv-cache/Cargo.toml
+     tail: test result: ok. 15 passed; 0 failed
