@@ -487,7 +487,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 448, /* Re-aim (merge-w1-reclaim-thread): feat+rev+corr rows over 445 */ /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
+            rows, 448 /* Re-aim (merge-w1-reclaim-thread): merged ledger */, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
             "TRACK-U row census drifted"
         );
     }
