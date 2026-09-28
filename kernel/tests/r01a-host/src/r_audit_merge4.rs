@@ -302,7 +302,9 @@ mod tests {
         // current_value (SHELL census cells) + successor_admits -> 85.
         // Re-aim (merge shell-ps): +0 — r_shell_ps uses only
         // successor_admits (MODS/ROWS gate), not the central table.
-        assert_eq!(users, 85, "central-table user census drifted");
+        // Re-aim (audit-merge-10): +1 — r_audit_merge10 reads
+        // expected_count (merged-truth cells) -> 86.
+        assert_eq!(users, 86, "central-table user census drifted");
 
     }
 

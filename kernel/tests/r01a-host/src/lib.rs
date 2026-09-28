@@ -10439,6 +10439,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge7", /* Re-aim (audit-merge-7): this lane's mod admitted sorted */
         "r_audit_merge8", /* Re-aim (audit-merge-8): this lane's mod admitted sorted */
         "r_audit_merge9", /* Re-aim (audit-merge-9): this lane's mod admitted sorted */
+        "r_audit_merge10", /* Re-aim (audit-merge-10): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -11005,6 +11006,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-7 |", /* Re-aim (audit-merge-7): this lane's row admitted sorted */
         "| audit-merge-8 |", /* Re-aim (audit-merge-8): this lane's row admitted sorted */
         "| audit-merge-9 |", /* Re-aim (audit-merge-9): this lane's row admitted sorted */
+        "| audit-merge-10 |", /* Re-aim (audit-merge-10): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-plat-1 |",
@@ -12646,3 +12648,11 @@ pub mod r_rev_tcg_ci_1;
 // corrected. Decl appended at END — every prior END-reaching reader
 // carries the successor_admits hatch.
 pub mod r_tcg_ci_r1;
+// Re-aim (audit-merge-10): audit/merge-10 — first-parent merge-fidelity
+// audit over 9baa285f..74bd22af (AUDIT-MERGE-10.md, verdict 0c/0M/2m/0n):
+// 3 merges clean on bytes at the pair; two committed-marker residuals
+// both healed in-window by paired janitorial commits (F-AM10-1
+// r_rev_door_3_l1_1 diff3 regions -> bd806096, F-AM10-2 lib.rs bare
+// HEAD-side marker at :12587 -> 2959666f). Decl appended at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_audit_merge10;
