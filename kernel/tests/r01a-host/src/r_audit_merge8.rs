@@ -189,7 +189,8 @@ mod tests {
             1,
             "init/src total double-assert regression"
         );
-        assert!(c6.contains("assert_eq!(total, 6_089,"), "init/src total != 6089");
+        /* Re-aim (merge pm-failure-domain-r3): r3's +40 re-derived the cell to 6129 */
+        assert!(c6.contains("assert_eq!(total, 6_129,"), "init/src total != 6129");
         assert!(c6.contains("Re-aim (least-privilege): +19"));
         assert!(c6.contains("Re-aim (pm-failure-domain-r2): +132"));
         // Live recount over the pinned file set.
