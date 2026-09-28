@@ -1,0 +1,108 @@
+# pm-internals-r1-corr — the AUDIT-PM-INTERNALS corrective: close all
+# nine findings (0c/2M/2m/5n) of docs/audits/AUDIT-PM-INTERNALS.md on
+# corr/pm-internals-r1; nothing beyond the audit's scope moved.
+# lane: corr/pm-internals-r1 off hoplite/parion-f1e092d0 (base head
+# 3829fbb8, the audit/pm-internals merge)
+
+TIMESTAMP: 2026-09-28
+RUNNER: devin (session devin-7ff036dbf0d1447bb21c194ca98b60bf)
+BASE: hoplite/parion-f1e092d0 @ 3829fbb8
+BRANCH: corr/pm-internals-r1
+COMMITS: pm-internals-r1: ×N
+SCOPE: pm/src/pm_loader.rs (PT_LOAD copy loop — vaddr_here < p_vaddr
+       guard + checked_add offsets + checked copy_file_end, unwind on
+       malformed range — F-PMINT-1); pm/src/proc_table.rs (ProcRow
+       gains `spawned: bool` kind field, record() third arg +
+       stripped.is_empty() refusal, mark_* gate on spawned —
+       F-PMINT-2/-7); pm/src/spawn_pool.rs (init-root→pm-root doc
+       relabels, record_tid used[index] guard, dead door constants
+       deleted — F-PMINT-5/-6/-9); pm/src/spawn_door.rs (commit passes
+       spawned=true, op_kill provenance gate →SPAWN_ERR_NOT_SPAWNED
+       before band_index_of, rollback delete checked + band stays
+       claimed + tid bound + notify_registry_exit — F-PMINT-2/-8);
+       pm/src/pack.rs (checked seed bound + seeded=false record —
+       F-PMINT-3/-2); shared/src/spawn_contract.rs (client_min >
+       client_max refusal — F-PMINT-4); pin file
+       kernel/tests/r01a-host/src/r_pmint_r1_corr.rs ×7 at lib.rs END;
+       r_audit_pmint census cells re-derived; census re-aims in
+       r_audit_door1/r_audit_door2/r_audit_merge4/r_audit_merge7/
+       r_audit_merge8/r_audit_merge9/r_audit_merge10/r_audit_pmint/
+       r_class_audit2/r_class3_r3_rev1/r_door_3_l1/r_door_3_l2/
+       r_rev_door3_1/r_rev_door_3_l1_1/r_rev_door_3_l2_1/
+       r_registry_lease_r2_corr/r_rev_registry_lease_r1/r_urt_audit1/
+       r_urt_rev1/u5_spawn — all `// Re-aim (pm-internals-r1-corr):`;
+       one `| pm-internals-r1-corr |` row at END of ## U-ledger.
+METHOD: every finding dispositioned per the audit's own fix text:
+       F-PMINT-1 — the parent loader's (init/src/loader.rs:363-385)
+       vaddr_here/checked_add idiom verbatim; F-PMINT-2 — explicit
+       row kind, not widened constants: producers record honest
+       provenance (door commit true / pack replay false), every
+       pool-band consumer gates on it before geometry; F-PMINT-3 —
+       checked_mul + checked_add + map_or(true) refusal; F-PMINT-4 —
+       inverted-window refusal ahead of the floor/ceiling checks;
+       nits — relabels, used-guard, strip-to-empty refusal, checked
+       rollback delete with sweep-visible tid + lease notify,
+       dead-constant deletion.
+PINS:
+  kernel/tests/r01a-host/src/r_pmint_r1_corr.rs (new, at lib.rs END):
+    f_pmint1_loader_guard_restored
+    f_pmint2_provenance_discriminates
+    f_pmint3_checked_seed_bound
+    f_pmint4_inverted_window_refused
+    f_pmint5_6_9_pool_hygiene
+    f_pmint7_8_record_and_rollback
+    lane_bookkeeping
+  re-aimed in-lane: r_audit_pmint (drop_silently 7→6, pack 133→143,
+    loader 615→634); r_audit_door1 (SPAWN_ERR_ 33→34, door/pt/pool/
+    scc cells); r_audit_door2 (SPAWN_ERR_ 34, notify 6, cells);
+    r_audit_merge7/8/9/10 (door cell 1_338; users 88; TRACK-U 405);
+    r_audit_merge4 (users 88); r_rev_door_3_l1_1 (needle + record
+    arity); r_class_audit2 + r_class3_r3_rev1 (u64::MAX 1266→1267);
+    r_registry_lease_r2_corr + r_rev_registry_lease_r1 (notify 4→5);
+    r_door_3_l1 + r_door_3_l2 + r_rev_door3_1 + r_rev_door_3_l2_1 +
+    u5_spawn + r_urt_rev1 (record arity / needles / tok list).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    (+ features virtio, bringup-self-tests, iommu-program)
+  cargo check --target x86_64-unknown-none: veridian-shared, shell,
+    userland_rt, assistant, init, registry, bootcheck, pm
+  crate tests from /tmp: veridian-vfs-core, microtensor-core,
+    microtensor-kv-cache
+VERDICT:
+  Corrective landed — all nine F-PMINT findings closed by mechanism
+  on corr/pm-internals-r1; pins + doc + ledger + sidecar carried.
+
+== gate 1: host pin suite (r01a-host) ==
+test result: ok. 6623 passed; 0 failed; 19 ignored; 0 measured; 0
+filtered out; finished in 9.29s
+
+== gate 2: abi-freeze ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit
+3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+== gate 3: cargo check --target x86_64-unknown-none ==
+veridian-kernel (default): Finished
+veridian-kernel (virtio): Finished
+veridian-kernel (bringup-self-tests): Finished
+veridian-kernel (iommu-program): Finished
+veridian-shared: Finished
+shell: Finished
+userland_rt: Finished
+assistant: Finished
+init: Finished
+registry: Finished
+bootcheck: Finished
+pm: Finished
+
+== gate 4: crate tests ==
+veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+veridian-vfs-core (doc/extra): test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed

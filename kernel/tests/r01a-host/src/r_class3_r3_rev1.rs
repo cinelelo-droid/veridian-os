@@ -354,8 +354,8 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1266") /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed exits */, // Re-aim (pm-failure-domain-r3): +1 presence-oracle sentinel // Re-aim (pm-failure-domain-r2): +3 probe arm/classify sentinels // Re-aim (pm-failure-domain-r1): +1 tested-delete sentinel // Re-aim (pm-failure-domain): watch's live-sentinel poll + runtime doc // Re-aim (pm-domain): door sites moved to pm (+36 net) // Re-aim (spawn-runv): +1 codec-test dirty-tail field
-            "u64::MAX census cell drifted from 1266"
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1267") /* Re-aim (pm-internals-r1-corr): +1 — checked rollback delete sentinel (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed exits */, // Re-aim (pm-failure-domain-r3): +1 presence-oracle sentinel // Re-aim (pm-failure-domain-r2): +3 probe arm/classify sentinels // Re-aim (pm-failure-domain-r1): +1 tested-delete sentinel // Re-aim (pm-failure-domain): watch's live-sentinel poll + runtime doc // Re-aim (pm-domain): door sites moved to pm (+36 net) // Re-aim (spawn-runv): +1 codec-test dirty-tail field
+            "u64::MAX census cell drifted from 1267"
 
         );
         assert!(

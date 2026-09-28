@@ -181,8 +181,10 @@ mod tests {
         // The strict-stronger half: `w.elf`'s raw field is clean yet
         // the published field is a bare 0x77 — refused.
         let mut t = ProcTable::new();
-        assert_eq!(t.record("w.elf", 500), 0);
-        assert_eq!(t.record("x.elf", 500), 0);
+        // Re-aim (pm-internals-r1-corr): record takes the F-PMINT-2
+        // provenance flag.
+        assert_eq!(t.record("w.elf", 500, true), 0);
+        assert_eq!(t.record("x.elf", 500, true), 0);
         assert_eq!(t.len(), 0, "strip-created sentinels minted rows");
     }
 
@@ -196,7 +198,7 @@ mod tests {
         let mut t = ProcTable::new();
         for bad in ["w", "x", "registryw", "registryx", "abcdefghw", "abcdefghijklmnopx"] {
             assert_eq!(
-                t.record(bad, 500),
+                t.record(bad, 500, true),
                 0,
                 "{bad}: sentinel-class name minted a row"
             );
@@ -212,7 +214,7 @@ mod tests {
         .iter()
         .enumerate()
         {
-            let pid = t.record(good, 500);
+            let pid = t.record(good, 500, true);
             assert_eq!(
                 pid,
                 (i + 1) as u64,
@@ -357,7 +359,7 @@ mod tests {
         let seeds = mount.find("for i in 0..n_proc").expect("seed loop gone");
         let loop_body = &mount[seeds..];
         assert!(
-            loop_body.contains("if proc_table::record(name, band_base) == 0 {")
+            loop_body.contains("if proc_table::record(name, band_base, false) == 0 {") // Re-aim (pm-internals-r1-corr): F-PMINT-2 provenance arg
                 && loop_body.contains("unrecordable")
                 && loop_body.contains("halt();")
                 && !loop_body.contains("continue"),
@@ -466,10 +468,12 @@ mod tests {
         // — absorbed count is now 86.
         // Re-aim (audit-pm-internals): r_audit_pmint reads
         // expected_count for the pm/src census — absorbed count 87.
+        // Re-aim (pm-internals-r1-corr): r_pmint_r1_corr reads the
+        // central table — absorbed count 88.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 87"),
-            "r_audit_merge4 central-table user census not re-aimed to 87"
+                .contains("users, 88"),
+            "r_audit_merge4 central-table user census not re-aimed to 88"
         );
     }
 

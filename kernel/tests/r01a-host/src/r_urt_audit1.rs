@@ -254,7 +254,7 @@ mod tests {
             // refused-class extension (F-VFS-1-2).
             (D3, 512), // Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + attr alphabet + ERR_PERMISSION
 // Re-aim (a-vfs-corr): +51 — the wire-name bound's
-            (SPAWN, 598 /* Re-aim (merge exit-status-1): +12 — §8 exit-status amendment rows */ /* Re-aim (spawn-runv): +166 — RUNV/ARG ops, caps, entry codec, v3 amendment */), // Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments
+            (SPAWN, 604 /* Re-aim (merge exit-status-1): +12 — §8 exit-status amendment rows */ /* Re-aim (spawn-runv): +166 — RUNV/ARG ops, caps, entry codec, v3 amendment */), // Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
 // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).

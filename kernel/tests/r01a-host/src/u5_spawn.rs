@@ -53,11 +53,14 @@ mod tests {
     use crate::proc_table::{ProcTable, PROC_NAME_BYTES, PROC_TABLE_MAX};
     use crate::slot_layout::SlotSpan;
     use crate::spawn_contract as sc;
+    // Re-aim (pm-internals-r1-corr): the init-era door-thread
+    // constants (TCB_SLOT/STACK_BASE/STACK_PAGES) are deleted under
+    // F-PMINT-9 — the probe TCB slot is the surviving door-side
+    // geometry cell.
     use crate::spawn_pool::{
         program_band, PoolRefusal, SpawnPool, MAX_SPAWNED_PROGRAMS,
         PROGRAM_BAND_STRIDE, SPAWNED_STAGE_SLOTS, SPAWN_DOOR_EP_SLOT,
-        SPAWN_DOOR_STACK_BASE, SPAWN_DOOR_STACK_PAGES, SPAWN_DOOR_TCB_SLOT,
-        SPAWN_POOL_BASE, SPAWN_POOL_LIMIT,
+        SPAWN_DOOR_PROBE_TCB_SLOT, SPAWN_POOL_BASE, SPAWN_POOL_LIMIT,
     };
     use crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS;
 
@@ -138,8 +141,11 @@ mod tests {
         // stack — the pool no longer sits beside them (U11 moved it
         // to the radix top).
         assert_eq!(SPAWN_DOOR_EP_SLOT, 1059);
-        assert_eq!(SPAWN_DOOR_TCB_SLOT, 1060);
-        assert_eq!(SPAWN_DOOR_STACK_BASE, 1061);
+        // Re-aim (pm-internals-r1-corr): F-PMINT-9 deleted the
+        // init-era door-thread TCB/stack constants (1060/1061+4) —
+        // the door thread is pm's own now; the liveness probe at 944
+        // is the surviving door-side slot.
+        assert_eq!(SPAWN_DOOR_PROBE_TCB_SLOT, 944);
         // The door's territory ends where the U5-vintage pool began;
         // the U11 relocation freed 1065..1129 (surveyed vacant since —
         // the shell's U.20 window took the 1340..1405 band instead,
@@ -153,7 +159,10 @@ mod tests {
         // and moved the pool to the radix top — the door itself stays
         // put (it is a live thread's minted objects, not a layout
         // contract).
-        assert_eq!(SPAWN_DOOR_STACK_BASE + SPAWN_DOOR_STACK_PAGES, 1065);
+        // Re-aim (pm-internals-r1-corr): the `STACK_BASE +
+        // STACK_PAGES == 1065` boundary cell rode the constants
+        // F-PMINT-9 deleted; the surveyed boundary itself is what the
+        // pool's neighbours still observe.
 
         // The honest bounds: 4 programs (the U11 bounded raise —
         // band-territory-bound still, but the territory moved: the
@@ -248,9 +257,12 @@ mod tests {
         let mut t = ProcTable::new();
         assert_eq!(t.len(), 0);
         // Monotonic pids from 1, `.elf` stripped at record.
-        let p1 = t.record("registry", 500);
-        let p2 = t.record("hello.elf", SPAWN_POOL_BASE);
-        let p3 = t.record("vfs_server.elf", 240);
+        // Re-aim (pm-internals-r1-corr): record takes the F-PMINT-2
+        // provenance flag — service/boot rows record spawned=false,
+        // pool-band spawns record spawned=true.
+        let p1 = t.record("registry", 500, false);
+        let p2 = t.record("hello.elf", SPAWN_POOL_BASE, true);
+        let p3 = t.record("vfs_server.elf", 240, false);
         assert_eq!((p1, p2, p3), (1, 2, 3));
         assert_eq!(t.len(), 3);
         assert_eq!(t.row(0).name_str(), "registry");
@@ -258,6 +270,7 @@ mod tests {
         assert_eq!(t.row(2).name_str(), "vfs_server");
         assert_eq!(t.row(1).band_base, SPAWN_POOL_BASE);
         assert_eq!(t.row(1).state, 1); // SPAWN_STATE_LIVE
+        assert!(t.row(1).spawned && !t.row(0).spawned); // F-PMINT-2
         assert_eq!(t.find(2).map(|r| r.name_str()), Some("hello"));
         assert!(t.find(9).is_none());
     }
@@ -267,7 +280,7 @@ mod tests {
         let mut t = ProcTable::new();
         // A name past the bound truncates at 32 bytes.
         let long = "abcdefghijklmnopqrstuvwxyz0123456789.elf";
-        let p = t.record(long, 0);
+        let p = t.record(long, 0, true);
         assert_eq!(p, 1);
         let row = t.row(0);
         assert_eq!(row.name_str().len(), PROC_NAME_BYTES);
@@ -275,17 +288,17 @@ mod tests {
         // spawn refusal.
         let mut full = ProcTable::new();
         for i in 0..PROC_TABLE_MAX {
-            assert_ne!(full.record("p", i as u64), 0);
+            assert_ne!(full.record("p", i as u64, true), 0);
         }
         assert_eq!(full.len(), PROC_TABLE_MAX);
-        assert_eq!(full.record("overflow", 0), 0);
+        assert_eq!(full.record("overflow", 0, true), 0);
         assert_eq!(full.len(), PROC_TABLE_MAX);
     }
 
     #[test]
     fn u5_proc_row_wire_words() {
         let mut t = ProcTable::new();
-        t.record("hello.elf", SPAWN_POOL_BASE);
+        t.record("hello.elf", SPAWN_POOL_BASE, true);
         // `[pid, state, n0..n3]` — 'hello' little-endian in word 2.
         assert_eq!(t.row_word(0, 0), 1); // pid
         assert_eq!(t.row_word(0, 1), 1); // live

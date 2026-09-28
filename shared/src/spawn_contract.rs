@@ -135,8 +135,14 @@ pub const SPAWN_VERSION_MAX: u32 = 3;
 /// VB1 negotiation — max-of-intersection, the assist/console rule
 /// verbatim. `None` is the empty window: the door replies
 /// `unsupported-version`, never a silent fallback.
+/// corr/pm-internals-r1 (F-PMINT-4): an inverted window
+/// (`client_min > client_max`) is empty too — it must refuse rather
+/// than bind the epoch below the caller's own floor.
 pub const fn spawn_negotiate_version(client_min: u32, client_max: u32) -> Option<u32> {
-    if client_max < SPAWN_VERSION_MIN || client_min > SPAWN_VERSION_MAX {
+    if client_min > client_max
+        || client_max < SPAWN_VERSION_MIN
+        || client_min > SPAWN_VERSION_MAX
+    {
         return None;
     }
     if client_max < SPAWN_VERSION_MAX {

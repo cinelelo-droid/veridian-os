@@ -91,8 +91,11 @@ mod tests {
         }
         // Exact audited values — the new keys added for this census.
         assert_eq!(crate::expected_count(MAIN), 87);
-        assert_eq!(crate::expected_count(PACK), 133);
-        assert_eq!(crate::expected_count(LOADER), 615);
+        // Re-aim (pm-internals-r1-corr): pack +10 (F-PMINT-3 checked
+        // bound + F-PMINT-2 provenance arg), loader +19 (F-PMINT-1
+        // vaddr_here guard + checked_add restored).
+        assert_eq!(crate::expected_count(PACK), 143);
+        assert_eq!(crate::expected_count(LOADER), 634);
         assert_eq!(crate::expected_count(RT), 212);
         assert_eq!(crate::expected_count(TAR), 113);
         let main = read_anchor(MAIN);
@@ -319,9 +322,11 @@ mod tests {
             (PACK, 2usize),   // PROBE_SLOT revokes :39, :54
             (LOADER, 4),      // spawn_unwind tolerated teardown
             (RT, 1),          // best-effort print
-            (DOOR, 7),        // revoke_band ×3 + reap delete +
-                              // revoke_deposits + rollback delete +
-                              // the :446 doc-comment mention
+            (DOOR, 6),        // Re-aim (pm-internals-r1-corr): F-PMINT-8
+                              // made the rollback delete checked —
+                              // revoke_band ×3 + reap delete +
+                              // revoke_deposits + the doc-comment
+                              // mention remain
         ] {
             let n = read_anchor(f).matches("let _ =").count();
             assert_eq!(n, want, "{f}: drop-silently census drifted ({n} != {want})");

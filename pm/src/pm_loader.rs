@@ -479,10 +479,29 @@ pub fn spawn_driver_domain(
             }
             unsafe {
                 core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
-                let file_off_base = phdr.p_offset + (page_vaddr - phdr.p_vaddr);
-                let copy_file_end = phdr.p_offset + phdr.p_filesz;
+                // corr/pm-internals-r1 (F-PMINT-1): the parent
+                // loader's idiom (init/src/loader.rs) — a page can
+                // straddle the segment's start, so bytes below
+                // p_vaddr are skipped and the file offset is formed
+                // with checked_add on the page-relative vaddr, never
+                // an unchecked page_vaddr - p_vaddr underflow.
+                let Some(copy_file_end) = phdr.p_offset.checked_add(phdr.p_filesz)
+                else {
+                    print("[loader] malformed segment file range\n");
+                    spawn_unwind(spec, stage + 1, true);
+                    return false;
+                };
                 for byte in 0..4096usize {
-                    let file_pos = file_off_base + byte as u64;
+                    let vaddr_here = page_vaddr + byte as u64;
+                    if vaddr_here < phdr.p_vaddr {
+                        continue;
+                    }
+                    let Some(file_pos) = phdr
+                        .p_offset
+                        .checked_add(vaddr_here - phdr.p_vaddr)
+                    else {
+                        continue;
+                    };
                     if file_pos < copy_file_end && file_pos < elf_data.len() as u64 {
                         core::ptr::copy_nonoverlapping(
                             elf_data.as_ptr().add(file_pos as usize),

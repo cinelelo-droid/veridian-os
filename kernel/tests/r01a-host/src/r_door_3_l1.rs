@@ -85,22 +85,25 @@ mod tests {
     #[test]
     fn sentinel_names_refused_at_funnel() {
         let mut t = ProcTable::new();
-        // A refused name mints no row and burns no pid.
-        assert_eq!(t.record("w", 500), 0, "bare 0x77 word must refuse");
-        assert_eq!(t.record("x", 500), 0, "bare 0x78 word must refuse");
+        // A refused name mints no row and burns no pid. Re-aim
+        // (pm-internals-r1-corr): record takes the F-PMINT-2
+        // provenance flag — true on every call here (the funnel
+        // ruling is provenance-independent).
+        assert_eq!(t.record("w", 500, true), 0, "bare 0x77 word must refuse");
+        assert_eq!(t.record("x", 500, true), 0, "bare 0x78 word must refuse");
         assert_eq!(t.len(), 0, "refused names minted rows");
         // len ≡ 1 (mod 8) ending `w`/`x` — the exact F-DOOR2-3 class.
-        assert_eq!(t.record("registryw", 500), 0, "0x77 at word 1");
-        assert_eq!(t.record("registryx", 500), 0, "0x78 at word 1");
+        assert_eq!(t.record("registryw", 500, true), 0, "0x77 at word 1");
+        assert_eq!(t.record("registryx", 500, true), 0, "0x78 at word 1");
         // The `.elf` strip runs before the guard.
-        assert_eq!(t.record("w.elf", 500), 0, ".elf strip precedes guard");
+        assert_eq!(t.record("w.elf", 500, true), 0, ".elf strip precedes guard");
         assert_eq!(t.len(), 0);
         // Controls record — including `p`, whose word is bare
         // `SPAWN_OP_HELLO` (0x70): not in the refused class, matching
         // decode_name's ruling exactly.
-        let p1 = t.record("registry", 500);
-        let p2 = t.record("hello.elf", 500);
-        let p3 = t.record("p", 500);
+        let p1 = t.record("registry", 500, true);
+        let p2 = t.record("hello.elf", 500, true);
+        let p3 = t.record("p", 500, true);
         assert!(p1 != 0 && p2 != 0 && p3 != 0, "clean names refused");
         assert_eq!(p1, 1, "refusals must not consume pids");
     }
@@ -111,12 +114,14 @@ mod tests {
     #[test]
     fn seed_replay_halts_on_unrecordable() {
         let pack = read_anchor(PACK);
+        // Re-aim (pm-internals-r1-corr): record's signature carries
+        // the F-PMINT-2 provenance flag — seed replays pass `false`.
         assert!(
-            pack.contains("if proc_table::record(name, band_base) == 0 {"),
+            pack.contains("if proc_table::record(name, band_base, false) == 0 {"),
             "seed replay does not check record's refusal"
         );
         let arm = pack
-            .find("proc_table::record(name, band_base) == 0")
+            .find("proc_table::record(name, band_base, false) == 0")
             .expect("seed refusal arm gone");
         let body = &pack[arm..];
         assert!(

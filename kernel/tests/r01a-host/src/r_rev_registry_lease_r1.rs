@@ -203,7 +203,7 @@ mod tests {
         );
         assert_eq!(
             door.matches("notify_registry_exit(").count() - 1, // minus the fn def
-            4,
+            5, // Re-aim (pm-internals-r1-corr): +1 — the proc-table-full rollback now notifies the lease (F-PMINT-8)
             "notify call-site census drifted"
         );
         let pool = flat(&read_anchor(POOL));

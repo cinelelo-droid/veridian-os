@@ -288,8 +288,10 @@ mod tests {
         );
         assert_eq!(read_anchor(POOL).lines().count(), crate::expected_count(POOL));
         assert_eq!(read_anchor(DOOR).lines().count(), crate::expected_count(DOOR));
-        assert_eq!(crate::expected_count(POOL), 400);
-        assert_eq!(crate::expected_count(DOOR), 1_319);
+        // Re-aim (pm-internals-r1-corr): pool -2 (F-PMINT-9 dead
+        // constants), door +19 (F-PMINT-2 gate + F-PMINT-8 rollback).
+        assert_eq!(crate::expected_count(POOL), 398);
+        assert_eq!(crate::expected_count(DOOR), 1_338);
         let corr = read_anchor(CORR_PIN);
         assert!(
             corr.contains("Re-aim (door-3-l2)"),

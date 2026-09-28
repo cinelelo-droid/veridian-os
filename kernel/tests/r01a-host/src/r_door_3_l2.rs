@@ -211,8 +211,10 @@ mod tests {
             crate::expected_count(DOOR),
             "spawn_door.rs LoC cell stale"
         );
-        assert_eq!(crate::expected_count(POOL), 400);
-        assert_eq!(crate::expected_count(DOOR), 1_319);
+        // Re-aim (pm-internals-r1-corr): pool -2 (F-PMINT-9 dead
+        // constants), door +19 (F-PMINT-2 gate + F-PMINT-8 rollback).
+        assert_eq!(crate::expected_count(POOL), 398);
+        assert_eq!(crate::expected_count(DOOR), 1_338);
     }
 
     /// Report pins: the corrective doc carries the finding id, the
