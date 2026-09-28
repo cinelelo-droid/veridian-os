@@ -10507,6 +10507,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib2",
         "r_contrib3",
         "r_contrib4",
+        // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
+        "r_corr2_echo_gate_defaults",
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -11118,6 +11120,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
+        "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -13090,3 +13094,12 @@ pub mod r_corr_echo_gate_defaults;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev2_corr_echo_gate_defaults;
+
+// Corrective closing the re-review's n-CEGD-1: r_echo_bounds.rs's two
+// success-asserting verifier calls now name `--stage envp-recover`
+// explicitly instead of binding the mutable default — closes the
+// m-EGC-1 hazard class's residual on the pin surface. Pins at
+// kernel/tests/r01a-host/src/r_corr2_echo_gate_defaults.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr2_echo_gate_defaults;
