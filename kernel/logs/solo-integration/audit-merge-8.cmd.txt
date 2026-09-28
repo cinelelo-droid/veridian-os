@@ -1,0 +1,31 @@
+TIMESTAMP: 2026-09-28T00:57:38Z
+BASE: a8693ca7 (origin/hoplite/parion-f1e092d0 tip at branch)
+BRANCH: audit/merge-8
+VERDICT: 0c/0M/0m/0n — all ten merges in a69a7acd..a8693ca7 clean on bytes; zero file drops, zero unintended line losses; two contested censuses re-derived at merged truth in place (r_audit_merge4 users 70+70→71 @44d76cdb verified 71 live users; r_wave_a_c6 init/src total 6070+19→6089 @9978e328 verified live wc -l = 6089); two paired recency-pin relaxes (ffd964bd door-8-r1-rev-1 last-row, cd0b47b2 tcg-gate END-decl) in marked successor_admits superset form; zero committed conflict markers, zero double-asserts, zero stale-path pins; disjunct-admission census held at 17. Report: docs/audits/AUDIT-MERGE-8.md
+GATES:
+--- gate 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6316 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.74s
+--- gate 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+--- gate 3a: cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+--- gate 3b: cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.38s
+--- gate 3c: cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.42s
+--- gate 3d: cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+--- gate 3e: cargo check for veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck
+veridian-shared: Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.50s
+shell:           Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.01s
+userland_rt:     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+assistant:       Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.87s
+init:            Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s (1 warning)
+registry:        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+bootcheck:       Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s (2 warnings)
+--- gate 4: crate tests (from /tmp, same env)
+veridian-vfs-core:   test result: ok. 1191 passed; 0 failed (+1 doctest ok)
+microtensor-core:    test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed

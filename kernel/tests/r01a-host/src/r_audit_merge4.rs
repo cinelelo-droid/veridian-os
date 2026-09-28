@@ -268,7 +268,9 @@ mod tests {
         // expected_count("pm/src/spawn_door.rs") -> 70.
         // Re-aim (tcg-gate): +1 r_tcg_gate reads current_value for the
         // FATAL-print censuses -> 71.
-        assert_eq!(users, 71, "central-table user census drifted");
+        // Re-aim (audit-merge-8): +1 — r_audit_merge8 reads
+        // expected_count/current_value for the contested-census cells -> 72.
+        assert_eq!(users, 72, "central-table user census drifted");
 
 
     }
