@@ -10429,6 +10429,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r42_rev",
         "r_arch_audit1",
         "r_audit_door1", /* Re-aim (audit-door-1): this lane's pin mod admitted sorted */
+        "r_audit_door2", /* Re-aim (audit-door-2): this lane's pin mod admitted sorted */
         "r_audit_merge1", /* Re-aim (audit-merge-1): merge-audit mod admitted sorted */
         "r_audit_merge2", /* Re-aim (audit-merge-2): chain-merge audit mod admitted sorted */
         "r_audit_merge3", /* Re-aim (audit-merge-3): tip-window merge-audit mod admitted sorted */
@@ -10942,6 +10943,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-conformance-1 |", /* Re-aim (audit-conformance-1): the conformance audit row admitted at END */
         "| audit-d3-1 |",
         "| audit-door-1 |", /* Re-aim (audit-door-1): this lane's ledger row admitted sorted */
+        "| audit-door-2 |", /* Re-aim (audit-door-2): this lane's ledger row admitted sorted */
         "| audit-evid-1 |",
         "| audit-fp-1 |",
         "| audit-init-1 |",
@@ -12326,3 +12328,7 @@ pub mod r_rev_pm_failure_domain_r3;
 // death window; R-CGD1-3: the REVOKE cross-root arm is mint-reachable
 // — sibling-verbatim parity, recorded). docs/audits/REV-CNODE-GATES-D1.md.
 pub mod r_rev_cnode_gates_d1;
+
+// Re-aim (audit-door-2): the audit-door-2 decl appends at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_audit_door2;
