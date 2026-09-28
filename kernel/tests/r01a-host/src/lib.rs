@@ -10439,6 +10439,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge7", /* Re-aim (audit-merge-7): this lane's mod admitted sorted */
         "r_audit_merge8", /* Re-aim (audit-merge-8): this lane's mod admitted sorted */
         "r_audit_merge9", /* Re-aim (audit-merge-9): this lane's mod admitted sorted */
+        "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -10999,6 +11000,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-9 |", /* Re-aim (audit-merge-9): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
+        "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
         "| audit-plat-1 |",
         "| audit-sched-1 |",
         "| audit-shared-1 |",
@@ -11419,6 +11421,13 @@ pub fn expected_count(path: &str) -> usize {
         "init/src/runtime.rs" => 521, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
         "pm/src/spawn_door.rs" => 1_319, // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
+        // Re-aim (audit-pm-internals): new census keys — the pm/src
+        // census pins every extracted module's LoC.
+        "pm/src/main.rs" => 87,
+        "pm/src/pack.rs" => 133,
+        "pm/src/pm_loader.rs" => 615,
+        "pm/src/runtime.rs" => 212,
+        "pm/src/tar.rs" => 113,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -12592,3 +12601,10 @@ pub mod r_audit_merge9;
 // cells re-derived. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_rev_door_3_l2_1;
+
+// Re-aim (audit-pm-internals): the audit-pm-internals pin mod appends
+// at END — hostile audit of pm's extracted internals as a unit
+// (docs/audits/AUDIT-PM-INTERNALS.md). Verdict 0c/2M/2m/5n; the
+// F-PMINT-* defect pins fail on the unfixed tree by design. Every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_audit_pmint;

@@ -458,10 +458,13 @@ mod tests {
         // Re-aim (rev-door-3-l2-1): r_rev_door_3_l2_1 reads
         // expected_count — the re-aimed count is 84 (audit-merge-9
         // also landed between branch cut and merge -> 83).
+        // Re-aim (audit-pm-internals): r_audit_pmint reads
+        // expected_count for the pm/src census — the re-aimed count
+        // is 85.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 84"),
-            "r_audit_merge4 central-table user census not re-aimed to 84"
+                .contains("users, 85"),
+            "r_audit_merge4 central-table user census not re-aimed to 85"
         );
     }
 
