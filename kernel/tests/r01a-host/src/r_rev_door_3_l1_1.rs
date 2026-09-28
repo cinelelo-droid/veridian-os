@@ -452,13 +452,13 @@ mod tests {
         // Re-aim (merge rev/uart-rx-r1-1): rev/uart-rx-r1-1 landed too
         // — absorbed count is now 80.
         // Re-aim (door-3-l2): r_door_3_l2 reads expected_count —
-        // the re-aimed count is 82.
+        // the re-aimed count is 83.
         // Re-aim (shell-envp-r2): this lane's pin file also reads the
-        // central table — absorbed count is now 82.
+        // central table — absorbed count is now 83.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 82"),
-            "r_audit_merge4 central-table user census not re-aimed to 82"
+                .contains("users, 83"),
+            "r_audit_merge4 central-table user census not re-aimed to 83"
         );
     }
 

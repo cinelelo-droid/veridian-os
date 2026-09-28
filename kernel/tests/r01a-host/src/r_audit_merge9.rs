@@ -231,12 +231,13 @@ mod tests {
         assert_eq!(asserted, users, "central-table user census pin != live recount");
 
         // f92041bf's second contested census: r_evid1 carries a single
-        // assert at merged truth 52 with the unioned Re-aim chain.
+        // assert at merged truth (re-aimed 52 -> 55 by later merges
+        // with the unioned Re-aim chain).
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert_eq!(
-            ev.matches("assert_eq!(files, 52").count(),
+            ev.matches("assert_eq!(files, 55").count(),
             1,
-            "terminator census not at merged truth 52"
+            "terminator census not at merged truth 55"
         );
         // Live recount of the same carrier set — the needle is built,
         // not literal, so this pin file does not join the census.
@@ -261,7 +262,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 52, "fn_body terminator-pattern live recount drifted");
+        // Re-aim (merge audit/merge-9): live truth moved to 55
+        // (rev-shell-envp-r1-1 + door-3-l2 + shell-envp-r2 carriers).
+        assert_eq!(files, 55, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6141 at tip after the pm-register +9).
@@ -300,7 +303,7 @@ mod tests {
             ("init/src/main.rs", 465usize),
             ("init/src/pm_delegation.rs", 780),
             ("init/src/runtime.rs", 521), // Re-aim (cnode-gates-d1): +1 tcb_cptr param
-            ("pm/src/spawn_door.rs", 1_332), // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal
+            ("pm/src/spawn_door.rs", 1_319), // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
             ("init/src/loader.rs", 4_071), // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
@@ -324,8 +327,12 @@ mod tests {
         assert!(rd3.contains("successor_admits(last_mod.trim())"));
         assert!(rd3.contains("Re-aim (merge shell-envp)"));
         let se1 = read_anchor("kernel/tests/r01a-host/src/r_shell_envp_r1.rs");
-        assert!(se1.contains("successor_admits(&format!"));
-        assert!(se1.contains("Re-aim (merge uart-rx-r1)"));
+        // Re-aim (merge audit/merge-9): the last-row repair form was
+        // superseded by rev/shell-envp-r1-1's successor-admitting row
+        // check (successor_admits(last_row.trim())); assert the shape
+        // live on the merged tree.
+        assert!(se1.contains("successor_admits(last_row.trim())"));
+        assert!(se1.contains("Re-aim (rev-shell-envp-r1-1)"));
 
         // Zero committed conflict markers in the audited texts.
         for f in [
