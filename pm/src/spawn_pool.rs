@@ -327,48 +327,73 @@ const fn budget_word_pull_safe(w: u64) -> bool {
         && !veridian_shared::syscall_abi::is_lapse_word(w)
 }
 
-// corr/door-3-l1 (L-D3R-1): the BUDGET pull stages raw slot numbers
-// with no mint gate, so prove at compile time that every word
-// `Pull::arm_budget` can stage is pull-sentinel-free — a future
-// pool-layout change that mints a stream-control word fails the
-// build instead of silently re-opening F-DOOR2-3. The reachable set:
-// the totals row {MAX_SPAWNED_PROGRAMS, `live()` ∈ 0..=MAX,
-// PROGRAM_BAND_STRIDE, SPAWNED_STAGE_SLOTS, SPAWN_POOL_BASE,
-// SPAWN_POOL_LIMIT} plus per-band {index < MAX, `is_used()` ∈ {0,1},
-// cnode_slot, tcb_slot, stage_span.base, stage_span.limit} — the
-// runtime values' bounds are swept by the 0..=MAX loop, which also
-// covers the band-index word and the {0,1} used flag.
-const _: () = {
-    let mut v = 0u64;
-    while v <= MAX_SPAWNED_PROGRAMS as u64 {
-        assert!(budget_word_pull_safe(v));
-        v += 1;
-    }
-    let totals = [
+/// corr/door-3-l2 (L-D3L1-1): the BUDGET pull's totals row as ONE
+/// shared enumerator — `Pull::arm_budget` stages its totals literal
+/// from this fn and the compile-time proof below sweeps the same fn,
+/// so the staged set and the swept set are a single list by
+/// construction. `live` is the pool's live-band count (bounded
+/// `0..=MAX_SPAWNED_PROGRAMS` — `acquire` never exceeds it).
+pub const fn budget_totals_words(live: u64) -> [u64; 6] {
+    [
+        MAX_SPAWNED_PROGRAMS as u64,
+        live,
         PROGRAM_BAND_STRIDE,
         SPAWNED_STAGE_SLOTS,
         SPAWN_POOL_BASE,
         SPAWN_POOL_LIMIT,
-    ];
-    let mut t = 0;
-    while t < totals.len() {
-        assert!(budget_word_pull_safe(totals[t]));
-        t += 1;
+    ]
+}
+
+/// corr/door-3-l2 (L-D3L1-1): the BUDGET pull's per-band row — the
+/// same single-enumerator contract as `budget_totals_words`. `i` is
+/// the band index (`< MAX_SPAWNED_PROGRAMS`), `used` the band's
+/// `is_used()` flag staged as {0,1}.
+pub const fn budget_row_words(i: u64, used: bool) -> [u64; 6] {
+    let band = program_band(i);
+    [
+        i,
+        used as u64,
+        band.cnode_slot,
+        band.tcb_slot,
+        band.stage_span.base,
+        band.stage_span.limit,
+    ]
+}
+
+// corr/door-3-l1 (L-D3R-1): the BUDGET pull stages raw slot numbers
+// with no mint gate, so prove at compile time that every word
+// `Pull::arm_budget` can stage is pull-sentinel-free — a future
+// pool-layout change that mints a stream-control word fails the
+// build instead of silently re-opening F-DOOR2-3.
+// corr/door-3-l2 (L-D3L1-1): the sweep consumes the SAME const-fn
+// enumerators `arm_budget` stages from — `budget_totals_words` at
+// every reachable `live()` ∈ 0..=MAX (which also covers the MAX word
+// itself and every band index/is_used value) and `budget_row_words`
+// at every (band, used) ∈ MAX × {0,1} — so a word added to either
+// row shape is swept automatically instead of escaping a parallel
+// second list maintained in another file.
+const _: () = {
+    let mut l = 0u64;
+    while l <= MAX_SPAWNED_PROGRAMS as u64 {
+        let totals = budget_totals_words(l);
+        let mut t = 0;
+        while t < totals.len() {
+            assert!(budget_word_pull_safe(totals[t]));
+            t += 1;
+        }
+        l += 1;
     }
     let mut i = 0u64;
     while i < MAX_SPAWNED_PROGRAMS as u64 {
-        let band = program_band(i);
-        let row = [
-            i,
-            band.cnode_slot,
-            band.tcb_slot,
-            band.stage_span.base,
-            band.stage_span.limit,
-        ];
-        let mut j = 0;
-        while j < row.len() {
-            assert!(budget_word_pull_safe(row[j]));
-            j += 1;
+        let mut u = 0;
+        while u < 2 {
+            let row = budget_row_words(i, u == 1);
+            let mut j = 0;
+            while j < row.len() {
+                assert!(budget_word_pull_safe(row[j]));
+                j += 1;
+            }
+            u += 1;
         }
         i += 1;
     }

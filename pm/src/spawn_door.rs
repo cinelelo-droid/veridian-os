@@ -283,29 +283,16 @@ impl Pull {
     /// whole figure and the contract names that limit.
     fn arm_budget(&mut self, pool: &SpawnPool) {
         self.len = 0;
-        let totals = [
-            spawn_pool::MAX_SPAWNED_PROGRAMS as u64,
-            pool.live() as u64,
-            spawn_pool::PROGRAM_BAND_STRIDE,
-            spawn_pool::SPAWNED_STAGE_SLOTS,
-            spawn_pool::SPAWN_POOL_BASE,
-            spawn_pool::SPAWN_POOL_LIMIT,
-        ];
-        for w in totals {
+        // corr/door-3-l2 (L-D3L1-1): the staged rows ARE the
+        // spawn_pool enumerators the compile-time sweep checks — one
+        // list consumed by both sides, so a word added to a row shape
+        // can never drift out of the proof.
+        for w in spawn_pool::budget_totals_words(pool.live() as u64) {
             self.words[self.len] = w;
             self.len += 1;
         }
         for i in 0..spawn_pool::MAX_SPAWNED_PROGRAMS {
-            let b = spawn_pool::program_band(i as u64);
-            let row = [
-                i as u64,
-                pool.is_used(i) as u64,
-                b.cnode_slot,
-                b.tcb_slot,
-                b.stage_span.base,
-                b.stage_span.limit,
-            ];
-            for w in row {
+            for w in spawn_pool::budget_row_words(i as u64, pool.is_used(i)) {
                 self.words[self.len] = w;
                 self.len += 1;
             }

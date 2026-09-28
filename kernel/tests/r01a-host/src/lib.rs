@@ -10506,6 +10506,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
         "r_door_3", /* Re-aim (door-3): this lane's pin mod admitted sorted */
         "r_door_3_l1", /* Re-aim (door-3-l1): this lane's pin mod admitted sorted */
+        "r_door_3_l2", /* Re-aim (door-3-l2): this lane's pin mod admitted sorted */
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
@@ -11038,6 +11039,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-rev-1 |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
+        "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
         "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
         "| door-8-r1 |", /* Re-aim (door-8-r1): this lane's ledger row admitted sorted */
         "| door-8-r1-rev-1 |", /* Re-aim (door-8-r1-rev-1): this lane's ledger row admitted sorted */
@@ -11406,10 +11408,10 @@ pub fn expected_count(path: &str) -> usize {
         "init/src/loader.rs" => 4_071, /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 780, // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
-        "pm/src/spawn_pool.rs" => 375, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof
+        "pm/src/spawn_pool.rs" => 400, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators
         "pm/src/proc_table.rs" => 279, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +name_field_pull_safe funnel guard
         "init/src/runtime.rs" => 521, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
-        "pm/src/spawn_door.rs" => 1_332, // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes
+        "pm/src/spawn_door.rs" => 1_319, // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         other => panic!("expected_count: unlisted path `{other}`"),
     }
@@ -12554,3 +12556,11 @@ pub mod r_rev_shell_envp_r1_1;
 // REV-UART-RX-R1-1.md): verdict SOUND — 0c/0M/0m/2n; both notes are
 // ambient-scope, pinned at current truth.
 pub mod r_rev_uart_rx_r1_1;
+
+// `r_door_3_l2` — the corr/door-3-l2 corrective closing L-D3L1-1 (the
+// rev/door-3-l1-1 latent): the BUDGET staged rows ARE spawn_pool's
+// `budget_totals_words`/`budget_row_words` const-fn enumerators, the
+// same fns the `const _: ()` proof sweeps — one list consumed by both
+// sides. Decl appended at END — every prior END-reaching reader
+// carries the successor_admits hatch.
+pub mod r_door_3_l2;

@@ -286,7 +286,9 @@ mod tests {
         // expected_count/current_value for the re-aim census -> 79.
         // Re-aim (rev-uart-rx-r1-1): +1 — r_rev_uart_rx_r1_1 reads
         // current_value (ambient push-yield + uart censuses) -> 80.
-        assert_eq!(users, 80, "central-table user census drifted");
+        // Re-aim (door-3-l2): +1 — r_door_3_l2 reads expected_count for
+        // the spawn_pool/spawn_door LoC cells -> 81.
+        assert_eq!(users, 81, "central-table user census drifted");
 
     }
 
