@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 
-def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
+def verify(serial: bytes, stage: str, from_offset: int) -> tuple[bool, str]:
     if from_offset < 0 or from_offset > len(serial):
         return False, "injection offset outside captured serial"
     lines = serial.replace(b"\r\n", b"\n").split(b"\n")
@@ -24,6 +24,11 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     next_claim, _ = next_line(rb"\[uart\] claimed by [0-9]+", claim + 1)
     if next_claim != len(lines):
         return False, "multiple COM1 claims in captured serial"
+    # from_offset may straddle mid-line (wc -c runs while the shell is
+    # mid-prompt): the straddled in-progress line binds, because the
+    # injected command's echo completes it. A stale `export` echo that
+    # merely contains the offset would bind identically — unreachable
+    # in deployment (single injection, append order, single claim).
     first_line = serial[:from_offset].count(b"\n")
     export, _ = next_line(rb"veridian> export ECHO_V=lit", max(claim + 1, first_line))
     if export == len(lines):
@@ -72,7 +77,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--stage", choices=("export", "args", "bare"), default="bare")
-    parser.add_argument("--from-offset", type=int, default=0)
+    parser.add_argument("--from-offset", type=int, required=True)
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
     ok, reason = verify(args.log.read_bytes(), args.stage, args.from_offset)

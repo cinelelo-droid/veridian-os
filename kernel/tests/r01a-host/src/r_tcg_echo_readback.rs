@@ -75,6 +75,8 @@ mod tests {
         let verified = Command::new("python3")
             .arg(read_anchor_path(VERIFIER))
             .arg(read_anchor_path(SERIAL))
+            .arg("--from-offset")
+            .arg("0") // Re-aim (corr-echo-verifier-nits): offset now required
             .output()
             .expect("serial verifier");
         assert!(

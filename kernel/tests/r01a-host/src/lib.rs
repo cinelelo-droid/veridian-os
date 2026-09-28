@@ -10521,6 +10521,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_corr_echo_verifier_nits", /* Re-aim (corr-echo-verifier-nits): this lane's mod admitted sorted */
         "r_echo_readback_r1",
         "r_evid1",
         "r_evid_corr",
@@ -11231,6 +11232,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| post-wavec-corr2-runner |",
+        "| corr-echo-verifier-nits |", /* Re-aim (corr-echo-verifier-nits): this lane's ledger row admitted sorted */
         "| echo-readback-r1 |",
         "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
@@ -13025,3 +13027,13 @@ pub mod r_echo_readback_r1;
 
 // Re-aim (rev-echo-readback-r1): review pin at END.
 pub mod r_rev_echo_readback_r1;
+
+// Re-aim (corr-echo-verifier-nits): the corrective closes the
+// review's three expected-red defect pins — n-ERR1-1 mandatory
+// offset on both surfaces, n-ERR1-2 mid-line straddle binding
+// disclosed at first_line, n-ERR1-3 ledger uniqueness prose scoped
+// to post-bound. Pins at
+// kernel/tests/r01a-host/src/r_corr_echo_verifier_nits.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_echo_verifier_nits;
