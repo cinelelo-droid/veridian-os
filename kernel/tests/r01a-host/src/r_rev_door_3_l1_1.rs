@@ -470,10 +470,12 @@ mod tests {
         // expected_count for the pm/src census — absorbed count 87.
         // Re-aim (pm-internals-r1-corr): r_pmint_r1_corr reads the
         // central table — absorbed count 88.
+        // Re-aim (audit-userland-rt): r_audit_userlandrt reads the
+        // central table — absorbed count 89.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 88"),
-            "r_audit_merge4 central-table user census not re-aimed to 88"
+                .contains("users, 89"),
+            "r_audit_merge4 central-table user census not re-aimed to 89"
         );
     }
 
