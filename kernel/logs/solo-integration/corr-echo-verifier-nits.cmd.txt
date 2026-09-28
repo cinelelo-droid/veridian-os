@@ -1,6 +1,6 @@
-TIMESTAMP: 2026-09-28T15:50:00Z
-BASE: a8618c91e92258d8e09a2d49ad3bb1dc11d4f5c7
+TIMESTAMP: 2026-09-28T15:44:00Z
+BASE: a8618c919c840ad2cbc6e455c42ea439d5bc9026 (rev/echo-readback-r1 head)
 BRANCH: corr/echo-verifier-nits
-SCOPE: tools/verify-echo-readback.py signature + CLI (from_offset required), straddle disclosure comment, TRACK-U echo-readback-r1 row prose scoped, fixture call sites updated to pass offset explicitly, three host pin subprocess invocations gain --from-offset 0
+SCOPE: tools/verify-echo-readback.py signature + CLI (from_offset required), straddle disclosure comment, TRACK-U echo-readback-r1 row prose scoped, fixture call sites updated to pass offset explicitly, three host pin subprocess invocations gain --from-offset 0. MERGE-ORDER: this lane makes --from-offset mandatory on a surface the open feat stack (feat/echo-envp-argc0, feat/echo-bounds) extends with two-arg fixtures and default=0 — whichever lands second must re-aim its calls; a feat-first merge reopens the !contains("from_offset: int =") pins until re-aimed (disclosed per n-CVN1-1)
 GATES: Python verifier fixtures 6/6 PASS; offsetless CLI call fails closed at argparse; committed r1 serial re-verifies at --from-offset 34041 PASS; host suite pending — see lane PR; ABI freeze PASS; no TCG re-run (tool-surface corrective only — the runner already passes --from-offset on every call; serial evidence unchanged)
 VERDICT: host-only corrective; three review defect pins (n-ERR1-1/2/3) re-derived at repaired truth

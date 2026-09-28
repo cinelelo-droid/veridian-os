@@ -94,6 +94,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 437, /* Re-aim (corr-echo-verifier-nits): +1 END row */ "TRACK-U row census drifted"); // Re-aim (rev-echo-readback-r1): -> 436.
+        assert_eq!(rows, 438, /* Re-aim (corr-bookkeeping-nits): +1 END row */ "TRACK-U row census drifted"); // Re-aim (rev-echo-readback-r1): -> 436. // Re-aim (corr-bookkeeping-nits): -> 438.
     }
 }

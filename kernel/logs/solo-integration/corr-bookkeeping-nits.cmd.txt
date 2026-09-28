@@ -1,0 +1,6 @@
+TIMESTAMP: 2026-09-28T17:11:21Z
+BASE: f5d2af51 (corr/echo-verifier-nits head)
+BRANCH: corr/bookkeeping-nits
+SCOPE: corr-echo-verifier-nits.cmd.txt — TIMESTAMP 15:50:00Z -> 15:44:00Z (precedes its commit, n-CVN1-2), BASE -> a8618c919c840ad2cbc6e455c42ea439d5bc9026 resolvable (n-CVN1-3), MERGE-ORDER disclosure (n-CVN1-1); echo-readback-r1.cmd.txt — prose scoped to the post-bound region (n-CVN1-4); pin file r_corr_bookkeeping_nits + lib.rs END/MODS/ROWS + TRACK-U END row + census re-aim 437->438
+GATES: host suite 6852 passed; 0 failed; 19 ignored; exit 0; ABI freeze PASS; verifier fixtures 6/6 PASS; git cat-file -t on the repaired BASE resolves commit; no TCG (record-hygiene only — zero tool/production bytes)
+VERDICT: host-only record-hygiene corrective; four review nits (n-CVN1-1/2/3/4) closed

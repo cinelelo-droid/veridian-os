@@ -10507,6 +10507,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib2",
         "r_contrib3",
         "r_contrib4",
+        "r_corr_bookkeeping_nits", /* Re-aim (corr-bookkeeping-nits): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11232,6 +11233,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| post-wavec-corr2-runner |",
+        "| corr-bookkeeping-nits |", /* Re-aim (corr-bookkeeping-nits): this lane's ledger row admitted sorted */
         "| corr-echo-verifier-nits |", /* Re-aim (corr-echo-verifier-nits): this lane's ledger row admitted sorted */
         "| echo-readback-r1 |",
         "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
@@ -13037,3 +13039,11 @@ pub mod r_rev_echo_readback_r1;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_echo_verifier_nits;
+
+// Bookkeeping corrective closing rev/corr-echo-verifier-nits's four
+// nits (n-CVN1-1..4): merge-order radius disclosed, TIMESTAMP/BASE
+// repaired, r1 sidecar prose scoped. Pins at
+// kernel/tests/r01a-host/src/r_corr_bookkeeping_nits.rs. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_bookkeeping_nits;
