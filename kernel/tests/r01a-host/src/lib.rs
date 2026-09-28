@@ -13103,3 +13103,23 @@ pub mod r_rev2_corr_echo_gate_defaults;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr2_echo_gate_defaults;
+
+// W1 dma-unmap-tcg: the TCG unmap→reclaim consumer leg — the R0_14
+// audit's named carry ("the TCG leg rides the first in-tree consumer")
+// run verbatim under QEMU-TCG and the serial committed at
+// kernel/logs/tcg-dma-unmap/. Pins at
+// kernel/tests/r01a-host/src/r_w1_dma_unmap_tcg.rs; lane doc at
+// docs/tracku/W1_DMA_UNMAP_TCG.md; sidecar at
+// kernel/logs/solo-integration/dma-unmap-tcg.cmd.txt. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w1_dma_unmap_tcg;
+
+// rev-w1-dma-unmap-tcg: hostile independent review of
+// feat/w1-dma-unmap-tcg (PR #23) — SOUND 0c/0M/0m/2n; review doc at
+// docs/reviews/REVIEW-W1-DMA_UNMAP_TCG.md; pins at
+// kernel/tests/r01a-host/src/r_rev_w1_dma_unmap_tcg.rs; sidecar at
+// kernel/logs/solo-integration/rev-w1-dma-unmap-tcg.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w1_dma_unmap_tcg;
