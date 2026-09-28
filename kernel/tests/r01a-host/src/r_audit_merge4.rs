@@ -272,7 +272,9 @@ mod tests {
         // expected_count/current_value for the contested-census cells -> 72.
         // Re-aim (door-3): +1 — r_door_3 reads current_value
         // (decode_name census) + successor_admits -> 73.
-        assert_eq!(users, 73, "central-table user census drifted");
+        // Re-aim (rev-door-3-1): +1 — r_rev_door3_1 reads
+        // current_value (decode_name census) -> 74.
+        assert_eq!(users, 74, "central-table user census drifted");
 
 
     }

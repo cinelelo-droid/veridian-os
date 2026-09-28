@@ -10641,6 +10641,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_tidpin",
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
+        "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
         // Re-aim (door-8-rev-1): review pin file admitted sorted.
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
@@ -11142,6 +11143,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| registry-tidpin-rev-1 |",
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
+        "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
         "| rev-wave5 |",
         "| sch-r1-corr |",
         "| sch-rev-1 |",
@@ -12394,3 +12396,7 @@ pub mod r_tcg_gate_r2;
 // Re-aim (pm-register): the pm-register decl appends at END —
 // every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_pm_register;
+
+// Re-aim (rev-door-3-1): the rev-door-3-1 decl appends at END — the
+// successor_admits hatch covers every prior END-reaching reader.
+pub mod r_rev_door3_1;

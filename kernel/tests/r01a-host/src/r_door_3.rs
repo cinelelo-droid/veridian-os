@@ -322,6 +322,14 @@ mod tests {
             last_mod.trim() == "pub mod r_door_3;"
                 || crate::successor_admits(last_mod.trim()),
             "r_door_3 must be the lib.rs END decl (Re-aim: merged tcg-gate-r2 appended r_tcg_gate_r2)"
+
+        assert_eq!(
+            last_mod.trim(),
+            "pub mod r_door_3;",
+            "r_door_3 must be the lib.rs END decl"
+        // Re-aim (rev-door-3-1): the END decl admits a successor
+        // through the MODS hatch (r_rev_door3_1 now holds END).
+            "r_door_3 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_door_3\"", "\"| door-3 |\""] {
             assert!(lib.contains(needle), "successor_admits missing {needle}");
