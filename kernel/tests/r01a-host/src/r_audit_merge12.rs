@@ -192,7 +192,7 @@ mod tests {
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 95, "central-table user census live recount drifted"); // Re-aim (audit-merge-12): this lane's pin file joins the table -> 92. // Re-aim (audit-registry-2): r_audit_registry2 joins -> 94.
+        assert_eq!(users, 96, "central-table user census drifted"); // Re-aim chain preserved; absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96.
 
         // The r_evid1 terminator census: held at 58 through this window
         // — the union-splice lanes' pin files carry built (not literal)
@@ -405,7 +405,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 424, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. rows, 419 rows, 420 rows, 421 // Re-aim (rev-vfs-reap): +1 -> 424. rows, 423
+        assert_eq!(rows, 425, "TRACK-U |-row census drifted"); // Re-aim chain preserved; absorbed cells (absorbed: rows, 410 rows, 411 rows, 412 rows, 413 rows, 414 rows, 415 rows, 416 rows, 417 rows, 418 rows, 419 rows, 420 rows, 421 rows, 422 rows, 423 rows, 424). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

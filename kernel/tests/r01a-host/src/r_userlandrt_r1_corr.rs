@@ -334,6 +334,23 @@ mod tests {
             .filter(|l| l.trim_start().starts_with('|'))
             .count();
         assert!(successors >= 1, "userland-rt-r1 row lost its successors");
+        // Re-aim (user-elf-args): END-row hatch — a successor lane's
+        // row may close the ledger after this one.
+        let last_row = led
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .last()
+            .expect("last ledger row missing");
+        assert!(
+            last_row.starts_with("| userland-rt-r1 |")
+                || crate::successor_admits(last_row.trim()),
+            "ledger last row is `{last_row}`, expected `| userland-rt-r1 |` or a successor"
+        );
+        let tail = &led[led.rfind(last_row).unwrap() + last_row.len()..];
+        assert!(
+            !tail.lines().any(|l| l.trim_start().starts_with("| ")),
+            "no |-rows after the lane row"
+        );
     }
 
     /// The sidecar carries the convention fields.
@@ -369,6 +386,8 @@ mod tests {
                 || last.map_or(false, |l| crate::successor_admits(l)),
             "lane mod not at END or admitted successor: {last:?}"
         );
+        // Re-aim (user-elf-args): END-decl hatch — a successor lane's
+        // mod may close lib.rs after this one.
         // Live-count keys for every file this lane moved.
         for (path, want) in [
             ("userland_rt/src/lib.rs", 1_317usize),

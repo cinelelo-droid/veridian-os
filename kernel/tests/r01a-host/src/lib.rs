@@ -10828,6 +10828,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_urt_corr",
         "r_urt_r1_corr",
         "r_urt_rev1",
+        // Re-aim (user-elf-args): pin file admitted sorted.
+        "r_user_elf_args",
         // Re-aim (userland-rt-r1): corrective pin file admitted sorted.
         "r_userlandrt_r1_corr",
         "r_v1_corr",
@@ -11321,6 +11323,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
         "| urt-rev-1 |",
+        // Re-aim (user-elf-args): ledger row admitted sorted.
+        "| user-elf-args |",
         // Re-aim (userland-rt-r1): corrective ledger row admitted sorted.
         "| userland-rt-r1 |",
         "| vfs-rev-1 |",
@@ -11528,6 +11532,9 @@ pub fn expected_count(path: &str) -> usize {
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
         "vfs_server/src/main.rs" => 1_215, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs
+        // Re-aim (user-elf-args): new census key — the argv/envp
+        // consumer template's LoC (the lane's r_user_elf_args census).
+        "user/echo/src/main.rs" => 112,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -12852,7 +12859,6 @@ pub mod r_userlandrt_r1_corr;
 // design; n-TS2R1-1/2 bound at current truth. Decl appended at END —
 // every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_rev_ts2_r1;
-
 // Re-aim (rev-userland-rt-r1): the rev/userland-rt-r1 hostile
 // re-review of merged corr/userland-rt-r1 (merge 007d8510, report
 // docs/corr/USERLAND-RT-R1.md) — verdict SOUND 0c/0M/0m/0L/5n, pins
@@ -12860,14 +12866,12 @@ pub mod r_rev_ts2_r1;
 // END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_urt_r1;
-
 // Re-aim (rev-shell-surface-r1): hostile review of the merged
 // corr/shell-surface-r1 corrective — pipe-nested guard reachability,
 // SubstNested expand-site coverage, the single checked !n fold, the
 // no-stdin gate reach, and parent-tree pin discrimination. Decl
 // appended at END — every prior END-reaching reader carries the
 pub mod r_rev_ss_r1;
-
 // Re-aim (tcg-smoke-2-r2): the corr/tcg-smoke-2-r2 corrective closes
 // REV-TCG-SMOKE-2-R1's m-TS2R1-1 (the r1 serial log is read_anchor'd
 // with the probe answers asserted and the r1 sidecar binds
@@ -12877,7 +12881,6 @@ pub mod r_rev_ss_r1;
 // now fails a pid shared by two distinct live rows). Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_ts2_r2_corr;
-
 // Re-aim (audit-merge-12): the audit-merge-12 pin mod appends at END
 // — first-parent merge-fidelity audit of 1280fc0e..0ec1ac02 (5
 // merges, verdict 0c/0M/4m/1n; F-AM12-1 double-assert union at
@@ -12885,9 +12888,7 @@ pub mod r_ts2_r2_corr;
 // pair at 007d8510 healed by 14542dba, F-AM12-3 torn union-splice in
 // r_userlandrt_r1_corr at fa48eb71 healed by 538cadf5+fef54920,
 // F-AM12-4 same class at 13e356b5 healed by 0ec1ac02). Decl appended
-// successor_admits hatch.
 pub mod r_audit_merge12;
-
 // Re-aim (rev-tcg-smoke-2-r2): the rev/tcg-smoke-2-r2 hostile
 // review of merged corr/tcg-smoke-2-r2 (merge ed4625db + re-aims
 // f89ee7c2/c0bd5d2f, report docs/audits/REV-TCG-SMOKE-2-R2.md) —
@@ -12915,19 +12916,19 @@ pub mod r_audit_vfssrv;
 // by design. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_audit_registry2;
-
 // Re-aim (rev-ts2-r3): the rev/ts2-r3 hostile review of merged
 // corr/ts2-r3 (merge a2d89e40, lane squash ee92aa73 — m-TS2R2-2
 // closed by literal-binding the r2 serial log's sha256). Verdict
 // SOUND 0c/0M/0m/2n; pins at
 // kernel/tests/r01a-host/src/r_rev_ts2_r3.rs. Decl appended at END —
-// every prior END-reaching reader carries the successor_admits
-// hatch.
 pub mod r_rev_ts2_r3;
 // Re-aim (rev-vfs-reap): the rev/vfs-reap hostile review of merged
 // corr/vfs-reap (lane f9dc9ef9, merge 11231abe — closes F-AVS-1/2/3;
 // report docs/audits/REV-VFS-REAP.md) — verdict SOUND
 // 0c/0M/1m/4n, pins at
 // kernel/tests/r01a-host/src/r_rev_vfs_reap.rs. Decl appended at END —
-// every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_rev_vfs_reap;
+// Re-aim (user-elf-args): feat/user-elf-args lands the first Track-U
+// argv/envp consumer — user/echo reads the pack-delivered DdenvArgs
+// off the entry-RDI page and exits argc. Decl appended at END — every
+pub mod r_user_elf_args;

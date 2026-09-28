@@ -51,8 +51,13 @@
 #
 # Initramfs: the U.5 fabric (registry + vblk + vfs + console + tmpfs +
 # shell) + optional assistant + the pool programs user-hello,
-# user-filereader, user-fsbind, user-fsprobe, user-pmprobe as DATA
-# members (M-U-1a: only the pm door resolves `user-<name>.elf`).
+# user-filereader, user-fsbind, user-fsprobe, user-pmprobe, user-echo
+# as DATA members (M-U-1a: only the pm door resolves
+# `user-<name>.elf`). user-echo (feat/user-elf-args) is the first
+# Track-U argv/envp consumer — it prints the pack-delivered argv/envp
+# and exits argc, so `run echo a b` attests `[ECHO] argv[0]=echo
+# argc=3` + `[ECHO] env[0]=ECHO_V=lit` on the wire under this
+# unclaimed-COM1 profile.
 # Timeout-124 is the designed exit. TCG only: no KVM, no hardware.
 set -euo pipefail
 
@@ -242,8 +247,9 @@ build_disk() {
     # Pool programs — `run <name>` resolves `user-<name>.elf`
     # door-side (M-U-1a). filereader is the parked-alive leaseholder;
     # fsbind is the dead leaseholder; fsprobe the post-sweep readout;
-    # pmprobe the badged gate caller + dead pm-epoch holder.
-    for member in hello filereader fsbind fsprobe pmprobe; do
+    # pmprobe the badged gate caller + dead pm-epoch holder; echo is
+    # the argv/envp consumer (feat/user-elf-args).
+    for member in hello filereader fsbind fsprobe pmprobe echo; do
         with_rustflags "$AGENT_RUSTFLAGS" \
             cargo build -p "$member" --target x86_64-unknown-none --release
         cp "$cargo_target/x86_64-unknown-none/release/$member" "$stage/user-$member.elf"
@@ -618,6 +624,23 @@ CHAIN_S=(
     "[SHELL] cmd=quit"
     "[SHELL] parked"
 )
+# CHAIN_Q: user-echo — the first argv/envp consumer
+# (feat/user-elf-args). `export ECHO_V=lit` stages one envp slot;
+# `run echo a b` prints the pack-delivered argv/envp and exits argc
+# (the bye-7 readback convention — the shell's `wait pid=N exited
+# code=3` verdict carries the child's own argv count on the wire,
+# pid-bound to its `spawned echo pid=N state=live` ACK). `run echo`
+# alone re-proves the argc=1 boundary. The `[ECHO]` program prints
+# are held-ring evidence on the console-claimed COM1 profile
+# (a-wave4-corr's allowed_io_ranges claim re-derivation), the same
+# class as every [BYE]/[PMPROBE] marker — the chain asserts the
+# wire-visible half.
+CHAIN_Q=(
+    "spawned echo pid="
+    "exited code=3"
+    "spawned echo pid="
+    "exited code=1"
+)
 # Causality edges across the streams.
 ORDER_PAIRS=(
     "[CONSOLE] irq4 armed|[CONSOLE] irq4 fired"
@@ -634,6 +657,7 @@ ORDER_PAIRS=(
     "[FSBIND] exiting epochs-held|[FSPROBE] alive"
     "[VFS] d3 session reaped|[FSPROBE] bound vfs=1 tmpfs=1"
     "[TMPFS] d3 session reaped|[FSPROBE] bound vfs=1 tmpfs=1"
+    "exited code=1|[SHELL] cmd=quit"
     "[SHELL] cmd=quit|[SHELL] parked"
 )
 
@@ -797,6 +821,22 @@ for ((i = 1; i <= repeat_n; i++)); do
         printf 'run fsprobe\n' >&8;  log "[u-corr2-inject] sent: run fsprobe #2 (sweep 2; FR survives twice)"
         while [[ $(cmd_count "$iter_log") -lt 12 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_count "$iter_log" "[FSPROBE] done" 2 "$deadline" || exit 0
+        # 9b) feat/user-elf-args: the argv/envp consumer. `export
+        #    ECHO_V=lit` arms one envp slot so the child's
+        #    `[ECHO] env[0]=…` line proves envp delivery, not just
+        #    argv; `run echo a b` exits argc=3 — the exit-readback
+        #    convention (the wait verdict carries it on the wire even
+        #    on claimed-COM1 profiles). `run echo` alone then proves
+        #    the argc=1 boundary and keeps the u10 runner coverage
+        #    needle (`printf 'run echo\n'`) honest.
+        printf 'export ECHO_V=lit\n' >&8;  log "[u-corr2-inject] sent: export ECHO_V=lit (envp stage)"
+        while [[ $(cmd_count "$iter_log") -lt 13 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'run echo a b\n' >&8;  log "[u-corr2-inject] sent: run echo a b (argv/envp consumer)"
+        while [[ $(cmd_count "$iter_log") -lt 14 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "exited code=3" "$deadline" || exit 0
+        printf 'run echo\n' >&8;  log "[u-corr2-inject] sent: run echo (argc=1 boundary)"
+        while [[ $(cmd_count "$iter_log") -lt 15 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "exited code=1" "$deadline" || exit 0
         # 10) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[u-corr2-inject] sent: quit"
         wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
@@ -811,7 +851,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     wait "$inject_pid" 2>/dev/null || true
     wait "$cat_pid" 2>/dev/null || true
 
-    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; m_ok=0; f_ok=0; e_ok=0; s_ok=0; o_ok=0
+    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; m_ok=0; f_ok=0; e_ok=0; s_ok=0; q_ok=0; o_ok=0
     if [[ "$with_assistant" -eq 1 ]]; then
         scan_chain "A" "$i" "$iter_log" "${CHAIN_A[@]}" && a_ok=1 || true
     else
@@ -837,6 +877,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     scan_chain "F" "$i" "$iter_log" "${CHAIN_F[@]}" && f_ok=1 || true
     scan_chain "E" "$i" "$iter_log" "${CHAIN_E[@]}" && e_ok=1 || true
     scan_chain "S" "$i" "$iter_log" "${CHAIN_S[@]}" && s_ok=1 || true
+    scan_chain "Q" "$i" "$iter_log" "${CHAIN_Q[@]}" && q_ok=1 || true
     o_ok=0
     for pair in "${ORDER_PAIRS[@]}"; do
         scan_order_pair "$i" "$iter_log" "$pair" || o_ok=1
@@ -876,7 +917,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     done
 
     # Corroboration detail: the wire bytes the script produced.
-    for detail in "registered (virtio-blk, D3 provider)" "registered - VRD1FS ro" "registered - RAM arena rw" "[SHELL] ls ns=vfs" "[SHELL] ls ns=tmpfs" "[PMPROBE] run class=119 code=14" "[PMPROBE] kill class=119 code=14" "[PMPROBE] budget class=119 code=14" "pm epoch reclaimed dead-tid" "processes (pm door LIST):" "[FR] bound vfs=1 tmpfs=1" "epochs-held" "[FSBIND] bound vfs=1 tmpfs=1" "[FSBIND] exiting epochs-held" "[FSPROBE] bound vfs=1 tmpfs=1" "[VFS] d3 session reaped" "[TMPFS] d3 session reaped" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
+    for detail in "registered (virtio-blk, D3 provider)" "registered - VRD1FS ro" "registered - RAM arena rw" "[SHELL] ls ns=vfs" "[SHELL] ls ns=tmpfs" "[ECHO] argv[0]=echo argc=3" "[ECHO] env[0]=ECHO_V=lit" "[PMPROBE] run class=119 code=14" "[PMPROBE] kill class=119 code=14" "[PMPROBE] budget class=119 code=14" "pm epoch reclaimed dead-tid" "processes (pm door LIST):" "[FR] bound vfs=1 tmpfs=1" "epochs-held" "[FSBIND] bound vfs=1 tmpfs=1" "[FSBIND] exiting epochs-held" "[FSPROBE] bound vfs=1 tmpfs=1" "[VFS] d3 session reaped" "[TMPFS] d3 session reaped" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
         line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -912,7 +953,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         else
             echo "iter${i}_timeout_status=not_timed_out"
         fi
-        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$m_ok" -eq 1 && "$f_ok" -eq 1 && "$e_ok" -eq 1 && "$s_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
+        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$m_ok" -eq 1 && "$f_ok" -eq 1 && "$e_ok" -eq 1 && "$s_ok" -eq 1 && "$q_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
             echo "iter${i}_marker_chains=all_present_in_order"
         else
             echo "iter${i}_marker_chains=BROKEN"

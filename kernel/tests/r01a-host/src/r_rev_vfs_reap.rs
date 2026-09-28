@@ -405,7 +405,7 @@ mod tests {
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 424, "TRACK-U |-row census live recount drifted");
+        assert_eq!(rows, 425, "TRACK-U |-row census live recount drifted");
     }
 
     /// m-VFSREAP-1 — the A-AVS-14 conflation class stays armed on the
