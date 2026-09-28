@@ -118,6 +118,7 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     fifth_pid = fifth.group(1)
     if fifth_pid in seen:
         return False, "bare RUN reused an earlier PID"
+    seen.add(fifth_pid)
     bare0_wait, _ = next_line(rb"wait pid=" + fifth_pid + rb" exited code=9", bare0_ack + 1)
     if bare0_wait >= next_prompt:
         return False, "bare RUN PID-bound code=9 absent"
@@ -139,18 +140,32 @@ def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
     flood2_cmd, _ = next_line(rb"(?:veridian> )?run --bare echo", flood_cmd + 1)
     if flood2_cmd == len(lines):
         return False, "flooded bare RUN command not echoed by shell"
+    # The flood premise must be wire-attested: the export loop prints
+    # nothing on success, so any refusal output between the `for` echo
+    # and the run echo means the table never flooded — the whole point
+    # of the stage is binding the flood to the bare spawn.
+    if any(
+        line.startswith((b"export:", b"usage:", b"run:"))
+        for line in lines[flood_cmd + 1:flood2_cmd]
+    ):
+        return False, "envp flood output shows a refusal — table never flooded"
     flood_ack, sixth = next_line(rb"(?:veridian> )?spawned echo pid=([0-9]+) state=live", flood2_cmd + 1)
     if sixth is None:
         return False, "flooded bare RUN spawn ACK absent (flood refused the bare arm)"
-    # The belated prompt can glue ONTO the ACK line itself
-    # (`veridian> spawned echo pid=N`), so the window closes at the
-    # first prompt AFTER the ACK line, not after the command echo.
-    next_prompt, _ = next_line(rb"veridian> .*", flood_ack + 1)
+    # The command's output region ends at the next bare prompt or the
+    # next injected command echo — NOT at the first `veridian> ` line,
+    # which can be the prompt-glued ACK itself. A flooded run that
+    # produced nothing cannot borrow a later run's spawned/wait pair.
+    region_end, _ = next_line(
+        rb"veridian> (?!spawned echo pid=|wait pid=).*$", flood2_cmd + 1
+    )
     sixth_pid = sixth.group(1)
     if sixth_pid in seen:
         return False, "flooded bare RUN reused an earlier PID"
+    if flood_ack >= region_end:
+        return False, "flooded bare RUN spawn ACK outside the command window"
     flood_wait, _ = next_line(rb"wait pid=" + sixth_pid + rb" exited code=9", flood_ack + 1)
-    if flood_wait >= next_prompt:
+    if flood_wait >= region_end:
         return False, "flooded bare RUN PID-bound code=9 absent"
     return True, (
         f"argument pid={first_pid.decode()} code=3; bare pid={second_pid.decode()} code=1; "

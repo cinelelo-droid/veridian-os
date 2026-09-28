@@ -262,7 +262,7 @@ mod tests {
         assert!(successor_admits("pub mod r_corr_echo_envp_argc0_nits;"));
         assert!(successor_admits("| corr-echo-envp-argc0-nits |"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 439 /* Re-aim (rev2-corr-echo-envp-argc0-nits): -> 439 — +1 review row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 440 /* Re-aim (corr2-echo-envp-argc0-nits): -> 439 — +1 review row */, "TRACK-U row census drifted");
 
         let sidecar = read_anchor(SIDECAR);
         for needle in [

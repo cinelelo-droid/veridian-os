@@ -8,7 +8,7 @@
 //! `expected_str_len`) so future lanes update one row instead of N files.
 //! The 94 needle alternates were classified: kept only where both forms
 //! are legitimately live today; the rest converted to exact.
-//! `disjunct_admission_census_exact` drops to 17 (the sanctioned
+//! `disjunct_admission_census_exact` drops to 18 (the sanctioned
 //! END-successor disjuncts).
 
 use crate::source_pins::read_anchor;
@@ -115,13 +115,13 @@ mod tests {
 
     /// (iv) The 62 historical-admission sites are gone: the census pin
     /// asserts the new exact count of `Re-aim (`+`||`+`.contains(`
-    /// disjunct bodies — the 17 sanctioned END-successor keeps only.
+    /// disjunct bodies — the 18 sanctioned END-successor keeps only.
     #[test]
-    fn disjunct_census_is_17() {
+    fn disjunct_census_is_18() {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(
             am2.contains("total, 18") /* Re-aim (corr-echo-envp-argc0-nits): disjunct census 17 -> 18 */,
-            "disjunct_admission_census_exact not at 17"
+            "disjunct_admission_census_exact not at 18"
         );
         // The central lib.rs block itself must not introduce a counted
         // disjunct shape: no `||` between an assert and `.contains(` in

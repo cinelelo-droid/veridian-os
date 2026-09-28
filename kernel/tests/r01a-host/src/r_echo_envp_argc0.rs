@@ -152,7 +152,7 @@ mod tests {
         assert!(successor_admits("| echo-envp-argc0 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            439 /* Re-aim (rev2-corr-echo-envp-argc0-nits): -> 439 — +1 review row */ /* Re-aim (rev-echo-envp-argc0): +1 review row */ /* Re-aim (corr-echo-envp-argc0-nits): +1 row */
+            440 /* Re-aim (corr2-echo-envp-argc0-nits): -> 440 — +1 END row */ /* Re-aim (rev-echo-envp-argc0): +1 review row */ /* Re-aim (corr-echo-envp-argc0-nits): +1 row */
         );
     }
 }

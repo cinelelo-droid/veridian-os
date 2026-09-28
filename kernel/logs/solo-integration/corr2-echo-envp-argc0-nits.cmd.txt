@@ -1,0 +1,60 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 90e2fed4
+BRANCH: corr2/echo-envp-argc0-nits-rev2
+VERDICT: closes rev2/corr-echo-envp-argc0-nits's four findings (m-RCEN-1..3, n-RCEN-4)
+SCOPE: verifier + fixtures + doc + census prose only; zero production bytes
+
+FIX m-RCEN-1 (adjacent-leg pid freshness): `seen` now binds the bare0
+pid via `seen.add(fifth_pid)`; the bare-flood leg's `sixth_pid in seen`
+check rejects a pid recycled from ANY earlier leg, not only a
+non-adjacent one.
+
+FIX m-RCEN-2 (unbounded flood ACK): the flood ACK/wait are
+window-bound to the flooded run's output region — `region_end` is the
+next bare prompt or injected echo that is not a prompt-glued
+spawned/wait line — so a `run --bare` that returns to prompt empty can
+no longer borrow a later run's `spawned`/`wait` pair.
+
+FIX m-RCEN-3 (flood premise unattested): any `export:`/`usage:`/`run:`
+refusal output between the `for` echo and the run echo fails the
+stage — a table that never flooded can no longer satisfy bare-flood.
+Two new fixture mutants cover both holes.
+
+FIX n-RCEN-4 (doc + census prose): ECHO-ENVP-ARGC0.md gains the
+| bare-flood table row, "3 to 7 legs", setwise wording, `bare-flood`
+default stage, census 440/17_236; `fn disjunct_census_is_17`→`is_18`,
+"17 sanctioned"→18, "drifted from 17"→"from 18" in 9 pin files,
+merge4 needle re-aimed; ~14 files' `rows, 439` cells re-aimed to 440.
+
+HELD: the committed serial
+kernel/logs/solo-integration/corr-echo-envp-argc0-nits.serial.log
+(sha256 da8510f8f9dc70024017cb594717b9a6658e10f5ef0d7c17e59aba03362a96e2)
+re-verifies byte-for-byte at `--from-offset 33511` under the repaired
+verifier — the wire was honest; the earlier verdicts were checkable
+and remain checkable.
+
+PINS: kernel/tests/r01a-host/src/r_corr2_echo_envp_argc0_nits.rs —
+`rcen_fixes_are_load_bearing` (verifier source shapes + fixture
+mutants + doc/census re-aims), `defect_repros_now_rejected` (adjacent
+pid reuse, ACK beyond bare prompt, refused flood — all rejected;
+canonical wire still passes), `evidence_and_bookkeeping` (offset-bound
+serial re-verification, END ledger row, MODS/ROWS/END lib.rs
+admissions, sidecar fields, TRACK-U census 440).
+
+GATES: host suite 6859;0;19; fixtures 7/7; ABI freeze PASS; cargo
+matrix PASS; no new TCG run (verifier-only change — committed serial
+re-verified).
+
+CENSUS: TRACK-U `|` rows = 440; SHELL = 17236 (unchanged);
+disjunct = 18; echo = 149; libveridian = 1_732.
+
+MERGE-ORDER DISCLOSURE: the bounds stack (corr/echo-bounds-m-eb1 +
+corr2/echo-bounds-m-eb1) and this envp-argc0-nits stack are both
+grounded on the same share of `tools/verify-echo-readback.py` and
+`tools/test-verify-echo-readback.py`; whichever lands second re-aims
+`SESSION` pids, the seen-membership needles, and the census cells at
+crossing — semantic union (10-stage chain + all bounds legs +
+envp-recover/bare-flood legs) is the required end-state, not a
+side pick. The runner `--stage` calls are pinned elsewhere on the
+bounds stack; this lane verifies `--from-offset` at stage
+`bare-flood` explicitly.

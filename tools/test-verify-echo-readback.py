@@ -91,6 +91,18 @@ class EchoReadbackTest(unittest.TestCase):
             GOOD.replace(b"pid=13 exited code=9", b"pid=13 exited code=1"),
             GOOD.replace(b"pid=13 exited code=9", b"pid=13 exited code=90"),
             GOOD.replace(b"wait pid=13 exited code=9\r\n", b""),
+            # m-RCEN-2: a flooded run returning to prompt empty cannot
+            # borrow a later run's ACK/wait pair.
+            GOOD.replace(
+                b"run --bare echo\r\nspawned echo pid=13 state=live\r\nwait pid=13 exited code=9\r\n",
+                b"run --bare echo\r\nveridian> \r\nveridian> run --bare echo\r\nveridian> spawned echo pid=13 state=live\r\nwait pid=13 exited code=9\r\nveridian> ",
+            ),
+            # m-RCEN-3: refusal output between the `for` echo and the
+            # run echo means the table never flooded.
+            GOOD.replace(
+                b"export EN_V$v=x; done\r\nrun --bare echo\r\n",
+                b"export EN_V$v=x; done\r\nexport: variable table full (16 vars)\r\nexport: variable table full (16 vars)\r\nrun --bare echo\r\n",
+            ),
         ):
             self.assertFalse(verifier.verify(bad, "bare-flood")[0], bad)
         self.assertTrue(verifier.verify(GOOD, "bare-flood")[0])
