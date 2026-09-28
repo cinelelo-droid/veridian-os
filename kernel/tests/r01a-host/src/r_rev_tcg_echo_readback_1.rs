@@ -1,0 +1,98 @@
+//! Independent review pins for the claimed-COM1 echo readback gate.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::read_anchor;
+    use crate::successor_admits;
+    use std::process::Command;
+
+    const VERIFY: &str = "tools/verify-echo-readback.py";
+    const SERIAL: &str = "kernel/logs/solo-integration/tcg-echo-readback.serial.log";
+    const REPORT: &str = "docs/reviews/REVIEW-TCG-ECHO-READBACK-1.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-tcg-echo-readback-1.cmd.txt";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const SESSION: &str = concat!(
+        "[uart] claimed by 17\r\n",
+        "veridian> export ECHO_V=lit\r\n",
+        "veridian> run echo a b\r\n",
+        "spawned echo pid=8 state=live\r\n",
+        "wait pid=8 exited code=3\r\n",
+        "veridian> run echo\r\n",
+        "spawned echo pid=9 state=live\r\n",
+        "wait pid=9 exited code=1\r\n",
+    );
+
+    fn rejected(wire: &str, stage: &str) -> bool {
+        let path = crate::source_pins::repo_root().join(VERIFY);
+        let output = Command::new("python3")
+            .arg("-c")
+            .arg("import runpy,sys; verify=runpy.run_path(sys.argv[1])['verify']; ok,reason=verify(sys.argv[2].encode(),sys.argv[3]); print(reason); sys.exit(1 if ok else 0)")
+            .arg(path)
+            .arg(wire)
+            .arg(stage)
+            .output()
+            .expect("python3 verifier fixture");
+        assert!(
+            output.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.status.success()
+    }
+
+    #[test]
+    fn defect_echo_export_refusal_must_not_pass_envp_readback() {
+        let wire = SESSION.replace(
+            "veridian> run echo a b",
+            "export: variable table full (16 vars)\r\nveridian> run echo a b",
+        );
+        assert!(
+            rejected(&wire, "bare"),
+            "exit(argc) cannot attest a refused export or envp"
+        );
+    }
+
+    #[test]
+    fn defect_echo_old_session_cannot_answer_new_injection() {
+        let wire = format!("{SESSION}veridian> export ECHO_V=lit\r\n");
+        assert!(
+            rejected(&wire, "bare"),
+            "old ACKs cannot answer an unanswered new export"
+        );
+    }
+
+    #[test]
+    fn evidence_and_bookkeeping() {
+        let serial = read_anchor(SERIAL).replace("\r\n", "\n");
+        assert!(serial.contains("[uart] claimed by 17"));
+        assert!(serial.contains("spawned echo pid=9 state=live\nwait pid=9 exited code=3"));
+        assert!(serial.contains("spawned echo pid=10 state=live\nwait pid=10 exited code=1"));
+        assert!(!serial.contains("[ECHO] argv"));
+        let lib = read_anchor(LIB);
+        assert!(lib.contains("\"r_rev_tcg_echo_readback_1\","));
+        assert!(lib.contains("\"| rev-tcg-echo-readback-1 |\","));
+        let last_mod = lib
+            .lines()
+            .filter(|line| line.trim_start().starts_with("pub mod "))
+            .last()
+            .unwrap();
+        assert!(last_mod == "pub mod r_rev_tcg_echo_readback_1;" || successor_admits(last_mod));
+        let ledger = read_anchor(TRACKER);
+        let last_row = ledger
+            .lines()
+            .filter(|line| line.starts_with("| "))
+            .last()
+            .unwrap();
+        assert!(last_row.starts_with("| rev-tcg-echo-readback-1 |") || successor_admits(last_row));
+        assert!(successor_admits("pub mod r_rev_tcg_echo_readback_1;"));
+        assert!(successor_admits("| rev-tcg-echo-readback-1 |"));
+        assert!(read_anchor(REPORT).contains("REVISE"));
+        let sidecar = read_anchor(SIDECAR);
+        for needle in ["BASE:", "BRANCH: rev/tcg-echo-readback-1", "GATES:"] {
+            assert!(sidecar.contains(needle), "missing sidecar field {needle}");
+        }
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(rows, 435, "TRACK-U row census drifted");
+    }
+}

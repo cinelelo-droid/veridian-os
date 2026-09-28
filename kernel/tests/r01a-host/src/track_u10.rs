@@ -10,10 +10,10 @@
 //!     one-command block, records the pinned toolchain channel + cargo
 //!     targets, and carries the honest T-class boundary (scripted
 //!     serial input, TCG-only, K stays K);
-//!   * every member `manifest/userland.toml` declares is referenced by
-//!     the runner's marker chains — services through their boot chains
-//!     (A/R/B/V/G/C/P/X/T/S), programs through the session's `run`
-//!     sends and their demo chains (D1..D3/Y/F/H + the K kill leg);
+//!   * active members are bound to the milestone/bulk-read chains
+//!     and echo's current wire gate; fsbind/fsprobe/pmprobe remain
+//!     manifest members but their retired death-probe session is
+//!     explicitly excluded from runtime coverage;
 //!   * the runner scripts the milestone legs in row-U10 order: the
 //!     shell-side `ask` after the spawned demos, `run registry` among
 //!     the typed refusals, and the `run hello`/`kill`/`ps` lifecycle;
@@ -27,6 +27,7 @@ mod tests {
     const RUNNER: &str = "tools/run-userland-tcg.sh";
     const RUNNER_CORR2: &str = "tools/run-u-corr2-tcg.sh";
     const RUNNER_U12: &str = "tools/run-u12-bulkread-tcg.sh";
+    const ECHO_GATE: &str = "tools/check-boot-smoke.sh";
     const QUICKSTART: &str = "docs/QUICKSTART.md";
     const README: &str = "README.md";
     const MANIFEST: &str = "manifest/userland.toml";
@@ -159,33 +160,32 @@ mod tests {
         }
     }
 
-    /// Every declared manifest member is referenced by the runner's
-    /// chains — the boot services through their boot-chain markers, the
-    /// programs through both the session's `run` sends and their own
-    /// marker chains. The token binding per member is the lane's claim
-    /// (the marker prefixes are not mechanically derivable —
-    /// filereader is `[FR]`, not `[FILEREADER]`).
+    /// The milestone and bulk-read sessions cover their active members.
+    /// Retired death probes stay staged but are not runtime evidence.
     #[test]
     fn u10_manifest_members_referenced_by_runner_chains() {
-        // A member's chain tokens may live in any runner: the
-        // milestone's `run-userland-tcg.sh`, the corrective evidence
-        // runner `run-u-corr2-tcg.sh` (fsbind/fsprobe/pmprobe — the
-        // death-blind sweep programs u-corr2 added to the manifest),
-        // or the bulk-read lane's `run-u12-bulkread-tcg.sh`
-        // (bulkread — the U12 evidence program u12 added).
+        // Active chain tokens live in the milestone, bulk-read, or
+        // claimed-COM1 echo runner.
         let src = read_anchor(RUNNER);
-        let src_corr2 = read_anchor(RUNNER_CORR2);
         let src_u12 = read_anchor(RUNNER_U12);
-        let f = flat(&src) + &flat(&src_corr2) + &flat(&src_u12);
+        let echo_gate = read_anchor(ECHO_GATE);
+        let retired = read_anchor(RUNNER_CORR2);
+        assert!(retired.contains("exit 2"));
+        assert!(!retired.contains("printf 'run "));
+        let manifest_src = read_anchor(MANIFEST);
+        for name in ["fsbind", "fsprobe", "pmprobe"] {
+            assert!(manifest_src.contains(&format!("name = \"{name}\"")));
+            assert!(manifest_src.contains(&format!("elf = \"user-{name}.elf\"")));
+        }
+        assert!(echo_gate.contains("python3 tools/manifest.py members"));
+        assert!(echo_gate.contains("tar_entries+=(\"$elf_base\")"));
+        assert!(echo_gate.contains("python3 tools/verify-echo-readback.py"));
+        let f = flat(&src) + &flat(&src_u12) + &flat(&echo_gate);
         let members = parse_manifest(&read_anchor(MANIFEST));
         // Re-aim (wave-a-c1): the bootcheck service member makes 19.
         // Re-aim (pm-domain): the pm service member makes 20.
         // Re-aim (user-elf-args): the echo program member makes 21 —
-        // the run-u-corr2 runner scripts `export ECHO_V=lit` +
-        // `run echo a b` + `run echo`, so every program-member check
-        // below binds to script tokens; on the claimed COM1 profile
-        // the `[ECHO]` lines enter the held ring, while the exit-code
-        // readback reaches the wire.
+        // echo is covered by the claimed-COM1 readback gate.
         assert_eq!(
             members.len(),
             21,
@@ -214,19 +214,15 @@ mod tests {
             ("fetch", &["[FETCH]", "runfetch"]),
             ("ask", &["[ASK]", "runask"]),
             ("bench", &["[BENCH]", "runbench"]),
-            ("fsbind", &["[FSBIND]", "runfsbind"]),
-            ("fsprobe", &["[FSPROBE]", "runfsprobe"]),
-            ("pmprobe", &["[PMPROBE]", "runpmprobe"]),
             ("bulkread", &["[BR]", "runbulkread"]),
-            // Re-aim (user-elf-args): echo rides the u-corr2 runner —
-            // `export ECHO_V=lit` + `run echo a b` + `run echo` send
-            // `runecho`, and `[ECHO] argv[0]=… argc=…`/`env[0]=…`
-            // markers are present in runner detail probes but enter
-            // the held ring when console claims COM1. CHAIN_Q binds
-            // the wire-visible exit-code readback.
-            ("echo", &["[ECHO]", "runecho"]),
+            ("echo", &["runecho", "verify-echo-readback.py"]),
         ];
         for (name, kind, _, run) in &members {
+            if ["fsbind", "fsprobe", "pmprobe"].contains(&name.as_str()) {
+                assert_eq!(kind, "program");
+                assert!(!f.contains(&format!("printf'run{run}\\n'")));
+                continue;
+            }
             let (_, expected) = tokens
                 .iter()
                 .find(|(n, _)| n == name)
@@ -238,8 +234,7 @@ mod tests {
                 );
             }
             if kind == "program" {
-                // The milestone session runs it: `run <run>` is sent,
-                // `run` names its user-<run>.elf binding.
+                // The active session sends `run <run>` for its ELF.
                 assert!(
                     f.contains(&format!("printf'run{run}\\n'")),
                     "program {name:?}: the scripted session never sends `run {run}`"

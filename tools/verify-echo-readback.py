@@ -6,8 +6,11 @@ import re
 from pathlib import Path
 
 
-def verify(serial: bytes, stage: str) -> tuple[bool, str]:
+def verify(serial: bytes, stage: str, from_offset: int = 0) -> tuple[bool, str]:
+    if from_offset < 0 or from_offset > len(serial):
+        return False, "injection offset outside captured serial"
     lines = serial.replace(b"\r\n", b"\n").split(b"\n")
+
     def next_line(pattern: bytes, start: int) -> tuple[int, re.Match[bytes] | None]:
         for index in range(start, len(lines)):
             match = re.fullmatch(pattern, lines[index])
@@ -18,12 +21,21 @@ def verify(serial: bytes, stage: str) -> tuple[bool, str]:
     claim, _ = next_line(rb"\[uart\] claimed by [0-9]+", 0)
     if claim == len(lines):
         return False, "COM1 claim absent"
-    export, _ = next_line(rb"veridian> export ECHO_V=lit", claim + 1)
+    next_claim, _ = next_line(rb"\[uart\] claimed by [0-9]+", claim + 1)
+    if next_claim != len(lines):
+        return False, "multiple COM1 claims in captured serial"
+    first_line = serial[:from_offset].count(b"\n")
+    export, _ = next_line(rb"veridian> export ECHO_V=lit", max(claim + 1, first_line))
     if export == len(lines):
-        return False, "export command not echoed by shell"
+        return False, "current export command not echoed by shell"
+    later_export, _ = next_line(rb"veridian> export ECHO_V=lit", export + 1)
+    if later_export != len(lines):
+        return False, "export command echo is not unique to the current injection"
     prompt, _ = next_line(rb"veridian> (?:run echo a b)?", export + 1)
     if prompt == len(lines):
         return False, "export has not returned to prompt"
+    if any(line.startswith((b"export:", b"usage: export")) for line in lines[export + 1:prompt]):
+        return False, "export refused by shell"
     if stage == "export":
         return True, "export returned to prompt"
 
@@ -60,9 +72,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--stage", choices=("export", "args", "bare"), default="bare")
+    parser.add_argument("--from-offset", type=int, default=0)
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
-    ok, reason = verify(args.log.read_bytes(), args.stage)
+    ok, reason = verify(args.log.read_bytes(), args.stage, args.from_offset)
     if not args.quiet:
         print(("PASS" if ok else "FAIL") + ": " + reason)
     return 0 if ok else 1

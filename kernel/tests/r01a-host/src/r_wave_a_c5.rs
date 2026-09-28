@@ -270,7 +270,6 @@ mod tests {
             "tools/run-u30-tcg.sh",
             "tools/run-u40-tcg.sh",
             "tools/run-u4-shell-tcg.sh",
-            "tools/run-u-corr2-tcg.sh",
         ] {
             let r = read_anchor(runner);
             assert!(
@@ -278,6 +277,10 @@ mod tests {
                 "{runner} member loop does not stage bootcheck"
             );
         }
+        let smoke = read_anchor("tools/check-boot-smoke.sh");
+        assert!(smoke.contains("python3 tools/manifest.py members"));
+        assert!(smoke.contains("tar_entries+=(\"$elf_base\")"));
+        assert!(read_anchor("manifest/userland.toml").contains("elf = \"bootcheck.elf\""));
         // u22's loop carries `fetch` between shell and bootcheck.
         let u22 = read_anchor("tools/run-u22-tcg.sh");
         // Re-aim (pm-domain): pm.elf stages in the member loop.

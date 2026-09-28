@@ -46,7 +46,7 @@ mod tests {
     const PM_LOADER: &str = "pm/src/pm_loader.rs";
     const SPAWN_CONTRACT: &str = "shared/src/spawn_contract.rs";
     const SHELL: &str = "shell/src/main.rs";
-    const RUNNER: &str = "tools/run-u-corr2-tcg.sh";
+    const RUNNER: &str = "tools/check-boot-smoke.sh";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/user-elf-args.cmd.txt";
     const DOC: &str = "docs/tracku/USER-ELF-ARGS.md";
@@ -220,27 +220,23 @@ mod tests {
         }
     }
 
-    /// The TCG evidence leg: run-u-corr2 stages `user-echo.elf` in the
-    /// pool-program loop, scripts `export` + `run echo a b` +
-    /// `run echo`, and chains the wire-visible argv readback
-    /// (`spawned echo pid=` ACKs + `exited code=N` wait verdicts —
-    /// the `[ECHO]` prints are held-ring evidence under the
-    /// console-claimed COM1 profile).
+    /// The manifest-driven TCG gate stages echo and verifies the
+    /// claimed-COM1 readback after the shell's command stream.
     #[test]
     fn tcg_runner_scripts_the_echo_leg() {
         let r = flat(&read_anchor(RUNNER));
         for token in [
-            "formemberinhellofilereaderfsbindfsprobepmprobeecho",
+            "python3tools/manifest.pymembers",
             "printf'exportECHO_V=lit\\n'",
             "printf'runechoab\\n'",
             "printf'runecho\\n'",
-            "\"spawnedechopid=\"",
-            "\"exitedcode=3\"",
-            "\"exitedcode=1\"",
-            "CHAIN_Q=",
+            "python3tools/verify-echo-readback.py",
+            "verdict=\"echo-readback-complete\"",
         ] {
             assert!(r.contains(token), "runner missing {token}");
         }
+        let manifest = read_anchor("manifest/userland.toml");
+        assert!(manifest.contains("elf = \"user-echo.elf\""));
     }
 
     /// Post-lane census truth — the new template's LoC rides the

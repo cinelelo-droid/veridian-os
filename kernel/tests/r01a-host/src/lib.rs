@@ -10521,6 +10521,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_echo_readback_r1",
         "r_evid1",
         "r_evid_corr",
         "r_evid_r1_corr",
@@ -10633,6 +10634,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire2_rev",
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
+        "r_post_wavec_corr2_runner",
         "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
         "r_pm_domain_r1", /* Re-aim (pm-domain-r1-corr): this lane's mod admitted sorted */
         "r_pm_failure_domain", /* Re-aim (pm-failure-domain): this lane's mod admitted sorted */
@@ -10727,6 +10729,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ts2_r2",
         // Re-aim (rev-ts2-r3): re-review pin file admitted sorted.
         "r_rev_ts2_r3",
+        // Re-aim (rev-tcg-echo-readback-1): review module admitted.
+        "r_rev_tcg_echo_readback_1",
         // Re-aim (rev-uart-rx-1): review pin file admitted sorted.
         "r_rev_uart_rx_1",
         // Re-aim (rev-uart-rx-r1-1): review pin file admitted sorted.
@@ -11224,6 +11228,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-register-r1 |",
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
+        "| post-wavec-corr2-runner |",
+        "| echo-readback-r1 |",
         "| probe-death-siblings |", /* Re-aim (corr-probe-death-siblings): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
         // Re-aim (registry-lease-r1-corr): corrective ledger row admitted sorted.
@@ -11265,6 +11271,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-tcg-ci-1 |",
         // Re-aim (rev-tcg-ci-r1): re-review ledger row admitted sorted.
         "| rev-tcg-ci-r1 |",
+        // Re-aim (rev-tcg-echo-readback-1): review row admitted.
+        "| rev-tcg-echo-readback-1 |",
         // Re-aim (rev-tcg-smoke-2): review ledger row admitted sorted.
         "| rev-tcg-smoke-2 |",
         // Re-aim (rev-tcg-smoke-2-r1): re-review ledger row admitted sorted.
@@ -13003,3 +13011,10 @@ pub mod r_rev_registry_2_r1;
 pub mod r_rev_user_elf_args;
 
 pub mod r_tcg_echo_readback;
+
+// Re-aim (rev-tcg-echo-readback-1): review pin at END.
+pub mod r_rev_tcg_echo_readback_1;
+
+pub mod r_post_wavec_corr2_runner;
+
+pub mod r_echo_readback_r1;

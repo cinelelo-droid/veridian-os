@@ -27,8 +27,9 @@ mod tests {
             "printf 'export ECHO_V=lit\\n' >&8",
             "printf 'run echo a b\\n' >&8",
             "printf 'run echo\\n' >&8",
-            "python3 tools/verify-echo-readback.py \"$log_path\" --stage args --quiet",
-            "python3 tools/verify-echo-readback.py \"$log_path\" --quiet",
+            "echo_injection_offset=\"$(wc -c < \"$log_path\" | tr -d ' ')\"",
+            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --stage args --quiet",
+            "python3 tools/verify-echo-readback.py \"$log_path\" --from-offset \"$echo_injection_offset\" --quiet",
             "verdict=\"echo-readback-complete\"",
             "[[ \"$echo_readback\" -eq 0 ]] || fail=1",
         ] {
@@ -37,7 +38,7 @@ mod tests {
         let verifier = read_anchor(VERIFIER);
         for needle in [
             "next_line(rb\"\\[uart\\] claimed by [0-9]+\", 0)",
-            "next_line(rb\"veridian> export ECHO_V=lit\", claim + 1)",
+            "next_line(rb\"veridian> export ECHO_V=lit\", max(claim + 1, first_line))",
             "re.fullmatch(pattern, lines[index])",
             "rb\"spawned echo pid=([0-9]+) state=live\"",
             "rb\"wait pid=\" + first_pid + rb\" exited code=3\"",
@@ -102,10 +103,15 @@ mod tests {
         assert!(!serial.contains("[ECHO] argv"));
         assert!(successor_admits("pub mod r_tcg_echo_readback;"));
         assert!(successor_admits("| tcg-echo-readback |"));
-        assert!(read_anchor("TRACK-U-NATIVE-USERLAND.md")
+        let last = read_anchor("TRACK-U-NATIVE-USERLAND.md")
             .lines()
+            .filter(|line| line.starts_with("| "))
             .last()
             .unwrap()
-            .starts_with("| tcg-echo-readback |"));
+            .to_string();
+        assert!(last.starts_with("| tcg-echo-readback |") || successor_admits(&last));
+        assert!(read_anchor("TRACK-U-NATIVE-USERLAND.md")
+            .lines()
+            .any(|line| line.starts_with("| tcg-echo-readback |")));
     }
 }
