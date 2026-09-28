@@ -10,7 +10,7 @@ VERDICT:   REVISE — 0c/0M/1m/2n
            n-SE-R1-1: bind gate over-covers unexported locals (accepted hardening).
            n-SE-R1-2: u19_list shows every slot, no exported marker (cosmetic).
 
-GATES (verbatim tails):
+GATES: (verbatim tails):
 
 [1] r01a-host suite — cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib

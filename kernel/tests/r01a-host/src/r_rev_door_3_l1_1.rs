@@ -417,10 +417,12 @@ mod tests {
         // reads — assert the re-aimed count this lane carries.
         // Re-aim (merge rev/door-3-l1-1): uart-rx-r1 landed between
         // branch cut and merge, so the absorbed count is 79.
+        // Re-aim (merge rev/uart-rx-r1-1): rev/uart-rx-r1-1 landed too
+        // — absorbed count is now 80.
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 79"),
-            "r_audit_merge4 central-table user census not re-aimed to 79"
+                .contains("users, 80"),
+            "r_audit_merge4 central-table user census not re-aimed to 80"
         );
     }
 
