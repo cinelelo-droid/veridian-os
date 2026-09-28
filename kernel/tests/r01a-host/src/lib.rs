@@ -10716,6 +10716,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcg_gate",
         // Re-aim (tcg-gate-r1): corrective pin file admitted sorted.
         "r_tcg_gate_r1",
+        // Re-aim (tcg-gate-r2): corrective pin file admitted sorted.
+        "r_tcg_gate_r2",
         "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
         "r_u13",
         "r_u14",
@@ -11168,6 +11170,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-gate-r1 |",
         // Re-aim (tcg-gate-r1-rev-1): re-review ledger row admitted sorted.
         "| tcg-gate-r1-rev-1 |",
+        // Re-aim (tcg-gate-r2): corrective ledger row admitted sorted.
+        "| tcg-gate-r2 |",
         "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| ulib-r1-corr |",
@@ -12370,3 +12374,16 @@ pub mod r_rev_tcg_gate_r1;
 // Re-aim (door-3): the door-3 decl appends at END — the
 // successor_admits hatch covers every prior END-reaching reader.
 pub mod r_door_3;
+// Re-aim (tcg-gate-r2): corr/tcg-gate-r2 — corrective closing
+// REV-TCG-GATE-R1's two minors (tools/gate lane, zero production
+// bytes): m-R1-1 closed by pinning the virtio-blk PCI slot via the
+// ordered-spine marker `[PCI] device bdf=0000:00:03.0` (ecam.rs's
+// atomic pre-init print, on the wire in both claim modes; runner
+// CHAIN_A parity — the `addr=` arm was not taken); m-R1-2 closed by
+// adding `spawn denied`/`spawn deferred`/`claim failed` to
+// FORBIDDEN_PATTERNS (runner parity). n-R1-3 closed — marker_span
+// splits via `read -ra frags` (no pathname expansion); n-R1-1 and
+// n-R1-2 recorded as documented dispositions (over-detection is the
+// gate's correct bias; non-decreasing fragment order's composite gap
+// is contrived today — fix direction carried in TCG-GATE.md).
+pub mod r_tcg_gate_r2;
