@@ -206,6 +206,10 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 419"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 93"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 419"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 92"),
+            /* Re-aim (rev-tcg-smoke-2-r2): TRACK-U row census moved
+               418 -> 419 (this lane's ledger row). */
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 92"),
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 17"),
         ] {
             assert!(
@@ -244,11 +248,17 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
+        /* Re-aim (rev-tcg-smoke-2-r2): m-TS2R2-1 — this END-reaching
+           assert was hatchless; gained the successor_admits hatch the
+           lib.rs convention requires (the lane stays last or an
+           admitted successor is). */
         let last = mods.last().map(|l| l.trim());
         assert!(
             last == Some("pub mod r_ts2_r2_corr;")
                 || last.map_or(false, |l| crate::successor_admits(l)),
             "lane mod not at lib.rs END or admitted successor: {last:?}"
+                || last.map(successor_admits).unwrap_or(false),
+            "lane mod not at lib.rs END: {last:?}"
         );
         for needle in ["\"r_ts2_r2_corr\",", "\"| tcg-smoke-2-r2 |\","] {
             assert!(lib.contains(needle), "successor table missing {needle}");
@@ -263,6 +273,16 @@ mod tests {
             .filter(|l| l.trim_start().starts_with('|'))
             .count();
         assert!(successors >= 1, "tcg-smoke-2-r2 row lost its successors");
+            .filter(|l| l.starts_with("| "))
+            .last()
+            .expect("no ledger rows");
+        /* Re-aim (rev-tcg-smoke-2-r2): m-TS2R2-1 — same hatchless
+           last-row assert; gained the successor_admits hatch. */
+        assert!(
+            last_row.starts_with("| tcg-smoke-2-r2 |")
+                || successor_admits(last_row),
+            "ledger's last row not this lane: {last_row:?}"
+        );
         let side = read_anchor(R2_SIDECAR);
         for needle in [
             "TIMESTAMP:",
