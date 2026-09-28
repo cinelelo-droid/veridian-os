@@ -10715,6 +10715,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shell_envp", /* Re-aim (shell-envp): this lane's mod admitted sorted */
         "r_shell_envp_r1", /* Re-aim (shell-envp-r1): this lane's mod admitted sorted */
         "r_shell_envp_r2", /* Re-aim (shell-envp-r2): this lane's mod admitted sorted */
+        "r_shell_ps", /* Re-aim (shell-ps): this lane's mod admitted sorted */
         "r_shell_r3_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3c_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
@@ -11198,6 +11199,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| shell-envp-r1 |", /* Re-aim (shell-envp-r1): this lane's ledger row admitted sorted */
         "| shell-envp-r2 |", /* Re-aim (shell-envp-r2): this lane's ledger row admitted sorted */
         "| shell-envp-r2-rev |", /* Re-aim (rev-shell-envp-r2-1): this lane's ledger row admitted sorted */
+        "| shell-ps |", /* Re-aim (shell-ps): this lane's ledger row admitted sorted */
         "| shell-r3-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3c-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
@@ -12604,7 +12606,6 @@ pub mod r_rev_door_3_l2_1;
 // at END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_tcg_ci;
-
 // rev/shell-envp-r2-1 — hostile review of merged corr/shell-envp-r2
 // (REV-SHELL-ENVP-R2-1.md, verdict SOUND — 0c/0M/0m/3n): the cmd_run
 // wire gate covers every token reaching spawn_runv (sole call site,
@@ -12615,3 +12616,8 @@ pub mod r_tcg_ci;
 // n-SER2-1b (door decode_name charset a strict wire subset),
 // n-SER2-1c (`* ` marks enter $(env)/$(set) captures).
 pub mod r_rev_shell_envp_r2_1;
+// `r_shell_ps` — the feat/shell-ps lane pins for the `ps` verb
+// (the pm door LIST pull's wire shape, bounded decode, typed
+// refusals, probe fallback). Decl appended at END — every prior
+// END-reaching reader carries the successor_admits hatch.
+pub mod r_shell_ps;

@@ -300,7 +300,8 @@ mod tests {
         // expected_count for the shared-enumerator cells -> 84.
         // Re-aim (rev-shell-envp-r2-1): +1 — r_rev_shell_envp_r2_1 reads
         // current_value (SHELL census cells) + successor_admits -> 85.
-        assert_eq!(users, 85, "central-table user census drifted");
+        // Re-aim (shell-ps): +1 — r_shell_ps reads successor_admits -> 86.
+        assert_eq!(users, 86, "central-table user census drifted");
 
     }
 
