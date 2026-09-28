@@ -10703,6 +10703,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcb_r1_corr",
         "r_tcb_rev1",
         "r_tcg_gate",
+        // Re-aim (tcg-gate-r1): corrective pin file admitted sorted.
+        "r_tcg_gate_r1",
         "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
         "r_u13",
         "r_u14",
@@ -11143,6 +11145,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcb-r1-corr |",
         "| tcb-rev-1 |",
         "| tcg-gate |",
+        // Re-aim (tcg-gate-r1): corrective ledger row admitted sorted.
+        "| tcg-gate-r1 |",
         "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| ulib-r1-corr |",
@@ -12267,3 +12271,17 @@ pub mod r_audit_merge8;
 // marker, emergency-path claim marker, fail-closed pending mode, and
 // the unwired OPTIONAL status.
 pub mod r_rev_tcg_gate;
+// Re-aim (tcg-gate-r1): corr/tcg-gate-r1 — corrective closing
+// REV-TCG-GATE (rev/tcg-gate-1, REVISE 0c/1M/3m/7n): the ls probe
+// marker is now the anchored namespace-header line (M-TG-1), probes
+// re-inject on a bounded cadence inside the window (m-TG-1),
+// rx_silent keys on zero post-injection log growth with a distinct
+// probe_answers_unmatched class (m-TG-2), [EXCEPTION] is scoped to
+// non-#BP/second-#BP plus the `This is fatal` lowercase discriminator
+// (m-TG-3); nits closed: SIGKILL escalation, dma-translation probe
+// parity with run-userland-tcg.sh, manifest-derived init features,
+// TREE/FLAGS sidecar provenance, numeric-tunable HARNESS-FAIL (n-TG-6
+// residual + n-TG-5 unreachable-unclaimed + n-TG-7 splice risk are
+// documented disclosures). Second-run shape (RX answered, pm/vfs/blk
+// absent) assessed as TCG readiness skew, not a product bug.
+pub mod r_tcg_gate_r1;

@@ -64,33 +64,38 @@ mod tests {
     /// named source's prints. Composite markers (loader's
     /// `print("[loader] Spawning driver domain '") + spec.elf_name`)
     /// pin both halves so a renamed elf or moved print both fail.
-    const MARKERS: &[(&str, &[(&str, &str)])] = &[
+    /// Re-aim (tcg-gate-r1): multi-print markers are `|`-fragment
+    /// encoded in the script — each fragment is one print() call and
+    /// therefore atomic on the wire (a racing domain's write can land
+    /// between calls; observed as `'vfs_server.elf[VBLK] boot arg0=`).
+    /// The pin splits on '|' and asserts every fragment verbatim.
+    const MARKERS: &[(&str, &[(&str, &str)])] = &[/* Re-aim (tcg-gate-r1) */
         // init spine (program order).
         ("[init] Initramfs loaded successfully at ring 3!", &[
             (MAIN, "[init] Initramfs loaded successfully at ring 3!")]),
         ("[init] Found and spawning 'registry.elf' (Naming Server)...", &[
             (MAIN, "[init] Found and spawning 'registry.elf' (Naming Server)...")]),
-        ("[loader] Spawning driver domain 'virtio_blk_driver.elf'", &[
+        ("[loader] Spawning driver domain '|virtio_blk_driver.elf|'...", &[
             (LOADER, "[loader] Spawning driver domain '"),
             (LOADER, "elf_name: \"virtio_blk_driver.elf\"")]),
-        ("[loader] Spawning driver domain 'vfs_server.elf'", &[
+        ("[loader] Spawning driver domain '|vfs_server.elf|'...", &[
             (LOADER, "[loader] Spawning driver domain '"),
             (LOADER, "elf_name: \"vfs_server.elf\"")]),
-        ("[loader] Spawning driver domain 'console.elf'", &[
+        ("[loader] Spawning driver domain '|console.elf|'...", &[
             (LOADER, "[loader] Spawning driver domain '"),
             (LOADER, "elf_name: \"console.elf\"")]),
-        ("[loader] Spawning driver domain 'tmpfs.elf'", &[
+        ("[loader] Spawning driver domain '|tmpfs.elf|'...", &[
             (LOADER, "[loader] Spawning driver domain '"),
             (LOADER, "elf_name: \"tmpfs.elf\"")]),
-        ("[loader] Spawning driver domain 'shell.elf'", &[
+        ("[loader] Spawning driver domain '|shell.elf|'...", &[
             (LOADER, "[loader] Spawning driver domain '"),
             (LOADER, "elf_name: \"shell.elf\"")]),
-        ("[loader] Spawning driver domain 'bootcheck.elf'", &[
+        ("[loader] Spawning driver domain '|bootcheck.elf|'...", &[
             (LOADER, "[loader] Spawning driver domain '"),
             (LOADER, "elf_name: \"bootcheck.elf\"")]),
         ("[init] Found and spawning 'pm.elf' (process manager)...", &[
             (PM_DELEGATION, "[init] Found and spawning 'pm.elf' (process manager)...")]),
-        ("[loader] Spawning driver domain 'pm.elf'", &[
+        ("[loader] Spawning driver domain '|pm.elf|'...", &[
             (LOADER, "[loader] Spawning driver domain '"),
             (PM_DELEGATION, "elf_name: \"pm.elf\"")]),
         ("[SPAWN] delegation pack delivered", &[
@@ -141,10 +146,14 @@ mod tests {
     fn markers_match_source_strings() {
         let script = read_anchor(SCRIPT);
         for (marker, needles) in MARKERS {
-            assert!(
-                script.contains(marker),
-                "script missing marker {marker:?}"
-            );
+            // Re-aim (tcg-gate-r1): `|`-joined entries are checked per
+            // atomic fragment; plain entries check whole as before.
+            for frag in marker.split('|') {
+                assert!(
+                    script.contains(frag),
+                    "script missing marker fragment {frag:?} of {marker:?}"
+                );
+            }
             for (file, needle) in *needles {
                 let src = read_anchor(file);
                 assert!(

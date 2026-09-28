@@ -34,43 +34,68 @@ mod tests {
     const INTERRUPTS: &str = "kernel/src/arch/x86_64/interrupts.rs";
     const KERN_MAIN: &str = "kernel/src/main.rs";
 
-    /// M-TG-1: `PROBE_LS_MARKER="vfs:"` is satisfied by the refusal
+    /// M-TG-1: `PROBE_LS_MARKER="vfs:"` was satisfied by the refusal
     /// path — `cmd_ls` writes the namespace tag BEFORE the `fs_open`
-    /// outcome is known, so `vfs: not registered` carries the marker
-    /// verbatim. The gate can PASS with vfs/tmpfs unregistered.
-    /// Defect pin: binds the current broken emission shape.
+    /// outcome is known, so `vfs: not registered` carried the marker
+    /// verbatim. CLOSED by corr/tcg-gate-r1: the marker is now the
+    /// namespace header as a SOLE line (`PROBE_LS_MARKERS` +
+    /// `probe_ls_answered` anchored grep) — the refusal line still
+    /// carries the substring but can never satisfy it.
+    /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth —
+       binds the FIXED shape; a bare-substring marker is a regression. */
     #[test]
     fn defect_ls_probe_marker_fires_on_refusal() {
         let script = read_anchor(SCRIPT);
         assert!(
-            script.contains("PROBE_LS_MARKER=\"vfs:\""),
-            "ls probe marker changed — re-derive M-TG-1"
+            !script.contains("PROBE_LS_MARKER=\"vfs:\""),
+            "bare-substring ls marker back — M-TG-1 regression"
+        );
+        assert!(
+            script.contains("PROBE_LS_MARKERS=(\"vfs:\" \"tmpfs:\")"),
+            "ls probe markers lost the namespace header set"
+        );
+        assert!(
+            script.contains("probe_ls_answered()"),
+            "anchored ls-answer helper gone"
+        );
+        assert!(
+            script.contains("^${m}[[:space:]]*$"),
+            "header-line anchor gone — refusals satisfy again"
         );
         let shell = read_anchor(SHELL);
         let ls = shell
             .find("for (svc, tag) in [(\"vfs\", \"vfs\"), (\"tmpfs\", \"tmpfs\")]")
             .expect("cmd_ls namespace loop gone");
         let window = &shell[ls..ls + 2000];
-        // The tag hits the console unconditionally; only the SUFFIX
-        // differs between a live provider and a refusal — and both
-        // suffixes contain "vfs:" once composed onto one line.
+        // Ground truth unchanged: the tag prints unconditionally and
+        // the success arm adds the header's own line — the marker is
+        // that line, not the substring.
         assert!(
             window.contains("con_write(con, tag.as_bytes());"),
             "cmd_ls no longer emits the bare tag — re-derive M-TG-1"
         );
         assert!(
+            window.contains("con_write(con, b\":\\r\\n\");"),
+            "cmd_ls header line emission changed — re-derive M-TG-1"
+        );
+        assert!(
             window.contains("refuse_line(con, \": not registered\")"),
             "cmd_ls refusal arm changed — re-derive M-TG-1"
         );
-        // The composed refusal line satisfies the marker.
+        // The composed refusal line still carries the substring —
+        // and still fails the anchored shape.
         let composed = format!("vfs{}", ": not registered");
         assert!(composed.contains("vfs:"));
+        assert_ne!(composed.trim_end(), "vfs:");
     }
 
-    /// m-TG-1: probes are one-shot — `probes_sent` latches 0→1 behind
-    /// the `-eq 0` guard and nothing re-injects inside the probe
-    /// window, so a TCG-slow (not wedged) service reads as
-    /// `probes-unanswered`. Defect pin on the one-shot shape.
+    /// m-TG-1: probes were one-shot — `probes_sent` latched 0→1 and
+    /// nothing re-injected inside the window, so a TCG-slow (not
+    /// wedged) service read as `probes-unanswered`. CLOSED by
+    /// corr/tcg-gate-r1: bounded re-injection on `TCG_SMOKE_PROBE_RETRY`
+    /// (30s) inside `probe_deadline`, re-asking only the still-
+    /// unanswered probe; the first-injection latch still arms once.
+    /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth. */
     #[test]
     fn defect_probes_are_one_shot() {
         let script = read_anchor(SCRIPT);
@@ -79,71 +104,93 @@ mod tests {
             script.contains("if [[ \"$all_seen\" -eq 1 && \"$probes_sent\" -eq 0 ]]"),
             "probe injection guard changed — re-derive m-TG-1"
         );
+        assert!(script.contains("probe_retry_s=\"${TCG_SMOKE_PROBE_RETRY:-30}\""));
+        assert!(script.contains("probe_next=$(( now_s + probe_retry_s ))"));
+        assert!(
+            script.contains(
+                "\"$now_s\" -ge \"$probe_next\" && \"$now_s\" -lt \"$probe_deadline\""
+            ),
+            "retry not bounded by probe_deadline — re-derive m-TG-1"
+        );
+        assert!(script.contains("if ! probe_ls_answered; then"));
+        assert!(script.contains("if ! wire_has \"$PROBE_PS_MARKER\"; then"));
         assert_eq!(
             script.matches("probes_sent=1").count(),
             1,
-            "probes_sent latched more than once — re-arm landed? re-derive m-TG-1"
+            "probes_sent latched more than once — re-derive m-TG-1"
         );
     }
 
-    /// m-TG-2: `probes-unanswered` unconditionally records
-    /// `rx_silent=1` + "suspect the IRQ4 -> rx-thread drain path" —
-    /// but the verdict keys on expected-marker absence alone; an
-    /// answered-but-marker-missing run (service absent, fallback
-    /// taken, marker renamed) is mislabeled as a silent RX path.
-    /// Observed live: this lane's run echoed ls/ps answers AND still
-    /// wrote rx_silent=1. Defect pin on the unconditional write.
+    /// m-TG-2: `probes-unanswered` unconditionally recorded
+    /// `rx_silent=1` — but the verdict keyed on marker absence alone,
+    /// so an answered-but-marker-missing run was mislabeled as a silent
+    /// RX path (observed live). CLOSED by corr/tcg-gate-r1: rx_silent
+    /// fires only inside the zero-post-injection-growth arm
+    /// (`log_now <= probe_rx_bytes`); the else-arm records
+    /// `probe_answers_unmatched=1` and points at service readiness.
+    /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth. */
     #[test]
     fn defect_rx_silent_mislabels_answered_probes() {
         let script = read_anchor(SCRIPT);
         assert!(script.contains("verdict=\"probes-unanswered\""));
-        assert!(
-            script.contains("echo \"rx_silent=1\" >> \"$cmd_side\""),
-            "rx_silent sidecar write moved — re-derive m-TG-2"
-        );
+        // Silence reference is snapshotted at first injection.
+        assert!(script.contains("probe_rx_bytes=\"$(wc -c < \"$log_path\""));
+        // rx_silent=1 must sit inside the byte-delta gate, before the
+        // unmatched else-arm — an unconditional write is a regression.
+        let gate = script
+            .find("\"$log_now\" -le \"$probe_rx_bytes\"")
+            .expect("rx_silent byte-delta gate gone");
+        let after = &script[gate..];
+        let rx = after
+            .find("echo \"rx_silent=1\" >> \"$cmd_side\"")
+            .expect("rx_silent sidecar write gone");
+        let unmatched = after
+            .find("probe_answers_unmatched=1")
+            .expect("probe_answers_unmatched class gone — re-derive m-TG-2");
+        assert!(rx < unmatched, "rx_silent must precede the unmatched arm");
         assert!(script.contains("guest UART RX path silent"));
-        // The verdict is armed by deadline+marker-absence only — no
-        // post-injection traffic check stands between it and the
-        // rx_silent diagnosis.
+        // The verdict is still armed by deadline+marker-absence; only
+        // the sidecar classification gained the traffic check.
         assert!(
             script.contains("if [[ \"$probe_deadline\" -gt 0 && $(date +%s) -ge $probe_deadline ]]"),
             "probe deadline check changed — re-derive m-TG-2"
         );
     }
 
-    /// m-TG-3: the forbidden set cannot express the kernel-exception
-    /// fatal class. Halting handlers print `[EXCEPTION] #XX` (14
-    /// sites) — but `[EXCEPTION]` also rides the unconditional int3
-    /// self-test on every healthy boot (main.rs `Testing breakpoint
-    /// exception`), so it cannot be added without false-positiving
-    /// every pass — and the only fatal discriminator, `This is fatal
-    /// — halting.`, is lowercase prose outside the uppercase set.
-    /// Defect pin: both escape shapes must stay visible in the tree.
+    /// m-TG-3: the forbidden set could not express the kernel-
+    /// exception fatal class — `[EXCEPTION]` rides the unconditional
+    /// int3 self-test benignly (cannot be added wholesale) and the
+    /// only fatal discriminator was lowercase `This is fatal —
+    /// halting.` CLOSED by corr/tcg-gate-r1: `exception_hit` scopes
+    /// the token (any non-#BP exception line, or a SECOND #BP, is a
+    /// forbidden hit) and `This is fatal` joined FORBIDDEN_PATTERNS.
+    /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth —
+       pins the scoped coverage; wholesale `"EXCEPTION"` stays banned. */
     #[test]
     fn defect_fatal_exception_vocabulary_escapes_scan() {
         let script = read_anchor(SCRIPT);
         let intr = read_anchor(INTERRUPTS);
         let main = read_anchor(KERN_MAIN);
-        for pat in ["FATAL", "PANIC", "panic", "FAIL", "unhandled"] {
+        for pat in ["FATAL", "PANIC", "panic", "FAIL", "unhandled", "This is fatal"] {
             assert!(
                 script.contains(&format!("\"{pat}\"")),
                 "FORBIDDEN_PATTERNS lost {pat}"
             );
-            // Neither exception-line shape matches any forbidden
-            // pattern — the escape.
-            assert!(!"[EXCEPTION] #DE Division Error".contains(pat));
-            assert!(!"This is fatal — halting.".contains(pat));
         }
-        // The escape exists in source: halting handlers + the fatal
-        // discriminator + the benign self-test that blocks the naive
-        // fix all still live here.
+        // The scoped exception rule must exist and stay scoped.
+        assert!(script.contains("exception_hit()"));
+        assert!(script.contains("grep -avF \"[EXCEPTION] #BP\""));
+        assert!(script.contains("\"${bp_count:-0}\" -gt 1"));
+        // The escape shapes' SOURCE truth still lives here: halting
+        // handlers + the fatal discriminator + the benign self-test
+        // that blocks the naive wholesale fix.
         assert!(intr.contains("[EXCEPTION] #DE Division Error"));
         assert!(intr.contains("This is fatal — halting."));
         assert!(intr.contains("halt_loop();"));
         assert!(main.contains("[KERN] Testing breakpoint exception"));
         assert!(
             !script.contains("\"EXCEPTION\""),
-            "EXCEPTION joined FORBIDDEN_PATTERNS — re-derive m-TG-3 (self-test false-positive risk)"
+            "EXCEPTION joined FORBIDDEN_PATTERNS — self-test false-positive risk"
         );
     }
 
@@ -171,9 +218,11 @@ mod tests {
         assert!(script.contains("${SMOKE_PRESENCE[@]}"));
     }
 
-    /// n-TG-1: `kill_qemu` is SIGTERM-only — no `-9`/`-KILL`
-    /// escalation; a TERM-ignoring QEMU wedges `wait` forever,
-    /// outside the `--timeout` bound. Defect pin.
+    /// n-TG-1: `kill_qemu` was SIGTERM-only — a TERM-ignoring QEMU
+    /// wedged `wait` forever, outside the `--timeout` bound. CLOSED by
+    /// corr/tcg-gate-r1: bounded TERM grace (10×0.5s liveness poll)
+    /// then `kill -9`.
+    /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth. */
     #[test]
     fn defect_kill_qemu_lacks_escalation() {
         let script = read_anchor(SCRIPT);
@@ -182,31 +231,35 @@ mod tests {
         let body = &script[start..body_end];
         assert!(body.contains("kill \"$qpid\""));
         assert!(body.contains("wait \"$qpid\""));
+        assert!(body.contains("kill -0 \"$qpid\""), "bounded TERM grace gone");
         assert!(
-            !body.contains("-9") && !body.contains("-KILL"),
-            "kill_qemu gained escalation — re-derive n-TG-1"
+            body.contains("kill -9 \"$qpid\"") || body.contains("-KILL"),
+            "kill_qemu lost SIGKILL escalation — n-TG-1 regression"
         );
     }
 
-    /// n-TG-2 + n-TG-4: the gate diverges from the lane runner's IOMMU
+    /// n-TG-2 + n-TG-4: the gate diverged from the lane runner's IOMMU
     /// device model on QEMU ≥7 (`dma-translation` unprobed) and the
-    /// sidecar's `BASE:` records the checked-out commit, not the
-    /// tested tree (no dirty-tree bit, no flag record). Defect pins.
+    /// sidecar's `BASE:` recorded the checked-out commit, not the
+    /// tested tree. CLOSED by corr/tcg-gate-r1: `intel-iommu,help`
+    /// probe identical to run-userland-tcg.sh; sidecar gains TREE
+    /// dirty|clean (git porcelain) + FLAGS.
+    /* Re-aim (tcg-gate-r1): defect pin re-derived at merged truth. */
     #[test]
     fn defect_iommu_unprobed_and_sidecar_provenance() {
         let runner = read_anchor(RUNNER);
         let script = read_anchor(SCRIPT);
         assert!(runner.contains("dma-translation"));
-        assert!(script.contains("-device intel-iommu,intremap=on,caching-mode=on"));
+        assert!(script.contains("-device intel-iommu,help"));
+        assert!(script.contains("dma-translation=on"));
         assert!(
-            !script.contains("dma-translation"),
-            "gate started probing dma-translation — re-derive n-TG-2"
+            script.contains("-device \"intel-iommu,$iommu_props\""),
+            "iommu device line not prop-driven — re-derive n-TG-2"
         );
         assert!(script.contains("BASE: $(git rev-parse HEAD"));
-        assert!(
-            !script.contains("porcelain"),
-            "dirty-tree provenance landed — re-derive n-TG-4"
-        );
+        assert!(script.contains("porcelain"), "dirty-tree provenance gone");
+        assert!(script.contains("TREE: dirty"));
+        assert!(script.contains("FLAGS:"));
     }
 
     /// Sound: the `ps` marker is ACK-gated (pm_ps prints

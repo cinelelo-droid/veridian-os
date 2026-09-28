@@ -47,9 +47,9 @@ auto-detects the mode from the wire:
 
 | Proof | Marker | Path |
 |---|---|---|
-| init spine, program order, provably pre-claim | `Initramfs loaded` → `Found and spawning 'registry.elf'` → `Spawning driver domain '{virtio_blk_driver,vfs_server,console}.elf'` | `SYS_PRINT` (claim can't bind before console's provider thread exists) |
+| init spine, program order, provably pre-claim | `Initramfs loaded` → `Found and spawning 'registry.elf'` → `Spawning driver domain '{virtio_blk_driver,vfs_server,console}.elf'` | `SYS_PRINT` (claim can't bind before console's provider thread exists). Multi-print markers are `\|`-fragment encoded — see below |
 | console UART serving | `U3WIRE` banner, `veridian> ` prompt | console `outb` — claim-proof |
-| registry + vfs + tmpfs serving | injected `ls` answers `vfs:`/`tmpfs:` namespaces | shell `con_write` → console → wire |
+| registry + vfs + tmpfs serving | injected `ls` answers `vfs:`/`tmpfs:` namespaces as **sole header lines** | shell `con_write` → console → wire; success-only shape — the refusal `vfs: not registered` carries the bare `vfs:` substring but never satisfies the anchored-line marker (REV-TCG-GATE M-TG-1, closed by corr/tcg-gate-r1) |
 | pm door serving | injected `ps` answers `processes (pm door LIST):` | pm door LIST → shell → console → wire |
 
 `[uart] claimed by` itself is asserted — it is the signature of the
@@ -60,10 +60,24 @@ panic-only path (`dump_held_ring`) — deeper inspection would need the
 gdb stub and is deliberately out of scope for a smoke gate.
 
 Probe answers are waited on for `TCG_SMOKE_PROBE_TIMEOUT` (default
-300s). A silent RX path — console TX proven live by `U3WIRE`/`veridian> `
-but no echo/answer to injected bytes — is reported as
-`probes-unanswered` BOOT-FAIL with `rx_silent=1` in the sidecar, not
-swallowed by the global timeout.
+300s) — and **re-asked** every `TCG_SMOKE_PROBE_RETRY` (default 30s)
+inside that window: a TCG-slow service (pm spawns last and registers
+only after `pack::mount` + door arm; `vfs` registers only after `blk`
+resolves + D1 mounts) is legitimately minutes behind the prompt, so a
+one-shot probe could not distinguish slow-but-live from wedged
+(REV-TCG-GATE m-TG-1). Only the still-unanswered probe is re-injected.
+
+A silent RX path — console TX proven live by `U3WIRE`/`veridian> ` but
+**zero bytes** of post-injection log growth — is reported as
+`probes-unanswered` BOOT-FAIL with `rx_silent=1` in the sidecar. When
+the wire DID grow (echo/answers arrived but the expected markers never
+did — service still absent, fallback path taken, marker renamed) the
+sidecar records `probe_answers_unmatched=1` instead (REV-TCG-GATE
+m-TG-2); suspect up-stack readiness, not the IRQ4→rx-drain path.
+Note even with retry: a pm/vfs/blk that *never* registers (wedged
+domain whose own markers sit in the held ring) still surfaces only as
+`probes-unanswered` — the wire cannot separate >window-slow from
+dead; that residual is inherent to the claim-mode evidence set.
 
 ### unclaimed mode (COM1 never granted)
 
@@ -80,11 +94,22 @@ tolerated: PASS`, `[D3] vfs server: mount ok`, `[VFS] serving`,
 
 ### forbidden scan (both modes)
 
-Any line containing `FATAL`, `PANIC`, `panic`, `FAIL`, or `unhandled`
-fails the run even when every marker completed. Uppercase shapes only
-— OVMF emits lowercase `failed to load Boot0001` probe noise on every
-healthy boot, so `failed` is not forbidden but `FAIL` (the userland
-verdict word) is.
+Any line containing `FATAL`, `PANIC`, `panic`, `FAIL`, `unhandled`, or
+`This is fatal` fails the run even when every marker completed.
+Uppercase shapes only for the generic words — OVMF emits lowercase
+`failed to load Boot0001` probe noise on every healthy boot, so
+`failed` is not forbidden but `FAIL` (the userland verdict word) is.
+`This is fatal` is the lowercase halting-exception discriminator
+(`[EXCEPTION] #DE` → `This is fatal — halting.`) the uppercase
+convention deliberately omits (REV-TCG-GATE m-TG-3).
+
+The kernel-exception class additionally gets a **scoped** rule rather
+than a pattern: any `[EXCEPTION]` line that is not `#BP` — or a second
+`[EXCEPTION] #BP` — is a forbidden hit. The bare `[EXCEPTION]` token
+can never be a pattern: the unconditional `int3` self-test
+(`[KERN] Testing breakpoint exception`) emits exactly one benign
+`#BP` line on every healthy boot, so a wholesale pattern would
+false-positive every pass.
 
 ## Exit codes
 
@@ -113,10 +138,17 @@ matching the lane-program sidecar convention.
   rounds while the shell queues behind it.
 * QEMU args are fixed: `-accel tcg -cpu max -machine q35 -m 256M -smp
   1` + intel-iommu + virtio-blk-pci with a D1/VRD1FS disk built by
-  `tools/build_d1_disk.py`.
+  `tools/build_d1_disk.py`. The intel-iommu device probes
+  `dma-translation` via `-device intel-iommu,help` exactly like
+  `run-userland-tcg.sh` — on QEMU ≥7.x the gate exercises the same
+  device model as the lane's evidence runner (REV-TCG-GATE n-TG-2).
 * Staging is manifest-driven (`tools/manifest.py members`) — the gate
   tracks the default profile as the manifest evolves; `optional =
   "yes"` members (assistant) stage only under `--with-assistant`.
+  init's own build features default to its manifest row's declared
+  `features` (env override: `TCG_SMOKE_INIT_FEATURES`); kernel features
+  stay env-pinned (`TCG_SMOKE_KERNEL_FEATURES`) because the kernel is
+  not a manifest member (REV-TCG-GATE n-TG-3).
 * TCG timing: boot-to-prompt is minutes, not KVM-seconds; the default
   `--timeout 900` is a safety rail — the poll loop early-exits as soon
   as the marker set completes (or fast-fails on the first forbidden
@@ -136,7 +168,57 @@ tools/check-boot-smoke.sh --log out.log --keep
 ```
 
 Artifacts land under `target/runs/boot-smoke-<stamp>/` (serial log,
-`boot-smoke.cmd.txt` sidecar, build log, ESP tree).
+`boot-smoke.cmd.txt` sidecar, build log, ESP tree). The sidecar's
+`TREE: dirty|clean` (git porcelain) + `FLAGS:` record pin provenance
+to the tested tree, not just the checked-out commit (REV-TCG-GATE
+n-TG-4); non-numeric `--timeout`/`--memory`/probe tunables exit 3
+(HARNESS-FAIL) instead of escaping the documented 0/2/3 vocabulary
+via a bare `set -e` exit (n-TG-6 — other unguarded failures such as
+mkdir/cp remain a rare cosmetic residual). `kill_qemu` escalates
+TERM → bounded wait → KILL so teardown itself is bounded (n-TG-1).
+
+Known-shape disclosures (n-TG-5, n-TG-7): under the current kernel
+the claim binds the moment a live thread holds a COM1-intersecting
+range — which is precisely what console needs to emit `veridian> ` —
+so unclaimed mode is reachable only on a profile/kernel without the
+diversion; it is kept as a fail-closed hedge, not a live alternative.
+And a marker line CAN splice mid-print with a racing domain's output
+(observed live: `'vfs_server.elf[VBLK] boot arg0=...`) — n-TG-7's
+fail-closed flake is now closed by corr/tcg-gate-r1: multi-print
+markers are encoded as `|`-joined atomic fragments (one `print()`
+call each), matched at non-decreasing line numbers, so an
+interleaved write can no longer void the marker or starve probe
+injection.
+
+Second-run shape disposed (REV-TCG-GATE note, investigated live on
+this lane): "RX answered but pm/vfs/blk registered absent" was TWO
+gate artifacts, not a product bug. (a) The gate passed `-vga none`,
+which deletes the VGA PCI function and shifts every auto-assigned
+q35 slot down one — virtio-blk landed at 00:02.0 while
+`DRIVER_DOMAINS` claims the DMAR-joined endpoint record at BDF
+0x1800 (00:03.0), so the spawn failed `[loader] request does not
+resolve against inventory; spawn denied`, cascading to blk absent →
+vfs never mounted/registered → pm never spawned. Headless mode now
+uses `-display none` only, matching `run-userland-tcg.sh`'s device
+layout (VGA@00:01.0, e1000@00:02.0, virtio-blk@00:03.0 — verified on
+the wire). (b) is the interleave artifact above. Product side is
+sound: with the correct layout the blk claim resolves, D1 mounts,
+and `hello.txt` reads back over real virtio-blk.
+
+**Residual flagged for a follow-up lane** (corr/tcg-gate-r1 live
+runs): with the corrected layout, blk/vfs/console/shell/tmpfs all
+register and `ls` answers with the real namespace listing — but `pm`
+(+ its `spawn` name) stayed absent for the full 900s extended probe
+window while every sibling service registered inside ~2min. Either
+pm's delegation-pack build/boot is deeper under TCG than the window,
+or pm's post-claim spawn hit a silent deny/wedge whose prints sit in
+the held ring — the wire cannot separate the two (by design: claim
+mode is exactly when SYS_PRINT diverts). Suggested follow-up: boot a
+profile that leaves COM1 unclaimed, or read the held ring via the
+gdb stub / `dump_held_ring`, to recover pm's spawn-side diagnostics.
+The gate's classification is correct either way —
+`probe_answers_unmatched=1` BOOT-FAIL is the honest verdict until pm
+registers.
 
 ## First observed result (lane-time run, base 1580fe7c)
 
