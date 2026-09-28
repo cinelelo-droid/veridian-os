@@ -41,8 +41,7 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
-    cnode_revoke, decode_cap_transfer_window, print, retype, signal, tcb_bind_thread,
-    thread_arg0, wait, yield_now,
+    cnode_revoke, decode_cap_transfer_window, print, signal, thread_arg0, wait, yield_now,
 };
 use libveridian::types::{
     Capability, CapRights, CapType, CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
@@ -58,20 +57,18 @@ use veridian_shared::d3_contract::{
     D3_OP_NEXT, D3_OP_STORE_CHUNK,
     D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
     D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
-    D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_READ_ONLY, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
+    D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_READ_ONLY, D3_VFS_ERR_TOO_MANY_FDS,
+    D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
     D3_VFS_LS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK,
     D3_VFS_SEEK, D3_VFS_SEEK_CUR, D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE,
     D3_VFS_STAT, D3_VFS_TYPE_FILE, D3_VFS_WRITE,
 };
 use veridian_shared::d3_session::D3SessionTable;
 use veridian_shared::slot_layout::{
-    DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROBE_TCB_SLOT,
-    DOMAIN_SERVICE_PROVIDER_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
-    DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+    DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
-use veridian_shared::syscall_abi::{
-    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, TCB_SIZE_BITS, is_lapse_word,
-};
+use veridian_shared::syscall_abi::is_lapse_word;
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
     SeekWhence, VfsClient, VfsError, VfsResult,
@@ -479,21 +476,6 @@ fn serve(
     door: u64,
 ) -> ! {
     let mut client = VfsClient::new(ProcessId::new(7), transport);
-    // U-corr2 (M-U2-2): the sweep's liveness probe — a scratch TCB
-    // self-retyped once from the bootstrap Untyped into
-    // DOMAIN_SERVICE_PROBE_TCB_SLOT. `SYS_TCB_BIND_THREAD` fails iff
-    // the tid→thread table has no entry (dead) and is read-only on
-    // the probed thread — the scratch TCB is never priority-
-    // configured, so the bind applies nothing (a-wave4-corr/
-    // m-WAVE4-3). Unarmed → no sweep → sessions-full stands
-    // (conservative: nothing reclaimed without proof).
-    let probe_armed = retype(
-        CSPACE_BOOTSTRAP_UNTYPED_SLOT,
-        DOMAIN_SERVICE_PROBE_TCB_SLOT,
-        CAP_TYPE_TCB,
-        TCB_SIZE_BITS as u64,
-        1,
-    ) == 0;
     let mut out = [0u64; 16];
     let mut w0 = recv_out(door, &mut out, 0);
     loop {
@@ -520,49 +502,22 @@ fn serve(
             D3_VFS_HELLO => {
                 match sess.bind(tid) {
                     Ok(_) => D3_OP_ACK,
-                    Err(_) => {
-                        // U-corr2 (M-U2-2): admission sweeps dead
-                        // holders before refusing — a killed/exited
-                        // client leaks its slot forever otherwise. A
-                        // PROVEN-dead tid's session is released
-                        // exactly as its own CLOSE would; a
-                        // parked-but-alive holder is a legitimate
-                        // lease — parking is not death — so a
-                        // still-full table still answers
-                        // sessions-full.
-                        if probe_armed {
-                            for idx in 0..D3_VFS_MAX_SESSIONS {
-                                if let Some(dead_tid) = sess.bound_tid(idx) {
-                                    if tcb_bind_thread(
-                                        DOMAIN_SERVICE_PROBE_TCB_SLOT,
-                                        dead_tid,
-                                    )
-                                    .is_err()
-                                    {
-                                        if let Some(dead) = sess.release(idx) {
-                                            for fd in dead.fds {
-                                                if fd != 0 {
-                                                    let _ = client.close(
-                                                        FileDescriptor::new(fd as i32 - 1),
-                                                    );
-                                                }
-                                            }
-                                        }
-                                        unsafe {
-                                            (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
-                                        }
-                                        print("[VFS] d3 session reaped\n");
-                                    }
-                                }
-                            }
-                        }
-                        match sess.bind(tid) {
-                            Ok(_) => D3_OP_ACK,
-                            Err(code) => {
-                                err_marker(w0, "sessions-full");
-                                d3_vfs_err(code)
-                            }
-                        }
+                    Err(code) => {
+                        // corr-vfs-reap/F-AVS-1: the dead-holder sweep
+                        // is retired — its liveness oracle was a TCB
+                        // bind on an R|W|G scratch, which fails every
+                        // foreign tid on AUTHORITY (the kernel's
+                        // cross-root REVOKE gate), never on death, so
+                        // a full table reaped LIVE sessions. This
+                        // domain holds no confirmed-dead oracle for a
+                        // foreign tid: a bound-TCB exit-status read
+                        // needs the same authority the bootstrap
+                        // rights ceiling denies, and no tid-existence
+                        // check exists on the wire. Nothing reaps
+                        // without proof — a dead holder's slot is
+                        // reclaimed only by its own D3_OP_CLOSE.
+                        err_marker(w0, "sessions-full");
+                        d3_vfs_err(code)
                     }
                 }
             }
@@ -676,6 +631,18 @@ fn serve_op(
                 FileMode::empty(),
             );
             match response {
+                // corr-vfs-reap/F-AVS-2: `fd.0` is a slot in the
+                // GLOBAL fd_table shared by all sessions — the wire
+                // only names 0..D3_VFS_MAX_FDS, so a transport mint
+                // at or past the bound would reply a handle every op
+                // gate refuses bad-handle (unclosable until session
+                // teardown). Refuse-and-close before it reaches the
+                // session table.
+                Ok(fd) if fd.0 as u64 >= D3_VFS_MAX_FDS as u64 => {
+                    let _ = client.close(fd);
+                    err_marker(op, "too-many-fds");
+                    d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS)
+                }
                 Ok(fd) => match sess.add_fd(idx, fd.0 as u64 + 1) {
                     Ok(()) => fd.0 as u64,
                     Err(code) => {
@@ -1038,7 +1005,11 @@ fn domain_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
         for i in 0..D3_CHUNK_DATA_WORDS {
             let base = off + i * 8;
             let mut word_bytes = [0u8; 8];
-            word_bytes.copy_from_slice(&data[base..base + 8]);
+            // corr-vfs-reap/F-AVS-3: the tail zero-pads — a %512-clean
+            // length whose end isn't 48-aligned must not index past
+            // `data` (bounded copy; residue stays 0 on the wire).
+            let take = data.len().saturating_sub(base).min(8);
+            word_bytes[..take].copy_from_slice(&data[base..base + take]);
             msg[2 + i] = u64::from_le_bytes(word_bytes);
         }
         // A resend rewrites the same stage window — idempotent.
@@ -1209,7 +1180,10 @@ fn provider_write_range(_ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
         for i in 0..D3_CHUNK_DATA_WORDS {
             let base = off + i * 8;
             let mut word_bytes = [0u8; 8];
-            word_bytes.copy_from_slice(&data[base..base + 8]);
+            // corr-vfs-reap/F-AVS-3: see domain_write_range — bounded
+            // tail copy, zero-padded past `data`.
+            let take = data.len().saturating_sub(base).min(8);
+            word_bytes[..take].copy_from_slice(&data[base..base + take]);
             msg[2 + i] = u64::from_le_bytes(word_bytes);
         }
         let rsp = mbx_call(msg);

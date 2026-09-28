@@ -122,7 +122,7 @@ mod tests {
         for (f, want) in [
             ("registry/src/main.rs", 8usize /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */),
             ("pm/src/spawn_door.rs", 4 /* Re-aim (registry-lease): +1 sweep_dead_domains domain probe */),
-            ("vfs_server/src/main.rs", 2),
+            ("vfs_server/src/main.rs", 0 /* Re-aim (corr-vfs-reap): F-AVS-1 — bind-as-liveness-oracle retired; no probe calls remain */),
             ("tmpfs/src/main.rs", 2),
         ] {
             assert_eq!(
@@ -202,7 +202,7 @@ mod tests {
         for (f, needle, want) in [
             ("pm/src/spawn_door.rs", "SPAWN_ERR_", 34usize /* Re-aim (spawn-runv): +7 — RUNV/ARG arms' typed refusals */ /* Re-aim (merge registry-lease): +1 */ /* Re-aim (merge fix): -1 stray op_run duplicate removed */), /* Re-aim (merge registry-lease): +1 notify/deadline refusal */ /* Re-aim (door9-corr): 34 -> 33 — the mangled registry-lease merge resolution had duplicated one op_run arm's refusals; each refusal site is counted once at the repaired shape */ /* Re-aim (pm-internals-r1-corr): +1 — F-PMINT-2 provenance gate adds a SPAWN_ERR_NOT_SPAWNED arm in op_kill */
 
-            ("vfs_server/src/main.rs", "D3_VFS_ERR_", 31),
+            ("vfs_server/src/main.rs", "D3_VFS_ERR_", 33 /* Re-aim (corr-vfs-reap): +2 — F-AVS-2 TOO_MANY_FDS import + refuse site */),
             ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40), /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */
             ("assistant/src/main.rs", "ASSIST_ERR_", 70),
             ("console/src/main.rs", "CONSOLE_ERR_", 10),
@@ -234,7 +234,7 @@ mod tests {
             ("pm/src/proc_table.rs", 310 /* Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned provenance field + mark_* gates + F-PMINT-7 empty-name refusal */ /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */ /* Re-aim (door-3-l1): +28 — name_field_pull_safe funnel guard (L-D3R-1) */),
             ("pm/src/spawn_pool.rs", 398), /* Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5 pm-root doc relabels + F-PMINT-6 used[index] guard in */ /* Re-aim (pm-domain): init->pm move */ /* Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof */ /* Re-aim (door-3-l2): +25 — shared budget_*_words enumerators consumed by both arm_budget and the proof */
             ("registry/src/main.rs", 680 /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */), /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */ /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
-            ("vfs_server/src/main.rs", 1241), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
+            ("vfs_server/src/main.rs", 1215), /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */ /* Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 */
             ("tmpfs/src/main.rs", 806),       /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */ /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 543),
             ("assistant/src/main.rs", 3519), /* Re-aim (userland-rt-r1): -8 — the door loop's revoke/request legs ride the shared helpers (A-AURT-12) */

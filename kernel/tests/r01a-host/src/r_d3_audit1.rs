@@ -602,10 +602,12 @@ mod tests {
             "blk's STORE_CHUNK checked-add moved"
         );
         // Stage sweeps on both providers (CLOSE + sweep fills).
-        for (name, src) in [("vfs", &vfs), ("tmpfs", &tmp)] {
+        // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — vfs
+        // carries only the CLOSE fill now; tmpfs keeps sweep + CLOSE.
+        for (name, src, want) in [("vfs", &vfs, 1usize), ("tmpfs", &tmp, 2)] {
             assert_eq!(
                 src.matches("SESS_STAGE))[idx].fill(0);").count(),
-                2,
+                want,
                 "{name} lost a stage-clear site"
             );
         }

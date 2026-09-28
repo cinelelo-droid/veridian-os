@@ -284,16 +284,24 @@ mod tests {
     fn probe_liveness_pattern_pinned() {
         assert!(read_anchor(SLOT_LAYOUT).contains("DOMAIN_SERVICE_PROBE_TCB_SLOT"));
         assert!(read_anchor(SPAWN_POOL).contains("SPAWN_DOOR_PROBE_TCB_SLOT"));
-        for (f, name) in [
-            (read_anchor(VFS), "vfs_server"),
-            (read_anchor(TMPFS), "tmpfs"),
-        ] {
+        // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs_server's probe
+        // — a scratch TCB minted R|W|G can never carry the REVOKE a
+        // cross-root bind needs, so the probe answered "dead" for
+        // live sessions and no confirmed-dead oracle exists on this
+        // wire. tmpfs keeps the (unrepaired, A-AVS-14) idiom.
+        {
+            let f = read_anchor(TMPFS);
             for needle in [
                 "DOMAIN_SERVICE_PROBE_TCB_SLOT",
                 "tcb_bind_thread(",
             ] {
-                assert!(f.contains(needle), "{name} lost probe needle `{needle}`");
+                assert!(f.contains(needle), "tmpfs lost probe needle `{needle}`");
             }
+            let v = read_anchor(VFS);
+            assert!(
+                !v.contains("tcb_bind_thread("),
+                "vfs_server's probe-is-death oracle returned"
+            );
         }
         let spawn = read_anchor(SPAWN_DOOR);
         for needle in [
