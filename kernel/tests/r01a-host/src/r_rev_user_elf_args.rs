@@ -78,6 +78,8 @@ mod tests {
     const SHELL: &str = "shell/src/main.rs";
     const RUNNER: &str = "tools/run-u-corr2-tcg.sh";
     const TU10: &str = "kernel/tests/r01a-host/src/track_u10.rs";
+    const VFS: &str = "vfs_server/src/main.rs";
+    const TMPFS: &str = "tmpfs/src/main.rs";
     const SERIAL: &str = "kernel/logs/track-u-elf-args/logs/track-u-echo.serial.log";
     const CORR2_LOG: &str = "kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.log";
     const CORR2_CMD: &str = "kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.cmd.txt";
@@ -325,6 +327,37 @@ mod tests {
             f.contains("reason=no-argv") || f.contains("argc==0"),
             "echo still exits 0 quietly on a no-argv (RUN) spawn"
         );
+    }
+
+    #[test]
+    fn defect_post_wavec_corr2_trigger_is_wire_invisible() {
+        let log = read_anchor(CORR2_LOG);
+        assert!(log.contains("[uart] claimed by"));
+        assert!(!log.contains("[CONSOLE] irq4 armed"));
+        let runner = read_anchor(RUNNER);
+        assert!(runner.contains("printf '\\n' >&8"));
+        assert!(
+            !runner.contains("wait_marker \"$iter_log\" \"[CONSOLE] irq4 armed\""),
+            "the LF feed waits for a held-ring SYS_PRINT marker absent from COM1"
+        );
+    }
+
+    #[test]
+    fn defect_post_wavec_corr2_chains_require_retired_reap_events() {
+        assert!(!read_anchor(SPAWN_DOOR).contains("pm epoch reclaimed dead-tid"));
+        assert!(!read_anchor(VFS).contains("d3 session reaped"));
+        assert!(!read_anchor(TMPFS).contains("d3 session reaped"));
+        let runner = read_anchor(RUNNER);
+        for marker in [
+            "\"[SPAWN] pm epoch reclaimed dead-tid\"",
+            "\"[VFS] d3 session reaped\"",
+            "\"[TMPFS] d3 session reaped\"",
+        ] {
+            assert!(
+                !runner.contains(marker),
+                "corr2 still requires an event removed from the current guest: {marker}"
+            );
+        }
     }
 
     /// Post-review census truth: the reviewed template's central-table
