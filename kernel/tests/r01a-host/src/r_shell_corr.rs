@@ -340,7 +340,8 @@ mod tests {
         }
         let f = flat(&shell);
         for needle in [
-            "fnpush_str_lim(buf:&mut[u8],n:usize,s:&[u8],clip:&mutbool)->usize{letroom=buf.len().saturating_sub(n.min(buf.len()));letw=s.len().min(room);buf[n..n+w].copy_from_slice(&s[..w]);*clip|=w<s.len();n+w}",
+            "fnpush_str_lim(buf:&mut[u8],n:usize,s:&[u8],clip:&mutbool)->usize{", /* Re-aim (shell-surface-r1-corr): F-SS-8 — the body clamps an over-cursor call, the old saturating_sub shape re-derived */ 
+            "letn=n.min(buf.len());letroom=buf.len()-n;letw=s.len().min(room);buf[n..n+w].copy_from_slice(&s[..w]);*clip|=w<s.len();n+w",
             "fnpush_dec_lim(buf:&mut[u8],n:usize,v:u64,clip:&mutbool)->usize",
         ] {
             assert!(f.contains(needle), "shell lost `{needle}`");

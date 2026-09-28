@@ -386,7 +386,8 @@ mod tests {
         }
         let f = flat(&shell);
         assert!(
-            f.contains("fnpush_str_lim(buf:&mut[u8],n:usize,s:&[u8],clip:&mutbool)->usize{letroom=buf.len().saturating_sub(n.min(buf.len()));")
+            f.contains("fnpush_str_lim(buf:&mut[u8],n:usize,s:&[u8],clip:&mutbool)->usize{") /* Re-aim (shell-surface-r1-corr): F-SS-8 — n<=len clamp */
+                && f.contains("letn=n.min(buf.len());letroom=buf.len()-n;letw=s.len().min(room);buf[n..n+w].copy_from_slice(&s[..w]);*clip|=w<s.len();n+w")
                 && f.contains("fnpush_dec_lim(buf:&mut[u8],n:usize,v:u64,clip:&mutbool)->usize"),
             "the bounded push helpers drifted"
         );

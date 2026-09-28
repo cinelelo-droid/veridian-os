@@ -1,7 +1,9 @@
 //! r_audit_shellsurf — lane audit/shell-surface (audit-shell-surface):
 //! hostile, mechanism-level audit of `shell/src/main.rs` as a unit
-//! (post-envp/post-ps tree, 17,007 lines) on base `acf08f03`.
-//! Report of record: `docs/audits/AUDIT-SHELL-SURFACE.md`.
+//! (post-envp/post-ps tree, 17,007 lines at audit; 17,212 after the
+//! corr/shell-surface-r1 repairs) on base `acf08f03`.
+//! Report of record: `docs/audits/AUDIT-SHELL-SURFACE.md`;
+//! corrective of record: `docs/corr/SHELL-SURFACE-R1.md`.
 //!
 //! Verdict REVISE — `0c/2M/3m/7n`:
 //!
@@ -41,10 +43,12 @@
 //!               silent `lens[n] < LINE_CAP` drop + stale U36
 //!               getopts-class doc.
 //!
-//! Defect pins assert the FIXED shape and FAIL on this tree (5
-//! expected failures, named in the sidecar). Presence pins hold the
-//! verified invariants. `| audit-shell-surface |` is the TRACK-U
-//! END row; `kernel/logs/solo-integration/audit-shell-surface.cmd.txt`
+//! The defect pins asserted the FIXED shape and failed on the
+//! audited tree — corr/shell-surface-r1 landed the repairs and
+//! re-derived these pins at repaired truth (all 5 findings closed
+//! by mechanism; the 7 n-notes closed or dispositioned).
+//! Presence pins hold the verified invariants. `| audit-shell-surface |`
+//! is a TRACK-U row; `kernel/logs/solo-integration/audit-shell-surface.cmd.txt`
 //! carries the verbatim gate tails.
 //!
 //! This file's `fn` bodies carry the \n    fn  terminator pattern —
@@ -65,49 +69,65 @@ mod tests {
         "kernel/logs/solo-integration/audit-shell-surface.cmd.txt";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
-    /// F-SS-1 — the `!n` spec fold must not wrap: the raw
-    /// `n * 10 + digit` fold (the only unchecked numeric fold in the
-    /// module — every sibling uses checked_/saturating_/`.parse()`)
-    /// is gone. Asserts removal; fails while the unchecked fold is
-    /// still there.
+    /// F-SS-1 — CLOSED by corr/shell-surface-r1: the `!n` spec fold
+    /// is checked (`checked_mul`/`checked_add`), so an over-long
+    /// digits spec refuses `history: no such entry` instead of
+    /// wrap-dispatching a stored command.
+    /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
+       repaired truth — the unchecked fold must stay gone. */
     #[test]
     fn f_ss_1_bang_fold_checked() {
         let s = read_anchor(SRC);
         assert!(
             !s.contains("n = n * 10 + (b - b'0') as usize"),
-            "F-SS-1 unfixed: u28_expand !n fold still wraps unchecked"
+            "F-SS-1 regression: u28_expand !n fold wraps unchecked"
+        );
+        assert!(
+            s.contains("checked_mul(10)")
+                && s.contains("checked_add((b - b'0') as usize)"),
+            "F-SS-1: !n fold lost its checked shape"
         );
     }
 
-    /// F-SS-2 — the pipeline executor must refuse (or isolate) a
-    /// nested `dispatch_line` while a pipeline is armed: the fixed
-    /// shape carries a `pipe: nested` typed refusal at the PIPE_*
-    /// reset in `u23_run_segment`.
+    /// F-SS-2 — CLOSED by corr/shell-surface-r1: a nested
+    /// `dispatch_line` that reaches the pipeline executor while an
+    /// outer stage's PIPE_* statics are armed refuses `pipe:
+    /// nested` typed at the `u23_run_segment` reset — no reset runs
+    /// against live capture state.
+    /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
+       repaired truth — the `pipe: nested` refusal must stay. */
     #[test]
     fn f_ss_2_pipe_nested_guarded() {
         let s = read_anchor(SRC);
         assert!(
             s.contains("pipe: nested"),
-            "F-SS-2 unfixed: no nested-dispatch guard on the PIPE_* reset"
+            "F-SS-2 regression: nested-dispatch guard gone from the PIPE_* reset"
         );
     }
 
-    /// F-SS-3 — a `$(` expansion while an outer PIPE_CAP is armed
-    /// must refuse (or swap the capture order): the fixed shape
-    /// carries a `subst: nested` typed refusal in the `$(` arm.
+    /// F-SS-3 — CLOSED by corr/shell-surface-r1: a `$(` expansion
+    /// while an outer PIPE_CAP/PIPE_IN_ACTIVE is armed refuses
+    /// `subst: nested` (U19ExpandErr::SubstNested) — the inner
+    /// dispatch can no longer write the outer stage's PIPE_OUT
+    /// while the splice goes empty.
+    /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
+       repaired truth — the `subst: nested` refusal must stay. */
     #[test]
     fn f_ss_3_subst_under_pipe_guarded() {
         let s = read_anchor(SRC);
         assert!(
-            s.contains("subst: nested"),
-            "F-SS-3 unfixed: no guard on $( ) under an armed PIPE_CAP"
+            s.contains("subst: nested") && s.contains("SubstNested"),
+            "F-SS-3 regression: guard gone from $( ) under an armed PIPE_CAP"
         );
     }
 
-    /// F-SS-4 — interactive input under capture must refuse: the
-    /// fixed shape gates the `con_read_line` consumers on SUBST_CAP
-    /// (the `read` verb's own posture). Pin the `cmd_edit` body and
-    /// the confirm `propose` body on the gate.
+    /// F-SS-4 — CLOSED by corr/shell-surface-r1: the interactive
+    /// `con_read_line` consumers carry `read`'s own capture gate —
+    /// `cmd_edit` refuses `edit: no-stdin` before its sub-REPL arms
+    /// and `propose` denies with `confirm: no-stdin` evidence under
+    /// PIPE_CAP/SUBST_CAP/SCRIPT_CAP.
+    /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
+       repaired truth — both gates must stay. */
     #[test]
     fn f_ss_4_interactive_under_capture_gated() {
         let s = read_anchor(SRC);
@@ -119,8 +139,8 @@ mod tests {
             .next()
             .unwrap_or("");
         assert!(
-            edit.contains("SUBST_CAP"),
-            "F-SS-4 unfixed: cmd_edit runs its sub-REPL under SUBST_CAP"
+            edit.contains("SUBST_CAP") && edit.contains("no-stdin"),
+            "F-SS-4 regression: cmd_edit's sub-REPL lost its capture gate"
         );
         let propose = s
             .split("fn propose")
@@ -130,15 +150,18 @@ mod tests {
             .next()
             .unwrap_or("");
         assert!(
-            propose.contains("SUBST_CAP"),
-            "F-SS-4 unfixed: confirm prompt reads blind under SUBST_CAP"
+            propose.contains("SUBST_CAP") && propose.contains("no-stdin"),
+            "F-SS-4 regression: confirm prompt reads blind under SUBST_CAP"
         );
     }
 
-    /// F-SS-5 — a quoted `$(` must be grammar-judged at scan time
-    /// like an unquoted one: the fixed shape's quote arm carries the
-    /// `$(` check (a `b'$'` probe / `u25_subst_close` call inside the
-    /// `quote != 0` branch of `dispatch_line`'s scan).
+    /// F-SS-5 — CLOSED by corr/shell-surface-r1: a quoted `$(` is
+    /// grammar-judged at scan time like an unquoted one — the quote
+    /// arm of `dispatch_line`'s scan carries the `u25_subst_close`
+    /// check, so `subst: unclosed`/`too deep` refuse the whole line
+    /// before any segment dispatches.
+    /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
+       repaired truth — the scan-time quote-arm check must stay. */
     #[test]
     fn f_ss_5_quoted_subst_judged_at_scan() {
         let s = read_anchor(SRC);
@@ -160,7 +183,7 @@ mod tests {
             .unwrap_or("");
         assert!(
             quote_arm.contains("b'$'") || quote_arm.contains("u25_subst_close"),
-            "F-SS-5 unfixed: quote arm still skips the $( grammar check"
+            "F-SS-5 regression: quote arm skips the $( grammar check"
         );
     }
 
@@ -312,7 +335,9 @@ mod tests {
     fn audited_surface_census() {
         let root = repo_root();
         let text = std::fs::read_to_string(root.join(SRC)).expect("shell unreadable");
-        assert_eq!(text.lines().count(), 17007, "shell/src/main.rs LoC drifted");
+        /* Re-aim (shell-surface-r1-corr): the five closures + n-note
+           repairs grew the surface to 17,212 lines. */
+        assert_eq!(text.lines().count(), 17212, "shell/src/main.rs LoC drifted");
         let r = read_anchor(REPORT);
         assert!(r.contains("0c/2M/3m/7n"), "report verdict string missing");
         for fid in [

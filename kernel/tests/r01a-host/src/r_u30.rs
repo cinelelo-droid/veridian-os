@@ -174,9 +174,10 @@ mod tests {
             "u23_delim must admit `esac`"
         );
         // The stray family admits the construct heads + closers.
+        // Re-aim (shell-surface-r1-corr): `elif` joined — F-SS-9.
         assert!(
             f.contains(
-                "\"if\"|\"for\"|\"while\"|\"then\"|\"else\"|\"fi\"|\"do\"|\"done\"|\"in\"|\"case\"|\"esac\"=>{"
+                "\"if\"|\"for\"|\"while\"|\"then\"|\"else\"|\"elif\"|\"fi\"|\"do\"|\"done\"|\"in\"|\"case\"|\"esac\"=>{"
             ),
             "the stray row must admit `case`/`esac`"
         );

@@ -238,7 +238,8 @@ mod tests {
             ev.matches("assert_eq!(files, 58").count(),
             1,
             "terminator census not at merged truth 58"
-        ); /* Re-aim (audit-shell-surface): r_audit_shellsurf joins the
+        );
+        /* Re-aim (audit-shell-surface): r_audit_shellsurf joins the
               terminator carrier set — merged truth 57 -> 58 */
         // Live recount of the same carrier set — the needle is built,
         // not literal, so this pin file does not join the census.
@@ -266,6 +267,8 @@ mod tests {
         // Re-aim (merge audit/merge-9): live truth moved to 57
         // (rev-shell-envp-r1-1 + door-3-l2 + shell-envp-r2 + door-3-l2-rev
         // + rev-shell-envp-r2-1 carriers).
+        // Re-aim (shell-surface-r1-corr): held at 58 — the corr pin
+        // file does not carry the pattern literal.
         assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live

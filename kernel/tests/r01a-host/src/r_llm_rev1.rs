@@ -1041,7 +1041,9 @@ mod tests {
         // same walker — a 4th call site.
         // Re-aim (u33): the `$((expr))` arm closes its span via the
         // same walker — a 5th call site.
-        assert_eq!(shell_flat.matches("u25_subst_close(").count(), 5);
+        // Re-aim (shell-surface-r1-corr): dispatch_line's quote arm
+        // judges a quoted `$(` via the same walker — a 6th call site.
+        assert_eq!(shell_flat.matches("u25_subst_close(").count(), 6);
 // Re-aim (u30): `u30_arm_head` skips `$(…)` spans via the
 // Re-aim (u33): the `$((expr))` arm closes its span via the
         // Re-aim (u30): `u30_expand` wraps u19_expand for the

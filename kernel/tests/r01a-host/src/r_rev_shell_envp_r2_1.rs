@@ -271,16 +271,18 @@ mod tests {
     }
 
     /// Post-fix truth verified independently: live SHELL recount ==
-    /// 17_007 and BOTH central cells agree; the corr pin file's own
+    /// Re-aim (shell-surface-r1-corr): 17_212 and BOTH central cells agree; the corr pin file's own
     /// census pin asserts the same; MODS/ROWS admit the corr lane at
     /// sorted position; the review file's defect pin was re-derived to
     /// the landed shape.
     #[test]
     fn census_and_reaims_at_post_fix_truth() {
         let shell = read_anchor(SHELL);
-        assert_eq!(shell.lines().count(), 17_007, "SHELL LoC drifted");
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17007)");
-        assert_eq!(crate::current_value("census:SHELL_k"), "17_007");
+        /* Re-aim (shell-surface-r1-corr): SHELL grew to 17_212 —
+           F-SS-1..5 closures + n-notes. */
+        assert_eq!(shell.lines().count(), 17_212, "SHELL LoC drifted");
+        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17212)");
+        assert_eq!(crate::current_value("census:SHELL_k"), "17_212");
         let corr = read_anchor(CORR_PINS);
         assert!(corr.contains("fn census_cells_at_post_fix_truth"));
         assert!(corr.contains("fn run_name_gated_pre_bound_pre_door"));
