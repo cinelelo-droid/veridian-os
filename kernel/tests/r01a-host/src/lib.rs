@@ -10507,6 +10507,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib2",
         "r_contrib3",
         "r_contrib4",
+        // Re-aim (corr2-echo-envp-argc0-nits): this lane's mod admitted sorted.
+        "r_corr2_echo_envp_argc0_nits",
         // Re-aim (corr-echo-envp-argc0-nits): this lane's mod admitted sorted.
         "r_corr_echo_envp_argc0_nits",
         "r_d3_audit1",
@@ -11118,6 +11120,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r1-rev-1 |",
         "| conf-r2-corr |",
         "| conf-r2-rev-1 |",
+        // Re-aim (corr2-echo-envp-argc0-nits): this lane's ledger row admitted sorted.
+        "| corr2-echo-envp-argc0-nits |",
         // Re-aim (corr-echo-envp-argc0-nits): this lane's ledger row admitted sorted.
         "| corr-echo-envp-argc0-nits |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -13064,3 +13068,12 @@ pub mod r_corr_echo_envp_argc0_nits;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev2_corr_echo_envp_argc0_nits;
+
+// Corrective closing the re-review's m-RCEN-1..3 + n-RCEN-4: `seen`
+// binds the bare0 pid, the flood ACK is window-bound to the flooded
+// run's output region, the flood premise is wire-attested, and the
+// doc/census prose is re-aimed. Pins at
+// kernel/tests/r01a-host/src/r_corr2_echo_envp_argc0_nits.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr2_echo_envp_argc0_nits;

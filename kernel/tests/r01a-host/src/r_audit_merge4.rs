@@ -195,7 +195,7 @@ mod tests {
             assert!(am2.contains(needle), "r_audit_merge2 census pin missing {needle}");
         }
         let st = read_anchor("kernel/tests/r01a-host/src/r_succ_table_corr.rs");
-        for needle in ["fn disjunct_census_is_17", "fn no_residual_literal_disjuncts"] {
+        for needle in ["fn disjunct_census_is_18", "fn no_residual_literal_disjuncts"] { /* Re-aim (corr2-echo-envp-argc0-nits): disjunct census prose -> 18 */
             assert!(st.contains(needle), "r_succ_table_corr missing {needle}");
         }
     }

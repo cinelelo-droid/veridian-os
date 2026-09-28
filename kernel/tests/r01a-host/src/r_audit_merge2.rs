@@ -35,11 +35,11 @@ mod tests {
     /// pruning) without a corrective touching this pin. Census rule:
     /// for each `assert!(`/`assert_eq!(` site in the pin sources, the
     /// body up to the next `);` contains a `||` disjunct over
-    /// `.contains(` AND a `Re-aim (` marker. Measured: 17.
+    /// `.contains(` AND a `Re-aim (` marker. Measured: 18.
     /// Re-aim (succ-table): the 62 literal-value admissions and the
     /// 94 needle alternates are exact now — routed through
     /// `crate::current_value` / `crate::SUCCESSORS_SIZES*` /
-    /// `crate::expected_*` in lib.rs. Only the 17 sanctioned
+    /// `crate::expected_*` in lib.rs. Only the 18 sanctioned
     /// END-successor disjuncts remain.
     #[test]
     fn disjunct_admission_census_exact() {

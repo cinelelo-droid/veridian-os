@@ -40,7 +40,7 @@ plus an empty-tail check refuse `run --bare echo a`.
 
 ## Gate legs (tools/check-boot-smoke.sh --echo-readback)
 
-The staged chain extends from 3 to 6 legs:
+The staged chain extends from 3 to 7 legs:
 
 | stage      | injected command                  | bound verdict              |
 |------------|-----------------------------------|----------------------------|
@@ -50,13 +50,19 @@ The staged chain extends from 3 to 6 legs:
 | envp-pos   | `run echo --envp ECHO_V=lit`      | `exited code=30` pid-bound |
 | envp-neg   | `run echo --envp ECHO_V=zzz`      | `exited code=31` pid-bound |
 | bare0      | `run --bare echo`                 | `exited code=9` pid-bound  |
+| bare-flood | `export EN_V1..8` + `run --bare echo` | `exited code=9` pid-bound |
 
 Every leg requires a fresh `spawned echo pid=N state=live` ACK before
 the next prompt and a `wait pid=N exited code=<want>` bound to that
-PID — distinct from the previous leg's PID — so a stale or recycled
-child cannot satisfy a stage. The default verification stage is now
-`bare0` (the full chain); earlier stages return early for the
-runner's incremental injection.
+PID — distinct from every earlier leg's PID (setwise `seen`) — so a
+stale or recycled child cannot satisfy a stage. The `bare-flood` leg
+floods the export table past the RUNV budget (9 marked > 8) then
+spawns `--bare`, which ships no envp and must still exit code=9 — its
+ACK/wait must land inside the flooded run's own output region (before
+the next bare prompt or injected echo), and any export-refusal output
+between the two echoes fails the stage. The default verification
+stage is now `bare-flood` (the full chain); earlier stages return
+early for the runner's incremental injection.
 
 ## What the wire attests (scope)
 
@@ -86,5 +92,5 @@ r_echo_envp_argc0;` at lib.rs END; MODS/ROWS admitted sorted) pins
 the new source shapes (verifier stages + codes, runner injections,
 echo arms, `spawn_run` + `--bare` gate), runs the Python fixture
 suite, re-verifies the committed serial at its recorded offset and
-digest, and carries the lane census (rows 436, SHELL 17_230, echo
+digest, and carries the current census (rows 440, SHELL 17_236, echo
 149, libveridian 1_732).

@@ -388,18 +388,24 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(last_mod == "pub mod r_rev2_corr_echo_envp_argc0_nits;");
+        assert!(
+            last_mod == "pub mod r_rev2_corr_echo_envp_argc0_nits;" || successor_admits(last_mod),
+            /* Re-aim (corr2-echo-envp-argc0-nits): END decl advanced */
+        );
         let ledger = read_anchor(TRACKER);
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
             .last()
             .unwrap();
-        assert!(last_row.starts_with("| rev2-corr-echo-envp-argc0-nits |"));
+        assert!(
+            last_row.starts_with("| rev2-corr-echo-envp-argc0-nits |") || successor_admits(last_row)
+            /* Re-aim (corr2-echo-envp-argc0-nits): END ledger row advanced */
+        );
         assert!(successor_admits("pub mod r_rev2_corr_echo_envp_argc0_nits;"));
         assert!(successor_admits("| rev2-corr-echo-envp-argc0-nits |"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 439, "TRACK-U row census drifted");
+        assert_eq!(rows, 440, "TRACK-U row census drifted");
 
         let sidecar = read_anchor(SIDECAR);
         for needle in [
