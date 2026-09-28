@@ -276,10 +276,13 @@ mod tests {
         );
     }
 
-    /// DEFECT m-LP-1 (doc-truth): LEAST-PRIVILEGE.md's gate table claims
+    /// DEFECT m-LP-1 (doc-truth): LEAST-PRIVILEGE.md's gate table claimed
     /// `SYS_CNODE_MINT/COPY/MOVE` need source GRANT — MOVE consults no
     /// rights on the source (bare slot index in the caller's root; the
-    /// kernel comment says so). Binds the overclaim AND the truth.
+    /// kernel comment says so). Binds the truth; the doc half is
+    /// re-derived at the corrected text (closed by corr/least-privilege-r1).
+    // Re-aim (least-privilege-r1): doc assertions flipped from the
+    // overclaim text to the corrected gate table.
     #[test]
     fn defect_move_has_no_source_grant_gate() {
         let space = read_anchor(CAP_SPACE);
@@ -297,16 +300,24 @@ mod tests {
         );
         let doc = read_anchor(DOC);
         assert!(
-            doc.contains("SYS_CNODE_MINT/COPY/MOVE` need source `GRANT`"),
-            "LEAST-PRIVILEGE.md MOVE overclaim edited — close m-LP-1"
+            !doc.contains("SYS_CNODE_MINT/COPY/MOVE` need source `GRANT`"),
+            "LEAST-PRIVILEGE.md MOVE overclaim back — m-LP-1 regressed"
+        );
+        assert!(
+            doc.contains("SYS_CNODE_MOVE` consults no right on the source"),
+            "corrected MOVE gate text missing — re-derive m-LP-1"
         );
     }
 
-    /// DEFECT m-LP-2 (doc-truth): "20 residual sites" survives no
+    /// DEFECT m-LP-2 (doc-truth): "20 residual sites" survived no
     /// recount — the literal census is 29 (13 space.rs + 3
     /// capability.rs + 2 mod.rs + 3 init/main.rs + 8 metadata), and
-    /// the doc's own category list sums to 28 (its "3 test-fixture"
-    /// bullet enumerates four sites).
+    /// the doc's own category list summed to 28 (its "3 test-fixture"
+    /// bullet enumerated four sites). The per-file census still binds;
+    /// the doc half is re-derived at the corrected figure (closed by
+    /// corr/least-privilege-r1).
+    // Re-aim (least-privilege-r1): doc assertion flipped from "20" to
+    // the recounted 29-literal census.
     #[test]
     fn defect_residual_census_figure() {
         let space = read_anchor(CAP_SPACE);
@@ -335,8 +346,16 @@ mod tests {
         );
         let doc = read_anchor(DOC);
         assert!(
-            doc.contains("20 `CapRights::ALL` sites remain"),
-            "LEAST-PRIVILEGE.md census figure edited — close m-LP-2"
+            !doc.contains("20 `CapRights::ALL` sites remain"),
+            "LEAST-PRIVILEGE.md stale '20' census back — m-LP-2 regressed"
+        );
+        assert!(
+            doc.contains("29 `CapRights::ALL` literals remain"),
+            "corrected census figure missing — re-derive m-LP-2"
+        );
+        assert!(
+            doc.contains("4 kernel test-fixture literals in `capability.rs`/`mod.rs`"),
+            "corrected fixture count (4, not 3) missing — re-derive m-LP-2"
         );
     }
 
