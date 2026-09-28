@@ -10647,6 +10647,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pm_failure_domain",
         // Re-aim (pm-failure-domain-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_pm_failure_domain_r1",
+        // Re-aim (pm-failure-domain-r2-rev-1): re-review pin file admitted sorted.
+        "r_rev_pm_failure_domain_r2",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11086,6 +11088,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-failure-domain-r1-rev-1 |",
         // Re-aim (pm-failure-domain-r2): r2 corrective ledger row admitted sorted.
         "| pm-failure-domain-r2 |",
+        // Re-aim (pm-failure-domain-r2-rev-1): re-review ledger row admitted sorted.
+        "| pm-failure-domain-r2-rev-1 |",
         // Re-aim (pm-failure-domain-rev-1): review ledger row admitted sorted.
         "| pm-failure-domain-rev-1 |",
 
@@ -12215,3 +12219,25 @@ pub mod r_rev_least_privilege;
 // SYS_FRAME_MAP/PROTECT doors. Review defect pins re-derived at the
 // corrected text.
 pub mod r_least_privilege_r1;
+
+// Re-aim (pm-failure-domain-r2-rev-1): rev/pm-failure-domain-r2-1 —
+// hostile re-review of the merged probe-bind corrective
+// (docs/audits/REV-PM-FAILURE-DOMAIN-R2.md). Verdict REVISE —
+// 0c/0M/1m/2n. SOUND: the oracle is honest both directions (no
+// dead-but-unmarked present state — KILLED stamps inside the erase
+// hold, EXITED's mark stands through reap), the armed rebind is
+// idempotent (same-idx takes the `_` arm; different-idx refuse is
+// unreachable), slot 1063 is collision-free, the budget gates the
+// two counted legs, and the doc census now matches code. Filed:
+// R-PFD-R2-1 (m) — the two-pass confirm is a heuristic: a foreign
+// deleter's `dying` mark spans its lock-free purge+capture stretch,
+// and two probe refusals inside one mark→fail-restore window
+// false-latch PERMANENT on a live pm (PM_DELETED + a refused notify
+// + a lying handled marker; the delete is never retried and the
+// bound thread keeps the `pm` lease live) — latent, no in-tree
+// foreign deleter of pm; R-PFD-R2-2 (n) — the first-refusal
+// `confirming next yield` print escapes PM_REFUSAL_PRINT_BUDGET and
+// reprints once per live↔dying flap; R-PFD-R2-3 (n) —
+// pm_pack.rs's "1062..1129 empty at pack-build time" survey is
+// stale at 1063 (the probe mint precedes the pack build).
+pub mod r_rev_pm_failure_domain_r2;
