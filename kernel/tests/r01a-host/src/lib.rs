@@ -10669,6 +10669,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_door_8_r1",
+        // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
+        "r_rev_echo_gate_chain",
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11255,6 +11257,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
         "| rev-door-3-l1-1 |", /* Re-aim (rev-door-3-l1-1): re-review ledger row admitted sorted */
         // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
+        // Re-aim (rev-echo-gate-chain): review ledger row admitted sorted.
+        "| rev-echo-gate-chain |",
         "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
         "| rev-pm-register-1 |",
@@ -13045,3 +13049,14 @@ pub mod r_echo_envp_argc0;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_echo_bounds;
+
+// Re-aim (rev-echo-gate-chain): the rev/echo-gate-chain hostile
+// cross-lane review of the verifier+runner chain spanning PRs
+// #2/#3/#5/#6 — stage-machine coherence, serial compatibility,
+// default-stage drift and census consistency. Verdict SOUND —
+// 0c/0M/2m/3n. Report/pins at
+// kernel/tests/r01a-host/src/r_rev_echo_gate_chain.rs; sidecar at
+// kernel/logs/solo-integration/rev-echo-gate-chain.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_echo_gate_chain;

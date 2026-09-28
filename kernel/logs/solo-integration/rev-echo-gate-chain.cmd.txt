@@ -1,0 +1,47 @@
+TIMESTAMP: 2026-09-28T16:37:40Z
+BASE: be80d74e (PR #5 feat/echo-bounds head — impl-chain tip; merge-base with hoplite/parion-f1e092d0 is 4e64a47f324068df40669d6f31104c126584ae59)
+BRANCH: rev/echo-gate-chain
+RUNNER: independent review lane — no QEMU TCG run this session (parent session owns the live TCG gate)
+COMPARE: be80d74e (impl tip) + f5d2af51 (review-stack tip) — both heads under review as one chain
+COMMITS UNDER REVIEW: impl 2d717162..be80d74e (PRs #2/#3/#5); review a8618c91..f5d2af51 (PRs #4/#6); merge-base pair verified by `git merge-base --is-ancestor` on every link
+SCOPE: hostile cross-lane review of the verifier+runner chain — stage-machine coherence, serial compatibility, default-stage drift, census consistency; read-only on production files — review lane changes tests/docs/ledger/sidecar only
+VERDICT: SOUND — 0c/0M/2m/3n (m-EGC-1 three runner verify calls bind the mutable --stage default, drifted bare→bare0→envp-recover; m-EGC-2 the stack crossing is not clerk-clean in either order — argparse needs semantic union; n-EGC-3 offsetless tool-surface callers on the impl side; n-EGC-4 census duplicity 437-vs-439 in ~12 files; n-EGC-5 ours-resolution silently shrinks fixture stage coverage)
+PINS: defect_n_egc1_runner_binds_mutable_stage_default FAILED (expected-red, nominal while the 3 stageless runner calls stand)
+PINS: defect_n_egc2_offset_optin_on_this_surface FAILED (expected-red, nominal while n-ERR1-1's fix exists only on the review stack)
+PINS: defect_n_egc3_offsetless_tool_surface_callers FAILED (expected-red, nominal while 2 pin call sites + 11 two-arg fixture calls keep opt-in semantics)
+
+EVIDENCE: kernel/logs/solo-integration/echo-readback-r1.serial.log sha256 168978018f8eb1eae204f140ad7ae3ce6e2330962be92e04fb43066205c9fd4a @offset 34041 -> PASS (argument pid=9 code=3; bare pid=10 code=1)
+EVIDENCE: kernel/logs/solo-integration/echo-envp-argc0.serial.log sha256 0a7d20eee0c33a46c2d2fba93e451402572bc4dc1255ded93d5b3982388cca63 @33543 -> PASS (... envp pid=11 code=30 pid=12 code=31; bare-RUN pid=13 code=9)
+EVIDENCE: kernel/logs/solo-integration/echo-bounds.serial.log sha256 e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c @33116 -> PASS (argv bound refused; missing-arg pid=14 code=32; envp overflow refused; recovery pid=15 code=1)
+EVIDENCE-REVERIFY: same three serials re-verified on the composed scratch verifier (simA merge tip f637af5e: mandatory-offset signature + envp-recover default + required argparse — the union); truncated prefixes fail closed at stage export
+MERGE-REPLAY: simA (review stack first): merge a8618c91 + f5d2af51 clean, crossing 7abc68ea -> 18-file conflict, then be80d74e -> 14; simB (impl first): 7abc68ea + be80d74e clean, crossing a8618c91 -> 14, then f5d2af51 -> 18; both orders require semantic resolution — demonstrated union keeps mandatory offset + 10-stage surface, fixtures 7/7, all serials PASS, census recount 439
+
+GATES: host suite 6848 passed / 3 failed (expected-red m-EGC-1/n-EGC-2/n-EGC-3 defect pins only) / 19 ignored; fixtures 7/7 OK; ABI freeze PASS; cargo check kernel ×4 profiles + 8 userland crates PASS; no QEMU TCG run (parent session owns the live gate); GitHub Actions known-broken (billing), local gates are the evidence
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/review-gate-chain cargo test --manifest-path /home/ubuntu/repos/review-gate-chain/kernel/tests/r01a-host/Cargo.toml --lib
+baseline at lane head be80d74e (before this review's pins): 6843 passed / 0 failed / 19 ignored (lane claim)
+with this review's pins: test result: FAILED. 6848 passed; 3 failed; 19 ignored; 0 measured; 0 filtered out; finished in 8.51s — the 3 failures are exactly the expected-red defect pins m-EGC-1/n-EGC-2/n-EGC-3; all non-defect pins pass
+
+$ python3 tools/test-verify-echo-readback.py
+Ran 7 tests in 0.005s
+OK
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none            -> PASS (Finished dev profile; future-incompat warnings only)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio            -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program     -> PASS (same)
+$ cargo check -p veridian-shared -p init -p libveridian -p echo -p shell -p pm -p vfs_server -p tmpfs --target x86_64-unknown-none -> PASS (Finished dev profile)
+
+$ python3 tools/verify-echo-readback.py kernel/logs/solo-integration/echo-bounds.serial.log --stage envp-recover --from-offset 33116 --quiet
+PASS
+
+CENSUS: TRACK-U '| ' rows 437 -> 438 (this lane's END row); central-table users unchanged 102; disjunct census unchanged 17; re-aims equal-or-greater only (r_audit_merge10/11/12/13/14 + r_rev_probe_death_siblings + r_rev_registry_2_r1 incl. needle 437->438 + r_rev_tcg_echo_readback_1 + r_rev_ts2_r3 + r_rev_user_elf_args + r_rev_vfs_reap + r_echo_readback_r1 + r_echo_envp_argc0 + r_echo_bounds)
+CLAIMS (chain axes, re-derived at mechanism level): stage machine verify-gated + single-offset coherent at impl tip; all 3 committed serials verify on impl tip AND on the composed scratch tip; mandatory-offset signature auto-merges but argparse needs the union; runner's 3 stageless calls are correct-by-convention only; ledger rows land at END with zero production bytes on every lane
+NO QEMU TCG run in this review — evidence is committed serials re-verified offline plus the merge replay; honest scope limits in the report
