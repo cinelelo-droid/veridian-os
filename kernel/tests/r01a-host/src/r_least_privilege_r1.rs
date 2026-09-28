@@ -144,8 +144,8 @@ mod tests {
             ("pm/src/spawn_door.rs", 1usize),
             ("userland_rt/src/lib.rs", 1),
             ("vfs_server/src/main.rs", 1),
-            ("vision_agent/src/main.rs", 2),
-            ("llm_agent/src/main.rs", 1),
+            ("vision_agent/src/main.rs", 1), // Re-aim (userland-rt-r1): self-REGISTER onto the shared helper — only the OP_PROCESS deposit remains
+            ("llm_agent/src/main.rs", 0), // Re-aim (userland-rt-r1): membered claim onto the shared helper — llm mints no cap_transfer metadata
             ("crates/virtio-blk-driver/src/main.rs", 1),
             ("conformance/blk-tcg-client/src/main.rs", 1),
         ]
@@ -156,16 +156,20 @@ mod tests {
             got
         })
         .sum::<usize>();
-        assert_eq!(metadata, 8, "cap_transfer metadata census drifted");
-        assert_eq!(13 + 3 + 2 + 3 + metadata, 29, "total residual census != 29");
+        assert_eq!(metadata, 6, "cap_transfer metadata census drifted"); // Re-aim (userland-rt-r1): -2 — both agent REGISTERs ride the shared helper
+        assert_eq!(13 + 3 + 2 + 3 + metadata, 27, "total residual census != 27");
 
         let doc = read_anchor(DOC);
         for needle in [
-            "29 `CapRights::ALL` literals remain",
+            "27 `CapRights::ALL` literals remain", // Re-aim (userland-rt-r1): -2 — agent REGISTERs consolidated onto the shared marshal
             "4 kernel test-fixture literals in `capability.rs`/`mod.rs`",
         ] {
             assert!(doc.contains(needle), "corrected census text missing `{needle}`");
         }
+        assert!(
+            !doc.contains("29 `CapRights::ALL` literals remain"),
+            "stale '29' census back"
+        );
         assert!(
             !doc.contains("20 `CapRights::ALL` sites remain"),
             "stale '20' census back"

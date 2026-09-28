@@ -1,0 +1,86 @@
+TIMESTAMP: 2026-09-28T08:40Z
+BASE: 1251a9d8 (origin/hoplite/parion-f1e092d0 tip — post
+  rev-pm-internals-r1 + audit-merge-11 merges)
+BRANCH: corr/userland-rt-r1
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo +nightly-2026-09-02 check -p veridian-kernel \
+    --target x86_64-unknown-none (+ features virtio,
+    bringup-self-tests, iommu-program)
+  cargo check --target x86_64-unknown-none: veridian-shared, shell,
+    userland_rt, assistant, init, registry, bootcheck, pm, tmpfs,
+    vfs_server, console, llm_agent, vision_agent, tcg_driver,
+    e1000_claim_stub, virtio-blk-driver + user/* (ask, bench,
+    bulkread, bye, fetch, filereader, fsbind, fsprobe, hello, pmprobe)
+  crate tests from /tmp: veridian-vfs-core, microtensor-core,
+    microtensor-kv-cache
+VERDICT:
+  SOUND — 0c/0M/4m/10n. All four minors closed by mechanism:
+  F-AURT-1 (scoped claims expressible via register_service_scoped /
+  register_service_boot_class; llm membered claim + vision self-claim
+  migrated), F-AURT-2 (packed state|code<<32 row word masked +
+  FAULTED armored in pm_row_line and exec_sysinfo), F-AURT-3
+  (DoorHello::Rebound exposes the reap-and-rebind arm), F-AURT-4
+  (call {entry} restores rsp≡8 mod 16 at SysV callee entry — the
+  audit's suggested `sub rsp,8` + jmp would re-open the violation).
+  Nits: A-AURT-5/6/11/12 closed; A-AURT-7..10/13/14 deferred with
+  reasons in docs/corr/USERLAND-RT-R1.md. Residual per-binary
+  `_start` prologue class deferred to an entry-ABI lane. Pre-existing
+  reds on base: r_audit_shellsurf defect pins ×5 (not this lane).
+  Zero wire/ABI drift — abi-freeze PASS.
+
+== gate 1: host pin suite (r01a-host) ==
+test result: FAILED. 6679 passed; 5 failed; 19 ignored; 0 measured;
+0 filtered out; finished in 5.94s
+(failures: r_audit_shellsurf f_ss_1..5 defect pins — expected-red on
+the unfixed shell-surface findings, identical to base 1251a9d8
+baseline; r_audit_userlandrt::defect_pins now PASSES — re-derived to
+repaired truth)
+
+== gate 2: abi-freeze ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest
+commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+== gate 3: cargo check --target x86_64-unknown-none ==
+veridian-kernel (default): Finished
+veridian-kernel (virtio): Finished
+veridian-kernel (bringup-self-tests): Finished
+veridian-kernel (iommu-program): Finished
+veridian-shared: Finished
+shell: Finished
+userland_rt: Finished
+assistant: Finished
+init: Finished
+registry: Finished
+bootcheck: Finished
+pm: Finished
+tmpfs: Finished
+vfs_server: Finished
+console: Finished
+llm_agent: Finished
+vision_agent: Finished
+tcg_driver: Finished
+e1000_claim_stub: Finished
+virtio-blk-driver: Finished
+user/ask: Finished
+user/bench: Finished
+user/bulkread: Finished
+user/bye: Finished
+user/fetch: Finished
+user/filereader: Finished
+user/fsbind: Finished
+user/fsprobe: Finished
+user/hello: Finished
+user/pmprobe: Finished
+
+== gate 4: crate tests ==
+veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+veridian-vfs-core (doc/extra): test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed

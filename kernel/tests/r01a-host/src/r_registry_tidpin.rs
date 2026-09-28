@@ -193,33 +193,26 @@ mod tests {
     #[test]
     fn members_declared() {
         let l = read_anchor(LLM);
+        // Re-aim (userland-rt-r1): the membered claim now rides the
+        // shared `register_service_boot_class` helper — the scope
+        // word and the `vision_agent` member pair land inside it
+        // (words[5] + words[6..8] + length 8 by helper construction).
         for needle in [
-            "reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;",
-            "ServiceName::from_str(\"vision_agent\")",
-            ".member_words()",
-            "reg_msg.words[6] = member[0];",
-            "reg_msg.words[7] = member[1];",
-            "reg_msg.info.length = 8;",
+            "userland_rt::register_service_boot_class(",
+            "Some(\"vision_agent\")",
         ] {
             assert!(l.contains(needle), "llm member claim missing: {needle}");
         }
-        // Scope word precedes the member pair.
-        let scope = l.find("REGISTER_SCOPE_BOOT_CLASS;").unwrap();
-        let member = l.find("reg_msg.words[6] = member[0];").unwrap();
-        assert!(scope < member, "llm's member pair must follow its scope word");
         let v = read_anchor(VISION);
         for needle in [
-            "reg_msg.words[0] = OP_REGISTER;",
-            "ServiceName::from_str(\"vision_agent\")",
-            "reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;",
-            "reg_msg.info.length = 6;",
+            "userland_rt::register_service_boot_class(",
             "CHILD_CSPACE_SELF_ENDPOINT_SLOT",
             "ServiceName::from_str(\"llm_agent\")",
         ] {
             assert!(v.contains(needle), "vision self-register missing: {needle}");
         }
         // The binding lands before the lookup loop it serves.
-        let reg_call = v.find("reg_msg.words[0] = OP_REGISTER;").unwrap();
+        let reg_call = v.find("userland_rt::register_service_boot_class(").unwrap();
         let lookup = v.find("lookup_msg.words[0] = OP_LOOKUP;").unwrap();
         assert!(reg_call < lookup, "the member binding must precede the resolve");
     }

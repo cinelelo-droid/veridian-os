@@ -191,7 +191,7 @@ mod tests {
             // census→propose→reparse→apply arm.
             // Re-aim (u5): +29 — the drain_lapsed typed note + the
             // BAD_SID mid-drain classify + the stale-bound ABORT.
-            (TOOLCALL, 3948usize) /* Re-aim (a-class2-corr): (TOOLCALL, 3943usize) -> 3948 — +5 TOOL_WIN_MAX u16 tie (F-CLASS-2-7) */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26) */, // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate // Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec
+            (TOOLCALL, 3966usize) /* Re-aim (userland-rt-r1): +18 — ADR-0013 masked decode + FAULTED arm in pm_row_line + fault census in exec_sysinfo (F-AURT-2) */ /* Re-aim (a-class2-corr): (TOOLCALL, 3943usize) -> 3948 — +5 TOOL_WIN_MAX u16 tie (F-CLASS-2-7) */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-wave5-corr): +25 — search_file bound guard + emit_more floor guards */ /* Re-aim (g26) */, // Re-aim (a-wave4-corr): +7 — classify inside the !armed gate // Re-aim (g25): +245 — exec_sysinfo + sid-carrying exec
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
@@ -199,7 +199,7 @@ mod tests {
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
             // Re-aim (a-vfs2-corr): d3_len.rs module landed.
-            (URT_LIB, 1242), // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc // Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) // Re-aim (spawn-runv): +20 ddenv_args typed reader // Re-aim (pm-wait): +104 — SpawnWait + spawn_wait bounded STATUS readback
+            (URT_LIB, 1317), // Re-aim (userland-rt-r1): +75 — register_service_scoped/boot_class + DoorHello::Rebound + call-trampoline alignment + A-AURT-5/6/11 (F-AURT-1/3/4 + nits) // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc // Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) // Re-aim (spawn-runv): +20 ddenv_args typed reader // Re-aim (pm-wait): +104 — SpawnWait + spawn_wait bounded STATUS readback
 // Re-aim (g22): the script arm + census rows landed (+193).
 // Re-aim (g20): the 'seq walk's repair arm + the
 // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
@@ -572,8 +572,10 @@ mod tests {
         assert!(ls.contains("0..retries"));
         assert!(ls.contains("extra_caps_count > 0"));
         assert!(ls.contains("u64::MAX"));
-        // register_service deposits cap_transfer[0].
-        let rs = fn_body(&lib, "pub fn register_service(");
+        // register_service deposits cap_transfer[0] — Re-aim
+        // (userland-rt-r1): the deposit moved into the scoped
+        // sibling both register paths delegate to.
+        let rs = fn_body(&lib, "pub fn register_service_scoped(");
         assert!(rs.contains("cap_transfer[0]"));
         // ServiceName asserts the 32-byte wire field at construction.
         let fs = fn_body(&ipc, "pub fn from_str(");

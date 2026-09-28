@@ -10812,6 +10812,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_urt_corr",
         "r_urt_r1_corr",
         "r_urt_rev1",
+        // Re-aim (userland-rt-r1): corrective pin file admitted sorted.
+        "r_userlandrt_r1_corr",
         "r_v1_corr",
         "r_v_audit1",
         "r_vfs2_corr",
@@ -11287,6 +11289,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
         "| urt-rev-1 |",
+        // Re-aim (userland-rt-r1): corrective ledger row admitted sorted.
+        "| userland-rt-r1 |",
         "| vfs-rev-1 |",
         "| vfs2-rev-1 |",
         "| vfs3-rev-1 |",
@@ -11349,7 +11353,7 @@ pub fn current_value(key: &str) -> &'static str {
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
-        "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
+        "census:TOOLCALL" => "(TOOLCALL, 3966usize)", // Re-aim (userland-rt-r1): 3,948 -> 3,966 (F-AURT-2 masked decode) // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
         "census:SHELL_k" => "17_212", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902 // Re-aim (shell-envp-r1): 16_902 -> 16_987 // Re-aim (shell-envp-r2): 16_987 -> 17_007 // Re-aim (shell-surface-r1-corr): 17_007 -> 17_212 — F-SS-1..5 closures + n-notes
 
@@ -11440,7 +11444,7 @@ pub fn current_value(key: &str) -> &'static str {
 pub fn expected_count(path: &str) -> usize {
     match path {
         "shared/src/assist_toolcall.rs" => 3_660, // Re-aim (merge succ-table)
-        "userland_rt/src/toolcall.rs" => 3_948, // Re-aim (merge succ-table)
+        "userland_rt/src/toolcall.rs" => 3_966, // Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED arms + fault census // Re-aim (merge succ-table)
         // Re-aim (wave-a-c2): init/src/main.rs 6156 -> 4514 — the
         // echo/shmem/console/shell payload twins + shared shmem/asm
         // helpers moved into the bootcheck crate (payload_* modules).
@@ -11455,7 +11459,7 @@ pub fn expected_count(path: &str) -> usize {
 
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
         "registry/src/main.rs" => 680, /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */ /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision note */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */
-        "llm_agent/src/main.rs" => 997, // Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER
+        "llm_agent/src/main.rs" => 976, // Re-aim (userland-rt-r1): -21 — scoped+membered REGISTER migrated onto register_service_boot_class // Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER
         "libveridian/src/ipc.rs" => 190, /* Re-aim (registry-tidpin): +32 — REGISTER_MEMBER_NAME_BYTES + member_words */ /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
 
 // Re-aim (merge wave-a-c4): END-append union.
@@ -11480,7 +11484,7 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/tar.rs" => 113,
         // Re-aim (audit-userland-rt): new census keys — the
         // userland_rt/src module census pins every file's LoC.
-        "userland_rt/src/lib.rs" => 1_242,
+        "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
         "userland_rt/src/d3_len.rs" => 46,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
@@ -12788,3 +12792,10 @@ pub mod r_audit_merge11;
 // read-style capture gate on edit/ask/tool, scan-time quoted-$(
 // judgment, and all seven n-notes. Decl appended at END — every prior
 pub mod r_shellsurf_r1_corr;
+
+// Re-aim (userland-rt-r1): the corr/userland-rt-r1 corrective closes
+// AUDIT-USERLAND-RT's four minors (scoped register helper +
+// packed-word mask + DoorHello::Rebound + call-trampoline) and the
+// cheap nits. Decl appended at END — every prior END-reaching
+// reader carries the successor_admits hatch.
+pub mod r_userlandrt_r1_corr;

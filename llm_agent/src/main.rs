@@ -8,18 +8,15 @@
 
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
-use libveridian::ipc::{
-    OP_PROCESS, OP_REGISTER, REGISTER_SCOPE_BOOT_CLASS, RegisterRequest, ServiceName,
-};
+use libveridian::ipc::OP_PROCESS;
 use libveridian::syscalls::{
-    cnode_revoke, frame_unmap, ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure,
+    cnode_revoke, frame_unmap, ipc_receive, print, set_affinity, signal, tcb_configure,
     tcb_create, tcb_start, thread_arg0, thread_id, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
     CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
     CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
-    CHILD_CSPACE_SELF_ENDPOINT_SLOT, CapRights, CapType, Capability, LLM_WORKER_COUNT,
-    MAX_EXTRA_CAPS, MessageRegisters, RecvOutput,
+    CHILD_CSPACE_SELF_ENDPOINT_SLOT, LLM_WORKER_COUNT, MAX_EXTRA_CAPS, RecvOutput,
 };
 
 extern crate alloc;
@@ -28,6 +25,10 @@ mod kv_cache_smoke;
 mod microtensor;
 mod microtensor_core_smoke;
 
+/// The bounded REGISTER poll — the same bound class as
+/// vision_agent's `LOOKUP_RETRIES` (the hand-rolled claim this
+/// replaces blocked unbounded).
+const REGISTER_RETRIES: u32 = 4096;
 const WEIGHTS_VADDR: u64 = 0x6000_0000_0000;
 const SHARED_VADDR: u64 = 0x6100_0000_0000;
 const FRAME_MAP_WRITE: u64 = 1;
@@ -771,46 +772,24 @@ fn row_range(m: usize, participant: usize, total: usize) -> (usize, usize) {
 }
 
 fn register_with_naming_server() {
-    let mut reg_msg = MessageRegisters::new();
-    reg_msg.words[0] = OP_REGISTER;
-    let req = RegisterRequest {
-        name: ServiceName::from_str("llm_agent"),
-    };
-    let req_words = req.name.into_words();
-    reg_msg.words[1] = req_words[0];
-    reg_msg.words[2] = req_words[1];
-    reg_msg.words[3] = req_words[2];
-    reg_msg.words[4] = req_words[3];
     // Re-aim (door2-r1-corr / F-R-DOOR2-REV1-1): the optional scope
     // word declares this row boot-class-scoped — the registry mints
     // the endpoint's SEND cap on LOOKUP only to badge-0 callers, so
     // a spawned program (badged client copy, kernel-assigned) can no
     // longer mint the cap a forged vision handshake needs.
-    reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;
     // registry-tidpin (the door2-r1 deferred residual): the member
     // pair narrows the resolver set from the whole badge-0 class to
     // {this row's owner tid, the member name's owner tid} —
     // `vision_agent` self-registers its name→tid binding, and the
     // registry reads that row's kernel-written owner tid against the
     // LOOKUP caller's kernel-written sender_tid.
-    let member = ServiceName::from_str("vision_agent")
-        .member_words()
-        .expect("vision_agent fits the 16-byte member field");
-    reg_msg.words[6] = member[0];
-    reg_msg.words[7] = member[1];
-    reg_msg.info.length = 8;
-    reg_msg.cap_transfer[0] = Some(Capability {
-        cap_type: CapType::Endpoint,
-        object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
-        rights: CapRights::ALL,
-        badge: 0,
-    });
-    reg_msg.info.extra_caps = 1;
-
-    let mut out = RecvOutput::new();
-    ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &reg_msg, &mut out, 0);
-
-    if out.words[0] == 0 {
+    if userland_rt::register_service_boot_class(
+        CHILD_CSPACE_REGISTRY_SLOT,
+        "llm_agent",
+        CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        Some("vision_agent"),
+        REGISTER_RETRIES,
+    ) {
         print("[llm_agent] Registered with Naming Server successfully.\n");
     } else {
         print("[llm_agent] Failed to register!\n");

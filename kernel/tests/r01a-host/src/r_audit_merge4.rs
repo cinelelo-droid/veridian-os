@@ -87,7 +87,7 @@ mod tests {
         assert_eq!(crate::current_value("census:ASTOOL"), "(ASTOOL, 3660)");
         assert_eq!(
             crate::current_value("census:TOOLCALL"),
-            "(TOOLCALL, 3948usize)"
+            "(TOOLCALL, 3966usize)" /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */
         );
         assert_eq!(
             crate::expected_count("shared/src/assist_toolcall.rs"),
@@ -95,7 +95,7 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("userland_rt/src/toolcall.rs"),
-            3_948
+            3_966 // Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census
         );
         // Live re-measure: the table values must equal the tree.
         let shell = read_anchor("shell/src/main.rs");
@@ -115,7 +115,7 @@ mod tests {
         let toolcall = read_anchor("userland_rt/src/toolcall.rs");
         assert_eq!(
             toolcall.lines().count(),
-            3_948,
+            3_966, // Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census
             "toolcall LoC drifted from the pinned census cell"
         );
         // kernel/src recount tuple: files, lines, unsafe, asm!.
@@ -312,7 +312,7 @@ mod tests {
         // expected_count for the userland_rt module census -> 89.
         // Re-aim (audit-merge-11): +1 — r_audit_merge11 reads
         // expected_count (merged-truth cells) -> 90.
-        assert_eq!(users, 90, "central-table user census drifted");
+        assert_eq!(users, 91, "central-table user census drifted"); // Re-aim (userland-rt-r1): r_userlandrt_r1_corr reads the central table -> 91
 
     }
 

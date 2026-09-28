@@ -852,22 +852,32 @@ fn pm_row_line(row: &[u64; 6], out: &mut [u8], n: usize) -> usize {
         nameb[j * 8..j * 8 + 8].copy_from_slice(&row[2 + j].to_le_bytes());
     }
     let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+    // ADR-0013: the row's second word packs `state | code<<32` —
+    // the class is the low half, the kernel-carried code the high.
+    let state = row[1] & 0xFFFF_FFFF;
+    let code = row[1] >> 32;
     let mut n = push_str(out, n, b"pid ");
     n = push_dec(out, n, row[0]);
     n = push_str(
         out,
         n,
-        if row[1] == sc::SPAWN_STATE_LIVE {
+        if state == sc::SPAWN_STATE_LIVE {
             b" live "
-        } else if row[1] == sc::SPAWN_STATE_EXITED {
+        } else if state == sc::SPAWN_STATE_EXITED {
             b" exit "
-        } else if row[1] == sc::SPAWN_STATE_KILLED {
+        } else if state == sc::SPAWN_STATE_KILLED {
             b" kill "
+        } else if state == sc::SPAWN_STATE_FAULTED {
+            b" fault "
         } else {
             b" ? "
         },
     );
     n = push_str(out, n, &nameb[..nlen]);
+    if code != 0 {
+        n = push_str(out, n, b" code=");
+        n = push_dec(out, n, code);
+    }
     push_str(out, n, b"\n")
 }
 
@@ -2860,7 +2870,7 @@ fn exec_sysinfo(sid: u32, out: &mut [u8]) -> ExecOut {
             } else {
                 let total = (count as u64) * sc::SPAWN_ROW_WORDS as u64;
                 let mut row = [0u64; 6];
-                let (mut live, mut exit, mut kill) = (0u64, 0u64, 0u64);
+                let (mut live, mut exit, mut kill, mut fault) = (0u64, 0u64, 0u64, 0u64);
                 let drain = pull_bounded(
                     || {
                         call_words(
@@ -2874,12 +2884,18 @@ fn exec_sysinfo(sid: u32, out: &mut [u8]) -> ExecOut {
                         let j = i % sc::SPAWN_ROW_WORDS;
                         row[j] = w;
                         if j == sc::SPAWN_ROW_WORDS - 1 {
-                            if row[1] == sc::SPAWN_STATE_LIVE {
+                            // ADR-0013: low half is the class — the
+                            // packed code must not misclass a coded
+                            // terminal row out of the census.
+                            let state = row[1] & 0xFFFF_FFFF;
+                            if state == sc::SPAWN_STATE_LIVE {
                                 live += 1;
-                            } else if row[1] == sc::SPAWN_STATE_EXITED {
+                            } else if state == sc::SPAWN_STATE_EXITED {
                                 exit += 1;
-                            } else if row[1] == sc::SPAWN_STATE_KILLED {
+                            } else if state == sc::SPAWN_STATE_KILLED {
                                 kill += 1;
+                            } else if state == sc::SPAWN_STATE_FAULTED {
+                                fault += 1;
                             }
                         }
                     },
@@ -2898,6 +2914,8 @@ fn exec_sysinfo(sid: u32, out: &mut [u8]) -> ExecOut {
                         n = push_dec(out, n, exit);
                         n = push_str(out, n, b" kill=");
                         n = push_dec(out, n, kill);
+                        n = push_str(out, n, b" fault=");
+                        n = push_dec(out, n, fault);
                         n = push_str(out, n, b"\n");
                     }
                     _ => {

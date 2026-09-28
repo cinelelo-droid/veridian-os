@@ -299,6 +299,7 @@ dependencies = [
  "libveridian",
  "microtensor-core",
  "microtensor-kv-cache",
+ "userland_rt",
 ]
 
 [[package]]
@@ -652,6 +653,7 @@ name = "vision_agent"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "userland_rt",
 ]
 
 [[package]]

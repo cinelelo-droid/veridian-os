@@ -188,11 +188,12 @@ mod tests {
             assert!(reg.contains(needle), "scope gate missing: {needle}");
         }
         let l = read_anchor(LLM);
+        // Re-aim (userland-rt-r1): the scoped claim moved onto the
+        // shared `register_service_boot_class` helper — words[5] and
+        // the length-8 member pair land inside it.
         for needle in [
-            "reg_msg.words[5] = REGISTER_SCOPE_BOOT_CLASS;",
-            // Re-aim (registry-tidpin): the member pair extends the
-            // declared length to 8.
-            "reg_msg.info.length = 8;",
+            "userland_rt::register_service_boot_class(",
+            "Some(\"vision_agent\")",
         ] {
             assert!(l.contains(needle), "llm REGISTER scope claim missing: {needle}");
         }
@@ -252,7 +253,7 @@ mod tests {
         let v = read_anchor(VISION);
         assert!(v.contains("msg.words[0] = OP_PROCESS;"));
         assert!(v.contains("msg.info.extra_caps = 1;"));
-        assert_eq!(v.lines().count(), 168, "vision_agent source drifted"); // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
+        assert_eq!(v.lines().count(), 150, "vision_agent source drifted"); // Re-aim (userland-rt-r1): -18 — self-REGISTER migrated to the shared scoped helper // Re-aim (registry-tidpin): +41 — the member-binding self-REGISTER
         let s = read_anchor(LLM);
         assert_eq!(s.matches("SYS_REPLY").count(), 0, "reply channel added");
         assert_eq!(s.matches("ipc_receive").count(), 2, "recv surface grew");

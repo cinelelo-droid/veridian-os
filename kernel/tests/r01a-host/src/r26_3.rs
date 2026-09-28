@@ -72,10 +72,12 @@ mod tests {
             !f.contains("fn_start("),
             "a Rust _start would shadow the asm entry symbol"
         );
-        // The store precedes the jump inside the prologue text.
+        // The store precedes the entry call inside the prologue
+        // text. Re-aim (userland-rt-r1): `call {entry}` — the call's
+        // push delivers the ≡8 SysV callee alignment (F-AURT-4).
         let store = src.find("mov qword ptr [rip + {slot}], rdi").unwrap();
-        let jump = src.find("jmp {entry}").unwrap();
-        assert!(store < jump, "the rdi store must precede the entry jump");
+        let jump = src.find("call {entry}").unwrap();
+        assert!(store < jump, "the rdi store must precede the entry call");
     }
 
     // ── Both-doors corroboration ─────────────────────────────────────

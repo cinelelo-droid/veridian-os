@@ -222,17 +222,19 @@ mod tests {
             encode_writes += count(&src, "cap_transfer[0] = Some(Capability");
         }
         assert_eq!(decode_sites, 1, "a second Option-decode site exists");
-        // The nine honest marshals — spawn_door, registry,
-        // llm_agent, vision_agent (×2 — the OP_PROCESS deposit plus
-        // the registry-tidpin member-binding self-REGISTER),
-        // userland_rt, vfs_server, virtio-blk-driver, blk-tcg-client —
-        // each writes a concrete cap at position 0 and declares
-        // extra_caps = 1 beside it (registry's is conditional: no
-        // reply cap -> extra_caps = 0 and no write). The
-        // `info.extra_caps = 1` tree count is also 9 — one declaration
-        // per Some entry, no window hole.
+        // The honest marshals — spawn_door, registry, vision_agent
+        // (the OP_PROCESS deposit), userland_rt, vfs_server,
+        // virtio-blk-driver, blk-tcg-client — each writes a concrete
+        // cap at position 0 and declares extra_caps = 1 beside it
+        // (registry's is conditional: no reply cap -> extra_caps = 0
+        // and no write). The `info.extra_caps = 1` tree count
+        // matches — one declaration per Some entry, no window hole.
+        // Re-aim (userland-rt-r1): llm's membered REGISTER and
+        // vision's self-REGISTER moved onto the shared helper — the
+        // Some-write lives inside userland_rt's one marshal now
+        // (9 -> 7, no window hole added).
         assert_eq!(
-            encode_writes, 9, // Re-aim (registry-tidpin): +1 — vision's member-binding self-REGISTER
+            encode_writes, 7,
             "honest cap_transfer marshal census drifted"
         );
         let mut declared = 0usize;
@@ -244,7 +246,7 @@ mod tests {
             declared += count(&src, "info.extra_caps = 1");
         }
         assert_eq!(
-            declared, 9, // Re-aim (registry-tidpin): +1 — vision's member-binding self-REGISTER
+            declared, 7, // Re-aim (userland-rt-r1): the two agent REGISTERs ride the shared marshal
             "extra_caps = 1 declarations diverged from marshals"
         );
         // Receive-side walks (out.extra_caps_count.min(3)) are the
