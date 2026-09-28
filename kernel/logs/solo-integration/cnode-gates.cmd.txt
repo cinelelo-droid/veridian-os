@@ -1,0 +1,47 @@
+TIMESTAMP: 2026-09-28T01:15Z
+BASE: hoplite/parion-f1e092d0 @ df6ddcfa
+BRANCH: audit/cnode-gates
+VERDICT: authoritative verb→right matrix delivered (docs/audits/CNODE-GATES.md); LEAST-PRIVILEGE.md §3 defers to it; one under-gated pair pinned not patched (d-CG-1: SYS_POLICY_INJECT/SYS_TCB_MIGRATE target threads by raw TID — Policy WRITE gates authority, no Tcb cap, no ensure_tcb_target_isolation; fix needs ABI change); SYS_CNODE_MOVE no-source-right + SYS_CNODE_REVOKE rightless confirmed intentional contract; absent verbs confirmed absent (no cnode delete/save-restore/untyped-split); zero production bytes.
+GATES: all run from this worktree; verbatim tails below.
+
+=== GATE 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+test result: ok. 6340 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.98s
+
+=== GATE 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== GATE 3: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.06s
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+=== cargo check -p veridian-shared
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.72s
+=== cargo check -p shell
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.16s
+=== cargo check -p userland_rt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+=== cargo check -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
+=== cargo check -p init
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
+=== cargo check -p registry
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+=== cargo check -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+
+=== GATE 4: cd /tmp && cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+=== GATE 4: cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== GATE 4: cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
