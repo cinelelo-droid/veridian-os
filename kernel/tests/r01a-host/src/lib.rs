@@ -10728,6 +10728,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_uart_rx_r1_1",
         // Re-aim (rev-userland-rt-r1): re-review pin file admitted sorted.
         "r_rev_urt_r1",
+        // Re-aim (rev-user-elf-args): review pin file admitted sorted.
+        "r_rev_user_elf_args",
         // Re-aim (rev-vfs-reap): re-review pin file admitted sorted.
         "r_rev_vfs_reap",
 
@@ -11262,6 +11264,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-ts2-r3 |",
         // Re-aim (rev-uart-rx-1): review ledger row admitted sorted.
         "| rev-uart-rx-1 |",
+        // Re-aim (rev-user-elf-args): review ledger row admitted sorted.
+        "| rev-user-elf-args |",
         "| rev-userland-rt-r1 |", /* Re-aim (rev-userland-rt-r1): re-review ledger row admitted sorted */
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
@@ -12956,3 +12960,12 @@ pub mod r_audit_merge13;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_probe_death_siblings;
+
+// Re-aim (rev-user-elf-args): the rev/user-elf-args hostile review of
+// merged feat/user-elf-args (merge 938fc074, lane tip c40166ee).
+// Verdict SOUND — 0c/0M/1m/2n. Report/pins at
+// kernel/tests/r01a-host/src/r_rev_user_elf_args.rs; sidecar at
+// kernel/logs/solo-integration/rev-user-elf-args.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_user_elf_args;

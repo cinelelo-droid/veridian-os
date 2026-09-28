@@ -1,0 +1,32 @@
+TIMESTAMP: 2026-09-28T12:45:00Z
+BASE: origin/hoplite/parion-f1e092d0 @ cdaca26a
+BRANCH: rev/user-elf-args
+VERDICT: SOUND — 0c/0M/1m/2n. Hostile review of merged feat/user-elf-args
+(merge 938fc074, lane tip c40166ee — first Track-U argv/envp consumer):
+RUNV pack bounds/interior-NUL/count-desync VERIFIED total (op_runv
+header+count gates, op_arg seq/decode/envp-= discipline, owner-scoped
+lapse, commit-time program_preflight re-run — no arm/commit TOCTOU);
+exit-code readback VERIFIED on committed TCG serial evidence
+(kernel/logs/track-u-elf-args/logs/track-u-echo.serial.log —
+spawned echo pid=8 -> exited code=3, pid=9 -> code=1; `[uart] claimed
+by 17` + zero [ECHO] wire lines corroborate the held-ring scoping);
+sentinel-name pool interaction VERIFIED (decode_name mint refusal +
+proc_table name_field_pull_safe funnel + pull-safety const proof).
+Findings: m-UEA-REV-1 — runner header + track_u10 binding comment
+claim [ECHO] wire attestation "under this unclaimed-COM1 profile",
+false at this base (COM1 claimed; CHAIN_Q gates the right
+wire-visible half — overstatement confined to comment text + two dead
+detail greps); n-UEA-REV-1 — committed
+track-u-corr2-tcg.{log,cmd.txt} records a starved run (UART-claim
+bound, zero scripted output) narrated as a full session;
+n-UEA-REV-2 — a bare-RUN spawn hands echo the honest argc=0 v3
+record; ddenv_args returns Some and echo exits 0 quietly, no
+fail-visible arm. Three defect pins are expected-red pending
+corrective lanes.
+GATES:
+- host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  tail: test result: FAILED. 6799 passed; 3 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.27s — the 3 failures are exactly this lane's expected-red defect pins: r_rev_user_elf_args::tests::defect_m_uea_rev1_unclaimed_com1_overclaim, defect_n_uea_rev1_dead_corr2_run_record, defect_n_uea_rev2_run_spawn_quiet_success
+- abi freeze: bash tools/check-abi-freeze.sh
+  tail: PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s) / PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty / PASS: frozen surface identical to committed manifest (regen provenance verified)
+- kernel check + scoped crates
+  tail: cargo check -p veridian-kernel --target x86_64-unknown-none Finished `dev` profile 12.93s; --features virtio,bringup-self-tests,iommu-program Finished 3.65s; cargo check -p veridian-shared -p shell -p userland_rt -p init -p registry -p bootcheck Finished 10.80s (pre-existing warnings only)
