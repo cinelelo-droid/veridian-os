@@ -157,7 +157,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (246, cur, 574, 138),
+            (246, cur, 575, 139),
             "kernel/src recount drifted — read-only lane must match base truth"
         );
     }

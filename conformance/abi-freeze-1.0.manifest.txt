@@ -598,7 +598,7 @@ body SYS_FRAME_UNMAP sha256:45f36477bf920243
 body SYS_FRAME_PROTECT sha256:9292b7eefa46e7f6
 body SYS_CSPACE_ROOT_RADIX sha256:d322a4818d418c48
 body SYS_TCB_CREATE sha256:9f16557083d53792
-body SYS_PROCESS_EXIT sha256:cde72e1a9ed49458
+body SYS_PROCESS_EXIT sha256:8f0d1b4bc5517f03
 body SYS_TCB_DELETE sha256:a1d0db84d0da9440
 body SYS_TCB_BIND_CURRENT sha256:366e76de8c0bc684
 body SYS_TCB_BIND_THREAD sha256:51f6f1ffa96d05ea
@@ -613,7 +613,7 @@ body SYS_PRINT sha256:aeddd389a7f6bb98
 body SYS_YIELD sha256:661d418b31787391
 body SYS_CNODE_MINT sha256:e31974b630440383
 body SYS_CNODE_MOVE sha256:5243670b6a42c3da
-body SYS_CNODE_REVOKE sha256:a3ae8d311d11ef5d
+body SYS_CNODE_REVOKE sha256:ea0369db3558453c
 body SYS_SIGNAL sha256:cf89133b943095c9
 body SYS_WAIT sha256:07e73ae9c4b1e325
 body SYS_TCB_SET_FAULT_HANDLER sha256:770b3f85a58019dd
@@ -1515,6 +1515,7 @@ registry-lease (Track U wave C — lease/death cleanup) | feat/registry-lease | 
 cnode-gates-d1 (d-CG-1 corrective — cap-gated policy doors) | corr/cnode-gates-d1 | kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_POLICY_INJECT reads frame.rdx as a Tcb+WRITE cptr and SYS_TCB_MIGRATE reads frame.r10 as a Tcb+WRITE cptr — both resolve the target (idx, generation) through bound_tcb_thread_idx and gate on ensure_tcb_target_isolation like every sibling TCB door; the raw thread_idx_by_tid lookup is gone — the wire tid fields (rsi / rules.target_tid) survive only as fail-closed consistency checks that must equal the cap's bound tid. docs/ring0/ABI-FREEZE-1.0.md §3.1 row 35 + row 37 text re-aimed (plus shared/src/syscall_abi.rs //! register-map and docs/ring0/R0_E1_RING3_ABI_CONTRACT.md contract rows — doc-hygiene, no manifest rows for those) and the doc-hash row for this amendment | §8 amendment — both doors gain a tcb_cptr argument in a previously spare register word (RDX arg-3 for 35, R10 arg-4 for 37 — both proven unread pre-amendment: neither arm touched the register): the capability, not a bare TID, is now the authority for target selection; same-root or REVOKE-right isolation applies; every other row's wire shape is unchanged
 
 [decisions docs/ring0/decisions]
+A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
 A-U5-1-ASSIST-EPOCH-TAG.md sha256:3e1ce82d986ff31e
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e

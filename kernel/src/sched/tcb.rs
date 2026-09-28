@@ -30,6 +30,10 @@ pub enum ThreadState {
     Faulted = 7,
     /// Thread is blocked on an exception (like page fault) waiting for user VM pager.
     BlockedOnException = 8,
+    /// Kernel-internal block: a scheduled service thread parked until a
+    /// producer signals deferred work (G-19-1's reclaim drainer). Never
+    /// published through an IPC door — only `unblock_thread` wakes it.
+    BlockedOnReclaim = 9,
 }
 
 impl core::fmt::Display for ThreadState {
@@ -44,6 +48,7 @@ impl core::fmt::Display for ThreadState {
             Self::Suspended => write!(f, "Suspended"),
             Self::Faulted => write!(f, "Faulted"),
             Self::BlockedOnException => write!(f, "BlockedOnException"),
+            Self::BlockedOnReclaim => write!(f, "BlockedOnReclaim"),
         }
     }
 }

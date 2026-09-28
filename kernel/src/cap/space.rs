@@ -4,7 +4,7 @@
 //!
 //! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
 
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use spin::Mutex;
 
@@ -645,9 +645,52 @@ pub(crate) fn enqueue_pending_reclaim(
 static CLAIMED_RECLAIM: Mutex<heapless::Vec<ObjectHandle, MAX_DMA_DOMAINS>> =
     Mutex::new(heapless::Vec::new());
 
+/// G-19-1 / R-20-1: the reclaim thread's claimed-work queue — the
+/// caller-side claim pass (the doors' "claim + enqueue only" half)
+/// hands `DmaDomainClaim` snapshots here, and the reclaim thread runs
+/// the unlocked bodies and revalidation passes from it. Bounded == the
+/// domain table: an entry per slot, a claim can never outnumber slots,
+/// so a push cannot fail. Acquired only bare — never nested under
+/// `CAP_SPACE` or `PENDING_RECLAIM` — so it adds no lock-order edge.
+static RECLAIM_WORK: Mutex<
+    heapless::Vec<(ObjectHandle, DmaDomainClaim), MAX_DMA_DOMAINS>,
+> = Mutex::new(heapless::Vec::new());
+
+/// G-19-1 / R-20-1: the reclaim thread's wake flag. The producer stores
+/// it then unblocks; the thread's `block_current_unless` consults it
+/// under the same queue hold that publishes `BlockedOnReclaim`, so a
+/// signal landing between the thread's last round and its park can
+/// never be lost. Cleared at each round top — an over-signalled round
+/// is a bounded re-scan, never a wedge.
+static RECLAIM_WAKEUP: AtomicBool = AtomicBool::new(false);
+
+/// G-19-1: how many times the thread has been signalled — the host
+/// harness's observable of the door's kick (no scheduler exists there).
+static RECLAIM_SIGNALS: AtomicU64 = AtomicU64::new(0);
+
+/// G-19-1: the reclaim thread's TCB slot — `usize::MAX` until
+/// `spawn_reclaim_thread` publishes it. Door drain points before the
+/// publish keep the inline drain (the R-20-1 addendum's carve-out: the
+/// software-only body remains lawful in the caller context; in
+/// production no door can run before the spawn anyway).
+static RECLAIM_THREAD_IDX: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// G-19-1 test seam (host only): pretend the thread is spawned so the
+/// door's R-20-1 split (claim+enqueue → signal) is exercised verbatim —
+/// the harness then runs the thread's round explicitly.
+#[cfg(test)]
+static TEST_RECLAIM_SPAWNED: AtomicBool = AtomicBool::new(false);
+
 /// REV-07: ownership cleanup — every path that frees a domain purges the
 /// slot's entries from both reclaim sets so a stale handle never
-/// outlives the object it named.
+/// outlives the object it named. G-19-1: RECLAIM_WORK is deliberately
+/// NOT scrubbed here — this purge runs under CAP_SPACE on the free
+/// paths, so touching the work queue would mint a CAP_SPACE →
+/// RECLAIM_WORK edge and break its zero-edge invariant. A stale work
+/// entry is already safe: the body's quiesce mutates only the snapshot,
+/// and `complete_drain_entry` re-checks `slot_matches_handle`
+/// generation-exactly, so a freed or recycled slot's entry drops
+/// harmlessly when the thread pops it.
 fn purge_pending_reclaim(slot_id: u64) {
     {
         let mut queue = PENDING_RECLAIM.lock();
@@ -667,7 +710,10 @@ fn purge_pending_reclaim(slot_id: u64) {
 /// ONLY state the unlocked body may see or mutate. `pre_lifecycle` is
 /// the observed state the commit step compares before writeback, so a
 /// concurrent transition (e.g. a fault quarantine) is never clobbered.
-struct DmaDomainClaim {
+/// G-19-1: `pub(crate)` — the claim pass returns snapshots to the door
+/// caller which hands them to the thread's work queue; the fields stay
+/// module-private (the body/complete steps are the only readers).
+pub(crate) struct DmaDomainClaim {
     /// Lifecycle observed at claim time.
     pre_lifecycle: crate::dma_domain::DmaDomainLifecycle,
     /// `!domain.attached_devices.is_empty()` at claim time.
@@ -975,6 +1021,224 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     }
     DRAINING.store(false, Ordering::Release);
     freed
+}
+
+// ─── G-19-1 / R-20-1: the dedicated kernel reclaim thread ────────────
+
+/// Whether the reclaim thread exists — true once `spawn_reclaim_thread`
+/// has published its TCB slot. The doors' drain step splits on it.
+pub(crate) fn reclaim_thread_spawned() -> bool {
+    if RECLAIM_THREAD_IDX.load(Ordering::Acquire) != usize::MAX {
+        return true;
+    }
+    #[cfg(test)]
+    if TEST_RECLAIM_SPAWNED.load(Ordering::Acquire) {
+        return true;
+    }
+    false
+}
+
+/// Wake the reclaim thread: flag first (a racing check→park consults it
+/// under the same queue hold that publishes `BlockedOnReclaim`), then
+/// the scheduler kick when a slot is published. On the host harness
+/// there is no scheduler — the flag/count are the observable the pins
+/// assert in place of a real wake.
+fn signal_reclaim_thread() {
+    RECLAIM_WAKEUP.store(true, Ordering::Release);
+    RECLAIM_SIGNALS.fetch_add(1, Ordering::AcqRel);
+    let idx = RECLAIM_THREAD_IDX.load(Ordering::Acquire);
+    if idx != usize::MAX {
+        crate::sched::scheduler::unblock_thread(idx);
+    }
+}
+
+/// Hand a claimed batch to the thread's work queue and wake it. Called
+/// ONLY with an empty hold-stack — `RECLAIM_WORK` is acquired bare, so
+/// the claim→body split grows no lock-order edge (R0.10's verified
+/// set stays closed).
+fn hand_claims_to_thread(
+    claimed: heapless::Vec<(ObjectHandle, DmaDomainClaim), MAX_DMA_DOMAINS>,
+) -> usize {
+    let mut handed = 0usize;
+    {
+        let mut work = RECLAIM_WORK.lock();
+        for (handle, claim) in claimed {
+            if work.push((handle, claim)).is_ok() {
+                handed += 1;
+            }
+        }
+    }
+    if handed > 0 {
+        signal_reclaim_thread();
+    }
+    handed
+}
+
+/// G-19-1 / R-20-1: the door drain step. With the thread spawned the
+/// caller keeps claim + enqueue only — the ratified caller half — and
+/// the thread performs the unlocked body and the revalidation pass
+/// (`reclaim_thread_round`); the door returns without touching a body.
+/// Before the spawn the R-20-1 addendum's carve-out applies — the
+/// software-only body stays lawful in the caller context — so the
+/// legacy inline drain runs.
+pub(crate) fn drain_pending_reclaim_via_thread() {
+    if !reclaim_thread_spawned() {
+        drain_pending_reclaim();
+        return;
+    }
+    // CLAIM under CAP_SPACE — verbatim the caller-side half of the
+    // ratified drain: batch-pop under the queue hold, per-entry claim
+    // (stale→Drop, retain→re-enqueue inside the hold per E9).
+    let claimed = CAP_SPACE.lock().claim_reclaim_batch();
+    // ENQUEUE + WAKE bare — no hold is live here, so RECLAIM_WORK and
+    // the scheduler kick add no edge.
+    let _ = hand_claims_to_thread(claimed);
+}
+
+/// G-19-1 / R-20-1: one reclaim-thread round — the deferred half of
+/// `drain_pending_reclaim`'s rhythm verbatim, run OUTSIDE any
+/// syscall/IF=0 context on the reclaim thread. Each claimed entry runs
+/// (b) quiesce UNLOCKED on its snapshot — the milestone arm's claim-side
+/// verdict consumed identically — then (c) revalidate + free under
+/// CAP_SPACE. The REV-03 bounded orphan sweep tail rides the round with
+/// NEW-3's epoch-conditional clear. A complete's re-enqueue waits for
+/// the next door: the bounded poll never spins inside the thread.
+fn reclaim_thread_round() -> usize {
+    let mut freed = 0usize;
+    loop {
+        // The pop's guard must drop before the body — the complete's
+        // free path purges RECLAIM_WORK and would deadlock on a guard
+        // still held from the scrutinee.
+        let popped = { RECLAIM_WORK.lock().pop() };
+        let Some((handle, mut snapshot)) = popped else {
+            break;
+        };
+        // (b) QUIESCE with NO CAP_SPACE held — the claim's verdict
+        // consumed verbatim from `drain_pending_reclaim`.
+        let quiesced = snapshot.already_eligible
+            || match snapshot.hardware_quiesce {
+                Some(result) => result.is_ok(),
+                None => kernel_quiesce_dma_domain_unlocked(&mut snapshot).is_ok(),
+            };
+        // (c) REACQUIRE + REVALIDATE + FREE under CAP_SPACE — the
+        // ruling's "later revalidation pass re-observes completion
+        // generation-exactly".
+        let done = {
+            let mut space = CAP_SPACE.lock();
+            space.complete_drain_entry(handle, snapshot, quiesced)
+        };
+        if done {
+            freed += 1;
+        }
+    }
+    // REV-03/NEW-3: the same bounded orphan sweep tail — a fresh
+    // CAP_SPACE hold per iteration, epoch-conditional pending clear.
+    let mut visits = 0usize;
+    let mut clean = 0usize;
+    let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+    while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
+        let sweep = {
+            let mut space = CAP_SPACE.lock();
+            space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
+        };
+        visits += sweep.visited;
+        freed += sweep.freed;
+        if sweep.retained == 0 {
+            clean += sweep.visited;
+            if clean >= REGISTRY_SLOTS_TOTAL
+                && ORPHAN_STATE
+                    .compare_exchange(
+                        rev_epoch,
+                        rev_epoch & !1,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    )
+                    .is_err()
+            {
+                clean = 0;
+                rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+            }
+        } else {
+            clean = 0;
+            rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+        }
+    }
+    freed
+}
+
+/// G-19-1 / R-20-1: the reclaim thread's entry — the first kernel
+/// service thread. Two first-entry duties before the loop: publish the
+/// save point (the trampoline calls `clear_last_switched_out` — a thread
+/// parked at first switch needs the snapshot bookkeeping done), then
+/// `sti`: `switch_to` inherits the switcher's RFLAGS and every syscall
+/// context runs IF=0 (F-22-12), so the thread must drop to IF=1 itself —
+/// the audit's whole point is reclaim running in an IF=1 non-IRQ
+/// context, and a kernel thread that forgot `sti` would run IF=0
+/// forever.
+#[cfg(not(test))]
+extern "C" fn reclaim_thread_main() -> ! {
+    crate::sched::scheduler::clear_last_switched_out();
+    unsafe {
+        core::arch::asm!("sti", options(nomem, nostack));
+    }
+    crate::serial_println!("[RECLAIM] thread online (IF=1, non-IRQ)");
+    loop {
+        // Consume any signal that raced ahead of the round — the flag
+        // is the edge, not the wake.
+        RECLAIM_WAKEUP.store(false, Ordering::Release);
+        let _ = reclaim_thread_round();
+        // Park unless a signal landed meanwhile — the flag consult
+        // rides the same hold that publishes the blocked state.
+        crate::sched::scheduler::block_current_unless(
+            &RECLAIM_WAKEUP,
+            crate::sched::tcb::ThreadState::BlockedOnReclaim,
+        );
+    }
+}
+
+/// G-19-1 / R-20-1: spawn the reclaim thread — a `create_kernel_thread`
+/// before `sched::scheduler::start()`, so no door can run before the
+/// publish (the first syscall exists only after scheduling starts).
+#[cfg(not(test))]
+pub(crate) fn spawn_reclaim_thread() {
+    let idx =
+        crate::sched::scheduler::create_kernel_thread("reclaim", 128, reclaim_thread_main);
+    crate::serial_println!("[RECLAIM] spawned kernel reclaim thread idx={idx}");
+    RECLAIM_THREAD_IDX.store(idx, Ordering::Release);
+}
+
+/// G-19-1 host seams — the harness's observables for the door's
+/// enqueue+signal half (no scheduler exists there; the flag, the count,
+/// and the work queue are the evidence).
+#[cfg(test)]
+pub(crate) fn test_set_reclaim_thread_spawned(v: bool) {
+    TEST_RECLAIM_SPAWNED.store(v, Ordering::Release);
+}
+#[cfg(test)]
+pub(crate) fn test_reclaim_wakeup() -> bool {
+    RECLAIM_WAKEUP.load(Ordering::Acquire)
+}
+#[cfg(test)]
+pub(crate) fn test_reclaim_signals() -> u64 {
+    RECLAIM_SIGNALS.load(Ordering::Acquire)
+}
+#[cfg(test)]
+pub(crate) fn test_reclaim_work_len() -> usize {
+    RECLAIM_WORK.lock().len()
+}
+#[cfg(test)]
+pub(crate) fn test_clear_reclaim_work() {
+    RECLAIM_WORK.lock().clear();
+    RECLAIM_WAKEUP.store(false, Ordering::Release);
+    RECLAIM_SIGNALS.store(0, Ordering::Release);
+    TEST_RECLAIM_SPAWNED.store(false, Ordering::Release);
+}
+/// Host mirror of the thread's round — runs the same pop→unlocked
+/// body→revalidate→sweep rhythm over the harness's global CAP_SPACE so
+/// pins can drain what the door queued.
+#[cfg(test)]
+pub(crate) fn reclaim_thread_round_for_test() -> usize {
+    reclaim_thread_round()
 }
 
 // ─── R0.8 §2 / R0_E1 §3.7 row 70: SYS_DEVICE_CLAIM (Phase 24.3) ─────
@@ -4817,6 +5081,45 @@ impl CapabilitySpace {
         self.free_dma_domain(handle, &mut report)
     }
 
+    /// G-19-1 / R-20-1: the caller-side claim pass — a door under
+    /// `CAP_SPACE` batch-pops `PENDING_RECLAIM` (bounded == the queue,
+    /// never re-enqueued entries of this pass), claims each handle
+    /// through `claim_drain_entry`, and returns the `Claimed` snapshots
+    /// for the caller to hand to the reclaim thread OUTSIDE the hold.
+    /// `Retain` re-enqueues inside the hold verbatim (E9's order);
+    /// `Drop`/`Claimed` are dropped/forwarded — no body runs here.
+    pub(crate) fn claim_reclaim_batch(
+        &mut self,
+    ) -> heapless::Vec<(ObjectHandle, DmaDomainClaim), MAX_DMA_DOMAINS> {
+        let mut batch: heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_DOMAINS> =
+            heapless::Vec::new();
+        while let Some(entry) = PENDING_RECLAIM.lock().pop() {
+            if batch.push(entry).is_err() {
+                break;
+            }
+        }
+        let mut claimed: heapless::Vec<(ObjectHandle, DmaDomainClaim), MAX_DMA_DOMAINS> =
+            heapless::Vec::new();
+        for (handle, reason) in batch {
+            match self.claim_drain_entry(handle) {
+                ClaimOutcome::Claimed(claim) => {
+                    if claimed.push((handle, claim)).is_err() {
+                        // Capacity == slots: a claim can never outnumber
+                        // them — but a rolled-back claim must not be
+                        // orphaned either; re-enqueue it for the next
+                        // door.
+                        let _ = enqueue_pending_reclaim(handle, reason);
+                    }
+                }
+                ClaimOutcome::Retain => {
+                    let _ = enqueue_pending_reclaim(handle, reason);
+                }
+                ClaimOutcome::Drop => {}
+            }
+        }
+        claimed
+    }
+
     /// R-19-3 §3.5 drain body over an already-held space — the host
     /// harness's mirror of `drain_pending_reclaim` (the kernel wrapper
     /// takes and releases `CAP_SPACE` per entry; here the space is
@@ -4977,6 +5280,14 @@ impl CapabilitySpace {
             PENDING_RECLAIM.monitor_key(),
             CLAIMED_RECLAIM.monitor_key(),
         )
+    }
+
+    /// G-19-1 test seam: order-monitor key for the thread's work queue —
+    /// registered at leaf rank so a pin can assert it is never acquired
+    /// under any hold (zero edges into it).
+    #[cfg(test)]
+    pub(crate) fn test_reclaim_work_monitor_key() -> usize {
+        RECLAIM_WORK.monitor_key()
     }
 
     /// R-21-2 test seam: raw `ORPHAN_STATE` (bit0 pending, rest epoch)

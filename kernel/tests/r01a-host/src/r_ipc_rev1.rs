@@ -84,7 +84,9 @@ mod tests {
             // Re-aim (a-fp-corr): the timer drain's mutation leg now
             // carries the same consult — an event naming the still-
             // current thread defers its re-push instead of marking it.
-            4,
+            // Re-aim (w1-reclaim-thread): suspend's BlockedOnReclaim arm
+            // consults q.current for the thread's own pre-block window.
+            5,
 // Re-aim (a-fp-corr): the timer drain's mutation leg now
             "the suspend/resume/pre-block/drain q.current refuse census drifted"
         );

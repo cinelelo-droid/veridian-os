@@ -47,7 +47,6 @@ impl SwitchContext {
     ///
     /// Sets up the stack so that when `switch_to` restores it,
     /// the thread will "return" to `entry_point`.
-    #[allow(dead_code)]
     pub fn new_kernel_thread(stack_top: u64, entry_point: u64) -> Self {
         // The switch_to function pops: rbx, rbp, r12, r13, r14, r15,
         // then `ret` pops the return address.

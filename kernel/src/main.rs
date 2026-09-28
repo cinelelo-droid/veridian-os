@@ -1768,6 +1768,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // direct-map alias.
     mm::finalize_identity_teardown();
 
+    // G-19-1 / R-20-1: the dedicated kernel reclaim thread — spawn before
+    // scheduling starts so no door can run its drain step ahead of the
+    // publish (the thread then owns the deferred-reclaim bodies in an
+    // IF=1 non-IRQ context, per the Phase-19 audit ruling).
+    cap::space::spawn_reclaim_thread();
+
     // Start the scheduler for preemptive multitasking
     sched::scheduler::start();
 
