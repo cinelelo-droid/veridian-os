@@ -102,7 +102,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            438 // Re-aim (corr-bookkeeping-nits): +1 END row.
+            439 // Re-aim (rev2-corr-bookkeeping-nits): +1 END row.
         );
     }
 }

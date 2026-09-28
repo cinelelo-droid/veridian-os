@@ -79,7 +79,7 @@ mod tests {
         assert!(row.starts_with("| corr-echo-verifier-nits |") || successor_admits(row));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            438 // Re-aim (corr-bookkeeping-nits): +1 END row
+            439 // Re-aim (rev2-corr-bookkeeping-nits): +1 END row
         );
         assert!(successor_admits("pub mod r_corr_echo_verifier_nits;"));
         assert!(successor_admits("| corr-echo-verifier-nits |"));
