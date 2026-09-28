@@ -131,7 +131,7 @@ mod tests {
         assert!(successor_admits("| echo-bounds |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            445 /* Re-aim (corr2-echo-gate-defaults): +1 END row */
+            448 /* Re-aim (corr2-echo-gate-defaults): +1 END row */
         );
     }
 }

@@ -1787,6 +1787,52 @@ pub fn create_user_thread(
     idx
 }
 
+/// G-19-1 / R-20-1: create a kernel-mode thread — an ordinary scheduled
+/// TCB whose first frame `ret`s into `entry` on its own kernel stack.
+/// Internal service threads (the reclaim drainer) use this; they are
+/// never reachable through a cap, carry the kernel PML4 like the idle
+/// threads (their A3 note: a kernel-context switch must reload CR3 to
+/// the kernel root, never inherit the outgoing thread's user VSpace),
+/// and stay pinned to the spawning BSP queue.
+pub fn create_kernel_thread(
+    name: &str,
+    priority: u8,
+    entry: extern "C" fn() -> !,
+) -> usize {
+    let idx = alloc_slot().expect("[SCHED] No free thread slots!");
+    let stack_top = get_kernel_stack_top(idx);
+
+    let mut tcb = Tcb::new(name);
+    tcb.priority = priority;
+    #[cfg(feature = "pi-inheritance")]
+    {
+        tcb.effective_priority = priority;
+    }
+    tcb.state = ThreadState::Ready;
+    tcb.kernel_stack_top = stack_top;
+    tcb.assigned_cpu = 0;
+    tcb.vspace_root = crate::mm::vmm::active_pml4();
+    tcb.vspace_generation = crate::mm::vmm::vspace_generation_of(tcb.vspace_root);
+    tcb.affinity_mask = 1; // BSP-local service thread
+
+    *THREADS[idx].lock() = Some(ThreadEntry {
+        tcb,
+        switch_ctx: crate::arch::Context::new_kernel_thread(stack_top, entry as u64),
+        sched_ctx: SchedContext::default(),
+    });
+
+    let mut q = CORE_QUEUES[0].lock();
+    push_ready_back_inner(&mut q, priority as usize, idx);
+
+    crate::serial_println!(
+        "[SCHED] Created kernel thread \"{}\" idx={}, stack_top={:#x}",
+        name,
+        idx,
+        stack_top
+    );
+    idx
+}
+
 /// Create an inactive managed user thread.
 pub fn create_managed_user_thread(
     name: &str,
@@ -2493,11 +2539,34 @@ pub fn yield_now() {
 
 /// Block current thread.
 pub fn block_current(state: ThreadState) {
+    block_current_inner(state, None);
+}
+
+/// G-19-1 / R-20-1: `block_current` that skips the park when `flag` is
+/// already set. The flag check rides the same `CORE_QUEUES`+`THREADS`
+/// hold that publishes the blocked state — a producer that stores the
+/// flag then calls `unblock_thread` can never slip between the check
+/// and the mark, closing the check-then-block lost-wakeup window.
+/// Returns whether the caller actually parked.
+pub fn block_current_unless(
+    flag: &core::sync::atomic::AtomicBool,
+    state: ThreadState,
+) -> bool {
+    block_current_inner(state, Some(flag))
+}
+
+fn block_current_inner(
+    state: ThreadState,
+    unless: Option<&core::sync::atomic::AtomicBool>,
+) -> bool {
     let irq_was_enabled = disable_interrupts();
     let cpu = crate::mm::tlb::current_cpu_index();
+    let mut blocked = false;
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
-        if let Some(cur_idx) = q.current {
+        if unless.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            None
+        } else if let Some(cur_idx) = q.current {
             let mut state_is_blocked = false;
             {
                 let mut current_thread = THREADS[cur_idx].lock();
@@ -2508,6 +2577,7 @@ pub fn block_current(state: ThreadState) {
                         || s == ThreadState::BlockedOnReceive
                         || s == ThreadState::BlockedOnNotification
                         || s == ThreadState::BlockedOnException
+                        || s == ThreadState::BlockedOnReclaim
                         || s == ThreadState::Faulted
                         || s == state
                     {
@@ -2538,8 +2608,10 @@ pub fn block_current(state: ThreadState) {
     };
     if let Some(pending) = pending {
         execute_switch(pending);
+        blocked = true;
     }
     restore_interrupts(irq_was_enabled);
+    blocked
 }
 
 /// F-12 (PLAN-PHASE28 28.3): the sole `timer_queue` enqueue path.
@@ -2954,7 +3026,8 @@ pub fn unblock_thread(thread_idx: usize) {
             match entry.tcb.state {
                 ThreadState::BlockedOnSend
                 | ThreadState::BlockedOnReceive
-                | ThreadState::BlockedOnNotification => {
+                | ThreadState::BlockedOnNotification
+                | ThreadState::BlockedOnReclaim => {
                     entry.tcb.state = ThreadState::Ready;
                     entry.sched_ctx.replenish(q.local_ticks);
                     let pri = entry.tcb.priority as usize;
@@ -3232,6 +3305,19 @@ pub fn suspend_thread(
                 entry.tcb.state = ThreadState::Suspended;
                 break Ok(());
             }
+            ThreadState::BlockedOnReclaim => {
+                // G-19-1: the same pre-block window class as the IPC
+                // arms — the state can be published while the thread
+                // still owns its core's switch slot; refuse the mark
+                // rather than interpose inside its check→park race.
+                if q.current == Some(thread_idx) {
+                    break Err(
+                        "thread is inside its pre-block window — retry once it parks",
+                    );
+                }
+                entry.tcb.state = ThreadState::Suspended;
+                break Ok(());
+            }
             ThreadState::Running => {
                 if q.current != Some(thread_idx) {
                     break Err("running thread is not current on its core");
@@ -3439,6 +3525,7 @@ pub fn set_affinity(
                     | ThreadState::BlockedOnReceive
                     | ThreadState::BlockedOnNotification
                     | ThreadState::BlockedOnException
+                    | ThreadState::BlockedOnReclaim
             ) {
                 return Err("cannot migrate a blocked thread through affinity");
             }
@@ -4241,7 +4328,8 @@ fn delete_thread_impl(
             | ThreadState::BlockedOnReceive
             | ThreadState::BlockedOnNotification
             | ThreadState::Faulted
-            | ThreadState::BlockedOnException => {}
+            | ThreadState::BlockedOnException
+            | ThreadState::BlockedOnReclaim => {}
         }
 
         let entry = thread.as_mut().ok_or("thread not found")?;

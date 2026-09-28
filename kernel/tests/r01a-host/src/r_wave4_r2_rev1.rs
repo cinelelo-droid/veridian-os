@@ -184,7 +184,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(installs, 5, "THREADS install-site count drifted");
+        assert_eq!(installs, 6 /* Re-aim (w1-reclaim-thread): create_kernel_thread installs a ThreadEntry */, "THREADS install-site count drifted");
     }
 
     /// The chokepoint has no escape: `recompute_ioport_ranges`'s body

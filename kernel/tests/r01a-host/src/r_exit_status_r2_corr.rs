@@ -256,7 +256,7 @@ mod tests {
     // ── bookkeeping ──────────────────────────────────────────────
 
     /// kernel/src recount unchanged — the fix is net-zero-LoC, so the
-    /// centralized recount cell still measures (246, cur, 574, 138).
+    /// centralized recount cell still measures (246, cur, 575, 139).
     #[test]
     fn recount_cells_unchanged() {
         let src = anchor_path(SRC_DIR);
@@ -295,7 +295,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (246, cur, 574, 138),
+            (246, cur, 575, 139),
             "kernel/src recount drifted — the corrective must be net-zero"
         );
     }

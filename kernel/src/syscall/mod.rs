@@ -1330,7 +1330,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // thread is never scheduled again.
             // R-19-3 §3.5/ruling 5: opportunistic drain of retained domains
             // BEFORE this arm takes CAP_SPACE. Never from an IRQ handler.
-            crate::cap::space::drain_pending_reclaim();
+            // G-19-1 / R-20-1: post-spawn this keeps claim + enqueue only —
+            // the reclaim thread runs the body + revalidation.
+            crate::cap::space::drain_pending_reclaim_via_thread();
             let Some(self_idx) = scheduler::current_thread_idx() else {
                 return u64::MAX;
             };
@@ -2396,7 +2398,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         SYS_CNODE_REVOKE => {
             // R-19-3 §3.5/ruling 5: opportunistic drain of retained domains
             // BEFORE this arm takes CAP_SPACE. Never from an IRQ handler.
-            crate::cap::space::drain_pending_reclaim();
+            // G-19-1 / R-20-1: post-spawn this keeps claim + enqueue only —
+            // the reclaim thread runs the body + revalidation.
+            crate::cap::space::drain_pending_reclaim_via_thread();
             // RDI = target cap CPtr (root CNode slot)
             let root = match current_cspace_root() {
                 Ok(cap) => cap,

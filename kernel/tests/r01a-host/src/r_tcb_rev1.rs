@@ -115,8 +115,9 @@ mod tests {
         // dying thread cannot be re-parked by its own exit call.
         let bc_start = f.find("pubfnblock_current(state:ThreadState)").expect("block_current");
         let bc = &f[bc_start..bc_start + 2500];
+        // Re-aim (w1-reclaim-thread): G-19-1 adds the reclaim-thread park state.
         assert!(bc.contains(
-            "s==ThreadState::Running||s==ThreadState::BlockedOnSend||s==ThreadState::BlockedOnReceive||s==ThreadState::BlockedOnNotification||s==ThreadState::BlockedOnException||s==ThreadState::Faulted||s==state"
+            "s==ThreadState::Running||s==ThreadState::BlockedOnSend||s==ThreadState::BlockedOnReceive||s==ThreadState::BlockedOnNotification||s==ThreadState::BlockedOnException||s==ThreadState::BlockedOnReclaim||s==ThreadState::Faulted||s==state"
         ));
         assert!(
             !bc.contains("s==ThreadState::Ready"),
