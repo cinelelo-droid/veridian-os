@@ -192,7 +192,7 @@ mod tests {
         assert!(read_anchor(REPORT).contains("SOUND"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 439,
+            rows, 440,
             /* Re-aim (rev2-corr-bookkeeping-nits): +1 END row */
             "TRACK-U row census drifted"
         );

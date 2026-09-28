@@ -1,0 +1,34 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 27b8665b
+BRANCH: corr2/bookkeeping-nits-rev2
+VERDICT: closes rev2/corr-bookkeeping-nits's sole expected-red finding n-RBN1-1
+SCOPE: record-only — one GATES field in a committed sidecar; zero production/tool bytes
+
+FIX n-RBN1-1 (pending-GATES residue): the repaired
+corr-echo-verifier-nits.cmd.txt still recorded "host suite pending —
+see lane PR" in its GATES field — the only such residue among the 779
+sidecars — while the completed result existed. GATES field completed
+to "host suite 6852/0/19 (cd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT set — completed result recorded by
+corr2/bookkeeping-nits per n-RBN1-1)", the count the re-review
+re-derived on lane head. The review's defect pin `defect_n_rbn1_1`
+(!contains "host suite pending") goes green.
+
+PINS: kernel/tests/r01a-host/src/r_corr2_bookkeeping_nits.rs —
+`n_rbn1_1_closure_is_load_bearing` (!contains pending marker +
+contains "host suite 6852/0/19"), `evidence_and_bookkeeping` (END
+ledger row, MODS/ROWS/END lib.rs admissions, own sidecar fields,
+TRACK-U census 440).
+
+GATES: host suite cargo test --lib (cd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT set) — count recorded at HEAD in this lane's PR
+evidence; verifier fixtures python3 tools/test-verify-echo-readback.py
+6/6; ABI freeze bash tools/check-abi-freeze.sh PASS; no TCG re-run
+(record-only — no runtime surface).
+
+CENSUS: TRACK-U `|` rows = 440; SHELL/echo/libveridian unchanged;
+disjunct = 18.
+
+MERGE-ORDER DISCLOSURE: none — record-only lane touching one
+committed sidecar; no shared-surface collision with the open echo
+stacks beyond the usual census cells.
