@@ -1,0 +1,97 @@
+TIMESTAMP: 2026-09-28T09:00Z
+RUNNER: devin (rev lane, hostile review — read-only on production files)
+BASE: origin/hoplite/parion-f1e092d0 @ 69a66bac
+BRANCH: rev/tcg-smoke-2-r1
+REVIEWED: corr/tcg-smoke-2-r1 squash 7d127ee7, merge 41e2c168
+  (pre-fix parent 58868683; merge fidelity verified —
+   `git diff 7d127ee7 41e2c168` on lane-touched files = empty)
+SCOPE:
+  claims attacked — (1) ` state=live` sole-sourced from spawn ACK tail
+  write; (2) serial pin read_anchor-asserts probe answers; (3) exit
+  verdict pid-bound; (4) bogus probe full-line anchored; (5) ps census
+  bounded; (6) re-derived defect pins still fail on pre-fix tree.
+METHOD:
+  mechanism census of every ` state=live` writer across the tree (only
+  b" state=live\r\n" literal at shell/src/main.rs:653, inside cmd_run's
+  SPAWN_OP_ACK arm :646-655); ordering cmd_run < live < pm_wait_report;
+  boot-path produces no ` state=live` (kernel state prints are
+  capitalized/{:?}); pid-binding held against two-digit pids via
+  anchored regex `spawned bye pid=[0-9]+ state=live` + `wait pid=${pid}
+  exited code=7`; ps census allowlist re-checked (`  pid [0-9]+ live`
+  rows, $4 sort -u, "bye" allowlisted); staleness: r1 log tail is
+  truncate-before-splice (`: > "$log_path"` :540) so the log cannot be
+  pre-fix recycled — but see m-TS2R1-1.
+PRE-FIX VERIFICATION (R01A_HOST_REPO_ROOT=/tmp/prefix-ts2 @ 58868683):
+  re-derived defect pins FAILED on pre-fix tree:
+    defect_spawn_marker_not_bound_to_ack
+    defect_serial_log_content_pinned
+    nits_bound_at_current_truth
+    sound_typed_alphabet_and_completion
+PINS (kernel/tests/r01a-host/src/r_rev_ts2_r1.rs):
+  sound_state_live_single_ack_producer
+  sound_exit_verdict_pid_bound_one_line
+  sound_bogus_line_and_bounded_census
+  sound_rederivation_nonvacuous
+  defect_r1_serial_evidence_unpinned   (expected-red until a corr lands)
+  nits_bound_at_current_truth
+  lane_bookkeeping
+GATES: (all run, neutral cwd /tmp)
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    (+ features virtio, bringup-self-tests, iommu-program)
+  cargo check --target x86_64-unknown-none: veridian-shared, shell,
+    userland_rt, assistant, init, registry, bootcheck, pm
+  crate tests from /tmp: veridian-vfs-core, microtensor-core,
+    microtensor-kv-cache
+VERDICT:
+  SOUND — 0c/0M/1m/2n.
+  m-TS2R1-1 (m): r1 serial log pinned for existence only —
+    read_anchor(SERIAL).is_file() with no log_sha256/content binding in
+    corr sidecar or pin; a stale-forged log whose tail matches probe
+    answers would pass (m-TS2-2 class reopened on the new evidence file).
+  n-TS2R1-1 (n): producer census scoped to the b" state=live" literal in
+    shell only — a future byte-wise composed tail would evade it.
+  n-TS2R1-2 (n): ps census bounds by row NAME, so an extra/duplicate
+    pid carrying a seeded name passes; bounded count of distinct names,
+    not of live pids.
+  (1 expected-red defect pin: defect_r1_serial_evidence_unpinned by
+   design — asserts fixed shape on unfixed tree)
+
+== gate 1: host pin suite (r01a-host) ==
+test result: FAILED. 6673 passed; 8 failed; 19 ignored
+  failed = r_rev_ts2_r1::defect_r1_serial_evidence_unpinned (expected-red
+  by design) + r_rev_ts2_r1::lane_bookkeeping (this sidecar absent at
+  run time; passes once file exists) + 6 PRE-EXISTING expected-red
+  defect pins re-verified failing identically on base tip 69a66bac
+  worktree: r_audit_shellsurf f_ss_1..5 (F-SS-1..5) +
+  r_audit_userlandrt::defect_pins (F-AURT-1)
+
+== gate 2: abi-freeze ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit
+3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+== gate 3: cargo check --target x86_64-unknown-none ==
+veridian-kernel (default): Finished
+veridian-kernel (virtio): Finished
+veridian-kernel (bringup-self-tests): Finished
+veridian-kernel (iommu-program): Finished
+veridian-shared: Finished
+shell: Finished
+userland_rt: Finished
+assistant: Finished
+init: Finished
+registry: Finished
+bootcheck: Finished
+pm: Finished
+
+== gate 4: crate tests ==
+veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+veridian-vfs-core (doc/extra): test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed
