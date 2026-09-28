@@ -10441,6 +10441,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge9", /* Re-aim (audit-merge-9): this lane's mod admitted sorted */
         "r_audit_merge10", /* Re-aim (audit-merge-10): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
+        "r_audit_userlandrt", /* Re-aim (audit-userland-rt): this lane's mod admitted sorted */
         "r_arch_corr",
         "r_arch_r1_corr",
         "r_arch_rev1",
@@ -11025,6 +11026,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-tcb-1 |",
         "| audit-ulib-1 |",
         "| audit-urt-1 |",
+        "| audit-userland-rt |", /* Re-aim (audit-userland-rt): this lane's ledger row admitted sorted */
         "| audit-vfs-1 |",
         "| audit-vfscore-1 |",
         "| audit-virt-1 |",
@@ -11458,6 +11460,10 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/pm_loader.rs" => 615,
         "pm/src/runtime.rs" => 212,
         "pm/src/tar.rs" => 113,
+        // Re-aim (audit-userland-rt): new census keys — the
+        // userland_rt/src module census pins every file's LoC.
+        "userland_rt/src/lib.rs" => 1_242,
+        "userland_rt/src/d3_len.rs" => 46,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -12708,3 +12714,8 @@ pub mod r_rev_tcg_ci_r1;
 // fix shape and fail on this tree; n-TS2-1..4 bound at current truth.
 // Decl appended at END — every prior END-reaching reader carries the
 pub mod r_rev_tcg_smoke2_1;
+
+// Re-aim (audit-userland-rt): the audit-userland-rt pin mod appends
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_audit_userlandrt;

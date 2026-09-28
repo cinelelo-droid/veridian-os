@@ -306,7 +306,9 @@ mod tests {
         // expected_count (merged-truth cells) -> 86.
         // Re-aim (audit-pm-internals): +1 — r_audit_pmint reads
         // expected_count for the pm/src module census -> 87.
-        assert_eq!(users, 87, "central-table user census drifted");
+        // Re-aim (audit-userland-rt): +1 — r_audit_userlandrt reads
+        // expected_count + successor_admits -> 88.
+        assert_eq!(users, 88, "central-table user census drifted");
 
     }
 
