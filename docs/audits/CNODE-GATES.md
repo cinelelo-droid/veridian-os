@@ -87,8 +87,8 @@ slot index / no right is consulted. `none` = the verb takes no cap.
 | `SYS_TCB_EXIT_STATUS` (80) | Tcb cptr rdi | `READ` | bound-thread check; pop-once reap | sound |
 | `SYS_SET_AFFINITY` (38) | Tcb cptr rdi | `WRITE` | isolation | sound |
 | `SYS_IOPORT_ENABLE` (31) | Tcb rdi + IoPort rsi | `WRITE` + `READ` | isolation; requested range must be covered by the *target's* root IoPort grants | sound |
-| `SYS_POLICY_INJECT` (35) | Policy cptr rdi | `WRITE` | target thread named by `rules.target_tid` — **no Tcb cap, no isolation check** | defect candidate d-CG-1 (below) |
-| `SYS_TCB_MIGRATE` (37) | Policy cptr rdi | `WRITE` | target thread named by raw `rsi` TID — **no Tcb cap, no isolation check** | defect candidate d-CG-1 |
+| `SYS_POLICY_INJECT` (35) | Policy cptr rdi + Tcb cptr rdx | `WRITE` + `WRITE` | isolation; `rules.target_tid` must equal the cap-bound tid | sound — d-CG-1 fixed (corr/cnode-gates-d1) |
+| `SYS_TCB_MIGRATE` (37) | Policy cptr rdi + Tcb cptr r10 | `WRITE` + `WRITE` | isolation; `rsi` tid must equal the cap-bound tid | sound — d-CG-1 fixed (corr/cnode-gates-d1) |
 
 ## 7. Device / VirtIO verbs
 
@@ -129,18 +129,19 @@ operate on the calling thread only — excluded from the matrix.
 
 ## 10. Under-gated verbs — classification
 
-- **d-CG-1 (defect, pinned, not patched): `SYS_POLICY_INJECT` and
-  `SYS_TCB_MIGRATE` gate authority but not the target.** Every sibling
-  TCB-mutating door requires the target's `Tcb` cap with `WRITE` plus
-  `ensure_tcb_target_isolation`; these two mutate a thread named only
-  by a global TID — a Policy-`WRITE` holder can reprioritize or move
-  *any* thread cross-root. The Policy cap is the intended
-  scheduler-authority class, so the gate is not wrong — but the
-  per-target cap check the family contract implies is absent. A fix
-  needs either a Tcb-cap argument (ABI change — out of scope here) or
-  a same-root target filter that would break legitimate cross-root
-  scheduling by `pm`; neither is safe-local. **Pinned at truth;
-  documented; defer to the ABI change window.**
+- **d-CG-1 (defect, FIXED by corr/cnode-gates-d1): `SYS_POLICY_INJECT`
+  and `SYS_TCB_MIGRATE` gated authority but not the target.** Pre-fix,
+  every sibling TCB-mutating door required the target's `Tcb` cap with
+  `WRITE` plus `ensure_tcb_target_isolation`, while these two mutated a
+  thread named only by a global TID — a Policy-`WRITE` holder could
+  reprioritize or move *any* thread cross-root. The corrective took the
+  ABI-change route this audit deferred to: both doors now take a
+  `Tcb`+WRITE cptr in a previously spare register word (`rdx` for 35,
+  `r10` for 37), resolve the target `(idx, generation)` through
+  `bound_tcb_thread_idx`, and apply `ensure_tcb_target_isolation`
+  verbatim. The wire TID fields (`rsi` / `rules.target_tid`) survive
+  only as fail-closed consistency checks against the cap's binding —
+  never the lookup key (§13 amendment `cnode-gates-d1`).
 
 - **SYS_CNODE_MOVE no-source-right: intentional (contract).**
   `move_cap_between_slots` documents the choice (`MOVE does not
@@ -186,5 +187,7 @@ divergences this audit closed:
 6. **d-CG-6 (doc incompleteness):** the TCB, VirtIO/device, VM, and
    DMA verb families were absent from the table entirely — the matrix
    above is the complete enumeration.
-7. **d-CG-1 (code defect, recorded):** POLICY_INJECT/TCB_MIGRATE
-   target-by-TID without a per-target cap — §10.
+7. **d-CG-1 (code defect, FIXED by corr/cnode-gates-d1):**
+   POLICY_INJECT/TCB_MIGRATE targeted by raw TID without a per-target
+   cap — both doors now gate the target's `Tcb`+WRITE cap plus
+   isolation — §10.

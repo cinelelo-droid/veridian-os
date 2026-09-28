@@ -1534,15 +1534,17 @@ pub fn dma_domain_getfault(domain_cptr: u64) -> Result<(u64, u64, u64), u64> {
 
 /// Inject a dynamic scheduling `PolicyRules` update through a
 /// `Policy`+WRITE cap (`policy_cptr`). `rules` is read through a user
-/// pointer (RSI).
+/// pointer (RSI). The target thread is named by a `Tcb`+WRITE cap
+/// (`tcb_cptr`, RDX); `rules.target_tid` must equal the cap's bound
+/// TID — it is checked, never used for lookup (d-CG-1).
 #[inline(always)]
-pub fn policy_inject(policy_cptr: u64, rules: &PolicyRules) -> Result<(), u64> {
+pub fn policy_inject(policy_cptr: u64, rules: &PolicyRules, tcb_cptr: u64) -> Result<(), u64> {
     let ret = unsafe {
         syscall(
             SYS_POLICY_INJECT,
             policy_cptr,
             rules as *const PolicyRules as u64,
-            0,
+            tcb_cptr,
             0,
             0,
         )
@@ -1550,11 +1552,19 @@ pub fn policy_inject(policy_cptr: u64, rules: &PolicyRules) -> Result<(), u64> {
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
-/// Migrate thread `target_tid` to `target_cpu` under a `Policy`+WRITE
-/// cap.
+/// Migrate the thread bound to `tcb_cptr` (`Tcb`+WRITE, R10) to
+/// `target_cpu` under a `Policy`+WRITE cap. `target_tid` must equal the
+/// cap's bound TID — it is checked, never used for lookup (d-CG-1).
 #[inline(always)]
-pub fn tcb_migrate(policy_cptr: u64, target_tid: u64, target_cpu: u64) -> Result<(), u64> {
-    let ret = unsafe { syscall(SYS_TCB_MIGRATE, policy_cptr, target_tid, target_cpu, 0, 0) };
+pub fn tcb_migrate(
+    policy_cptr: u64,
+    tcb_cptr: u64,
+    target_tid: u64,
+    target_cpu: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(SYS_TCB_MIGRATE, policy_cptr, target_tid, target_cpu, tcb_cptr, 0)
+    };
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 

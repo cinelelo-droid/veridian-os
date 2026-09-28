@@ -5159,7 +5159,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            match sys_policy_inject(frame.rdi, frame.rsi, caller_idx) {
+            match sys_policy_inject(frame.rdi, frame.rsi, frame.rdx, caller_idx) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_POLICY_INJECT error: {}", err);
@@ -5289,7 +5289,54 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            // d-CG-1 (cnode-gates): the target thread is named by a
+            // WRITE-right Tcb capability, never a bare TID — the cap is
+            // the sole authority for target selection and the same
+            // isolation gate every sibling TCB door applies gates it.
+            let tcb_cap = match lookup_typed_cptr(frame.r10, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                return u64::MAX;
+            }
+            // RSI still carries a TID, but only as a fail-closed
+            // consistency check against the cap's binding — it is never
+            // the lookup key.
             let target_tid = frame.rsi;
+            if target_tid
+                != scheduler::with_tcb_mut(target_idx, |tcb| tcb.tid).unwrap_or(u64::MAX)
+            {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_MIGRATE: target_tid does not match the Tcb cap binding"
+                );
+                return u64::MAX;
+            }
             // F-22-16 (22.4d): bounds-check the target CPU at dispatch —
             // do not rely on the scheduler's downstream rejection.
             let target_cpu = frame.rdx as usize;
@@ -5313,19 +5360,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
-            // a-tcb-corr (F-TCB-1-4): the probe binds (idx, generation)
-            // — the migrate mutators re-check the incarnation inside
-            // their own holds.
-            let (target_idx, target_gen) = match scheduler::thread_idx_by_tid(target_tid) {
-                Some(pair) => pair,
-                None => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_TCB_MIGRATE: Target thread not found for TID {}",
-                        target_tid
-                    );
-                    return u64::MAX;
-                }
-            };
             let result = if scheduler::current_thread_idx() == Some(target_idx) {
                 scheduler::request_current_thread_migration(
                     target_idx,
@@ -7698,11 +7732,22 @@ pub fn trigger_hardware_interrupt(irq: u8) {
 fn sys_policy_inject(
     policy_cptr: u64,
     rules_ptr: u64,
+    tcb_cptr: u64,
     caller_idx: usize,
 ) -> Result<(), &'static str> {
     // 1. Authenticate caller: Verify they present a valid Policy capability with WRITE right
     let _cap =
         crate::syscall::helpers::lookup_typed_cptr(policy_cptr, CapType::Policy, CapRights::WRITE)?;
+
+    // d-CG-1 (cnode-gates): the target thread is named by a WRITE-right
+    // Tcb capability, never a bare TID — the cap binds the (idx,
+    // generation) pair and the same isolation gate every sibling TCB
+    // door applies gates the operation.
+    let tcb_cap = lookup_typed_cptr(tcb_cptr, CapType::Tcb, CapRights::WRITE)?;
+    let (target_idx, target_gen) = bound_tcb_thread_idx(&tcb_cap)?;
+    let caller_root = current_cspace_root()?.object_handle();
+    let target_root = thread_cspace_root_handle(target_idx, Some(target_gen))?;
+    ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap)?;
 
     // 2. Safe user memory copy with recovery support
     let mut rules = PolicyRules::default();
@@ -7721,10 +7766,14 @@ fn sys_policy_inject(
     }
 
     // 4. Deterministically apply changes
-    // a-tcb-corr (F-TCB-1-4): the probe binds (idx, generation) — the
-    // writes below re-check the incarnation inside their holds.
-    let (target_idx, target_gen) =
-        scheduler::thread_idx_by_tid(rules.target_tid).ok_or("Target thread not found")?;
+    // The rules' target_tid stays on the wire only as a fail-closed
+    // consistency check against the cap's binding — never the lookup
+    // key.
+    let cap_tid = scheduler::with_tcb_mut(target_idx, |tcb| tcb.tid)
+        .ok_or("TCB object bound thread no longer exists")?;
+    if rules.target_tid != cap_tid {
+        return Err("PolicyRules target_tid does not match the Tcb cap binding");
+    }
 
     let mut thread = scheduler::THREADS[target_idx].lock();
     if let Some(ref mut entry) = *thread {

@@ -119,14 +119,15 @@ mod tests {
             assert!(ca2.contains(needle), "u64::MAX hop {needle} missing");
         }
         // Re-aim (merge class3-r3-corr): class3-r3 landed +62 between audit
-        // base and merge — tip truth is 149_582.
-        assert_eq!(crate::current_value("recount:kernel_loc"), "149_582");
+        // base and merge — tip truth is 149_631. /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
+        assert_eq!(crate::current_value("recount:kernel_loc"), "149_631"); /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
         let r14 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for needle in [
-            "**149,582**",
+            "**149,631**", // Re-aim (cnode-gates-d1): total cell re-based
             "149,294 -> 149,448",
             "149,448 -> 149,520",
             "149,520 -> 149,582",
+            "149,582 -> 149,631", // Re-aim (cnode-gates-d1): +49 d-CG-1 hop
         ] {
             assert!(r14.contains(needle), "R0_14 missing hop {needle}");
         }

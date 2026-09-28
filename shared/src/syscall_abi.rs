@@ -71,9 +71,9 @@
 //! | `SYS_INTERRUPT_BIND` | intr_cptr | notif_cptr | badge | — | — | — | — | 0 / MAX |
 //! | `SYS_CALL` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | reply word0 / MAX |
 //! | `SYS_REPLY_RECV` | ep_cptr | word0 | label | — | — | num_caps | caps_ptr | next word0 / MAX |
-//! | `SYS_POLICY_INJECT` | policy_cptr | rules_ptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_POLICY_INJECT` | policy_cptr | rules_ptr | tcb_cptr | — | — | — | — | 0 / MAX |
 //! | `SYS_IRQ_ACK` | intr_cptr | — | — | — | — | — | — | 0 / MAX |
-//! | `SYS_TCB_MIGRATE` | policy_cptr | tid | cpu | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_MIGRATE` | policy_cptr | tid | cpu | tcb_cptr | — | — | — | 0 / MAX |
 //! | `SYS_SET_AFFINITY` | tcb_cptr | cpu_mask | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VSPACE_MAP_ANON` | vaddr | size | flags | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_SETUP_QUEUE` | dev_cptr | queue_idx | queue_size | desc_iova | avail_iova | used_iova | — | notify_off / MAX |

@@ -273,15 +273,15 @@ mod tests {
     }
 
     /// The recount cells bind the new kernel/src truth — the
-    /// central table reports 149_582 (+62 for the three fixes).
+    /// central table reports 149_631 (+62 for the three fixes). /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
     /// (Kept off the central-table helpers so the census-users pin
     /// stays put.)
     #[test]
     fn recount_cells_rebased() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"149_582\""),
-            "central recount:kernel_loc not re-based to 149_582"
+            lib.contains("\"recount:kernel_loc\" => \"149_631\""), /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
+            "central recount:kernel_loc not re-based to 149_631" /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
         );
     }
 

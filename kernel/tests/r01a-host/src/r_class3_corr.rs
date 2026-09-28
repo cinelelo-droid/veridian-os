@@ -291,7 +291,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 149_582 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */, 574, 138), /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */
+            (246, 149_631 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */, 574, 138), /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
             "kernel/src recount drifted"
         );
     }
