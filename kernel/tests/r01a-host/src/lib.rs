@@ -10632,6 +10632,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
         "r_rev_door_8_r1",
+        // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
+        "r_rev_least_privilege",
 
         // Re-aim (registry-tidpin-r2): r2 corrective pin file admitted sorted.
         "r_registry_tidpin_r2",
@@ -11041,6 +11043,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| kvcache-r3-corr |",
         "| kvcache-rev-1 |",
         "| least-privilege |", /* Re-aim (least-privilege): this lane's ledger row admitted sorted */
+        "| least-privilege-rev-1 |", /* Re-aim (least-privilege-rev-1): this lane's ledger row admitted sorted */
         "| llm-r1-corr |",
         "| llm-r1-rev |",
         "| llm-r2-corr |",
@@ -12190,3 +12193,13 @@ pub mod r_least_privilege;
 // suppression marker; the doc's KILLED/EXITED census rows are
 // corrected to the real per-class path.
 pub mod r_pm_failure_domain_r2;
+// Re-aim (least-privilege-rev-1): rev/least-privilege-1 — hostile
+// review of audit/least-privilege (docs/audits/REV-LEAST-PRIVILEGE.md,
+// SOUND 0c/0M/2m/2n). All 13 narrowed mints verified sufficient
+// against the kernel gate table + every in-tree consumer (dest-position
+// slot-0 only, doorbell RW load-bearing today, MSI ack-only). Filed:
+// m-LP-1 doc overclaims a MOVE source-GRANT gate the kernel lacks;
+// m-LP-2 "20 residual sites" fails a recount (29 literals). Nits:
+// doorbell RW justified as band-shape where bidirectional use exists;
+// scratch-frame row omits that dropped READ kills SYS_FRAME_MAP.
+pub mod r_rev_least_privilege;
