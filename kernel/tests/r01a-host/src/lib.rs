@@ -10812,6 +10812,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_urt_corr",
         "r_urt_r1_corr",
         "r_urt_rev1",
+        // Re-aim (user-elf-args): pin file admitted sorted.
+        "r_user_elf_args",
         // Re-aim (userland-rt-r1): corrective pin file admitted sorted.
         "r_userlandrt_r1_corr",
         "r_v1_corr",
@@ -11289,6 +11291,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| ulib-rev-1 |",
         "| urt-r1-corr |",
         "| urt-rev-1 |",
+        // Re-aim (user-elf-args): ledger row admitted sorted.
+        "| user-elf-args |",
         // Re-aim (userland-rt-r1): corrective ledger row admitted sorted.
         "| userland-rt-r1 |",
         "| vfs-rev-1 |",
@@ -11486,6 +11490,9 @@ pub fn expected_count(path: &str) -> usize {
         // userland_rt/src module census pins every file's LoC.
         "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
         "userland_rt/src/d3_len.rs" => 46,
+        // Re-aim (user-elf-args): new census key — the argv/envp
+        // consumer template's LoC (the lane's r_user_elf_args census).
+        "user/echo/src/main.rs" => 112,
         other => panic!("expected_count: unlisted path `{other}`"),
     }
 }
@@ -12799,3 +12806,9 @@ pub mod r_shellsurf_r1_corr;
 // cheap nits. Decl appended at END — every prior END-reaching
 // reader carries the successor_admits hatch.
 pub mod r_userlandrt_r1_corr;
+
+// Re-aim (user-elf-args): feat/user-elf-args lands the first Track-U
+// argv/envp consumer — user/echo reads the pack-delivered DdenvArgs
+// off the entry-RDI page and exits argc. Decl appended at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_user_elf_args;

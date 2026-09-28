@@ -188,3 +188,11 @@ elf = "user-pmprobe.elf"
 package = "pmprobe"
 run = "pmprobe"
 note = "u-corr2 — badged pm gate (forbidden RUN/KILL/BUDGET) + dead-epoch reclaim"
+
+[[member]]
+name = "echo"
+kind = "program"
+elf = "user-echo.elf"
+package = "echo"
+run = "echo"
+note = "user-elf-args — first Track-U argv/envp consumer: reads the pack-delivered DdenvArgs, prints argv[0]/argc/envp, exits argc"

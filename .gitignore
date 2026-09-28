@@ -139,3 +139,12 @@ kernel/logs/solo-integration/u12-d3corr/**/ovmf/
 kernel/logs/solo-integration/u12-d3corr/**/disks/
 kernel/logs/solo-integration/u12-d3corr/**/target/
 kernel/logs/solo-integration/u12-d3corr/**/serial/
+
+# Track U user-elf-args evidence serial logs (argv readback proof over the console door).
+!kernel/logs/track-u-elf-args/**/*.log
+kernel/logs/track-u-elf-args/**/build-stage/
+kernel/logs/track-u-elf-args/**/esp/
+kernel/logs/track-u-elf-args/**/ovmf/
+kernel/logs/track-u-elf-args/**/disks/
+kernel/logs/track-u-elf-args/**/target/
+kernel/logs/track-u-elf-args/**/serial/

@@ -1,0 +1,16 @@
+timestamp_start=2026-09-28T09:37:48+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=2400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.com1.in, guest TX drained from kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run pmprobe (forbidden x3 + dies epoch-held), ps (pm epoch reclaimed dead-tid), run filereader (parked-alive leases), run fsbind x3 (dead leases -> 4/4), run fsprobe (sweep -> d3 session reaped x3/provider, admitted), round-2 fsbind x3 + fsprobe (FR survives sweep 2), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 09:37:48 up 23 min,  0 users,  load average: 0.97, 0.53, 0.28
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u-elf-args/logs/track-u-corr2-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/track-u-elf-args/esp -drive file=kernel/logs/track-u-elf-args/disks/u_corr2_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/track-u-elf-args/ovmf/OVMF_VARS-ucorr2.fd -display none
+note=TCG emulated-evidence for Track U-corr2 — 'a dead pm epoch is reclaimed (never busy-forever); dead D3 sessions are swept (never sessions-full-forever); badged callers get forbidden on RUN/KILL/BUDGET; a parked-alive lease is never reaped' — not hardware, not a performance claim

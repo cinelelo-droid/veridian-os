@@ -1,0 +1,28 @@
+TIMESTAMP: 2026-09-28T09:14:00Z
+BASE: origin/hoplite/parion-f1e092d0 @ 14542dba
+BRANCH: feat/user-elf-args
+VERDICT: user/echo is the first Track-U argv/envp consumer — reads the
+pack-delivered DdenvArgs off the entry-RDI page and prints
+argv[0]/argc/envc + every argv/envp entry; exits argc (exit-readback
+convention). Live TCG evidence: a-wave4-corr's allowed_io_ranges claim
+re-derivation means console's COM1 claim flips UART_CLAIMED under
+blk-conf-profile too, so [ECHO] SYS_PRINT lines ride the held ring
+(same class as [BYE]/[PMPROBE]) and the wire proof is the shell's
+console-door readback — `export ECHO_V=lit` + `run echo a b` yields
+`spawned echo pid=N state=live` + `wait pid=N exited code=3`,
+`run echo` yields `exited code=1`
+(kernel/logs/track-u-elf-args/logs/track-u-echo.serial.log). The
+run-u-corr2-tcg.sh step-9b leg is pinned as text; its own SYS_PRINT
+gate markers are held-ring-gated at this base (pre-existing drift —
+its choreography predates the claim re-derivation).
+GATES:
+- host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  tail: test r_user_elf_args::tests::* ... ok (8 tests); test result: ok. 6702 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.14s
+- abi freeze: bash tools/check-abi-freeze.sh
+  tail: PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s) / PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty / PASS: frozen surface identical to committed manifest (regen provenance verified)
+- kernel check x4 profiles + scoped crates
+  tail: veridian-kernel --target x86_64-unknown-none Finished x4 (default, virtio, bringup-self-tests, iommu-program); scoped crates veridian-shared/libveridian/userland_rt/shell/pm/echo Finished clean (pre-existing future-incompat warnings on core only)
+- crate tests (vfs-core, microtensor-core, microtensor-kv-cache)
+  tail: vfs-core ok. 1191 passed; microtensor-core ok. 1+63 passed; microtensor-kv-cache ok. 15 passed; 0 failed across all
+- live evidence: QEMU-TCG blk-conf-profile boot over the check-boot-smoke ESP (initramfs carries user-echo.elf), echo leg typed over the console door; serial log kernel/logs/track-u-elf-args/logs/track-u-echo.serial.log
+  tail: veridian> export ECHO_V=lit / veridian> run echo a b / spawned echo pid=8 state=live / wait pid=8 exited code=3 / veridian> run echo / spawned echo pid=9 state=live / wait pid=9 exited code=1 / veridian> quit / shell: console epoch released, parking (not a shutdown)
