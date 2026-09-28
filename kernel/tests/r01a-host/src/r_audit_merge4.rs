@@ -280,7 +280,9 @@ mod tests {
         // current_value (elevated settle-yield census) -> 76.
         // Re-aim (door-3-l1): +1 — r_door_3_l1 reads expected_count for
         // the untouched-door census -> 77.
-        assert_eq!(users, 77, "central-table user census drifted");
+        // Re-aim (rev-door-3-l1-1): +1 — r_rev_door_3_l1_1 reads
+        // expected_count/current_value for the re-aim census -> 78.
+        assert_eq!(users, 78, "central-table user census drifted");
 
     }
 

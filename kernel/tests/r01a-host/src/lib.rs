@@ -10645,6 +10645,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
+        "r_rev_door_3_l1_1", /* Re-aim (rev-door-3-l1-1): re-review pin file admitted sorted */
         // Re-aim (door-8-rev-1): review pin file admitted sorted.
         "r_rev_door_8",
         // Re-aim (door-8-r1-rev-1): re-review pin file admitted sorted.
@@ -11160,6 +11161,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-class-1 |",
         "| rev-class-rrc-rev-c |",
         "| rev-door-3-1 |", /* Re-aim (rev-door-3-1): review ledger row admitted sorted */
+        "| rev-door-3-l1-1 |", /* Re-aim (rev-door-3-l1-1): re-review ledger row admitted sorted */
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
         "| rev-pm-register-1 |",
         // Re-aim (rev-pm-register-r1-1): review ledger row admitted sorted.
@@ -12491,3 +12493,10 @@ pub mod r_rev_uart_rx_1;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_door_3_l1;
+
+// Re-aim (rev-door-3-l1-1): hostile re-review of merged corr/door-3-l1
+// (docs/audits/REV-DOOR3-L1-1.md). Verdict REVISE — 0c/0M/0m/1L/3n;
+// the L-D3L1-1 defect pin (the BUDGET const proof re-derives
+// arm_budget's staging list in another file — staging-list drift
+// escapes the sweep) fails on the current tree by design.
+pub mod r_rev_door_3_l1_1;
