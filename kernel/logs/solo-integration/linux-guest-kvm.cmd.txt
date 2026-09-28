@@ -1,0 +1,122 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 83cfef9f (origin/corr2/echo-gate-defaults-rev2 == origin/wave1/integration tip)
+BRANCH: feat/w1-linux-guest-kvm
+VERDICT: PARTIAL — KI-2 carrier landed; every executed leg recorded verbatim
+  (KVM-Intel / TCG / H classes); the /init leg and all carried legs are
+  authored-run-ready-parked behind finding KV-U-1 (ring-3 dispatch stall
+  under nested KVM-Intel) and the host-gated VMX run arm
+  ("VMX vmlaunch is host-gated in A3", kernel/src/vm.rs).
+SCOPE: tools/run-qemu-linux-kvm.sh (--vendor auto/amd/intel autodetect +
+  --linux-guest-carrier BOOT-SPEC §3 staging mode), lane doc
+  docs/tracku/W1_LINUX_GUEST_KVM.md, pin file r_w1_linux_guest_kvm.rs,
+  lib.rs END decl + successor_admits admissions (own mod + own row,
+  sorted), TRACK-U END row, census re-aim 441->442 (16 cells),
+  evidence under kernel/logs/kvm-linux-guest/. Zero kernel/src,
+  zero ABI bytes.
+
+HOST PROBE (verbatim):
+  sudo -n chmod 666 /dev/kvm; ls -l /dev/kvm; grep -c vmx /proc/cpuinfo
+    -> crw-rw-rw- /dev/kvm; vmx count 16; kvm_intel nested=Y
+  qemu-system-x86_64 --version -> QEMU 6.2.0; OVMF_CODE_4M/VARS_4M present
+
+IMAGE BUILD (H-class, PASS — 20m25s):
+  tools/linux-guest/build.sh --jobs 8
+  tail:
+    [LINUX] bzImage bytes=14513152 boot_flag=0xaa55 magic=HdrS protocol=0x020f
+    [LINUX] initramfs bytes=1881600 magic=070701 trailer_offset=857384
+    [LINUX] initramfs members: /init + busybox + usr/bin/vsock-probe
+    sha256 bzImage   cb96e81b3501ee54e65c61517e7b11431d8d09e9a902f7a154e9a09ec1749515
+    sha256 initramfs a932d87293893e90f9fd4cc0bb609241d1e1c6dcca373ee83ab13dba080858ac
+  buildroot=2026.08 kernel=7.1.13
+  log: kernel/logs/kvm-linux-guest/build-run.log
+
+LEG: hypervisor-probe (KVM-Intel, PASS):
+  tools/run-qemu-linux-kvm.sh --hypervisor-probe --vendor intel --probe-timeout 120
+  tail (kernel/logs/kvm-linux-guest/hypervisor-probe.kvm-intel.log, EXIT=0):
+    [HYP] CPU vendor=GenuineIntel
+    [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true,
+          ept=true, unrestricted_guest=true
+    [HYP] selected backend=VMX
+    [HYP] probe complete: HypervisorCapabilities { backend: IntelVmx,
+          vendor: Intel, availability: Available, vmx_supported: true, ... }
+
+LEG: userland-kv-smoke (KVM-Intel, finding KV-U-1 — NOT a pass):
+  tools/run-qemu-linux-kvm.sh --userland-kv-smoke --vendor intel --run-timeout 300
+  tail (kernel/logs/kvm-linux-guest/userland-kv-smoke.kvm-intel.log, EXIT=1):
+    [SCHED] Scheduler started  (then permanent silence — init's ring-3
+    print never arrives; reproduced -smp 1/-smp 4, 256/512 MiB, 600s)
+    -d int sideband: sustained "Invalid read at addr 0xFED40000" MMIO
+    rejects (~833/s) — guest executing a poll loop, not dead
+  TCG control (-accel tcg -cpu max): [init] Initramfs loaded
+    successfully at ring 3! — same disk boots userspace under TCG.
+
+LEG: linux-guest-carrier (KVM-Intel, blocked at bring-up):
+  tools/run-qemu-linux-kvm.sh --linux-guest-carrier --vendor intel --release
+  tail (linux-guest-carrier.kvm-intel.log, EXIT=1):
+    [INVENTORY] published 3 devices + 1 authority records
+    KERNEL PANIC smp.rs:1230 [SMP] post-INIT AP timeout is terminal
+      (online_mask=0x3 of 0xf under nested KVM — debug AND release)
+  -smp 1 -m 256: Failed to create process CSpace root — "failed to
+    allocate agent-memory untyped" (22.8MB initramfs over 256 MiB)
+  -smp 1 -m 512: alloc clears; same KV-U-1 ring-3 wall (no init output)
+
+LEG: linux-guest-carrier (TCG control — the domain leg executes fully):
+  qemu -accel tcg -cpu max -smp 4 on the release ESP
+  tail (linux-guest-carrier-release.tcg.log):
+    [loader] Spawning driver domain 'vmm_smoke.elf'...
+    [vmm_smoke] vm_create OK backend=SVM
+    [vmm_smoke] r30-2 gmem_map_range mapped=960 intervals=1 / overlap refused
+    [SVM] VMCB allocated / [vmm_smoke] vcpu created / intercepts armed
+    [VM] SYS_VCPU_RUN: nrips -> [VMM] VCPU_RUN refused: nrips
+    regs/inject/pause/kick matrix all authored verdicts
+    [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+    [TEARDOWN] GuestMemory 1 quarantined: SVM NPT flush host-gated in A4
+  earlier TCG debug run: [loader] staging demand 405 exceeds declared
+    span 3888..3947; denied — declared-bound enforcement verbatim.
+
+TERMINAL MARKER (the /init leg — PARKED):
+  marker string "veridian-ldd guest: /init reached (tools/linux-guest
+  r38-6)" present in the built initramfs (validated in build) — never
+  emitted on serial: authored-run-ready-parked (KV-U-1 wall + host-gated
+  VMX run arm).
+
+PINS: kernel/tests/r01a-host/src/r_w1_linux_guest_kvm.rs —
+  carrier_mode_and_vendor_arm_are_authored, vmx_run_arm_is_the_typed_
+  refusal, doc_records_per_leg_verdicts_and_classes,
+  committed_logs_carry_the_cited_markers, evidence_and_bookkeeping
+  (END row, END decl, MODS/ROWS self-admissions, sidecar fields,
+  census 442).
+
+RE-AIM (linux-guest-kvm): TRACK-U +1 END row; successor_admits MODS/ROWS
+  gained "r_w1_linux_guest_kvm" / "| linux-guest-kvm |" sorted;
+  16 live `rows, 441` cells re-aimed to `rows, 442` (chain grammar kept).
+
+GATES:
+(1) host suite —
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test \
+      --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> test result: ok. 6868 passed; 0 failed; 19 ignored
+       (first post-row run before the lane's own admit-table entries
+       landed showed the expected-red cascade — 411 prior pins
+       un-admitted; resolved by this lane's sorted MODS/ROWS
+       admissions + 16-cell census re-aim, same grammar as
+       corr2/echo-gate-defaults-rev2)
+(2) ABI freeze —
+    cd ~/repos/veridian-os && bash tools/check-abi-freeze.sh
+    -> PASS (exit 0; no ABI manifest diff)
+(3) kernel check x4 —
+    cargo check -p veridian-kernel --target x86_64-unknown-none \
+      --features "" | virtio | bringup-self-tests | iommu-program
+    -> all four exit 0 (no kernel/src bytes changed; checks re-verified
+       clean on this branch)
+(4) workspace-member check — none touched besides the host pin crate
+    (r01a-host); tools/*.sh and docs carry no cargo targets.
+
+CENSUS: TRACK-U `|` rows = 442; MODS/ROWS +1 own label each (sorted);
+disjunct census unchanged.
+
+MERGE-ORDER DISCLOSURE: none — script/docs/logs/pins only; no kernel
+bytes. The two environment findings (KV-U-1 ring-3 stall, AP-timeout
+FATAL at -smp 4 under nested KVM) are recorded in the lane doc for the
+architect; they are box/environment-level, not caused by this lane.

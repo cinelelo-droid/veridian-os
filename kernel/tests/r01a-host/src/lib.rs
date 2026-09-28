@@ -10877,6 +10877,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_audit1",
         "r_vmm_corr",
         "r_vmm_rev1",
+        "r_w1_linux_guest_kvm", /* Re-aim (linux-guest-kvm): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11188,6 +11189,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (least-privilege-r1): corrective ledger row admitted sorted.
         "| least-privilege-r1 |",
         "| least-privilege-rev-1 |", /* Re-aim (least-privilege-rev-1): this lane's ledger row admitted sorted */
+        "| linux-guest-kvm |", /* Re-aim (linux-guest-kvm): this lane's ledger row admitted sorted */
         "| llm-r1-corr |",
         "| llm-r1-rev |",
         "| llm-r2-corr |",
@@ -13103,3 +13105,16 @@ pub mod r_rev2_corr_echo_gate_defaults;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr2_echo_gate_defaults;
+
+// W1 linux-guest-kvm (feat/w1-linux-guest-kvm): the KI-2 carrier leg —
+// the authored Buildroot linux-guest image + the domain-side vmm_smoke
+// machinery driven under KVM nested VMX on the K-Intel launch block
+// (`-accel kvm -cpu host` on vmx silicon). Executed legs recorded
+// verbatim (KVM-Intel probe pass; KV-U-1 ring-3 stall finding; the
+// carrier's TCG control serial); the /init leg and every carried leg
+// are authored-run-ready-parked behind the ring-3 wall and the
+// host-gated VMX run arm. Pins at
+// kernel/tests/r01a-host/src/r_w1_linux_guest_kvm.rs. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_w1_linux_guest_kvm;
