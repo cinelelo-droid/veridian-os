@@ -13108,3 +13108,4 @@ pub mod r_corr2_echo_gate_defaults;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w1_vmx_exec_kvm;
+pub mod r_rev_w1_vmx_exec_kvm;

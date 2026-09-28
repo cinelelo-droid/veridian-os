@@ -1,0 +1,58 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 1bffec48 (feat/w1-vmx-exec-kvm tip; lane base corr2/echo-gate-defaults-rev2 @ 83cfef9f)
+BRANCH: rev/w1-vmx-exec-kvm
+VERDICT: REVISE — 0c/1M/1m/3n. Every claimed marker/leg/gate
+         independently re-verified (both KVM legs re-executed on this
+         host — real, honestly labeled KVM-Intel evidence; no
+         fabrication). One latent major defect: no BSP-wide
+         serialization spans the VMX run arm across concurrent vCPUs.
+SCOPE: docs/reviews/REVIEW-W1-VMX_EXEC_KVM.md, pins
+       r_rev_w1_vmx_exec_kvm.rs, lib.rs END decl, TRACK-U row. Read-only
+       on production files and the lane's own files.
+
+ENV PROBE:
+  /dev/kvm present+rw (sudo -n chmod 666); grep -c vmx /proc/cpuinfo = 16
+  (nested=Y); QEMU 6.2.0 Debian + OVMF_CODE_4M.fd; host INTEL XEON
+  PLATINUM 8559C. KVM-Intel throughout.
+
+LEGS (independent re-execution by this review):
+  Exec leg re-run on the lane head:
+  RUN_ROOT=/tmp/rev-ki1 bash tools/run-w1-vmx-kvm.sh --expect exec --timeout 120
+    -> [OK] CHAIN_EXEC chain complete (43 markers in order)
+       [PASS] w1-vmx-kvm exec leg — KI-1 vmlaunch marker chain + KI-6
+       traversal decoded through the 41.2 contract; kernel.bin byte size
+       identical to the committed build (8562984) — committed evidence
+       is genuine.
+  Refusal leg re-run on a worktree (/tmp/w1-prearm) with the vm.rs Vmx
+  arm reverted to the typed refusal literal:
+  RUN_ROOT=/tmp/rev-ki5 bash tools/run-w1-vmx-kvm.sh --expect refusal --timeout 180
+    -> [OK] CHAIN_REFUSAL chain complete (42 markers in order)
+       [PASS] w1-vmx-kvm refusal leg — "VMX vmlaunch is host-gated in A3"
+       -> SYS_ERR_VM_UNSUPPORTED verbatim; ever_entered=false teardown.
+    Committed refusal serial additionally verified pre-arm: zero
+    VMXON/vmlaunch/VMCS-controls markers; kernel.bin 8546600 differs
+    from the exec build.
+
+GATES:
+  bash tools/check-abi-freeze.sh
+    -> PASS (bound proof) + PASS frozen surface identical — rc=0
+  Host suite, lane pin module scoped (cd /tmp, RUST_MIN_STACK=16777216,
+  R01A_HOST_REPO_ROOT=~/repos/veridian-os):
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib r_w1_vmx_exec_kvm
+    -> 8 passed; 0 failed (lane TRACK-U cell claims 7 — F-3)
+  Host suite, r41_1 scoped:
+    -> 18 passed; 0 failed (lane's "no r41_1 pin red" verified)
+  Host suite, full run on the lane head:
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib
+    -> 6341 passed; 530 failed; 19 ignored (sidecar claims 6340/531 —
+       F-4). Every one of the 530 re-classified: all are
+       integrator-batched census cells (END-decl/END-row admission,
+       kernel/src recounts incl. r42_2/r42_6 vmx unsafe/asm + file count
+       246->247, TRACK-U |-row census, MODS/ROWS unions). Zero semantic
+       failures; zero r_w1_vmx_exec_kvm/r41_* reds.
+  Host suite, this review's pin module:
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib r_rev_w1_vmx_exec_kvm
+    -> 5 passed; 2 failed — EXPECTED-RED only:
+       defect_m_w1kvm1_bsp_vmx_run_unserialized (F-1)
+       defect_m_w1kvm2_ki1_payload_undisclosed (F-2)
+       evidence_and_bookkeeping green post-sidecar-commit.
