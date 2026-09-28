@@ -10631,6 +10631,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pm_failure_domain_r3",
         // Re-aim (pm-register): this lane's pin file admitted sorted.
         "r_pm_register",
+        // Re-aim (pm-register-r1): corrective pin file admitted sorted.
+        "r_pm_register_r1",
         "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
@@ -11128,6 +11130,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-failure-domain-rev-1 |",
         // Re-aim (pm-register): this lane's ledger row admitted sorted.
         "| pm-register |",
+        // Re-aim (pm-register-r1): corrective ledger row admitted sorted.
+        "| pm-register-r1 |",
 
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| registry-lease |", /* Re-aim (registry-lease): this lane's ledger row admitted sorted */
@@ -12418,3 +12422,15 @@ pub mod r_shell_envp;
 // at current truth as R-PMREG-1).
 pub mod r_rev_pm_register_1;
 pub mod r_uart_rx;
+
+// Re-aim (pm-register-r1): corr/pm-register-r1 — corrective closing
+// R-PMREG-1: pm_loader's twin bootstrap-untyped mint re-derived to
+// R|W|G (created_cap_rights inheritance ceiling, same as the
+// init-side D-PMREG-1 fix); r_least_privilege /
+// r_rev_least_privilege / r_rev_pm_register_1 pins re-derived at the
+// repaired truth, r_audit_door2's pm_loader census 606 -> 615.
+// R-PMREG-2/-3/-4 disposed doc-only in DIAG-PM-REGISTER.md (accepted
+// G-delegation widening, doc precision, init-tx chatter attribution).
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_pm_register_r1;

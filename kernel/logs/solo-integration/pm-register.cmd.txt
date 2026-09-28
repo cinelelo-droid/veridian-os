@@ -20,7 +20,7 @@ SCOPE: init/src/loader.rs (grant_untyped bootstrap Untyped mint
 VERDICT: WEDGE — two product defects, both fixed in-lane.
   D-PMREG-1 (critical): WRITE-only bootstrap untyped => every object
     pm retyped landed W|X|V (no READ: SYS_RECV refused in a tight
-    loop, 10.2M denied lines into the held ring; no GRANT: all 64
+    loop, 10,290,784 denied lines into the held ring; no GRANT: all 64
     OP_REGISTER cap transfers refused => "serving unregistered").
     Same ceiling silently denied bootcheck's self-retyped gauntlet
     EPs/notifs. Fixed: mint re-derived to RW|GRANT.
