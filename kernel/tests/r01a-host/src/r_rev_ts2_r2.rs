@@ -42,14 +42,16 @@
 //!            reader carries the successor_admits hatch"). Any
 //!            successor lane's landing broke both asserts. Re-aimed
 //!            this lane — hatch added, marked.
-//!   m-TS2R2-2 (m) — the r2 serial log's sha binding is
-//!            self-consistent only: `sidecar log_sha256= ==
-//!            sha256sum(log)` — but pinned to NO fixed literal (the
-//!            r1 log gained the `R1_SHA` literal; the lane's own r2
-//!            log did not). A re-rolled log+sidecar pair passes every
-//!            pin — the m-TS2R1-1 evidence class persists on the
-//!            corrective's own evidence, partially bound by the
-//!            content pin. Defect pin expected-red.
+//!   m-TS2R2-2 (m) — CLOSED by corr/ts2-r3: the r2 serial log's sha
+//!            binding was self-consistent only (`sidecar log_sha256=
+//!            == sha256sum(log)`, pinned to no fixed literal — a
+//!            re-rolled log+sidecar pair passed every pin). The
+//!            corrective hardcodes `R2_SHA` in the r2 corr pins and
+//!            the r2 evidence pin now compares the produced log's
+//!            recomputed digest against the literal (not only the
+//!            sidecar); the defect pin is re-derived below to bind
+//!            the repaired shape (literal in pins + log==literal +
+//!            sidecar==literal).
 //!   n-TS2R2-1 (n) — the tree-wide census needle is the exact literal
 //!            `b" state=live`: a producer shaped `" state=live"`
 //!            (str literal + as_bytes), `b"state=live"` (leading
@@ -100,8 +102,10 @@ mod tests {
     /// sidecar.
     const R1_SHA: &str =
         "5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d";
-    /// The committed r2 log's digest — bound in the r2 sidecar but
-    /// pinned to no literal anywhere (m-TS2R2-2).
+    /// The committed r2 log's digest — the literal corr/ts2-r3
+    /// hardcodes into the r2 corr pins, closing m-TS2R2-2: neither
+    /// the log nor the sidecar can be re-rolled without a literal
+    /// compare failing.
     const R2_SHA: &str =
         "157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8";
 
@@ -443,27 +447,40 @@ mod tests {
         }
     }
 
-    /// m-TS2R2-2 defect pin — EXPECTED-RED until a corrective lands:
-    /// the r2 serial log's sha binding is self-consistent only
-    /// (sidecar `log_sha256=` == recomputed digest) — pinned to no
-    /// fixed literal, so a re-rolled log+sidecar pair passes every
-    /// pin. The r1 log gained the `R1_SHA` literal; the lane's own
-    /// evidence did not. Fix shape: bind `R2_SHA` as a literal in a
-    /// pin file.
+    /// m-TS2R2-2 defect pin — CLOSED by corr/ts2-r3: the r2 serial
+    /// log's digest is literal-bound like the r1 log's — the corr
+    /// pins hardcode `R2_SHA` and the r2 evidence pin compares the
+    /// produced log's recomputed sha256 against it (not only against
+    /// the sidecar's declared `log_sha256=` row), so a re-rolled
+    /// log+sidecar pair fails the literal.
+    /* Re-aim (corr/ts2-r3): defect pin re-derived at repaired truth —
+       binds the FIXED shape: the literal lives in the corr pins, the
+       committed log's recomputed digest == the literal, and the
+       sidecar row == the literal. */
     #[test]
     fn defect_r2_serial_sha_literal_bound() {
-        // Today's consistency binding holds — the gap is that nothing
-        // anchors the digest to a fixed value.
+        // The literal is pinned in the corr pins and the produced
+        // log's digest is compared against it — a self-consistent
+        // re-roll cannot satisfy a hardcoded value.
+        let corr = read_anchor(CORR_PINS);
+        for needle in [R2_SHA, "sha256_of(R2_SERIAL)"] {
+            assert!(
+                corr.contains(needle),
+                "r2 literal binding lost {needle:?} from the corr pins"
+            );
+        }
+        // Independent recompute at this test's run time: the committed
+        // r2 log's digest IS the literal — an edited log fails here.
+        assert_eq!(
+            sha256_of(R2_SERIAL),
+            R2_SHA,
+            "committed r2 serial log digest drifted from the pinned literal"
+        );
+        // The r2 sidecar's declared digest binds the same literal.
         assert_eq!(
             sidecar_declared_sha(R2_SIDECAR),
-            sha256_of(R2_SERIAL),
-            "r2 sidecar/log sha consistency regressed"
-        );
-        let corr = read_anchor(CORR_PINS);
-        assert!(
-            corr.contains(R2_SHA),
-            "m-TS2R2-2: r2 serial log digest still not literal-bound — \
-             the sidecar↔log pair is self-consistent only"
+            R2_SHA,
+            "r2 sidecar log_sha256 != pinned r2 log digest"
         );
     }
 
