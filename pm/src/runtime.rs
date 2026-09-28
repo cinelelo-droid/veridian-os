@@ -71,7 +71,7 @@ pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
             CPTR_BOOTSTRAP_UNTYPED,
             dest_cptr,
             CAP_TYPE_TCB,
-            0,
+            TCB_SIZE_BITS as u64,
             1,
         )
     }
