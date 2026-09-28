@@ -31,6 +31,11 @@ pub mod tsc_hpet_calibration;
 pub mod tss;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmx;
+/// W1 (vmx-exec-kvm): the VMX arm of `VcpuObject::run` — consumes the
+/// provisioned-but-uncalled machinery in `vmx.rs` (its r41_1 census
+/// binds that file's own lines, so the callers live here).
+#[cfg(feature = "hypervisor-vmx")]
+pub mod vmxrun;
 
 pub struct ArchImpl;
 

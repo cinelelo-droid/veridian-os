@@ -148,3 +148,10 @@ kernel/logs/track-u-elf-args/**/ovmf/
 kernel/logs/track-u-elf-args/**/disks/
 kernel/logs/track-u-elf-args/**/target/
 kernel/logs/track-u-elf-args/**/serial/
+
+# W1 VMX-exec KVM evidence serial logs (KI-1/KI-5/KI-6 legs on nested VMX — classification evidence).
+!kernel/logs/kvm-vmx-exec/**/*.log
+kernel/logs/kvm-vmx-exec/**/build-stage/
+kernel/logs/kvm-vmx-exec/**/esp/
+kernel/logs/kvm-vmx-exec/**/ovmf/
+kernel/logs/kvm-vmx-exec/**/target/

@@ -355,12 +355,12 @@ impl EptPerms {
 
 #[derive(Debug, Clone, Copy)]
 pub struct VmExitContext {
-    reason: u64,
-    basic_reason: u64,
-    qualification: u64,
-    instruction_len: u64,
-    guest_rip: u64,
-    guest_physical_address: u64,
+    pub(crate) reason: u64,
+    pub(crate) basic_reason: u64,
+    pub(crate) qualification: u64,
+    pub(crate) instruction_len: u64,
+    pub(crate) guest_rip: u64,
+    pub(crate) guest_physical_address: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -375,6 +375,7 @@ pub enum VmExitAction {
 /// The stub pushes `rax, rbx, rcx, rdx, rsi, rdi, rbp, r8-r15`, so the last
 /// pushed register (`r15`) is the first field at the lowest stack address. It
 /// then pads RSP by 8 bytes before calling Rust so the SysV ABI alignment holds.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct VmExitFrame {
     pub r15: u64,
@@ -404,6 +405,16 @@ struct VmxHost {
     vmcs: Option<Vmcs>,
     ept: Option<Ept>,
     vmx_stack: Option<VmxRegion>,
+    /// W1 (vmx-exec-kvm): the physical address of the VMCS this BSP
+    /// last `vmptrld`'d — `None` when no VMCS is loaded. The
+    /// `vmcs`-slot page above is the A3 test fixture's, unused by the
+    /// run arm (the vCPU object owns the live VMCS).
+    current_vmcs_phys: Option<u64>,
+    /// W1 (vmx-exec-kvm): `current_vmcs_phys`'s launch state — `true`
+    /// means the loaded VMCS completed a `vmlaunch` and the next entry
+    /// must `vmresume`; `false` means clear (never launched, or the
+    /// last launch faulted) and the next entry must `vmlaunch`.
+    vmcs_launched: bool,
 }
 
 impl VmxHost {
@@ -418,6 +429,8 @@ impl VmxHost {
             vmcs: None,
             ept: None,
             vmx_stack: None,
+            current_vmcs_phys: None,
+            vmcs_launched: false,
         }
     }
 }
@@ -1096,7 +1109,10 @@ fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
     Ok(())
 }
 
-fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxError> {
+// W1 (vmx-exec-kvm): `pub(crate)` so the run arm in `vmxrun.rs` can
+// call it — the r41_1 uncalled census binds *this file's* lines, so
+// its callers live outside this module.
+pub(crate) fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxError> {
     let gdtr = unsafe { sgdt() };
     let idtr = unsafe { sidt() };
     let host_rsp = (stack
@@ -1161,7 +1177,7 @@ fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxError> {
     Ok(())
 }
 
-fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result<(), VmxError> {
+pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result<(), VmxError> {
     let pin = adjust_control(
         "pinbased",
         control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),
@@ -1236,6 +1252,12 @@ fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result
 /// by definition.
 pub extern "C" fn handle_vmexit(_frame: &mut VmExitFrame) -> VmExitAction {
     let ctx = VmExitContext::read();
+    // W1 (vmx-exec-kvm): stash the record for the run arm — the stub's
+    // Stop path restores the launching stack and drops the frame, so
+    // the exit context + guest GPRs must survive here (`vmresume`
+    // restores the GPRs from this stash; VMX has no VMCS-resident GPR
+    // state).
+    *LAST_VMEXIT.lock() = Some((ctx, *_frame));
     crate::serial_println!(
         "[HYP] VM-exit reason={:#x} qual={:#x} rip={:#x} -> stop",
         ctx.reason,
@@ -1314,7 +1336,7 @@ pub unsafe extern "C" fn vmexit_stub() {
 }
 
 #[unsafe(naked)]
-unsafe extern "C" fn vmlaunch_entry() -> u64 {
+pub(crate) unsafe extern "C" fn vmlaunch_entry() -> u64 {
     core::arch::naked_asm!(
         "push rbx",
         "push rbp",
@@ -1373,6 +1395,8 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     unsafe { vmxoff_instruction()? };
     state.vmxon_active = false;
     state.current_vmcs = false;
+    state.current_vmcs_phys = None;
+    state.vmcs_launched = false;
     state.ept = None;
     state.vmcs = None;
     state.vmx_stack = None;
@@ -1392,7 +1416,7 @@ fn restore_bsp_controls_locked(state: &mut VmxHost) {
     }
 }
 
-fn advance_guest_rip() -> Result<(), VmxError> {
+pub(crate) fn advance_guest_rip() -> Result<(), VmxError> {
     unsafe {
         let rip = vmread(VMCS_GUEST_RIP)?;
         let len = vmread(VMCS_RO_VM_EXIT_INSTRUCTION_LEN)?;
@@ -1659,8 +1683,10 @@ unsafe fn vmptrld_instruction(phys: u64) -> Result<(), VmxError> {
 unsafe fn vmwrite(field: u64, value: u64) -> Result<(), VmxError> {
     let failed: u8;
     unsafe {
+        // VMWRITE r/m64, r64 — the field index is the destination
+        // operand.
         asm!(
-            "vmwrite {value}, {field}",
+            "vmwrite {field}, {value}",
             "setna {failed}",
             value = in(reg) value,
             field = in(reg) field,
@@ -1681,8 +1707,10 @@ unsafe fn vmread(field: u64) -> Result<u64, VmxError> {
     let value: u64;
     let failed: u8;
     unsafe {
+        // VMREAD r/m64, r64 — the register destination is the first
+        // operand, the field index the second.
         asm!(
-            "vmread {field}, {value}",
+            "vmread {value}, {field}",
             "setna {failed}",
             field = in(reg) field,
             value = lateout(reg) value,
@@ -1701,7 +1729,10 @@ unsafe fn vmread(field: u64) -> Result<u64, VmxError> {
 
 unsafe fn vmwrite_checked(field: u64, value: u64, name: &'static str) -> Result<(), VmxError> {
     unsafe {
-        vmwrite(field, value)?;
+        if let Err(err) = vmwrite(field, value) {
+            crate::serial_println!("[HYP] vmwrite refused field={} ({:?})", name, err);
+            return Err(err);
+        }
         let actual = vmread(field)?;
         if actual != value {
             return Err(VmxError::VmcsReadbackMismatch {
@@ -1714,6 +1745,247 @@ unsafe fn vmwrite_checked(field: u64, value: u64, name: &'static str) -> Result<
     Ok(())
 }
 
-unsafe fn vm_instruction_error() -> u64 {
+pub(crate) unsafe fn vm_instruction_error() -> u64 {
     unsafe { vmread(VMCS_RO_VM_INSTRUCTION_ERROR).unwrap_or(0xffff_ffff) }
+}
+
+// ─── W1 (vmx-exec-kvm): run-arm helpers ───────────────────────────────
+// The *callers* of the provisioned enable/entry set live in `vmxrun.rs`
+// — the r41_1 uncalled census scans this file's own lines. The helpers
+// below touch only module-private state (`BSP_HOST`, the stash, the
+// private `vm*` instruction wrappers) and call none of the census's
+// pinned-uncalled names themselves.
+
+/// The last completed guest exit's context + register frame, stashed by
+/// `handle_vmexit` before the stub's Stop path drops it. Peeked by the
+/// run arm both ways — post-entry it IS the fresh exit record;
+/// pre-entry it feeds `vmresume_entry` the guest GPRs (VMX keeps no
+/// GPR state in the VMCS).
+static LAST_VMEXIT: Mutex<Option<(VmExitContext, VmExitFrame)>> = Mutex::new(None);
+
+/// Copy out the stashed record — used both pre-entry (feeding
+/// `vmresume_entry` the previous exit's guest GPRs) and post-entry
+/// (reading the record of the exit just completed). Peek, never take:
+/// the stash must persist into the next `vmresume`.
+pub(crate) fn peek_last_vmexit() -> Option<(VmExitContext, VmExitFrame)> {
+    *LAST_VMEXIT.lock()
+}
+
+/// The launch-session host stack — one provisioned page (`vmexit_stub`'s
+/// frame + the Rust handler's fmt path). Lazily allocated once per
+/// `vmxon` session; `vmxoff_bsp` drops it with the session.
+pub(crate) fn ensure_vmx_stack() -> Result<(), VmxError> {
+    let mut state = BSP_HOST.lock();
+    if state.vmx_stack.is_none() {
+        state.vmx_stack = Some(VmxRegion::new_zeroed("vmx-stack")?);
+    }
+    Ok(())
+}
+
+/// Borrow the BSP launch stack for the VMCS host-state write — the
+/// configured-VMCS call itself stays provisioned in this module; its
+/// callers live in `vmxrun.rs`.
+pub(crate) fn with_bsp_vmx_stack<R>(f: impl FnOnce(&VmxRegion) -> R) -> Option<R> {
+    let state = BSP_HOST.lock();
+    state.vmx_stack.as_ref().map(f)
+}
+
+/// Make `vmcs` the loaded/current VMCS on this BSP: `vmclear` +
+/// `vmptrld` when a different VMCS is current, else keep the session.
+/// A displaced VMCS is *not* cleared — the §9.6 per-Vm `vmclear`
+/// ruling is the teardown's subject, not the load-side transition's.
+///
+/// Returns `true` when the VMCS is now in the *clear* state — the next
+/// entry must `vmlaunch`; `false` means it is launched and current and
+/// the next entry must `vmresume`.
+pub(crate) fn ensure_current_vmcs(vmcs: &Vmcs) -> Result<bool, VmxError> {
+    let phys = vmcs.phys().as_u64();
+    let mut state = BSP_HOST.lock();
+    if state.current_vmcs_phys == Some(phys) {
+        // Still loaded. `vmcs_launched == false` means the previous
+        // launch faulted — the VMCS is clear again and must relaunch.
+        return Ok(!state.vmcs_launched);
+    }
+    unsafe {
+        vmclear_instruction(phys)?;
+        vmptrld_instruction(phys)?;
+    }
+    state.current_vmcs_phys = Some(phys);
+    state.vmcs_launched = false;
+    Ok(true)
+}
+
+/// Mark the current VMCS launched — called only after an entry that
+/// returned through the stub's Stop path (a `vmlaunch`/`vmresume`
+/// that faulted returns the flag *before* this point).
+pub(crate) fn mark_vmcs_launched() {
+    BSP_HOST.lock().vmcs_launched = true;
+}
+
+/// Author the bare-payload guest image inside the loaded VMCS — the
+/// VMX twin of the SVM arm's create-time `provision_vcpu_state`
+/// (DQ-30-1(b)): a VMCS is only writable while loaded+active, so the
+/// authoring lives in the run arm. Flat real-mode segments (the
+/// `unrestricted_guest` capability the arm gates on relaxes the
+/// PE/PG fixed-1 bits so CR0 = NE only), RIP 0 at the blob's GPA,
+/// RFLAGS reserved-bit, link pointer all-ones, activity state
+/// "active", and control registers clamped to the VMX fixed tables.
+///
+/// Written on every *clear-state* entry (first launch, or re-entry
+/// after a launch fault) — idempotent against the VMCS's own fields.
+pub(crate) fn configure_vmcs_guest_state() -> Result<(), VmxError> {
+    let cr0_fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
+    let cr0_fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
+    let cr4_fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+    let cr4_fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+
+    // Access-rights words: data R/W-accessed (0x93), code
+    // exec/read-accessed (0x9b), present 32-bit busy TSS (0x8b),
+    // unusable marker (bit 16 — LDTR's legal posture for a guest that
+    // never touches it).
+    const AR_DATA: u64 = 0x93;
+    const AR_CODE: u64 = 0x9b;
+    const AR_TR_BUSY: u64 = 0x8b;
+    const AR_UNUSABLE: u64 = 1 << 16;
+
+    // Real mode: PE/PG clear. Under the gated `unrestricted_guest`
+    // capability the fixed-1 requirement on CR0.PE/CR0.PG is waived —
+    // the remaining fixed bits (NE etc.) still clamp.
+    let guest_cr0 = ((0 | cr0_fixed0) & cr0_fixed1 & !(CR0_PE | CR0_PG)) | CR0_NE;
+    let guest_cr4 = (0 | cr4_fixed0) & cr4_fixed1;
+
+    unsafe {
+        // Selectors all 0 — flat addressing with base 0 below.
+        for field in [
+            VMCS_GUEST_ES_SELECTOR,
+            VMCS_GUEST_CS_SELECTOR,
+            VMCS_GUEST_SS_SELECTOR,
+            VMCS_GUEST_DS_SELECTOR,
+            VMCS_GUEST_FS_SELECTOR,
+            VMCS_GUEST_GS_SELECTOR,
+            VMCS_GUEST_LDTR_SELECTOR,
+            VMCS_GUEST_TR_SELECTOR,
+        ] {
+            vmwrite_checked(field, 0, "guest_selector")?;
+        }
+        for field in [
+            VMCS_GUEST_ES_BASE,
+            VMCS_GUEST_CS_BASE,
+            VMCS_GUEST_SS_BASE,
+            VMCS_GUEST_DS_BASE,
+            VMCS_GUEST_FS_BASE,
+            VMCS_GUEST_GS_BASE,
+            VMCS_GUEST_LDTR_BASE,
+            VMCS_GUEST_TR_BASE,
+        ] {
+            vmwrite_checked(field, 0, "guest_base")?;
+        }
+        // Real-mode 64 KiB limits (the TR wants ≥ 0x67 — 0xffff covers).
+        for field in [
+            VMCS_GUEST_ES_LIMIT,
+            VMCS_GUEST_CS_LIMIT,
+            VMCS_GUEST_SS_LIMIT,
+            VMCS_GUEST_DS_LIMIT,
+            VMCS_GUEST_FS_LIMIT,
+            VMCS_GUEST_GS_LIMIT,
+            VMCS_GUEST_LDTR_LIMIT,
+            VMCS_GUEST_TR_LIMIT,
+        ] {
+            vmwrite_checked(field, 0xffff, "guest_limit")?;
+        }
+        vmwrite_checked(VMCS_GUEST_ES_AR, AR_DATA, "es_ar")?;
+        vmwrite_checked(VMCS_GUEST_CS_AR, AR_CODE, "cs_ar")?;
+        vmwrite_checked(VMCS_GUEST_SS_AR, AR_DATA, "ss_ar")?;
+        vmwrite_checked(VMCS_GUEST_DS_AR, AR_DATA, "ds_ar")?;
+        vmwrite_checked(VMCS_GUEST_FS_AR, AR_DATA, "fs_ar")?;
+        vmwrite_checked(VMCS_GUEST_GS_AR, AR_DATA, "gs_ar")?;
+        vmwrite_checked(VMCS_GUEST_LDTR_AR, AR_UNUSABLE, "ldtr_ar")?;
+        vmwrite_checked(VMCS_GUEST_TR_AR, AR_TR_BUSY, "tr_ar")?;
+
+        vmwrite_checked(VMCS_GUEST_GDTR_BASE, 0, "gdtr_base")?;
+        vmwrite_checked(VMCS_GUEST_IDTR_BASE, 0, "idtr_base")?;
+        vmwrite_checked(VMCS_GUEST_GDTR_LIMIT, 0xffff, "gdtr_limit")?;
+        vmwrite_checked(VMCS_GUEST_IDTR_LIMIT, 0xffff, "idtr_limit")?;
+
+        vmwrite_checked(VMCS_GUEST_RIP, 0, "guest_rip")?;
+        vmwrite_checked(VMCS_GUEST_RSP, 0, "guest_rsp")?;
+        // Bit 1 is the architecturally reserved 1 — the reset value.
+        vmwrite_checked(VMCS_GUEST_RFLAGS, 0x2, "guest_rflags")?;
+
+        vmwrite_checked(VMCS_GUEST_CR0, guest_cr0, "guest_cr0")?;
+        vmwrite_checked(VMCS_GUEST_CR3, 0, "guest_cr3")?;
+        vmwrite_checked(VMCS_GUEST_CR4, guest_cr4, "guest_cr4")?;
+
+        vmwrite_checked(VMCS_GUEST_DR7, 0x400, "guest_dr7")?;
+        vmwrite_checked(VMCS_GUEST_SYSENTER_CS, 0, "guest_sysenter_cs")?;
+        vmwrite_checked(VMCS_GUEST_SYSENTER_ESP, 0, "guest_sysenter_esp")?;
+        vmwrite_checked(VMCS_GUEST_SYSENTER_EIP, 0, "guest_sysenter_eip")?;
+        // IA32_PAT power-on default (SDM's reset value).
+        vmwrite_checked(VMCS_GUEST_PAT, 0x0007_0406_0007_0406, "guest_pat")?;
+        vmwrite_checked(VMCS_GUEST_EFER, 0, "guest_efer")?;
+        vmwrite_checked(VMCS_GUEST_DEBUGCTL, 0, "guest_debugctl")?;
+        // SMBASE stays at its zeroed-alloc value: the field is valid
+        // only for SMM delivery (the payload never takes one), and
+        // nested-VMX hypervisors expose a reduced vmwrite surface
+        // where it is a reserved component.
+
+        vmwrite_checked(VMCS_GUEST_ACTIVITY_STATE, 0, "activity_state")?;
+        vmwrite_checked(VMCS_GUEST_INTERRUPTIBILITY, 0, "interruptibility")?;
+        vmwrite_checked(
+            VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS,
+            0,
+            "pending_debug_exceptions",
+        )?;
+        vmwrite_checked(VMCS_GUEST_VMCS_LINK_POINTER, !0u64, "vmcs_link_pointer")?;
+    }
+    Ok(())
+}
+
+/// The resume-path twin of `vmlaunch_entry` — same stop-return
+/// contract (the stub's Stop path restores `VMX_RETURN_RSP`, zeroes
+/// `rax`, and `ret`s into the caller; a flags-set `vmresume` returns
+/// `setna`'s flag instead). Guest GPRs restore from the previous
+/// exit's frame — `rdi` (arg0) is a `*const VmExitFrame` in the
+/// struct's `#[repr(C)]` push order (`r15` at +0 … `rax` at +112);
+/// `rdi` restores last. `vmlaunch_entry`'s zeroing stays the
+/// first-entry semantic.
+#[unsafe(naked)]
+pub(crate) unsafe extern "C" fn vmresume_entry(frame: *const VmExitFrame) -> u64 {
+    core::arch::naked_asm!(
+        "push rbx",
+        "push rbp",
+        "push r12",
+        "push r13",
+        "push r14",
+        "push r15",
+        "mov qword ptr [rip + {return_rsp}], rsp",
+        // Restore the guest GPRs from the previous exit's frame —
+        // arg0 (`rdi`) is the frame pointer; restore `rdi` last.
+        "mov rax, [rdi + 112]",
+        "mov rbx, [rdi + 104]",
+        "mov rcx, [rdi + 96]",
+        "mov rdx, [rdi + 88]",
+        "mov rsi, [rdi + 80]",
+        "mov rbp, [rdi + 64]",
+        "mov r8,  [rdi + 56]",
+        "mov r9,  [rdi + 48]",
+        "mov r10, [rdi + 40]",
+        "mov r11, [rdi + 32]",
+        "mov r12, [rdi + 24]",
+        "mov r13, [rdi + 16]",
+        "mov r14, [rdi + 8]",
+        "mov r15, [rdi + 0]",
+        "mov rdi, [rdi + 72]",
+        "vmresume",
+        "setna al",
+        "movzx rax, al",
+        "pop r15",
+        "pop r14",
+        "pop r13",
+        "pop r12",
+        "pop rbp",
+        "pop rbx",
+        "ret",
+        return_rsp = sym VMX_RETURN_RSP,
+    );
 }

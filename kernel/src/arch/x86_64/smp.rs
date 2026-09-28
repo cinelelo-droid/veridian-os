@@ -1180,8 +1180,17 @@ pub fn boot_aps() {
         };
 
         #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
-        // Legacy fallback for pre-I.3A feature profiles.
-        let mut deadline = LegacyBootstrapDeadline::new(100_000);
+        // Legacy fallback for pre-I.3A feature profiles. The budget is a
+        // pause-iteration cap, not wall time: a KVM guest's AP reaches
+        // Online tens of milliseconds after the BSP starts polling
+        // (vCPU thread scheduling latency), and 100k pauses is only a
+        // few milliseconds at native speed — W1 (vmx-exec-kvm) found
+        // the cap firing deterministically on every 4-vCPU KVM boot.
+        // Raising the cap is safe: the loop exits the moment
+        // AP_BOOT_READY publishes; a fully consumed budget still means
+        // a genuinely unresponsive AP (the I.3A path's 250 ms TSC
+        // deadline supersedes this fallback on profiles that have it).
+        let mut deadline = LegacyBootstrapDeadline::new(50_000_000);
         #[cfg(all(
             feature = "r02b-i2-bootstrap-slot",
             not(feature = "r02b-i3a-bootstrap-deadline")

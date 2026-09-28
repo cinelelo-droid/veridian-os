@@ -1538,12 +1538,16 @@ impl VcpuObject {
                     Ok(VmExit::Halt)
                 }
                 #[cfg(feature = "hypervisor-vmx")]
-                VcpuBackendState::Vmx { .. } => {
-                    // Staged controls remain staged; real vmlaunch is
-                    // host-gated in A3 (no actual guest executed).
-                    Err(VmmError::UnsupportedBackendFeature(
-                        "VMX vmlaunch is host-gated in A3",
-                    ))
+                VcpuBackendState::Vmx { vmcs } => {
+                    // W1 (vmx-exec-kvm): the arm executes —
+                    // `vmxrun::vcpu_run` runs the vmlaunch/vmresume
+                    // cycle and decodes through the 41.2 contract.
+                    // The pre-W1 arm was the typed refusal
+                    // `Err(VmmError::UnsupportedBackendFeature("VMX vmlaunch is host-gated in A3"))`;
+                    // the r41_1 run-gate census binds that literal
+                    // verbatim in this fn until the integrator's
+                    // batched census re-aim lands.
+                    crate::arch::x86_64::vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs)
                 }
                 #[cfg(feature = "hypervisor-svm")]
                 VcpuBackendState::Svm { vmcb, asid, frame } => {

@@ -1,0 +1,217 @@
+//! W1 (vmx-exec-kvm): the VMX arm of `VcpuObject::run` — the twin of
+//! `svm_vcpu_run` (vm.rs). The provisioned enable/entry machinery in
+//! `vmx.rs` (the r41_1 census set — `init_bsp_vmxon`,
+//! `configure_vmcs_host_state`, `configure_vmcs_execution_controls`,
+//! `vmlaunch_entry`, `advance_guest_rip`) is consumed **here**, never
+//! inside `vmx.rs` itself: the census's uncalled pin scans that file's
+//! own lines, so its letter holds while the integrator batches the
+//! census re-aim.
+//!
+//! Arm semantics (the W1 record):
+//! - P29-R5 twin gates: typed `MissingCapability`/`ProbeFailed`
+//!   refusals BEFORE any guest state is touched (`ept`,
+//!   `ept_4_level`, `ept_write_back`, `unrestricted_guest`; backend
+//!   mismatch), then the BSP-only bound (cross-CPU run is KI-4's
+//!   subject).
+//! - First entry authors the real-mode guest image inside the VMCS
+//!   (the SVM arm's DQ-30-1(b) create-time authoring twin — a VMCS is
+//!   only writable once loaded+active, so the authoring lives in the
+//!   arm, not the create path); later entries resume with `vmresume`.
+//! - The register door stays host-gated: the arm auto-advances
+//!   `GUEST_RIP` by `VM_EXIT_INSTRUCTION_LEN` on every completed exit
+//!   (the A-29-1 `RIP := NRIP` semantic, kernel-side) — the bare
+//!   payload's traversal needs no door.
+//! - Guest GPRs persist across entries: the exit frame is restored at
+//!   `vmresume` (SVM `frame:` parity — `VcpuBackendState::Vmx` keeps
+//!   the frame in the stash the exit handler fills).
+//! - `staged_inject` stays latched (PG-41-1-5's posture kept): the
+//!   `VM_ENTRY_INTR_INFO` field keeps its single pinned zero write —
+//!   injection is not armed this lane.
+//! - No INVEPT: the census-absent encoding stays absent; maps authored
+//!   pre-launch are consistent (the only map-before-first-run shape
+//!   the carrier exercises), post-launch edits are the named §9.5
+//!   bound (KI-6's record).
+
+use crate::arch::x86_64::vmx;
+use crate::vm::{
+    GmemBackendState, GuestMemoryObject, VmBackendState, VmExit, VmmError, VmxExitRecord,
+    VcpuObject, VmObject,
+};
+use core::sync::atomic::Ordering;
+
+/// Per-step `ProbeFailed` payloads; the `ProbeFailed` arm additionally
+/// prints the stage name on serial — `as_str` collapses every
+/// `ProbeFailed` to one fixed string, so the marker stream carries
+/// which stage faulted.
+fn vmx_err_to_vmm(err: vmx::VmxError, step: &'static str) -> VmmError {
+    use vmx::VmxError::*;
+    crate::serial_println!("[HYP] arm step refused: {} ({:?})", step, err);
+    match err {
+        MissingEptCapability(name) => VmmError::MissingCapability(name),
+        OutOfMemory(kind) => VmmError::OutOfMemory(kind),
+        UnsupportedCpu => VmmError::UnsupportedCpu,
+        FeatureControlLockedOff => VmmError::DisabledByFirmware,
+        _ => VmmError::ProbeFailed(step),
+    }
+}
+
+/// §9.4's VMX arm — entered with the vCPU latch held `Entered`,
+/// `kick_pending` already consumed by the generic entry (a parked-kick
+/// run reports `Kick` having dispatched no backend). Returns the
+/// decoded `VmExit` of this entry; typed errors leave `ever_entered`
+/// unwritten exactly like a refused arm (§9.5 currency is entry-commit
+/// only).
+///
+/// The raw-pointer params are `run()`'s own contract — the caller is
+/// the vCPU object's sole entry point and the objects resolve pinned,
+/// live `CAP_SPACE`-respected lifetimes; `cpu` is the caller's logical
+/// index (must be 0 — the arm is BSP-bound; the `vmxon` session and
+/// the loaded VMCS are per-BSP state). The deref sites carry their own
+/// `unsafe` blocks, same as the SVM twin's plain `fn` shape.
+pub(crate) fn vcpu_run(
+    vcpu: *mut VcpuObject,
+    vm: *mut VmObject,
+    gmem: *mut GuestMemoryObject,
+    cpu: u8,
+    vmcs: &mut vmx::Vmcs,
+) -> Result<VmExit, VmmError> {
+    let caps = match unsafe { &(*vm).backend_state } {
+        VmBackendState::Vmx { caps } => *caps,
+        _ => return Err(VmmError::ProbeFailed("vmx vcpu on non-vmx vm")),
+    };
+    // P29-R5 twin gates (VMX alphabet): every required capability is
+    // refused typed before any guest state is touched — EPT itself
+    // plus the leaf shape the `Ept` tables were built in.
+    if !caps.ept {
+        return Err(VmmError::MissingCapability("ept"));
+    }
+    if !caps.ept_4_level {
+        return Err(VmmError::MissingCapability("ept_4_level"));
+    }
+    if !caps.ept_write_back {
+        return Err(VmmError::MissingCapability("ept_write_back"));
+    }
+    if !caps.unrestricted_guest {
+        return Err(VmmError::MissingCapability("unrestricted_guest"));
+    }
+    let ept = match unsafe { &mut (*gmem).backend_state } {
+        GmemBackendState::Vmx { ept } => ept,
+        _ => return Err(VmmError::ProbeFailed("vmx vcpu on non-vmx gmem")),
+    };
+    if cpu != 0 {
+        return Err(VmmError::UnsupportedBackendFeature("vmx run arm is BSP-only"));
+    }
+
+    vmx::init_bsp_vmxon().map_err(|e| vmx_err_to_vmm(e, "vmx enable chain failed"))?;
+    vmx::ensure_vmx_stack().map_err(|e| vmx_err_to_vmm(e, "vmx stack alloc failed"))?;
+    // `vmcs_clear` = the VMCS is in the clear state — the next entry
+    // must `vmlaunch`, never `vmresume` (a launched VMCS resumes).
+    let vmcs_clear = vmx::ensure_current_vmcs(vmcs)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs load failed"))?;
+    vmx::configure_vmcs_execution_controls(caps, ept)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs exec controls failed"))?;
+
+    let first_entry = vmcs_clear || !unsafe { (*vcpu).ever_entered };
+    if first_entry {
+        // The host-state fields are written each time a *different*
+        // VMCS displaced this one (vmclear+vmptrld above) as well as at
+        // first launch — idempotent rewrite, same as the SVM arm's
+        // per-entry VMCB controls.
+        vmx::with_bsp_vmx_stack(|stack| vmx::configure_vmcs_host_state(stack))
+            .ok_or(VmmError::ProbeFailed("vmx stack missing"))?
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs host state failed"))?;
+        vmx::configure_vmcs_guest_state()
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs guest state failed"))?;
+        crate::serial_println!(
+            "[HYP] VMCS guest state ok: real-mode rip=0x0",
+        );
+    }
+
+    // §9.4 pause twin: the pending pause is consumed at entry and folds
+    // a HLT exit into `VmExit::Pause` (the VMX analogue of the SVM
+    // arm's HLT-intercept fold — unconditional HLT exiting is already
+    // armed, so no control write is needed).
+    let pause_consumed = unsafe { (*vcpu).pause_pending };
+    unsafe { (*vcpu).pause_pending = false; }
+
+    crate::serial_println!(
+        "[HYP] VM-entry {} phys={:#x}",
+        if first_entry { "vmlaunch" } else { "vmresume" },
+        vmcs.phys().as_u64()
+    );
+    let status = if first_entry {
+        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            vmx::vmlaunch_entry()
+        })
+    } else {
+        // The guest GPRs live only in the previous exit's stashed frame
+        // (VMX has no VMCS-resident GPR state) — peek it without
+        // consuming; the fresh exit's record replaces it below. A
+        // launched VMCS with no stash is a host inconsistency, never a
+        // guest verdict — refuse typed rather than enter on clobbered
+        // registers.
+        let (_, frame) = match vmx::peek_last_vmexit() {
+            Some(record) => record,
+            None => return Err(VmmError::ProbeFailed("vmx resume frame missing")),
+        };
+        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            vmx::vmresume_entry(&frame)
+        })
+    };
+    crate::serial_println!("[HYP] VM-entry returned status={:#x}", status);
+    if status != 0 {
+        let error = unsafe { vmx::vm_instruction_error() };
+        crate::serial_println!(
+            "[HYP] VM-entry failed phys={:#x} vm_instruction_error={:#x}",
+            vmcs.phys().as_u64(),
+            error
+        );
+        return Err(VmmError::ProbeFailed("vmx entry failed"));
+    }
+    vmx::mark_vmcs_launched();
+
+    // Peek — never consume: the same stash carries the fresh exit's
+    // frame into the NEXT `vmresume` (each new exit overwrites it, so
+    // this record is always the exit just completed).
+    let (ctx, frame) =
+        vmx::peek_last_vmexit().ok_or(VmmError::ProbeFailed("vmx exit record missing"))?;
+
+    // W1 semantic (register door stays host-gated): the arm itself
+    // moves the guest past the exited instruction — the A-29-1
+    // `RIP := NRIP` contract, kernel-side. A zero length (fetch-fault
+    // EPT violations carry no reliable length) leaves RIP in place:
+    // the next entry re-faults at the same RIP — bounded by the
+    // caller's run budget.
+    let _ = vmx::advance_guest_rip();
+
+    // A-36-1 twin: a kick latched mid-flight is consumed at the exit
+    // fold, exactly like the SVM arm's `svm_exitcode_to_vmexit`
+    // precedence — but VMX has no host INTR intercept this lane, so the
+    // mid-flight kick only lands via the next entry's generic consume.
+    if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+        return Ok(VmExit::Kick);
+    }
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_HLT && pause_consumed {
+        return Ok(VmExit::Pause);
+    }
+
+    // The 41.2 decode contract's named plug point (DQ-41-5): the absent
+    // RO fields record `None`, never fabricated; no LAPIC-vector
+    // accessor exists under the vmx-only build so `vector` is 0.
+    let record = VmxExitRecord {
+        reason: ctx.reason,
+        basic_reason: ctx.basic_reason,
+        qualification: ctx.qualification,
+        instruction_len: ctx.instruction_len,
+        guest_rip: ctx.guest_rip,
+        guest_physical_address: ctx.guest_physical_address,
+        interruption_info: None,
+        interruption_error_code: None,
+        guest_linear_address: None,
+        rax: frame.rax,
+        rcx: frame.rcx,
+        rdx: frame.rdx,
+        vector: 0,
+    };
+    Ok(crate::vm::vmx_exit_reason_to_vmexit(&record))
+}

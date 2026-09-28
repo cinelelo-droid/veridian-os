@@ -13103,3 +13103,8 @@ pub mod r_rev2_corr_echo_gate_defaults;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr2_echo_gate_defaults;
+// W1 VMX-exec-KVM lane — KI-1/KI-5/KI-6 real-VMX legs under nested
+// KVM. Pins at kernel/tests/r01a-host/src/r_w1_vmx_exec_kvm.rs. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w1_vmx_exec_kvm;
