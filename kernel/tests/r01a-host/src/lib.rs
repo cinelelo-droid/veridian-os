@@ -10747,6 +10747,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcg_gate_r1",
         // Re-aim (tcg-gate-r2): corrective pin file admitted sorted.
         "r_tcg_gate_r2",
+        // Re-aim (tcg-smoke-2): this lane's pin file admitted sorted.
+        "r_tcg_smoke2",
         "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
         "r_u13",
         "r_u14",
@@ -11233,6 +11235,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (tcg-gate-r2): corrective ledger row admitted sorted.
         "| tcg-gate-r2 |",
         "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
+        // Re-aim (tcg-smoke-2): this lane's ledger row admitted sorted.
+        "| tcg-smoke-2 |",
         "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| uart-rx |",
         // Re-aim (uart-rx-r1): corrective ledger row admitted sorted.
@@ -12621,3 +12625,9 @@ pub mod r_rev_shell_envp_r2_1;
 // refusals, probe fallback). Decl appended at END — every prior
 // END-reaching reader carries the successor_admits hatch.
 pub mod r_shell_ps;
+// feat/tcg-smoke-2 — the TCG boot-smoke gate's shell-probe phase:
+// `run bye 7` + `run nosuchprobe` drive the pm door's RUNV leg and
+// typed refusal path over injected serial input, and `ps` asserts
+// the live seed-row census. Decl appended at END — every prior
+// END-reaching reader carries the successor_admits hatch.
+pub mod r_tcg_smoke2;
