@@ -537,6 +537,10 @@ fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
 /// argv[0]; the remaining tokens are argv[1..] staged through the
 /// contract's ARG pushes — `run` is the RUNV transport's real
 /// consumer. Token budget SPAWN_ARGV_MAX-1, each ≤ SPAWN_ARG_BYTES.
+/// feat/shell-envp: envp rides the same contract — every live
+/// SHELL_VAR slot becomes one `NAME=value` ARG push (table order,
+/// envc ≤ SPAWN_ENVP_MAX), so `export K=V`/`set K=V` ahead of `run`
+/// is the child's environment.
 #[inline(never)]
 fn cmd_run(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
@@ -568,11 +572,52 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         refuse_line(con, "run: argv exceeds the contract bounds (8 entries, 32 bytes each)");
         return;
     }
+    // feat/shell-envp: `run` propagates the shell's variable table —
+    // `set`/`export` share the one SHELL_VAR store ("the table IS the
+    // shell's env"), so every live slot stages one `NAME=value` entry
+    // in table order. The bounds are the contract's own (envc ≤
+    // SPAWN_ENVP_MAX, each entry's text < SPAWN_ARG_BYTES); an
+    // over-budget env refuses the run exactly like an over-budget
+    // argv. The console's printable-ASCII line discipline keeps every
+    // stored byte inside the wire alphabet, so the only refusal class
+    // left is the bounds one.
+    let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
+    let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
+    let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
+    let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+    let mut envbuf = [[0u8; sc::SPAWN_ARG_BYTES]; sc::SPAWN_ENVP_MAX];
+    let mut envlens = [0u8; sc::SPAWN_ENVP_MAX];
+    let mut envc = 0usize;
+    let mut env_clipped = false;
+    for i in 0..SHELL_VARS_MAX {
+        if nlens[i] == 0 {
+            continue;
+        }
+        let n = nlens[i] as usize;
+        let v = vlens[i] as usize;
+        if envc >= sc::SPAWN_ENVP_MAX || n + 1 + v >= sc::SPAWN_ARG_BYTES {
+            env_clipped = true;
+            break;
+        }
+        envbuf[envc][..n].copy_from_slice(&names[i][..n]);
+        envbuf[envc][n] = b'=';
+        envbuf[envc][n + 1..n + 1 + v].copy_from_slice(&vals[i][..v]);
+        envlens[envc] = (n + 1 + v) as u8;
+        envc += 1;
+    }
+    if env_clipped {
+        refuse_line(con, "run: envp exceeds the contract bounds (8 entries, 32 bytes each)");
+        return;
+    }
+    let mut envp: [&[u8]; sc::SPAWN_ENVP_MAX] = [b""; sc::SPAWN_ENVP_MAX];
+    for i in 0..envc {
+        envp[i] = &envbuf[i][..envlens[i] as usize];
+    }
     let Some(ep) = pm_open() else {
         refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
-    let reply = libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &[]);
+    let reply = libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc]);
     let (class, payload) = sc::spawn_reply_split(reply);
     if class == sc::SPAWN_OP_ACK {
         con_write(con, b"spawned ");

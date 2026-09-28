@@ -306,7 +306,7 @@ mod tests {
         // The consumer: shell caps the burst; fetch's override dies
         // typed at the vfs door on traversal/interior-NUL shapes.
         let shell = read_anchor(SHELL);
-        assert!(shell.contains("libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &[])"));
+        assert!(shell.contains("libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])" /* Re-aim (shell-envp): run stages the envp table */));
         let fetch = read_anchor(FETCH);
         assert!(fetch.contains("args.arg(1)") && fetch.contains("[FETCH] argv1="));
         // The wire codec keeps control bytes out of argv — nothing
