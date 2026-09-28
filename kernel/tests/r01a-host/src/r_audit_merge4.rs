@@ -288,11 +288,17 @@ mod tests {
         // current_value (ambient push-yield + uart censuses) -> 80.
         // Re-aim (door-3-l2): +1 — r_door_3_l2 reads expected_count for
         // the spawn_pool/spawn_door LoC cells -> 81.
+        // Re-aim (rev-uart-rx-r1-1): +1 — r_rev_uart_rx_r1_1 reads
+        // current_value (ambient push-yield + uart censuses) -> 80.
+        // Re-aim (door-3-l2): +1 — r_door_3_l2 reads expected_count for
+        // the spawn_pool/spawn_door LoC cells -> 81.
         // Re-aim (shell-envp-r2): +1 — r_shell_envp_r2 reads
         // current_value (SHELL census cells) -> 82.
         // Re-aim (audit-merge-9): +1 — r_audit_merge9 reads
         // expected_count (merged-truth cells) -> 83.
-        assert_eq!(users, 83, "central-table user census drifted");
+        // Re-aim (door-3-l2-rev): +1 — r_rev_door_3_l2_1 reads
+        // expected_count for the shared-enumerator cells -> 84.
+        assert_eq!(users, 84, "central-table user census drifted");
 
     }
 
