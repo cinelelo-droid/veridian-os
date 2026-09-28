@@ -10580,6 +10580,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_kvcache_r3_corr",
         "r_kvcache_rev1",
         "r_least_privilege", /* Re-aim (least-privilege): this lane's pin mod admitted sorted */
+        // Re-aim (least-privilege-r1): corrective pin file admitted sorted.
+        "r_least_privilege_r1",
         "r_llm_audit1",
         "r_llm_corr",
         "r_llm_corr1",
@@ -11043,6 +11045,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| kvcache-r3-corr |",
         "| kvcache-rev-1 |",
         "| least-privilege |", /* Re-aim (least-privilege): this lane's ledger row admitted sorted */
+        // Re-aim (least-privilege-r1): corrective ledger row admitted sorted.
+        "| least-privilege-r1 |",
         "| least-privilege-rev-1 |", /* Re-aim (least-privilege-rev-1): this lane's ledger row admitted sorted */
         "| llm-r1-corr |",
         "| llm-r1-rev |",
@@ -12203,3 +12207,11 @@ pub mod r_pm_failure_domain_r2;
 // doorbell RW justified as band-shape where bidirectional use exists;
 // scratch-frame row omits that dropped READ kills SYS_FRAME_MAP.
 pub mod r_rev_least_privilege;
+// Re-aim (least-privilege-r1): corr/least-privilege-r1 — doc-truth
+// corrective closing rev/least-privilege-1's 2m+2n against
+// docs/audits/LEAST-PRIVILEGE.md. MOVE gate row corrected (no source
+// GRANT), residual census recounted to 29, doorbell RW recorded as
+// live-bidirectional, scratch-frame row records the closed
+// SYS_FRAME_MAP/PROTECT doors. Review defect pins re-derived at the
+// corrected text.
+pub mod r_least_privilege_r1;
