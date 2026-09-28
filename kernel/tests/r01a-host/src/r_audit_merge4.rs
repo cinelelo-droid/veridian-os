@@ -284,7 +284,9 @@ mod tests {
         // census:gauntlet_elevated_settle_yields via current_value -> 78.
         // Re-aim (rev-door-3-l1-1): +1 — r_rev_door_3_l1_1 reads
         // expected_count/current_value for the re-aim census -> 79.
-        assert_eq!(users, 79, "central-table user census drifted");
+        // Re-aim (audit-merge-9): +1 — r_audit_merge9 reads
+        // expected_count (merged-truth cells): users, 79 -> 80.
+        assert_eq!(users, 80, "central-table user census drifted");
 
     }
 
