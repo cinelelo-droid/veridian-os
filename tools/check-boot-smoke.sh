@@ -30,7 +30,16 @@
 #     (success-only shape; the refusal `vfs: not registered` also
 #     carries the bare `vfs:` substring and never satisfies them, see
 #     M-TG-1 below) plus pm-door LIST rows mean the registry lookup,
-#     vfs mount+serving, and pm door all work. bootcheck's
+#     vfs mount+serving, and pm door all work. feat/tcg-smoke-2 adds
+#     the SHELL-PROBE phase on the same injection path: `ps` must
+#     additionally print the live proc-table ROWS (the delegation-
+#     pack seed census — one `pid N live <name>` per boot domain),
+#     `run bye 7` must ride the pm door's RUNV end-to-end (member
+#     resolve -> spawn -> ARG transport -> spawn_wait STATUS repoll
+#     -> the kernel-carried exit code `wait pid=N exited code=7`),
+#     and `run nosuchprobe` must earn the door's typed refusal
+#     `no-such-program` — a wedge on the RUN path fails loud as a
+#     `shell_probe_fail=<step>` class, never a silent pass. bootcheck's
 #     own markers are held in the ring in this mode — its evidence is
 #     transitively the absence of forbidden lines plus a live prompt
 #     (documented limit, see docs/tracku/TCG-GATE.md).
@@ -211,6 +220,46 @@ UART_MARKERS=(
 # the anchored header line, never the substring.
 PROBE_LS_MARKERS=("vfs:" "tmpfs:")
 PROBE_PS_MARKER="processes (pm door LIST):"
+# feat/tcg-smoke-2 — shell-probe phase (claimed mode only, same
+# injection path and the same bounded probe window): the gate now
+# DRIVES the interactive shell instead of only asking read-only
+# verbs. Three extra legs:
+#   * ps rows — the LIST pull must decode real proc rows: one
+#     `  pid N live <name>` line per delegation-pack seed. The
+#     census is init's boot record order — every DRIVER_DOMAINS
+#     spawn + the registry agent records `spec.elf_name`/agent name
+#     with `.elf` stripped (pm itself has no row: it is the door
+#     owner, not a seeded proc).
+#   * run — `run bye 7` exercises the door's RUNV leg end-to-end:
+#     member resolve -> pool-band acquire -> spawn_driver_domain ->
+#     ARG transport -> spawn_wait's bounded STATUS repoll -> the
+#     kernel-carried exit code back on the wire. `bye` is the probe
+#     (not `hello`): it calls `exit(code)` so the verdict is a real
+#     exit-status decode (`wait pid=N exited code=7`); hello parks
+#     live and would only ever report `running`.
+#   * bogus run — `run nosuchprobe` must earn the door's typed
+#     `no-such-program` refusal on its own line. A door that hangs
+#     or answers generic `malformed` is a wedge, not a pass.
+# Each leg's answer is fragment-encoded (one `|`-fragment per
+# con_write) so a splice between writes can never false-positive,
+# and each unanswered leg re-injects on the m-TG-1 retry cadence —
+# pm spawns last, so under TCG a not-yet-registered door reads
+# `pm: door absent or epoch busy` (transient), never the typed
+# refusal the probe awaits.
+PROBE_PS_ROWS=(
+    "registry"
+    "virtio_blk_driver"
+    "vfs_server"
+    "console"
+    "tmpfs"
+    "shell"
+    "bootcheck"
+)
+PROBE_RUN_CMD="run bye 7"
+PROBE_BOGUS_CMD="run nosuchprobe"
+PROBE_RUN_SPAWN_MARKER="spawned |bye| pid="
+PROBE_RUN_EXIT_MARKER="wait pid=| exited code=7"
+PROBE_BOGUS_MARKER="run |nosuchprobe|: |no-such-program"
 # How long to wait for probe answers once injected. The RX path
 # (UART DR IRQ -> rx drain -> ring -> shell READ) answers within a
 # minute on a healthy boot; the window exists so a wedged input path
@@ -230,6 +279,18 @@ probe_ls_answered() {
     local m
     for m in "${PROBE_LS_MARKERS[@]}"; do
         grep -aqE "^${m}[[:space:]]*$" "$log_path" || return 1
+    done
+}
+
+# feat/tcg-smoke-2: the ps leg is answered only when the header AND
+# every live seed row landed — each row is one con_write
+# (`  pid N live <name>`), so an anchored line grep is the honest
+# shape (a `live` row truncated mid-table or a dead domain's
+# `exit`/`fault` row can never satisfy it).
+probe_ps_rows_answered() {
+    local n
+    for n in "${PROBE_PS_ROWS[@]}"; do
+        grep -aqE "  pid [0-9]+ live ${n}[[:space:]]*$" "$log_path" || return 1
     done
 }
 
@@ -537,6 +598,19 @@ wire_has() { grep -aqF "$1" "$log_path" 2>/dev/null; }
 # domain interleave) — presence only.
 wire_has_marker() { [[ -n "$(marker_span "$1" 1)" ]]; }
 
+# feat/tcg-smoke-2 shell-probe answer predicates. `run`'s reply is
+# composed across several con_write calls (`spawned ` + name +
+# ` pid=N state=live`, `run ` + name + `: ` + err-tag), so each leg
+# is a fragment marker — a splice between writes lands strictly
+# between fragments and can never satisfy them. The wait verdict
+# (`wait pid=N exited code=7`) is a single atomic write; its two
+# fragments pin the pid AND the kernel-carried code.
+probe_run_answered() {
+    wire_has_marker "$PROBE_RUN_SPAWN_MARKER" \
+        && wire_has_marker "$PROBE_RUN_EXIT_MARKER"
+}
+probe_bogus_answered() { wire_has_marker "$PROBE_BOGUS_MARKER"; }
+
 deadline=$(( $(date +%s) + timeout_s ))
 verdict=""
 claim_mode="pending"
@@ -590,11 +664,20 @@ while [[ $(date +%s) -lt $deadline ]]; do
             printf 'ls\n' >&8 || true
             sleep 2
             printf 'ps\n' >&8 || true
+            sleep 2
+            # feat/tcg-smoke-2 shell-probe: drive the pm door's RUNV
+            # path — `run bye 7` must spawn and report the carried
+            # exit code; `run nosuchprobe` must earn the typed
+            # `no-such-program` refusal. Queued bytes ride the same
+            # RX ring; the shell drains them line-wise.
+            printf '%s\n' "$PROBE_RUN_CMD" >&8 || true
+            sleep 2
+            printf '%s\n' "$PROBE_BOGUS_CMD" >&8 || true
             probes_sent=1
             probe_deadline=$(( now_s + probe_window_s ))
             probe_next=$(( now_s + probe_retry_s ))
-            echo "probes_injected=ls,ps rx_bytes=$probe_rx_bytes" >> "$cmd_side"
-            say "probes injected: ls, ps"
+            echo "probes_injected=ls,ps,$PROBE_RUN_CMD,$PROBE_BOGUS_CMD rx_bytes=$probe_rx_bytes" >> "$cmd_side"
+            say "probes injected: ls, ps, $PROBE_RUN_CMD, $PROBE_BOGUS_CMD"
         elif [[ "$probes_sent" -eq 1 && "$now_s" -ge "$probe_next" && "$now_s" -lt "$probe_deadline" ]]; then
             # m-TG-1: bounded re-injection — re-ask whichever probe is
             # still unanswered so TCG-slow registration resolves inside
@@ -608,9 +691,27 @@ while [[ $(date +%s) -lt $deadline ]]; do
             if ! wire_has "$PROBE_PS_MARKER"; then
                 printf 'ps\n' >&8 || true
             fi
+            # feat/tcg-smoke-2: the shell-probe legs re-ask on the
+            # same cadence. A header-present/rows-missing ps is a
+            # live-table miss — re-ask in case the door's census
+            # was still seeding. A `run` that answered `pm: door
+            # absent` (pm still registering under TCG) re-asks until
+            # the door serves RUNV or the window lapses.
+            if wire_has "$PROBE_PS_MARKER" && ! probe_ps_rows_answered; then
+                printf 'ps\n' >&8 || true
+                sleep 1
+            fi
+            if ! probe_run_answered; then
+                printf '%s\n' "$PROBE_RUN_CMD" >&8 || true
+                sleep 1
+            fi
+            if ! probe_bogus_answered; then
+                printf '%s\n' "$PROBE_BOGUS_CMD" >&8 || true
+            fi
             echo "probe_retry=$probe_retries" >> "$cmd_side"
         fi
-        if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER"; then
+        if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER" \
+            && probe_ps_rows_answered && probe_run_answered && probe_bogus_answered; then
             verdict="markers-complete"
             break
         fi
@@ -663,6 +764,15 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fail=1
     fi
     scan_log presence "$PROBE_PS_MARKER" || fail=1
+    # feat/tcg-smoke-2 shell-probe legs: the LIST pull must have
+    # decoded every live seed row, and both `run` answers must be on
+    # the wire in fragment order.
+    if ! probe_ps_rows_answered; then
+        echo "marker_missing=ps live seed rows (${PROBE_PS_ROWS[*]})" >> "$cmd_side"
+        say "MISSING marker: ps live proc rows (${PROBE_PS_ROWS[*]})"
+        fail=1
+    fi
+    scan_log presence "$PROBE_RUN_SPAWN_MARKER" "$PROBE_RUN_EXIT_MARKER" "$PROBE_BOGUS_MARKER" || fail=1
 else
     # Unclaimed (or the claim never bound): the full SYS_PRINT set is
     # required, plus the prompt.
@@ -691,6 +801,26 @@ if [[ "$verdict" == "probes-unanswered" ]]; then
         say "probes unanswered for ${probe_window_s}s — RX answered but expected probe markers absent"
         say "(post-injection traffic rules out a silent RX path; suspect service readiness — pm/vfs/blk registration under TCG, or a wedged domain masked by the held ring)"
         echo "probe_answers_unmatched=1" >> "$cmd_side"
+        # feat/tcg-smoke-2: typed per-step classes — a wedged leg
+        # names itself so `shell-probe:run-exit` (spawn ACK'd, wait
+        # verdict never landed) reads distinct from
+        # `shell-probe:bogus-refusal` (the door never typed its
+        # no-such-program line). shell_probe_fail rows repeat per
+        # unanswered step.
+        if ! probe_ls_answered; then
+            echo "shell_probe_fail=ls" >> "$cmd_side"
+        fi
+        if ! { wire_has "$PROBE_PS_MARKER" && probe_ps_rows_answered; }; then
+            echo "shell_probe_fail=ps" >> "$cmd_side"
+        fi
+        if ! wire_has_marker "$PROBE_RUN_SPAWN_MARKER"; then
+            echo "shell_probe_fail=run-spawn" >> "$cmd_side"
+        elif ! wire_has_marker "$PROBE_RUN_EXIT_MARKER"; then
+            echo "shell_probe_fail=run-exit" >> "$cmd_side"
+        fi
+        if ! probe_bogus_answered; then
+            echo "shell_probe_fail=bogus-refusal" >> "$cmd_side"
+        fi
     fi
     fail=1
 fi
@@ -706,8 +836,10 @@ fi
 # printed — the wedge point sits between the last spine hit and EOF.
 say "BOOT-FAIL — expected markers vs last wire state:"
 if [[ "$claim_mode" == "claimed" ]]; then
-    report_markers=("${SMOKE_SPINE[@]}" "${UART_MARKERS[@]}" "$PROBE_PS_MARKER")
+    report_markers=("${SMOKE_SPINE[@]}" "${UART_MARKERS[@]}" "$PROBE_PS_MARKER"
+                    "$PROBE_RUN_SPAWN_MARKER" "$PROBE_RUN_EXIT_MARKER" "$PROBE_BOGUS_MARKER")
     probe_ls_answered || say "  expected-but-absent: ls namespace headers (${PROBE_LS_MARKERS[*]} each as a sole line)"
+    probe_ps_rows_answered || say "  expected-but-absent: ps live proc rows (${PROBE_PS_ROWS[*]})"
 else
     report_markers=("${SMOKE_SPINE[@]}" "${SMOKE_SPINE_EXT[@]}" "${PM_CHAIN[@]}"
                     "${SMOKE_PRESENCE[@]}" "${CHOREO_EXPECT[@]}" "veridian> ")

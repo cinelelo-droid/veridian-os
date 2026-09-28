@@ -1,0 +1,74 @@
+TIMESTAMP: 2026-09-28T07:12:00Z
+BASE: 1a48adde (origin/hoplite/parion-f1e092d0)
+BRANCH: feat/tcg-smoke-2
+VERDICT: TCG boot-smoke gate gains a shell-probe phase —
+  tools/check-boot-smoke.sh now drives the interactive shell over
+  serial end-to-end in claimed mode: after the `veridian> ` prompt,
+  the held serial-input fd (&8) receives `run bye 7` and
+  `run nosuchprobe` alongside the existing `ls`/`ps` probes, all
+  inside the same bounded probe_window_s/probe_retry_s budget.
+  `ps` is strengthened to assert every live seed row
+  (pid N live registry/virtio_blk_driver/vfs_server/console/tmpfs/
+  shell/bootcheck — pm owns the door, no row). `run bye 7` exercises
+  spawn door RUNV end-to-end: member-name resolve → pool-band grant →
+  spawn → ARG transport → spawn_wait STATUS repoll → kernel-carried
+  exit code; asserted via fragment-encoded markers
+  `spawned |bye| pid=` and `wait pid=| exited code=7`. The bogus
+  `run nosuchprobe` must print the typed `no-such-program` refusal,
+  never hang. Unanswered legs produce typed failure classes
+  shell_probe_fail=ls|ps|run-spawn|run-exit|bogus-refusal beside the
+  existing rx_silent/probe_answers_unmatched. No production bytes
+  outside the script; no §13/ABI amendment; no KVM evidence claimed.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     tail: test result: ok. 6590 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+     (r_tcg_smoke2: 5 tests — probe_alphabet_match_source_strings,
+     probe_phase_bounded_and_complete, typed_failure_alphabet,
+     probe_rides_existing_rx_plumbing, lane_bookkeeping)
+
+  2. bash tools/check-abi-freeze.sh
+     tail:
+       PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+       PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+       PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.73s
+     cargo check ... --features virtio             tail: Finished in 3.47s
+     cargo check ... --features bringup-self-tests tail: Finished in 2.39s
+     cargo check ... --features iommu-program      tail: Finished in 3.01s
+     cargo check -p veridian-shared -p shell -p userland_rt -p assistant \
+       -p init -p registry -p bootcheck --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) (all members)
+  3b. crate tests from /tmp:
+     veridian-vfs-core      tail: test result: ok. 1191 passed; 0 failed
+     microtensor-core       tail: test result: ok. 63 passed; 0 failed
+     microtensor-kv-cache   tail: test result: ok. 15 passed; 0 failed
+
+  4. LIVE GATE RUN (the job's own command, local evidence):
+     ./tools/check-boot-smoke.sh --keep --log target/runs/tcg-smoke-2-serial.log
+     tail:
+       [check-boot-smoke] UART claimed — switching to UART-direct evidence set
+       [check-boot-smoke] probes injected: ls, ps, run bye 7, run nosuchprobe
+       [check-boot-smoke] qemu stop reason: markers-complete (mode: claimed)
+       [check-boot-smoke] PASS — boot smoke markers verified (mode=claimed), no forbidden lines
+     serial-log wire evidence (target/runs/tcg-smoke-2-serial.log):
+         pid 1 live registry
+         pid 2 live virtio_blk_driver
+         pid 3 live vfs_server
+         pid 4 live console
+         pid 5 live tmpfs
+         pid 6 live shell
+         pid 7 live bootcheck
+       spawned bye pid=8 state=live
+       wait pid=8 exited code=7
+       run nosuchprobe: no-such-program
+     run sidecar fields: lf_injected=1, mode=claimed,
+     probes_injected=ls,ps,run bye 7,run nosuchprobe rx_bytes=32662,
+     stop_reason=markers-complete, log_bytes=33459,
+     log_sha256=4cbe10f40d8b16b399faec8b9a35f6ff5ed44c9389bd950640b4de15665c2695
+     VERDICT: PASS — evidence committed as
+     kernel/logs/solo-integration/tcg-smoke-2.serial.log +
+     tcg-smoke-2.boot-smoke.cmd.txt (git add -f; *.log is gitignored)
