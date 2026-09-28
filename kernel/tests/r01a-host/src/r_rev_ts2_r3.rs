@@ -291,7 +291,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 441 /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row live recount drifted"); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        assert_eq!(rows, 443 /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row live recount drifted"); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 425) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
         // The corrective's own re-aim marks survived the merge.
         for needle in [
             "Re-aim (corr/ts2-r3): m-TS2R2-2",

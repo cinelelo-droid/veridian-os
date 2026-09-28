@@ -10750,6 +10750,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_user_elf_args",
         // Re-aim (rev-vfs-reap): re-review pin file admitted sorted.
         "r_rev_vfs_reap",
+        "r_rev_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -10877,6 +10878,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_audit1",
         "r_vmm_corr",
         "r_vmm_rev1",
+        "r_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11123,6 +11125,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
+        "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11305,6 +11308,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
         "| rev-wave5 |",
+        "| rev-w1-dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
         "| sch-r1-corr |",

@@ -106,9 +106,10 @@ iterations:
       program undelivered; sync-parked drivers wedge
 ```
 
-wave-a-c4 (`ce06c7ec`, merged 2026-09-27) moved the choreo program to
-a bootcheck doorbell delivered through a `Notification` retype at
-init slot `CHOREO_DOORBELL_SLOT = 499` (`init/src/loader.rs`
+wave-a-c4 moved the choreo program to a bootcheck doorbell delivered
+through a `Notification` retype — `ce06c7ec` minted the consumer at
+slot **498** and `d85ef415` ("slot-498") later bumped it to
+`CHOREO_DOORBELL_SLOT = 499` (`init/src/loader.rs`
 `deliver_bootcheck_choreo`). The ptvblk fixture's 4 MiB root untyped
 pool (`base=0xc800000 size=4194304`) is **fully carved** at that
 point — `free=0` — so the doorbell's must-succeed retype fails and
@@ -154,6 +155,12 @@ appended at END. Per the W1 convention the integrator batches the
 MODS/ROWS admissions and the `rows, N` census re-aims — none are
 touched here; the residual host-suite reds on this head are exactly
 that batched class.
+
+Note on sidecar provenance: the committed `r38-2-pttcg.cmd.txt`'s
+`note=` field is canned boilerplate emitted by `run-r38-2-tcg.sh`
+itself (r38-2b/ptgpu milestone prose) — verbatim tool output, not
+lane-authored prose; it is disclosed here so it is not mistaken for
+this lane's claim.
 
 ## Gates
 
