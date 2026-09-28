@@ -10653,6 +10653,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_pm_failure_domain_r1",
         // Re-aim (pm-failure-domain-r2-rev-1): re-review pin file admitted sorted.
         "r_rev_pm_failure_domain_r2",
+        "r_rev_pm_failure_domain_r3",
         // Re-aim (registry-lease-rev-1): review pin file admitted sorted.
         "r_rev_registry_lease",
         // Re-aim (registry-lease-r1-rev): re-review pin file admitted sorted.
@@ -11100,6 +11101,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-failure-domain-r2-rev-1 |",
         // Re-aim (pm-failure-domain-r3): r3 corrective ledger row admitted sorted.
         "| pm-failure-domain-r3 |",
+        "| pm-failure-domain-r3-rev-1 |",
         // Re-aim (pm-failure-domain-rev-1): review ledger row admitted sorted.
         "| pm-failure-domain-rev-1 |",
 
@@ -12293,3 +12295,10 @@ pub mod r_cnode_gates;
 // 1064..1129. docs/audits/REV-PM-FAILURE-DOMAIN-R2.md,
 // docs/tracku/PM-FAILURE-DOMAIN.md.
 pub mod r_pm_failure_domain_r3;
+// Lane `pm-failure-domain-r3-rev-1` (r_rev_pm_failure_domain_r3):
+// hostile re-review of the merged r3 corrective's presence-proven
+// verdict — SOUND 0c/0M/0m/2n (n-R-PFD-R3-1: the oracle is
+// presence∧snapshot-bearing, not pure presence; n-R-PFD-R3-2: the
+// suppression marker is a global first-crossing, not one per leg).
+// docs/audits/REV-PM-FAILURE-DOMAIN-R3.md.
+pub mod r_rev_pm_failure_domain_r3;
