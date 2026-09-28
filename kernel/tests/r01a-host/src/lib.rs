@@ -10661,6 +10661,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_registry_lease_r2_corr",
         // Re-aim (registry-tidpin): this lane's pin file admitted sorted.
         "r_registry_tidpin",
+        // Re-aim (rev2-corr-echo-bounds-m-eb1): re-review pin file admitted sorted.
+        "r_rev2_corr_echo_bounds_m_eb1",
         // Re-aim (cnode-gates-d1-rev-1): review pin file admitted sorted.
         "r_rev_cnode_gates_d1",
         "r_rev_door3_1", /* Re-aim (rev-door-3-1): review pin file admitted sorted */
@@ -11299,6 +11301,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-vfs-reap): re-review ledger row admitted sorted.
         "| rev-vfs-reap |",
         "| rev-wave5 |",
+        "| rev2-corr-echo-bounds-m-eb1 |", /* Re-aim (rev2-corr-echo-bounds-m-eb1): this lane's ledger row admitted sorted */
         "| sch-r1-corr |",
         "| sch-rev-1 |",
         "| shared-rev-1 |",
@@ -13066,3 +13069,13 @@ pub mod r_rev_echo_bounds;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_echo_bounds_m_eb1;
+
+// Hostile re-review of corr/echo-bounds-m-eb1 (PR #11 stacked on
+// rev/echo-bounds): the envp-over child-free probe still bounds the
+// ACK scan by the belated prompt, not the command's output region —
+// a clip+spawn survives on the two orderings the fixture never
+// exercised — and per-leg pid freshness binds adjacent legs only.
+// Pins at kernel/tests/r01a-host/src/r_rev2_corr_echo_bounds_m_eb1.rs.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev2_corr_echo_bounds_m_eb1;

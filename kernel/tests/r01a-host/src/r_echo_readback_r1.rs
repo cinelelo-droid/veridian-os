@@ -104,7 +104,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            439 /* Re-aim (corr-echo-bounds-m-eb1): +1 END row */ // Re-aim (rev-echo-bounds): -> 438.
+            440 /* Re-aim (rev2-corr-echo-bounds-m-eb1): +1 END row */ // Re-aim (rev-echo-bounds): -> 438. // Re-aim (corr-echo-bounds-m-eb1): -> 439.
         );
     }
 }
