@@ -1,0 +1,48 @@
+TIMESTAMP: 2026-09-28T02:35Z
+BASE: hoplite/parion-f1e092d0 @ 8813e2f7
+BRANCH: rev/cnode-gates-d1-1
+VERDICT: SOUND — 0c/0M/0m/3n. Hostile review of merged corr/cnode-gates-d1 (squash 3bb2feb4, merges d5901b7b/8813e2f7): the d-CG-1 fix holds under all seven attack vectors. (1) Spare-register claim PROVEN — pre-amendment arms read only rdi/rsi (SYS_POLICY_INJECT) and rdi/rsi/rdx (SYS_TCB_MIGRATE); entry pushes rdx/r10 into SyscallFrame, libveridian syscall() maps arg3→rdx/arg4→r10, cap gates precede the rules_ptr usercopy. (2) Fail-closed both directions — missing/wrong-type/wrong-right/unbound/dead cap refuse, wire tid != cap-bound tid refuses, wire tid is never the lookup key, and migrate_thread_core / request_current_thread_migration / set_thread_priority each re-check the probed generation inside their own holds. (3) ensure_tcb_target_isolation verbatim — self/same-root ride the root-equality arm, foreign root needs REVOKE on the presented cap. (4) §13 amendment append-only — manifest drift bounded to the two dispatch-body shas + rows 35/37 + one marker row; check-abi-freeze regen identical. (5) Slots 44/45 are retype_tcb mints (Tcb family ALL, full authority → WRITE+REVOKE present) bound by tcb_create in the shared domain CSpace — same-root arm, escape clause not exercised. (6) thread_idx_by_tid survives exactly once (SYS_TCB_BIND_THREAD — tid resolution is the verb's own semantics, still Tcb+WRITE + isolation gated); no other raw-tid reach to the verbs' mutators. (7) Defect pins fail pre-fix by construction — every r_cnode_gates_d1 needle absent at 3bb2feb4^. Findings: R-CGD1-1 (n) — 37's tid check unwrap_or(u64::MAX) vs 35's ok_or: emptied-slot + wire tid==MAX clears the check only (mutators refuse downstream); R-CGD1-2 (n) — sys_policy_inject's `if let Some` fall-through returns Ok(()) on a death-window target (pre-existing shape); R-CGD1-3 (n) — the REVOKE cross-root arm is mint-reachable by any Untyped-authority domain (created_cap_rights grants family∩REVOKE unconditionally) — sibling-verbatim parity, recorded so "isolation" isn't misread as foreign-proof.
+GATES: all run from this worktree; verbatim tails below.
+
+=== GATE 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+test result: ok. 6379 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.92s
+(first pass ran before this sidecar existed: 6378 passed / 1 failed — r_rev_cnode_gates_d1::deliverables_present pending the sidecar; re-run above is fully green)
+
+=== GATE 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== GATE 3: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.07s
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.36s
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.58s
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.05s
+=== cargo check -p veridian-shared
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.42s
+=== cargo check -p shell
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.01s
+=== cargo check -p userland_rt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+=== cargo check -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.79s
+=== cargo check -p init
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
+=== cargo check -p registry
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+=== cargo check -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+
+=== GATE 4: cd /tmp && cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+=== GATE 4: cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+=== GATE 4: cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
