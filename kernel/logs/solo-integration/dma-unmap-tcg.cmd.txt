@@ -47,7 +47,7 @@ GATES:
 
 == gate 1: host pin suite ==
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
-test result: FAILED. 6455 passed; 412 failed; 19 ignored; 0 measured; 0 filtered out
+test result: FAILED. 6458 passed; 410 failed; 19 ignored; 0 measured; 0 filtered out
   — every failure is the W1 batched re-aim class on this head:
   END-row/END-mod/census/successor-list pins whose
   successor_admits hatches do not yet name this lane (the
