@@ -81,6 +81,22 @@ pub extern "C" fn rust_entry() -> ! {
             }
         }
     }
+    // feat/shell-envp probe: echo the staged envp — `export K=V`
+    // ahead of `run bye` lands `[BYE] env K=V` on the console; a bare
+    // `run bye` prints `envc=0` (the corroborated block's honest
+    // no-env record, not a missing field).
+    if let Some(args) = ddenv_args(rdi) {
+        print("[BYE] envc=");
+        print_dec(args.envc as u64);
+        print("\n");
+        let mut i = 0u32;
+        while let Some(e) = args.env(i) {
+            print("[BYE] env ");
+            print(e);
+            print("\n");
+            i += 1;
+        }
+    }
     print("[BYE] exit code=");
     print_dec(code as u32 as u64);
     print("\n");

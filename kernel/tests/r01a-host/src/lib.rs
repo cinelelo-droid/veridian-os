@@ -10692,6 +10692,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shared_corr",
         "r_shared_rev1",
         "r_shell_corr",
+        "r_shell_envp", /* Re-aim (shell-envp): this lane's mod admitted sorted */
         "r_shell_r3_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3c_rev1", /* Re-aim (merge shell-r3) */
         "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
@@ -11148,6 +11149,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| sch-r1-corr |",
         "| sch-rev-1 |",
         "| shared-rev-1 |",
+        "| shell-envp |", /* Re-aim (shell-envp): this lane's ledger row admitted sorted */
         "| shell-r3-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3c-rev-1 |", /* Re-aim (merge shell-r3) */
         "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
@@ -11242,13 +11244,13 @@ pub fn current_value(key: &str) -> &'static str {
         // r_llm_r1_rev / r_llm_r2_corr / r_u29 quoted size list.
         "sizes:successors_q" => "\"95\", \"88\", \"86\", \"83\", \"82\", \"79\", \"89\", \"91\", \"78\"",
         // r_urt_audit1 census cells.
-        "census:SHELL" => "(SHELL, 16857)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split
+        "census:SHELL" => "(SHELL, 16902)", // Re-aim (merge succ-table): 16,616 -> 16,640 at merged tip // Re-aim (tmpfs-exec): 16,640 -> 16,768 (ATTR door op + chmod gate) // Re-aim (spawn-runv): +18 run verb rides RUNV // Re-aim (merge spawn-runv): 16,768 + 18 -> 16,786 merged // Re-aim (pm-wait): +71 — run waits (pm_wait_report verdict) + row word-1 code split // Re-aim (shell-envp): +45 — run stages envp from the SHELL_VAR table
 
 
         "census:ASTOOL" => "(ASTOOL, 3660)", // Re-aim (merge succ-table): 3,643 -> 3,660
         "census:TOOLCALL" => "(TOOLCALL, 3948usize)", // Re-aim (merge succ-table): 3,943 -> 3,948
         // Underscored thousand-separated twin of census:SHELL.
-        "census:SHELL_k" => "16_857", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857
+        "census:SHELL_k" => "16_902", // Re-aim (merge succ-table) // Re-aim (tmpfs-exec): 16,640 -> 16,768 // Re-aim (merge spawn-runv): -> 16,786 // Re-aim (pm-wait): -> 16_857 // Re-aim (shell-envp): 16_857 -> 16_902
 
 
         // r_llm_audit1 count() census cells (live form `count("path") == N`
@@ -12400,3 +12402,11 @@ pub mod r_pm_register;
 // Re-aim (rev-door-3-1): the rev-door-3-1 decl appends at END — the
 // successor_admits hatch covers every prior END-reaching reader.
 pub mod r_rev_door3_1;
+// shell-envp: feat/shell-envp — `run` stages the SHELL_VAR table as
+// the RUNV envp (`NAME=value` ARG pushes in table order, envc ≤
+// SPAWN_ENVP_MAX, each entry < SPAWN_ARG_BYTES; over-budget env
+// refuses like over-budget argv) and user/bye echoes envp through
+// the DDENV args block so `export K=V; run bye` prints
+// `[BYE] env K=V` end-to-end. Decl appended at END — every prior
+// END-reaching reader carries the successor_admits hatch.
+pub mod r_shell_envp;

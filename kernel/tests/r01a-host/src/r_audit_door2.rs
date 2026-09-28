@@ -218,7 +218,7 @@ mod tests {
             ("libveridian/src/ipc.rs", 190),
             ("libveridian/src/syscalls.rs", 1699),
             ("userland_rt/src/lib.rs", 1242), // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc
-            ("shell/src/main.rs", 16857),
+            ("shell/src/main.rs", 16902), // Re-aim (shell-envp): +45 — run stages the envp table
         ] {
             let n = read_anchor(f).lines().count();
             assert_eq!(n, want, "{f}: line census drifted ({n} != {want})");
