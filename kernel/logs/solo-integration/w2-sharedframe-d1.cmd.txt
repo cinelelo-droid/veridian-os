@@ -19,8 +19,8 @@ SCOPE: kernel/src/cap/{capability,space}.rs, kernel/src/syscall/
        manifest.txt (rebaked via --amend), host lib.rs (MODS/ROWS/
        END decl + recount cells + PageFlags/3-arg map_page mirror),
        pins r_w2_sharedframe_d1.rs + census re-aims in 123 pin files
-       (150_618->151_585), 24 files rows 451->452, space.rs/capability.rs
-       per-file cells, armed-door census 74->78, decision-surface bound
+       (151_270->152_237), 24 files rows 453->454, space.rs (11_272->12_068)/capability.rs
+       per-file cells, armed-door census 75->79, decision-surface bound
        +A-D1-1.
 OUT OF SCOPE (named in A-D1-1): 2 MiB-backed windows, UC/IoMem-backed
        pages, nested/shadow sharing, a protect/reprotect door,
