@@ -153,7 +153,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 460 /* Re-aim (w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 461 /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
