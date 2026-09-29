@@ -111,7 +111,7 @@
 //! | `SYS_VCPU_SREGS` | vcpu_cptr | op | sreg_id | val_in | — | — | — | 0 (RDX=value, op 0) / MAX |
 //! | `SYS_DEVICE_CFG` | dev_cptr | offset | dir | value | — | — | — | 0 (RDX=dword, dir 0) / MAX |
 //! | `SYS_INTERRUPT_MSI_BIND` | dev_cptr | tbl_idx | notif_cptr | badge | out_slot | — | — | 0 (RDX=msg addr, R8=msg data) / MAX |
-//! | `SYS_SHAREDFRAME_DMA_BIND` | sf_cptr | domain_cptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_SHAREDFRAME_DMA_BIND` | sf_cptr | domain_cptr | bind_perms | — | — | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_DERIVE` | gmem/sf_cptr | dest_cn | dest_slot | gpa_base | len_pages | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_MAP` | sf_cptr | vspace (0=own) | user_vaddr | map_flags | page_idx | — | — | 0 (RDX=hpa) / MAX |
 //! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
@@ -210,6 +210,18 @@
 //! under the domain's DID. The window records the device — later
 //! `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit and
 //! the unmap/destroy cascades drain it with the claim row.
+//!
+//! A-D1-10: `SYS_SHAREDFRAME_DMA_BIND`'s RDX arg (previously ignored)
+//! becomes `bind_perms` — a domain-visibility rights word over
+//! `DMA_PERM_READ | DMA_PERM_WRITE`. 0 reproduces the pre-amendment
+//! semantics verbatim (each bound plant plants
+//! `install_perms & (R | W)`); a nonzero word narrows each planted
+//! row to `install_perms & bind_perms` — pure narrowing, never a
+//! widening. Bits outside the mask refuse; an install the ceiling
+//! empties refuses pre-commit; a same-domain re-bind with a strict
+//! subset re-stamps the ceiling (identical stays idempotent; widening
+//! or disjoint refuses). A demote via `SYS_SHAREDFRAME_PROTECT`
+//! narrows the planted domain row in lockstep (empty drops the row).
 //!
 //! A-D1-11: row 84's program coverage widens to the whole bound
 //! device-set — RSI names the anchor member (cap + liveness +
@@ -578,7 +590,13 @@ pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 /// bound, `SYS_SHAREDFRAME_MAP` installs each plant a domain-side
 /// `DmaMapping` (iova = installed GPA, R|W) — the window's pages
 /// become DMA-visible under the domain's iommu context — and the
-/// window's unmap/destroy cascades release them. RAX = 0 / MAX.
+/// window's unmap/destroy cascades release them. A-D1-10: RDX =
+/// `bind_perms`, the domain-visibility rights word over
+/// `DMA_PERM_READ | DMA_PERM_WRITE` — 0 = unrestricted default, a
+/// nonzero word narrows each planted row to
+/// `install_perms & bind_perms` (pure narrowing; bits outside the
+/// mask refuse; a same-domain strict-subset re-bind re-stamps the
+/// ceiling). RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DMA_BIND: u64 = 79;
 
 /// ADR-0013 (exit-status channel): read and consume a dead thread's

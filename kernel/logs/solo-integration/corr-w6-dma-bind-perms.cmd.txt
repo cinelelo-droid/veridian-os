@@ -1,0 +1,102 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 6927d11f (rev/w6-dma-bind-perms tip; first merge af9458bb
+      carried origin/wave1/integration @ 46c5319a, re-merged @
+      82c18000 incl. the w6-sf-dma-program + w6-gmem-large-map
+      chains; union census re-derived at the second merged head)
+BRANCH: corr/w6-dma-bind-perms
+VERDICT: CLOSED — rev/w6-dma-bind-perms's REVISE 0c/0M/0m/2n both
+         closed at production/evidence.
+         F-W6DBP-REV-1 (n): the A-D1-10 amendment's empty-effective
+         paragraph reworded — the bound consult's refusal lands
+         strictly before the PTE commits and before the frame-side
+         record is ever written, so on this path nothing exists to
+         unwind; the post-commit `add_install`-failure unwind is
+         named as a separate clause (the "record unwound inside the
+         hold" overclaim is gone). defect_n_w6dbp_rev1_amendment_
+         unwound_overclaim greens; corr pin
+         f1_empty_refusal_leaves_nothing_to_unwind drives the
+         verbatim shape in-model (W-ceiling over a non-writable
+         install refuses InvalidMapping with no PTE, no domain row,
+         no install record, no refcount — nothing to unwind).
+         F-W6DBP-REV-2 (n): `update_shared_install_flags`'s dma half
+         now builds `record`/`dma_update` and consults
+         `sf.update_install_dma(record, dma_update)` strictly inside
+         the `narrowed != dma.mapping.perms` block, BEFORE any
+         domain-ledger effect commits (`drop_shared_dma_record` on
+         the emptied row, else the narrowed `row.perms` rewrite
+         under the live-domain check). A record-miss can no longer
+         strand a narrowed/dropped ledger row against a stale tuple.
+         The fused w6-sf-dma-program chain is preserved:
+         `narrow_shared_dma_claim`'s claim-row narrow + SLPT-twin
+         drain/replant still follows the paired records under the
+         same hold, bind-ceiling-aware (the narrowed word never
+         exceeds `install_perms & bind_perms`; `perms == 0` and
+         `install_perms == old_install_perms` short-circuit).
+         defect_n_w6dbp_rev2_ledger_effect_before_record_consult
+         greens (`update_install_dma` index < min(drop_shared_dma_
+         record, mappings.iter_mut)); corr pin
+         f2_demote_narrows_then_drops_in_lockstep re-derives the
+         fused shape in-model (demote narrows row + recorded tuple
+         in lockstep; W-ceiling demote drops row + refcount +
+         record).
+SCOPE: kernel/src/cap/space.rs (dma-half reorder inside
+       update_shared_install_flags fused onto the merged head;
+       kernel-internal, no wire drift),
+       docs/ring0/decisions/A-D1-10-SHAREDFRAME-DMA-BIND-PERMS.md
+       (F-1 clause reword) + A-D1-10-DOC-REBAKE.md marker naming the
+       [decisions] sha256 drift (DOC-REBAKE convention — the gated
+       regen rebaked the manifest: 2 drifted rows covered by 2 new
+       markers), docs/ring0/R0_14_TCB_STATEMENT.md (cap/ 16,236 +
+       total 155,401 at corr-union live recount under merge + lane
+       Re-aim arms), pins
+       kernel/tests/r01a-host/src/r_corr_w6_dma_bind_perms.rs (8
+       tests) + sorted MODS/ROWS + END pub mod decl + kernel_loc tip
+       arm `155_401` (tip's live arm first per merge convention),
+       own-lane pin re-aims (rows 496/497 -> 504 in-place cells;
+       space.rs 13_581 -> 14_364; libveridian 1_979 -> 2_020;
+       kernel/src 154_020 -> 155_401; R0_14 needle 154,020 ->
+       155,401), w6 pin TEST_LOCK poison resilience (.unwrap() ->
+       unwrap_or_else(into_inner) — the rev sidecar's documented
+       cascade artifact; same convention the sibling corr pins
+       carry), 14 dma-program pin sharedframe_dma_bind callsites
+       re-aimed to the 4-arg signature with Re-aim
+       (merge-w6-dma-bind-perms) markers, TRACK-U END row + impl/rev
+       Evidence amends, docs/reviews addendum + lane doc + this
+       sidecar.
+       Other lanes' census literals drift at this head —
+       integrator-owned expected-red, classified not chased (the
+       integrator's sweep owns them): r_corr_w6_sf_dma_program
+       tracker_census (504 vs 501), r_w6_sf_dma_program
+       tracker_census, r_rev_w6_sf_dma_program bookkeeping +
+       verified_source_anchors, and the pre-existing lane-head
+       census/bookkeeping drift cells across earlier waves.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7156 passed; 308 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 7.77s
+  — all 308 failures are integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals); own-lane pins green:
+    r_w6_dma_bind_perms: 10/10 ok; r_rev_w6_dma_bind_perms: 13/13 ok incl.
+    both defect_* pins flipped green; r_corr_w6_dma_bind_perms: 8/8
+    ok. The w6 lane pins' `.lock().unwrap()` sites were hardened to
+    `unwrap_or_else(|e| e.into_inner())` — the documented TEST_LOCK
+    poison-cascade artifact (a panicking pin on another lane can no
+    longer kill this lane's lock-holders; model state is
+    re-initialized per test by fresh_space).
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 43d2f3340052) (amendment-backed drift): 2
+  drifted row(s) covered by 2 new marker(s)
+  PASS: all 2 manifest-touching transition(s) since latest gated
+  manifest commit 43d2f3340052 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in
+    14.62s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features iommu-program,virtio,r02b-i1-logical-topology
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in
+    4.22s
+  (the SLPT-twin + bind-perms production cfg legs compile there)

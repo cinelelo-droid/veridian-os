@@ -10925,6 +10925,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w5_sharedframe_uc_iomem", /* Re-aim (corr-w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
         "r_corr_w5_sharedframe_protect_leaf", /* Re-aim (corr-w5-sharedframe-protect-leaf): this lane's pin mod admitted sorted */
         "r_corr_w5_sharedframe_rights_narrowing", /* Re-aim (corr-w5-rights-narrowing): this lane's pin mod admitted sorted */
+        "r_corr_w6_dma_bind_perms", /* Re-aim (corr-w6-dma-bind-perms): this lane's pin mod admitted sorted */
         "r_corr_w6_gmem_large_map", /* Re-aim (corr-w6-gmem-large-map): corr pin mod admitted sorted */
         "r_corr_w6_sf_dma_program", /* Re-aim (corr-w6-sf-dma-program): this lane's pin mod admitted sorted */
         "r_d3_audit1",
@@ -11190,6 +11191,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w5-sharedframe-rights-narrowing): review pin file admitted sorted.
         "r_rev_w5_sharedframe_rights_narrowing",
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
+        "r_rev_w6_dma_bind_perms", /* Re-aim (rev-w6-dma-bind-perms): review pin mod admitted sorted */
         "r_rev_w6_gmem_large_map", /* Re-aim (rev-w6-gmem-large-map): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
@@ -11343,6 +11345,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w5_sharedframe_rights_narrowing", /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
         "r_w5_sharedframe_uc_iomem", /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
         "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
+        "r_w6_dma_bind_perms", /* Re-aim (w6-dma-bind-perms): lane pin mod admitted sorted */
         "r_w6_gmem_large_map", /* Re-aim (w6-gmem-large-map): lane pin mod admitted sorted */
         "r_w6_sf_dma_program", /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
         "r_w7_iommu_multi_device", /* Re-aim (w7-iommu-multi-device): lane pin mod admitted sorted */
@@ -11612,6 +11615,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w5-sharedframe-uc-iomem |", /* Re-aim (corr-w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
         "| corr-w5-sharedframe-protect-leaf |", /* Re-aim (corr-w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
         "| corr-w5-sharedframe-rights-narrowing |", /* Re-aim (corr-w5-rights-narrowing): this lane's ledger row admitted sorted */
+        "| corr-w6-dma-bind-perms |", /* Re-aim (corr-w6-dma-bind-perms): this lane's ledger row admitted sorted */
         "| corr-w6-gmem-large-map |", /* Re-aim (corr-w6-gmem-large-map): corr ledger row admitted sorted */
         "| corr-w6-sf-dma-program |", /* Re-aim (corr-w6-sf-dma-program): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -11820,6 +11824,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w5-sharedframe-rights-narrowing): review ledger row admitted sorted.
         "| rev-w5-sharedframe-rights-narrowing |",
         "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
+        "| rev-w6-dma-bind-perms |", /* Re-aim (rev-w6-dma-bind-perms): review ledger row admitted sorted */
         "| rev-w6-gmem-large-map |", /* Re-aim (rev-w6-gmem-large-map): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
@@ -11922,6 +11927,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w5-sharedframe-uc-iomem |", /* Re-aim (w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
         "| w5-sharedframe-protect-leaf |", /* Re-aim (w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
         "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
+        "| w6-dma-bind-perms |", /* Re-aim (w6-dma-bind-perms): lane ledger row admitted sorted */
         "| w6-gmem-large-map |", /* Re-aim (w6-gmem-large-map): lane ledger row admitted sorted */
         "| w6-sf-dma-program |", /* Re-aim (w6-sf-dma-program): this lane's ledger row admitted sorted */
         "| w7-iommu-multi-device |", /* Re-aim (w7-iommu-multi-device): lane ledger row admitted sorted */
@@ -12019,8 +12025,9 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "155_401" /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_375", /* Re-aim (w7-iommu-multi-device): +161 kernel/src LoC — A-D1-11 bound device-set legs (space.rs +116, iommu/mod.rs +18, virtio/handoff.rs +20, abi.rs +5, mod.rs +2); live recount at lane head */
-        "recount:kernel_loc" => "155_214" /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
+        "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
         "recount:kernel_loc" => "155_060" /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip — bzimage tip 155,060 + dma-program chain */ /* Re-aim (corr-w4-bzimage-consumer): +468 kernel/src LoC — merged tip union (w4-bzimage-consumer vmxrun/vm/space/cdt legs) + corr F-W4BZ-REV-1/4/5 legs (+21) */ /* Re-aim (corr-w6-sf-dma-program): +140 kernel/src LoC — F-W6DP-REV-1 generation-exact sweep consult + F-W6DP-REV-2 claim-row/SLPT-twin demote narrowing + F-W6DP-REV-3/4 honesty legs */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
         "recount:kernel_loc" => "155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */" /* Re-aim (corr-w6-sf-dma-program): provenance arm — merged tip union */,
         "recount:kernel_loc" => "155_060" /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
@@ -14477,6 +14484,49 @@ pub mod r_rev_w6_gmem_large_map;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w6_gmem_large_map;
+
+// `r_w6_dma_bind_perms` — the w6-dma-bind-perms lane (A-D1-10): RDX on
+// SYS_SHAREDFRAME_DMA_BIND becomes a domain-visibility rights word over
+// DMA_PERM_READ | DMA_PERM_WRITE — 0 keeps the A-D1-3 semantics
+// (unrestricted R|W plants), a nonzero word narrows the planted row to
+// `install_perms & bind_perms`, an emptied install refuses pre-commit,
+// out-of-mask bits refuse, and same-domain re-bind narrows the live
+// ceiling only (0 ≡ R|W). Protect narrows planted rows in lockstep
+// (W -> R; W-ceiling rows drop + release). Pins at
+// kernel/tests/r01a-host/src/r_w6_dma_bind_perms.rs; amendment at
+// docs/ring0/decisions/A-D1-10-SHAREDFRAME-DMA-BIND-PERMS.md; lane doc
+// at docs/tracku/W6_DMA_BIND_PERMS.md; sidecar at
+// kernel/logs/solo-integration/w6-dma-bind-perms.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w6_dma_bind_perms;
+
+// `r_rev_w6_dma_bind_perms` — the hostile review leg for lane
+// w6-dma-bind-perms (docs/reviews/REVIEW_W6_DMA_BIND_PERMS.md, REVISE
+// 0c/0M/0m/2n): every claimed semantic re-derived at the source and
+// re-executed on the host model (RDX wire-through on both ABI twins +
+// dispatch + libveridian, bound-consult reads the ceiling, empty-perms
+// refusal precedes PTE + record, narrow-only re-bind on the effective
+// mask, protect lockstep narrows/drops rows, exact-tuple release
+// symmetry), plus hostile extras the lane's pins never reached — a
+// 2 MiB leaf install under a ceiling, a dead-domain re-bind
+// re-stamp, a parent-scope demote narrowing a descendant's row, and
+// refusal/lockstep re-execution. F-W6DBP-REV-1/2 expected-red defect
+// pins (amendment unwind overclaim; ledger-effect-before-record
+// ordering inside update_shared_install_flags). Pins at
+// kernel/tests/r01a-host/src/r_rev_w6_dma_bind_perms.rs; sidecar at
+// kernel/logs/solo-integration/rev-w6-dma-bind-perms.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w6_dma_bind_perms;
+// kernel/tests/r01a-host/src/r_corr_w6_dma_bind_perms.rs — the
+// w6-dma-bind-perms corrective leg (F-W6DBP-REV-1 amendment reword +
+// F-W6DBP-REV-2 record-consult-first ordering, fused onto the
+// w6-sf-dma-program union); sidecar at
+// kernel/logs/solo-integration/corr-w6-dma-bind-perms.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w6_dma_bind_perms;
 
 // kernel/tests/r01a-host/src/r_w7_iommu_multi_device.rs; sidecar at
 // kernel/logs/solo-integration/w7-iommu-multi-device.cmd.txt. Decl

@@ -535,6 +535,12 @@ pub struct SharedFrameObject {
     /// lives (the same sticky discipline `bind_iommu_did` carries).
     /// `None` = installs commit no domain-side records.
     dma_binding: Option<ObjectHandle>,
+    /// A-D1-10: the domain-visibility rights ceiling the bind stamped —
+    /// the RDX `bind_perms` word over `DMA_PERM_READ | DMA_PERM_WRITE`.
+    /// 0 = unrestricted (the pre-amendment default, `R | W`); a nonzero
+    /// word narrows each planted domain row to
+    /// `install_perms & dma_bind_perms`.
+    dma_bind_perms: u8,
     /// A-D1-11 (widening A-D1-8): the DMA-programmed device-set's
     /// packed BDFs (`segment<<16 | bus<<8 | device<<3 | function`) —
     /// recorded by `SYS_SHAREDFRAME_DMA_PROGRAM` after it plants every
@@ -572,6 +578,7 @@ impl SharedFrameObject {
             owner_cspace_root,
             installed: [None; MAX_SHARED_INSTALLS],
             dma_binding: None,
+            dma_bind_perms: 0,
             dma_programmed_devices: [None; MAX_DMA_PROGRAMMED_DEVICES],
             parent,
         }
@@ -643,14 +650,45 @@ impl SharedFrameObject {
         self.dma_binding
     }
 
+    /// A-D1-10: the stamped bind-perms word — 0 reads as the
+    /// unrestricted `DMA_PERM_READ | DMA_PERM_WRITE` default.
+    pub(crate) fn dma_bind_perms(&self) -> u8 {
+        self.dma_bind_perms
+    }
+
     /// A-D1-3: stamp the domain binding — the door writes it once.
+    /// A-D1-10: `perms` is the domain-visibility ceiling stamped
+    /// alongside (0 = unrestricted); a same-domain narrowing re-bind
+    /// re-stamps both fields, so the word never survives the binding
+    /// it was minted under.
     /// A-D1-8: a re-bind onto a DIFFERENT domain drops the recorded
     /// program proof — the stamp's DID it was made against is gone.
-    pub(crate) fn bind_dma_domain(&mut self, domain: ObjectHandle) {
+    pub(crate) fn bind_dma_domain(&mut self, domain: ObjectHandle, perms: u8) {
         if self.dma_binding != Some(domain) {
             self.dma_programmed_devices = [None; MAX_DMA_PROGRAMMED_DEVICES];
         }
         self.dma_binding = Some(domain);
+        self.dma_bind_perms = perms;
+    }
+
+    /// A-D1-10: exact-match rewrite of a record's `dma` half — the
+    /// install-side half of the protect-narrow lockstep (mirrors
+    /// `update_install_flags`; `None` drops the record when the
+    /// domain row was removed).
+    pub(crate) fn update_install_dma(
+        &mut self,
+        install: SharedInstall,
+        dma: Option<SharedDmaInstall>,
+    ) -> bool {
+        for slot in self.installed.iter_mut() {
+            if let Some(m) = slot {
+                if *m == install {
+                    m.dma = dma;
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// A-D1-11: the bound device-set the bound domain's SLPTs were
@@ -7692,10 +7730,16 @@ impl CapabilitySpace {
         // to the domain ledger). The iova is the installed page's GPA
         // — a bound window makes its guest-RAM installs DMA-visible at
         // the address the guest already programs.
-        let (bound_domain, dma_programmed) = self
+        let (bound_domain, bound_bind_perms, dma_programmed) = self
             .sharedframe_object(sf_id)
-            .map(|sf| (sf.dma_binding(), sf.has_dma_program()))
-            .unwrap_or((None, false));
+            .map(|sf| {
+                (
+                    sf.dma_binding(),
+                    sf.dma_bind_perms(),
+                    sf.has_dma_program(),
+                )
+            })
+            .unwrap_or((None, 0, false));
         if let Some(domain_handle) = bound_domain {
             // A-D1-7's claim-ledger design covers guest-RAM installs
             // only — a UC install on a bound window would plant the
@@ -7747,6 +7791,21 @@ impl CapabilitySpace {
             {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain iova overlap",
+                ));
+            }
+            // A-D1-10: the bound ceiling is decided inside the bound
+            // consult — an install it empties refuses before the PTE
+            // commits, with the rest of the bound refusals.
+            let mut eff_perms = crate::dma_domain::DMA_PERM_READ;
+            if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                eff_perms |= crate::dma_domain::DMA_PERM_WRITE;
+            }
+            if bound_bind_perms != 0 {
+                eff_perms &= bound_bind_perms;
+            }
+            if eff_perms == 0 {
+                return Err(VmmError::InvalidMapping(
+                    "bound install narrowed to empty domain visibility",
                 ));
             }
         }
@@ -7854,6 +7913,12 @@ impl CapabilitySpace {
             let mut perms = crate::dma_domain::DMA_PERM_READ;
             if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
                 perms |= crate::dma_domain::DMA_PERM_WRITE;
+            }
+            // A-D1-10: the bound perms ceiling narrows the row — pure
+            // narrowing (`&`), never a widening (the empty case already
+            // refused in the bound consult above).
+            if bound_bind_perms != 0 {
+                perms &= bound_bind_perms;
             }
             let mapping = crate::dma_domain::DmaMapping {
                 iova: gpa,
@@ -8117,6 +8182,7 @@ impl CapabilitySpace {
         root_cnode: ObjectHandle,
         shared_cptr: u64,
         domain_cptr: u64,
+        bind_perms: u64,
     ) -> Result<(), VmmError> {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
@@ -8150,6 +8216,18 @@ impl CapabilitySpace {
                 "dma domain cap names a dead object",
             ));
         }
+        // A-D1-10: the RDX word is a rights mask over
+        // `DMA_PERM_READ | DMA_PERM_WRITE` — bits outside the mask are
+        // malformed input, refused before any state consult (0 = the
+        // pre-amendment unrestricted default).
+        if (bind_perms
+            & !((crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE) as u64))
+            != 0
+        {
+            return Err(VmmError::InvalidArgument(
+                "unknown dma bind perms",
+            ));
+        }
         let domain_handle = ObjectHandle {
             id: domain_cap.object_ref,
             generation: domain_cap.object_gen,
@@ -8160,16 +8238,45 @@ impl CapabilitySpace {
             .and_then(|sf| sf.dma_binding());
         if let Some(existing) = existing {
             if existing == domain_handle {
-                return Ok(());
+                // A-D1-10: re-bind on the same live domain — effective
+                // masks compare with 0 ≡ R|W, so an identical re-bind
+                // stays idempotent; a strict-subset word re-stamps the
+                // ceiling (narrowing only); widening or disjoint words
+                // refuse.
+                let current = match self
+                    .sharedframe_object(sf_id)
+                    .map(|sf| sf.dma_bind_perms())
+                    .unwrap_or(0)
+                {
+                    0 => crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE,
+                    word => word,
+                };
+                let new = if bind_perms == 0 {
+                    crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE
+                } else {
+                    bind_perms as u8
+                };
+                if new == current {
+                    return Ok(());
+                }
+                if (new & !current) != 0 {
+                    return Err(VmmError::InvalidMapping(
+                        "shared-frame dma re-bind may only narrow bound perms",
+                    ));
+                }
+                // Narrowing re-stamp — falls through the installs-live
+                // refusal and the lifecycle/iommu gates below like any
+                // other bind.
+            } else {
+                if self.slot_matches_handle(CapType::DmaDomain, existing) {
+                    return Err(VmmError::InvalidMapping(
+                        "shared-frame already bound to a live dma domain",
+                    ));
+                }
+                // The recorded domain is dead or recycled — its own free
+                // already swept its mappings and ref counts, so the stale
+                // record may be overwritten by a fresh bind.
             }
-            if self.slot_matches_handle(CapType::DmaDomain, existing) {
-                return Err(VmmError::InvalidMapping(
-                    "shared-frame already bound to a live dma domain",
-                ));
-            }
-            // The recorded domain is dead or recycled — its own free
-            // already swept its mappings and ref counts, so the stale
-            // record may be overwritten by a fresh bind.
         }
         if self
             .sharedframe_object(sf_id)
@@ -8200,7 +8307,7 @@ impl CapabilitySpace {
         }
         self.sharedframe_object_mut(sf_id)
             .ok_or(VmmError::CapSpace("SharedFrame object missing"))?
-            .bind_dma_domain(domain_handle);
+            .bind_dma_domain(domain_handle, bind_perms as u8);
         Ok(())
     }
 
@@ -8408,7 +8515,19 @@ impl CapabilitySpace {
                         install.leaf_pages as u64 * 4096,
                         crate::iommu::DmaPerms {
                             read: true,
-                            write: (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0,
+                            // A-D1-10: the twin mirrors the claim
+                            // row's stamped word — a bind ceiling
+                            // narrows the hardware grant the same as
+                            // the ledger (identical to the install's
+                            // own rights when no ceiling applies).
+                            write: install
+                                .dma
+                                .map(|d| {
+                                    (d.mapping.perms & crate::dma_domain::DMA_PERM_WRITE) != 0
+                                })
+                                .unwrap_or_else(|| {
+                                    (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0
+                                }),
                         },
                     ) {
                         Ok(()) | Err(crate::iommu::IommuError::AlreadyMapped) => {
@@ -9407,6 +9526,47 @@ impl CapabilitySpace {
         } else {
             hits = false;
         }
+        // A-D1-10: the planted domain row mirrors the install's
+        // effective rights — demoting the install narrows the row in
+        // lockstep (a demotion that empties the row drops it plus its
+        // `dma_ref_count`, the unmap cascade verbatim). The install
+        // record is consulted FIRST — a miss drops `hits` and leaves
+        // the domain ledger untouched, never a narrowed row paired
+        // with a stale record.
+        if let Some(dma) = m.dma {
+            let narrowed = if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                dma.mapping.perms
+            } else {
+                dma.mapping.perms & crate::dma_domain::DMA_PERM_READ
+            };
+            if narrowed != dma.mapping.perms {
+                let mut record = m;
+                record.map_flags = new_flags;
+                let dma_update = (narrowed != 0).then(|| SharedDmaInstall {
+                    domain: dma.domain,
+                    mapping: crate::dma_domain::DmaMapping {
+                        perms: narrowed,
+                        ..dma.mapping
+                    },
+                });
+                if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+                    hits &= sf.update_install_dma(record, dma_update);
+                } else {
+                    hits = false;
+                }
+                if narrowed == 0 {
+                    self.drop_shared_dma_record(dma);
+                } else if self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
+                    if let Some(domain) = self.dma_domain_object_mut(dma.domain.id) {
+                        if let Some(row) =
+                            domain.mappings.iter_mut().find(|row| **row == dma.mapping)
+                        {
+                            row.perms = narrowed;
+                        }
+                    }
+                }
+            }
+        }
         // A-D1-8 (corr): once the paired records committed, the
         // install's THIRD record — the claim row a bound window
         // planted at map — narrows to the same word, and the SLPT
@@ -9430,17 +9590,40 @@ impl CapabilitySpace {
     /// unprogrammed window or unstamped domain carries no twin to
     /// re-plant. A refused re-plant after drain is fail-closed —
     /// hardware never holds a wider grant than the record.
+    /// A-D1-10 (corr): the claim side narrows from the row's own
+    /// recorded perms — the stamped bind ceiling is preserved and the
+    /// row never re-widens; a `0` result was already drained (row +
+    /// record + twin) by the caller's drop leg, so the helper never
+    /// re-plants a removed grant.
     fn narrow_shared_dma_claim(&mut self, sf_id: u64, m: SharedInstall, new_flags: u64) {
         let Some(dma) = m.dma else { return };
-        let mut perms = crate::dma_domain::DMA_PERM_READ;
+        // The twin mirrors the install's own rights word, not the
+        // ceiling-narrowed claim row's — the trigger is the install's
+        // rights actually moving under this commit.
+        let mut install_perms = crate::dma_domain::DMA_PERM_READ;
         if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
-            perms |= crate::dma_domain::DMA_PERM_WRITE;
+            install_perms |= crate::dma_domain::DMA_PERM_WRITE;
         }
-        if perms == dma.mapping.perms {
+        let mut old_install_perms = crate::dma_domain::DMA_PERM_READ;
+        if (m.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+            old_install_perms |= crate::dma_domain::DMA_PERM_WRITE;
+        }
+        if install_perms == old_install_perms {
+            return;
+        }
+        let perms = if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+            dma.mapping.perms
+        } else {
+            dma.mapping.perms & crate::dma_domain::DMA_PERM_READ
+        };
+        if perms == 0 {
             return;
         }
         if !self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
             return;
+        }
+        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+            sf.update_install_dma_perms(m, new_flags, perms);
         }
         let stamped_did = self
             .dma_domain_object_mut(dma.domain.id)
@@ -9455,9 +9638,6 @@ impl CapabilitySpace {
                 domain.iommu_domain
             })
             .unwrap_or(None);
-        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
-            sf.update_install_dma_perms(m, new_flags, perms);
-        }
         // The hardware twin drains and re-plants at the narrowed
         // word — `map_domain_iova`'s in-hold assignment re-check (the
         // m-35-2 stale-stamp guard) fails a detached device closed.
