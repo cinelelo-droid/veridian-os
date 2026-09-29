@@ -8612,11 +8612,14 @@ impl CapabilitySpace {
     /// to `sharedframe_dma_program`: drain the hardware legs the
     /// program door planted so a window's DMA footprint can be
     /// retracted without tearing the window or its claim-ledger
-    /// binding down. `shared_cptr` must carry WRITE; `reserved` must
-    /// be 0 — the window's recorded device is the program provenance,
-    /// so no selector re-resolves at teardown (a detached device
-    /// cannot be re-looked-up, and the door must still drain what a
-    /// since-detached device left programmed). The window must be
+    /// binding down. `shared_cptr` must carry WRITE; `reserved` and
+    /// `reserved_in` must both be 0 — `reserved` is the unused RSI
+    /// selector (the window's recorded device is the program
+    /// provenance, so no selector re-resolves at teardown: a
+    /// detached device cannot be re-looked-up, and the door must
+    /// still drain what a since-detached device left programmed)
+    /// and `reserved_in` is the RDX in-word the installs-drained
+    /// count overwrites on return. The window must be
     /// dma-bound and the bound domain must be live, in a mappable
     /// lifecycle, and DID-stamped — the same provenance gates the
     /// program door runs. Under one hold the door then unmaps every
@@ -8645,6 +8648,7 @@ impl CapabilitySpace {
         root_cnode: ObjectHandle,
         shared_cptr: u64,
         reserved: u64,
+        reserved_in: u64,
     ) -> Result<u64, DmaDomainError> {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
@@ -8658,7 +8662,7 @@ impl CapabilitySpace {
             feature = "r02b-i1-logical-topology"
         ))]
         {
-            if reserved != 0 {
+            if reserved != 0 || reserved_in != 0 {
                 return Err(DmaDomainError::InvalidArgument(
                     "reserved arg must be zero",
                 ));
@@ -8768,7 +8772,7 @@ impl CapabilitySpace {
             ))
         ))]
         {
-            let _ = (root_cnode_id, shared_cptr, reserved);
+            let _ = (root_cnode_id, shared_cptr, reserved, reserved_in);
             return Err(DmaDomainError::UnsupportedBackend(
                 "shared-frame dma unbind requires a host/virtio+broker profile not present in this kernel build",
             ));
@@ -8779,12 +8783,16 @@ impl CapabilitySpace {
         // lifecycle, DID stamp present. The hardware drain has no host
         // fixture (the singleton manager's SLPT records cannot be
         // planted under `cfg(test)`), so the model counts the live
-        // installs whose claim rows carry the twin stand-in
-        // (`install.dma`) — the record the production drain would key
-        // on — then clears the window's program proof.
+        // installs whose recorded claim tuple still stands in the
+        // bound domain's `mappings` ledger — the cap-side stand-in
+        // for the manager record `unmap_domain_iova` finds, so a
+        // domain-holder `SYS_DMA_UNMAP` retirement (row gone,
+        // window-side `install.dma` unreachable from that door)
+        // no-ops exactly like production's `Ok(None)` skip — then
+        // clears the window's program proof.
         #[cfg(test)]
         {
-            if reserved != 0 {
+            if reserved != 0 || reserved_in != 0 {
                 return Err(DmaDomainError::InvalidArgument(
                     "reserved arg must be zero",
                 ));
@@ -8849,13 +8857,20 @@ impl CapabilitySpace {
                 let sf = self
                     .sharedframe_object(sf_id)
                     .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
-                // The production drain consults `install.dma` — the
-                // recorded claim tuple is the removal key — mirrored:
-                // a live install carrying the twin stand-in counts.
+                // The production drain keys on the claim tuple —
+                // mirrored against the live claim ledger: an install
+                // counts iff its recorded `DmaMapping` still stands
+                // in `domain.mappings` (a domain-holder
+                // `SYS_DMA_UNMAP` retires the row — the absent twin
+                // no-ops, matching production's `Ok(None)` skip).
                 sf.installed()
                     .iter()
                     .flatten()
-                    .filter(|install| install.dma.is_some())
+                    .filter(|install| {
+                        install.dma.as_ref().is_some_and(|dma| {
+                            domain.mappings.iter().any(|m| *m == dma.mapping)
+                        })
+                    })
                     .count() as u64
             };
             self.sharedframe_object_mut(sf_id)

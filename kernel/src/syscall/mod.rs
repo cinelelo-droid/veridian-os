@@ -7190,6 +7190,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 caller_root,
                 frame.rdi,
                 frame.rsi,
+                frame.rdx,
             ) {
                 Ok(drained) => {
                     frame.rdx = drained;

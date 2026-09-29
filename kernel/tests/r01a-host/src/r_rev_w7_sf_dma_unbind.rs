@@ -285,15 +285,15 @@ mod tests {
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
 
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 1),
+            space.sharedframe_dma_unbind(root_h, sf_cptr, 1, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::InvalidArgument(_))
         ));
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, dest_cptr(30), 0),
+            space.sharedframe_dma_unbind(root_h, dest_cptr(30), 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::CapSpace(_))
         ));
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, gmem_cptr, 0),
+            space.sharedframe_dma_unbind(root_h, gmem_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::CapSpace(_))
         ));
         // READ-only sf cap refuses — WRITE is the door's authority.
@@ -304,20 +304,20 @@ mod tests {
             .test_insert_cap(destination, 12, ro_sf)
             .expect("read-only sf cap");
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, dest_cptr(12), 0),
+            space.sharedframe_dma_unbind(root_h, dest_cptr(12), 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::CapSpace(_))
         ));
         // Unbound window.
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0),
+            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::InvalidState(_))
         ));
         // Bound but unstamped — attach is the only DID provenance.
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0),
+            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::UnsupportedBackend(_))
         ));
         stamped(&mut space, dom_id);
@@ -325,7 +325,7 @@ mod tests {
         space.dma_domain_object_mut(dom_id).unwrap().lifecycle =
             crate::dma_domain::DmaDomainLifecycle::Quiescing;
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0),
+            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::InvalidState(_))
         ));
         space.dma_domain_object_mut(dom_id).unwrap().lifecycle =
@@ -334,7 +334,7 @@ mod tests {
         // the recorded generation-exact handle.
         space.test_free_dma_domain(dom_id);
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0),
+            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Err(DmaDomainError::InvalidState(_))
         ));
     }
@@ -354,7 +354,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         let hpa = space
@@ -375,7 +375,7 @@ mod tests {
             Some(DEV_PACKED)
         );
 
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0), Ok(1));
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(1));
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
         assert_eq!(sf.dma_programmed_device(), None);
         assert_eq!(sf.dma_binding().map(|h| h.id), Some(dom_id));
@@ -395,7 +395,7 @@ mod tests {
             .flatten()
             .all(|install| install.dma.is_some()));
         // Idempotent.
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0), Ok(0));
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(0));
     }
 
     /// (c) The re-arm cycle, re-executed: stamped-unprogrammed window
@@ -413,7 +413,7 @@ mod tests {
             derived_window_len(&mut space, root, destination, gmem_cptr, 9, 2);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
@@ -426,7 +426,7 @@ mod tests {
             .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
             .expect("map on programmed window");
 
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0), Ok(1));
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(1));
         match space.sharedframe_map(
             root_h,
             sf_cptr,
@@ -456,7 +456,7 @@ mod tests {
             )
             .expect("map after re-program");
         assert_eq!(space.test_sharedframe_install_count(sf_id), 2);
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0), Ok(2));
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(2));
         assert_eq!(
             space
                 .sharedframe_object(sf_id)
@@ -594,7 +594,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -628,7 +628,7 @@ mod tests {
         // Production: `unmap_domain_iova` hits `Ok(None)` — the absent
         // twin no-ops and is NOT counted; drained = 0.
         assert_eq!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0),
+            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
             Ok(0),
             "F-W7DU-REV-2: the test arm counted a stale claim tuple — \
              production's drain-by-record skips it via Ok(None) \
@@ -678,7 +678,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 503 /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */,
+            rows, 510 /* Re-aim (corr-w7-sf-dma-unbind): +1 corr END row */ /* Re-aim (merge-corr-w7-sf-dma-unbind): +6 union END rows at corr tip */ /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

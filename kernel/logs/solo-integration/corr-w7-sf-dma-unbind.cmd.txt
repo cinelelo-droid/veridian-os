@@ -1,0 +1,108 @@
+LANE:    corr-w7-sf-dma-unbind (corrective — closes F-W7DU-REV-1 (n)
+         + F-W7DU-REV-2 (n) from docs/reviews/REVIEW_W7_SF_DMA_UNBIND.md
+         on rev/w7-sf-dma-unbind = REVISE 0c/0M/0m/2n)
+TIMESTAMP: 2026-09-29T18:15Z (session clock; gate legs ran this stamp)
+BASE:    origin/rev/w7-sf-dma-unbind @ ddeea9c7 merged on top of
+         origin/wave1/integration — merge 778e43e4 carries the
+         w6-gmem-large-map + w6-dma-bind-perms chains fused into the
+         A-D1 family at the corr head.
+BRANCH: corr/w7-sf-dma-unbind
+WORKTREE: /tmp/w7ducorr off the shared git dir ~/repos/veridian-os
+
+FINDINGS CLOSED
+  F-W7DU-REV-1 (n): the SYS_SHAREDFRAME_DMA_UNBIND dispatch arm
+         dropped frame.rdx — the documented `RDX = 0 reserved-in /
+         installs-drained out` contract was unvalidated, and the
+         door's signature carried no reserved_in arg to check while
+         the sibling row-84 arm threads frame.rdx into its door's
+         != 0 → InvalidArgument refusal. Fixed: the arm calls
+         space.sharedframe_dma_unbind(caller_root, frame.rdi,
+         frame.rsi, frame.rdx); the door's signature carries
+         reserved_in: u64; both gated arms (production + cfg(test)
+         mirror) refuse `reserved != 0 || reserved_in != 0 →
+         InvalidArgument` before any consult; the parked arm sinks
+         it. ABI: dispatch arm body hash drifted — §13 record-class
+         corrective row adjoined (register map unchanged; the
+         reserved-in refusal was already the documented wire text).
+  F-W7DU-REV-2 (n): the cfg(test) arm's drain count consulted
+         install.dma.is_some() — a claim-tuple stand-in. A stale
+         claim tuple is reachable in the served alphabet: the domain
+         holder's own SYS_DMA_UNMAP retires the shared
+         domain.mappings row + SLPT twin + dma_ref_count pin while
+         the window-side install.dma stays Some — production's drain
+         hits Ok(None) → no-op / not counted, the model counted 1.
+         Fixed: the count consults the bound domain's live
+         `mappings` ledger — install counted iff
+         `domain.mappings.iter().any(|m| *m == dma.mapping)` (the
+         drop_shared_dma_record pairing); the stale-claim fixture
+         answers Ok(0) and the proof still clears.
+
+DEFECT PINS: both expected-red defects in
+  kernel/tests/r01a-host/src/r_rev_w7_sf_dma_unbind.rs flip green —
+  defect_n_w7du_rev1_rdx_reserved_in_unvalidated ok;
+  defect_n_w7du_rev2_test_arm_counts_stale_claims ok — with zero
+  edits to the defect assertions. The 13+13 `sharedframe_dma_unbind`
+  callsites carry the mechanical `, 0 /* Re-aim
+  (corr-w7-sf-dma-unbind): +reserved_in arg */` adaptation every
+  signature change requires; the 4+4 `sharedframe_dma_bind`
+  callsites in the same files carry the A-D1-10 `+bind_perms`
+  re-aim the merged union requires.
+
+EXPECTED-RED CLASSIFICATION (not chased — integrator-owned):
+  sibling-lane census pins read their own heads' literals: ~51
+  TRACK-U row-census asserts (this union adds the w7 impl/rev/corr
+  rows on top of the w6 chain: 507→510), ~86 kernel/src LoC-recount
+  asserts (155,746 live vs pinned literals), kernel twin-const
+  parity (225 live vs pinned 224 — w7's const adjoined), manifest
+  missing-arms census (84 live vs pinned 83 — w7's row-85 arm
+  adjoined), bookkeeping/evidence-limit asserts, plus shared-static
+  PoisonError cascades off those census panics. Zero primary
+  failures name this lane's touchpoints outside the re-aimed
+  own-lane census cells.
+
+GATES: (verbatim tails)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w7ducorr \
+    cargo test --manifest-path /tmp/w7ducorr/kernel/tests/r01a-host/Cargo.toml --lib
+    running 7507 tests
+    test r_corr_w7_sf_dma_unbind::tests::f1_dispatch_threads_rdx_reserved_in ... ok
+    test r_corr_w7_sf_dma_unbind::tests::f1_rdx_nonzero_refuses_and_zero_drains ... ok
+    test r_corr_w7_sf_dma_unbind::tests::f2_test_arm_counts_via_live_ledger ... ok
+    test r_corr_w7_sf_dma_unbind::tests::f2_domain_unmapped_stale_claim_noops ... ok
+    test r_corr_w7_sf_dma_unbind::tests::f2_live_claim_row_still_counts ... ok
+    test r_corr_w7_sf_dma_unbind::tests::defect_pins_flip_green ... ok
+    test r_corr_w7_sf_dma_unbind::tests::review_addendum_records_closure ... ok
+    test r_corr_w7_sf_dma_unbind::tests::tracker_census ... ok
+    test r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping ... ok
+    test r_rev_w7_sf_dma_unbind::tests::defect_n_w7du_rev1_rdx_reserved_in_unvalidated ... ok
+    test r_rev_w7_sf_dma_unbind::tests::defect_n_w7du_rev2_test_arm_counts_stale_claims ... ok
+    test result: FAILED. 7173 passed; 315 failed; 19 ignored;
+      (all 315 classified expected-red above — sibling-lane census
+       literal drift at the union head + shared-static poison
+       cascades; zero name this lane's touchpoints)
+
+$ cd /tmp/w7ducorr && bash tools/check-abi-freeze.sh
+    PASS (regen provenance @ 778e43e45d54) (amendment-backed drift):
+      2 drifted row(s) covered by 5 new marker(s)
+    PASS: all 7 manifest-touching transition(s) since latest gated
+      manifest commit 0a2c90aacc8d are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+
+$ cd /tmp/w7ducorr && cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.25s
+    (545 warnings — pre-existing dead-code/unused-import litter,
+     zero errors)
+
+$ cd /tmp/w7ducorr && cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features iommu-program,virtio,r02b-i1-logical-topology
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.11s
+    (408 warnings — same class; the production unbind leg compiles
+     under the full feature set)
+
+VERDICT: CLOSED — both review nits fixed at the merged head; the two
+  defect pins flipped green with zero assertion edits; corr pin file
+  (9 tests) + lib.rs admits + TRACK-U END row (census 509→510) +
+  impl/rev Evidence amends + review-doc corrective addendum + lane
+  doc + R0_14 re-aims + §13 record-class corrective row + baked
+  manifest row; gates green where the lane's own cells are read.

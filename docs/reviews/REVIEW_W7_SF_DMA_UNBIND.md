@@ -52,3 +52,30 @@ Expected-red pin `defect_n_w7du_rev2_test_arm_counts_stale_claims` drives the st
 - Pins: `kernel/tests/r01a-host/src/r_rev_w7_sf_dma_unbind.rs` — verified-good pins (refusal shapes re-derived, drain + proof-clear + residual preservation + idempotent + re-arm cycle re-executed in-model, source anchors incl. the `unmap_domain_iova` no-bdf signature and the verbatim re-arm consult site) + 2 `defect_*` expected-red pins (the fix contracts above) + bookkeeping (own mod at lib.rs END, MODS/ROWS sorted admits, own TRACK-U END row at census 503).
 - Gates: host suite `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` (expected-red on the two defect pins + the `rows, 502` census cells in every prior lane's pin file — review-lane convention: sibling cells drift +1, not re-aimed, documented in the sidecar), `bash tools/check-abi-freeze.sh`, `cargo check -p veridian-kernel --target x86_64-unknown-none` (+ `--features iommu-program,virtio,r02b-i1-logical-topology`) — verbatim tails in `kernel/logs/solo-integration/rev-w7-sf-dma-unbind.cmd.txt`.
 - Corrective lane: `corr/w7-sf-dma-unbind` should close F-1 (thread `frame.rdx` as a validated reserved arg — or re-scope the doc claim) and F-2 (count through the live claim ledger); the defect pins then flip green.
+
+## Corrective addendum — `corr/w7-sf-dma-unbind`
+
+Per-finding closure on this corrective head (`corr/w7-sf-dma-unbind`
+carries `rev/w7-sf-dma-unbind` merged on top of `wave1/integration`
+with the w6-gmem-large-map + w6-dma-bind-perms chains fused into the
+A-D1 family; the 155,389/502 census figures in the original findings
+are the rev head's — the corr re-derives at the merged head:
+kernel/src **155,746**, `cap/` **16,516**, `syscall/` **9,939**,
+TRACK-U `| ` rows **510**):
+
+| Finding | Closure |
+|---|---|
+| F-W7DU-REV-1 (n) | **Closed — reserved-in enforced.** The dispatch arm now calls `space.sharedframe_dma_unbind(caller_root, frame.rdi, frame.rsi, frame.rdx)` — the sibling row-84 arm's shape — and the door's signature carries `reserved_in: u64`; every gated arm (production + `cfg(test)` mirror) refuses `reserved != 0 || reserved_in != 0 → InvalidArgument` before any consult, and the parked arm threads it through the sink tuple. The documented `RDX = 0 reserved-in / installs-drained out` contract is now enforced, not just claimed. Expected-red pin `defect_n_w7du_rev1_rdx_reserved_in_unvalidated` greens (the bare 3-arg call shape is gone). The 13+13 pin callsites carry the mechanical `, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */` adaptation every signature change requires — assertion text untouched. |
+| F-W7DU-REV-2 (n) | **Closed — live-ledger count.** The `cfg(test)` arm no longer counts `install.dma.is_some()`; it counts a live install iff its recorded claim tuple still stands in the bound domain's `mappings` ledger — `domain.mappings.iter().any(|m| *m == dma.mapping)`, the `drop_shared_dma_record` pairing this review named. A domain-holder `SYS_DMA_UNMAP` retirement (shared row + twin + refcount pin gone, window-side `install.dma` unreachable) now no-ops exactly like production's `Ok(None)` skip — the stale-claim fixture answers `Ok(0)` and the proof still clears (the drain ran; nothing was counted). Expected-red pin `defect_n_w7du_rev2_test_arm_counts_stale_claims` greens. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w7_sf_dma_unbind.rs`
+(9 tests — the two fix legs at source AND in-model, defect-green
+re-derivation, review-addendum, census/evidence/bookkeeping);
+`pub mod r_corr_w7_sf_dma_unbind;` at lib.rs END; sorted MODS/ROWS
+inserts; TRACK-U END row `| corr-w7-sf-dma-unbind |` (census
+509→510) + impl/rev Evidence cells amended; sidecar at
+`kernel/logs/solo-integration/corr-w7-sf-dma-unbind.cmd.txt`
+(verbatim gate tails). Gates at this head: host suite green (the two
+defect pins flipped), `bash tools/check-abi-freeze.sh` clean, `cargo
+check -p veridian-kernel --target x86_64-unknown-none` clean under
+both the default profile and `iommu-program,virtio,r02b-i1-logical-topology`.
