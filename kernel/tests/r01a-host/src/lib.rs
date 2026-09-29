@@ -11108,6 +11108,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w3_sharedframe_2mib", /* Re-aim (rev-w3-sharedframe-2mib): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_protect", /* Re-aim (rev-w3-sharedframe-protect): review pin mod admitted sorted */
+        "r_rev_w4_sharedframe_1gib", /* Re-aim (rev-w4-sharedframe-1gib): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11701,6 +11702,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w3-sharedframe-2mib |", /* Re-aim (rev-w3-sharedframe-2mib): review ledger row admitted sorted */
         "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
         "| rev-w3-sharedframe-protect |", /* Re-aim (rev-w3-sharedframe-protect): review ledger row admitted sorted */
+        "| rev-w4-sharedframe-1gib |", /* Re-aim (rev-w4-sharedframe-1gib): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13862,3 +13864,22 @@ pub mod r_corr_w3_sharedframe_protect;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w4_sharedframe_1gib;
+
+// Re-aim (rev-w4-sharedframe-1gib): hostile independent review of the
+// A-D1-5 1 GiB install leg — every committed claim re-derived at
+// source (bit-4 door scoping, refusal symmetry, the
+// `map_gigantic_page` contract + unwind order, leaf-agnostic consults,
+// the F-MM-1-3 unconditional PDPT-PS split refusal closing the
+// F-W3SF2M-REV-1 class, amendment/manifest drift) and re-executed on
+// the host model. Verdict REVISE — 0c/0M/0m/5n: bound-domain claim
+// rows stay 4 KiB-shaped under leaf installs (F-W4SF1G-REV-1), the
+// derive coverage-loop bound comment unre-aimed (F-2), the lane's
+// `arms = 81` census cell contradicted by the manifest's own `82`
+// header (F-3), the production-latent backing gate undisclosed (F-4),
+// and the lane sidecar's verbatim-tails section empty (F-5). Pins at
+// kernel/tests/r01a-host/src/r_rev_w4_sharedframe_1gib.rs; doc at
+// docs/reviews/REVIEW_W4_SHAREDFRAME_1GIB.md; sidecar at
+// kernel/logs/solo-integration/rev-w4-sharedframe-1gib.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w4_sharedframe_1gib;
