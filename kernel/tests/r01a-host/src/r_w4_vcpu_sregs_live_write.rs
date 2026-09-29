@@ -289,6 +289,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w4-vcpu-sregs-live-write): +6 rows over this lane's head (rev + corr + merge re-aims) */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +2 — rev + corr END rows over this lane's head */, "TRACK-U row census drifted");
+        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w4-vcpu-sregs-live-write): +6 rows over this lane's head (rev + corr + merge re-aims) */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +2 — rev + corr END rows over this lane's head */, "TRACK-U row census drifted");
     }
 }

@@ -332,7 +332,7 @@ mod tests {
             .find(|line| line.starts_with("| corr-w4-bzimage-consumer |"))
             .expect("corr row");
         assert!(
-            own_row.contains("154,341") && own_row.contains("corr/w4-bzimage-consumer"),
+            own_row.contains("155,060") && own_row.contains("corr/w4-bzimage-consumer"),
             "corr row lost the fix names"
         );
         let impl_row = ledger
@@ -369,7 +369,7 @@ mod tests {
         // corr arm as provenance (the tip's live arm stays first per
         // merge convention — corr's arm follows it).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"154_341\""),
+            lib.contains("\"recount:kernel_loc\" => \"155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */\""),
             "kernel_loc corr arm missing"
         );
         let doc = read_anchor(R0_14_MD);
@@ -426,6 +426,6 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 498, "TRACK-U row census drifted");
+        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
     }
 }

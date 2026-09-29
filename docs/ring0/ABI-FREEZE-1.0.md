@@ -48,11 +48,12 @@ does not have to re-litigate them.
 
 - **75 implemented rows** — rows **0–66, 70–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim. Six more implemented rows exist outside the
+  shape of §3–§4 verbatim. Seven more implemented rows exist outside the
   §3 table space — row **78** `SYS_SHAREDFRAME_PROTECT` (A-D1-4), row
   **79** `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3), row
-  **80** `SYS_TCB_EXIT_STATUS` (ADR-0013) and rows
-  **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1) — each armed
+  **80** `SYS_TCB_EXIT_STATUS` (ADR-0013), rows
+  **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1), and row
+  **84** `SYS_SHAREDFRAME_DMA_PROGRAM` (A-D1-8) — each armed
   by its §13 amendment; their semantics live in the amendment records,
   not §3.
 - **3 reserved-typed rows** — rows **67–69**: the
@@ -63,9 +64,9 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥84 and any undeclared
-  number; rows 78–83 were served-armed by A-D1-4, A-D1-3,
-  ADR-0013 and A-D1-1, §13).
+  only numbers outside the declared set (≥85 and any undeclared
+  number; rows 78–84 were served-armed by A-D1-4, A-D1-3,
+  ADR-0013, A-D1-1 and A-D1-8, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -75,31 +76,36 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **93 `pub const SYS_*` names over 84 rows** — the
+Const twin: **94 `pub const SYS_*` names over 85 rows** — the
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity).
-**84 dispatch arm-pattern members** in the frozen `match` (amended at
+**85 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at A-D1-3 — the
 `SYS_SHAREDFRAME_DMA_BIND` arm adjoined; at A-D1-4 — the
 `SYS_SHAREDFRAME_PROTECT` arm adjoined and the now-empty 78|79
-alternation arm removed outright, §13).
-**84 dispatch arm-pattern members** in the frozen `match` (amended at
+alternation arm removed outright; at A-D1-8 — the
+`SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined, §13).
+**85 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
 three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
 adjoined and the alternation re-aimed; at A-D1-4 — the
 `SYS_SHAREDFRAME_PROTECT` arm adjoined and the alternation re-aimed
-again, §13).
+again; at A-D1-8 — the `SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined,
+§13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
 **81 dispatch arm-pattern members** (row 72 armed,
 `SYS_DEVICE_RESERVED_72` alias kept); at the A-D1-1 boundary —
 **89 `pub const SYS_*` names over 83 rows** /
-**84 dispatch arm-pattern members** (rows 80–83 armed); the current
-set above at A-D1-4 — each amended census replaces its predecessor.
+**84 dispatch arm-pattern members** (rows 80–83 armed); at the A-D1-8
+boundary — **94 `pub const SYS_*` names over 85 rows** /
+**85 dispatch arm-pattern members** (row 84 armed, past the SharedFrame
+block); the current set above — each amended census replaces its
+predecessor.
 
 ## 3. Per-row freeze table
 
@@ -428,7 +434,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (84 members),
+arm-pattern members in `kernel/src/syscall/mod.rs` (85 members),
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -501,6 +507,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | w5-sharedframe-nested (A-D1-6 SharedFrame nested window delegation — the second A-D1-1 named residual) | feat/w5-sharedframe-nested | `kernel/src/cap/space.rs` — `sharedframe_derive`'s source gate admits `CapType::GuestMemory | CapType::SharedFrame` under GRANT: the SharedFrame leg re-binds the parent's bound gmem verbatim (`gmem_handle()` generation-exact), re-checks the bound gmem live via `slot_matches_handle`, confines the child inside the parent's `[gpa_base, gpa_end)`, runs the committed-coverage loop against the re-bound gmem's CURRENT table, and derives the CDT edge off the source cap (revocation cascades gmem → window → nested window); refusal strings re-aimed (kernel-internal, unwatched beyond the watched body hash). `kernel/src/syscall/mod.rs` — arm comment re-aimed only (body byte-identical). `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` — row-81 doc rows re-aimed (`gmem/sf_cptr`), `//!` A-D1-6 note adjoined (doc drift only, const rows unchanged). `libveridian/src/syscalls.rs` — `sharedframe_derive` arg `gmem_cptr` → `src_cptr` + doc re-aim (non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — deferred-ledger row re-scoped. `docs/ring0/decisions/A-D1-6-SHAREDFRAME-NESTED-WINDOWS.md` + the doc-hash row for this amendment | **§8 amendment** — a field-value/authority extension on served row 81: RDI's source-cptr type alphabet gains `SharedFrame` (previously a `CapSpace` refusal — every pre-amendment wire shape interprets identically): a GRANT-held window delegates a sub-window confined inside its span, re-binding its bound gmem and hanging its CDT edge off the window cap. True L2 nested gmem (no gmem→gmem interval kind, `hpa_base` is raw phys, no L2-capable VM door) and EPT/NPT-side shadow sharing stay deferred — named honestly in A-D1-6 — dispatch census (`arms = 82`, `members = 84`) and every other row's wire shape unchanged |
 | w5-sharedframe-uc-iomem (A-D1-7 SharedFrame UC/IoMem-backed window pages — the A-D1-1 named deferred residual) | feat/w5-sharedframe-uc-iomem | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — **doc rows only**: the `SYS_SHAREDFRAME_DERIVE`/`_MAP` rows' prose names class-blind coverage + the UC leaf attribute, the `//!` amendment note adjoins A-D1-7; every const, arm, and wire-shape cell byte-identical. `kernel/src/cap/space.rs` — `SharedInstall.uc`, the class-blind derive sweep, the `(hpa, uc)` resolver + uniform-type huge conjunct, the UC/WC PTE attribute leg, protect's per-install memory-type re-derivation (non-watched). `kernel/src/mm/vmm.rs` — `PageFlags::PAT_LARGE` `1<<12` (non-watched). `kernel/tests/r01a-host/src/lib.rs` — model: `map_huge_page` records leaf flags into `TRANSLATION_FLAGS`, `reprotect_page_expect` gained the huge-leaf arm matching production's PS-leaf legs (non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — cap-type row 12 + Deferred cell re-scoped. `docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md` adjoined; the doc-hash row for this amendment | **§8 amendment** — semantic widening on served row 82 with zero wire-shape change: a committed UC interval (a claim-minted IoMem leaf, A-32-1) satisfies the window's coverage/resolution consults, and the committed PTE carries the device-memory attribute — PWT|PCD by default, the PAT select under `FRAME_MAP_WC` (bit 7 on a 4 KiB leaf, `PAT_LARGE` bit 12 on a PDE) — the row-30 MMIO precedent verbatim; the frame-registry phys_base+size_bits identity is class-blind so UC coverage without live backing refuses identically; the A-D1-1 'UC/IoMem-backed pages' residual closes while every refusal shape and every other row's wire shape is unchanged |
 | w5-sharedframe-uc-iomem-corr (F-W5UC-REV-1..4 corrective — protect leaf-size select keys on backing granularity, UC install refused on DMA-bound windows, UC arm extended to gigantic leaves, nested-layer naming removed) | corr/w5-sharedframe-uc-iomem | `kernel/src/cap/space.rs` — `sharedframe_protect`'s UC/WC leaf-size select keys on the backing object's `size_bits` (`PAT_LARGE` when ≠ `FRAME_OBJECT_SIZE_BITS_4K`) instead of the stored `map_flags` (rewritten through `FRAME_MAP_KNOWN_BITS`, which drops the door-scoped leaf-size flags); `sharedframe_map` refuses a UC install on a DMA-bound window before any record commits and arms `PAT_LARGE` for both PS leaf sizes (huge and gigantic alike) (kernel-internal, unwatched). `docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md` — false `SHAREDFRAME_MAP_GIANT` symbol corrected to `SHAREDFRAME_MAP_1G`, the bound-window refusal + gigantic composition + the stored-granularity protect select documented (content sha256 drift). `docs/ring0/ABI-FREEZE-1.0.md` — this §13 errata row adjoined. `docs/tracku/W5_SHAREDFRAME_UC_IOMEM.md` + `kernel/logs/solo-integration/corr-w5-sharedframe-uc-iomem.cmd.txt` + `docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md` + `docs/tracku/CORR_W5_SHAREDFRAME_UC_IOMEM.md` — lane-doc status, sidecar verbatim gate tails, corrective addendum, corr lane doc (non-watched) | **§8 record-class errata** — zero wire-surface change. Every touched cell is kernel-internal or doc text: the corrected leaf-size select and the bound-window refusal land pre-commit inside the same refusal classes (`InvalidMapping`), and the gigantic UC arm makes `PAT_LARGE` consistent with the row-30 MMIO precedent the amendment already names — no row's register map, return contract, error class, or flag alphabet moves |
+| w6-sf-dma-program (A-D1-8 `SYS_SHAREDFRAME_DMA_PROGRAM` — the A-D1-3 named out-of-scope item: "a follow-on slice wires the context-table programming door") | feat/w6-sf-dma-program | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_SHAREDFRAME_DMA_PROGRAM` `84` adjoined past the SharedFrame const block (const rows + `//!` register-map row + the A-D1-8 note). `kernel/src/syscall/mod.rs` — one new dispatch `match` arm/`body` row (`SYS_SHAREDFRAME_DMA_PROGRAM` → `space.sharedframe_dma_program`, RDI=sf cptr + WRITE, RSI=VirtioDevice cptr + READ keyed the `SYS_DMA_ATTACH_DEVICE`@64 way, RDX=0 reserved-in / installs-programmed out) in `_`-arm space; `match`-site count unchanged. `kernel/src/cap/space.rs` — `SharedFrameObject.dma_programmed_device` + accessors + rebind-clear, the `sharedframe_dma_program` door's production/parked/test-model arms, `sharedframe_map`'s narrowed stamped-domain consult (stamped AND unprogrammed refuses) + commit-leg SLPT twin plant, `drop_shared_dma_record` and `dma_domain_unmap` twin drains (kernel-internal, unwatched). `kernel/src/iommu/mod.rs` — `authorize_domain_iova_span` adjoined (kernel-internal, unwatched). `libveridian/src/syscalls.rs` — `sharedframe_dma_program` wrapper (implementation leg, non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — deferred-ledger row re-scoped (row 84 named; `84+` → `85+`). `docs/ring0/decisions/A-D1-8-SHAREDFRAME-DMA-PROGRAM.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells (implemented-row enumeration names row 84, six→seven more implemented rows, `SYS_*` names 93→94 over 84→85 rows, the `_`-arm note re-aims `≥84`/`78–83` → `≥85`/`78–84`, dispatch member paragraphs 84→85, the lineage paragraph gains the A-D1-8 boundary), §12 count 84→85 + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 84 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): a dma-bound SharedFrame window whose bound domain is DID-stamped and whose named VirtioDevice carries that DID's live assignment wires down onto hardware — the door extends the domain's bound authority by the window's span, plants every live install's `iova = gpa → hpa` second-level row at the install's effective perms, and re-programs the device's context-table slot under the domain (`attach_and_program_device`'s same-domain re-point); the window records the device so later installs plant their SLPT twin at commit and the unmap/destroy cascades drain it — idempotent re-program (`AlreadyMapped` reads as planted), unbound → `SYS_ERR_DMA_DENIED`, unstamped/not(`iommu-program`) → `SYS_ERR_DMA_UNSUPPORTED`; every other row's wire shape unchanged |
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),
 `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` (twins),

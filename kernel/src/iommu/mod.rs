@@ -39,6 +39,8 @@ use self::tables::IommuUnitTables;
 use crate::platform::broker::authority::DmaPermissions;
 #[cfg(any(feature = "iommu-program", test))]
 use crate::platform::broker::authority::DmaDomainAuthority;
+#[cfg(feature = "iommu-program")]
+use crate::platform::broker::authority::{DmaBufferKind, IntegrationError};
 
 pub const MAX_IOMMU_UNITS: usize = 8;
 pub const MAX_IOMMU_UNIT_SCOPES: usize = 32;
@@ -2077,6 +2079,41 @@ pub fn open_authorized_domain(
     authority: DmaDomainAuthority<MAX_AUTHORITY_RANGES>,
 ) -> Result<DmaDomainId, IommuError> {
     SMOKE_MANAGER.lock().create_authorized_domain(authority)
+}
+
+/// A-D1-8 (w6-sf-dma-program): extend `domain`'s bound authority by one
+/// approved span — the `SYS_SHAREDFRAME_DMA_PROGRAM` door's authority
+/// leg. The attach-opened authority binds with zero approved ranges
+/// (`open_authorized_domain` records the broker's own `DmaDomainAuthority`
+/// whole); the SharedFrame holder's WRITE is the delegation proof that
+/// lets the door approve exactly the window's `[iova, iova+len)` at
+/// device R|W — the ceiling every bound install's `perms ⊆ cap rights`
+/// row already fits inside. Idempotent: a span the authority already
+/// covers authorizes without re-adding (the re-program arm); any other
+/// rejection fails closed.
+#[cfg(feature = "iommu-program")]
+pub fn authorize_domain_iova_span(
+    domain: DmaDomainId,
+    iova: u64,
+    len: u64,
+) -> Result<(), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    let permissions = DmaPermissions {
+        read: true,
+        write: true,
+    };
+    let authority = manager
+        .domain_mut(domain)?
+        .authority
+        .as_mut()
+        .ok_or(IommuError::PermissionDenied)?;
+    match authority.authorize(iova, len, permissions) {
+        Ok(_) => Ok(()),
+        Err(IntegrationError::RangeNotAuthorized) => authority
+            .add_range(iova, len, permissions, DmaBufferKind::Pinned)
+            .map_err(|_| IommuError::PermissionDenied),
+        Err(_) => Err(IommuError::PermissionDenied),
+    }
 }
 
 /// Attach `bdf` to `domain` and program the real Root→Context routing so the

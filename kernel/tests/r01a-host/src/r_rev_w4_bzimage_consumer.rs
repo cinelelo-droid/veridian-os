@@ -126,7 +126,7 @@ mod tests {
             .count();
         assert_eq!(
             rows,
-            498 /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */,
+            501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

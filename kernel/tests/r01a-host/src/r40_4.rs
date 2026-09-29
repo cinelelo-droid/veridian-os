@@ -29,12 +29,12 @@ mod tests {
         // (merge-w2-vcpu-sregs-72): A-30-1 row 72 armed — 75
         // implemented over 78 arms.
         assert!(
-            manifest.contains("members = 84"),
-            "manifest must carry the frozen dispatch membership (84 members; Re-aim (w2-sharedframe-d1): +3; Re-aim (w3-sharedframe-dma-bind): net 0 — A-D1-3 armed 79, RESERVED_79 left the alternation)"
+            manifest.contains("members = 85"), /* Re-aim (w6-sf-dma-program): members 84 -> 85 */
+            "manifest must carry the frozen dispatch membership (85 members; Re-aim (w2-sharedframe-d1): +3; Re-aim (w3-sharedframe-dma-bind): net 0 — A-D1-3 armed 79, RESERVED_79 left the alternation)"
         );
         assert!(
-            manifest.contains("arms = 82"),
-            "manifest must carry the frozen arm count (82 arms: 78 + 3 A-D1-1 sharedframe doors + 1 A-D1-3 dma-bind door; Re-aim (w3-sharedframe-dma-bind))"
+            manifest.contains("arms = 83"), /* Re-aim (w6-sf-dma-program): arms 82 -> 83 */
+            "manifest must carry the frozen arm count (83 arms: 78 + 3 A-D1-1 sharedframe doors + 1 A-D1-3 dma-bind door + 1 A-D1-8 dma-program door; Re-aim (w6-sf-dma-program))"
         );
         let rows = manifest.lines().filter(|l| l.starts_with("row ")).count();
         assert_eq!(rows, 75, "manifest must enumerate the 75 implemented rows"); // Re-aim (w2-sharedframe-d1): rows 81–83 carry their §3 fields in the A-D1-1 record, not the §3 table (same disposition as row 80 → ADR-0013; Re-aim (w3-sharedframe-dma-bind): row 79 same — A-D1-3)
