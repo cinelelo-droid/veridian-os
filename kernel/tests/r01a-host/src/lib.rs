@@ -11157,6 +11157,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w4_scheduler_mutex_leak", /* Re-aim (rev-w4-scheduler-mutex-leak): review pin mod admitted sorted */
         "r_rev_w4_sharedframe_1gib", /* Re-aim (rev-w4-sharedframe-1gib): review pin mod admitted sorted */
         "r_rev_w4_vcpu_sregs_live_write", /* this lane's review pin mod admitted sorted */
+        "r_rev_w5_sharedframe_protect_leaf", /* Re-aim (rev-w5-sharedframe-protect-leaf): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11762,6 +11763,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w4-scheduler-mutex-leak |", /* Re-aim (rev-w4-scheduler-mutex-leak): review ledger row admitted sorted */
         "| rev-w4-sharedframe-1gib |", /* Re-aim (rev-w4-sharedframe-1gib): review ledger row admitted sorted */
         "| rev-w4-vcpu-sregs-live-write |", /* this lane's review ledger row admitted sorted */
+        "| rev-w5-sharedframe-protect-leaf |", /* Re-aim (rev-w5-sharedframe-protect-leaf): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14118,3 +14120,11 @@ pub mod r_corr_w4_vcpu_sregs_live_write;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w5_sharedframe_protect_leaf;
+
+// kernel/tests/r01a-host/src/r_rev_w5_sharedframe_protect_leaf.rs;
+// review doc at docs/reviews/REVIEW_W5_SHAREDFRAME_PROTECT_LEAF.md;
+// sidecar at
+// kernel/logs/solo-integration/rev-w5-sharedframe-protect-leaf.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w5_sharedframe_protect_leaf;
