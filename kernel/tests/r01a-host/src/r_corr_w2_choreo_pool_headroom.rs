@@ -396,7 +396,7 @@ mod tests {
         assert!(own_row.contains("corr/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */, /* +1 — this lane's END row */
+            rows, 502 /* Re-aim (ipc-fase0): +1 ipc-fase0 END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */, /* +1 — this lane's END row */
             "TRACK-U row census drifted"
         );
         let _ = read_anchor(CORR_DOC);

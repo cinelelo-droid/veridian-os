@@ -426,6 +426,6 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
+        assert_eq!(rows, 502 /* Re-aim (ipc-fase0): +1 ipc-fase0 END row */ /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
     }
 }

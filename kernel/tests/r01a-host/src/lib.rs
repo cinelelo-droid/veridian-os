@@ -11007,6 +11007,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_iommu_rev1",
         "r_ipc_audit1",
         "r_ipc_corr",
+        "r_ipc_fase0", /* Re-aim (ipc-fase0): the model+harness mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11659,6 +11660,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| init-rev-1 |",
         "| iommu-r1-corr |",
         "| iommu-rev-1 |",
+        "| ipc-fase0 |", /* Re-aim (ipc-fase0): the model+harness lane row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -14415,3 +14417,20 @@ pub mod r_rev_w6_sf_dma_program;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w6_sf_dma_program;
+
+
+// Lane `ipc-fase0` — IPC Fase 0 of the evolution program: the reduced
+// formal state-machine model (3 threads / 2 endpoints / 1 notification /
+// TCB-slot recycling; Queued,Popped,Validated,Deposited,Pending,
+// Delivered,Cancelled,Destroyed,TimedOut) with the six program
+// invariants, a bounded explorer, a Loom std twin of the queue/commit
+// discipline, and Kani bounded proofs — plus the directed-interleaving
+// harness driving the SAME races over the real mounted endpoint.rs /
+// notification.rs on the THREADS mirror. ADR at docs/adr/IPC-FASE0.md;
+// normative model section in docs/ring0/R0_E1_RING3_ABI_CONTRACT.md
+// (zero wire change); lane doc at docs/tracku/IPC_FASE0.md; model crate
+// at kernel/tests/ipc-model; pins at
+// kernel/tests/r01a-host/src/r_ipc_fase0.rs; sidecar at
+// kernel/logs/solo-integration/ipc-fase0.cmd.txt. Decl appended at END
+// — every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_ipc_fase0;
