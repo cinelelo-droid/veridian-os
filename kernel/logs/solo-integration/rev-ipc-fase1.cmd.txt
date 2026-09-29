@@ -1,0 +1,162 @@
+TIMESTAMP: 2026-09-29 UTC
+RUNNER: devin-5e35e80c999b4ca38ed98d2aaf726521 (child of
+        devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE: eabe49580 (feat/ipc-fase1 head, PR #102); merge-base with
+      wave1/integration = 71605ea2
+BRANCH: rev/ipc-fase1
+WORKTREE: $HOME/repos/veridian-os (review leg, zero production bytes)
+VERDICT: REVISE — 0 critical / 2 major / 3 minor / 2 notes; full
+         findings table in docs/reviews/REVIEW_IPC_FASE1.md. Review
+         artifacts only: the review doc, kernel/tests/r01a-host/src/
+         r_rev_ipc_fase1.rs (19 tests — 6 rev_* re-executed behavioral
+         legs incl. a send-side deposit THROUGH a declared window,
+         3 rev_* model legs incl. the reply_owed-standing invariant,
+         5 rev_* production-anchor pins, 7 expected-red defect_* pins,
+         1 bookkeeping; THREADS-bearing legs take HARNESS_TEST_LOCK via
+         into_inner() (poison-tolerant, sibling convention)), TRACK-U
+         END row `| rev-ipc-fase1 |`, lib.rs sorted MODS/ROWS admits +
+         END decl, this sidecar.
+FINDINGS:
+  F-IPC1-REV-1 (M) — receive-path deposits consult the SENDER's
+    buffer, never the receiver's window. `ipc_deposit_commit_leg`'s
+    slot plan reads `tcb.ipc_buffer` where tcb is the commit PEER
+    (space.rs `THREADS[peer_idx]`); the SYS_RECV arm + the three
+    SYS_REPLY_RECV receive legs pass `peer = popped sender` +
+    `deposit_root = Some(receiver's root)`. (a) buffered receiver's
+    declared window never consulted on popped-sender deliveries —
+    FreeScan lands caps at root ≥16; (b) buffered sender's `recv_*`
+    user bytes resolve against the RECEIVER's root — sender-steered
+    placement or spurious WindowRefused → u64::MAX to the receiver
+    (rule-3 break + untyped stamp, cf. REV-3); (c) the spec'd
+    commit-time window revalidation checks the wrong party's window
+    on this path entirely. The send-side shape (peer = receiver) is
+    verified sound — defect is confined to the slot plan's window
+    source.
+  F-IPC1-REV-2 (M) — reply-leg WindowRefused arm consumes reply_owed:
+    `.take()` upstream, the arm returns SYS_ERR_IPC_NO_RECV_SLOTS
+    without restore while the generic arm right below restores
+    `reply_owed = Some(tx_idx)` — ADR rule 6 says "restaura
+    reply_owed", the model's reply_deliver leaves it standing (the
+    lane's own directed test asserts it). Reply authority destroyed
+    mid-flight; the client reply-waits until its own timeout.
+  F-IPC1-REV-3 (m) — commit-time WindowRefused untyped on the
+    send/recv legs: SYS_SEND's `Err(err)` catch-all requeues +
+    returns u64::MAX; SYS_RECV's stamps pending_send_error = u64::MAX
+    + receiver returns MAX; only CALL (:4107) and REPLY (:4668) arms
+    discriminate `DepositCommitError::WindowRefused` (2 sites). Reachable:
+    consult and commit are separate CAP_SPACE acquisitions over
+    user-writable window bytes.
+  F-IPC1-REV-4 (m) — `zero_buffer` has zero call sites: the bind arm
+    `mem::replace`s without scrubbing → "reserved must be zero on
+    bind" unenforced; bound `recv_*` fields are arbitrary user bytes
+    (the REV-1 poison source).
+  F-IPC1-REV-5 (m) — `ipc_copyout_mitigate` writes
+    `frame.rsi = message.info.label`; frozen contract + ADR bind
+    RDX=label (RDX/RDI/R9/R12). Lane doc follows the code; contract
+    wins.
+  F-IPC1-REV-6 (n) — stale `FrameObject.ipc_buffer_ref_count` claims:
+    ADR :10/:42-44 + shared/src/syscall_abi.rs:719 — the field does
+    not exist; the shipped pin is the `any_ipc_buffer_binding`
+    THREADS scan inside free_frame_object (verified — the only scan
+    key is the binding's frame_ref).
+  F-IPC1-REV-7 (n) — the lane pin corpus never exercises a deposit
+    THROUGH a declared window: zero coverage of the Window slot plan
+    + receive-path consults (the REV-1 locus); every behavioral pin
+    stops at the veto/sweep/revalidation surface.
+EXPECTED-RED INVENTORY (not chased — review-lane convention):
+  - the 7 defect_* pins above (assert fixed shapes — source asserts
+    only, durable across corr's signature choices);
+  - the lane's own `bookkeeping` END-row assert
+    `lib.trim_end().ends_with("pub mod r_ipc_fase1;")` drifts +1 —
+    this lane's END decl is `pub mod r_rev_ipc_fase1;` (documented
+    convention: not re-aimed);
+  - every sibling `rows, N` / END-row census literal drifts +1 (512
+    `| ` rows at rev head vs the ipc-fase1 head's 511) — integrator-
+    owned, re-aimed at merge;
+  - zero behavioral/production-facing failures expected.
+GATES (re-executed first-hand at the feat head + rev head):
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+    cargo test --manifest-path \
+    $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  feat head (pre-review): test result: FAILED. 7446 passed; 79 failed;
+  19 ignored — all 14 r_ipc_fase1 tests green; the 79 decompose as
+  sibling census-literal drift (prior lanes' `rows, N` / END-row cells
+  that were not re-aimed through the ipc-fase1/corr merges) +
+  HARNESS_TEST_LOCK PoisonError collateral (a panicking census pin
+  poisons the mutex for later .expect() acquisitions — order-fragile
+  by construction, same class as prior rev lanes). Zero behavioral
+  failures attributable to the lane.
+  scoped r_rev_ipc_fase1 (at commit head): 16 passed; 7 failed —
+  exactly the 7 defect_* expected-red pins.
+  FULL SUITE at rev head: 7382 passed; 166 failed; 19 ignored.
+  Decomposition of the +87 new failures vs the feat head: 7 defect_*
+  pins + the lane's own bookkeeping END-row assert (no
+  successor_admits hatch — `pub mod r_rev_ipc_fase1;` now sits at
+  lib.rs END) + ~79 sibling `rows, N`/census-literal cells drifting
+  +1 (this lane's TRACK-U row 512 + the sorted MODS/ROWS inserts);
+  the remaining wobble is HARNESS_TEST_LOCK poison cascade shifting
+  (one prior poison victim, r_w1_reclaim_thread::
+  failed_body_reenqueues_outside_the_thread_round, went GREEN this
+  run). Zero behavioral failures attributable to the lane or this
+  review — every non-defect panic is census-literal drift or a
+  PoisonError.
+$ bash tools/check-abi-freeze.sh
+  PASS: all 24 manifest-touching transition(s) since latest gated
+  manifest commit are amendment-covered; frozen surface identical to
+  committed manifest (row 86 const rows + arm/body/tail + arms 84 /
+  members 86 + SYS_ERR_IPC_NO_RECV_SLOTS=u64::MAX-20 + LAPSE_BAND_FLOOR
+  repoint + IpcBufferAbi repr(C) row + §13 amendment hash).
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile — 548 warnings (pre-existing), zero errors,
+  zero bytes altered in kernel/src.
+$ cd /tmp && cargo test --manifest-path \
+    $HOME/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml
+  test result: ok. 8 passed; 0 failed; 1 ignored — includes
+  bounded_exploration_finds_no_invariant_violations + the I7/SetWindow/
+  sweep/reply legs.
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
+    $HOME/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml \
+    --features loom
+  test result: ok. 10 passed; 0 failed; 1 ignored — includes
+  loom_window_veto_never_alters_queue + the refused counter audit.
+  NB: `cd /tmp` is load-bearing — the repo-root .cargo/config.toml
+  carries build-std = ["core","alloc","compiler_builtins"] and cargo
+  resolves it by CWD; run from inside the repo the loom leg fails with
+  E0152 duplicate lang items.
+PRODUCTION COUNTER-EVIDENCE ANCHORS (verified):
+  - buffer.rs: every access via buffer_ptr(phys) → phys.to_virt();
+    user_vaddr is a stored field only — no deref path exists;
+  - resolve_ipc_buffer_frame gate battery: Frame + R|W + live +
+    size_bits()<12 (space.rs); bind arm refuses `blocked_on.is_some()`
+    + mem::replace under one CAP_SPACE->THREADS hold (syscall/mod.rs);
+    delete_thread clears `ipc_buffer` (scheduler.rs:4411);
+  - the five checked ops fuse peek→fit→pop under one CAP_SPACE hold;
+    ipc_recv_window_fits keys `with_tcb_mut(receiver_idx, …)` — the
+    sweep consult IS receiver-keyed (the REV-1 defect is confined to
+    the deposit leg's slot plan);
+  - any_ipc_buffer_binding consult inside free_frame_object +
+    PinReason::IpcBuffer (space.rs) — re-executed: bound→pinned,
+    last-unbind→unpinned;
+  - fastpath bail census: exactly 3 `ipc_buffer.is_some()` consults
+    (bound CALL receiver, bound server before reply_owed.take(),
+    bound client with restore) + the r9/r10 extra-cap refusal gate;
+    a bound caller with zero extras is harmless (payload register-
+    carried either way) — the bail set is complete;
+  - DepositCommitError::WindowRefused sites: exactly 2 (CALL :4107,
+    REPLY :4668) — the REV-3 pin asserts ≥4 post-fix;
+  - reply WindowRefused arm comment claims "the owed binding stays
+    consumed" — contradicts ADR rule 6 and the model's standing
+    reply_owed (REV-2);
+  - model re-driven first-hand: veto → WindowRefused + Erred (queue
+    untouched, receiver Queued+linked, its timeout still lapses it);
+    recv sweep → pending_err=ERR_NO_RECV_SLOTS + ErrorWake + receiver
+    binds; call→commit → reply wait spawned + reply_owed=Some(client);
+    ReplyDeliver against Some(0) window → ReplyRefused + reply_owed
+    STANDS — the model's shape is the REV-2 counter-evidence.
+SCOPE: docs/reviews/REVIEW_IPC_FASE1.md (novo),
+       kernel/tests/r01a-host/src/r_rev_ipc_fase1.rs (novo),
+       TRACK-U-NATIVE-USERLAND.md (+1 END row — 512 `| ` rows),
+       kernel/tests/r01a-host/src/lib.rs (MODS/ROWS sorted inserts +
+       END decl), kernel/logs/solo-integration/rev-ipc-fase1.cmd.txt
+       (this file). Zero production bytes; zero wire surface.

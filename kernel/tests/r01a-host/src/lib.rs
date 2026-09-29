@@ -11145,6 +11145,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
+        "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11816,6 +11817,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-echo-gate-chain): review ledger row admitted sorted.
         "| rev-echo-gate-chain |",
         "| rev-ipc-fase0 |", /* Re-aim (rev-ipc-fase0): review ledger row admitted sorted */
+        "| rev-ipc-fase1 |", /* Re-aim (rev-ipc-fase1): review ledger row admitted sorted */
         "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
         "| rev-pm-register-1 |",
@@ -14645,3 +14647,19 @@ pub mod r_corr_ipc_fase0;
 // kernel/logs/solo-integration/ipc-fase1.cmd.txt. Decl appended at END —
 // every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_ipc_fase1;
+// `r_rev_ipc_fase1` — review lane `rev-ipc-fase1`: hostile independent
+// review of `ipc-fase1` @eabe49580 (PR #102). Re-executes the veto/sweep/
+// revalidation/reclaim disciplines and the ipc-model legs first-hand,
+// anchors the reviewed production shapes, and pins seven expected-red
+// `defect_*` asserts for the REVISE findings (verdict 0c/2M/3m/2n):
+// F-IPC1-REV-1 receive-path deposits consult the sender's buffer not the
+// receiver's window; F-IPC1-REV-2 reply-leg WindowRefused consumes
+// reply_owed; F-IPC1-REV-3 commit-time WindowRefused untyped on the
+// send/recv legs; F-IPC1-REV-4 the bind never scrubs the frame;
+// F-IPC1-REV-5 the mitigate writes the label to RSI not RDX;
+// F-IPC1-REV-6 stale ipc_buffer_ref_count mechanism claims; F-IPC1-REV-7
+// zero window-deposit coverage in the lane pin corpus. Review doc at
+// docs/reviews/REVIEW_IPC_FASE1.md; sidecar at
+// kernel/logs/solo-integration/rev-ipc-fase1.cmd.txt. Decl appended at
+// END.
+pub mod r_rev_ipc_fase1;
