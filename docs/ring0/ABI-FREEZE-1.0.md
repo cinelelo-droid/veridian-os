@@ -46,32 +46,36 @@ does not have to re-litigate them.
 
 ## 2. The frozen set
 
-- **74 implemented rows** — rows **0–66, 70, 71, 73–77**: every
+- **75 implemented rows** — rows **0–66, 70–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim.
-- **6 reserved-typed rows** — rows **67–69, 72, 78, 79**: the two
+  shape of §3–§4 verbatim. (Amended at a-30-1 — row 72 left the
+  reserved arm for the A-30-1 `SYS_VCPU_SREGS` door, §13.)
+- **5 reserved-typed rows** — rows **67–69, 78, 79**: the two
   reserved alternation arms return `SYS_ERR_DMA_UNSUPPORTED`
   (`u64::MAX-6`). Frozen *as a refusal shape*: the typed refusal is the
   contract for these numbers. (Amended at a-shared-corr — rows
-  72/78/79 joined the typed refusal arm, §13.)
+  72/78/79 joined the typed refusal arm; re-aimed at a-30-1 — row 72
+  is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
   only numbers outside the declared set (≥80 and any undeclared
   number).
-- **2 named-not-consumed slots** — recorded in their slots, not
+- **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
-  DQ-37-2(a); `notification` field `None` everywhere) and **A-30-1
-  `SYS_VCPU_SREGS` @72** (name parked; `VCPU_REG_END`=19 covers the
-  register-enum growth A-30-1 needs). A parked name is a reservation
-  marker, never a claim on the row — allocation still requires the
-  amendment (§8).
+  DQ-37-2(a); `notification` field `None` everywhere). A parked name
+  is a reservation marker, never a claim on the row — allocation
+  still requires the amendment (§8). (A-30-1 `SYS_VCPU_SREGS` @72 was
+  consumed at a-30-1, §13.)
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **86 `pub const SYS_*` names over 80 rows** — the six
-`SYS_DEVICE_RESERVED_*` aliases dual-name the reserved rows
-(deliberate allocation history; `abi_gates` asserts twin parity).
-**80 dispatch arm-pattern members** in the frozen `match` (amended at
-a-shared-corr — the 72/78/79 reserved-door alternation arm, §13).
+Const twin: **87 `pub const SYS_*` names over 80 rows** — the five
+remaining `SYS_DEVICE_RESERVED_*` aliases dual-name their reserved
+rows plus `SYS_VCPU_SREGS` dual-naming armed row 72 beside the kept
+`SYS_DEVICE_RESERVED_72` alias (deliberate allocation history;
+`abi_gates` asserts twin parity).
+**81 dispatch arm-pattern members** in the frozen `match` (amended at
+a-shared-corr — the reserved-door alternation arm; amended at a-30-1 —
+the `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed, §13).
 
 ## 3. Per-row freeze table
 
@@ -193,6 +197,7 @@ EXECUTE).
 |---|---|---|---|---|---|---|
 | 70 | `SYS_DEVICE_CLAIM` | RDI=packed target (ns 63:56; reserved-zero 55:48; id 47:0), RSI=target CNode, RDX=base slot, R10=access, R8=anchor slot; **R9/R12–R15 must be 0 — fail-closed checked** (`SYS_ERR_CLAIM_INVALID`) | 0 + **RDX=claim_generation** | MAX-11..15; MAX | SystemManager root profile; all-or-nothing mint set; anchor-CDT release | §3.7 + §3.6.9a |
 | 71 | `SYS_VCPU_REGS` (A-29-1) | RDI=vcpu, RSI=op(0..3), RDX=reg_id(0–18) in / value out (ops 0/3), R10=value in (ops 1/2) | 0 + **RDX=value** (ops 0/3) | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; scalars only — no user pointer; parked non-dying vcpu; `VCPU_REG_END`=19 closed-extensible | §3.7 |
+| 72 | `SYS_VCPU_SREGS` (A-30-1) | RDI=vcpu, RSI=op(0–1), RDX=sreg_id(19–58) in / value out (op 0), R10=value in (op 1) | 0 + **RDX=value** (op 0) | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; scalars only — no user pointer; parked non-dying vcpu; `VCPU_SREG_*` block appended at `VCPU_REG_END` unrenumbered, `VCPU_SREG_END`=59 closed | §3.7 |
 | 73 | `SYS_GMEM_MAP_RANGE` (A-30-2) | RDI=gmem, RSI=window CNode, RDX=gpa_base in / pages out, R10=perms, R8=page_count, R9=slot_base | 0 + **RDX=pages committed** | MAX-3/4/5; MAX plumbing | GuestMemory+WRITE; window CNode+WRITE; ≤1 interval/call; unwind on partial failure | §3.7 |
 | 74 | `SYS_GMEM_MAP_IOMEM` (A-32-1 + A-38-1 text) | RDI=gmem, RSI=iomem, RDX=gpa(aligned), R10=perms(`GMAP_PERM_READ\|WRITE`; EXEC refused) | 0 | MAX-3/4/5 | GuestMemory+WRITE; IoMem+WRITE; CDT valid; `owner_cspace_root == caller root` (live claim generation); P32-R7 exclusivity — a second `GuestMemory` on the hpa → typed refusal | §3.7 + A-32-1/A-38-1 — one claim-minted IoMem object at its granule (`size_bits ∈ {12,21,30}`) installed UC (PWT\|PCD); `SYS_GMEM_UNMAP`(gpa) removes |
 | 75 | `SYS_DEVICE_CFG` (A-32-4 + 36.4 bounded extension) | RDI=device, RSI=offset(<0x1000 dword-aligned), RDX=dir(0/1), R10=value | 0 + **RDX=dword** (dir 0) | MAX | VirtioDevice claim handle; write mask = COMMAND/STATUS pair (`0x0407`) or MSI-X msg-ctrl (`0xC000_0000`) only; ownership gate; journaled | §3.7 |
@@ -206,7 +211,6 @@ EXECUTE).
 | 67 | `SYS_DMA_RESERVED_67` — named for A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` | `SYS_ERR_DMA_UNSUPPORTED` (MAX-6) | keep-reserved verbatim; allocate only via A-37-1 |
 | 68 | `SYS_DMA_RESERVED_68` | MAX-6 | keep-reserved verbatim |
 | 69 | `SYS_DMA_RESERVED_69` | MAX-6 | keep-reserved verbatim |
-| 72 | `SYS_DEVICE_RESERVED_72` — named for A-30-1 `SYS_VCPU_SREGS` | `SYS_ERR_DMA_UNSUPPORTED` (MAX-6) | keep-reserved verbatim; name parked, never consumed; refusal re-typed at a-shared-corr |
 | 78 | `SYS_DEVICE_RESERVED_78` | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr |
 | 79 | `SYS_DEVICE_RESERVED_79` | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr |
 
@@ -401,7 +405,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (77 members),
+arm-pattern members in `kernel/src/syscall/mod.rs` (78 members),
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -461,6 +465,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 
 | registry-lease (Track U wave C — lease/death cleanup) | feat/registry-lease | `libveridian/src/ipc.rs` — `OP_NOTIFY_EXIT` `4` adjoined to the registry wire alphabet (janitor death hint: `words[1]` carries a caller-claimed dead tid the registry re-proves with its own scratch-TCB probe before any lease falls); `registry/src/main.rs` — tombstone lease lifecycle + the notify arm (unwatched internals); `init/src/spawn_door.rs` — `notify_registry_exit` deadline-armed report + `sweep_dead_domains` janitor pass (unwatched internals) | §8 additive userland wire surface — a new op adjoining the frozen REGISTER/LOOKUP/PROCESS set on the registry's own alphabet; no existing op's wire shape or status word changed — every refusal is a new typed status on the new op alone |
 | cnode-gates-d1 (d-CG-1 corrective — cap-gated policy doors) | corr/cnode-gates-d1 | `kernel/src/syscall/mod.rs` — two dispatch arm bodies (dispatch `body` sha256 drift only): `SYS_POLICY_INJECT` reads `frame.rdx` as a `Tcb`+WRITE cptr and `SYS_TCB_MIGRATE` reads `frame.r10` as a `Tcb`+WRITE cptr — both resolve the target `(idx, generation)` through `bound_tcb_thread_idx` and gate on `ensure_tcb_target_isolation` like every sibling TCB door; the raw `thread_idx_by_tid` lookup is gone — the wire tid fields (`rsi` / `rules.target_tid`) survive only as fail-closed consistency checks that must equal the cap's bound tid. `docs/ring0/ABI-FREEZE-1.0.md` §3.1 row 35 + row 37 text re-aimed (plus `shared/src/syscall_abi.rs` `//!` register-map and `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` contract rows — doc-hygiene, no manifest rows for those) and the doc-hash row for this amendment | **§8 amendment** — both doors gain a `tcb_cptr` argument in a previously spare register word (RDX arg-3 for 35, R10 arg-4 for 37 — both proven unread pre-amendment: neither arm touched the register): the capability, not a bare TID, is now the authority for target selection; same-root or REVOKE-right isolation applies; every other row's wire shape is unchanged |
+| a-30-1 (A-30-1 `SYS_VCPU_SREGS` consumed at the first K-capable phase) | feat/w2-vcpu-sregs-72 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_VCPU_SREGS` `72` adjoined beside the kept `SYS_DEVICE_RESERVED_72` alias; `VCPU_SREGS_OP_READ` `0`/`VCPU_SREGS_OP_WRITE` `1`; the `VCPU_SREG_*` sreg-id space adjoined `19`–`58` (VCPU_SREG_ES_SEL, VCPU_SREG_CS_SEL, VCPU_SREG_SS_SEL, VCPU_SREG_DS_SEL, VCPU_SREG_FS_SEL, VCPU_SREG_GS_SEL, VCPU_SREG_LDTR_SEL, VCPU_SREG_TR_SEL, VCPU_SREG_ES_BASE, VCPU_SREG_CS_BASE, VCPU_SREG_SS_BASE, VCPU_SREG_DS_BASE, VCPU_SREG_FS_BASE, VCPU_SREG_GS_BASE, VCPU_SREG_LDTR_BASE, VCPU_SREG_TR_BASE, VCPU_SREG_ES_LIMIT, VCPU_SREG_CS_LIMIT, VCPU_SREG_SS_LIMIT, VCPU_SREG_DS_LIMIT, VCPU_SREG_FS_LIMIT, VCPU_SREG_GS_LIMIT, VCPU_SREG_LDTR_LIMIT, VCPU_SREG_TR_LIMIT, VCPU_SREG_ES_AR, VCPU_SREG_CS_AR, VCPU_SREG_SS_AR, VCPU_SREG_DS_AR, VCPU_SREG_FS_AR, VCPU_SREG_GS_AR, VCPU_SREG_LDTR_AR, VCPU_SREG_TR_AR, VCPU_SREG_GDTR_BASE, VCPU_SREG_GDTR_LIMIT, VCPU_SREG_IDTR_BASE, VCPU_SREG_IDTR_LIMIT, VCPU_SREG_CR0, VCPU_SREG_CR3, VCPU_SREG_CR4, VCPU_SREG_EFER) at `VCPU_REG_END` with `VCPU_SREG_END` `59`, both twins, plus the `//!` register-map row. `kernel/src/syscall/mod.rs` — the `SYS_VCPU_SREGS` dispatch arm adjoined (RDI=vcpu WRITE, RSI=op, RDX=sreg_id, R10=value; `0` + **RDX=value** on op 0) and the reserved alternation re-aimed `SYS_DEVICE_RESERVED_72/78/79` → `SYS_DEVICE_RESERVED_78/79` (arm+body membership drift; the refusal body is unchanged). `kernel/src/cap/space.rs` — the `vcpu_sregs` door adjoined (non-watched, twin of `vcpu_regs`' cap gate). `kernel/src/vm.rs`, `kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs`, `libveridian/src/syscalls.rs`, `vmm_smoke/src/main.rs`, `tools/run-w2-sregs-kvm.sh` — implementation/evidence legs (non-watched). `docs/ring0/decisions/A-30-1-VCPU-SREGS.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` — §2 census, §3 row 72, §4 reserved-table line, §12 count + the doc-hash row for this amendment | **§8 amendment** — the A-30-1 named-not-consumed slot consumed: row 72 leaves the typed reserved arm for a served door; wire shape is the row-71 scalar map (same arg/out/error/auth classes — parked non-dying Vcpu+WRITE, scalars only, no user pointer); the sreg-id space is the closed-extensible append DQ-30-1/DQ-31-3 staged at `VCPU_REG_END` — no existing row's wire shape changed |
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),
 `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` (twins),

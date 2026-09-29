@@ -455,7 +455,7 @@ mod tests {
             "pub unsafe fn regs(",
             "fn reg_read(&mut self, reg: VcpuReg)",
             "fn reg_write(&mut self, reg: VcpuReg, value: u64)",
-            "VcpuBackendState::ModelOnly { regs }",
+            "sregs: VcpuSregImage", // Re-aim (merge-w2-vcpu-sregs-72): A-30-1 grew the variant — sregs image field is the post-amendment seam
             "vcpu reg nrip is read-only",
             // Ops 2/3 bypass reg-id decode — they name the register.
             "VcpuReg::Rip",

@@ -305,7 +305,7 @@ mod tests {
         );
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 454 /* Re-aim (corr-w2-i3b-kvm-intel): +1 END row */,
+            rows, 456 /* Re-aim (corr-w2-i3b-kvm-intel): +1 END row */ /* Re-aim (merge-corr-w2-i3b): union +2 w2-vcpu-sregs-72 rows */,
             "TRACK-U row census drifted"
         );
 

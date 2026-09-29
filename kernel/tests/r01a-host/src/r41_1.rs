@@ -89,14 +89,14 @@ mod tests {
         let vmx_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-vmx\"))]");
         let svm_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-svm\"))]");
         let common_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-common\"))]");
-        assert_eq!(vmx_pos, 22, "hypervisor-vmx cfg sites drifted");
-        assert_eq!(svm_pos, 25, "hypervisor-svm cfg sites drifted");
+        assert_eq!(vmx_pos, 24 /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs vmx cfg sites */, "hypervisor-vmx cfg sites drifted");
+        assert_eq!(svm_pos, 27 /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs svm cfg sites */, "hypervisor-svm cfg sites drifted");
         assert_eq!(vmx_neg, 3, "not(hypervisor-vmx) cfg sites drifted");
         assert_eq!(svm_neg, 4, "not(hypervisor-svm) cfg sites drifted");
         assert_eq!(common_neg, 1, "not(hypervisor-common) stub gate missing");
         assert_eq!(
             vmx_pos + svm_pos + vmx_neg + svm_neg + common_neg,
-            55,
+            59 /* Re-aim (merge-w2-vcpu-sregs-72): +4 sregs cfg sites */,
             "the census's 55-point row set drifted"
         );
     }

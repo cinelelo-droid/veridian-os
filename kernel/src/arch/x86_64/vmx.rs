@@ -293,6 +293,11 @@ impl Drop for VmxRegion {
 #[derive(Debug)]
 pub struct Vmcs {
     region: VmxRegion,
+    /// A-30-1 (row 72): the authored guest-segment door image — the
+    /// `VCPU_SREG_*` fields the `SYS_VCPU_SREGS` door programs and the
+    /// run arm applies at every entry (full image at first entry,
+    /// door-dirty fields on resumes, synced back post-exit).
+    pub(crate) sregs: crate::vm::VcpuSregImage,
 }
 
 #[derive(Debug)]
@@ -490,6 +495,11 @@ impl Vmcs {
     pub(crate) fn new(revision_id: u32) -> Result<Self, VmxError> {
         Ok(Self {
             region: VmxRegion::new("vmcs", revision_id)?,
+            // The create-time image is the real-mode profile —
+            // `sregs_real_mode_seed` clamps CR0/CR4 through the fixed
+            // windows so a pre-first-entry door read returns exactly
+            // what the first `vmlaunch` will enter with.
+            sregs: sregs_real_mode_seed(),
         })
     }
 
@@ -1822,99 +1832,133 @@ pub(crate) fn mark_vmcs_launched() {
     BSP_HOST.lock().vmcs_launched = true;
 }
 
+/// A-30-1 (row 72): the door image's VMCS field map — image index
+/// (`sreg_id − VCPU_REG_END`) → guest-state field encoding, in
+/// `VCPU_SREG_*` order: the eight segment blocks (selector, base,
+/// limit, access-rights), GDTR/IDTR base+limit, then CR0/CR3/CR4/EFER.
+/// 40 fields — the door's whole authored surface.
+const SREG_VMCS_FIELDS: [u64; crate::vm::VCPU_SREG_IMAGE_LEN] = [
+    VMCS_GUEST_ES_SELECTOR,
+    VMCS_GUEST_CS_SELECTOR,
+    VMCS_GUEST_SS_SELECTOR,
+    VMCS_GUEST_DS_SELECTOR,
+    VMCS_GUEST_FS_SELECTOR,
+    VMCS_GUEST_GS_SELECTOR,
+    VMCS_GUEST_LDTR_SELECTOR,
+    VMCS_GUEST_TR_SELECTOR,
+    VMCS_GUEST_ES_BASE,
+    VMCS_GUEST_CS_BASE,
+    VMCS_GUEST_SS_BASE,
+    VMCS_GUEST_DS_BASE,
+    VMCS_GUEST_FS_BASE,
+    VMCS_GUEST_GS_BASE,
+    VMCS_GUEST_LDTR_BASE,
+    VMCS_GUEST_TR_BASE,
+    VMCS_GUEST_ES_LIMIT,
+    VMCS_GUEST_CS_LIMIT,
+    VMCS_GUEST_SS_LIMIT,
+    VMCS_GUEST_DS_LIMIT,
+    VMCS_GUEST_FS_LIMIT,
+    VMCS_GUEST_GS_LIMIT,
+    VMCS_GUEST_LDTR_LIMIT,
+    VMCS_GUEST_TR_LIMIT,
+    VMCS_GUEST_ES_AR,
+    VMCS_GUEST_CS_AR,
+    VMCS_GUEST_SS_AR,
+    VMCS_GUEST_DS_AR,
+    VMCS_GUEST_FS_AR,
+    VMCS_GUEST_GS_AR,
+    VMCS_GUEST_LDTR_AR,
+    VMCS_GUEST_TR_AR,
+    VMCS_GUEST_GDTR_BASE,
+    VMCS_GUEST_GDTR_LIMIT,
+    VMCS_GUEST_IDTR_BASE,
+    VMCS_GUEST_IDTR_LIMIT,
+    VMCS_GUEST_CR0,
+    VMCS_GUEST_CR3,
+    VMCS_GUEST_CR4,
+    VMCS_GUEST_EFER,
+];
+
+/// The `vmwrite_checked` diagnostic tag for an image index — grouped
+/// per the field map's block layout.
+fn sreg_field_name(idx: usize) -> &'static str {
+    match idx {
+        0..=7 => "guest_selector",
+        8..=15 => "guest_base",
+        16..=23 => "guest_limit",
+        24..=31 => "guest_ar",
+        32..=33 => "guest_gdtr",
+        34..=35 => "guest_idtr",
+        _ => "guest_ctrl",
+    }
+}
+
+/// The value an authored image field enters with: verbatim for every
+/// door field except CR0/CR4, which clamp through the fixed windows —
+/// `(authored | (fixed0 minus the unrestricted-waived PE/PG) | NE) &
+/// fixed1` for CR0 and `(authored | fixed0) & fixed1` for CR4. A VMM
+/// that authors PE|PG keeps them (protected-mode entry is the door's
+/// purpose); the real-mode seed's NE-only profile is preserved.
+fn sreg_effective(idx: usize, value: u64) -> u64 {
+    if idx == (crate::syscall::VCPU_SREG_CR0 - crate::syscall::VCPU_REG_END) as usize {
+        let fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
+        let fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
+        (value | (fixed0 & !(CR0_PE | CR0_PG)) | CR0_NE) & fixed1
+    } else if idx == (crate::syscall::VCPU_SREG_CR4 - crate::syscall::VCPU_REG_END) as usize {
+        let fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+        let fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+        (value | fixed0) & fixed1
+    } else {
+        value
+    }
+}
+
+/// The create-time door image: the real-mode profile the first
+/// `vmlaunch` enters with — `sreg_effective(…, 0)` reproduces the
+/// pre-door literal (`(0|fixed0)&fixed1&!(PE|PG)|NE` for CR0,
+/// `(0|fixed0)&fixed1` for CR4) since the fixed-0 PE/PG bits are the
+/// unrestricted-waived set.
+fn sregs_real_mode_seed() -> crate::vm::VcpuSregImage {
+    crate::vm::VcpuSregImage::new(
+        sreg_effective(
+            (crate::syscall::VCPU_SREG_CR0 - crate::syscall::VCPU_REG_END) as usize,
+            0,
+        ),
+        sreg_effective(
+            (crate::syscall::VCPU_SREG_CR4 - crate::syscall::VCPU_REG_END) as usize,
+            0,
+        ),
+    )
+}
+
 /// Author the bare-payload guest image inside the loaded VMCS — the
 /// VMX twin of the SVM arm's create-time `provision_vcpu_state`
 /// (DQ-30-1(b)): a VMCS is only writable while loaded+active, so the
-/// authoring lives in the run arm. Flat real-mode segments (the
-/// `unrestricted_guest` capability the arm gates on relaxes the
-/// PE/PG fixed-1 bits so CR0 = NE only), RIP 0 at the blob's GPA,
-/// RFLAGS reserved-bit, link pointer all-ones, activity state
-/// "active", and control registers clamped to the VMX fixed tables.
-///
-/// Written on every *clear-state* entry (first launch, or re-entry
-/// after a launch fault) — idempotent against the VMCS's own fields.
-pub(crate) fn configure_vmcs_guest_state() -> Result<(), VmxError> {
-    let cr0_fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
-    let cr0_fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
-    let cr4_fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
-    let cr4_fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
-
-    // Access-rights words: data R/W-accessed (0x93), code
-    // exec/read-accessed (0x9b), present 32-bit busy TSS (0x8b),
-    // unusable marker (bit 16 — LDTR's legal posture for a guest that
-    // never touches it).
-    const AR_DATA: u64 = 0x93;
-    const AR_CODE: u64 = 0x9b;
-    const AR_TR_BUSY: u64 = 0x8b;
-    const AR_UNUSABLE: u64 = 1 << 16;
-
-    // Real mode: PE/PG clear. Under the gated `unrestricted_guest`
-    // capability the fixed-1 requirement on CR0.PE/CR0.PG is waived —
-    // the remaining fixed bits (NE etc.) still clamp.
-    let guest_cr0 = ((0 | cr0_fixed0) & cr0_fixed1 & !(CR0_PE | CR0_PG)) | CR0_NE;
-    let guest_cr4 = (0 | cr4_fixed0) & cr4_fixed1;
-
+/// authoring lives in the run arm. Writes the whole authored sreg
+/// image — door-programmed fields land verbatim via `sreg_effective`
+/// (CR0/CR4 clamped through the fixed windows), the real-mode create
+/// image keeps flat segments, and the non-door literals (RIP at the
+/// blob's GPA, RFLAGS reserved-bit, link pointer all-ones, activity
+/// state "active") hold. Written on every *clear-state* entry (first
+/// launch, or re-entry after a launch fault) — idempotent against the
+/// VMCS's own fields; clears the image's dirty bitmap.
+pub(crate) fn configure_vmcs_guest_state(
+    sregs: &mut crate::vm::VcpuSregImage,
+) -> Result<(), VmxError> {
     unsafe {
-        // Selectors all 0 — flat addressing with base 0 below.
-        for field in [
-            VMCS_GUEST_ES_SELECTOR,
-            VMCS_GUEST_CS_SELECTOR,
-            VMCS_GUEST_SS_SELECTOR,
-            VMCS_GUEST_DS_SELECTOR,
-            VMCS_GUEST_FS_SELECTOR,
-            VMCS_GUEST_GS_SELECTOR,
-            VMCS_GUEST_LDTR_SELECTOR,
-            VMCS_GUEST_TR_SELECTOR,
-        ] {
-            vmwrite_checked(field, 0, "guest_selector")?;
+        for idx in 0..crate::vm::VCPU_SREG_IMAGE_LEN {
+            vmwrite_checked(
+                SREG_VMCS_FIELDS[idx],
+                sreg_effective(idx, sregs.get(idx)),
+                sreg_field_name(idx),
+            )?;
         }
-        for field in [
-            VMCS_GUEST_ES_BASE,
-            VMCS_GUEST_CS_BASE,
-            VMCS_GUEST_SS_BASE,
-            VMCS_GUEST_DS_BASE,
-            VMCS_GUEST_FS_BASE,
-            VMCS_GUEST_GS_BASE,
-            VMCS_GUEST_LDTR_BASE,
-            VMCS_GUEST_TR_BASE,
-        ] {
-            vmwrite_checked(field, 0, "guest_base")?;
-        }
-        // Real-mode 64 KiB limits (the TR wants ≥ 0x67 — 0xffff covers).
-        for field in [
-            VMCS_GUEST_ES_LIMIT,
-            VMCS_GUEST_CS_LIMIT,
-            VMCS_GUEST_SS_LIMIT,
-            VMCS_GUEST_DS_LIMIT,
-            VMCS_GUEST_FS_LIMIT,
-            VMCS_GUEST_GS_LIMIT,
-            VMCS_GUEST_LDTR_LIMIT,
-            VMCS_GUEST_TR_LIMIT,
-        ] {
-            vmwrite_checked(field, 0xffff, "guest_limit")?;
-        }
-        vmwrite_checked(VMCS_GUEST_ES_AR, AR_DATA, "es_ar")?;
-        vmwrite_checked(VMCS_GUEST_CS_AR, AR_CODE, "cs_ar")?;
-        vmwrite_checked(VMCS_GUEST_SS_AR, AR_DATA, "ss_ar")?;
-        vmwrite_checked(VMCS_GUEST_DS_AR, AR_DATA, "ds_ar")?;
-        vmwrite_checked(VMCS_GUEST_FS_AR, AR_DATA, "fs_ar")?;
-        vmwrite_checked(VMCS_GUEST_GS_AR, AR_DATA, "gs_ar")?;
-        vmwrite_checked(VMCS_GUEST_LDTR_AR, AR_UNUSABLE, "ldtr_ar")?;
-        vmwrite_checked(VMCS_GUEST_TR_AR, AR_TR_BUSY, "tr_ar")?;
-
-        vmwrite_checked(VMCS_GUEST_GDTR_BASE, 0, "gdtr_base")?;
-        vmwrite_checked(VMCS_GUEST_IDTR_BASE, 0, "idtr_base")?;
-        vmwrite_checked(VMCS_GUEST_GDTR_LIMIT, 0xffff, "gdtr_limit")?;
-        vmwrite_checked(VMCS_GUEST_IDTR_LIMIT, 0xffff, "idtr_limit")?;
 
         vmwrite_checked(VMCS_GUEST_RIP, 0, "guest_rip")?;
         vmwrite_checked(VMCS_GUEST_RSP, 0, "guest_rsp")?;
         // Bit 1 is the architecturally reserved 1 — the reset value.
         vmwrite_checked(VMCS_GUEST_RFLAGS, 0x2, "guest_rflags")?;
-
-        vmwrite_checked(VMCS_GUEST_CR0, guest_cr0, "guest_cr0")?;
-        vmwrite_checked(VMCS_GUEST_CR3, 0, "guest_cr3")?;
-        vmwrite_checked(VMCS_GUEST_CR4, guest_cr4, "guest_cr4")?;
 
         vmwrite_checked(VMCS_GUEST_DR7, 0x400, "guest_dr7")?;
         vmwrite_checked(VMCS_GUEST_SYSENTER_CS, 0, "guest_sysenter_cs")?;
@@ -1922,7 +1966,8 @@ pub(crate) fn configure_vmcs_guest_state() -> Result<(), VmxError> {
         vmwrite_checked(VMCS_GUEST_SYSENTER_EIP, 0, "guest_sysenter_eip")?;
         // IA32_PAT power-on default (SDM's reset value).
         vmwrite_checked(VMCS_GUEST_PAT, 0x0007_0406_0007_0406, "guest_pat")?;
-        vmwrite_checked(VMCS_GUEST_EFER, 0, "guest_efer")?;
+        // EFER lands via the door image (`SREG_VMCS_FIELDS` — authored
+        // at the door, real-mode 0 at create).
         vmwrite_checked(VMCS_GUEST_DEBUGCTL, 0, "guest_debugctl")?;
         // SMBASE stays at its zeroed-alloc value: the field is valid
         // only for SMM delivery (the payload never takes one), and
@@ -1937,6 +1982,45 @@ pub(crate) fn configure_vmcs_guest_state() -> Result<(), VmxError> {
             "pending_debug_exceptions",
         )?;
         vmwrite_checked(VMCS_GUEST_VMCS_LINK_POINTER, !0u64, "vmcs_link_pointer")?;
+    }
+    sregs.clear_dirty();
+    Ok(())
+}
+
+/// The resume-side twin of `configure_vmcs_guest_state`: writes ONLY
+/// the door-dirty fields (guest-evolved state is never clobbered on
+/// resume) and clears the bitmap. CR0/CR4 clamp through the fixed
+/// windows. Returns the applied-field count — the `[HYP]` apply
+/// marker's N.
+pub(crate) fn apply_sregs_to_vmcs(
+    sregs: &mut crate::vm::VcpuSregImage,
+) -> Result<u32, VmxError> {
+    let dirty = sregs.dirty_mask();
+    let mut applied = 0u32;
+    for (idx, field) in SREG_VMCS_FIELDS.iter().enumerate() {
+        if dirty & (1u64 << idx) == 0 {
+            continue;
+        }
+        unsafe {
+            vmwrite_checked(*field, sreg_effective(idx, sregs.get(idx)), sreg_field_name(idx))?;
+        }
+        applied += 1;
+    }
+    sregs.clear_dirty();
+    Ok(applied)
+}
+
+/// Post-exit: fold the VMCS's 40 sreg fields back into the image so a
+/// `Parked` door read observes the effective entered state (clamps and
+/// any guest drift), matching the SVM arm where the VMCB IS the state.
+/// Dirty bits survive — an authored field still awaiting the next
+/// apply stays dirty.
+pub(crate) fn sync_sregs_from_vmcs(
+    sregs: &mut crate::vm::VcpuSregImage,
+) -> Result<(), VmxError> {
+    for (idx, field) in SREG_VMCS_FIELDS.iter().enumerate() {
+        let value = unsafe { vmread(*field)? };
+        sregs.sync(idx, value);
     }
     Ok(())
 }

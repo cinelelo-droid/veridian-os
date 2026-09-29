@@ -759,6 +759,65 @@ pub fn vcpu_read_nrip(vcpu_cptr: u64) -> Result<u64, u64> {
     vcpu_regs(vcpu_cptr, VCPU_REGS_OP_READ_NRIP, 0, 0, &mut out).map(|_| out)
 }
 
+/// `SYS_VCPU_SREGS` (A-30-1, row 72) — the VMM segment door over the
+/// guest-state image: per-segment selector/base/limit/access-rights
+/// for ES..TR, GDTR/IDTR base+limit, and CR0/CR3/CR4/EFER — the
+/// protected-mode-entry block a VMM programs before first entry
+/// (e.g. the Linux 32-bit boot-protocol entry state). `op` is
+/// `VCPU_SREGS_OP_*`, `sreg_id` is `VCPU_SREG_*`, `value` feeds
+/// `WRITE`; on `Ok`, `out` carries the field value for `READ` (0 for
+/// writes). `*_AR` values are the VMCS access-rights word (bit16 =
+/// unusable). Scalars only — no user pointer crosses the boundary
+/// (P30-R4 / DQ-30-2). Typed `SYS_ERR_VM_*` on failure.
+#[inline(always)]
+pub fn vcpu_sregs(
+    vcpu_cptr: u64,
+    op: u64,
+    sreg_id: u64,
+    value: u64,
+    out: &mut u64,
+) -> Result<(), u64> {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_VCPU_SREGS => ret,
+            in("rdi") vcpu_cptr,
+            in("rsi") op,
+            inout("rdx") sreg_id => *out,
+            // inout, not in: r10 is kernel-written across the boundary
+            // (r27_8 pin — `in()` would let LLVM cache a stale value).
+            inout("r10") value => _,
+            lateout("r8") _,
+            lateout("r9") _,
+            out("r13") _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(ret)
+    }
+}
+
+/// `SYS_VCPU_SREGS` op `READ` — read one allocated `VCPU_SREG_*` slot.
+#[inline(always)]
+pub fn vcpu_sreg_read(vcpu_cptr: u64, sreg_id: u64) -> Result<u64, u64> {
+    let mut out = 0u64;
+    vcpu_sregs(vcpu_cptr, VCPU_SREGS_OP_READ, sreg_id, 0, &mut out).map(|_| out)
+}
+
+/// `SYS_VCPU_SREGS` op `WRITE` — author one `VCPU_SREG_*` slot
+/// (landing on the image that feeds the next entry).
+#[inline(always)]
+pub fn vcpu_sreg_write(vcpu_cptr: u64, sreg_id: u64, value: u64) -> Result<(), u64> {
+    let mut out = 0u64;
+    vcpu_sregs(vcpu_cptr, VCPU_SREGS_OP_WRITE, sreg_id, value, &mut out)
+}
+
 /// Map a 4 KiB backing `Frame` into a `GuestMemory` at `gpa`.
 /// `perms` is a bitmask of `GMAP_PERM_*`.
 #[inline(always)]

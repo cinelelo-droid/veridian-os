@@ -6658,6 +6658,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_VCPU_SREGS => {
+            // A-30-1 (row 72) — the VMM segment door. Same scalar map as
+            // row 71: RDI = vcpu CPtr (WRITE), RSI = op
+            // (VCPU_SREGS_OP_*), RDX = sreg_id (VCPU_SREG_*), R10 =
+            // value (op 1). On success RAX=0 and RDX carries the read
+            // value for READ. Scalars only — no user pointer (P30-R4 /
+            // DQ-30-2).
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vcpu_sregs(caller_root, frame.rdi, frame.rsi, frame.rdx, frame.r10) {
+                Ok(value) => {
+                    frame.rdx = value;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VCPU_SREGS: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_DMA_DOMAIN_CREATE => {
             // R0_E1 row 60 / R0.8 §6: RDI = authority CPtr — an Authority
             // cap (WRITE) with grant class DEVICE_DMA or VM_HOSTING, or a
@@ -6804,8 +6827,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         // a-shared-corr (F-SHARED-1-2): declared-but-unimplemented
         // device rows refuse typed — same claim ⇒ same shape as the
         // 67..=69 reserved arm, never the `_` tail's untyped `u64::MAX`.
-        crate::syscall::abi::SYS_DEVICE_RESERVED_72
-        | crate::syscall::abi::SYS_DEVICE_RESERVED_78
+        // Re-aim (A-30-1): row 72 left the alternation — its sregs
+        // door armed it at the first K-capable phase.
+        crate::syscall::abi::SYS_DEVICE_RESERVED_78
         | crate::syscall::abi::SYS_DEVICE_RESERVED_79 => {
             crate::serial_println!(
                 "[DEVICE] syscall {} not implemented in this step",

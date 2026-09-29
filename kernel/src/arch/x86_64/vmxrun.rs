@@ -149,11 +149,29 @@ pub(crate) fn vcpu_run(
         vmx::with_bsp_vmx_stack(|stack| vmx::configure_vmcs_host_state(stack))
             .ok_or(VmmError::ProbeFailed("vmx stack missing"))?
             .map_err(|e| vmx_err_to_vmm(e, "vmcs host state failed"))?;
-        vmx::configure_vmcs_guest_state()
+        // A-30-1 (row 72): the authored door image IS the guest-state
+        // program — every field lands (real-mode defaults for
+        // untouched fields); the marker records how much the door
+        // programmed pre-entry (counted before apply clears it).
+        let door_fields = vmcs.sregs.dirty_count();
+        vmx::configure_vmcs_guest_state(&mut vmcs.sregs)
             .map_err(|e| vmx_err_to_vmm(e, "vmcs guest state failed"))?;
         crate::serial_println!(
             "[HYP] VMCS guest state ok: real-mode rip=0x0",
         );
+        crate::serial_println!(
+            "[HYP] vmcs guest sregs: {} door fields applied (first-entry image)",
+            door_fields
+        );
+    } else {
+        // A-30-1 (row 72): resume entries apply only what the door
+        // wrote since the last apply — guest-evolved state is never
+        // clobbered.
+        let applied = vmx::apply_sregs_to_vmcs(&mut vmcs.sregs)
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs sregs apply failed"))?;
+        if applied > 0 {
+            crate::serial_println!("[HYP] vmcs guest sregs: {} door fields applied", applied);
+        }
     }
 
     // §9.4 pause twin: the pending pause is consumed at entry and folds
@@ -198,6 +216,10 @@ pub(crate) fn vcpu_run(
         return Err(VmmError::ProbeFailed("vmx entry failed"));
     }
     vmx::mark_vmcs_launched();
+    // A-30-1 (row 72): fold the effective entered state back into the
+    // door image so a `Parked` read observes what the VMCS carried.
+    vmx::sync_sregs_from_vmcs(&mut vmcs.sregs)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs sregs sync failed"))?;
 
     // Peek — never consume: the same stash carries the fresh exit's
     // frame into the NEXT `vmresume` (each new exit overwrites it, so

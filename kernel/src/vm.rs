@@ -342,7 +342,11 @@ pub enum VcpuBackendState {
     /// `regs` is the door-visible register image (A-29-1, row 71): the
     /// honest seam the host pins exercise — real backends keep the same
     /// image split across `SvmExitFrame` and the VMCB save area.
-    ModelOnly { regs: [u64; VCPU_REG_IMAGE_LEN] },
+    /// `sregs` is the A-30-1 (row 72) segment image.
+    ModelOnly {
+        regs: [u64; VCPU_REG_IMAGE_LEN],
+        sregs: VcpuSregImage,
+    },
     #[cfg(feature = "hypervisor-vmx")]
     Vmx {
         vmcs: crate::arch::x86_64::vmx::Vmcs,
@@ -1927,6 +1931,7 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
     match &mut vm.backend_state {
         VmBackendState::ModelOnly => Ok(VcpuBackendState::ModelOnly {
             regs: model_reg_image(),
+            sregs: model_sreg_image(),
         }),
         #[cfg(feature = "hypervisor-svm")]
         VmBackendState::Svm {
@@ -2681,6 +2686,237 @@ impl VcpuReg {
     }
 }
 
+/// One slot per allocated sreg-id — `VCPU_SREG_END − VCPU_REG_END`.
+pub const VCPU_SREG_IMAGE_LEN: usize =
+    (crate::syscall::VCPU_SREG_END - crate::syscall::VCPU_REG_END) as usize;
+
+/// A-30-1 (row 72): the guest-segment door image — the 40 authored
+/// `VCPU_SREG_*` fields indexed `sreg_id − VCPU_REG_END`, plus a dirty
+/// bitmap recording which fields the door wrote since the last apply.
+/// ModelOnly keeps one as its honest backend state; the VMX backend
+/// keeps the same image on its `Vmcs` — the run arm writes the full
+/// image at first entry and only the dirty set on resumes, then
+/// syncs it back post-exit (SVM has no image: the door lands on the
+/// VMCB save area, which IS the guest state).
+#[derive(Debug)]
+pub struct VcpuSregImage {
+    fields: [u64; VCPU_SREG_IMAGE_LEN],
+    dirty: u64,
+}
+
+/// The image's create-time access-rights words — the real-mode
+/// segment profile the VMX arm authors verbatim (and the door's
+/// canonical AR domain): data R/W-accessed, code exec/read-accessed,
+/// a present 32-bit busy TSS, and the unusable marker (bit16) that is
+/// LDTR's legal posture for a guest that never touches it.
+pub const SREG_AR_DATA: u64 = 0x93;
+pub const SREG_AR_CODE: u64 = 0x9b;
+pub const SREG_AR_TR_BUSY: u64 = 0x8b;
+pub const SREG_AR_UNUSABLE: u64 = 1 << 16;
+
+impl VcpuSregImage {
+    /// The real-mode create image: selectors and bases 0, 64 KiB
+    /// limits, the AR profile above, GDTR/IDTR base 0 limit 0xffff.
+    /// `cr0`/`cr4` arrive pre-clamped by the caller — the VMX arm
+    /// computes them through the CR0/CR4 fixed windows; ModelOnly
+    /// passes the profile's canonical literals (`SREG_CR0_NE`,
+    /// `SREG_CR4_REAL_MODE`).
+    pub const fn new(cr0: u64, cr4: u64) -> Self {
+        let mut fields = [0u64; VCPU_SREG_IMAGE_LEN];
+        let mut seg = 0usize;
+        while seg < 8 {
+            fields[seg] = 0; // *_SEL
+            fields[8 + seg] = 0; // *_BASE
+            fields[16 + seg] = 0xffff; // *_LIMIT
+            seg += 1;
+        }
+        fields[crate::syscall::VCPU_SREG_ES_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_DATA;
+        fields[crate::syscall::VCPU_SREG_CS_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_CODE;
+        fields[crate::syscall::VCPU_SREG_SS_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_DATA;
+        fields[crate::syscall::VCPU_SREG_DS_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_DATA;
+        fields[crate::syscall::VCPU_SREG_FS_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_DATA;
+        fields[crate::syscall::VCPU_SREG_GS_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_DATA;
+        fields[crate::syscall::VCPU_SREG_LDTR_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_UNUSABLE;
+        fields[crate::syscall::VCPU_SREG_TR_AR as usize - crate::syscall::VCPU_REG_END as usize] =
+            SREG_AR_TR_BUSY;
+        fields[crate::syscall::VCPU_SREG_GDTR_LIMIT as usize
+            - crate::syscall::VCPU_REG_END as usize] = 0xffff;
+        fields[crate::syscall::VCPU_SREG_IDTR_LIMIT as usize
+            - crate::syscall::VCPU_REG_END as usize] = 0xffff;
+        fields[crate::syscall::VCPU_SREG_CR0 as usize - crate::syscall::VCPU_REG_END as usize] = cr0;
+        fields[crate::syscall::VCPU_SREG_CR4 as usize - crate::syscall::VCPU_REG_END as usize] = cr4;
+        Self { fields, dirty: 0 }
+    }
+
+    /// Door read — `idx` is `sreg_id − VCPU_REG_END`.
+    pub fn get(&self, idx: usize) -> u64 {
+        self.fields[idx]
+    }
+
+    /// Door write — marks the field dirty until the next apply.
+    pub fn set(&mut self, idx: usize, value: u64) {
+        self.fields[idx] = value;
+        self.dirty |= 1 << idx;
+    }
+
+    /// Fields the door wrote since the last apply (apply clears).
+    pub fn dirty_mask(&self) -> u64 {
+        self.dirty
+    }
+
+    /// Number of dirty fields — the apply marker's count.
+    pub fn dirty_count(&self) -> u32 {
+        self.dirty.count_ones()
+    }
+
+    /// Every field applied — the post-configure posture.
+    pub fn clear_dirty(&mut self) {
+        self.dirty = 0;
+    }
+
+    /// Post-exit sync — the effective entered field lands verbatim
+    /// (dirty bits untouched: an authored field awaiting the next
+    /// entry stays authored).
+    pub fn sync(&mut self, idx: usize, value: u64) {
+        self.fields[idx] = value;
+    }
+}
+
+/// The ModelOnly sreg image's authored CR0/CR4 — the canonical
+/// real-mode profile on the standard fixed window: `CR0.NE` set, PE/PG
+/// clear (the unrestricted-guest clamp the VMX arm computes), CR4 0.
+pub const SREG_CR0_NE: u64 = 1 << 5;
+pub const SREG_CR4_REAL_MODE: u64 = 0;
+
+/// The ModelOnly sreg image installed at `provision_vcpu_state`
+/// (vcpu-create) — the real-mode profile above.
+pub const fn model_sreg_image() -> VcpuSregImage {
+    VcpuSregImage::new(SREG_CR0_NE, SREG_CR4_REAL_MODE)
+}
+
+/// A-30-1 (row 72): the closed sreg-id space. Discriminants are the
+/// ABI `VCPU_SREG_*` values — the decode is total over
+/// `VCPU_REG_END..VCPU_SREG_END`, the closed-extensible block A-30-1
+/// appended at the row-71 space's end without renumbering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u64)]
+pub enum VcpuSreg {
+    EsSel = crate::syscall::VCPU_SREG_ES_SEL,
+    CsSel = crate::syscall::VCPU_SREG_CS_SEL,
+    SsSel = crate::syscall::VCPU_SREG_SS_SEL,
+    DsSel = crate::syscall::VCPU_SREG_DS_SEL,
+    FsSel = crate::syscall::VCPU_SREG_FS_SEL,
+    GsSel = crate::syscall::VCPU_SREG_GS_SEL,
+    LdtrSel = crate::syscall::VCPU_SREG_LDTR_SEL,
+    TrSel = crate::syscall::VCPU_SREG_TR_SEL,
+    EsBase = crate::syscall::VCPU_SREG_ES_BASE,
+    CsBase = crate::syscall::VCPU_SREG_CS_BASE,
+    SsBase = crate::syscall::VCPU_SREG_SS_BASE,
+    DsBase = crate::syscall::VCPU_SREG_DS_BASE,
+    FsBase = crate::syscall::VCPU_SREG_FS_BASE,
+    GsBase = crate::syscall::VCPU_SREG_GS_BASE,
+    LdtrBase = crate::syscall::VCPU_SREG_LDTR_BASE,
+    TrBase = crate::syscall::VCPU_SREG_TR_BASE,
+    EsLimit = crate::syscall::VCPU_SREG_ES_LIMIT,
+    CsLimit = crate::syscall::VCPU_SREG_CS_LIMIT,
+    SsLimit = crate::syscall::VCPU_SREG_SS_LIMIT,
+    DsLimit = crate::syscall::VCPU_SREG_DS_LIMIT,
+    FsLimit = crate::syscall::VCPU_SREG_FS_LIMIT,
+    GsLimit = crate::syscall::VCPU_SREG_GS_LIMIT,
+    LdtrLimit = crate::syscall::VCPU_SREG_LDTR_LIMIT,
+    TrLimit = crate::syscall::VCPU_SREG_TR_LIMIT,
+    EsAr = crate::syscall::VCPU_SREG_ES_AR,
+    CsAr = crate::syscall::VCPU_SREG_CS_AR,
+    SsAr = crate::syscall::VCPU_SREG_SS_AR,
+    DsAr = crate::syscall::VCPU_SREG_DS_AR,
+    FsAr = crate::syscall::VCPU_SREG_FS_AR,
+    GsAr = crate::syscall::VCPU_SREG_GS_AR,
+    LdtrAr = crate::syscall::VCPU_SREG_LDTR_AR,
+    TrAr = crate::syscall::VCPU_SREG_TR_AR,
+    GdtrBase = crate::syscall::VCPU_SREG_GDTR_BASE,
+    GdtrLimit = crate::syscall::VCPU_SREG_GDTR_LIMIT,
+    IdtrBase = crate::syscall::VCPU_SREG_IDTR_BASE,
+    IdtrLimit = crate::syscall::VCPU_SREG_IDTR_LIMIT,
+    Cr0 = crate::syscall::VCPU_SREG_CR0,
+    Cr3 = crate::syscall::VCPU_SREG_CR3,
+    Cr4 = crate::syscall::VCPU_SREG_CR4,
+    Efer = crate::syscall::VCPU_SREG_EFER,
+}
+
+impl VcpuSreg {
+    /// The whole allocated space, indexed `sreg_id − VCPU_REG_END` —
+    /// `ALL[i].as_u64() == VCPU_REG_END + i`, dense by construction.
+    pub const ALL: [VcpuSreg; VCPU_SREG_IMAGE_LEN] = [
+        Self::EsSel,
+        Self::CsSel,
+        Self::SsSel,
+        Self::DsSel,
+        Self::FsSel,
+        Self::GsSel,
+        Self::LdtrSel,
+        Self::TrSel,
+        Self::EsBase,
+        Self::CsBase,
+        Self::SsBase,
+        Self::DsBase,
+        Self::FsBase,
+        Self::GsBase,
+        Self::LdtrBase,
+        Self::TrBase,
+        Self::EsLimit,
+        Self::CsLimit,
+        Self::SsLimit,
+        Self::DsLimit,
+        Self::FsLimit,
+        Self::GsLimit,
+        Self::LdtrLimit,
+        Self::TrLimit,
+        Self::EsAr,
+        Self::CsAr,
+        Self::SsAr,
+        Self::DsAr,
+        Self::FsAr,
+        Self::GsAr,
+        Self::LdtrAr,
+        Self::TrAr,
+        Self::GdtrBase,
+        Self::GdtrLimit,
+        Self::IdtrBase,
+        Self::IdtrLimit,
+        Self::Cr0,
+        Self::Cr3,
+        Self::Cr4,
+        Self::Efer,
+    ];
+
+    /// Decode an ABI sreg-id; `None` outside `VCPU_REG_END..VCPU_SREG_END`
+    /// — the door reports those as `SYS_ERR_VM_INVALID` (ids below the
+    /// append point name row-71 registers, never sregs).
+    pub const fn from_u64(id: u64) -> Option<Self> {
+        if id < crate::syscall::VCPU_REG_END || id >= crate::syscall::VCPU_SREG_END {
+            return None;
+        }
+        Some(Self::ALL[(id - crate::syscall::VCPU_REG_END) as usize])
+    }
+
+    /// The ABI id of this field — equal to the discriminant.
+    pub const fn as_u64(self) -> u64 {
+        self as u64
+    }
+
+    /// The image index — `as_u64() − VCPU_REG_END`.
+    pub const fn index(self) -> usize {
+        (self.as_u64() - crate::syscall::VCPU_REG_END) as usize
+    }
+}
+
 impl VcpuObject {
     /// A-29-1 (row 71): one register-door op on this vCPU's image.
     /// `CapabilitySpace::vcpu_regs` already resolved the cap shape and
@@ -2725,7 +2961,7 @@ impl VcpuObject {
     /// `NRIP`).
     fn reg_read(&mut self, reg: VcpuReg) -> Result<u64, VmmError> {
         match &mut self.backend_state {
-            VcpuBackendState::ModelOnly { regs } => Ok(regs[reg.as_u64() as usize]),
+            VcpuBackendState::ModelOnly { regs, .. } => Ok(regs[reg.as_u64() as usize]),
             #[cfg(feature = "hypervisor-svm")]
             VcpuBackendState::Svm { vmcb, frame, .. } => Ok(match reg {
                 VcpuReg::Rax => frame.rax,
@@ -2775,7 +3011,7 @@ impl VcpuObject {
             return Err(VmmError::InvalidArgument("vcpu reg nrip is read-only"));
         }
         match &mut self.backend_state {
-            VcpuBackendState::ModelOnly { regs } => {
+            VcpuBackendState::ModelOnly { regs, .. } => {
                 regs[reg.as_u64() as usize] = value;
                 Ok(())
             }
@@ -2818,6 +3054,84 @@ impl VcpuObject {
             VcpuBackendState::Vmx { .. } => Err(VmmError::UnsupportedBackendFeature(
                 "vmx register door is host-gated",
             )),
+            #[allow(unreachable_patterns)]
+            _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+        }
+    }
+
+    /// A-30-1 (row 72): one segment-door op on this vCPU's guest-state
+    /// image. `CapabilitySpace::vcpu_sregs` already resolved the cap
+    /// shape and holds the vCPU latch (`dying` / non-`Parked`
+    /// refused), so the segment state is stable for the whole op.
+    /// Returns the read value for `VCPU_SREGS_OP_READ`, `0` for
+    /// `VCPU_SREGS_OP_WRITE`; every other op or sreg-id is
+    /// typed-invalid. Ids below `VCPU_REG_END` name row-71 registers —
+    /// they are `InvalidArgument` here too, not an alias.
+    ///
+    /// # Safety
+    /// `vcpu` must point to a pinned, live `VcpuObject` (the latch
+    /// protocol above).
+    pub unsafe fn sregs(
+        vcpu: *mut VcpuObject,
+        op: u64,
+        sreg_id: u64,
+        value: u64,
+    ) -> Result<u64, VmmError> {
+        use crate::syscall as a;
+        let vcpu = unsafe { &mut *vcpu };
+        match op {
+            a::VCPU_SREGS_OP_READ | a::VCPU_SREGS_OP_WRITE => {
+                let sreg = VcpuSreg::from_u64(sreg_id)
+                    .ok_or(VmmError::InvalidArgument("vcpu sreg id"))?;
+                if op == a::VCPU_SREGS_OP_READ {
+                    vcpu.sreg_read(sreg)
+                } else {
+                    vcpu.sreg_write(sreg, value)?;
+                    Ok(0)
+                }
+            }
+            _ => Err(VmmError::InvalidArgument("vcpu sregs op")),
+        }
+    }
+
+    /// One sreg door read — ModelOnly serves its image; SVM reads the
+    /// VMCB save area (`attrib` packed back into the door's
+    /// access-rights domain); VMX reads the `Vmcs`'s staged image (the
+    /// authored program pre-entry, the synced post-exit state after).
+    fn sreg_read(&mut self, sreg: VcpuSreg) -> Result<u64, VmmError> {
+        match &mut self.backend_state {
+            VcpuBackendState::ModelOnly { sregs, .. } => Ok(sregs.get(sreg.index())),
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { vmcb, .. } => vmcb
+                .sreg_read(sreg.index())
+                .map_err(|_| VmmError::ProbeFailed("vcpu sregs vmcb")),
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { vmcs } => Ok(vmcs.sregs.get(sreg.index())),
+            #[allow(unreachable_patterns)]
+            _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+        }
+    }
+
+    /// One sreg door write — ModelOnly stores the authored field; SVM
+    /// writes the VMCB save area (`*_AR` translated to `attrib`,
+    /// bit16 unusable dropped); VMX stores the authored field in the
+    /// `Vmcs`'s staged image and marks it dirty — the run arm applies
+    /// the dirty set to the VMCS at the next entry.
+    fn sreg_write(&mut self, sreg: VcpuSreg, value: u64) -> Result<(), VmmError> {
+        match &mut self.backend_state {
+            VcpuBackendState::ModelOnly { sregs, .. } => {
+                sregs.set(sreg.index(), value);
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { vmcb, .. } => vmcb
+                .sreg_write(sreg.index(), value)
+                .map_err(|_| VmmError::ProbeFailed("vcpu sregs vmcb")),
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { vmcs } => {
+                vmcs.sregs.set(sreg.index(), value);
+                Ok(())
+            }
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }

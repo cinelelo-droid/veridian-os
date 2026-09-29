@@ -81,6 +81,7 @@ CLAIM_ACCESS_SHARED: u64 = 1
 SYS_DEVICE_RESERVED_71: u64 = 71
 SYS_VCPU_REGS: u64 = 71
 SYS_DEVICE_RESERVED_72: u64 = 72
+SYS_VCPU_SREGS: u64 = 72
 SYS_DEVICE_RESERVED_73: u64 = 73
 SYS_GMEM_MAP_RANGE: u64 = 73
 SYS_DEVICE_RESERVED_74: u64 = 74
@@ -180,6 +181,49 @@ VCPU_REG_RIP: u64 = 16
 VCPU_REG_RFLAGS: u64 = 17
 VCPU_REG_NRIP: u64 = 18
 VCPU_REG_END: u64 = 19
+VCPU_SREGS_OP_READ: u64 = 0
+VCPU_SREGS_OP_WRITE: u64 = 1
+VCPU_SREG_ES_SEL: u64 = 19
+VCPU_SREG_CS_SEL: u64 = 20
+VCPU_SREG_SS_SEL: u64 = 21
+VCPU_SREG_DS_SEL: u64 = 22
+VCPU_SREG_FS_SEL: u64 = 23
+VCPU_SREG_GS_SEL: u64 = 24
+VCPU_SREG_LDTR_SEL: u64 = 25
+VCPU_SREG_TR_SEL: u64 = 26
+VCPU_SREG_ES_BASE: u64 = 27
+VCPU_SREG_CS_BASE: u64 = 28
+VCPU_SREG_SS_BASE: u64 = 29
+VCPU_SREG_DS_BASE: u64 = 30
+VCPU_SREG_FS_BASE: u64 = 31
+VCPU_SREG_GS_BASE: u64 = 32
+VCPU_SREG_LDTR_BASE: u64 = 33
+VCPU_SREG_TR_BASE: u64 = 34
+VCPU_SREG_ES_LIMIT: u64 = 35
+VCPU_SREG_CS_LIMIT: u64 = 36
+VCPU_SREG_SS_LIMIT: u64 = 37
+VCPU_SREG_DS_LIMIT: u64 = 38
+VCPU_SREG_FS_LIMIT: u64 = 39
+VCPU_SREG_GS_LIMIT: u64 = 40
+VCPU_SREG_LDTR_LIMIT: u64 = 41
+VCPU_SREG_TR_LIMIT: u64 = 42
+VCPU_SREG_ES_AR: u64 = 43
+VCPU_SREG_CS_AR: u64 = 44
+VCPU_SREG_SS_AR: u64 = 45
+VCPU_SREG_DS_AR: u64 = 46
+VCPU_SREG_FS_AR: u64 = 47
+VCPU_SREG_GS_AR: u64 = 48
+VCPU_SREG_LDTR_AR: u64 = 49
+VCPU_SREG_TR_AR: u64 = 50
+VCPU_SREG_GDTR_BASE: u64 = 51
+VCPU_SREG_GDTR_LIMIT: u64 = 52
+VCPU_SREG_IDTR_BASE: u64 = 53
+VCPU_SREG_IDTR_LIMIT: u64 = 54
+VCPU_SREG_CR0: u64 = 55
+VCPU_SREG_CR3: u64 = 56
+VCPU_SREG_CR4: u64 = 57
+VCPU_SREG_EFER: u64 = 58
+VCPU_SREG_END: u64 = 59
 FAULT_REPLY_RESTART: u64 = 0
 FAULT_REPLY_RESUME: u64 = 1
 FAULT_REPLY_RESTART_AT: u64 = 2
@@ -343,6 +387,7 @@ CLAIM_ACCESS_SHARED: u64 = 1
 SYS_DEVICE_RESERVED_71: u64 = 71
 SYS_VCPU_REGS: u64 = 71
 SYS_DEVICE_RESERVED_72: u64 = 72
+SYS_VCPU_SREGS: u64 = 72
 SYS_DEVICE_RESERVED_73: u64 = 73
 SYS_GMEM_MAP_RANGE: u64 = 73
 SYS_DEVICE_RESERVED_74: u64 = 74
@@ -438,6 +483,49 @@ VCPU_REG_RIP: u64 = 16
 VCPU_REG_RFLAGS: u64 = 17
 VCPU_REG_NRIP: u64 = 18
 VCPU_REG_END: u64 = 19
+VCPU_SREGS_OP_READ: u64 = 0
+VCPU_SREGS_OP_WRITE: u64 = 1
+VCPU_SREG_ES_SEL: u64 = 19
+VCPU_SREG_CS_SEL: u64 = 20
+VCPU_SREG_SS_SEL: u64 = 21
+VCPU_SREG_DS_SEL: u64 = 22
+VCPU_SREG_FS_SEL: u64 = 23
+VCPU_SREG_GS_SEL: u64 = 24
+VCPU_SREG_LDTR_SEL: u64 = 25
+VCPU_SREG_TR_SEL: u64 = 26
+VCPU_SREG_ES_BASE: u64 = 27
+VCPU_SREG_CS_BASE: u64 = 28
+VCPU_SREG_SS_BASE: u64 = 29
+VCPU_SREG_DS_BASE: u64 = 30
+VCPU_SREG_FS_BASE: u64 = 31
+VCPU_SREG_GS_BASE: u64 = 32
+VCPU_SREG_LDTR_BASE: u64 = 33
+VCPU_SREG_TR_BASE: u64 = 34
+VCPU_SREG_ES_LIMIT: u64 = 35
+VCPU_SREG_CS_LIMIT: u64 = 36
+VCPU_SREG_SS_LIMIT: u64 = 37
+VCPU_SREG_DS_LIMIT: u64 = 38
+VCPU_SREG_FS_LIMIT: u64 = 39
+VCPU_SREG_GS_LIMIT: u64 = 40
+VCPU_SREG_LDTR_LIMIT: u64 = 41
+VCPU_SREG_TR_LIMIT: u64 = 42
+VCPU_SREG_ES_AR: u64 = 43
+VCPU_SREG_CS_AR: u64 = 44
+VCPU_SREG_SS_AR: u64 = 45
+VCPU_SREG_DS_AR: u64 = 46
+VCPU_SREG_FS_AR: u64 = 47
+VCPU_SREG_GS_AR: u64 = 48
+VCPU_SREG_LDTR_AR: u64 = 49
+VCPU_SREG_TR_AR: u64 = 50
+VCPU_SREG_GDTR_BASE: u64 = 51
+VCPU_SREG_GDTR_LIMIT: u64 = 52
+VCPU_SREG_IDTR_BASE: u64 = 53
+VCPU_SREG_IDTR_LIMIT: u64 = 54
+VCPU_SREG_CR0: u64 = 55
+VCPU_SREG_CR3: u64 = 56
+VCPU_SREG_CR4: u64 = 57
+VCPU_SREG_EFER: u64 = 58
+VCPU_SREG_END: u64 = 59
 FRAME_MAP_WRITE: u64 = 1 << 0 (pub(crate))
 FRAME_MAP_EXEC: u64 = 1 << 1 (pub(crate))
 FRAME_MAP_WC: u64 = 1 << 2 (pub(crate))
@@ -576,6 +664,7 @@ arm SYS_VCPU_PAUSE
 arm SYS_VCPU_KICK
 arm SYS_GMEM_MAP_RANGE
 arm SYS_VCPU_REGS
+arm SYS_VCPU_SREGS
 arm SYS_DMA_DOMAIN_CREATE
 arm SYS_DMA_MAP
 arm SYS_DMA_UNMAP
@@ -584,7 +673,7 @@ arm SYS_DMA_DOMAIN_GETFAULT
 arm SYS_DMA_ATTACH_DEVICE
 arm SYS_DMA_DETACH_DEVICE
 arm SYS_DMA_RESERVED_67 | SYS_DMA_RESERVED_68 | SYS_DMA_RESERVED_69
-arm SYS_DEVICE_RESERVED_72 | SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79
+arm SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79
 arm SYS_DEVICE_CLAIM
 arm SYS_INTERRUPT_MSI_BIND
 arm SYS_DEVICE_CFG
@@ -653,6 +742,7 @@ body SYS_VCPU_PAUSE sha256:859aa9639e546a19
 body SYS_VCPU_KICK sha256:6dbbcfc7d79426d6
 body SYS_GMEM_MAP_RANGE sha256:87abcc57ec749f69
 body SYS_VCPU_REGS sha256:0515b39fc27aa619
+body SYS_VCPU_SREGS sha256:8cb20964a808568b
 body SYS_DMA_DOMAIN_CREATE sha256:b5535f01a374fbdc
 body SYS_DMA_MAP sha256:67b07129eb1f1f1a
 body SYS_DMA_UNMAP sha256:b88a3650830b2c80
@@ -661,7 +751,7 @@ body SYS_DMA_DOMAIN_GETFAULT sha256:82ee6dec1c4e9908
 body SYS_DMA_ATTACH_DEVICE sha256:c6605e505fae4b3f
 body SYS_DMA_DETACH_DEVICE sha256:064943a40651aeba
 body SYS_DMA_RESERVED_67 | SYS_DMA_RESERVED_68 | SYS_DMA_RESERVED_69 sha256:27e6ec4828974d92
-body SYS_DEVICE_RESERVED_72 | SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79 sha256:403faebec92ce76b
+body SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79 sha256:403faebec92ce76b
 body SYS_DEVICE_CLAIM sha256:00938e8f8ac09442
 body SYS_INTERRUPT_MSI_BIND sha256:20574d3c4e21fe58
 body SYS_DEVICE_CFG sha256:7449ebfa9929e77a
@@ -717,7 +807,7 @@ tail SYS_VIRTIO_DMA_UNMAP -> 0
 tail SYS_VIRTIO_BIND -> u64::MAX
 reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
-arms = 77
+arms = 78
 members = 81
 match-sites = 1
 
@@ -1419,6 +1509,7 @@ row 65 = SYS_DMA_DETACH_DEVICE | RDI=domain, R8=device | 0 | MAX; MAX-6..8 | sam
 row 66 = SYS_DMA_DOMAIN_GETFAULT | RDI=domain | 0 + RSI=reason, RDX=iova, R10=attachment id; MAX when none | MAX | DmaDomain+READ | §3.5 + §3.6.8
 row 70 = SYS_DEVICE_CLAIM | RDI=packed target (ns 63:56; reserved-zero 55:48; id 47:0), RSI=target CNode, RDX=base slot, R10=access, R8=anchor slot; R9/R12–R15 must be 0 — fail-closed checked (SYS_ERR_CLAIM_INVALID) | 0 + RDX=claim_generation | MAX-11..15; MAX | SystemManager root profile; all-or-nothing mint set; anchor-CDT release | §3.7 + §3.6.9a
 row 71 = SYS_VCPU_REGS (A-29-1) | RDI=vcpu, RSI=op(0..3), RDX=reg_id(0–18) in / value out (ops 0/3), R10=value in (ops 1/2) | 0 + RDX=value (ops 0/3) | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; scalars only — no user pointer; parked non-dying vcpu; VCPU_REG_END=19 closed-extensible | §3.7
+row 72 = SYS_VCPU_SREGS (A-30-1) | RDI=vcpu, RSI=op(0–1), RDX=sreg_id(19–58) in / value out (op 0), R10=value in (op 1) | 0 + RDX=value (op 0) | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; scalars only — no user pointer; parked non-dying vcpu; VCPU_SREG_* block appended at VCPU_REG_END unrenumbered, VCPU_SREG_END=59 closed | §3.7
 row 73 = SYS_GMEM_MAP_RANGE (A-30-2) | RDI=gmem, RSI=window CNode, RDX=gpa_base in / pages out, R10=perms, R8=page_count, R9=slot_base | 0 + RDX=pages committed | MAX-3/4/5; MAX plumbing | GuestMemory+WRITE; window CNode+WRITE; ≤1 interval/call; unwind on partial failure | §3.7
 row 74 = SYS_GMEM_MAP_IOMEM (A-32-1 + A-38-1 text) | RDI=gmem, RSI=iomem, RDX=gpa(aligned), R10=perms(GMAP_PERM_READ|WRITE; EXEC refused) | 0 | MAX-3/4/5 | GuestMemory+WRITE; IoMem+WRITE; CDT valid; owner_cspace_root == caller root (live claim generation); P32-R7 exclusivity — a second GuestMemory on the hpa → typed refusal | §3.7 + A-32-1/A-38-1 — one claim-minted IoMem object at its granule (size_bits ∈ {12,21,30}) installed UC (PWT|PCD); SYS_GMEM_UNMAP(gpa) removes
 row 75 = SYS_DEVICE_CFG (A-32-4 + 36.4 bounded extension) | RDI=device, RSI=offset(<0x1000 dword-aligned), RDX=dir(0/1), R10=value | 0 + RDX=dword (dir 0) | MAX | VirtioDevice claim handle; write mask = COMMAND/STATUS pair (0x0407) or MSI-X msg-ctrl (0xC000_0000) only; ownership gate; journaled | §3.7
@@ -1429,7 +1520,6 @@ row 77 = SYS_INTERRUPT_MSI_BIND (A-36-2) | RDI=device, RSI=table index, RDX=noti
 reserved 67 = SYS_DMA_RESERVED_67 — named for A-37-1 SYS_DMA_DOMAIN_SET_NOTIFY | SYS_ERR_DMA_UNSUPPORTED (MAX-6) | keep-reserved verbatim; allocate only via A-37-1
 reserved 68 = SYS_DMA_RESERVED_68 | MAX-6 | keep-reserved verbatim
 reserved 69 = SYS_DMA_RESERVED_69 | MAX-6 | keep-reserved verbatim
-reserved 72 = SYS_DEVICE_RESERVED_72 — named for A-30-1 SYS_VCPU_SREGS | SYS_ERR_DMA_UNSUPPORTED (MAX-6) | keep-reserved verbatim; name parked, never consumed; refusal re-typed at a-shared-corr
 reserved 78 = SYS_DEVICE_RESERVED_78 | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr
 reserved 79 = SYS_DEVICE_RESERVED_79 | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr
 
@@ -1465,7 +1555,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:ac95905eb05b51df
+§2 sha256:56be699a8b4c4ee6
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1475,7 +1565,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 §9 sha256:4673221798c2cde7
 §10 sha256:ce8c3669e13ee6a1
 §11 sha256:421e66726ab8df91
-§12 sha256:4fbd1f4016a73375
+§12 sha256:1ecd04f707010a89
 §13-prose sha256:4738cf46713911dd
 
 [amendments docs/ring0/ABI-FREEZE-1.0.md §13]
@@ -1513,8 +1603,11 @@ spawn-runv (Track U Wave B1 — RUNV argv/envp transport) | feat/spawn-runv | sh
 wave-a-c5 (Track U Wave A step 5) | feat/wave-a-c5 | shared/src/slot_layout.rs — three pub const rows adjoined: BOOTCHECK_REGISTRY_ENDPOINT_SLOT 51, BOOTCHECK_REGISTRY_AGENT_TCB_SLOT 201, BOOTCHECK_REG_DOOMED_TCB_SLOT 141 — literal-equal aliases of the CPTR_REGISTRY_ENDPOINT/AGENT_TCB_SLOT provisioning sources and the doomed-probe TCB slot the moved leg already carried | §8 additive contract-internal surface — userland-only slot numbers delivered into the bootcheck domain's own CSpace; no kernel door, no wire value, no existing row's shape changed
 registry-lease (Track U wave C — lease/death cleanup) | feat/registry-lease | libveridian/src/ipc.rs — OP_NOTIFY_EXIT 4 adjoined to the registry wire alphabet (janitor death hint: words[1] carries a caller-claimed dead tid the registry re-proves with its own scratch-TCB probe before any lease falls); registry/src/main.rs — tombstone lease lifecycle + the notify arm (unwatched internals); init/src/spawn_door.rs — notify_registry_exit deadline-armed report + sweep_dead_domains janitor pass (unwatched internals) | §8 additive userland wire surface — a new op adjoining the frozen REGISTER/LOOKUP/PROCESS set on the registry's own alphabet; no existing op's wire shape or status word changed — every refusal is a new typed status on the new op alone
 cnode-gates-d1 (d-CG-1 corrective — cap-gated policy doors) | corr/cnode-gates-d1 | kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_POLICY_INJECT reads frame.rdx as a Tcb+WRITE cptr and SYS_TCB_MIGRATE reads frame.r10 as a Tcb+WRITE cptr — both resolve the target (idx, generation) through bound_tcb_thread_idx and gate on ensure_tcb_target_isolation like every sibling TCB door; the raw thread_idx_by_tid lookup is gone — the wire tid fields (rsi / rules.target_tid) survive only as fail-closed consistency checks that must equal the cap's bound tid. docs/ring0/ABI-FREEZE-1.0.md §3.1 row 35 + row 37 text re-aimed (plus shared/src/syscall_abi.rs //! register-map and docs/ring0/R0_E1_RING3_ABI_CONTRACT.md contract rows — doc-hygiene, no manifest rows for those) and the doc-hash row for this amendment | §8 amendment — both doors gain a tcb_cptr argument in a previously spare register word (RDX arg-3 for 35, R10 arg-4 for 37 — both proven unread pre-amendment: neither arm touched the register): the capability, not a bare TID, is now the authority for target selection; same-root or REVOKE-right isolation applies; every other row's wire shape is unchanged
+a-30-1 (A-30-1 SYS_VCPU_SREGS consumed at the first K-capable phase) | feat/w2-vcpu-sregs-72 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_VCPU_SREGS 72 adjoined beside the kept SYS_DEVICE_RESERVED_72 alias; VCPU_SREGS_OP_READ 0/VCPU_SREGS_OP_WRITE 1; the VCPU_SREG_* sreg-id space adjoined 19–58 (VCPU_SREG_ES_SEL, VCPU_SREG_CS_SEL, VCPU_SREG_SS_SEL, VCPU_SREG_DS_SEL, VCPU_SREG_FS_SEL, VCPU_SREG_GS_SEL, VCPU_SREG_LDTR_SEL, VCPU_SREG_TR_SEL, VCPU_SREG_ES_BASE, VCPU_SREG_CS_BASE, VCPU_SREG_SS_BASE, VCPU_SREG_DS_BASE, VCPU_SREG_FS_BASE, VCPU_SREG_GS_BASE, VCPU_SREG_LDTR_BASE, VCPU_SREG_TR_BASE, VCPU_SREG_ES_LIMIT, VCPU_SREG_CS_LIMIT, VCPU_SREG_SS_LIMIT, VCPU_SREG_DS_LIMIT, VCPU_SREG_FS_LIMIT, VCPU_SREG_GS_LIMIT, VCPU_SREG_LDTR_LIMIT, VCPU_SREG_TR_LIMIT, VCPU_SREG_ES_AR, VCPU_SREG_CS_AR, VCPU_SREG_SS_AR, VCPU_SREG_DS_AR, VCPU_SREG_FS_AR, VCPU_SREG_GS_AR, VCPU_SREG_LDTR_AR, VCPU_SREG_TR_AR, VCPU_SREG_GDTR_BASE, VCPU_SREG_GDTR_LIMIT, VCPU_SREG_IDTR_BASE, VCPU_SREG_IDTR_LIMIT, VCPU_SREG_CR0, VCPU_SREG_CR3, VCPU_SREG_CR4, VCPU_SREG_EFER) at VCPU_REG_END with VCPU_SREG_END 59, both twins, plus the //! register-map row. kernel/src/syscall/mod.rs — the SYS_VCPU_SREGS dispatch arm adjoined (RDI=vcpu WRITE, RSI=op, RDX=sreg_id, R10=value; 0 + RDX=value on op 0) and the reserved alternation re-aimed SYS_DEVICE_RESERVED_72/78/79 → SYS_DEVICE_RESERVED_78/79 (arm+body membership drift; the refusal body is unchanged). kernel/src/cap/space.rs — the vcpu_sregs door adjoined (non-watched, twin of vcpu_regs' cap gate). kernel/src/vm.rs, kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs, libveridian/src/syscalls.rs, vmm_smoke/src/main.rs, tools/run-w2-sregs-kvm.sh — implementation/evidence legs (non-watched). docs/ring0/decisions/A-30-1-VCPU-SREGS.md adjoined; the freeze doc ABI-FREEZE-1.0.md — §2 census, §3 row 72, §4 reserved-table line, §12 count + the doc-hash row for this amendment | §8 amendment — the A-30-1 named-not-consumed slot consumed: row 72 leaves the typed reserved arm for a served door; wire shape is the row-71 scalar map (same arg/out/error/auth classes — parked non-dying Vcpu+WRITE, scalars only, no user pointer); the sreg-id space is the closed-extensible append DQ-30-1/DQ-31-3 staged at VCPU_REG_END — no existing row's wire shape changed
 
 [decisions docs/ring0/decisions]
+A-30-1-MERGE-DOC-REBAKE.md sha256:2e5ea9178d7cd2fe
+A-30-1-VCPU-SREGS.md sha256:515f566137e44cdc
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
 A-U5-1-ASSIST-EPOCH-TAG.md sha256:3e1ce82d986ff31e
