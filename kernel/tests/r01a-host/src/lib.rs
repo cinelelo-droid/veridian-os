@@ -10948,6 +10948,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w2_i3b_kvm_intel", /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
         "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
         "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
+        "r_w3_linux_guest_r2", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11480,6 +11481,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w2-i3b-kvm-intel |", /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
         "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
+        "| w3-linux-guest-r2 |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -13408,3 +13410,17 @@ pub mod r_rev_w2_choreo_pool_headroom;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w2_choreo_pool_headroom;
+
+// Lane `feat/w3-linux-guest-r2` — wave-3 retry of the KI-2 leg (a
+// Linux guest inside the VMM on nested-VMX KVM), parked by
+// feat/w1-linux-guest-kvm. The release linux-guest carrier ran the
+// full vmlaunch→exit→vmresume K-class matrix under `-accel kvm`
+// (`-cpu Icelake-Server-v5,+invtsc,+vmx` ×2 + `-cpu host` ×1, all to
+// the teardown marker); the debug carrier parks at KV-U-1 (W1's
+// ring-3 finding, root-caused here: leaked CORE_QUEUES[0] lock →
+// failed-try_lock 10µs re-arm storm → zero dispatches). Pins at
+// kernel/tests/r01a-host/src/r_w3_linux_guest_r2.rs; sidecar at
+// kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt; doc at
+// docs/tracku/W3_LINUX_GUEST_R2.md. Decl appended at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_w3_linux_guest_r2;
