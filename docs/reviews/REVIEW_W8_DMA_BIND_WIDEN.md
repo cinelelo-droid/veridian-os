@@ -214,3 +214,33 @@ cargo check -p veridian-kernel --target x86_64-unknown-none \
   → Finished `dev` profile (warnings only — the twin legs' minimal
     cfg lattice compiles clean)
 ```
+
+## Corrective addendum — `corr/w8-dma-bind-widen`
+
+Per-finding closure on this corrective head (`corr/w8-dma-bind-widen`
+carries `rev/w8-dma-bind-widen` merged on top of `wave1/integration`
+with the w7-sf-dma-unbind impl/rev/corr chains fused into the A-D1
+family — the merged dispatch surface is dense 0…86, `SYS_SHAREDFRAME_DMA_UNBIND`
+85 + `SYS_SHAREDFRAME_DMA_WIDEN` 86 both live; the 155,901/511 census
+figures in the original findings are the rev head's — the corr
+re-derives at the merged head: kernel/src **156,248**, `cap/`
+**16,908**, `syscall/` **10,011**, `space.rs` **15,036**, TRACK-U
+`| ` rows **519**):
+
+| Finding | Closure |
+|---|---|
+| F-W8DBW-REV-1 (n) | **Closed — count gated on `row_found`.** `sharedframe_dma_widen`'s `replanted += 1` is now `if row_found { replanted += 1; }` — the review's first, records-first option: RDX claims only ledger rows actually moved by the exact-tuple `find(|row| **row == old_row)` (the sibling unbind door's `Ok(Some(_)) => drained += 1` discipline — a counted row is a moved row). On the `row_found == false` path (the bound domain's ledger lacks the install's recorded claim tuple, or the domain object itself is gone) the door answers `Ok(0)`: the window-side `SharedDmaInstall` re-stamp still lands per-install, but no replant is minted for a row that was never found — the exact-tuple divergence no longer widens past a phantom count. The refuse-diverged-state alternative (`InvalidState`) was declined as inconsistent with the door's records-first discipline: the per-install record re-stamp is already committed by the time the row lookup runs, so a mid-loop refusal would type the call a failure while leaving that commit standing — an all-or-nothing inversion this door does not carry (its refusal battery runs before any record moves). Expected-red pin `defect_n_w8dbw_rev1_replanted_count_counts_only_found_rows` greens with zero edits to the defect test — `Ok(0)` sits inside its accepted `Ok(0) \| Err(_)` set. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w8_dma_bind_widen.rs`
+(7 tests — the fix leg at source AND in-model incl. the live-row
+positive control, defect-green re-derivation, review-addendum,
+census/evidence/bookkeeping); `pub mod r_corr_w8_dma_bind_widen;` at
+lib.rs END; sorted MODS/ROWS inserts; TRACK-U END row
+`| corr-w8-dma-bind-widen |` (census 518→519) + impl/rev Evidence
+cells amended; corr lane doc at `docs/tracku/CORR_W8_DMA_BIND_WIDEN.md`;
+sidecar at `kernel/logs/solo-integration/corr-w8-dma-bind-widen.cmd.txt`
+(verbatim gate tails). Gates at this head: host suite green (the
+defect pin flipped), `bash tools/check-abi-freeze.sh` clean,
+`cargo check -p veridian-kernel --target x86_64-unknown-none` clean
+under both the default profile and
+`iommu-program,virtio,r02b-i1-logical-topology`.

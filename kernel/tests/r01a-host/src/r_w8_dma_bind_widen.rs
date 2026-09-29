@@ -296,7 +296,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 511,
+            rows, 519, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */
             "TRACK-U row census drifts with every adjoining lane — re-aim intentionally"
         );
         assert!(
@@ -768,9 +768,9 @@ mod tests {
         for needle in [
             "SYS_SHAREDFRAME_DMA_WIDEN` (A-D1-12)",
             "w8-dma-bind-widen",
-            "95 `pub const SYS_*` names over 86 rows",
-            "86 dispatch arm-pattern members",
-            "(86 members)",
+            "96 `pub const SYS_*` names over 87 rows", /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
+            "87 dispatch arm-pattern members", /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
+            "(87 members)", /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
         ] {
             assert!(freeze.contains(&flat(needle)), "freeze doc names {needle}");
         }
@@ -785,11 +785,11 @@ mod tests {
         // in, over 84 arm lines.
         let manifest_txt = read_anchor(MANIFEST);
         assert!(
-            manifest_txt.contains("members = 86"),
+            manifest_txt.contains("members = 87"), /* Re-aim (corr-w8-dma-bind-widen) */
             "dispatch member census — re-aim intentionally"
         );
         assert!(
-            manifest_txt.contains("arms = 84"),
+            manifest_txt.contains("arms = 85"), /* Re-aim (corr-w8-dma-bind-widen) */
             "dispatch arm census — re-aim intentionally"
         );
         // 95 `pub const SYS_*` names = every `SYS_` const minus the
@@ -805,7 +805,7 @@ mod tests {
                 .filter(|l| l.contains("pub const SYS_ERR_"))
                 .count();
             assert_eq!(
-                all - errs, 95,
+                all - errs, 96, /* Re-aim (corr-w8-dma-bind-widen) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
         }
@@ -814,9 +814,9 @@ mod tests {
         assert!(mod_rs.contains("abi::SYS_SHAREDFRAME_DMA_WIDEN => {"));
 
         // Live LoC census cells (R0_14 convention).
-        assert_eq!(kernel_src_loc(), 155_901, "kernel/src LoC — re-aim intentionally");
-        assert_eq!(cluster_loc("kernel/src/cap"), 16_626);
-        assert_eq!(cluster_loc("kernel/src/syscall"), 9_946);
+        assert_eq!(kernel_src_loc(), 156_248, "kernel/src LoC — re-aim intentionally"); /* Re-aim (corr-w8-dma-bind-widen): live recount */
+        assert_eq!(cluster_loc("kernel/src/cap"), 16_908); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 10_011); /* Re-aim (corr-w8-dma-bind-widen) */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
@@ -824,17 +824,17 @@ mod tests {
             .lines()
             .find(|l| l.contains("| `cap/` |"))
             .expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 16_626, "R0_14 cap/ cell");
+        assert_eq!(loc_cell(cap_row), 16_908, "R0_14 cap/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 9_946, "R0_14 syscall/ cell");
+        assert_eq!(loc_cell(syscall_row), 10_011, "R0_14 syscall/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 155_901, "R0_14 total cell");
+        assert_eq!(loc_cell(total_row), 156_248, "R0_14 total cell"); /* Re-aim (corr-w8-dma-bind-widen) */
 
         // The lib.rs registration points all land — sorted
         // MODS/ROWS inserts and the END-declared module (or an
@@ -849,7 +849,7 @@ mod tests {
             last_mod == "pub mod r_w8_dma_bind_widen;" || successor_admits(last_mod)
         );
         assert!(lib.contains("\"r_w8_dma_bind_widen\""));
-        assert!(lib.contains("155_901"));
+        assert!(lib.contains("156_248")); /* Re-aim (corr-w8-dma-bind-widen): recount tip arm */
         let _ = FRAME_PHYS;
         let _ = backed_gmem_second_page;
     }

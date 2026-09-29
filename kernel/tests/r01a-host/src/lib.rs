@@ -10931,6 +10931,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w6_sf_dma_program", /* Re-aim (corr-w6-sf-dma-program): this lane's pin mod admitted sorted */
         "r_corr_w7_iommu_multi_device", /* Re-aim (corr-w7-iommu-multi-device): this lane's pin mod admitted sorted */
         "r_corr_w7_sf_dma_unbind", /* Re-aim (corr-w7-sf-dma-unbind): this lane's pin mod admitted sorted */
+        "r_corr_w8_dma_bind_widen", /* Re-aim (corr-w8-dma-bind-widen): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11630,6 +11631,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w6-sf-dma-program |", /* Re-aim (corr-w6-sf-dma-program): this lane's ledger row admitted sorted */
         "| corr-w7-iommu-multi-device |", /* Re-aim (corr-w7-iommu-multi-device): this lane's ledger row admitted sorted */
         "| corr-w7-sf-dma-unbind |", /* Re-aim (corr-w7-sf-dma-unbind): this lane's ledger row admitted sorted */
+        "| corr-w8-dma-bind-widen |", /* Re-aim (corr-w8-dma-bind-widen): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -12043,7 +12045,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_248" /* Re-aim (corr-w8-dma-bind-widen): live recount at corr head — wave1 155,935 + w8 impl/rev chain kernel legs (A-D1-12 door/arm ~311) fused in the union + corr F-W8DBW-REV-1 row_found gate legs */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "155_562" /* Re-aim (merge-w7-iommu-multi-device): live recount at merged tip — dbp tip 155,401 + iommu-multi-device chain union (+161) */,
         "recount:kernel_loc" => "155_746" /* Re-aim (corr-w7-sf-dma-unbind): live recount at corr head — wave1 155,401 + w7 impl/rev chain kernel legs (A-D1-9 door/arm ~332) fused in the union + corr F-W7DU-REV-1 rdx-thread + F-W7DU-REV-2 ledger-count legs */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_746 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */" /* Re-aim (merge-w7-sf-dma-unbind): provenance arm — dma-unbind chain tip value (155,060 impl-base recount +329 -> 155,389; fused onto dbp tip -> 155,746) */,
@@ -14720,3 +14722,19 @@ pub mod r_w8_dma_bind_widen;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w8_dma_bind_widen;
+
+// corr-w8-dma-bind-widen — the w8-dma-bind-widen corrective leg
+// (F-W8DBW-REV-1): `sharedframe_dma_widen`'s RDX "installs
+// replanted" out-count now gates `replanted += 1` on `row_found` —
+// only ledger rows actually moved count; the `row_found == false`
+// path (the domain ledger lacks the install's recorded claim
+// tuple) answers `Ok(0)` instead of over-claiming a replant past
+// the absent row. The review file's `defect_n_w8dbw_rev*` pin
+// flips green with zero assertion edits. Corrective addendum at
+// docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md; corr lane doc at
+// docs/tracku/CORR_W8_DMA_BIND_WIDEN.md; pins at
+// kernel/tests/r01a-host/src/r_corr_w8_dma_bind_widen.rs; sidecar
+// at kernel/logs/solo-integration/corr-w8-dma-bind-widen.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_corr_w8_dma_bind_widen;

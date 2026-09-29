@@ -580,7 +580,7 @@ mod tests {
     fn rev_dispatch_census_and_wire_shape() {
         let manifest = read_anchor(MANIFEST);
         assert!(
-            manifest.contains("arms = 84") && manifest.contains("members = 86"),
+            manifest.contains("arms = 85") && manifest.contains("members = 87"), /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 dispatch surface */
             "manifest census cells drifted"
         );
         let abi = read_anchor(ABI_RS);
@@ -589,14 +589,14 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub const SYS_"))
             .filter(|l| !l.contains("SYS_ERR_"))
             .count();
-        assert_eq!(names, 95, "SYS_* name census drifted");
+        assert_eq!(names, 96, "SYS_* name census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
         let shared = read_anchor(SHARED_ABI_RS);
         let shared_names = shared
             .lines()
             .filter(|l| l.trim_start().starts_with("pub const SYS_"))
             .filter(|l| !l.contains("SYS_ERR_"))
             .count();
-        assert_eq!(shared_names, 95, "shared twin SYS_* census drifted");
+        assert_eq!(shared_names, 96, "shared twin SYS_* census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
         // The lane's own pin module must pin the door's end-to-end
         // contract (it does — re-executed green on this head).
         let lane = read_anchor(LANE_PINS);
@@ -677,7 +677,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 512, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 519, "TRACK-U `| ` census drifted"); /* Re-aim (corr-w8-dma-bind-widen): union tip 518 +1 corr END row */
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

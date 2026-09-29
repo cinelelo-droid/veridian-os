@@ -9256,7 +9256,9 @@ impl CapabilitySpace {
                     }
                 }
             }
-            replanted += 1;
+            if row_found {
+                replanted += 1;
+            }
         }
         Ok(replanted)
     }
