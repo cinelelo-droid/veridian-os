@@ -12,9 +12,11 @@
 //! (0–66, 70, 71, 73–77); 3 reserved-typed (67–69 →
 //! `SYS_ERR_DMA_UNSUPPORTED` via the alternation arm); 3
 //! reserved-unknown — Re-aim (a-shared-corr): F-SHARED-1-2 moved
-//! 72, 78, 79 to the typed `SYS_ERR_DMA_UNSUPPORTED` refusal
+//! 72 and 78 and 79 to the typed `SYS_ERR_DMA_UNSUPPORTED` refusal
 //! (same claim ⇒ same shape as 67–69; the `_` tail now only owns
-//! ≥80/undeclared); 6 dual-named
+//! ≥80/undeclared); Re-aim (merge-w2-vcpu-sregs-72): A-30-1 armed 72
+//! for `SYS_VCPU_SREGS`; Re-aim (w3-sharedframe-protect): A-D1-4 armed
+//! 78 for `SYS_SHAREDFRAME_PROTECT` — only 79 stays reserved-typed; 6 dual-named
 //! rows (71, 73–77 `SYS_DEVICE_RESERVED_*` aliases); 2
 //! named-not-consumed verb slots (A-30-1 @72, A-37-1 @67) with no
 //! const ever allocated.
@@ -67,14 +69,17 @@ mod tests {
 
     /// The whole arm set: 80 arm-pattern members — the 74
     /// implemented rows plus the 67|68|69 reserved alternation and
-    /// the 72|78|79 reserved alternation (Re-aim (a-shared-corr):
+    /// the device-side typed-refusal row (Re-aim (a-shared-corr):
     /// F-SHARED-1-2 armed the declared-but-unimplemented device rows
-    /// at the typed refusal — the freeze amended via §13). Any
+    /// at the typed refusal — the freeze amended via §13; Re-aim
+    /// (merge-w2-vcpu-sregs-72): A-30-1 armed 72; Re-aim
+    /// (w3-sharedframe-protect): A-D1-4 armed 78 — only 79 keeps the
+    /// arm). Any
     /// silent allocation or retirement trips this pin, which is the
     /// freeze's machine tripwire.
     /// Re-aim (exit-status-1): ADR-0013 adjoined row 80
     /// `SYS_TCB_EXIT_STATUS` — the served set is now 81 members over
-    /// 81 distinct rows (the reserved alternation at 72/78/79
+    /// 81 distinct rows (the reserved-typed arm at row 79
     /// unchanged).
     #[test]
     fn dispatch_arm_set_is_the_frozen_77() {
@@ -129,11 +134,14 @@ mod tests {
     }
 
     /// Re-aim (a-shared-corr): F-SHARED-1-2 — the declared-but-
-    /// unimplemented rows `SYS_DEVICE_RESERVED_{78,79}` sit at arm
-    /// position in the typed-refusal alternation (same claim ⇒ same
+    /// unimplemented device rows sat at arm position in the
+    /// typed-refusal alternation (same claim ⇒ same
     /// shape as the 67–69 arm; Re-aim (merge-w2-vcpu-sregs-72):
     /// A-30-1 consumed row 72 for the real SYS_VCPU_SREGS arm — it
-    /// left the reserved alternation by amendment, not by drift).
+    /// left the reserved alternation by amendment, not by drift;
+    /// Re-aim (w3-sharedframe-protect): A-D1-4 consumed row 78 for
+    /// SYS_SHAREDFRAME_PROTECT — `SYS_DEVICE_RESERVED_79` alone keeps
+    /// the typed-refusal arm).
     #[test]
     fn reserved_unknown_rows_stay_unarmed() {
         let src = read_anchor(DISPATCH_RS);
@@ -154,7 +162,7 @@ mod tests {
             kf.contains(
                 "crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{" /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — alternation narrowed to 79 */
             ),
-            "the 78|79 typed alternation moved"
+            "the 79 typed-refusal arm moved"
         );
     }
 
@@ -177,8 +185,9 @@ mod tests {
     }
 
     /// The reserved-typed alternations: `SYS_DMA_RESERVED_{67,68,69}`
-    /// and `SYS_DEVICE_RESERVED_{72,78,79}` (Re-aim (a-shared-corr):
-    /// F-SHARED-1-2) share typed arms returning
+    /// and `SYS_DEVICE_RESERVED_79` (Re-aim (a-shared-corr):
+    /// F-SHARED-1-2; Re-aim (w3-sharedframe-protect): 78 armed by
+    /// A-D1-4) share typed arms returning
     /// `SYS_ERR_DMA_UNSUPPORTED` — a different fail-closed code than
     /// the `_`-arm rows, pinned verbatim.
     #[test]
@@ -194,15 +203,16 @@ mod tests {
             window.contains("SYS_ERR_DMA_UNSUPPORTED"),
             "reserved arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window}"
         );
-        // The 72|78|79 arm is the same shape (Re-aim a-shared-corr).
+        // The 79 arm is the same shape (Re-aim a-shared-corr; 78 is
+        // armed by A-D1-4 and no longer in this alternation).
         let arm2 = lines
             .iter()
             .position(|l| l.contains("SYS_DEVICE_RESERVED_79 => {"))
-            .expect("the 78|79 alternation arm must exist");
+            .expect("the 79 typed-refusal arm must exist");
         let window2: String = lines[arm2..arm2 + 6].join("\n");
         assert!(
             window2.contains("SYS_ERR_DMA_UNSUPPORTED"),
-            "78|79 arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window2}"
+            "79 arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window2}"
         );
     }
 

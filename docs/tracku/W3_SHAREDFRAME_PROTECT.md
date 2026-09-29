@@ -27,13 +27,16 @@ tightens the rights of every LIVE install of one window page:
   their rights word.
 - **Consult discipline** — the A-D1-1 sweep verbatim per record:
   Destroyed owner → both stale records drop; NeverRegistered → fail
-  closed; a shootdown-pending record takes the retry leg (ACK drops
-  the pair); a live registered vspace takes `reprotect_page_expect`
+  closed; a shootdown-pending record takes the retry leg (ACK
+  discriminates the leaf — still-ours ⇒ keep the pair, mark cleared;
+  absent ⇒ drop the pair — corrective re-aim
+  (corr-w3-sharedframe-protect)); a live registered vspace takes `reprotect_page_expect`
   — the F-MM-1-8 conditional re-flag (phys-match + flag swap +
   Protect shootdown inside one `PAGE_TABLE_EDIT_LOCK` hold, so the VA
-  never presents an unmapped instant). `ShootdownFailed` marks the
-  frame record pending and refuses with committed demotions
-  persisted (idempotent, re-runnable). On success BOTH paired
+  never presents an unmapped instant). `ShootdownFailed` writes the
+  committed demotion into both paired records, marks the frame record
+  pending ("invalidation owed on a live leaf"), and refuses
+  (idempotent, re-runnable). On success BOTH paired
   records' `map_flags` rewrite in the same pass the PTE does.
 
 No new cap type. The dispatch arm sits beside the SharedFrame family
@@ -58,8 +61,12 @@ and the manifest was rebaked through the gated `--amend` regen.
   window).
 - The F-20-4 corner the door inherits from the row-10 `SYS_FRAME_PROTECT`
   shape: a wedged Protect shootdown leaves the leaf re-flagged (demoted)
-  with the record pending; the retry leg drops the pair and the RO leaf
-  stays mapped untracked — teardown-committed semantics, same as row 10.
+  with the record pending. Corrective re-aim (corr-w3-sharedframe-protect):
+  the retry leg no longer drops the pair under a live leaf — pending on a
+  still-present leaf means "invalidation owed"; the ACK clears the mark
+  and the pair keeps the committed demoted word (a leaf already gone
+  resolves through the F-20-4 drop). Row 10's own leg gained the same
+  leaf-state discrimination in `unmap_frame_translations`.
 
 ## Evidence shape
 

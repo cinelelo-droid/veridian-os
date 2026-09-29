@@ -24,11 +24,15 @@ mod tests {
     const POLICY_MD: &str = "docs/ring0/ABI_POLICY.md";
 
     /// The freeze artifact exists and declares the frozen set's shape:
-    /// 75 implemented rows (0–67, 70–77 — A-30-1 armed 72), 5 reserved-typed
-    /// (67–69 + 72/78/79 → `SYS_ERR_DMA_UNSUPPORTED`).
-    /// Re-aim (a-shared-corr): F-SHARED-1-2 armed 72/78/79, the §13
-    /// amendment is recorded, 0 reserved-unknown rows remain, and the
+    /// 75 implemented rows (0–67, 70–77 — A-30-1 armed 72), 4 reserved-typed
+    /// (67–69 + 79 → `SYS_ERR_DMA_UNSUPPORTED`).
+    /// Re-aim (a-shared-corr): F-SHARED-1-2 armed the three
+    /// declared-but-unimplemented device rows at the typed refusal, the
+    /// §13 amendment is recorded, 0 reserved-unknown rows remain, and the
     /// const twin census is 86 names / 80 rows / 80 arm-pattern members.
+    /// Re-aim (merge-w2-vcpu-sregs-72): A-30-1 armed 72; Re-aim
+    /// (w3-sharedframe-protect): A-D1-4 armed 78 — only 79 stays
+    /// reserved-typed.
     #[test]
     fn freeze_doc_declares_the_frozen_set() {
         let doc = read_anchor(FREEZE_MD);

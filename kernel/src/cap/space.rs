@@ -375,14 +375,33 @@ impl FrameObject {
     }
 
     /// F-20-4: mark the record for (vspace_root, user_vaddr)
-    /// shootdown-pending. Called when an unmap cleared the PTE but the
-    /// acknowledged shootdown timed out — the record must not be dropped
-    /// by the next pass's `translate → None` arm.
+    /// shootdown-pending. The canonical caller is an unmap that cleared
+    /// the PTE but saw the acknowledged shootdown time out — the record
+    /// must not be dropped by the next pass's `translate → None` arm.
+    /// `SYS_SHAREDFRAME_PROTECT` also marks the record when its in-place
+    /// re-flag commits but the Protect shootdown is unproven — pending
+    /// there means "invalidation owed on a LIVE leaf", and consumers
+    /// discriminate the leaf's state before applying the drop contract.
     pub(crate) fn mark_mapping_pending(&mut self, vspace_root: PhysAddr, user_vaddr: u64) {
         for slot in self.mappings.iter_mut() {
             if let Some(m) = slot {
                 if m.vspace_root == vspace_root && m.user_vaddr == user_vaddr {
                     m.shootdown_pending = true;
+                }
+            }
+        }
+    }
+
+    /// The live-leaf counterpart of `mark_mapping_pending`: after the
+    /// re-driven acknowledged shootdown proves the invalidation landed,
+    /// a still-present leaf's record is live bookkeeping again — the
+    /// owed-invalidation bit clears and the record is kept (the
+    /// PTE-cleared leg resolves through the record-drop path instead).
+    pub(crate) fn clear_mapping_pending(&mut self, vspace_root: PhysAddr, user_vaddr: u64) {
+        for slot in self.mappings.iter_mut() {
+            if let Some(m) = slot {
+                if m.vspace_root == vspace_root && m.user_vaddr == user_vaddr {
+                    m.shootdown_pending = false;
                 }
             }
         }
@@ -7492,15 +7511,38 @@ impl CapabilitySpace {
                 sf.remove_install_exact(m);
             }
         }
-        // A pending-shootdown record's PTE is already cleared — re-drive
-        // the acknowledged shootdown instead of the re-flag path (the
-        // sweep's F-20-4 leg verbatim); an ACK drops the pair.
+        // A pending mark splits two honest shapes: the F-20-4 unmap leg
+        // (the PTE was already cleared — a re-driven ACK proves the last
+        // stale reference is gone, so the pair drops) and this door's
+        // live-leaf leg (the re-flag committed and the PTE still
+        // translates to the frame — the ACK proves the invalidation
+        // landed, so the pair KEEPS the demoted word and only the mark
+        // clears). Discriminate on the leaf, not the bit alone.
         for &m in pending_shootdowns.iter() {
             match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
                 m.vspace_root,
                 crate::mm::address::VirtAddr::new(m.user_vaddr),
             ) {
-                Ok(()) => self.drop_shared_install_records(sf_id, m),
+                Ok(()) => {
+                    let leaf_live = self
+                        .frame_object(m.frame.id)
+                        .map(|f| {
+                            crate::mm::vmm::PageTableManager::new_for_process(
+                                m.vspace_root,
+                            )
+                            .translate(crate::mm::address::VirtAddr::new(
+                                m.user_vaddr,
+                            )) == Some(f.phys_base())
+                        })
+                        .unwrap_or(false);
+                    if leaf_live {
+                        if let Some(frame) = self.frame_object_mut(m.frame.id) {
+                            frame.clear_mapping_pending(m.vspace_root, m.user_vaddr);
+                        }
+                    } else {
+                        self.drop_shared_install_records(sf_id, m);
+                    }
+                }
                 Err(_) => blocked = true,
             }
         }
@@ -7517,8 +7559,14 @@ impl CapabilitySpace {
                 pte_flags,
             ) {
                 Ok(crate::mm::vmm::ExpectReprotect::Reprotected(_)) => {
-                    self.update_shared_install_flags(sf_id, m, new_flags);
-                    protected += 1;
+                    if !self.update_shared_install_flags(sf_id, m, new_flags) {
+                        // A half-matched pair means the records diverged
+                        // between classify and update — refuse the call
+                        // rather than report a clean demote count.
+                        blocked = true;
+                    } else {
+                        protected += 1;
+                    }
                 }
                 Ok(crate::mm::vmm::ExpectReprotect::Absent)
                 | Ok(crate::mm::vmm::ExpectReprotect::PhysMismatch(_)) => {
@@ -7530,9 +7578,16 @@ impl CapabilitySpace {
                     blocked = true;
                 }
                 Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
-                    // F-20-4: leaf re-flagged, shootdown unproven —
-                    // mark the frame record pending so the next pass
-                    // re-drives it; committed demotions persist.
+                    // The re-flag COMMITTED — the leaf is authoritative
+                    // and still translating; only the acknowledged
+                    // Protect shootdown is unproven. Record the
+                    // committed demotion on the pair, then mark the
+                    // frame record pending: pending here means
+                    // "invalidation owed on a LIVE leaf" — the pending
+                    // leg discriminates leaf state before touching the
+                    // pair, so the demotion survives retry-ACK instead
+                    // of orphaning the translation.
+                    debug_assert!(self.update_shared_install_flags(sf_id, m, new_flags));
                     if let Some(frame) = self.frame_object_mut(m.frame.id) {
                         frame.mark_mapping_pending(m.vspace_root, m.user_vaddr);
                     }
@@ -7610,9 +7665,16 @@ impl CapabilitySpace {
                 removed += 1;
                 continue;
             }
-            // A shootdown-pending frame record has its PTE already
-            // cleared — re-drive the acknowledged shootdown instead of
-            // the translate path (F-20-4 verbatim).
+            // A shootdown-pending frame record whose PTE is already
+            // gone (cleared by the original unmap, or rebound away from
+            // this frame) carries the F-20-4 contract — re-drive the
+            // acknowledged shootdown instead of the translate path; an
+            // ACK drops the pair. A leaf that still translates to THIS
+            // frame falls through to the live path: the pending mark
+            // was minted by an in-place re-flag, not an unmap, so the
+            // sweep unmaps the leaf through the normal phys-match arm
+            // (and a failed shootdown there re-marks pending honestly —
+            // the PTE really is cleared that time).
             let pending_shootdown = self
                 .frame_object(m.frame.id)
                 .map(|f| {
@@ -7623,7 +7685,15 @@ impl CapabilitySpace {
                     })
                 })
                 .unwrap_or(false);
-            if pending_shootdown {
+            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
+            let frame_phys = self
+                .frame_object(m.frame.id)
+                .map(|f| f.phys_base())
+                .unwrap_or(PhysAddr::ZERO);
+            if pending_shootdown
+                && vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr))
+                    != Some(frame_phys)
+            {
                 match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
                     m.vspace_root,
                     crate::mm::address::VirtAddr::new(m.user_vaddr),
@@ -7636,11 +7706,6 @@ impl CapabilitySpace {
                 }
                 continue;
             }
-            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
-            let frame_phys = self
-                .frame_object(m.frame.id)
-                .map(|f| f.phys_base())
-                .unwrap_or(PhysAddr::ZERO);
             match vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
                 Some(p) if p == frame_phys => match vmm
                     .unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))
@@ -7709,8 +7774,16 @@ impl CapabilitySpace {
     /// re-protected install — the window-side `SharedInstall` and the
     /// frame-side `FrameMapping` (exact-match like the drop helper: the
     /// shootdown-pending bit is rebuilt first when present so a pending
-    /// record can never be mistaken for a clean one).
-    fn update_shared_install_flags(&mut self, sf_id: u64, m: SharedInstall, new_flags: u64) {
+    /// record can never be mistaken for a clean one). Returns false
+    /// when either half misses its exact match — the pair exists to be
+    /// rewritten in lockstep, so a half-update is reported, not
+    /// silently committed.
+    fn update_shared_install_flags(
+        &mut self,
+        sf_id: u64,
+        m: SharedInstall,
+        new_flags: u64,
+    ) -> bool {
         let pending = self
             .frame_object(m.frame.id)
             .map(|f| {
@@ -7721,8 +7794,9 @@ impl CapabilitySpace {
                 })
             })
             .unwrap_or(false);
+        let mut hits = true;
         if let Some(frame) = self.frame_object_mut(m.frame.id) {
-            frame.update_mapping_flags(
+            hits &= frame.update_mapping_flags(
                 FrameMapping {
                     vspace_root: m.vspace_root,
                     vspace_generation: m.vspace_generation,
@@ -7733,10 +7807,15 @@ impl CapabilitySpace {
                 },
                 new_flags,
             );
+        } else {
+            hits = false;
         }
         if let Some(sf) = self.sharedframe_object_mut(sf_id) {
-            sf.update_install_flags(m, new_flags);
+            hits &= sf.update_install_flags(m, new_flags);
+        } else {
+            hits = false;
         }
+        hits
     }
 
     /// A-D1-1: free a `SharedFrame` object — sweep every install under
@@ -11154,6 +11233,7 @@ impl CapabilitySpace {
                 }
                 crate::mm::vmm::VSpaceRegistration::Registered => {}
             }
+            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
             // F-20-4: a shootdown-pending record has its PTE already
             // cleared by the original unmap — `translate` can never prove
             // the stale remote TLB entry is gone. Re-drive the
@@ -11163,7 +11243,16 @@ impl CapabilitySpace {
             // frame stays retained (bounded retry across reclaim passes;
             // a permanently wedged CPU keeps the frame — the R0.1D
             // bounded contract, fail-closed).
-            if m.shootdown_pending {
+            // The contract holds only when the leaf is no longer ours —
+            // a record whose leaf still translates to THIS frame was
+            // marked pending by an in-place re-flag (`*_protect`), not
+            // an unmap, so it falls through to the phys-match unmap
+            // path like any live record (corr F-W3SP-REV-1: an ACK here
+            // must never drop the record under a live translation).
+            if m.shootdown_pending
+                && vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr))
+                    != Some(phys_base)
+            {
                 match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
                     m.vspace_root,
                     crate::mm::address::VirtAddr::new(m.user_vaddr),
@@ -11177,7 +11266,6 @@ impl CapabilitySpace {
                     Err(_) => return false,
                 }
             }
-            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
             // C2-N2: translate before unmap — a stale record naming a
             // live VSpace whose PML4 phys was recycled must not remove a
             // translation belonging to the NEW owner of that root. Only

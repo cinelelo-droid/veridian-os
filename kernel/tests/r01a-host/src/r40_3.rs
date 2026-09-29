@@ -143,10 +143,13 @@ mod tests {
 
     /// Reserved and named-not-consumed rows that must never be
     /// emitted by a wrapper — the audit's trap class. 67–69 are
-    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`); 78/79 are
+    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`); 79 is
     /// reserved-typed too (Re-aim (a-shared-corr): F-SHARED-1-2 —
     /// same claim ⇒ same shape; Re-aim (merge-w2-vcpu-sregs-72): 72
-    /// consumed by A-30-1 SYS_VCPU_SREGS), and the remaining
+    /// consumed by A-30-1 SYS_VCPU_SREGS; Re-aim
+    /// (w3-sharedframe-protect): 78 armed by A-D1-4
+    /// SYS_SHAREDFRAME_PROTECT — its `SYS_DEVICE_RESERVED_78` alias
+    /// stays named-and-never-emitted), and the remaining
     /// amendment-parked name (A-37-1 @67) has no const at all.
     const NEVER_EMITTED: &[&str] = &[
         "SYS_DMA_RESERVED_67",

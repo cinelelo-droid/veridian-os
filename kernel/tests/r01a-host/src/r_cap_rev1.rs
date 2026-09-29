@@ -462,7 +462,8 @@ mod tests {
             if line.contains("debug_assert!") {
                 count += 1;
                 assert!(
-                    line.contains("replaced.is_none()"),
+                    line.contains("replaced.is_none()")
+                        || line.contains("update_shared_install_flags"),
                     "new debug_assert on a security-relevant state — audit it"
                 );
             }
@@ -470,7 +471,12 @@ mod tests {
         // Re-aim (a-cnode-corr): +1 — the move path's typed-insert
         // `debug_assert!(replaced.is_none())` double-guard (the F-7
         // typed Result keeps the same guard shape).
-        assert_eq!(count, 3, "debug_assert! count drifted in space.rs");
+        // Re-aim (corr-w3-sharedframe-protect): +1 — the wedged arm's
+        // `debug_assert!(self.update_shared_install_flags(..))`
+        // double-guard on the pair-committed invariant (a half-miss is
+        // still refused via `blocked` and reconciled by the pending
+        // sweep — the assert is a debug check, not sole enforcement).
+        assert_eq!(count, 4 /* Re-aim (corr-w3-sharedframe-protect): +1 pair-commit double-guard */, "debug_assert! count drifted in space.rs");
 // Re-aim (a-cnode-corr): +1 — the move path's typed-insert
         let helpers = read_anchor(HELPERS);
         assert!(
