@@ -351,3 +351,24 @@ clauses, evidence-class honesty, lane grammar + zero-production
 diff, 5 expected-red defect pins, bookkeeping — 13 tests). Gates:
 verbatim tails in
 `kernel/logs/solo-integration/rev-w3-linux-guest-r2.cmd.txt`.
+
+## Corrective addendum — `corr/w3-linux-guest-r2`
+
+Per-finding closure on this corrective head:
+
+| Finding | Closure |
+|---|---|
+| F-W3-LINUX-GUEST-R2-1 (m) | **Closed.** The attach trail is committed verbatim at `kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt` — a fresh reproduction on this lane's kernel image: 11 residency attaches (all inside `timer_tick`, split between the `try_lock` else-branch `set_oneshot(10)` re-arm at scheduler.rs:2287 and the unconditional 256-slot `rollback_expired_migrations` `THREADS[i].lock()` scan at :1299-1336), the `CORE_QUEUES[0]` dump (lock `0x01`, `ready_count=3`, `current=Some(0)`, `local_ticks=0`, `last_programmed_delay=1`), the in-flight IRQ-frame decode, the base-context stack chain, and the hlt-loop breakpoint negative. `defect_m_w3lgr2_1` green. |
+| F-W3-LINUX-GUEST-R2-2 (m) | **Closed — discriminator committed, leg named.** The review's fixed shape offered "bound the claim or commit the discriminator"; the corr pass committed it: the base of the IRQ stack decodes to `_start` → `kernel_main` → `sched::scheduler::start` → `MutexGuard<CoreQueue>::deref_mut` → `schedule_next_timer` → `set_oneshot` → `lapic_set_oneshot` → `lapic_write` — a LIVE, preempted context frozen mid-hold inside `start()`'s first timer programming (scheduler.rs:3091-3097), not a dead-context leak. Wedge sustain named: the only path that could drop the queue (`timer_tick_inner` → `execute_switch`) is gated by the same `try_lock`, so the frozen frame never reschedules. Nested-IRQ sustain evidenced (preempted RIP inside `lapic_write`, `rflags` IF=1). `defect_m_w3lgr2_2` green. |
+| F-W3-LINUX-GUEST-R2-3 (n) | **Closed.** Bound rewritten to "No bzImage consumer is wired on this carrier leg" — `vmm_smoke::boot` named as the compiled-in, unwired consumer (`mod boot;` at `vmm_smoke/src/main.rs:40`, r30_3 host pin, zero `boot::` call sites on the leg). `defect_n_w3lgr2_3` green. |
+| F-W3-LINUX-GUEST-R2-4 (n) | **Closed.** Sideband claim bounded to file content: 50,010 lines = 50,004 `Invalid read` + 2 `Invalid write` at `0xFED40000` + 4 reads at `+0x14`/`+0x30`; early-boot burst-class, no timestamps, zero `int` records — the stall window is not locatable in-file. `defect_n_w3lgr2_4` green. |
+| F-W3-LINUX-GUEST-R2-5 (n) | **Closed.** Sidecar gate-1 tail records the identical-tip reproduction (6999 passed; 38 failed; all census-drift class) and annotates the earlier `6998 passed; 39 failed` as a stale mid-development record. `defect_n_w3lgr2_5` green. |
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w3_linux_guest_r2.rs` (7 tests);
+`pub mod r_corr_w3_linux_guest_r2;` at lib.rs END + sorted MODS/ROWS
+admits; TRACK-U END row (census 464→465) + impl/rev Evidence cells
+amended; sidecar
+`kernel/logs/solo-integration/corr-w3-linux-guest-r2.cmd.txt`; corr
+doc `docs/tracku/CORR_W3_LINUX_GUEST_R2.md`. Zero production bytes —
+evidence/docs/pins only; `tools/check-abi-freeze.sh` rc=0.
