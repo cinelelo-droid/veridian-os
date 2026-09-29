@@ -1113,38 +1113,20 @@ pub mod mm {
                 );
                 let _edit = PAGE_TABLE_EDIT_LOCK.lock();
                 let root = self.pml4_phys.as_u64();
-                let key = (root, virt.as_u64());
-                // A-D1-6: the consult may name a covering PD-PS leaf —
-                // production re-flags those phys-matched on the leaf
-                // base with `new_flags | PS`; the model records the
-                // same word under the leaf base.
-                let (key, pde_flags, phys) = match TRANSLATIONS
+                // W5 leaf-granular parity: production's walk meets the
+                // leaf entry first — a 1 GiB or 2 MiB leaf covering
+                // `virt` re-flags WHOLESALE and its flag row sits at
+                // the leaf base (map_huge_page/map_gigantic_page
+                // seeding). PDPT consult before PD, like production.
+                let leaf = GIGANTIC_TRANSLATIONS
                     .lock()
-                    .get(&key)
-                    .copied()
-                    .map(PhysAddr::new)
-                {
-                    Some(p) if p == expected => (key, new_flags.bits(), p),
-                    Some(p) => return Ok(ExpectReprotect::PhysMismatch(p)),
-                    None => match HUGE_TRANSLATIONS
-                        .lock()
-                        .range((root, 0)..=(root, virt.as_u64()))
-                        .next_back()
-                        .map(|((_, b), p)| (*b, *p))
-                        .filter(|(b, _)| virt.as_u64() - b < HUGE_SIZE)
-                    {
-                        Some((base, p)) => {
-                            let phys = PhysAddr::new(p);
-                            if phys != expected {
-                                return Ok(ExpectReprotect::PhysMismatch(phys));
-                            }
-                            (
-                                (root, base),
-                                new_flags.bits() | PageFlags::HUGE_PAGE.bits(),
-                                phys,
-                            )
-                        }
-                        None => match GIGANTIC_TRANSLATIONS
+                    .range((root, 0)..=(root, virt.as_u64()))
+                    .next_back()
+                    .and_then(|((_, base), phys)| {
+                        (virt.as_u64() - base < GIGANTIC_SIZE).then_some((*base, *phys))
+                    })
+                    .or_else(|| {
+                        HUGE_TRANSLATIONS
                             .lock()
                             .range((root, 0)..=(root, virt.as_u64()))
                             .next_back()
@@ -1163,7 +1145,13 @@ pub mod mm {
                         None => return Ok(ExpectReprotect::Absent),
                     },
                 };
-                TRANSLATION_FLAGS.lock().insert(key, pde_flags);
+                let phys = PhysAddr::new(phys_raw);
+                if phys != expected {
+                    return Ok(ExpectReprotect::PhysMismatch(phys));
+                }
+                TRANSLATION_FLAGS
+                    .lock()
+                    .insert((root, flag_base), new_flags.bits());
                 if SHOOTDOWN_WEDGED.load(core::sync::atomic::Ordering::Relaxed) {
                     return Err(UnmapError::ShootdownFailed(
                         crate::mm::tlb::TlbShootdownError::Timeout,
