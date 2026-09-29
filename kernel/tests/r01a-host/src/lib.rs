@@ -10988,6 +10988,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_protect", /* Re-aim (rev-w3-sharedframe-protect): review pin mod admitted sorted */
         "r_rev_w3_linux_guest_r2", /* this lane's review pin mod admitted sorted */
+        "r_rev_w4_vcpu_sregs_live_write", /* this lane's review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11584,6 +11585,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
         "| rev-w3-sharedframe-protect |", /* Re-aim (rev-w3-sharedframe-protect): review ledger row admitted sorted */
         "| rev-w3-linux-guest-r2 |", /* this lane's review ledger row admitted sorted */
+        "| rev-w4-vcpu-sregs-live-write |", /* this lane's review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13796,3 +13798,22 @@ pub mod r_corr_w3_linux_guest_r2;
 // END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w4_vcpu_sregs_live_write;
+
+// Lane `rev-w4-vcpu-sregs-live-write` — hostile independent review of
+// feat/w4-vcpu-sregs-live-write @bc431d4d (PR #60), verdict REVISE —
+// 0c/0M/0m/3n: the live-write mechanism + K-class leg re-derived
+// first-hand on this host (door→image→dirty→resume-apply→sync path,
+// parked-window latch audit, kick-consume non-dispatch, 69-marker
+// chain reproduced byte-identical modulo calibration/interleave/pid);
+// findings are evidence/doc accuracy nits — the `(never-entered)`
+// pause label baked into CHAIN_EXEC on an ever_entered vCPU, the
+// SVM "staged-image contract" overclaim (SVM writes the VMCB save
+// area directly), and the ledger's loose "mid-flight kicks" term
+// (parked-latched, not in-flight). Pins at
+// kernel/tests/r01a-host/src/r_rev_w4_vcpu_sregs_live_write.rs;
+// review doc at docs/reviews/REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md;
+// sidecar at
+// kernel/logs/solo-integration/rev-w4-vcpu-sregs-live-write.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_rev_w4_vcpu_sregs_live_write;
