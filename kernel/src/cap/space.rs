@@ -7059,7 +7059,13 @@ impl CapabilitySpace {
         if !self.cap_names_live_object(&sf_cap) {
             return Err(VmmError::CapSpace("shared-frame cap is stale"));
         }
-        if (map_flags & !crate::syscall::FRAME_MAP_KNOWN_BITS) != 0 {
+        // A-D1-2: the door's flag alphabet is the shared FRAME_MAP_*
+        // bits plus its own SHAREDFRAME_MAP_HUGE — deliberately not in
+        // FRAME_MAP_KNOWN_BITS so sibling doors keep refusing bit 3.
+        if (map_flags
+            & !(crate::syscall::FRAME_MAP_KNOWN_BITS | crate::syscall::SHAREDFRAME_MAP_HUGE))
+            != 0
+        {
             return Err(VmmError::InvalidArgument("unknown map flags"));
         }
         if (map_flags & crate::syscall::FRAME_MAP_EXEC) != 0 {
@@ -7074,6 +7080,8 @@ impl CapabilitySpace {
                 "shared-frame writable install requires WRITE on the cap",
             ));
         }
+        let huge = (map_flags & crate::syscall::SHAREDFRAME_MAP_HUGE) != 0;
+        const HUGE_PAGES: u64 = crate::mm::address::HUGE_PAGE_SIZE / 4096;
 
         let sf_id = sf_cap.object_ref;
         let (gmem_handle, gpa) = {
@@ -7085,8 +7093,27 @@ impl CapabilitySpace {
                     "shared-frame page index outside the window",
                 ));
             }
+            // A-D1-2: a huge leaf installs 512 pages in one PDE — the
+            // whole extent must stay inside the delegated window, so
+            // the window's authority never covers a gpa the leaf
+            // would translate.
+            if huge && page_index + HUGE_PAGES > sf.len_pages() as u64 {
+                return Err(VmmError::InvalidArgument(
+                    "shared-frame huge extent outside the window",
+                ));
+            }
             (sf.gmem_handle(), sf.gpa_base() + page_index * 4096)
         };
+        if huge && gpa % crate::mm::address::HUGE_PAGE_SIZE != 0 {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame huge install requires a 2 MiB-aligned window position",
+            ));
+        }
+        if huge && user_vaddr % crate::mm::address::HUGE_PAGE_SIZE != 0 {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame huge install requires a 2 MiB-aligned virtual address",
+            ));
+        }
 
         // The bound gmem must still be the exact instance the window was
         // minted against — a dead/recycled gmem ends the window's
@@ -7096,37 +7123,56 @@ impl CapabilitySpace {
         }
         let hpa = {
             let gmem = self.gmem_object(gmem_handle.id).ok_or(VmmError::GmemNotFound)?;
-            let mut resolved = None;
-            for iv in gmem.mappings.iter() {
-                if !iv.uc && iv.covers_gpa(gpa) {
-                    resolved = Some(iv.hpa_base + (gpa - iv.gpa_base));
-                    break;
+            let resolve = |gpa: u64| -> Option<u64> {
+                for iv in gmem.mappings.iter() {
+                    if !iv.uc && iv.covers_gpa(gpa) {
+                        return Some(iv.hpa_base + (gpa - iv.gpa_base));
+                    }
+                }
+                None
+            };
+            let Some(first) = resolve(gpa) else {
+                return Err(VmmError::InvalidMapping(
+                    "window page is not backed by committed guest-RAM",
+                ));
+            };
+            if huge {
+                // A-D1-2: every page of the 512-page extent must
+                // resolve contiguously — one huge PDE translates the
+                // whole span, so a gap, a UC/IoMem-backed page, or a
+                // non-contiguous run refuses the install outright
+                // rather than leave part of the leaf unbacked.
+                for i in 1..HUGE_PAGES {
+                    if resolve(gpa + i * 4096) != Some(first + i * 4096) {
+                        return Err(VmmError::InvalidMapping(
+                            "window extent is not contiguously backed by committed guest-RAM",
+                        ));
+                    }
                 }
             }
-            match resolved {
-                Some(hpa) => hpa,
-                None => {
-                    return Err(VmmError::InvalidMapping(
-                        "window page is not backed by committed guest-RAM",
-                    ))
-                }
-            }
+            first
         };
 
-        // The HPA must be the phys_base of a live 4 KiB FrameObject —
+        // The HPA must be the phys_base of a live FrameObject —
         // every committed guest-RAM page comes from a Frame cap, and a
         // frame-aligned base keeps both bookkeeping records under the
         // existing teardown consults (the frame-death sweep compares
-        // translate() to `frame.phys_base`). Mid-extent hits on 2 MiB
-        // frames are refused in this slice.
+        // translate() to `frame.phys_base`). The default leg takes a
+        // 4 KiB frame; A-D1-2's huge leg takes a live 2 MiB
+        // FrameObject whose whole extent the window covers — a
+        // mid-extent hit on either granularity still refuses.
+        let wanted_size_bits = if huge {
+            crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
+        } else {
+            crate::syscall::FRAME_OBJECT_SIZE_BITS_4K
+        };
         let frame_handle = self
             .frames
             .iter()
             .enumerate()
             .find(|(_, slot)| {
                 slot.object.as_ref().is_some_and(|f| {
-                    f.phys_base().as_u64() == hpa
-                        && f.size_bits() == crate::syscall::FRAME_OBJECT_SIZE_BITS_4K
+                    f.phys_base().as_u64() == hpa && f.size_bits() == wanted_size_bits
                 })
             })
             .map(|(i, slot)| ObjectHandle {
@@ -7134,9 +7180,11 @@ impl CapabilitySpace {
                 generation: slot.generation,
             });
         let Some(frame_handle) = frame_handle else {
-            return Err(VmmError::InvalidMapping(
-                "window page is not backed by a live 4 KiB frame",
-            ));
+            return Err(VmmError::InvalidMapping(if huge {
+                "window extent is not backed by a live 2 MiB frame"
+            } else {
+                "window page is not backed by a live 4 KiB frame"
+            }));
         };
         if !crate::mm::vmm::vspace_is_registered(target_vspace) {
             return Err(VmmError::CapSpace("target VSpace is not registered"));
@@ -7187,12 +7235,25 @@ impl CapabilitySpace {
         if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
             pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
         }
-        vmm.map_page(
-            crate::mm::address::VirtAddr::new(user_vaddr),
-            PhysAddr::new(hpa),
-            pte_flags,
-        )
-        .map_err(|_| VmmError::InvalidMapping("page table allocation failed"))?;
+        if huge {
+            // A-D1-2: one PD leaf — same shootdown + rollback contract
+            // as `map_page`; a present PDE (interior 4 KiB page or a
+            // prior huge leaf) refuses inside the VMM before any
+            // record commits.
+            vmm.map_huge_page(
+                crate::mm::address::VirtAddr::new(user_vaddr),
+                PhysAddr::new(hpa),
+                pte_flags,
+            )
+            .map_err(|_| VmmError::InvalidMapping("huge page table install failed"))?;
+        } else {
+            vmm.map_page(
+                crate::mm::address::VirtAddr::new(user_vaddr),
+                PhysAddr::new(hpa),
+                pte_flags,
+            )
+            .map_err(|_| VmmError::InvalidMapping("page table allocation failed"))?;
+        }
 
         let vspace_generation = crate::mm::vmm::vspace_generation_of(target_vspace);
         // A committed PTE without the frame record is the fail-closed
@@ -9130,6 +9191,33 @@ impl CapabilitySpace {
         let frame = FrameObject {
             phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x1000)),
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
+            owner_cspace_root: ObjectHandle::NONE,
+            mappings: [None; MAX_MAPPINGS],
+            dma_ref_count: 0,
+            pmm_order: None,
+        };
+        let handle = self.alloc_frame(frame)?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::for_object(CapType::Frame, CapRights::ALL, handle),
+        )
+        .map(|_| handle.id)
+    }
+
+    /// A-D1-2 test helper: mint a 2 MiB `Frame` object and a cap for it
+    /// in `cnode_id`/`slot`. The physical base is 2 MiB-aligned — the
+    /// huge leg's backing object. Same `ObjectHandle::NONE` owner and
+    /// `ALL` rights as `test_create_frame`.
+    #[cfg(test)]
+    pub(crate) fn test_create_frame_2m(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+    ) -> Result<u64, &'static str> {
+        let frame = FrameObject {
+            phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x20_0000)),
+            size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_2M,
             owner_cspace_root: ObjectHandle::NONE,
             mappings: [None; MAX_MAPPINGS],
             dma_ref_count: 0,

@@ -1,0 +1,81 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 759ecd37 (wave1/integration tip)
+BRANCH: feat/w3-sharedframe-2mib
+VERDICT: A-D1-2 second slice landed — SYS_SHAREDFRAME_MAP's map_flags
+         arg gains door-scoped SHAREDFRAME_MAP_HUGE (bit 3, previously
+         refused as unknown; deliberately NOT in FRAME_MAP_KNOWN_BITS —
+         sibling doors keep refusing bit 3). Set: 2 MiB-aligned window
+         gpa + page_index+512 <= len_pages + 2 MiB-aligned user_vaddr,
+         the whole 512-page extent re-resolves contiguously through the
+         bound gmem's non-UC interval table and must be the phys_base
+         of a live FRAME_OBJECT_SIZE_BITS_2M frame — ONE map_huge_page
+         PD-PS leaf commits plus the paired FrameMapping/SharedInstall
+         records keyed at the leaf base inside one CAP_SPACE hold
+         (capacities pre-checked; record failure unwinds the leaf).
+         UNMAP unchanged — translate(leaf base)==phys_base consult +
+         unmap_page clears the whole PDE. Wire shape unchanged (same
+         regs, RAX=0, RDX=hpa); flag absent => 4 KiB semantics
+         byte-identical. Reserved row 67 untouched — no
+         SYS_SHAREDFRAME_MAP2.
+SCOPE: kernel/src/cap/space.rs (sharedframe_map huge leg +
+       test_create_frame_2m), kernel/src/syscall/abi.rs +
+       shared/src/syscall_abi.rs (SHAREDFRAME_MAP_HUGE const rows +
+       doc///! re-aims), docs/ring0/decisions/A-D1-2-*.md,
+       docs/ring0/ABI-FREEZE-1.0.md (§13 row), docs/ring0/
+       R0_E1_RING3_ABI_CONTRACT.md (deferred-ledger re-scope),
+       conformance/abi-freeze-1.0.manifest.txt (rebaked via --amend;
+       arms/members unchanged at 81/84 — field-value extension),
+       host lib.rs (MODS/ROWS/END decl + HUGE_TRANSLATIONS +
+       map_huge_page/translate/unmap/destroy/reset model parity +
+       HUGE_PAGE_SIZE mirror), r21_2.rs order-monitor registration,
+       pins r_w3_sharedframe_2mib.rs, TRACK-U-NATIVE-USERLAND.md END row.
+OUT OF SCOPE (named in A-D1-2): UC/IoMem-backed extents, nested/shadow
+       sharing, a protect/reprotect door, 1 GiB PDPTE-PS installs,
+       DMA-domain binding of installs.
+EVIDENCE CLASS: host-model (the r01a model vmm mirrors map_huge_page;
+       no TCG/KVM leg — same class as w2-sharedframe-d1).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w3_sharedframe_2mib::tests::capacity_refusal_precedes_pte_commit ... ok
+  test r_w3_sharedframe_2mib::tests::amendment_record_and_manifest ... ok
+  test r_w3_sharedframe_2mib::tests::huge_install_commits_one_pde_leaf_and_dual_records ... ok
+  test r_w3_sharedframe_2mib::tests::huge_extent_must_be_contiguous_and_non_uc ... ok
+  test r_w3_sharedframe_2mib::tests::evidence_and_bookkeeping ... ok
+  test r_w3_sharedframe_2mib::tests::tracker_census ... ok
+  test r_w3_sharedframe_2mib::tests::huge_install_refusal_shapes ... ok
+  test r_w3_sharedframe_2mib::tests::huge_leaf_collisions_refuse_clean ... ok
+  test r_w3_sharedframe_2mib::tests::unmap_batch_semantics_cover_mixed_granularities ... ok
+  test r_w3_sharedframe_2mib::tests::mechanism_source_shapes ... ok
+  test result: ok. 7015 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (lane-head census re-aims applied across sibling pins: kernel/src
+   recount cells 152_263 -> 152_360 (+97), TRACK-U `| ` census
+   459 -> 460 (+1 END row), space.rs LoC 12080/12_080 -> 12168/12_168
+   (+88), libveridian syscalls.rs 1897 -> 1901 (+4), shared ABI const
+   census 273 -> 274, space.rs CapRights::ALL census 13 -> 14,
+   insert-funnel callers 25 -> 26, decision-surface naming bound
+   +A-D1-2-SHAREDFRAME-2MIB-WINDOWS.md — all `Re-aim
+   (w3-sharedframe-2mib)` marked)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit 319b9d94fb3c — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+  (warnings only — 542 preexisting)
+
+$ cargo check -p libveridian (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.49s

@@ -514,6 +514,10 @@ pub mod mm {
     pub mod address {
         pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         pub const PAGE_SIZE: u64 = 4096;
+        /// A-D1-2: mirror of kernel `mm::address::HUGE_PAGE_SIZE` —
+        /// the sharedframe huge leg names it through the mounted
+        /// `crate::mm::address` path.
+        pub const HUGE_PAGE_SIZE: u64 = 2 * 1024 * 1024;
 
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub struct PhysAddr(u64);
@@ -567,6 +571,17 @@ pub mod mm {
         /// Model translations keyed by (vspace_root, vaddr).
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
+
+        /// A-D1-2 model of PD-PS huge leaves: (vspace_root,
+        /// leaf_base_vaddr) -> leaf phys_base. A leaf spans
+        /// [base, base + 2 MiB) — `translate` resolves interior
+        /// addresses to base+offset exactly like production
+        /// (`vmm.rs` huge-leaf arm), and an interior `unmap_page`
+        /// consult clears the whole leaf.
+        pub static HUGE_TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
+            Mutex::new(BTreeMap::new());
+
+        const HUGE_SIZE: u64 = 0x20_0000;
 
         /// Phase 21.2 mirror of production `PAGE_TABLE_EDIT_LOCK`
         /// (`kernel/src/mm/vmm.rs:217`, F-20-3): every PTE edit and every
@@ -798,6 +813,47 @@ pub mod mm {
                 edit_log(EditOp::Map, self.pml4_phys.as_u64(), virt.as_u64(), seq);
             }
 
+            /// A-D1-2 mirror of production `map_huge_page` (vmm.rs): one
+            /// PD leaf over [virt, virt + 2 MiB). Same refusals — both
+            /// ends 2 MiB-aligned, and the PDE slot must be entirely
+            /// free: a present PDE is a PT (any 4 KiB translation in
+            /// the span) or another huge leaf at this base — both
+            /// refuse. Serialized under `PAGE_TABLE_EDIT_LOCK` like
+            /// production; flags are validated upstream and dropped.
+            pub fn map_huge_page(
+                &mut self,
+                virt: VirtAddr,
+                phys: PhysAddr,
+                _flags: PageFlags,
+            ) -> Result<(), &'static str> {
+                if virt.as_u64() & (HUGE_SIZE - 1) != 0 {
+                    return Err("virtual address is not 2 MiB-aligned");
+                }
+                if phys.as_u64() & (HUGE_SIZE - 1) != 0 {
+                    return Err("physical address is not 2 MiB-aligned");
+                }
+                let root = self.pml4_phys.as_u64();
+                let base = virt.as_u64();
+                let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+                let seq = EDIT_SEQ.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+                if HUGE_TRANSLATIONS.lock().contains_key(&(root, base)) {
+                    return Err("2 MiB region already mapped");
+                }
+                if TRANSLATIONS
+                    .lock()
+                    .range((root, base)..(root, base + HUGE_SIZE))
+                    .next()
+                    .is_some()
+                {
+                    return Err("2 MiB region already mapped");
+                }
+                HUGE_TRANSLATIONS
+                    .lock()
+                    .insert((root, base), phys.as_u64());
+                edit_log(EditOp::Map, root, base, seq);
+                Ok(())
+            }
+
             /// F-20-4 mirror: the PTE is removed FIRST, then the
             /// shootdown is modelled — under `SHOOTDOWN_WEDGED` the PTE
             /// is already gone when `ShootdownFailed` is returned,
@@ -814,9 +870,22 @@ pub mod mm {
             /// production takes the same per-leaf unmap path under the
             /// walk-long hold.
             fn unmap_page_locked(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
+                let root = self.pml4_phys.as_u64();
                 let phys = TRANSLATIONS
                     .lock()
-                    .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
+                    .remove(&(root, virt.as_u64()))
+                    .or_else(|| {
+                        // A-D1-2: an interior consult lands on the same
+                        // PDE — clearing it removes the whole leaf and
+                        // returns its phys base (production semantics).
+                        let mut huge = HUGE_TRANSLATIONS.lock();
+                        let base = huge
+                            .range((root, 0)..=(root, virt.as_u64()))
+                            .next_back()
+                            .map(|((_, b), _)| *b)
+                            .filter(|b| virt.as_u64() - b < HUGE_SIZE);
+                        base.and_then(|b| huge.remove(&(root, b)))
+                    })
                     .map(PhysAddr::new)
                     .ok_or(UnmapError::NotMapped)?;
                 if SHOOTDOWN_WEDGED.load(core::sync::atomic::Ordering::Relaxed) {
@@ -828,11 +897,20 @@ pub mod mm {
             }
 
             pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr> {
-                TRANSLATIONS
+                let root = self.pml4_phys.as_u64();
+                if let Some(phys) = TRANSLATIONS.lock().get(&(root, virt.as_u64())) {
+                    return Some(PhysAddr::new(*phys));
+                }
+                // A-D1-2: a huge leaf resolves interior addresses to
+                // leaf_base + offset — production `translate` parity.
+                HUGE_TRANSLATIONS
                     .lock()
-                    .get(&(self.pml4_phys.as_u64(), virt.as_u64()))
-                    .copied()
-                    .map(PhysAddr::new)
+                    .range((root, 0)..=(root, virt.as_u64()))
+                    .next_back()
+                    .and_then(|((_, base), phys)| {
+                        let off = virt.as_u64() - base;
+                        (off < HUGE_SIZE).then_some(PhysAddr::new(phys + off))
+                    })
             }
 
             /// F-20-4 mirror of production `retry_vspace_shootdown`:
@@ -933,7 +1011,7 @@ pub mod mm {
             let _edit = PAGE_TABLE_EDIT_LOCK.lock();
             let seq = EDIT_SEQ.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
             edit_log(EditOp::Destroy, root.as_u64(), 0, seq);
-            let leaves: Vec<u64> = {
+            let mut leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
                     .iter()
@@ -941,6 +1019,15 @@ pub mod mm {
                     .map(|((_, va), _)| *va)
                     .collect()
             };
+            // A-D1-2: huge leaves die with the tables like 4 KiB ones.
+            leaves.extend({
+                let table = HUGE_TRANSLATIONS.lock();
+                table
+                    .iter()
+                    .filter(|((r, _), _)| *r == root.as_u64())
+                    .map(|((_, va), _)| *va)
+                    .collect::<Vec<u64>>()
+            });
             for va in leaves {
                 let phys = PageTableManager::new_for_process(root)
                     .unmap_page_locked(VirtAddr::new(va))
@@ -1035,6 +1122,7 @@ pub mod mm {
             }
             NEXT_VSPACE_GENERATION.store(1, core::sync::atomic::Ordering::SeqCst);
             TRANSLATIONS.lock().clear();
+            HUGE_TRANSLATIONS.lock().clear();
             EDIT_EVENTS.lock().clear();
             EDIT_SEQ.store(0, core::sync::atomic::Ordering::SeqCst);
         }
@@ -10948,6 +11036,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w2_i3b_kvm_intel", /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
         "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
         "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
+        "r_w3_sharedframe_2mib", /* Re-aim (w3-sharedframe-2mib): lane pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11480,6 +11569,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w2-i3b-kvm-intel |", /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
         "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
+        "| w3-sharedframe-2mib |", /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -11574,11 +11664,11 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_263", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_360", /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
 // Re-aim (merge class3-r2-corr): END-append union.
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_263", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_360", /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -13408,3 +13498,23 @@ pub mod r_rev_w2_choreo_pool_headroom;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w2_choreo_pool_headroom;
+||||||| 759ecd37
+
+// Re-aim (w3-sharedframe-2mib): A-D1-2 — SharedFrame 2 MiB-backed
+// window installs. SYS_SHAREDFRAME_MAP gains the door-scoped
+// SHAREDFRAME_MAP_HUGE flag (map_flags bit 3, previously refused as
+// unknown — deliberately outside FRAME_MAP_KNOWN_BITS): a 2
+// MiB-aligned window position whose 512-page extent resolves
+// contiguously into a live 2 MiB FrameObject installs as ONE PD-PS
+// leaf at a 2 MiB-aligned vaddr, with the same paired
+// FrameMapping/SharedInstall records and refusal discipline
+// (UC/IoMem-backed extent still refused; non-contiguous runs
+// refused). Wire shape unchanged — no new syscall row; reserved row
+// 67 untouched. The model vmm gained HUGE_TRANSLATIONS +
+// map_huge_page with interior translate/unmap parity.
+// Pins at kernel/tests/r01a-host/src/r_w3_sharedframe_2mib.rs; doc at
+// docs/tracku/W3_SHAREDFRAME_2MIB.md; sidecar at
+// kernel/logs/solo-integration/w3-sharedframe-2mib.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w3_sharedframe_2mib;

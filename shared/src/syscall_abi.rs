@@ -134,6 +134,17 @@
 //! capability-space hold; `UNMAP` batch-sweeps installs under the
 //! frame-teardown consult discipline).
 //!
+//! A-D1-2: `SYS_SHAREDFRAME_MAP`'s `map_flags` arg gains
+//! `SHAREDFRAME_MAP_HUGE` (bit 3, previously refused as unknown) —
+//! set, the page_index window position must be 2 MiB-aligned, the
+//! whole 512-page extent must resolve contiguously into one live
+//! 2 MiB frame inside the delegated window, and the caller vaddr
+//! must be 2 MiB-aligned, installing ONE huge-PDE leaf plus the
+//! same paired FrameMapping/SharedInstall records keyed at the leaf
+//! base. Wire shape unchanged; flag absent ⇒ 4 KiB semantics
+//! verbatim. UC/IoMem-backed extent still refused. UC/IoMem
+//! delegations and nested/shadow sharing remain deferred.
+//!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
 //! - **†** `stack_top=0`: kernel auto-provisions a 4 KiB stack frame, returns provisioned top in RAX.
@@ -487,10 +498,18 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// (FRAME_MAP_WRITE; FRAME_MAP_EXEC refuses — a SharedFrame never
 /// installs executable translations), R9 = page index inside the
 /// window. The page's HPA resolves through the bound gmem's current
-/// interval table and must be the phys_base of a live 4 KiB
-/// FrameObject; the commit writes the PTE plus both bookkeeping
-/// records (frame `FrameMapping` + window `SharedInstall`) inside the
+/// interval table and must be the phys_base of a live FrameObject;
+/// the commit writes the PTE plus both bookkeeping records (frame
+/// `FrameMapping` + window `SharedInstall`) inside the
 /// capability-space hold. RAX = 0 (RDX = installed HPA) / MAX.
+///
+/// A-D1-2: `SHAREDFRAME_MAP_HUGE` (bit 3 of map_flags, previously
+/// refused as unknown) installs ONE 2 MiB huge-PDE leaf instead —
+/// the page index must be 2 MiB-aligned within the window, the
+/// whole 512-page extent must resolve contiguously into one live
+/// 2 MiB FrameObject inside the delegated window, and `user_vaddr`
+/// must be 2 MiB-aligned. Flag absent ⇒ 4 KiB leaf semantics
+/// verbatim; UC/IoMem-backed extent refused either way.
 pub const SYS_SHAREDFRAME_MAP: u64 = 82;
 /// A-D1-1: batch-uninstall the window's user-space translations —
 /// RDI = shared-frame CPtr. The `owner_cspace_root` caller with WRITE
@@ -893,6 +912,14 @@ pub const CAP_RIGHT_ALL: u32 = 0x1F;
 pub const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub const FRAME_MAP_EXEC: u64 = 1 << 1;
 pub const FRAME_MAP_WC: u64 = 1 << 2;
+/// A-D1-2: `SYS_SHAREDFRAME_MAP`-only flag bit — when set, the door
+/// installs one 2 MiB huge-PDE leaf over a contiguous 512-page,
+/// 2 MiB-aligned extent of the delegated window backed by one live
+/// 2 MiB `FrameObject` at a 2 MiB-aligned `user_vaddr`. Deliberately
+/// not part of `FRAME_MAP_KNOWN_BITS` (which lives kernel-side):
+/// sibling map doors (SYS_FRAME_MAP, MAP_ANON, DMA) keep refusing
+/// bit 3 as an unknown flag.
+pub const SHAREDFRAME_MAP_HUGE: u64 = 1 << 3;
 
 // ── Retype Object Size Bits ────────────────────────────────────────
 

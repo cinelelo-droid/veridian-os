@@ -89,6 +89,14 @@ mod tests {
             vmm::TRANSLATIONS.monitor_key(),
             RANK_TRANSLATIONS,
         );
+        // A-D1-2 (w3-sharedframe-2mib): the huge-leaf table is only
+        // ever acquired after TRANSLATIONS in any nested walk — it
+        // sits one rank above it.
+        om::register(
+            "HUGE_TRANSLATIONS",
+            vmm::HUGE_TRANSLATIONS.monitor_key(),
+            RANK_TRANSLATIONS + 1,
+        );
         om::register("EDIT_EVENTS", vmm::EDIT_EVENTS.monitor_key(), RANK_LEAF);
         om::register("PMM", PMM.monitor_key(), RANK_PMM);
         for i in 0..scheduler::MAX_THREADS {
