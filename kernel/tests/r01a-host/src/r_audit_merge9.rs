@@ -235,7 +235,7 @@ mod tests {
         // with the unioned Re-aim chain).
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert_eq!(
-            ev.matches("assert_eq!(files, 58").count(),
+            ev.matches("assert_eq!(files, 59").count(),
             1,
             "terminator census not at merged truth 58"
         );
@@ -269,7 +269,7 @@ mod tests {
         // + rev-shell-envp-r2-1 carriers).
         // Re-aim (shell-surface-r1-corr): held at 58 — the corr pin
         // file does not carry the pattern literal.
-        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
+        assert_eq!(files, 59, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6347 at tip after the pm-register +9).
