@@ -1,0 +1,103 @@
+TIMESTAMP: 2026-09-29T04:55Z
+RUNNER:    review lane — independent re-derivation of feat/w3-linux-guest-r2 (PR #53)
+BASE:      wave1/integration 175cde45 (merge-base at branch)
+BRANCH: rev/w3-linux-guest-r2 (off feat tip c36cde67)
+COMMITS:   (see git log rev/w3-linux-guest-r2)
+VERDICT:   REVISE — 0c/0M/2m/3n. All load-bearing claims re-derive on the
+           merged-tip evidence (release carrier reran 3/3 with teardown marker
+           + byte-identical exit matrix; KV-U-1 park reproduces under debug
+           rep on this host; parked /init bound holds at source; lane grammar
+           clean; zero production bytes). REVISE for evidence-class wording
+           only: KV-U-1's gdb attach trail is asserted-not-committed (m), its
+           "leaked guard on a dead context" sub-mechanism is over-named vs the
+           committed wedge evidence (m), and three honest-bound wording nits
+           (n x3). Review doc: docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md.
+
+SCOPE
+ - docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md (new): verdict + claims (a)-(e)
+   re-derived + findings F-1..F-5 + independent re-execution section.
+ - kernel/tests/r01a-host/src/r_rev_w3_linux_guest_r2.rs (new, 14 pins):
+   8 re-derived green pins (runner contract, ordered release serial matrix,
+   rep sidecars+sha256, parked legs, KV-U-1 mechanism anchors, /init bound
+   clauses, evidence-class honesty, lane grammar + zero production bytes),
+   5 expected-red defect pins (one per finding), 1 bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_rev_w3_linux_guest_r2; at
+   END + sorted MODS/ROWS inserts.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row | rev-w3-linux-guest-r2 |
+   (census 463->464).
+ - ZERO production bytes honored — this review writes docs/tests/rows only;
+   no kernel/src|shared/src|init/src|bootloader/src|abi/ touch.
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm crw-rw-rw-; kvm_intel nested=Y; Xeon Platinum 8375C; QEMU 6.2.0;
+ OVMF_CODE_4M/VARS_4M. Payload rebuilt by tools/linux-guest/build.sh
+ (buildroot 2026.08 tarball sha256-pinned 87aaca41...):
+ bzImage 14,513,152 B HdrS@0x202; initramfs.cpio 1,881,600 B sha256
+ a932d87293893e90f9fd4cc0bb609241d1e1c6dcca373ee83ab13dba080858ac
+ (byte-identical to the initramfs hash W1's review cited as uncommitted).
+
+RE-EXECUTION EVIDENCE (this host, this lane's checkout, verbatim tails)
+ release rep1 --cpu 'Icelake-Server-v5,+invtsc,+vmx' (--release --smp 1
+   --memory 512 --timeout 200):
+   [QEMU] iteration 1 terminal_marker=observed sha256=da2997de0981b676eb0a738a92b2f5e84475d1a1c80ccf741026f751cb3b33c4
+   [QEMU] overall terminal-marker misses=0
+ release rep2 --cpu 'Icelake-Server-v5,+invtsc,+vmx':
+   [QEMU] iteration 1 terminal_marker=observed sha256=c9233f7026400810a7c7e0d867f4fec67e2360bf1286bc86924442b9c2e33357
+   [QEMU] overall terminal-marker misses=0
+ release rep3 --cpu 'host':
+   [QEMU] iteration 1 terminal_marker=observed sha256=367d6a2339eebf23198ec295a8635e497b41575f3218ad60cf9b91a8449371b6
+   [QEMU] overall terminal-marker misses=0
+ Serial diffs vs committed logs: full exit matrix byte-identical on both cpu
+   models (VMCS controls pin=0x16 proc=0x852061f2 secondary=0x82 exit=0x36ffb
+   entry=0x11fb; exits 0xa/0x1e/0x1f/0x20/0x30/0xc in order + post-kick 0x30;
+   vcpu_run params; K-class marker; teardown line). Residual diffs are
+   phys-addr/timing nondeterminism (PML4/initrd addrs, PMM +-3 frames,
+   memory-map entry count, LAPIC ticks) + one serial interleave artifact
+   (vmm_smoke 'alive tid=' line splices with init's PM-lookup error in the
+   committed serials and my rep1; clean 'tid=9' in my reps 2-3).
+ debug rep1 --cpu 'Icelake-Server-v5,+invtsc,+vmx' (--timeout 200):
+   tail = [SCHED] Scheduler started / [TIMER DEBUG] cpu=0 tick=1..3 / silence
+   until runner timeout kill — KV-U-1 park REPRODUCES on identical tip
+   (no vmlaunch, no marker; no sidecar written per runner's miss flow).
+
+FINDINGS (severity, fix path, pin)
+ F-1 (m) gdb attach trail asserted but uncommitted -> commit the gdb batch /
+   serial sideband for the attach window; pin defect_m_w3lgr2_1_uncommitted_gdb_trail.
+ F-2 (m) 'leaked guard on a dead context' over-named: committed state proves
+   exactly one successful arm + continuous CORE_QUEUES[0] hold, but no
+   evidence discriminates the holder/dead-vs-wedged -> bound the sentence;
+   pin defect_m_w3lgr2_2_kvu1_mechanism_overnamed.
+ F-3 (n) 'no domain-side bzImage consumer exists' over-absolute:
+   vmm_smoke::boot (Phase 30.3 builders) is compiled via `mod boot;`
+   (main.rs:40) with zero call sites -> 'no consumer wired on this leg';
+   pin defect_n_w3lgr2_3_bzimage_consumer_overclaim.
+ F-4 (n) sideband 'ceases before the stall' asserted over a timestamp-free
+   capture + '50,006 Invalid read' folds in 2 writes (file: 50,004 reads +
+   2 writes @base + 4 reads @+0x14/+0x30 = 50,010) -> bound to file content;
+   pin defect_n_w3lgr2_4_sideband_temporal_bound.
+ F-5 (n) sidecar verbatim '6998 passed; 39 failed' stale vs reproduced
+   '6999 passed; 38 failed' at identical tip -> refresh the tail;
+   pin defect_n_w3lgr2_5_suite_verbatim_stale.
+
+LEGS
+ 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> Finished, 0 errors.
+ 2. bash tools/check-abi-freeze.sh -> PASS (frozen surface identical;
+    provenance walk verified; all manifest-touching transitions covered).
+ 3. host r01a suite -> (see GATES).
+ 4. tools/run-w3-linux-guest-r2.sh re-run -> release 3/3 marker-observed
+    (above) + debug 1/1 park reproduced (above).
+ 5. git diff --name-only 175cde45..c36cde67 -> 17 files, zero production
+    paths (verified in pin lane_grammar_and_zero_production_rederived).
+
+GATES: (verbatim tails)
+ gate 1 (host suite): test result: FAILED. 7006 passed; 45 failed;
+   19 ignored — 39 reds are the batched lane-head census class (incl.
+   r_w3_linux_guest_r2::evidence_and_bookkeeping, frozen at its own 463
+   and drifted by this review's +1 END row; integrator re-aims post-merge),
+   plus this lane's 5 expected-red defect pins (named in FINDINGS) and
+   review_bookkeeping (self-referential: greens on this sidecar's commit).
+   All 8 re-derived pins green.
+ gate 2 (abi freeze): PASS (verbatim above).
+ gate 3 (kernel check): cargo check -p veridian-kernel --target
+   x86_64-unknown-none -> Finished `dev` profile, 0 errors.

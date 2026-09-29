@@ -10812,6 +10812,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w2-sharedframe-d1): review pin file admitted sorted.
         "r_rev_w2_sharedframe_d1",
         "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
+        "r_rev_w3_linux_guest_r2", /* this lane's review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11396,6 +11397,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w2-sharedframe-d1): review ledger row admitted sorted.
         "| rev-w2-sharedframe-d1 |",
         "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
+        "| rev-w3-linux-guest-r2 |", /* this lane's review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13424,3 +13426,16 @@ pub mod r_corr_w2_choreo_pool_headroom;
 // docs/tracku/W3_LINUX_GUEST_R2.md. Decl appended at END — every
 // prior END-reaching reader carries the successor_admits hatch.
 pub mod r_w3_linux_guest_r2;
+
+// Lane `rev/w3-linux-guest-r2` — hostile independent review of
+// feat/w3-linux-guest-r2 (PR #53, base wave1/integration). Verdict
+// REVISE — 0c/0M/2m/3n: every ran/parked claim re-derived on the
+// merged-tip evidence (release VMCS matrix verbatim ×3, KV-U-1 park
+// shape, sha256s, zero production bytes) but the doc asserts an
+// uncommitted gdb trail and over-names the KV-U-1 mechanism class.
+// Pins at kernel/tests/r01a-host/src/r_rev_w3_linux_guest_r2.rs;
+// sidecar at kernel/logs/solo-integration/rev-w3-linux-guest-r2.cmd.txt;
+// doc at docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_w3_linux_guest_r2;
