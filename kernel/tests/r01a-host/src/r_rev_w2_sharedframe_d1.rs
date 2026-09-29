@@ -279,7 +279,7 @@ mod tests {
             "SYS_SHAREDFRAME_MAP: u64 = 82",
             "SYS_SHAREDFRAME_UNMAP: u64 = 83",
             "A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md",
-            "arms = 81" /* Re-aim (merge-w2-sharedframe-d1+sregs): sregs 78 + 3 sharedframe arms */,
+            "arms = 82" /* Re-aim (w3-sharedframe-protect): +1 — SYS_SHAREDFRAME_PROTECT armed */ /* Re-aim (merge-w2-sharedframe-d1+sregs): sregs 78 + 3 sharedframe arms */,
             "members = 84",
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");
@@ -423,7 +423,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
+            rows, 460 /* Re-aim (w3-sharedframe-protect): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
             "TRACK-U row census drifted"
         );
         let _ = repo_root();

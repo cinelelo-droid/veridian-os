@@ -568,6 +568,13 @@ pub mod mm {
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
 
+        /// A-D1-4: PTE flag bits per (vspace_root, vaddr) — recorded so
+        /// the w3-sharedframe-protect pins observe the door's rights
+        /// rewrite (map seeds the word, `reprotect_page_expect` swaps
+        /// it under the same edit hold).
+        pub static TRANSLATION_FLAGS: Mutex<BTreeMap<(u64, u64), u64>> =
+            Mutex::new(BTreeMap::new());
+
         /// Phase 21.2 mirror of production `PAGE_TABLE_EDIT_LOCK`
         /// (`kernel/src/mm/vmm.rs:217`, F-20-3): every PTE edit and every
         /// `destroy_vspace` walk serialize against it, so a map can never
@@ -764,6 +771,26 @@ pub mod mm {
             }
         }
 
+        /// A-D1-4 mirrors: `bits`/`contains` so the mounted door builds
+        /// and the model reprotect records the swapped word.
+        impl PageFlags {
+            pub const fn bits(self) -> u64 {
+                self.0
+            }
+
+            pub const fn contains(self, other: Self) -> bool {
+                (self.0 & other.0) == other.0
+            }
+        }
+
+        /// A-D1-4 mirror of the kernel's conditional-leaf outcome.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum ExpectReprotect {
+            Reprotected(PhysAddr),
+            Absent,
+            PhysMismatch(PhysAddr),
+        }
+
         pub struct PageTableManager {
             pml4_phys: PhysAddr,
         }
@@ -781,9 +808,12 @@ pub mod mm {
                 &mut self,
                 virt: VirtAddr,
                 phys: PhysAddr,
-                _flags: PageFlags,
+                flags: PageFlags,
             ) -> Result<(), &'static str> {
                 self.seed_page(virt, phys);
+                TRANSLATION_FLAGS
+                    .lock()
+                    .insert((self.pml4_phys.as_u64(), virt.as_u64()), flags.bits());
                 Ok(())
             }
 
@@ -819,6 +849,9 @@ pub mod mm {
                     .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
                     .map(PhysAddr::new)
                     .ok_or(UnmapError::NotMapped)?;
+                TRANSLATION_FLAGS
+                    .lock()
+                    .remove(&(self.pml4_phys.as_u64(), virt.as_u64()));
                 if SHOOTDOWN_WEDGED.load(core::sync::atomic::Ordering::Relaxed) {
                     return Err(UnmapError::ShootdownFailed(
                         crate::mm::tlb::TlbShootdownError::Timeout,
@@ -833,6 +866,39 @@ pub mod mm {
                     .get(&(self.pml4_phys.as_u64(), virt.as_u64()))
                     .copied()
                     .map(PhysAddr::new)
+            }
+
+            /// A-D1-4 mirror of production `reprotect_page_expect`
+            /// (F-MM-1-8): conditional leaf re-flag — phys-match +
+            /// flag swap under ONE `PAGE_TABLE_EDIT_LOCK` hold, then
+            /// the Protect shootdown (wedged ⇒ leaf already re-flagged
+            /// when `ShootdownFailed` returns, exactly like the real
+            /// flush ordering).
+            pub fn reprotect_page_expect(
+                &mut self,
+                virt: VirtAddr,
+                expected: PhysAddr,
+                new_flags: PageFlags,
+            ) -> Result<ExpectReprotect, UnmapError> {
+                assert!(
+                    !new_flags.contains(PageFlags::WRITABLE)
+                        || new_flags.contains(PageFlags::NO_EXECUTE),
+                    "reprotect_page_expect: W^X violation",
+                );
+                let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                let phys = match TRANSLATIONS.lock().get(&key).copied().map(PhysAddr::new) {
+                    Some(p) if p == expected => p,
+                    Some(p) => return Ok(ExpectReprotect::PhysMismatch(p)),
+                    None => return Ok(ExpectReprotect::Absent),
+                };
+                TRANSLATION_FLAGS.lock().insert(key, new_flags.bits());
+                if SHOOTDOWN_WEDGED.load(core::sync::atomic::Ordering::Relaxed) {
+                    return Err(UnmapError::ShootdownFailed(
+                        crate::mm::tlb::TlbShootdownError::Timeout,
+                    ));
+                }
+                Ok(ExpectReprotect::Reprotected(phys))
             }
 
             /// F-20-4 mirror of production `retry_vspace_shootdown`:
@@ -1035,6 +1101,7 @@ pub mod mm {
             }
             NEXT_VSPACE_GENERATION.store(1, core::sync::atomic::Ordering::SeqCst);
             TRANSLATIONS.lock().clear();
+            TRANSLATION_FLAGS.lock().clear();
             EDIT_EVENTS.lock().clear();
             EDIT_SEQ.store(0, core::sync::atomic::Ordering::SeqCst);
         }
@@ -10945,6 +11012,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w2_i3b_kvm_intel", /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
         "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
         "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
+        "r_w3_sharedframe_protect", /* Re-aim (w3-sharedframe-protect): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11474,6 +11542,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w2-i3b-kvm-intel |", /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
         "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
+        "| w3-sharedframe-protect |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -11568,11 +11637,11 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_263", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_586" /* Re-aim (w3-sharedframe-protect): +323 kernel/src LoC — A-D1-4 */, // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
 // Re-aim (merge class3-r2-corr): END-append union.
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_263", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_586" /* Re-aim (w3-sharedframe-protect): +323 kernel/src LoC — A-D1-4 */, // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -13367,3 +13436,13 @@ pub mod r_rev_w2_i3b_kvm_intel;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w2_i3b_kvm_intel;
+
+// Re-aim (w3-sharedframe-protect): the A-D1-4 demote-only rights door
+// for SharedFrame installs — `SYS_SHAREDFRAME_PROTECT` arms reserved
+// row 78 (the A-D1-1 named out-of-scope item). Pins at
+// kernel/tests/r01a-host/src/r_w3_sharedframe_protect.rs; amendment at
+// docs/ring0/decisions/A-D1-4-SHAREDFRAME-PROTECT.md; sidecar at
+// kernel/logs/solo-integration/w3-sharedframe-protect.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w3_sharedframe_protect;

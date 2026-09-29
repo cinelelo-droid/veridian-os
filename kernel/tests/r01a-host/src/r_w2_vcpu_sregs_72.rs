@@ -82,10 +82,10 @@ mod tests {
             "space.vcpu_sregs(caller_root, frame.rdi, frame.rsi, frame.rdx, frame.r10)"
         ));
         assert!(src.contains(
-            "crate::syscall::abi::SYS_DEVICE_RESERVED_78\n        | crate::syscall::abi::SYS_DEVICE_RESERVED_79 =>"
-        ));
+            "crate::syscall::abi::SYS_DEVICE_RESERVED_79 =>"
+        )); /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — the reserved alternation is 79 alone */
         let reserved = src
-            .find("crate::syscall::abi::SYS_DEVICE_RESERVED_78\n        | crate::syscall::abi::SYS_DEVICE_RESERVED_79 =>")
+            .find("crate::syscall::abi::SYS_DEVICE_RESERVED_79 =>")
             .expect("reserved alternation");
         let rwin = &src[reserved - 400..reserved];
         assert!(rwin.contains("Re-aim (A-30-1)"));
@@ -299,6 +299,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): merged census */ /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 460 /* Re-aim (w3-sharedframe-protect): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): merged census */ /* this lane's END row */, "TRACK-U row census drifted");
     }
 }

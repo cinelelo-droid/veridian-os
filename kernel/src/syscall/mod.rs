@@ -6828,9 +6828,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         // device rows refuse typed — same claim ⇒ same shape as the
         // 67..=69 reserved arm, never the `_` tail's untyped `u64::MAX`.
         // Re-aim (A-30-1): row 72 left the alternation — its sregs
-        // door armed it at the first K-capable phase.
-        crate::syscall::abi::SYS_DEVICE_RESERVED_78
-        | crate::syscall::abi::SYS_DEVICE_RESERVED_79 => {
+        // door armed it at the first K-capable phase. Re-aim (A-D1-4):
+        // row 78 left the alternation — the SharedFrame protect door
+        // armed it.
+        crate::syscall::abi::SYS_DEVICE_RESERVED_79 => {
             crate::serial_println!(
                 "[DEVICE] syscall {} not implemented in this step",
                 syscall_num
@@ -7090,6 +7091,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_UNMAP: {:?}", err);
+                    err.as_return_code()
+                }
+            }
+        }
+        abi::SYS_SHAREDFRAME_PROTECT => {
+            // A-D1-4: RDI = SharedFrame CPtr (WRITE), RSI = the window
+            // page's gpa_base, RDX = the new FRAME_MAP_* rights word —
+            // demote-only (widening refuses); EXEC refuses outright.
+            // RDX = installs re-protected.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_PROTECT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_protect(caller_root, frame.rdi, frame.rsi, frame.rdx) {
+                Ok(protected) => {
+                    frame.rdx = protected;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_PROTECT: {:?}", err);
                     err.as_return_code()
                 }
             }

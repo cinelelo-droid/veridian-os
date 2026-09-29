@@ -343,7 +343,8 @@ mod tests {
             // A-36-2 — the reserved span narrowed to 78–79.
             "| 76 | `SYS_VCPU_KICK` (**ALLOCATED** — A-36-1, Phase 36.1)",
             "| 77 | `SYS_INTERRUPT_MSI_BIND` (**ALLOCATED** — A-36-2, Phase 36.3)",
-            "| 78–79 | reserved",
+            "| 78 | `SYS_SHAREDFRAME_PROTECT` (**ALLOCATED** — A-D1-4)", /* Re-aim (w3-sharedframe-protect): row 78 armed — reserved span narrows to 79 */
+            "| 79 | reserved",
         ] {
             assert!(
                 contract.contains(needle),

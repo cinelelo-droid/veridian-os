@@ -185,7 +185,8 @@ mod tests {
             "`u64::MAX-19` and below are **free/reserved**",
             "| 76 | `SYS_VCPU_KICK` (**ALLOCATED** — A-36-1, Phase 36.1)",
             "| 77 | `SYS_INTERRUPT_MSI_BIND` (**ALLOCATED** — A-36-2, Phase 36.3)",
-            "| 78–79 | reserved",
+            "| 78 | `SYS_SHAREDFRAME_PROTECT` (**ALLOCATED** — A-D1-4)", /* Re-aim (w3-sharedframe-protect): row 78 armed — cell split */
+            "| 79 | reserved",
             "**bounded extension:** Phase-36.4 architect ruling",
             "MSIX_MSG_CTRL_DOOR_MASK",
             "0xC000_0000",
@@ -197,7 +198,7 @@ mod tests {
             "DQ-33-4's pt-shadow excision is lifted",
             "readback=0x80018411",
             "re-arms the vector's binding",
-            "67–69, 72, 78–79",
+            "67–69, 79, 84+", /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — deferred band re-scoped */
         ] {
             assert!(
                 abi.contains(needle),

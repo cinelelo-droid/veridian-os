@@ -290,6 +290,22 @@ pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 /// compatibility-format message).
 pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
+/// `SYS_SHAREDFRAME_PROTECT` (A-D1-4, row 78 — the demote-only
+/// rights door for live SharedFrame installs; the A-D1-1 named
+/// out-of-scope item). The `SYS_DEVICE_RESERVED_78` name stays
+/// pinned.
+///
+///   RDI = shared-frame CPtr (WRITE), RSI = the window page's
+///   gpa_base (4 KiB-aligned, inside the minted span), RDX = the new
+///   `FRAME_MAP_*` rights word — demote-only: a bit no live install
+///   of the page carries refuses; `FRAME_MAP_EXEC` refuses outright.
+///   RAX = 0 (RDX = installs re-protected) / MAX.
+/// Walks the page's install records under the `CAP_SPACE` hold and
+/// rewrites each live PTE's rights bits through
+/// `reprotect_page_expect` (the F-MM-1-8 conditional re-flag);
+/// the paired `FrameMapping`/`SharedInstall` `map_flags` update in
+/// the same pass. Stale records drop, unproven owners fail closed.
+pub const SYS_SHAREDFRAME_PROTECT: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 
 /// ADR-0013 (exit-status channel): row 80 — the first additive

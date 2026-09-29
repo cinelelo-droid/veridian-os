@@ -33,8 +33,8 @@ mod tests {
             "manifest must carry the frozen dispatch membership (84 members; Re-aim (w2-sharedframe-d1): +3)"
         );
         assert!(
-            manifest.contains("arms = 81"),
-            "manifest must carry the frozen arm count (81 arms: 78 + 3 A-D1-1 sharedframe doors; Re-aim (merge-w2-sharedframe-d1+sregs))"
+            manifest.contains("arms = 82") /* Re-aim (w3-sharedframe-protect): +1 SYS_SHAREDFRAME_PROTECT door arm */,
+            "manifest must carry the frozen arm count (82 arms: 79 + 3 A-D1-1 sharedframe doors; Re-aim (w3-sharedframe-protect): +1 row-78 door // Re-aim (merge-w2-sharedframe-d1+sregs))"
         );
         let rows = manifest.lines().filter(|l| l.starts_with("row ")).count();
         assert_eq!(rows, 75, "manifest must enumerate the 75 implemented rows"); // Re-aim (w2-sharedframe-d1): rows 81–83 carry their §3 fields in the A-D1-1 record, not the §3 table (same disposition as row 80 → ADR-0013)
@@ -42,7 +42,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("reserved "))
             .count();
-        assert_eq!(reserved, 5 /* Re-aim (merge-w2-vcpu-sregs-72): row 72 implemented */, "manifest must enumerate the 5 reserved rows");
+        assert_eq!(reserved, 4 /* Re-aim (w3-sharedframe-protect): row 78 armed — 67–69, 79 remain */ /* Re-aim (merge-w2-vcpu-sregs-72): row 72 implemented */, "manifest must enumerate the 4 reserved rows");
         assert!(
             manifest.contains("[amendments") && manifest.contains("[decisions"),
             "manifest must carry the amendment-marker sections"

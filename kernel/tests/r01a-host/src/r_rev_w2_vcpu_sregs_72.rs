@@ -454,11 +454,11 @@ mod tests {
             "row-72 arm lost"
         );
         assert!(
-            disp.contains("SYS_DEVICE_RESERVED_78")
-                && disp.contains("SYS_DEVICE_RESERVED_79")
+            disp.contains("SYS_DEVICE_RESERVED_79")
+                && !disp.contains("SYS_DEVICE_RESERVED_78")
                 && !disp.contains("SYS_DEVICE_RESERVED_72 |")
                 && !disp.contains("| crate::syscall::abi::SYS_DEVICE_RESERVED_72"),
-            "reserved alternation mis-aimed"
+            "reserved alternation mis-aimed" /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — RESERVED_79 is the only member */
         );
         // The arm's register map: vcpu/op/sreg_id/value in, RDX out.
         assert!(
@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn amendment_artifacts_reverified() {
         let manifest = read_anchor(MANIFEST);
-        for needle in ["arms = 81" /* Re-aim (merge-w2-sharedframe-d1+sregs): 78 + 3 sharedframe arms */, "members = 84" /* Re-aim (merge-w2-sharedframe-d1+sregs) */, "a-30-1"] {
+        for needle in ["arms = 82" /* Re-aim (w3-sharedframe-protect): +1 — SYS_SHAREDFRAME_PROTECT armed */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 78 + 3 sharedframe arms */, "members = 84" /* Re-aim (merge-w2-sharedframe-d1+sregs) */, "a-30-1"] {
             assert!(manifest.contains(needle), "manifest lost `{needle}`");
         }
         let dec = read_anchor(DECISION);
@@ -602,6 +602,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 460 /* Re-aim (w3-sharedframe-protect): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* this lane's END row */, "TRACK-U row census drifted");
     }
 }

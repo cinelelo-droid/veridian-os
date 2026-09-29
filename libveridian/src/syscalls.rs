@@ -992,6 +992,42 @@ pub fn sharedframe_map(
     if ret == 0 { Ok(hpa) } else { Err(ret) }
 }
 
+/// A-D1-4 (row 78): tighten the rights of every LIVE install of one
+/// window page — `gpa_base` names the page inside the minted span
+/// (4 KiB-aligned); `rights` is the `FRAME_MAP_*` word the installs
+/// drop to. Demote-only: WRITE on the cap required, a bit no live
+/// install carries refuses, `FRAME_MAP_EXEC` refuses outright —
+/// read-only demotion is the honest first semantics. Refuses when the
+/// page has no installs; a shootdown failure refuses with committed
+/// demotions persisted. On success returns the installs re-protected.
+#[inline(always)]
+pub fn sharedframe_protect(sf_cptr: u64, gpa_base: u64, rights: u64) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut protected: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SHAREDFRAME_PROTECT => ret,
+            in("rdi") sf_cptr,
+            in("rsi") gpa_base,
+            // rdx is kernel-written across the boundary (installs
+            // re-protected) — inout so LLVM cannot cache a stale value.
+            inout("rdx") rights => protected,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 { Ok(protected) } else { Err(ret) }
+}
+
 /// A-D1-1 (row 83): batch-uninstall the window's user-space
 /// translations. The `owner_cspace_root` caller with WRITE sweeps every
 /// install; a non-owner with REVOKE sweeps only the installs its own

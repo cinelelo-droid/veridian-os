@@ -112,7 +112,8 @@ mod tests {
             "SYS_DMA_ATTACH_DEVICE", "SYS_DMA_DETACH_DEVICE",
             "SYS_DMA_RESERVED_67", "SYS_DMA_RESERVED_68",
             "SYS_DMA_RESERVED_69", "SYS_VCPU_SREGS", /* Re-aim (merge-w2-vcpu-sregs-72): A-30-1 armed row 72 — member now the served door */
-            "SYS_DEVICE_RESERVED_78", "SYS_DEVICE_RESERVED_79",
+            "SYS_SHAREDFRAME_PROTECT", /* Re-aim (w3-sharedframe-protect): A-D1-4 armed row 78 — member now the served door */
+            "SYS_DEVICE_RESERVED_79",
             "SYS_DEVICE_CLAIM",
             "SYS_INTERRUPT_MSI_BIND", "SYS_DEVICE_CFG",
             "SYS_TCB_EXIT_STATUS", /* Re-aim (exit-status-1): ADR-0013 row 80 */
@@ -138,8 +139,7 @@ mod tests {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
         for name in [
-            "SYS_DEVICE_RESERVED_78",
-            "SYS_DEVICE_RESERVED_79",
+            "SYS_DEVICE_RESERVED_79", /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — only 79 keeps the typed-refusal arm */
         ] {
             assert!(
                 members.iter().any(|m| m == name),
@@ -152,7 +152,7 @@ mod tests {
         let kf: String = src.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
             kf.contains(
-                "crate::syscall::abi::SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"
+                "crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{" /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — alternation narrowed to 79 */
             ),
             "the 78|79 typed alternation moved"
         );
@@ -306,7 +306,7 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 91 /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
+        assert_eq!(total, 92 /* Re-aim (w3-sharedframe-protect): +1 — A-D1-4 row 78 twin name */ /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
         assert_eq!(rows.len(), 84 /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (exit-status-1) */, "distinct rows");
         for r in 0..=83u64 /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ /* Re-aim (exit-status-1) */ {
             assert!(rows.contains_key(&r), "row {r} missing");
@@ -316,7 +316,7 @@ mod tests {
             .filter(|(_, v)| v.len() == 2)
             .map(|(r, _)| *r)
             .collect();
-        assert_eq!(dual, vec![71, 72, 73, 74, 75, 76, 77]); // Re-aim (merge-w2-vcpu-sregs-72): row 72 armed, both twins
+        assert_eq!(dual, vec![71, 72, 73, 74, 75, 76, 77, 78]); // Re-aim (w3-sharedframe-protect): row 78 armed, kept RESERVE_78 alias // Re-aim (merge-w2-vcpu-sregs-72): row 72 armed, both twins
     }
 
     /// `SyscallFrame` carries no `r11` field — R11 is clobbered by the
