@@ -332,6 +332,23 @@ mod tests {
         space.dma_domain_object_mut(dom_id).unwrap().iommu_domain = Some(3);
     }
 
+    /// Re-aim (corr-w7-iommu-multi-device): entry-level member stamp —
+    /// the F-3 anchor-membership consult reads the handoff entry's
+    /// `iommu_domain`; plant the bound DID (3, matching `stamped`)
+    /// the production attach path guarantees.
+    fn stamped_member(bdf: Bdf) {
+        let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+        let mut stamped = false;
+        for entry in table.iter_mut().flatten() {
+            if entry.bdf == bdf {
+                entry.iommu_domain = Some(crate::iommu::DmaDomainId(3));
+                stamped = true;
+            }
+        }
+        assert!(stamped);
+    }
+
+
     /// The shared fixture: bound window, one WRITE install, stamped
     /// domain, programmed device — returns the ids the assertions need.
     fn bound_programmed_install(
@@ -359,6 +376,10 @@ mod tests {
             .expect("RW install");
         stamped(space, dom_id);
         let dev_cptr = device_cap(space, destination, 11);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(1)
@@ -457,6 +478,10 @@ mod tests {
         assert_eq!(space.test_sharedframe_install_count(sf_id), 1);
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0),

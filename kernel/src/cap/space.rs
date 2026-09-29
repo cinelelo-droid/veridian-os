@@ -240,10 +240,13 @@ const MAX_SHARED_NARROWED_BOUNDS: usize = MAX_REGISTRY_SHARED_FRAMES * 4;
 /// device-set — every device carrying the bound DID's live assignment.
 /// Every member of a claim domain's assignment arrives through a
 /// `VirtioDevice` cap, so the VirtIO handoff table's bound
-/// (`virtio::handoff::MAX_VIRTIO_DEVICES` = 4) caps any set the door
-/// can mint; the literal keeps `SharedFrameObject` buildable in
-/// profiles without the virtio surface.
+/// (`virtio::handoff::MAX_VIRTIO_DEVICES`) caps any set the door can
+/// mint; the literal keeps `SharedFrameObject` buildable in profiles
+/// without the virtio surface, and the compile-time tie below refuses
+/// a table widening that would silently narrow the door's record.
 const MAX_DMA_PROGRAMMED_DEVICES: usize = 4;
+#[cfg(any(feature = "virtio", test))]
+const _: () = assert!(crate::virtio::handoff::MAX_VIRTIO_DEVICES <= MAX_DMA_PROGRAMMED_DEVICES);
 
 /// F-30-06-1 / 31.8: `destroy_cspace` Phase-2 candidate-table bound.
 /// Sized past the whole registry population (256+256+256+256+256+12288
@@ -8685,13 +8688,35 @@ impl CapabilitySpace {
                     .filter(|install| self.slot_matches_handle(CapType::Frame, install.frame))
                     .count() as u64
             };
-            // A-D1-11's set sweep, modeled: the anchor is always a
-            // recorded member — its live-assignment provenance is the
-            // production consult the fixture cannot plant — and the
-            // remaining members are the ACTIVE handoff entries stamped
-            // with the bound DID (pins stamp `entry.iommu_domain` to
-            // model the attach). The whole set lands in the proof
-            // record, exactly as the production arm writes it.
+            // A-D1-11's set sweep, modeled: membership is the
+            // `entry.iommu_domain` stamp — the same evidence the pins
+            // plant for every other member — so the anchor's own stamp
+            // is consulted first (production's `assignment_domain(bdf)
+            // != did` refusal, mirrored: an anchor stamped to another
+            // DID never mints a record). The remaining members are the
+            // ACTIVE handoff entries stamped with the bound DID, and
+            // an over-bound set refuses records-first exactly like the
+            // production arm — never silently truncated.
+            let anchor_member = crate::virtio::handoff::with_entry(
+                device_cap.object_ref,
+                |entry| entry.iommu_domain == Some(did),
+            )
+            .unwrap_or(false);
+            if !anchor_member {
+                return Err(DmaDomainError::InvalidState(
+                    "device is not attached to the window's bound dma domain",
+                ));
+            }
+            if crate::virtio::handoff::devices_in_iommu_domain(did)
+                .iter()
+                .flatten()
+                .count()
+                > MAX_DMA_PROGRAMMED_DEVICES
+            {
+                return Err(DmaDomainError::InvalidState(
+                    "bound device-set exceeds the program record bound",
+                ));
+            }
             let mut packed_devices: heapless::Vec<u32, MAX_DMA_PROGRAMMED_DEVICES> =
                 heapless::Vec::new();
             let _ = packed_devices.push(pack_dma_device_bdf(bdf));
@@ -8699,7 +8724,7 @@ impl CapabilitySpace {
                 .iter()
                 .flatten()
             {
-                if *member != bdf && !packed_devices.is_full() {
+                if *member != bdf {
                     let _ = packed_devices.push(pack_dma_device_bdf(*member));
                 }
             }
@@ -9640,10 +9665,13 @@ impl CapabilitySpace {
             .unwrap_or(None);
         // The hardware twin drains and re-plants at the narrowed
         // word — `map_domain_iova`'s in-hold assignment re-check (the
-        // m-35-2 stale-stamp guard) fails a detached device closed.
+        // m-35-2 stale-stamp guard).
         // A-D1-11: the re-plant runs through the first still-assigned
-        // member of the recorded device-set; every recorded member
-        // failing leaves the row drained (the detached case verbatim).
+        // member of the recorded device-set, discriminating the guard
+        // the commit leg carries — `PermissionDenied` (a detached
+        // member) tries the next member, every other error fails
+        // closed verbatim. Every recorded member failing leaves the
+        // row drained (the detached case verbatim).
         let _ = stamped_did;
         #[cfg(all(feature = "iommu-program", not(test)))]
         if let Some(did) = stamped_did {
@@ -9663,7 +9691,7 @@ impl CapabilitySpace {
                     .map(|f| f.phys_base().as_u64())
                 {
                     for member in members.iter().flatten() {
-                        if crate::iommu::map_domain_iova(
+                        match crate::iommu::map_domain_iova(
                             unpack_dma_device_bdf(*member),
                             did,
                             crate::iommu::Iova(dma.mapping.iova),
@@ -9673,10 +9701,10 @@ impl CapabilitySpace {
                                 read: true,
                                 write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
                             },
-                        )
-                        .is_ok()
-                        {
-                            break;
+                        ) {
+                            Ok(()) => break,
+                            Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                            Err(_) => break,
                         }
                     }
                 }
