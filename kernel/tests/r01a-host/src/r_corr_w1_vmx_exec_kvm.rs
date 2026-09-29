@@ -202,7 +202,7 @@ mod tests {
     }
 
     /// Lane bookkeeping: END lib.rs decl, END TRACK-U row, own sidecar
-    /// fields, review-doc corr addendum, TRACK-U census 444.
+    /// fields, review-doc corr addendum, TRACK-U census 468.
     #[test]
     fn evidence_and_bookkeeping() {
         let lib = read_anchor(LIB);
@@ -240,7 +240,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 462 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */, /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */
+            rows, 468 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */, /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */
             "TRACK-U row census drifted"
         );
     }

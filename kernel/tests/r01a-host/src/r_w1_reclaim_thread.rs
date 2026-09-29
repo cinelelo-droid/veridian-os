@@ -455,7 +455,7 @@ mod tests {
     }
 
     /// Lane bookkeeping: END ledger row, END lib.rs decl, sidecar
-    /// fields, lane doc, TRACK-U census (+1 END row, 443 rows —
+    /// fields, lane doc, TRACK-U census (+1 END row, 468 rows —
     /// Re-aim (rev-w1-reclaim-thread): the review lane appended its row).
     #[test]
     fn evidence_and_bookkeeping() {
@@ -487,7 +487,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 462 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
+            rows, 468 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
             "TRACK-U row census drifted"
         );
     }

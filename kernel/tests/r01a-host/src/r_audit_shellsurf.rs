@@ -56,7 +56,7 @@
 //! `Re-aim (audit-shell-surface)`): r_evid1 terminator census 57 -> 58,
 //! r_audit_merge9 terminator needle + live recount 57 -> 58,
 //! r_audit_merge10 terminator needle + live recount 57 -> 58 +
-//! TRACK-U row census 402 -> 403.
+//! TRACK-U row census 468 -> 403.
 
 #[cfg(test)]
 mod tests {

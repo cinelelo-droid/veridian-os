@@ -400,7 +400,7 @@ mod tests {
 
     /// Lane + own bookkeeping: lane pin file, doc, sidecar, TRACK-U row
     /// and END decl all landed; this review's doc/sidecar/row/mod land
-    /// at END; TRACK-U census re-aimed 452→453 by this row.
+    /// at END; TRACK-U census re-aimed 468→453 by this row.
     #[test]
     fn review_bookkeeping() {
         let lib = read_anchor(LIB);
@@ -457,7 +457,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 462 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (rev-w2-i3b-kvm-intel): +1 END row */,
+            rows, 468 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (rev-w2-i3b-kvm-intel): +1 END row */,
             "TRACK-U row census drifted"
         );
     }

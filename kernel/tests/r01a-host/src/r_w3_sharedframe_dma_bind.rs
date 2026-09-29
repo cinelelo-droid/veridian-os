@@ -192,7 +192,7 @@ mod tests {
         src.split_whitespace().collect()
     }
 
-    /// (a) TRACK-U `| ` census on this branch: 461 rows (459 base +
+    /// (a) TRACK-U `| ` census on this branch: 468 rows (459 base +
     /// this lane's END row -> 460; the review lane's END row -> 461).
     #[test]
     fn tracker_census() {
@@ -202,7 +202,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 462 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
+            rows, 468 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger

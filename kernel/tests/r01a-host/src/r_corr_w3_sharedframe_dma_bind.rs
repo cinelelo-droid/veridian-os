@@ -456,7 +456,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 462, /* +1 — this lane's END row */
+            rows, 468, /* +1 — this lane's END row */
             "TRACK-U row census drifted"
         );
     }

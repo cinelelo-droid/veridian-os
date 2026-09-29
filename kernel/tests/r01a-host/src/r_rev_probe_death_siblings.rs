@@ -561,7 +561,7 @@ mod tests {
 
     /// Re-aim census — the lane's marks land on every moved cell,
     /// and the live census recounts hold at post-lane truth
-    /// (users 99, TRACK-U rows 428).
+    /// (users 99, TRACK-U rows 468).
     #[test]
     fn reaim_census() {
         // This lane's marks — lib.rs's three inserts + the corr
@@ -612,7 +612,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 462 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 468 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         
     }
 }

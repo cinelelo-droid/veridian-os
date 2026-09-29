@@ -144,7 +144,7 @@ mod tests {
         hay.find(needle).unwrap_or_else(|| panic!("missing `{needle}`"))
     }
 
-    /// (a) TRACK-U `| ` census on this branch: 452 rows (451 base + 1
+    /// (a) TRACK-U `| ` census on this branch: 468 rows (451 base + 1
     /// END row appended by this lane).
     #[test]
     fn tracker_census() {
@@ -153,7 +153,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 462 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 468 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

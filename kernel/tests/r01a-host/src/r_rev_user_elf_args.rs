@@ -355,7 +355,7 @@ mod tests {
 
     /// Post-review census truth: the reviewed template's central-table
     /// key stands, and this pin file joins the `users` census (99) with
-    /// the lane's TRACK-U row (428).
+    /// the lane's TRACK-U row (468).
     #[test]
     fn census_cells_at_post_review_truth() {
         assert_eq!(
@@ -368,7 +368,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 462 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 468 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         
     }
 

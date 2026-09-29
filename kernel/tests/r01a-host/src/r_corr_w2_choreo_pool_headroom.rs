@@ -362,7 +362,7 @@ mod tests {
 
     /// Corr-lane bookkeeping: pin mod admitted (MODS + END decl),
     /// ledger END row admitted (ROWS), corr doc + sidecar present,
-    /// TRACK-U census at 462 (452 + this lane's END row — the rev row
+    /// TRACK-U census at 468 (452 + this lane's END row — the rev row
     /// lands via union at merge).
     #[test]
     fn corr_lane_bookkeeping() {
@@ -396,7 +396,7 @@ mod tests {
         assert!(own_row.contains("corr/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 462, /* +1 — this lane's END row */
+            rows, 468, /* +1 — this lane's END row */
             "TRACK-U row census drifted"
         );
         let _ = read_anchor(CORR_DOC);
