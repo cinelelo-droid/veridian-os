@@ -153,7 +153,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 460 /* Re-aim (w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -515,7 +515,7 @@ mod tests {
             "SYS_SHAREDFRAME_MAP: u64 = 82",
             "SYS_SHAREDFRAME_UNMAP: u64 = 83",
             "A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md",
-            "arms = 81" /* Re-aim (merge-w2-sharedframe-d1+sregs): sregs 78 + 3 sharedframe arms */,
+            "arms = 82" /* Re-aim (merge-w2-sharedframe-d1+sregs): sregs 78 + 3 sharedframe arms */ /* Re-aim (w3-sharedframe-dma-bind): +1 A-D1-3 door */,
             "members = 84",
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");

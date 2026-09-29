@@ -159,7 +159,6 @@ mod tests {
         "SYS_DEVICE_RESERVED_76",
         "SYS_DEVICE_RESERVED_77",
         "SYS_DEVICE_RESERVED_78",
-        "SYS_DEVICE_RESERVED_79",
         "SYS_DMA_DOMAIN_SET_NOTIFY",
     ];
 

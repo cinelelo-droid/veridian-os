@@ -68,8 +68,9 @@ mod tests {
     }
 
     /// Dispatch: the `SYS_VCPU_SREGS` arm hands the row-71 register
-    /// shape to `space.vcpu_sregs`, and the reserved alternation is
-    /// re-aimed (72 consumed out of it; 78|79 keep the typed refusal).
+    /// shape to `space.vcpu_sregs`, and the reserved arm is
+    /// re-aimed (72 consumed out of it; 78 keeps the typed refusal
+    /// alone — Re-aim (w3-sharedframe-dma-bind): A-D1-3 armed 79).
     #[test]
     fn dispatch_arm_adjoined_and_reserved_alternation_re_aimed() {
         let src = read_anchor(MOD_RS);
@@ -82,11 +83,11 @@ mod tests {
             "space.vcpu_sregs(caller_root, frame.rdi, frame.rsi, frame.rdx, frame.r10)"
         ));
         assert!(src.contains(
-            "crate::syscall::abi::SYS_DEVICE_RESERVED_78\n        | crate::syscall::abi::SYS_DEVICE_RESERVED_79 =>"
-        ));
+            "crate::syscall::abi::SYS_DEVICE_RESERVED_78 =>"
+        ) /* Re-aim (w3-sharedframe-dma-bind): 79 armed by A-D1-3 — the alternation is 78 alone */);
         let reserved = src
-            .find("crate::syscall::abi::SYS_DEVICE_RESERVED_78\n        | crate::syscall::abi::SYS_DEVICE_RESERVED_79 =>")
-            .expect("reserved alternation");
+            .find("crate::syscall::abi::SYS_DEVICE_RESERVED_78 =>")
+            .expect("reserved typed-refusal arm");
         let rwin = &src[reserved - 400..reserved];
         assert!(rwin.contains("Re-aim (A-30-1)"));
     }
@@ -299,6 +300,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): merged census */ /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 460 /* Re-aim (w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): merged census */ /* this lane's END row */, "TRACK-U row census drifted");
     }
 }

@@ -111,14 +111,16 @@
 //! | `SYS_VCPU_SREGS` | vcpu_cptr | op | sreg_id | val_in | — | — | — | 0 (RDX=value, op 0) / MAX |
 //! | `SYS_DEVICE_CFG` | dev_cptr | offset | dir | value | — | — | — | 0 (RDX=dword, dir 0) / MAX |
 //! | `SYS_INTERRUPT_MSI_BIND` | dev_cptr | tbl_idx | notif_cptr | badge | out_slot | — | — | 0 (RDX=msg addr, R8=msg data) / MAX |
+//! | `SYS_SHAREDFRAME_DMA_BIND` | sf_cptr | domain_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_DERIVE` | gmem_cptr | dest_cn | dest_slot | gpa_base | len_pages | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_MAP` | sf_cptr | vspace (0=own) | user_vaddr | map_flags | page_idx | — | — | 0 (RDX=hpa) / MAX |
 //! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
-//! reserved-ignored. Reserved rows take no args: 67–69 and 72, 78–79
-//! return `SYS_ERR_DMA_UNSUPPORTED`.
+//! reserved-ignored. Reserved rows take no args: 67–69 and 78
+//! return `SYS_ERR_DMA_UNSUPPORTED`. (Row 72 armed at A-30-1;
+//! row 79 at A-D1-3.)
 //!
 //! †† ADR-0013: `SYS_PROCESS_EXIT` RDI was reserved-ignored pre-freeze
 //! (the arm reads no argument register); it now carries the caller's
@@ -133,6 +135,13 @@
 //! page's PTE plus its paired bookkeeping records inside the
 //! capability-space hold; `UNMAP` batch-sweeps installs under the
 //! frame-teardown consult discipline).
+//!
+//! A-D1-3: `SYS_SHAREDFRAME_DMA_BIND` takes row 79 — armed off the
+//! reserved slot (the `SYS_DEVICE_RESERVED_79` name stays pinned as
+//! an alias); a bound window's `MAP` installs each plant a
+//! domain-side `DmaMapping` record (iova = installed GPA) so its
+//! pages are DMA-visible under the domain's iommu context, and the
+//! window's unmap/destroy cascades release the domain rows.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -462,6 +471,14 @@ pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
+/// A-D1-3 (SharedFrame ↔ DMA domain, row 79 — armed off the kept
+/// `SYS_DEVICE_RESERVED_79` alias): bind the window into the domain.
+/// RDI = shared-frame CPtr (WRITE), RSI = domain CPtr (WRITE). Once
+/// bound, `SYS_SHAREDFRAME_MAP` installs each plant a domain-side
+/// `DmaMapping` (iova = installed GPA, R|W) — the window's pages
+/// become DMA-visible under the domain's iommu context — and the
+/// window's unmap/destroy cascades release them. RAX = 0 / MAX.
+pub const SYS_SHAREDFRAME_DMA_BIND: u64 = 79;
 
 /// ADR-0013 (exit-status channel): read and consume a dead thread's
 /// kernel-carried exit-status word. RDI = the TCB CPtr (READ right)

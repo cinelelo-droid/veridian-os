@@ -421,8 +421,9 @@ mod tests {
     /// (6) ABI twins + re-aim — both const copies carry the identical
     /// append (SYS_VCPU_SREGS=72, ops 0/1, ids 19–58, END=59), the
     /// dispatch arm consumes row 72, and the reserved alternation is
-    /// exactly `SYS_DEVICE_RESERVED_78 | SYS_DEVICE_RESERVED_79` (72
-    /// gone, nothing else orphaned). `SYS_DEVICE_RESERVED_72`'s const
+    /// exactly `SYS_DEVICE_RESERVED_78` (72 gone, nothing else
+    /// orphaned; Re-aim (w3-sharedframe-dma-bind): A-D1-3 armed 79 —
+    /// the reserved arm is 78 alone). `SYS_DEVICE_RESERVED_72`'s const
     /// stays declared in both twins — the named-not-consumed
     /// convention, not an orphan.
     #[test]
@@ -455,10 +456,10 @@ mod tests {
         );
         assert!(
             disp.contains("SYS_DEVICE_RESERVED_78")
-                && disp.contains("SYS_DEVICE_RESERVED_79")
+                && !disp.contains("SYS_DEVICE_RESERVED_79")
                 && !disp.contains("SYS_DEVICE_RESERVED_72 |")
                 && !disp.contains("| crate::syscall::abi::SYS_DEVICE_RESERVED_72"),
-            "reserved alternation mis-aimed"
+            "reserved arm mis-aimed" /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 armed 79 — only 78 stays reserved */
         );
         // The arm's register map: vcpu/op/sreg_id/value in, RDX out.
         assert!(
@@ -477,7 +478,7 @@ mod tests {
     #[test]
     fn amendment_artifacts_reverified() {
         let manifest = read_anchor(MANIFEST);
-        for needle in ["arms = 81" /* Re-aim (merge-w2-sharedframe-d1+sregs): 78 + 3 sharedframe arms */, "members = 84" /* Re-aim (merge-w2-sharedframe-d1+sregs) */, "a-30-1"] {
+        for needle in ["arms = 82" /* Re-aim (merge-w2-sharedframe-d1+sregs): 78 + 3 sharedframe arms */ /* Re-aim (w3-sharedframe-dma-bind): +1 A-D1-3 door */, "members = 84" /* Re-aim (merge-w2-sharedframe-d1+sregs) */, "a-30-1"] {
             assert!(manifest.contains(needle), "manifest lost `{needle}`");
         }
         let dec = read_anchor(DECISION);
@@ -602,6 +603,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 460 /* Re-aim (w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* this lane's END row */, "TRACK-U row census drifted");
     }
 }

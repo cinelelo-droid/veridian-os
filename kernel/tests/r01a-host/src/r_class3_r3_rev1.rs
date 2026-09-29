@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"152_263\"") /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */,
-            "central recount:kernel_loc drifted from 152_263"
+            lib.contains("\"recount:kernel_loc\" => \"152_589\"") /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */,
+            "central recount:kernel_loc drifted from 152_589 /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */"
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel
@@ -354,8 +354,8 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1273"), /* Re-aim (merge-w2-sharedframe-d1+sregs): +8 sharedframe +1 sregs MAX plumbing */
-            "u64::MAX census cell drifted from 1273"
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1274"), /* Re-aim (w3-sharedframe-dma-bind): +1 — SYS_ERR_DMA_UNSUPPORTED sentinel in the bind arm */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +8 sharedframe +1 sregs MAX plumbing */
+            "u64::MAX census cell drifted from 1274"
 
         );
         assert!(

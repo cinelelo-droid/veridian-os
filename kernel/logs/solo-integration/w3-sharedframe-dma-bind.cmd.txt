@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 759ecd37 (wave1/integration tip)
+BRANCH: feat/w3-sharedframe-dma-bind
+VERDICT: A-D1-3 landed — SYS_SHAREDFRAME_DMA_BIND (row 79, armed off
+         the kept SYS_DEVICE_RESERVED_79 alias): the A-D1-1 named
+         deferred item. A SharedFrame window bound into a DmaDomain
+         installs DMA-visible pages — every bound SYS_SHAREDFRAME_MAP
+         commit plants a domain-side DmaMapping (iova=installed GPA,
+         R|W) + dma_ref_count; unmap/destroy cascades release exactly
+         the planted rows (drop_shared_dma_record, generation-exact).
+         Door: sf cap WRITE + domain cap WRITE (A16-D-5); bind precedes
+         installation; sticky binding — same-domain idempotent,
+         different-live refuses, dead/recycled re-binds.
+SCOPE: kernel/src/cap/space.rs (SharedDmaInstall record,
+       SharedFrameObject.dma_binding + accessors, sharedframe_dma_bind
+       door, sharedframe_map bound consult/commit legs,
+       drop_shared_dma_record sweep leg, test_free_sharedframe helper),
+       kernel/src/syscall/{abi,mod}.rs, shared/src/syscall_abi.rs,
+       libveridian/src/syscalls.rs (sharedframe_dma_bind wrapper),
+       docs/ring0/decisions/A-D1-3-SHAREDFRAME-DMA-BIND.md,
+       docs/ring0/ABI-FREEZE-1.0.md (§2 census cells + §4 reserved
+       table + §13 row), conformance/abi-freeze-1.0.manifest.txt
+       (rebaked via --amend), host lib.rs (MODS/ROWS/END decl),
+       pins r_w3_sharedframe_dma_bind.rs + census re-aims
+       (152_263->152_589 ×123 files, space.rs 12_080->12_369,
+       syscalls.rs 1_897->1_922, const rows 91->92, SYS_ alphabet
+       110->111, u64::MAX census 1273->1274, r40_2 needle 89->90).
+OUT OF SCOPE (named in A-D1-3): hardware IOMMU programming of bound
+       pages (DID stamp consulted, never programmed); reclaim_pins
+       (installs are claim-ledger records, not pins); per-install
+       perms (always R|W); binding an IOMMU-bound or non-Created/
+       Active domain (refused).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+== host suite ==
+test result: ok. 7016 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 10.24s
+(r_w3_sharedframe_dma_bind::tests::* — 11 tests, all ok: tracker_census,
+bind_records_binding_and_refusal_shapes, bind_refuses_while_installs_live,
+bound_install_plants_domain_record, unbound_install_plants_no_domain_record,
+unmap_sweep_releases_domain_record, destroy_cascade_releases_domain_record,
+bound_map_refusal_shapes, domain_side_unmap_drops_record_cleanly,
+mechanism_source_shapes, census_cells_and_bookkeeping)
+
+== bash tools/check-abi-freeze.sh ==
+PASS (bound proof @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 319b9d94fb3c — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== cargo check -p veridian-kernel --target x86_64-unknown-none ==
+warning: `veridian-kernel` (bin "veridian-kernel") generated 543 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.21s

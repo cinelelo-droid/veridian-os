@@ -389,6 +389,17 @@ impl FrameObject {
     }
 }
 
+/// A-D1-3: the domain-side record a bound window's install planted —
+/// the `DmaDomain` it was committed under (generation-exact identity —
+/// a recycled domain slot can never be torn down as our record) plus
+/// the exact `DmaMapping` tuple, so the unmap/destroy cascades release
+/// precisely the row this install put down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SharedDmaInstall {
+    pub domain: ObjectHandle,
+    pub mapping: crate::dma_domain::DmaMapping,
+}
+
 /// A-D1-1: one installed user-space translation a `SharedFrame` window
 /// carries — the paired bookkeeping record to the backing `FrameObject`'s
 /// own `FrameMapping` entry. Both sides are written inside the same
@@ -411,6 +422,9 @@ pub(crate) struct SharedInstall {
     /// The CSpace root that ran `SYS_SHAREDFRAME_MAP` — the unmap door's
     /// non-owner sweep keys on it.
     pub mapper_cspace_root: ObjectHandle,
+    /// A-D1-3: the domain-side record this install planted when the
+    /// window carried a binding — `None` on unbound windows.
+    pub dma: Option<SharedDmaInstall>,
 }
 
 /// A-D1-1 `SharedFrame` — a GPA-scoped delegated window over one
@@ -439,6 +453,12 @@ pub struct SharedFrameObject {
     owner_cspace_root: ObjectHandle,
     /// Installed user-space translations (`SYS_SHAREDFRAME_MAP` commits).
     installed: [Option<SharedInstall>; MAX_SHARED_INSTALLS],
+    /// A-D1-3: the `DmaDomain` this window is bound into — recorded by
+    /// `SYS_SHAREDFRAME_DMA_BIND`, generation-checked at every consult
+    /// (`slot_matches_handle`), and never cleared while the object
+    /// lives (the same sticky discipline `bind_iommu_did` carries).
+    /// `None` = installs commit no domain-side records.
+    dma_binding: Option<ObjectHandle>,
 }
 
 impl SharedFrameObject {
@@ -456,6 +476,7 @@ impl SharedFrameObject {
             len_pages,
             owner_cspace_root,
             installed: [None; MAX_SHARED_INSTALLS],
+            dma_binding: None,
         }
     }
 
@@ -516,6 +537,18 @@ impl SharedFrameObject {
             }
         }
         false
+    }
+
+    /// A-D1-3: the domain this window was bound into. Liveness is a
+    /// consult (`slot_matches_handle`), not part of the record — a
+    /// dead domain's side was swept by its own free.
+    pub(crate) fn dma_binding(&self) -> Option<ObjectHandle> {
+        self.dma_binding
+    }
+
+    /// A-D1-3: stamp the domain binding — the door writes it once.
+    pub(crate) fn bind_dma_domain(&mut self, domain: ObjectHandle) {
+        self.dma_binding = Some(domain);
     }
 }
 
@@ -7172,6 +7205,57 @@ impl CapabilitySpace {
             ));
         }
 
+        // A-D1-3: a window bound into a DMA domain must be able to
+        // commit the paired domain-side record — every refusal shape
+        // lands pre-commit, never post (the F-20-5 discipline extended
+        // to the domain ledger). The iova is the installed page's GPA
+        // — a bound window makes its guest-RAM installs DMA-visible at
+        // the address the guest already programs.
+        let bound_domain = self
+            .sharedframe_object(sf_id)
+            .and_then(|sf| sf.dma_binding());
+        if let Some(domain_handle) = bound_domain {
+            if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
+                return Err(VmmError::InvalidMapping(
+                    "bound dma domain is dead or recycled",
+                ));
+            }
+            let domain = self
+                .dma_domain_object(domain_handle.id)
+                .ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?;
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(VmmError::InvalidMapping(
+                    "bound dma domain is not in a mappable lifecycle",
+                ));
+            }
+            // F-IOMMU-1-3 verbatim: a DID-stamped domain's claim-ledger
+            // view diverges from hardware SLPTs — no installs may
+            // touch it.
+            if domain.iommu_domain.is_some() {
+                return Err(VmmError::InvalidMapping(
+                    "bound dma domain is iommu-bound",
+                ));
+            }
+            if domain.mappings.is_full() {
+                return Err(VmmError::InvalidMapping(
+                    "bound dma domain mapping table full",
+                ));
+            }
+            if domain
+                .mappings
+                .iter()
+                .any(|m| m.iova < gpa + 4096 && gpa < m.iova + m.len)
+            {
+                return Err(VmmError::InvalidMapping(
+                    "bound dma domain iova overlap",
+                ));
+            }
+        }
+
         let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(target_vspace);
         if vmm
             .translate(crate::mm::address::VirtAddr::new(user_vaddr))
@@ -7213,6 +7297,50 @@ impl CapabilitySpace {
                 "frame mapping record capacity reached",
             ));
         }
+        // A-D1-3: a bound window's install plants the domain-side
+        // `DmaMapping` (iova = installed GPA, R|W) plus its
+        // `dma_ref_count` inside the same hold — the window's sweeps
+        // release it from `drop_shared_install_records`, and the
+        // domain's own free sweeps it from its side, after which the
+        // stale install record matches nothing and drops clean.
+        let dma_install = if let Some(domain_handle) = bound_domain {
+            let mapping = crate::dma_domain::DmaMapping {
+                iova: gpa,
+                frame_ref: frame_handle.id,
+                len: 4096,
+                perms: crate::dma_domain::DMA_PERM_READ
+                    | crate::dma_domain::DMA_PERM_WRITE,
+            };
+            let planted = self
+                .dma_domain_object_mut(domain_handle.id)
+                .map(|domain| domain.mappings.push(mapping).is_ok())
+                .unwrap_or(false);
+            if !planted {
+                let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+                if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                    frame.remove_mapping_exact(FrameMapping {
+                        vspace_root: target_vspace,
+                        vspace_generation,
+                        user_vaddr,
+                        map_flags,
+                        mapper_cspace_root: root_cnode,
+                        shootdown_pending: false,
+                    });
+                }
+                return Err(VmmError::InvalidMapping(
+                    "bound dma domain mapping table full",
+                ));
+            }
+            if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                frame.dma_ref_count += 1;
+            }
+            Some(SharedDmaInstall {
+                domain: domain_handle,
+                mapping,
+            })
+        } else {
+            None
+        };
         let install = SharedInstall {
             frame: frame_handle,
             vspace_root: target_vspace,
@@ -7220,14 +7348,19 @@ impl CapabilitySpace {
             user_vaddr,
             map_flags,
             mapper_cspace_root: root_cnode,
+            dma: dma_install,
         };
         let sf = self
             .sharedframe_object_mut(sf_id)
             .ok_or(VmmError::CapSpace("shared-frame object vanished"))?;
         if sf.add_install(install).is_err() {
             // Unreachable after the pre-check under this hold — unwind
-            // both committed halves rather than leave a record-less PTE.
+            // every committed record rather than leave a trace-less
+            // PTE or an orphan domain row.
             let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+            if let Some(dma) = install.dma {
+                self.drop_shared_dma_record(dma);
+            }
             if let Some(frame) = self.frame_object_mut(frame_handle.id) {
                 frame.remove_mapping_exact(FrameMapping {
                     vspace_root: target_vspace,
@@ -7299,6 +7432,117 @@ impl CapabilitySpace {
                 "an installed translation could not be removed",
             )),
         }
+    }
+
+    /// A-D1-3 `SYS_SHAREDFRAME_DMA_BIND` — row 79: bind the window
+    /// into a DMA domain so that later `SYS_SHAREDFRAME_MAP` installs
+    /// plant domain-side `DmaMapping` records (iova = installed GPA,
+    /// R|W) and the window's pages become DMA-visible under the
+    /// domain's iommu context. `RDI` = shared-frame CPtr (`WRITE`),
+    /// `RSI` = `DmaDomain` CPtr (`WRITE` — every domain-mutating door
+    /// gates `WRITE`; `GRANT` alone never authorizes a domain
+    /// mutation, A16-D-5). The binding is sticky on the object — once
+    /// recorded it is generation-checked at every consult and never
+    /// cleared (`bind_iommu_did`'s discipline): a same-domain re-bind
+    /// is idempotent, a re-bind against a *different live* domain
+    /// refuses, and only a dead/recycled domain makes the record
+    /// stale enough to re-bind. A window with live installs refuses —
+    /// bind precedes installation, so domain-table capacity and
+    /// overlap stay honest at map time (no retroactive planting).
+    /// The window's unmap/destroy cascades release each install's
+    /// domain row (`drop_shared_dma_record`); the domain's own
+    /// teardown is symmetric from its side and leaves the window's
+    /// record stale-but-safe.
+    pub(crate) fn sharedframe_dma_bind(
+        &mut self,
+        root_cnode: ObjectHandle,
+        shared_cptr: u64,
+        domain_cptr: u64,
+    ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let sf_cap = self
+            .lookup_slot_cap(root_cnode_id, shared_cptr)
+            .ok_or(VmmError::CapSpace("shared-frame cap not found"))?;
+        if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace(
+                "shared-frame dma bind requires WRITE on the cap",
+            ));
+        }
+        Self::require_valid_cdt(&sf_cap)?;
+        if !self.cap_names_live_object(&sf_cap) {
+            return Err(VmmError::CapSpace(
+                "shared-frame cap names a dead object",
+            ));
+        }
+        let domain_cap = self
+            .lookup_slot_cap(root_cnode_id, domain_cptr)
+            .ok_or(VmmError::CapSpace("dma domain cap not found"))?;
+        if domain_cap.cap_type != CapType::DmaDomain || !domain_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace(
+                "dma bind requires a DmaDomain cap with WRITE",
+            ));
+        }
+        Self::require_valid_cdt(&domain_cap)?;
+        if !self.cap_names_live_object(&domain_cap) {
+            return Err(VmmError::CapSpace(
+                "dma domain cap names a dead object",
+            ));
+        }
+        let domain_handle = ObjectHandle {
+            id: domain_cap.object_ref,
+            generation: domain_cap.object_gen,
+        };
+        let sf_id = sf_cap.object_ref;
+        let existing = self
+            .sharedframe_object(sf_id)
+            .and_then(|sf| sf.dma_binding());
+        if let Some(existing) = existing {
+            if existing == domain_handle {
+                return Ok(());
+            }
+            if self.slot_matches_handle(CapType::DmaDomain, existing) {
+                return Err(VmmError::InvalidMapping(
+                    "shared-frame already bound to a live dma domain",
+                ));
+            }
+            // The recorded domain is dead or recycled — its own free
+            // already swept its mappings and ref counts, so the stale
+            // record may be overwritten by a fresh bind.
+        }
+        if self
+            .sharedframe_object(sf_id)
+            .is_some_and(|sf| sf.installed().iter().any(|i| i.is_some()))
+        {
+            return Err(VmmError::InvalidMapping(
+                "shared-frame has live installs — bind precedes installation",
+            ));
+        }
+        let domain = self
+            .dma_domain_object(domain_handle.id)
+            .ok_or(VmmError::CapSpace("DmaDomain object missing"))?;
+        if !matches!(
+            domain.lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created
+                | crate::dma_domain::DmaDomainLifecycle::Active
+        ) {
+            return Err(VmmError::InvalidMapping(
+                "dma domain is not in a mappable lifecycle",
+            ));
+        }
+        // F-IOMMU-1-3 verbatim: binding to a DID-stamped domain is
+        // refused — its claim-ledger view diverges from hardware SLPTs.
+        if domain.iommu_domain.is_some() {
+            return Err(VmmError::InvalidMapping(
+                "dma domain is iommu-bound",
+            ));
+        }
+        self.sharedframe_object_mut(sf_id)
+            .ok_or(VmmError::CapSpace("SharedFrame object missing"))?
+            .bind_dma_domain(domain_handle);
+        Ok(())
     }
 
     /// A-D1-1: sweep one SharedFrame's install records with the same
@@ -7452,8 +7696,43 @@ impl CapabilitySpace {
                 shootdown_pending: pending,
             });
         }
+        // A-D1-3: a bound-window install's domain-side row releases
+        // here — unmap and destroy both funnel through this drop, so
+        // every removal path frees the domain record and its
+        // `dma_ref_count`.
+        if let Some(dma) = m.dma {
+            self.drop_shared_dma_record(dma);
+        }
         if let Some(sf) = self.sharedframe_object_mut(sf_id) {
             sf.remove_install_exact(m);
+        }
+    }
+
+    /// A-D1-3 helper: release the domain-side record one install
+    /// planted — the exact-tuple `DmaMapping` remove plus the
+    /// `dma_ref_count` decrement, gated on the recorded domain still
+    /// being live. An absent row was already released by
+    /// `SYS_DMA_UNMAP` (the domain holder's own authority), and a
+    /// dead/recycled domain swept its side at free — either way the
+    /// install's record drops clean with no double-release.
+    fn drop_shared_dma_record(&mut self, dma: SharedDmaInstall) {
+        let removed = if self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
+            self.dma_domain_object_mut(dma.domain.id)
+                .and_then(|domain| {
+                    domain
+                        .mappings
+                        .iter()
+                        .position(|m| *m == dma.mapping)
+                        .map(|idx| domain.mappings.remove(idx))
+                })
+                .is_some()
+        } else {
+            false
+        };
+        if removed {
+            if let Some(frame) = self.frame_object_mut(dma.mapping.frame_ref) {
+                frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+            }
         }
     }
 
@@ -9200,6 +9479,16 @@ impl CapabilitySpace {
         self.sharedframe_object(id)
             .map(|sf| sf.installed().iter().flatten().count())
             .unwrap_or(0)
+    }
+
+    /// A-D1-3 test helper: run the destroy cascade on a `SharedFrame`
+    /// through the same `free_sharedframe` arm the orphan sweep calls —
+    /// the install sweep (and with it `drop_shared_dma_record`) runs
+    /// verbatim.
+    #[cfg(test)]
+    pub(crate) fn test_free_sharedframe(&mut self, handle: ObjectHandle) -> bool {
+        let mut report = DestroyCspaceReport::empty();
+        self.free_sharedframe(handle, &mut report)
     }
 
     /// R-19-1 test helper: free a `DmaDomain` object while leaving any caps
