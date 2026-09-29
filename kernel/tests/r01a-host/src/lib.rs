@@ -11199,6 +11199,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w4_sharedframe_1gib", /* Re-aim (rev-w4-sharedframe-1gib): review pin mod admitted sorted */
         "r_rev_w4_vcpu_sregs_live_write", /* this lane's review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
+        // Re-aim (rev-w5-sharedframe-rights-narrowing): review pin file admitted sorted.
+        "r_rev_w5_sharedframe_rights_narrowing",
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
 
 
@@ -11810,6 +11812,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w4-sharedframe-1gib |", /* Re-aim (rev-w4-sharedframe-1gib): review ledger row admitted sorted */
         "| rev-w4-vcpu-sregs-live-write |", /* this lane's review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
+        // Re-aim (rev-w5-sharedframe-rights-narrowing): review ledger row admitted sorted.
+        "| rev-w5-sharedframe-rights-narrowing |",
         "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -14258,4 +14262,24 @@ pub mod r_corr_w5_sharedframe_uc_iomem;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w5_sharedframe_rights_narrowing;
+
+// ── rev-w5-sharedframe-rights-narrowing pins (hostile review of
+// A-D1-8, PR #74): re-derives the chain-scope demotion, the bound
+// ledger discipline, the chain-minimum map-door consult, and the
+// zero-wire-drift claim first-hand; three `defect_*` expected-red
+// pins — F-W5RN-REV-1 (the bound consult keys on the leaf BASE gpa only:
+// a bound at an interior page of a huge/1 GiB extent is never
+// consulted — demotion re-widened via unmap+remap) and F-W5RN-REV-2
+// (protect's `m.gpa == gpa_base` selection misses covering leaf
+// installs — interior protect refuses under leaf-only coverage and
+// under leaf+4 KiB coexistence demotes only the 4 KiB side while the
+// leaf keeps the page writable; corrective already on integration via
+// the merged protect-leaf interval coverage). Pins at
+// kernel/tests/r01a-host/src/r_rev_w5_sharedframe_rights_narrowing.rs;
+// review doc at
+// docs/reviews/REVIEW_W5_SHAREDFRAME_RIGHTS_NARROWING.md; sidecar at
+// kernel/logs/solo-integration/rev-w5-rights-narrowing.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w5_sharedframe_rights_narrowing;
 
