@@ -7030,13 +7030,15 @@ impl CapabilitySpace {
     ///
     /// Backing resolution is at map time: the page's gpa resolves through
     /// the bound gmem's CURRENT interval table to an HPA, which must be
-    /// the `phys_base` of a live 4 KiB `FrameObject` (2 MiB-backed and
-    /// UC/IoMem intervals are outside this slice — refuse). The commit
-    /// writes BOTH bookkeeping records inside the hold: a `FrameMapping`
-    /// on the backing frame (so `unmap_frame_translations` tears the PTE
-    /// down if the frame dies) and a `SharedInstall` on the window (so
-    /// `SYS_SHAREDFRAME_UNMAP` / `free_sharedframe` sweep it). Returns
-    /// the installed HPA.
+    /// the `phys_base` of a live `FrameObject` (UC/IoMem intervals
+    /// refuse). The default leg takes a live 4 KiB frame; A-D1-2's
+    /// `SHAREDFRAME_MAP_HUGE` leg takes a live 2 MiB frame whose whole
+    /// 512-page extent resolves contiguously inside the window. The
+    /// commit writes BOTH bookkeeping records inside the hold: a
+    /// `FrameMapping` on the backing frame (so `unmap_frame_translations`
+    /// tears the PTE down if the frame dies) and a `SharedInstall` on
+    /// the window (so `SYS_SHAREDFRAME_UNMAP` / `free_sharedframe` sweep
+    /// it). Returns the installed HPA.
     pub(crate) fn sharedframe_map(
         &mut self,
         root_cnode: ObjectHandle,
@@ -9216,7 +9218,7 @@ impl CapabilitySpace {
         slot: usize,
     ) -> Result<u64, &'static str> {
         let frame = FrameObject {
-            phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x20_0000)),
+            phys_base: PhysAddr::new(0x2_0000_0000u64 + (slot as u64 * 0x20_0000)),
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_2M,
             owner_cspace_root: ObjectHandle::NONE,
             mappings: [None; MAX_MAPPINGS],

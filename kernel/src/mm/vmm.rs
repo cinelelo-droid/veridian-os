@@ -635,6 +635,17 @@ impl PageTableManager {
             // Walk/create PT — handle existing huge page by splitting
             if PageTable::pte_present(pd.entries[pd_idx]) && PageTable::pte_huge(pd.entries[pd_idx])
             {
+                // F-W3SF2M-REV-1: a user-half PD-PS leaf may be
+                // record-keyed — FrameMapping/SharedInstall records
+                // claim ONE leaf, so a silent split would leave the
+                // unmap sweep clearing one PTE while up to 511 stale
+                // interior translations survive onto freed phys. Refuse
+                // the interior install; unmap the leaf first. Kernel-half
+                // direct-map/MMIO leaves keep splitting — nothing
+                // records them.
+                if virt.pml4_index() < 256 {
+                    return Err("2 MiB region already mapped");
+                }
                 // Split 2 MiB huge page into 512 × 4 KiB PTEs
                 let huge_phys = PageTable::pte_addr(pd.entries[pd_idx]).as_u64();
                 let huge_flags = pd.entries[pd_idx] & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
