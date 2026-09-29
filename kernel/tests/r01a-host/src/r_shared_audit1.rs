@@ -481,8 +481,9 @@ mod tests {
     /// `kernel/src/syscall/mod.rs` is the ground truth: 67-69 AND
     /// 72/78/79 take typed `SYS_ERR_DMA_UNSUPPORTED` arms —
     /// Re-aim (a-shared-corr): F-SHARED-1-2 landed, same claim ⇒
-    /// same shape; only ≥80/undeclared fall to the `_ → u64::MAX`
-    /// tail the file documents.
+    /// same shape; only ≥84/undeclared fall to the `_ → u64::MAX`
+    /// tail the file documents. Re-aim (w2-sharedframe-d1): 80-83
+    /// armed by ADR-0013 + A-D1-1.
     #[test]
     fn door_census_declared_vs_armed() {
         use crate::syscall_abi as abi;
@@ -509,10 +510,14 @@ mod tests {
         assert_eq!(abi::SYS_DEVICE_RESERVED_75, abi::SYS_DEVICE_CFG);
         assert_eq!(abi::SYS_DEVICE_RESERVED_76, abi::SYS_VCPU_KICK);
         assert_eq!(abi::SYS_DEVICE_RESERVED_77, abi::SYS_INTERRUPT_MSI_BIND);
-        // The declared set is contiguous 0..=79 — every number a
+        // The declared set is contiguous 0..=83 — every number a
         // name claims, the dispatch either arms or documents. Armed
         // names appear as `NAME =>`/`NAME => {` match heads.
         let armed: [u64; 75] = [ /* Re-aim (merge-w2-vcpu-sregs-72): +1 */
+        // Re-aim (w2-sharedframe-d1): +4 armed — SYS_TCB_EXIT_STATUS
+        // (80, ADR-0013) joined the census alongside A-D1-1's rows
+        // 81-83; the tail above 79 is no longer all-reserved.
+        let armed: [u64; 78] = [
             abi::SYS_YIELD, abi::SYS_SEND, abi::SYS_RECV, abi::SYS_RETYPE,
             abi::SYS_PRINT, abi::SYS_THREAD_ID, abi::SYS_THREAD_ARG0,
             abi::SYS_CNODE_COPY, abi::SYS_FRAME_MAP, abi::SYS_FRAME_UNMAP,
@@ -545,6 +550,8 @@ mod tests {
             abi::SYS_GMEM_MAP_IOMEM, abi::SYS_DEVICE_CFG,
             abi::SYS_VCPU_KICK, abi::SYS_INTERRUPT_MSI_BIND,
             abi::SYS_VCPU_SREGS, /* Re-aim (merge-w2-vcpu-sregs-72): A-30-1 armed door 72 */
+            abi::SYS_TCB_EXIT_STATUS, abi::SYS_SHAREDFRAME_DERIVE,
+            abi::SYS_SHAREDFRAME_MAP, abi::SYS_SHAREDFRAME_UNMAP,
         ];
         // Distinct numbers — no two armed names claim the same door.
         let mut nums = armed;
@@ -552,7 +559,7 @@ mod tests {
         for w in nums.windows(2) {
             assert!(w[0] != w[1], "two armed doors share number {}", w[0]);
         }
-        // The declared number space is exactly 0..=79 plus the
+        // The declared number space is exactly 0..=83 plus the
         // unarmed documented reserves.
         for n in 0u64..=66 {
             assert!(nums.contains(&n), "door {n} declared but unarmed");
@@ -565,6 +572,11 @@ mod tests {
                 !nums.contains(&n),
                 "documented-reserved door {n} is armed — the reserve census drifted"
             );
+        }
+        // Rows 80-83 are armed by ADR-0013 and A-D1-1 (no reserve
+        // aliases exist for them).
+        for n in [80u64, 81, 82, 83] {
+            assert!(nums.contains(&n), "armed door {n} missing from census");
         }
         // The unarmed documented reserves.
         assert_eq!(abi::SYS_DMA_RESERVED_67, 67);
@@ -1041,8 +1053,10 @@ mod tests {
         // (F-SHARED-1-4) by r_shared_corr's alias-equality asserts
         // and r34_4's value check. Net: 220 − 1 = 219.
         assert_eq!(kernel_count, 218 /* Re-aim (merge-w2-vcpu-sregs-72): +44 — SYS_VCPU_SREGS + 41 sreg ids + ops */ /* Re-aim (merge exit-status-1): +7 — SYS_TCB_EXIT_STATUS + exit-class/reason consts */, "kernel twin const count drifted");
+        assert_eq!(kernel_count, 177 /* Re-aim (merge exit-status-1): +7 — SYS_TCB_EXIT_STATUS + exit-class/reason consts */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */, "kernel twin const count drifted");
 // Re-aim (a-shared-corr): +`LAPSE_BAND_FLOOR` (F-SHARED-1-1)
         assert_eq!(shared.len(), 270 /* Re-aim (merge-w2-vcpu-sregs-72): +44 sregs consts */ /* Re-aim (merge exit-status-1): +7 — exit-status consts join the superset */, "shared ABI const count drifted");
+        assert_eq!(shared.len(), 229 /* Re-aim (merge exit-status-1): +7 — exit-status consts join the superset */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */, "shared ABI const count drifted");
     }
 
     /// (xiii) Struct contracts + generation discipline — boot-info
@@ -1165,6 +1179,7 @@ mod tests {
 // Re-aim (a-mm-corr)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
             (247, 151_270 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */, 597, 140) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+            (247, 151_585 /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 *//* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ , 590, 140) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
             "kernel/src recount drifted off merged truth"
 // Re-aim (a-class-rrc-rev-corr)
         );

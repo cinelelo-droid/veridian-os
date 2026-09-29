@@ -1,0 +1,89 @@
+TIMESTAMP: 2026-09-29T00:14:00Z
+BASE: 04fadb6c (rev/w2-sharedframe-d1 tip — review commit atop lane head bc0e1fab, PR #33)
+BRANCH: corr/w2-sharedframe-d1
+VERDICT: closes rev/w2-sharedframe-d1's REVISE 0c/0M/2m/1n — all three findings fixed; the three expected-red defect pins go green because the defects are actually fixed
+SCOPE: kernel/src/cap/space.rs only (derive-door live-object gate, edge-before-stamp reorder, DestroyCspaceReport counter + free_sharedframe bump); corr pin file + END lib.rs decl + MODS/ROWS sorted inserts + TRACK-U END row + review-doc corrective addendum + lane doc + this sidecar. Census/recount cells in other files deliberately untouched — the integrator batches those.
+
+FIX F-W2-sharedframe-d1-1 (minor — derive accepts a stale GuestMemory cap):
+sharedframe_derive's gate sequence stopped at require_valid_cdt; a cap
+whose slot was recycled under it slipped the door — the coverage loop
+consulted the NEW object's intervals while SharedFrameObject::new bound
+the cap's dead generation, minting a live cap on a permanently inert
+window (every sharedframe_map refused at slot_matches_handle(GuestMemory)).
+Now `cap_names_live_object(&gmem_cap)` refuses
+CapSpace("guest-memory cap is stale") immediately after
+require_valid_cdt (space.rs:6949-6951) — the same gate the map door
+carries for the sf cap at :7053. Defect pin
+`defect_m_w2sf1_derive_skips_live_object_gate` goes green.
+
+FIX F-W2-sharedframe-d1-2 (minor — registry object stamped before the CDT edge):
+derive ordered alloc_sharedframe (the SharedFrameObject stamp) BEFORE
+derive_cdt_node — a CDT-capacity or parent-revoked-mid-window derive
+failure returned Err with the object already allocated and unreferenced,
+a bounded leak the orphan sweep had to collect. The edge names the
+parent cap only, so it now derives first (space.rs:6994-7009) — the
+codebase's own refuse-before-commit discipline (the vcpu door derives
+its CDT node up front; F-20-5's refuse-BEFORE-commit at the map door).
+Defect pin `defect_m_w2sf2_derive_allocates_before_cdt_edge` goes green.
+
+FIX F-W2-sharedframe-d1-3 (note — no typed shared_frames_freed counter):
+DestroyCspaceReport carried per-family counters for every registry
+family except SharedFrame, whose frees were events-only. Now
+`pub shared_frames_freed: usize` on the report (space.rs:9852),
+zero-init in `empty()` (:9900), `report.shared_frames_freed += 1`
+inside free_sharedframe ahead of the rank-5 event push (:7476) —
+symmetric with gmems_freed/dma_domains_freed. Defect pin
+`defect_n_w2sf3_no_sharedframes_freed_counter` goes green.
+
+PINS: kernel/tests/r01a-host/src/r_corr_w2_sharedframe_d1.rs —
+`f1_derive_gates_stale_gmem_cap` (gate present, positioned before the
+commit region; map-door gate unchanged), `f2_edge_derives_before_stamp`
+(edge -> stamp -> install order; minted cap still binds cdt_node/gen),
+`f3_report_counts_shared_frames` (typed field + bump before the event +
+empty() zero-init, impl-scoped slice — fn empty() is not unique in
+space.rs), `review_addendum_records_closure` (review doc corrective
+addendum), `evidence_and_bookkeeping` (END ledger row, MODS/ROWS/END
+lib.rs admissions, own sidecar fields, TRACK-U census 454 re-aimed with
+a Re-aim (corr-w2-sharedframe-d1) marker). 5 tests.
+
+GATES: scoped host suite `--lib sharedframe` (cd /tmp,
+RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT set): 22 passed, 2 failed —
+both failures are lane-head census cells in OTHER files
+(r_rev_w2_sharedframe_d1's `rows, 453` cell and r_w2_sharedframe_d1's
+`452` tracker census; integrator-batched per convention). All 3 defect
+pins + all 5 corr pins green. Full host suite: 6801 passed, 159 failed,
+19 ignored — every failure is the lane-head census class (TRACK-U
+452/453 -> 454 row cells and kernel/src 151585 -> 151597 LoC recount
+cells, +12 LoC from the fixes); integrator-batched. ABI freeze
+`bash tools/check-abi-freeze.sh` PASS (frozen surface identical; no
+syscall-surface change). `cargo check -p veridian-kernel --target
+x86_64-unknown-none` PASS. No QEMU TCG run (host-model corrective lane;
+TCG parked).
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 6801 passed; 159 failed; 19 ignored; 0 measured; 0 filtered out — all 159 are lane-head census/recount cells (TRACK-U 452/453 -> 454; kernel/src 151585 -> 151597) in other files, integrator-batched per convention
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib sharedframe
+test result: FAILED. 22 passed; 2 failed; 0 ignored — 2 lane-head census cells in other files only; all 3 defect pins + all 5 corr pins green
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ bc0e1faba279) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit bc0e1faba279 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none -> PASS (Finished dev profile; future-incompat warnings only)
+
+CENSUS: TRACK-U `|` rows = 454 (corr row appended at END); own
+`rows, 454` cell re-aimed in r_corr_w2_sharedframe_d1.rs with a
+Re-aim (corr-w2-sharedframe-d1) marker. kernel/src recount
+(247, 151585, 590, 140) -> (247, 151597, 590, 140): +12 LoC in
+space.rs (gate +3, comment +4, counter field/init/bump +4, addendum
+comment +1). Census/MODS/ROWS cells in other files deliberately
+untouched — the integrator batches them.
+
+MERGE-ORDER DISCLOSURE: this lane adds ~12 LoC to kernel/src/cap/space.rs;
+the integrator's census batch must fold that into the kernel/src recount
+cells alongside the TRACK-U 454. Otherwise none — no ABI drift, no
+reordered admits. PR base `wave1/integration`.

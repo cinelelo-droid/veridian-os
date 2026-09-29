@@ -40,6 +40,8 @@ mod tests {
             "0 dead rows",
             "87 `pub const SYS_*` names over 80 rows",
             "81 dispatch arm-pattern members",
+            "89 `pub const SYS_*` names over 83 rows", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
+            "84 dispatch arm-pattern members", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
         ] {
             assert!(doc.contains(needle), "freeze doc missing: {needle}");
         }

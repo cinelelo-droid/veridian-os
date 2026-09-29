@@ -1,0 +1,85 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: bc0e1fab (feat/w2-sharedframe-d1 tip; PR #33 base wave1/integration @ a6ddd2b5)
+BRANCH: rev/w2-sharedframe-d1
+VERDICT: REVISE — 0c/0M/2m/1n. Every headline claim independently
+         re-derived at source: ABI rows 81-83 on both twins + real
+         dispatch arms + libveridian wrappers; CapType::SharedFrame=12
+         registry-backed, family exactly R|W|G|V; the IPC lift is
+         ENFORCED code (deposit_ipc_caps_leg refuses foreign-owner
+         delivery without REVOKE), not a comment; three-layer EXECUTE
+         refusal (family mask, FRAME_MAP_EXEC door, unconditional
+         NO_EXECUTE PTE); CDT ancestry + reclaim arms all wired;
+         sweep consult mirrors unmap_frame_translations; §8 amendment
+         complete (record + §13 row + §2/§7/§10 re-aims + manifest
+         rebake — check-abi-freeze PASS re-run); host suite 6943/0/19
+         reproduced; evidence honestly host-model-only. Two minor
+         door-discipline defects inside sharedframe_derive (no
+         live-object gate on the gmem cap; registry object allocated
+         before the CDT edge derive) + one bookkeeping note
+         (DestroyCspaceReport lacks shared_frames_freed).
+SCOPE: docs/reviews/REVIEW-W2_SHAREDFRAME_D1.md, pins
+       r_rev_w2_sharedframe_d1.rs, lib.rs END decl + MODS/ROWS sorted
+       admits, TRACK-U END row. Read-only on production files and the
+       lane's own files.
+
+FINDINGS (verbatim):
+  F-W2-sharedframe-d1-1 (m): sharedframe_derive gates the source cap on
+    lookup_slot_cap + type + GRANT + require_valid_cdt (space.rs:6948)
+    but never cap_names_live_object — a stale GuestMemory cap (slot
+    recycled under it) slips the door: the coverage loop consults the
+    NEW object's intervals while the window binds the dead generation,
+    minting a live cap on a permanently inert object (every map refuses
+    at slot_matches_handle(GuestMemory,…)) that holds a registry slot
+    until the cap is deleted. sharedframe_map carries the gate at its
+    own door (space.rs:7052) — the asymmetry is the defect.
+  F-W2-sharedframe-d1-2 (m): derive stamps the SharedFrameObject via
+    alloc_sharedframe (space.rs:6991) BEFORE derive_cdt_node (:7001) —
+    a CDT-capacity / revoke-race derive failure returns Err with the
+    object already allocated and unreferenced (bounded
+    orphan-sweep-reclaimed leak). The edge is not object-bound, so it
+    can derive first — the door's own refuse-before-commit discipline.
+  F-W2-sharedframe-d1-3 (n): DestroyCspaceReport carries per-family
+    counters for every registry family except SharedFrame — frees are
+    events-only (report.events rank-5 tuple), asymmetric vs
+    gmems_freed/dma_domains_freed.
+
+GATES:
+  bash tools/check-abi-freeze.sh (on the lane head, before my files):
+    -> PASS rc=0 — manifest rows 81/82/83 + A-D1-1 decision hash verify.
+  Host suite, full run on the lane head (cd /tmp,
+  RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=~/repos/veridian-os):
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib
+    -> 6943 passed; 0 failed; 19 ignored (matches the lane's claim
+       byte-for-byte).
+  Host suite, this review's pin module (rev branch, my files present):
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib r_rev_w2_sharedframe_d1
+    -> 9 passed; 3 failed — EXPECTED-RED only:
+       defect_m_w2sf1_derive_skips_live_object_gate (F-1)
+       defect_m_w2sf2_derive_allocates_before_cdt_edge (F-2)
+       defect_n_w2sf3_no_sharedframes_freed_counter (F-3)
+  Host suite, full run on the rev branch:
+    -> 6923 passed; 32 failed; 19 ignored. The 32 = my 3 expected-red
+       defect pins + 29 integrator-batched census cells, every one a
+       count that drifts +1 for a successor's added mod/row/file
+       (TRACK-U |-row census 453 vs 452, END-row/END-mod bookkeeping,
+       MODS/ROWS union censuses in r_audit_merge9-14,
+       slicers_terminate_indent_aware hardened 16->17 for this file's
+       indent-aware fn_body, lane's own tracker_census). Zero semantic
+       failures; integrator owns the batched re-aims.
+  cargo check -p veridian-kernel --target x86_64-unknown-none (lane head):
+    -> Finished (pre-existing cfg warnings only).
+
+--- verbatim tails ---
+
+$ bash tools/check-abi-freeze.sh ; tail:
+PASS: frozen surface identical to conformance/abi-freeze-1.0.manifest.txt
+ABI freeze bound verified: all dispatch arms wired, all members present.
+
+$ cargo test --lib r_rev_w2_sharedframe_d1 ; tail:
+test result: FAILED. 9 passed; 3 failed; 0 ignored — the 3 failures are
+the defect_* pins named above (assert FIXED shape; green when a corr
+lane lands).
+
+$ cargo test --lib ; tail:
+test result: FAILED. 6923 passed; 32 failed; 19 ignored — 3 expected-red
+defect pins + 29 integrator-batched census cells, all +1 drift class.
