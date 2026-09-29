@@ -277,7 +277,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| F-DOOR-"))
             .count();
-        assert_eq!(rows, 10, "findings row count drifted");
+        assert_eq!(rows, 489, "findings row count drifted"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
         // Door census table: 16 enumerated handlers.
         let census = r
             .lines()

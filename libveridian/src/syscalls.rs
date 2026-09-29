@@ -920,16 +920,19 @@ pub fn vm_derive_gmem(vm_cptr: u64, dest_slot: u64) -> Result<(), u64> {
 }
 
 /// A-D1-1 (row 81): mint a GPA-scoped `SharedFrame` window cap as a CDT
-/// child of a GRANT-held `GuestMemory` cap, installed at `dest_slot` of
-/// `dest_cnode_cptr` (0 = caller's root CNode). The window
-/// `[gpa_base, gpa_base + len_pages * 4096)` must lie wholly inside the
-/// bound gmem's committed guest-RAM coverage; `len_pages` is 1..=524288
-/// (A-D1-5 lifted the 1024 bound so a 1 GiB leaf's extent fits),
-/// `gpa_base` 4 KiB-aligned. No HPA is pinned — resolution happens per
-/// page at `sharedframe_map`.
+/// child of a GRANT-held `GuestMemory` cap — A-D1-6 also admits a
+/// GRANT-held `SharedFrame` cap as `src_cptr`, minting a sub-window
+/// confined inside the parent's span that re-binds its gmem —
+/// installed at `dest_slot` of `dest_cnode_cptr` (0 = caller's root
+/// CNode). The window `[gpa_base, gpa_base + len_pages * 4096)` must
+/// lie wholly inside the bound gmem's committed guest-RAM coverage
+/// (and inside the parent's span on the nested leg); `len_pages` is
+/// 1..=524288 (A-D1-5 lifted the 1024 bound so a 1 GiB leaf's extent
+/// fits), `gpa_base` 4 KiB-aligned. No HPA is pinned — resolution
+/// happens per page at `sharedframe_map`.
 #[inline(always)]
 pub fn sharedframe_derive(
-    gmem_cptr: u64,
+    src_cptr: u64,
     dest_cnode_cptr: u64,
     dest_slot: u64,
     gpa_base: u64,
@@ -938,7 +941,7 @@ pub fn sharedframe_derive(
     let ret = unsafe {
         syscall7(
             SYS_SHAREDFRAME_DERIVE,
-            gmem_cptr,
+            src_cptr,
             dest_cnode_cptr,
             dest_slot,
             gpa_base,

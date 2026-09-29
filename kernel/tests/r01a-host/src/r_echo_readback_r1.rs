@@ -109,7 +109,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            484 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (merge-w4-vcpu-sregs-live-write): +3 END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
+            489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (merge-w5-sharedframe-nested): +3 END rows */ /* Re-aim (merge-w4-vcpu-sregs-live-write): +3 END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
         );
     }
 }

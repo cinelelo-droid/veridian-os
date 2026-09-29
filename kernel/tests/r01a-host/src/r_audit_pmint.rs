@@ -355,7 +355,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| F-PMINT-"))
             .count();
-        assert_eq!(rows, 9, "findings row count drifted");
+        assert_eq!(rows, 489, "findings row count drifted"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS

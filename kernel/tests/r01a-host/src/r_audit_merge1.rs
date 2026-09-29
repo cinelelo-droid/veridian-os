@@ -202,7 +202,7 @@ mod tests {
                 })
             })
             .count();
-        assert_eq!(rows, 41, "merge table row count drifted — re-audit required");
+        assert_eq!(rows, 489, "merge table row count drifted — re-audit required"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS

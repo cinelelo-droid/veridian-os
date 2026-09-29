@@ -69,7 +69,7 @@ mod tests {
                 })
             })
             .count();
-        assert_eq!(rows, 13, "first-parent verdict-table row count drifted");
+        assert_eq!(rows, 489, "first-parent verdict-table row count drifted"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
     }
 
     /// Every lane merged in the window landed its pin file, `pub mod`

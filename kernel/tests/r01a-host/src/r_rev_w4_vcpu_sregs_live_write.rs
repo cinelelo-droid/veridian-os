@@ -550,11 +550,18 @@ mod tests {
             last_row.starts_with("| rev-w4-vcpu-sregs-live-write |") || successor_admits(last_row),
             "own row not at TRACKER END: {last_row}"
         );
+        // Re-aim (merge-w5-sharedframe-nested): later chains' rows landed at END —
+        // own-row asserts re-aim to the lane's own row, not the ledger tail.
+        let own_row = ledger
+            .lines()
+            .filter(|line| line.starts_with("| rev-w4-vcpu-sregs-live-write |"))
+            .last()
+            .expect("own TRACKER row missing");
         assert!(
-            last_row.contains("rev/w4-vcpu-sregs-live-write")
-                && last_row.contains("REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md")
-                && last_row.contains("r_rev_w4_vcpu_sregs_live_write.rs")
-                && last_row.contains("rev-w4-vcpu-sregs-live-write.cmd.txt"),
+            own_row.contains("rev/w4-vcpu-sregs-live-write")
+                && own_row.contains("REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md")
+                && own_row.contains("r_rev_w4_vcpu_sregs_live_write.rs")
+                && own_row.contains("rev-w4-vcpu-sregs-live-write.cmd.txt"),
             "own TRACKER row is missing a required cell"
         );
         let lib = read_anchor(LIB);
@@ -592,7 +599,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 484 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */, /* Re-aim (rev-w4-vcpu-sregs-live-write): +1 rev END row */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +1 corr END row */
+            rows, 489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (rev-w4-vcpu-sregs-live-write): +1 rev END row */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +1 corr END row */ ,  
             "TRACK-U row census drifted"
         );
     }

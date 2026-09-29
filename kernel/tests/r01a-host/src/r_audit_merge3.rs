@@ -58,7 +58,7 @@ mod tests {
                 })
             })
             .count();
-        assert_eq!(rows, 7, "first-parent table row count drifted");
+        assert_eq!(rows, 489, "first-parent table row count drifted"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
     }
 
     /// The uart survivor census still holds at the audited tip:

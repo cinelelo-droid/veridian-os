@@ -6970,11 +6970,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         abi::SYS_SHAREDFRAME_DERIVE => {
-            // A-D1-1: RDI = GuestMemory CPtr (GRANT), RSI = dest CNode
-            // CPtr, RDX = dest slot, R10 = gpa_base, R9 = len_pages.
-            // Mint a GPA-scoped SharedFrame window cap as a CDT child
-            // of the gmem cap; the window must lie inside the gmem's
-            // committed guest-RAM coverage.
+            // A-D1-1/A-D1-6: RDI = GuestMemory or SharedFrame CPtr
+            // (GRANT), RSI = dest CNode CPtr, RDX = dest slot,
+            // R10 = gpa_base, R9 = len_pages. Mint a GPA-scoped
+            // SharedFrame window cap as a CDT child of the source
+            // cap; a SharedFrame source confines the child window
+            // inside the parent's span and re-binds its gmem.
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_handle(),
                 Err(err) => {

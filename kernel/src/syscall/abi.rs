@@ -325,12 +325,14 @@ pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 /// A-D1-1 (SharedFrame): rows 81–83 — additive allocations past the
 /// exit-status row, minting and driving the GPA-scoped delegated
 /// window `CapType::SharedFrame` carries.
-/// `SYS_SHAREDFRAME_DERIVE` — RDI = gmem CPtr (GRANT), RSI = dest CNode
-/// CPtr, RDX = dest slot, R10 = gpa_base (4 KiB-aligned), R9 =
-/// len_pages (1..=524288; A-D1-5 lifted the A-D1-1 1024-page bound so a
-/// 1 GiB leaf's extent fits): mint a window cap covering a span of the
-/// bound gmem's committed guest-RAM coverage as a CDT child of the
-/// gmem cap. RAX = 0 / MAX.
+/// `SYS_SHAREDFRAME_DERIVE` — RDI = gmem or parent-window CPtr
+/// (GRANT), RSI = dest CNode CPtr, RDX = dest slot, R10 = gpa_base
+/// (4 KiB-aligned), R9 = len_pages (1..=524288; A-D1-5 lifted the
+/// A-D1-1 1024-page bound so a 1 GiB leaf's extent fits): mint a
+/// window cap covering a span of the bound gmem's committed
+/// guest-RAM coverage as a CDT child of the source cap — A-D1-6
+/// admits a SharedFrame source, confining the child inside the
+/// parent's span and re-binding its bound gmem. RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// `SYS_SHAREDFRAME_MAP` — RDI = shared-frame CPtr (READ; +WRITE when
 /// the install maps writable), RSI = target VSpace PML4 phys (0 =
