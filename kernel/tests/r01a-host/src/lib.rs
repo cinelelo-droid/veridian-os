@@ -10803,6 +10803,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
         "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
+        // Re-aim (rev-w2-sharedframe-d1): review pin file admitted sorted.
+        "r_rev_w2_sharedframe_d1",
 
 
         "r_s1_corr",
@@ -11374,6 +11376,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
+        // Re-aim (rev-w2-sharedframe-d1): review ledger row admitted sorted.
+        "| rev-w2-sharedframe-d1 |",
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13275,3 +13279,13 @@ pub mod r_corr_w1_vmx_exec_kvm;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w2_sharedframe_d1;
+
+// rev-w2-sharedframe-d1 review lane — hostile independent review of
+// A-D1-1 SharedFrame (PR #33). Verified-good pins re-derive the ABI
+// rows/dispatch/cap-type plumbing/IPC-lift/reclaim arms + amendment
+// completeness; three defect_* pins hold the fixed shapes of
+// F-W2-sharedframe-d1-1..3. Pins at
+// kernel/tests/r01a-host/src/r_rev_w2_sharedframe_d1.rs.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w2_sharedframe_d1;
