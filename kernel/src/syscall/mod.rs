@@ -7128,9 +7128,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // cap CPtr (READ — the SYS_DMA_ATTACH_DEVICE@64 device
             // selector), RDX = 0 reserved. Programs the bound domain's
             // second-level page tables with every live install's
-            // iova=gpa->hpa and re-programs the named device's context
-            // under the domain; the window stamps the device so later
-            // installs plant their SLPT twin at map. RAX = 0
+            // iova=gpa->hpa and re-programs every bound member's context
+            // under the domain — A-D1-11 widened the program coverage
+            // from the named device to the whole bound device-set, RSI
+            // naming the anchor member; the window stamps the set so
+            // later installs plant their SLPT twin at map. RAX = 0
             // (RDX = installs programmed) / DMA-family typed code.
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_handle(),

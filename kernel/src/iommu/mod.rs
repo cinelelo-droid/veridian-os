@@ -2556,6 +2556,24 @@ pub fn assignment_domain(bdf: crate::pci::device::Bdf) -> Option<DmaDomainId> {
     SMOKE_MANAGER.lock().assignment_domain(bdf)
 }
 
+/// A-D1-11: thread-safe accessor — every device whose live assignment
+/// names `domain`, the bound device-set
+/// `SYS_SHAREDFRAME_DMA_PROGRAM` sweeps. The assignments ledger is the
+/// set's only provenance (the same table the door's anchor check
+/// consults through `assignment_domain`); a stale handoff stamp can
+/// never mint a set member.
+#[cfg(feature = "iommu-program")]
+pub fn assigned_devices(domain: DmaDomainId) -> Vec<Bdf, MAX_DEVICE_ASSIGNMENTS> {
+    let manager = SMOKE_MANAGER.lock();
+    let mut out = Vec::new();
+    for assignment in manager.assignments.iter() {
+        if assignment.domain == domain {
+            let _ = out.push(assignment.bdf);
+        }
+    }
+    out
+}
+
 /// P34-R2 (34.1): thread-safe entry for the claim-authorized release of
 /// a boot-held binding — `IommuManager::release_held_binding` carries
 /// the refusal lattice and the hardware-before-bookkeeping order.
