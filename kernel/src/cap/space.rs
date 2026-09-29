@@ -7364,8 +7364,12 @@ impl CapabilitySpace {
         // so the door refuses before any record commits — the same
         // demote-only discipline the protect door enforces on its
         // installs. The door-scoped leaf-size bits stay outside the
-        // rights alphabet the bound watches.
-        let rights_bound = self.sharedframe_effective_bound(sf_id, gpa);
+        // rights alphabet the bound watches. F-W5RN-REV-1: a leaf-class
+        // install consults at covering-leaf granularity — every page
+        // the leaf would translate is bound-checked, so a bound
+        // recorded at an interior page of the extent cannot be
+        // re-widened by an unmap+remap at the covering base.
+        let rights_bound = self.sharedframe_effective_bound(sf_id, gpa, leaf_pages);
         if (map_flags & crate::syscall::FRAME_MAP_KNOWN_BITS) & !rights_bound != 0 {
             return Err(VmmError::InvalidMapping(
                 "shared-frame install exceeds the window's narrowed rights bound",
@@ -8030,8 +8034,14 @@ impl CapabilitySpace {
     /// A dead or recycled ancestor breaks the walk honestly: its
     /// ledger died with it, and only the live chain constrains the
     /// page. Bounded by the registry table so a corrupted link can
-    /// never spin.
-    fn sharedframe_effective_bound(&self, sf_id: u64, gpa: u64) -> u64 {
+    /// never spin. F-W5RN-REV-1: the consult is covering-leaf granular
+    /// — `leaf_pages` names the install's covered page count, and every
+    /// bound entry inside `[gpa, gpa + leaf_pages·4096)` intersects the
+    /// result, so a bound recorded at an interior page of a huge/1 GiB
+    /// extent constrains the leaf wholesale (a 4 KiB install covers
+    /// exactly its own page — the per-page consult collapses back to
+    /// it).
+    fn sharedframe_effective_bound(&self, sf_id: u64, gpa: u64, leaf_pages: u64) -> u64 {
         let mut bound = crate::syscall::FRAME_MAP_KNOWN_BITS;
         let mut current = Self::slot(&self.shared_frames, sf_id).map(|slot| ObjectHandle {
             id: sf_id,
@@ -8049,6 +8059,15 @@ impl CapabilitySpace {
             };
             if let Some(b) = self.narrowed_bound_for(h, gpa) {
                 bound &= b;
+            }
+            // Interior pages of the covered extent consult the same
+            // ledger: an entry at any page inside the leaf constrains
+            // the whole install — intersecting per covered page and
+            // intersecting the covered entries are the same word.
+            for b in self.shared_narrowed.iter().flatten() {
+                if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {
+                    bound &= b.flags;
+                }
             }
             current = sf.parent();
         }
@@ -8195,7 +8214,19 @@ impl CapabilitySpace {
                 };
                 for opt in sf.installed().iter() {
                     if let Some(m) = opt {
-                        if m.gpa == gpa_base && pending.push(*m).is_err() {
+                        // W5 leaf-granular selection: `gpa_base` names
+                        // one window page and an install is in scope
+                        // when its leaf covers that page. A 4 KiB
+                        // install covers exactly one page (page-exact
+                        // semantics preserved); a 2 MiB/1 GiB leaf
+                        // matches any interior page and demotes
+                        // WHOLESALE — leaf granularity is the only
+                        // honest shape for a served leaf.
+                        if (m.gpa == gpa_base
+                            || (m.gpa < gpa_base
+                                && gpa_base - m.gpa < m.leaf_pages as u64 * 4096))
+                            && pending.push(*m).is_err()
+                        {
                             return Err(VmmError::InvalidMapping(
                                 "shared-frame install walk overflowed",
                             ));
@@ -8431,7 +8462,7 @@ impl CapabilitySpace {
     }
 
     /// A-D1-8: one window's installs recorded at a page — the same
-    /// page-exact gather the protect in-scope walk carries, callable
+    /// leaf-covering gather the protect in-scope walk carries, callable
     /// per window in the chain scope.
     fn sharedframe_page_installs(
         &self,
@@ -8443,7 +8474,10 @@ impl CapabilitySpace {
         if let Some(sf) = self.sharedframe_object(sf_id) {
             for opt in sf.installed().iter() {
                 if let Some(m) = opt {
-                    if m.gpa == gpa_base {
+                    if m.gpa == gpa_base
+                        || (m.gpa < gpa_base
+                            && gpa_base - m.gpa < m.leaf_pages as u64 * 4096)
+                    {
                         let _ = pending.push(*m);
                     }
                 }

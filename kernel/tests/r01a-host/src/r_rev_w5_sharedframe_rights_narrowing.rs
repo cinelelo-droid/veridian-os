@@ -228,7 +228,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 491,
+            rows, 495 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */,
             "TRACK-U `| ` census drifted (expected 490 lane + 1 review END row)"
         );
         let last = ledger
@@ -303,7 +303,9 @@ mod tests {
         // its leaf-base granularity is F-W5RN-REV-1 (defect pins below).
         let map = flat(fn_body(&s, "fn sharedframe_map("));
         for needle in [
-            "sharedframe_effective_bound(sf_id,gpa)",
+            // Re-aim (corr-w5-rights-narrowing): the consult gained the
+            // covered-extent arg — covering-leaf granularity (F-1 fix).
+            "sharedframe_effective_bound(sf_id,gpa,leaf_pages)",
             "(map_flags&crate::syscall::FRAME_MAP_KNOWN_BITS)&!rights_bound!=0",
             "shared-frameinstallexceeds",
         ] {

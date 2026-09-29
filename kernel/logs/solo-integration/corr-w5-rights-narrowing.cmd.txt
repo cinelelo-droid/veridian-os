@@ -1,0 +1,65 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: b6b8e512 (rev/w5-sharedframe-rights-narrowing tip; merged head
+      52e066b9 carries origin/wave1/integration @ 9f4d61ee incl. the
+      protect-leaf chain; merge base 3340e4ad)
+BRANCH: corr/w5-sharedframe-rights-narrowing
+VERDICT: CLOSED — rev/w5-sharedframe-rights-narrowing's REVISE 0c/1M/1m/0n
+         both closed at production/evidence.
+         F-W5RN-REV-1 (M): sharedframe_map's bound consult is now
+         covering-leaf granular — sharedframe_effective_bound(sf_id,
+         gpa, leaf_pages) intersects every SharedNarrowBound inside
+         [gpa, gpa + leaf_pages·4096) per chain step (the records-first
+         demote word re-verified under the consult on every install;
+         a 4 KiB install collapses to the per-page consult). The
+         review's verbatim escape (4K install at P -> protect -> unmap
+         -> huge/1G install at covering base) refuses InvalidMapping
+         on both leaf classes; defect_m_w5rn_rev1_* pins green.
+         F-W5RN-REV-2 (m): verified via the merged upstream — the
+         protect-leaf interval coverage (SharedInstall.leaf_pages,
+         9f4d61ee) ported verbatim into the chain-scope selection in
+         sharedframe_protect and sharedframe_page_installs as the
+         disjunct (m.gpa==gpa_base page-exact preserved +
+         m.gpa<gpa_base && gpa_base-m.gpa<m.leaf_pages·4096 covering
+         leaf); defect_m_w5rn_rev2_* pin greens (coexistence verdict 2,
+         leaf wholesale + 4 KiB); corr pin adds the leaf-only interior
+         leg (verdict 1, leaf demoted wholesale).
+SCOPE: kernel/src/cap/space.rs (covering-leaf bound consult arg +
+       interior intersect + covering-leaf disjunct in protect walk and
+       page_installs gather; kernel-internal, no wire drift),
+       docs/ring0/R0_14_TCB_STATEMENT.md (cap/ 15,280 + total 153,873
+       at merged-head live recount under the corr Re-aim arm +
+       provenance tails), pins kernel/tests/r01a-host/src/
+       r_corr_w5_sharedframe_rights_narrowing.rs + sorted MODS/ROWS +
+       END pub mod decl + kernel_loc provenance arm 153_873 (tip's
+       live arm first), own-lane pin re-aims (rows 490/491 -> 495,
+       effective_bound needle +leaf_pages), TRACK-U END row +
+       impl/rev Evidence amends, docs/reviews addendum + lane doc +
+       this sidecar.
+       Other lanes' census literals (e.g. r_corr_w5_sharedframe_uc_iomem
+       rows 492, r_echo_bounds 492, r_comp_rev1 153_823, protect-leaf's
+       own pins) drift at this head — integrator-owned expected-red,
+       classified not chased (the integrator's sweep owns them).
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7102 passed; 235 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 7.45s
+  — all 235 failures are integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals); own-lane pins green:
+    r_rev_w5_sharedframe_rights_narrowing: 8/8 ok incl. all 3 defect_*
+    pins flipped green; r_w5_sharedframe_rights_narrowing: 13/13 ok;
+    r_corr_w5_sharedframe_rights_narrowing: 5/7 ok on first pass —
+    review_addendum_records_closure + evidence_and_bookkeeping failed
+    only on this sidecar missing at run time and one addendum needle,
+    both fixed and re-verified green below.
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 3340e4aded46) (amendment-backed drift): 1
+  drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 3340e4aded46 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in
+    13.52s

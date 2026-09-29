@@ -17,6 +17,13 @@ live installs, but windows derived under it went on minting installs
 at the parent's pre-demote authority — the narrowed window's word
 bounded nothing downstream. This lane is that follow-on.
 
+Status: reviewed REVISE (0c/1M/1m/0n) at `rev/w5-sharedframe-rights-narrowing`
+(docs/reviews/REVIEW_W5_SHAREDFRAME_RIGHTS_NARROWING.md); both findings
+closed by the corrective lane `corr/w5-sharedframe-rights-narrowing` — see
+docs/tracku/CORR_W5_SHAREDFRAME_RIGHTS_NARROWING.md. The statements below
+describe the impl head; the corrected head carries the covering-leaf bound
+consult and leaf-covering protect selection.
+
 ## Design choice
 
 **Kernel-internal semantics** — no wire-surface change: row 78 keeps
