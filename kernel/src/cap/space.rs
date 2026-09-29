@@ -435,10 +435,12 @@ pub(crate) struct SharedInstall {
     /// (generation-exact registry identity — a recycled slot can never
     /// be torn down as our record).
     pub frame: ObjectHandle,
-    /// The window page this install covers — `SYS_SHAREDFRAME_MAP`
+    /// The first window page this install covers — `SYS_SHAREDFRAME_MAP`
     /// records the resolved gpa so `SYS_SHAREDFRAME_PROTECT` selects
-    /// exactly the installs of one page regardless of later gmem
-    /// remaps (A-D1-4).
+    /// the installs covering one page regardless of later gmem
+    /// remaps (A-D1-4). For a leaf install this is the leaf's base
+    /// page; `leaf_pages` carries the leaf's span (W5 leaf-granular
+    /// protect).
     pub gpa: u64,
     pub vspace_root: PhysAddr,
     /// The vspace incarnation this record was minted against — same
@@ -458,6 +460,13 @@ pub(crate) struct SharedInstall {
     /// from this mark plus the demoted rights word instead of
     /// silently re-arming the leaf write-back.
     pub uc: bool,
+    /// Pages the committed leaf covers — 1 for a 4 KiB install, 512
+    /// for `SHAREDFRAME_MAP_HUGE`, 262144 for `SHAREDFRAME_MAP_1G`
+    /// (W5 leaf-granular protect). Recorded at map: `map_flags` is
+    /// rewritten by `SYS_SHAREDFRAME_PROTECT` and the backing frame
+    /// may be dead at consult time, so leaf coverage is install
+    /// bookkeeping, never a frame lookup.
+    pub leaf_pages: u32,
 }
 
 /// A-D1-1 `SharedFrame` — a GPA-scoped delegated window over one
@@ -7658,6 +7667,7 @@ impl CapabilitySpace {
             mapper_cspace_root: root_cnode,
             dma: dma_install,
             uc,
+            leaf_pages: leaf_pages as u32,
         };
         let sf = self
             .sharedframe_object_mut(sf_id)
@@ -7856,9 +7866,15 @@ impl CapabilitySpace {
     }
 
     /// A-D1-4 `SYS_SHAREDFRAME_PROTECT` — tighten the rights of every
-    /// LIVE install of one window page. `gpa_base` names the page
-    /// inside the minted span (4 KiB-aligned, `< gpa_end`); `new_flags`
-    /// is the `FRAME_MAP_*` word the installs drop to. WRITE on the sf
+    /// LIVE install covering one window page. `gpa_base` names the
+    /// page inside the minted span (4 KiB-aligned, `< gpa_end`);
+    /// `new_flags` is the `FRAME_MAP_*` word the installs drop to.
+    /// W5: the named page selects by leaf coverage — a 4 KiB
+    /// install matches only its own page (page-exact), a
+    /// `SHAREDFRAME_MAP_HUGE`/`SHAREDFRAME_MAP_1G` install matches any
+    /// interior page and demotes WHOLESALE (the PTE is one leaf entry;
+    /// splitting a served leaf into 4 KiB records is a different
+    /// feature — no finer granularity is faked). WRITE on the sf
     /// cap is required — the door edits translations the holder did
     /// not necessarily map, so it carries the map door's writable
     /// authority verbatim. Demote-only: the arg must be a subset of
@@ -7932,7 +7948,18 @@ impl CapabilitySpace {
             }
             for opt in sf.installed().iter() {
                 if let Some(m) = opt {
-                    if m.gpa == gpa_base && pending.push(*m).is_err() {
+                    // W5 leaf-granular selection: `gpa_base` names
+                    // one window page and an install is in scope
+                    // when its leaf covers that page. A 4 KiB
+                    // install covers exactly one page (page-exact
+                    // semantics preserved); a 2 MiB/1 GiB leaf
+                    // matches any interior page and demotes
+                    // WHOLESALE — leaf granularity is the only
+                    // honest shape for a served leaf.
+                    if m.gpa <= gpa_base
+                        && gpa_base - m.gpa < m.leaf_pages as u64 * 4096
+                        && pending.push(*m).is_err()
+                    {
                         return Err(VmmError::InvalidMapping(
                             "shared-frame install walk overflowed",
                         ));
