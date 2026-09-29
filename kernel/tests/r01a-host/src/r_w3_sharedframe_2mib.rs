@@ -217,7 +217,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 472 /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 476 /* Re-aim (rev-w4-scheduler-mutex-leak): +1 rev END row */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

@@ -388,7 +388,7 @@ mod tests {
             .expect("review row");
         assert!(own_row.contains("SOUND"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 472 /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 476 /* Re-aim (rev-w4-scheduler-mutex-leak): +1 rev END row */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         
     }
 }

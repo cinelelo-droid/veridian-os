@@ -109,7 +109,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            472 /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
+            476 /* Re-aim (rev-w4-scheduler-mutex-leak): +1 rev END row */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
         );
     }
 }

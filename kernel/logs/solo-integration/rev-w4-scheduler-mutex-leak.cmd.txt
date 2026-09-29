@@ -151,29 +151,50 @@ GATES:
   - cargo check -p veridian-kernel --target x86_64-unknown-none ->
     see CARGO CHECK TAIL below.
 
-HOST SUITE TAIL (this branch, /tmp):
-  test result: FAILED. 7084 passed; 52 failed; 19 ignored; 0 measured
-  Failures (52 = 2 defect + 50 documented census-drift class):
-    defect_n_w4sml_rev1_if1_reachability_overclaimed (F-1, expected-red)
-    defect_n_w4sml_rev2_census_comment_scope         (F-2, expected-red)
-    + r_w4_scheduler_mutex_leak::evidence_and_bookkeeping — the feat
-      lane's own-row cell pin sees this lane's END row (the hatch
-      covers the END-position check, not the cell check) — same
-      documented drift class.
-    + 49 prior-lane census/bookkeeping cells, every one the TRACK-U
-      `| ` census pin drift 472 -> 473 (verbatim: `left: 473,
-      right: 472`) — merge_unions_verified x5 (audit_merge10..14),
-      evidence_and_bookkeeping x24, lane_bookkeeping x4,
-      tracker_census x7, reaim_census/census_cells/sound_*/review_*/
-      corr_lane_bookkeeping/slicers_terminate x9. Convention: review
-      lanes do not re-aim other files' census cells; drift is
-      documented here and carried expected-red until the integrator's
-      post-merge re-aim.
-  My non-defect pins: 9/9 green (start window + guard release,
-  arm_ipc_timeout window + caller census, failed-tick
-  bounded+lossless, kernel-wide arm census, discipline-not-timing,
-  no-remote-arm, F-22-12 invariant, lane-doc evidence surface,
-  review bookkeeping).
+MERGE RESOLUTION (wave1/integration f032cb11 absorbed post-commit):
+  Base advanced 255f702b -> f032cb11 (w3-linux-guest-r2 triple +
+  integrator "ledger/lib re-aims at merged tip"). 50 conflicted files,
+  every conflict one of two classes:
+  - TRACK-U-NATIVE-USERLAND.md: appended base's 3 w3 rows then this
+    branch's 2 (w4-feat, rev-w4) — rev row remains END. Merged
+    `| ` census: 471 + 3 + 1 + 1 = 476 (recounted).
+  - lib.rs: w3 MODS/ROWS entries kept before mine (their convention
+    places w3-linux-guest after the w3-sharedframe group); END decl
+    blocks = their 3 then my 2, `pub mod
+    r_rev_w4_scheduler_mutex_leak;` stays last line.
+  - 48 pin files: TRACK-U `rows` census cells resolved to merged
+    truth 476 with chain head `rev-w4 -> merge-w3 -> w4-feat`
+    (chronological newest-first; their tails preserved verbatim).
+    Cross-file chain asserts and own-row cells NOT in conflict were
+    left untouched per review-lane convention (expected-red, the
+    integrator's post-merge re-aim absorbs them — same ritual
+    f032cb11 ran for w3).
+  Zero kernel/src files conflicted; my LoC cells (sched/ 7898,
+  kernel/src 153172) remain exact at merged tip.
+
+HOST SUITE TAIL (merged tip, /tmp):
+  test result: FAILED. 7153 passed; 12 failed; 19 ignored; 0 measured
+  Failures (12 — all expected-red class):
+    defect_n_w4sml_rev1_if1_reachability_overclaimed (F-1, intended)
+    defect_n_w4sml_rev2_census_comment_scope         (F-2, intended)
+    r_evid_corr::slicers_terminate_indent_aware — left 25 vs right 24
+      (this pin's indent-aware `fn_body` slicer is the 25th — same
+      documented drift class as lane-head).
+    r_w4_scheduler_mutex_leak::evidence_and_bookkeeping — feat lane's
+      own-row cell sees merged 476 (documented drift).
+    r_w3/rev_w3/corr_w3_linux_guest_r2 own-row cells — 474 vs 476
+      (merged-tip drift, integrator re-aim class).
+    r_audit_merge13/14::merge_unions_verified,
+    r_rev_ts2_r2, r_rev_ts2_r3, r_ts2_r2_corr — cross-file asserts
+      pinning r_audit_merge10's chain at `rows, 474 /* merge-w3 */`;
+      the resolved file carries the canonical 476 head (non-conflicted
+      assert sites, left for the re-aim ritual).
+  My non-defect pins: 9/9 green at merged tip (bookkeeping pin's own
+  census re-aimed to 476 — my file, my right).
+
+  (pre-merge lane-head run, for the record: 7084 passed / 52 failed /
+  19 ignored — 2 defect + feat own-row cell + 49 `rows,472→473`
+  census-drift pins, all documented expected-red class.)
 
 FREEZE TAIL:
   PASS (bound proof @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)

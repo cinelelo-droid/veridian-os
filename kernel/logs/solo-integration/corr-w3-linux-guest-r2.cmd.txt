@@ -1,0 +1,83 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 884e1e6b (rev/w3-linux-guest-r2 tip; atop feat tip c36cde67;
+      merge-base 175cde45 = wave1/integration lineage)
+BRANCH: corr/w3-linux-guest-r2
+VERDICT: CLOSED — all 5 REVISE findings (F-W3-LINUX-GUEST-R2-1..5,
+         0c/0M/2m/3n) closed on the lane's own evidence files.
+         F-1: KV-U-1 gdb attach trail committed verbatim at
+         kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt (fresh
+         reproduction on this lane's kernel image — residency
+         samples, CORE_QUEUES[0] dump, IRQ-frame decode,
+         base-context stack chain, hlt-loop negative). F-2: the
+         discriminator landed — holder named as kernel_main's LIVE
+         preempted start() frame (MutexGuard<CoreQueue> on the base
+         stack), not a dead-context leak; wedge sustain named
+         (rescue path gated by the same try_lock). F-3: bzImage
+         bound rewritten to carrier-leg wiring (vmm_smoke::boot
+         compiled-in via `mod boot;`, unwired). F-4: sideband
+         bounded to file content (50,004 reads + 2 writes at base +
+         4 reads at +0x14/+0x30; burst-class, no timestamps).
+         F-5: sidecar gate-1 tail corrected to the identical-tip
+         reproduction 6999/38 with the stale 6998/39 record
+         annotated.
+SCOPE: kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt (new committed
+       capture); docs/tracku/W3_LINUX_GUEST_R2.md (KV-U-1 section
+       reworded — holder leg named; bzImage bound; sideband bound);
+       kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt
+       (KV-U-1 block reworded to the committed mechanism; gate-1
+       tail corrected); docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md
+       (Corrective addendum); docs/tracku/CORR_W3_LINUX_GUEST_R2.md
+       (new); pins kernel/tests/r01a-host/src/r_corr_w3_linux_guest_
+       r2.rs (7 tests); lib.rs END decl + sorted MODS/ROWS; TRACK-U
+       END row (464->465) + impl/rev Evidence cells. Zero
+       production bytes — kernel/src/sched/ KV-U-1 defect is
+       outside lane range (named, not fixed).
+
+ENV PROBE:
+  /dev/kvm present+rw (chmod 666); kvm_intel nested=Y; grep -c vmx
+  /proc/cpuinfo = 16; QEMU 6.2.0 Debian + OVMF_CODE_4M.fd; host
+  INTEL XEON PLATINUM 8375C @ 2.90GHz; uname 6.8.0-1061-aws.
+  gdb /usr/bin/gdb 12.1 on the QEMU -s stub (:1234); kernel VMA
+  0xFFFFFFFF80000000 (kernel/linker.ld) — symbols resolve directly.
+
+KV-U-1 REPRODUCTION (this lane's capture — the committed trail):
+  dry-run QEMU parked identically to the lane's committed serials:
+  serial shows "Scheduler started — preemptive multitasking
+  active" then [TIMER DEBUG] ticks 1-3 and silence; threads idx=4
+  (init-tx), idx=5 (init-rx), idx=6 (reclaim) staged ->
+  ready_count=3. Carrier state at capture: vmm_smoke.elf real lane
+  build in initramfs.tar; bzImage + initramfs.cpio staged as
+  zero-fill placeholders while the buildroot payload build runs —
+  the park reproduces before any consumer would read them, so the
+  placeholder state is immaterial to the trail (labeled in-file).
+  Transcript: kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt —
+  verbatim gdb session text + bounded interpretation block.
+
+LEGS
+ 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> Finished, 0 errors.
+ 2. bash tools/check-abi-freeze.sh -> PASS (frozen surface
+    identical; zero production bytes — evidence/docs/pins only).
+ 3. host r01a suite -> (see GATES)
+ 4. gdb attach trail -> kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt
+    (committed verbatim this lane).
+
+GATES: (verbatim tails)
+ gate 1 (host suite): test result: FAILED. 7018 passed; 40 failed;
+   19 ignored; 0 measured; 0 filtered out; finished in 7.36s
+   On this head all 5 defect_*_w3lgr2_* pins pass (F-1 trail
+   committed, F-2 holder named, F-3/F-4 bounds tightened, F-5 tail
+   renoted) and own pin r_corr_w3_linux_guest_r2 is 7/7 green.
+   The 40 remaining reds are the batched lane-head census-drift
+   class — every prior lane's census/bookkeeping pin frozen at its
+   merge-time truth, drifted +1 by this lane's TRACK-U END row
+   (464->465), incl. the rev lane's own review_bookkeeping
+   (465 vs 464). Defect pins' recorded expectations at rev head:
+   45 failed = 39 census + 5 defect + rev bookkeeping; on this
+   head 40 = the same census class with all 5 defects green.
+   Integrator re-aims post-merge.
+ gate 2 (abi freeze): bash tools/check-abi-freeze.sh -> PASS
+   (bound proof @ 319b9d94fb3c; 7 drifted rows covered by 1 marker;
+   provenance walk empty; frozen surface identical)
+ gate 3 (kernel check): cargo check -p veridian-kernel --target
+   x86_64-unknown-none -> Finished `dev` profile, 0 errors.

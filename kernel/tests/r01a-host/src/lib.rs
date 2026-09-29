@@ -10730,6 +10730,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w2_i3b_kvm_intel", /* Re-aim (corr-w2-i3b-kvm-intel): corr pin mod admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's pin mod admitted sorted.
         "r_corr_w2_sharedframe_d1",
+        "r_corr_w3_linux_guest_r2", /* Re-aim (corr-w3-linux-guest-r2): this lane's pin mod admitted sorted */
         "r_corr_w3_sharedframe_2mib", /* Re-aim (corr-w3-sharedframe-2mib): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_dma_bind", /* Re-aim (corr-w3-sharedframe-dma-bind): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_protect", /* Re-aim (corr-w3-sharedframe-protect): this lane's pin mod admitted sorted */
@@ -10986,6 +10987,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w3_sharedframe_2mib", /* Re-aim (rev-w3-sharedframe-2mib): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_protect", /* Re-aim (rev-w3-sharedframe-protect): review pin mod admitted sorted */
+        "r_rev_w3_linux_guest_r2", /* this lane's review pin mod admitted sorted */
         "r_rev_w4_scheduler_mutex_leak", /* Re-aim (rev-w4-scheduler-mutex-leak): review pin mod admitted sorted */
 
 
@@ -11126,6 +11128,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w3_sharedframe_2mib", /* Re-aim (w3-sharedframe-2mib): lane pin mod admitted sorted */
         "r_w3_sharedframe_dma_bind", /* Re-aim (w3-sharedframe-dma-bind): lane pin mod admitted sorted */
         "r_w3_sharedframe_protect", /* Re-aim (w3-sharedframe-protect): this lane's pin mod admitted sorted */
+        "r_w3_linux_guest_r2", /* this lane's pin mod admitted sorted */
         "r_w4_scheduler_mutex_leak", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
@@ -11381,6 +11384,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
         "| corr-w2-sharedframe-d1 |",
+        "| corr-w3-linux-guest-r2 |", /* Re-aim (corr-w3-linux-guest-r2): this lane's ledger row admitted sorted */
         "| corr-w3-sharedframe-2mib |", /* Re-aim (corr-w3-sharedframe-2mib): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-dma-bind |", /* Re-aim (corr-w3-sharedframe-dma-bind): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-protect |", /* Re-aim (corr-w3-sharedframe-protect): this lane's ledger row admitted sorted */
@@ -11580,6 +11584,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w3-sharedframe-2mib |", /* Re-aim (rev-w3-sharedframe-2mib): review ledger row admitted sorted */
         "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
         "| rev-w3-sharedframe-protect |", /* Re-aim (rev-w3-sharedframe-protect): review ledger row admitted sorted */
+        "| rev-w3-linux-guest-r2 |", /* this lane's review ledger row admitted sorted */
         "| rev-w4-scheduler-mutex-leak |", /* Re-aim (rev-w4-scheduler-mutex-leak): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -11669,6 +11674,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w3-sharedframe-2mib |", /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (w3-sharedframe-dma-bind): this lane's ledger row admitted sorted */
         "| w3-sharedframe-protect |", /* this lane's ledger row admitted sorted */
+        "| w3-linux-guest-r2 |", /* this lane's ledger row admitted sorted */
         "| w4-scheduler-mutex-leak |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
@@ -13730,6 +13736,48 @@ pub mod r_rev_w3_sharedframe_protect;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w3_sharedframe_protect;
+
+// Lane `feat/w3-linux-guest-r2` — wave-3 retry of the KI-2 leg (a
+// Linux guest inside the VMM on nested-VMX KVM), parked by
+// feat/w1-linux-guest-kvm. The release linux-guest carrier ran the
+// full vmlaunch→exit→vmresume K-class matrix under `-accel kvm`
+// (`-cpu Icelake-Server-v5,+invtsc,+vmx` ×2 + `-cpu host` ×1, all to
+// the teardown marker); the debug carrier parks at KV-U-1 (W1's
+// ring-3 finding, root-caused here: leaked CORE_QUEUES[0] lock →
+// failed-try_lock 10µs re-arm storm → zero dispatches). Pins at
+// kernel/tests/r01a-host/src/r_w3_linux_guest_r2.rs; sidecar at
+// kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt; doc at
+// docs/tracku/W3_LINUX_GUEST_R2.md. Decl appended at END — every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_w3_linux_guest_r2;
+
+// Lane `rev/w3-linux-guest-r2` — hostile independent review of
+// feat/w3-linux-guest-r2 (PR #53, base wave1/integration). Verdict
+// REVISE — 0c/0M/2m/3n: every ran/parked claim re-derived on the
+// merged-tip evidence (release VMCS matrix verbatim ×3, KV-U-1 park
+// shape, sha256s, zero production bytes) but the doc asserts an
+// uncommitted gdb trail and over-names the KV-U-1 mechanism class.
+// Pins at kernel/tests/r01a-host/src/r_rev_w3_linux_guest_r2.rs;
+// sidecar at kernel/logs/solo-integration/rev-w3-linux-guest-r2.cmd.txt;
+// doc at docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_w3_linux_guest_r2;
+
+// Lane `corr/w3-linux-guest-r2` — corrective pass closing
+// rev/w3-linux-guest-r2's REVISE findings (0c/0M/2m/3n) on the lane's
+// own evidence files: KV-U-1 gdb attach trail committed verbatim at
+// kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt with the holder
+// discriminated (kernel_main's live preempted start() frame, not a
+// dead-context leak); bzImage-consumer/sideband bounds tightened;
+// sidecar suite tail corrected to the identical-tip reproduction.
+// Zero production bytes — evidence/docs/pins only. Pins at
+// kernel/tests/r01a-host/src/r_corr_w3_linux_guest_r2.rs; sidecar at
+// kernel/logs/solo-integration/corr-w3-linux-guest-r2.cmd.txt; corr
+// doc at docs/tracku/CORR_W3_LINUX_GUEST_R2.md. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_corr_w3_linux_guest_r2;
 
 // Re-aim (w4-scheduler-mutex-leak): KV-U-1 closure — the debug boot
 // wedge where start()'s publish+arm ran at IF=1 under CORE_QUEUES[0],

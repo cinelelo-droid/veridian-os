@@ -593,7 +593,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 473 /* Re-aim (rev-w4-scheduler-mutex-leak): +1 END row */,
+            rows, 476 /* Re-aim (rev-w4-scheduler-mutex-leak): +1 rev END row */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */,
             "TRACK-U row census drifted"
         );
     }

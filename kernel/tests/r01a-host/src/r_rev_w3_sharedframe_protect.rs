@@ -221,7 +221,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 472 /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
+            rows, 476 /* Re-aim (rev-w4-scheduler-mutex-leak): +1 rev END row */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
             /* +1 END row over the lane head's 460 */
             "TRACK-U `| ` census drifted"
         );
