@@ -10988,6 +10988,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_protect", /* Re-aim (rev-w3-sharedframe-protect): review pin mod admitted sorted */
         "r_rev_w3_linux_guest_r2", /* this lane's review pin mod admitted sorted */
+        "r_rev_w4_scheduler_mutex_leak", /* Re-aim (rev-w4-scheduler-mutex-leak): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11584,6 +11585,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
         "| rev-w3-sharedframe-protect |", /* Re-aim (rev-w3-sharedframe-protect): review ledger row admitted sorted */
         "| rev-w3-linux-guest-r2 |", /* this lane's review ledger row admitted sorted */
+        "| rev-w4-scheduler-mutex-leak |", /* Re-aim (rev-w4-scheduler-mutex-leak): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13789,3 +13791,36 @@ pub mod r_corr_w3_linux_guest_r2;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w4_scheduler_mutex_leak;
+
+// Re-aim (w4-scheduler-mutex-leak): KV-U-1 closure — the debug boot
+// wedge where start()'s publish+arm ran at IF=1 under CORE_QUEUES[0],
+// the armed ~1us shot fired inside the hold, and every failed tick ran
+// a ~30us maintenance tail that starved the holder. Fix is lock
+// discipline: IRQ-atomic publish+arm in start() and arm_ipc_timeout,
+// and a bounded early return on ticks that never held the queue. Pins
+// at kernel/tests/r01a-host/src/r_w4_scheduler_mutex_leak.rs; doc at
+// docs/tracku/W4_SCHEDULER_MUTEX_LEAK.md; sidecar at
+// kernel/logs/solo-integration/w4-scheduler-mutex-leak.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w4_scheduler_mutex_leak;
+
+// Re-aim (rev-w4-scheduler-mutex-leak): hostile independent review of
+// the KV-U-1 closure — every claim re-derived first-hand on this host:
+// both serials reproduced verbatim (pre-fix tick=3 silence; post-fix
+// tick=1 dispatch -> kv smoke), the livelock verified by live gdb on
+// this review's own wedged instance (lapic_write+0xc3, ~18.7k IRQ/s
+// storm, local_ticks=0, SCHEDULER_ACTIVE=1, CORE_QUEUES[0] held), the
+// kernel-wide arm census re-derived (no missed arm-under-hold site),
+// and the failed-tick early return proven lossless. Verdict REVISE —
+// 0c/0M/0m/2n: F-1 the doc's "reachable at IF=1 (a syscall context)"
+// claim for arm_ipc_timeout mis-states F-22-12 (syscall contexts run
+// IF=0 — the wrap is correct inert-today hardening); F-2 the impl
+// pin's "every lock-held arm site in the scheduler" comment overclaims
+// a scheduler.rs-scoped census (sched/mod.rs self-test sites benign).
+// Pins at kernel/tests/r01a-host/src/r_rev_w4_scheduler_mutex_leak.rs;
+// doc at docs/reviews/REVIEW_W4_SCHEDULER_MUTEX_LEAK.md; sidecar at
+// kernel/logs/solo-integration/rev-w4-scheduler-mutex-leak.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w4_scheduler_mutex_leak;
