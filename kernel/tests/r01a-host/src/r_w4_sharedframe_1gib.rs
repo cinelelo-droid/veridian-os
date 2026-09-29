@@ -262,7 +262,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -878,7 +878,7 @@ mod tests {
             "shared-frame1GiBinstallrequiresa1GiB-alignedwindowposition",
             "shared-frame1GiBinstallrequiresa1GiB-alignedvirtualaddress",
             "shared-frame1GiBextentoutsidethewindow",
-            "windowextentisnotcontiguouslybackedbycommittedcoverage" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-6 class-blind coverage text */,
+            "windowextentisnotcontiguouslybackedbycommittedcoverage" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */,
             "windowextentisnotbackedbyalive1GiBframe",
             "shared-frameleafsizeflagsaremutuallyexclusive",
             "FRAME_OBJECT_SIZE_BITS_1G",

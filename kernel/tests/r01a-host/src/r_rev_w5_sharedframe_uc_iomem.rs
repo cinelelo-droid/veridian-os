@@ -1,6 +1,6 @@
 //! Review lane `rev-w5-sharedframe-uc-iomem` — hostile independent
 //! review pins for lane `w5-sharedframe-uc-iomem` @`8aaf0679` (PR #64,
-//! A-D1-6 UC/IoMem-backed SharedFrame window pages; review doc
+//! A-D1-7 UC/IoMem-backed SharedFrame window pages; review doc
 //! `docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md`). Read-only on
 //! production files and the lane's own pins: every committed claim was
 //! re-derived first-hand — the model legs below are independent
@@ -23,12 +23,12 @@
 //!   re-arms write-back" fails on the compound sequence.
 //! - F-W5UC-REV-2 (m): a UC install on a DMA-bound window plants the
 //!   `DmaMapping{iova: gpa, frame_ref: iomem}` row + `dma_ref_count`
-//!   + `mark_claim_active` unconditionally — A-D1-6 never names
+//!   + `mark_claim_active` unconditionally — A-D1-7 never names
 //!   DMA-domain semantics for UC installs (its own out-of-scope list
 //!   omits it; the lane's PR prose calls it deferred). Committed but
 //!   undesigned: the pinned shape refuses until the composition is
 //!   amended (amend + pin is the alternative close).
-//! - F-W5UC-REV-3 (m): A-D1-6's "the A-D1-5 `SHAREDFRAME_MAP_GIANT`
+//! - F-W5UC-REV-3 (m): A-D1-7's "the A-D1-5 `SHAREDFRAME_MAP_GIANT`
 //!   leg keeps its own bounds" is false at the merged head — the
 //!   symbol never existed (integration's const is
 //!   `SHAREDFRAME_MAP_1G`), `SHAREDFRAME_MAX_PAGES` is 524288 there,
@@ -73,7 +73,7 @@ mod tests {
     const SHARED_ABI_RS: &str = "shared/src/syscall_abi.rs";
     const VMM_RS: &str = "kernel/src/mm/vmm.rs";
     const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
-    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md";
+    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/rev-w5-sharedframe-uc-iomem.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -613,22 +613,22 @@ mod tests {
         let flat_abi = flat(&abi_rs);
         assert!(
             flat_abi.contains("pub(crate)constFRAME_MAP_KNOWN_BITS:u64=FRAME_MAP_WRITE|FRAME_MAP_EXEC|FRAME_MAP_WC;"),
-            "FRAME_MAP_KNOWN_BITS drifted — A-D1-6 adds no flag bits"
+            "FRAME_MAP_KNOWN_BITS drifted — A-D1-7 adds no flag bits"
         );
         assert!(
             !flat_abi.contains("SYS_SHAREDFRAME_UC") && !flat_abi.contains("SHAREDFRAME_MAP_UC"),
             "a new SharedFrame door/flag appeared — wire drift"
         );
         let shared = read_anchor(SHARED_ABI_RS);
-        assert!(shared.contains("A-D1-6"), "shared twin lost the A-D1-6 note");
+        assert!(shared.contains("A-D1-7"), "shared twin lost the A-D1-7 note");
         let freeze = read_anchor(FREEZE_MD);
         assert!(
-            freeze.contains("w5-sharedframe-uc-iomem (A-D1-6"),
-            "§13 lost the A-D1-6 row"
+            freeze.contains("w5-sharedframe-uc-iomem (A-D1-7"),
+            "§13 lost the A-D1-7 row"
         );
         let manifest = read_anchor(MANIFEST);
         assert!(
-            manifest.contains("A-D1-6-SHAREDFRAME-UC-IOMEM.md"),
+            manifest.contains("A-D1-7-SHAREDFRAME-UC-IOMEM.md"),
             "manifest missing the amendment hash row"
         );
         let vmm_rs = read_anchor(VMM_RS);
@@ -657,7 +657,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_515, /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            153_549, /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
     }
@@ -755,7 +755,7 @@ mod tests {
     }
 
     /// F-W5UC-REV-2: a UC install on a DMA-bound window must refuse —
-    /// A-D1-6 names no DMA-domain semantics for UC installs (the
+    /// A-D1-7 names no DMA-domain semantics for UC installs (the
     /// amendment's out-of-scope list omits it; the lane's own prose
     /// calls DMA-domain binding deferred). Today the bound arm plants
     /// `DmaMapping{iova: gpa, frame_ref: iomem, len: 4096}` +
@@ -832,7 +832,7 @@ mod tests {
         let amendment = read_anchor(AMENDMENT);
         assert!(
             !amendment.contains("SHAREDFRAME_MAP_GIANT"),
-            "F-W5UC-REV-3: A-D1-6 names a symbol that never existed \
+            "F-W5UC-REV-3: A-D1-7 names a symbol that never existed \
              (integration's const is SHAREDFRAME_MAP_1G)"
         );
         let s = read_anchor(SPACE_RS);
@@ -877,7 +877,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 489, /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
+            rows, 492, /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

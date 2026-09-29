@@ -6,10 +6,10 @@ Lane `corr/w5-sharedframe-uc-iomem`, base `rev/w5-sharedframe-uc-iomem`
 `docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md` (**REVISE —
 0c/0M/3m/1n**) — one production file (`kernel/src/cap/space.rs`)
 plus doc/evidence text; the freeze surface gains one §13
-record-class errata row and the A-D1-6 decision file's
+record-class errata row and the A-D1-7 decision file's
 content-hash drift. The lane merged `wave1/integration` tip
 (`3b937ca3`) first — the PR was ~60-file conflicted — fusing the
-A-D1-5 generalized-leaf legs with A-D1-6's class-blind resolver.
+A-D1-5 generalized-leaf legs with A-D1-7's class-blind resolver.
 
 ## What landed
 
@@ -28,13 +28,13 @@ A-D1-5 generalized-leaf legs with A-D1-6's class-blind resolver.
   (2 MiB PD-PS and 1 GiB PDPT-PS) in one arm.
 - **F-W5UC-REV-2 (m)** — a UC install on a DMA-bound window
   planted `DmaMapping` + `dma_ref_count` + `mark_claim_active`
-  unconditionally, an interaction A-D1-6 never designed (its
+  unconditionally, an interaction A-D1-7 never designed (its
   out-of-scope omits DMA binding). Disposition: refuse.
   `sharedframe_map`'s bound-window consult now refuses a
   UC-resolved install (`"uc install on a dma-bound window"`)
-  before any record commits — the A-D1-6 decision file names the
+  before any record commits — the A-D1-7 decision file names the
   bound and parks the claim-ledger design as a future amendment.
-- **F-W5UC-REV-3 (m)** — the review found the A-D1-6 doc naming a
+- **F-W5UC-REV-3 (m)** — the review found the A-D1-7 doc naming a
   `SHAREDFRAME_MAP_GIANT` symbol that never existed
   (`SHAREDFRAME_MAP_1G` did) while the class-blind resolver
   composed UC into the gigantic leg whose `if huge` missed the

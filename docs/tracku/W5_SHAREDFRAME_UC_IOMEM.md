@@ -1,4 +1,4 @@
-# W5 lane: SharedFrame UC/IoMem-backed window pages (A-D1-6)
+# W5 lane: SharedFrame UC/IoMem-backed window pages (A-D1-7)
 
 Lane `feat/w5-sharedframe-uc-iomem`, base `wave1/integration`.
 
@@ -12,7 +12,7 @@ describe the corrected head unless a re-aim note says otherwise.
 
 The second half of A-D1-1's first out-of-scope residual — "2
 MiB-backed windows and UC/IoMem-backed pages (map refuses today)" —
-lands at `docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md`. The
+lands at `docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md`. The
 2 MiB half shipped at A-D1-2, the 1 GiB half at A-D1-5; this lane
 makes a `SharedFrame` window able to be backed by **claim-minted
 UC/IoMem memory** (the `SYS_GMEM_MAP_IOMEM` leaf over a
@@ -109,5 +109,5 @@ refusal target, kernel/src LoC census) — each carries a `Re-aim
 
 TRACK-U END row appended (rows 477→478); lib.rs END decl + sorted
 MODS/ROWS admits; kernel/src LoC 153_172→153_253 (+81 — space.rs UC
-leg + protect per-install flags + vmm.rs `PAT_LARGE`); A-D1-6
+leg + protect per-install flags + vmm.rs `PAT_LARGE`); A-D1-7
 amendment + §13 row + manifest rebake through `--amend`.

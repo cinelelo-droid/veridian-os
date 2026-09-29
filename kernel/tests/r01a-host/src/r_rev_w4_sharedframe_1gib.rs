@@ -250,7 +250,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 489 /* Re-aim (corr-w5-sharedframe-uc-iomem): +3 END rows — rev-w5 + corr-w5 + tip absorbs */  /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -388,22 +388,18 @@ mod tests {
                 .is_err(),
             "out-of-window extent accepted"
         );
-        // Re-aim (corr-w5-sharedframe-uc-iomem): F-W5UC-REV-3 disposition —
-        // UC-backed gigantic extents now install (the gigantic leg arms
-        // PAT_LARGE just like the huge leg), so the class-blind resolver's
-        // UC composition is honored rather than refused.
+        // Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind — a
+        // uniformly UC-backed 1 GiB extent over a live 1 GiB object
+        // installs as a UC leaf; only a class seam mid-extent refuses.
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F1G_PHYS_A, 524288, true)]);
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG
+                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_B, 0, GIG_FLAG
                 )
                 .is_ok(),
-            "UC-backed gigantic extent refused post-F-W5UC-REV-3"
+            "uniform UC-backed extent refused"
         );
-        // Sweep the UC leaf so the remaining refusal legs still prove
-        // no translation ever commits at the target vaddr.
-        assert_eq!(space.sharedframe_unmap(root_h, sf_cptr).expect("sweep"), 1);
         // A hole in the extent refuses — only the first HALF of the
         // leaf's 262144-page span is committed; the per-page
         // re-resolve walks into the hole at page 131072.
@@ -804,8 +800,8 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 153_515 /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, space.rs `CapRights::ALL` census is 15,
-    /// libveridian syscalls.rs is 1968 lines — spot-checked against the
+    /// LoC recounts to 153_549 /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, space.rs `CapRights::ALL` census is 15,
+    /// libveridian syscalls.rs is 1971 lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
     fn census_cells_recounted() {
@@ -828,7 +824,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_515 /* Re-aim (corr-w5-sharedframe-uc-iomem): kernel/src LoC at merged tip + corr legs */ /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 153_549 /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
@@ -1007,7 +1003,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 489 /* Re-aim (corr-w5-sharedframe-uc-iomem): +3 END rows — rev-w5 + corr-w5 + tip absorbs */  /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

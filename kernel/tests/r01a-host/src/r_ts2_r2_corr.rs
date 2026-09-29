@@ -220,19 +220,19 @@ mod tests {
                 "users, 96",
             ),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 96"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 96"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 96"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 96"),
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"),
             ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "users, 94"),
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "users, 94"),
-            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"), // Re-aim (rev-vfs-reap): TRACK-U +1
-            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"), // Re-aim (rev-vfs-reap): TRACK-U +1
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"), // Re-aim (rev-vfs-reap): TRACK-U +1
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */"), // Re-aim (rev-vfs-reap): TRACK-U +1
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 18"),
         ] {
             assert!(

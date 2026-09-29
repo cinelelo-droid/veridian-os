@@ -251,7 +251,7 @@ mod tests {
         // runners, docs and pins; kernel/src LoC stays at the
         // reviewed head's figure.
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"153_515\""),
+            lib.contains("\"recount:kernel_loc\" => \"153_412\""),
             "central recount cell drifted"
         );
         let doc = read_anchor(LANE_DOC);
@@ -264,7 +264,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 489, /* Re-aim (corr-w4-vcpu-sregs-live-write): this lane's END row */
+            rows, 492, /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w4-vcpu-sregs-live-write): this lane's END row */
             "TRACK-U row census drifted"
         );
     }

@@ -3,7 +3,7 @@
 //! REVISE 0c/0M/3m/1n) on `corr/w5-sharedframe-uc-iomem`, PR into
 //! `wave1/integration` — merged to tip `3b937ca3` first (the PR was
 //! ~60-file conflicted); the merge fused A-D1-5's generalized-leaf
-//! legs with A-D1-6's class-blind resolver:
+//! legs with A-D1-7's class-blind resolver:
 //!
 //!   F-W5UC-REV-1 (m): `sharedframe_protect`'s UC/WC leaf-size
 //!       select keyed on `m.map_flags & SHAREDFRAME_MAP_HUGE` — a
@@ -18,7 +18,7 @@
 //!       `DmaMapping` + `dma_ref_count` + claim-active edge with no
 //!       designed semantics — resolved by refusal: `sharedframe_map`
 //!       refuses `"uc install on a dma-bound window"` before any
-//!       record commits; A-D1-6 names the bound.
+//!       record commits; A-D1-7 names the bound.
 //!   F-W5UC-REV-3 (m): the false `SHAREDFRAME_MAP_GIANT` doc symbol
 //!       corrected to `SHAREDFRAME_MAP_1G`; the UC arm extended to
 //!       `huge || gigantic` (bit 12 is the PAT select on every PS
@@ -47,7 +47,7 @@ mod tests {
 
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
     const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
-    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md";
+    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md";
     const LANE_DOC: &str = "docs/tracku/CORR_W5_SHAREDFRAME_UC_IOMEM.md";
     const SIDECAR: &str =
@@ -438,7 +438,7 @@ mod tests {
         let amend = read_anchor(AMENDMENT);
         assert!(
             amend.contains("DMA-bound") || amend.contains("dma-bound"),
-            "A-D1-6 does not document the bound-window UC refusal"
+            "A-D1-7 does not document the bound-window UC refusal"
         );
     }
 
@@ -528,11 +528,11 @@ mod tests {
         let amend = read_anchor(AMENDMENT);
         assert!(
             !amend.contains("SHAREDFRAME_MAP_GIANT"),
-            "A-D1-6 still names the phantom GIANT symbol"
+            "A-D1-7 still names the phantom GIANT symbol"
         );
         assert!(
             amend.contains("SHAREDFRAME_MAP_1G"),
-            "A-D1-6 lost the real 1 GiB flag symbol"
+            "A-D1-7 lost the real 1 GiB flag symbol"
         );
     }
 
@@ -640,7 +640,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 489 /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */,
+            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */,
             "TRACK-U row census drifted"
         );
     }

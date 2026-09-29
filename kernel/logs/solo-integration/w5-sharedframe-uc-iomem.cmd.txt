@@ -37,8 +37,8 @@ SCOPE: kernel/src/cap/space.rs (+68 — SharedInstall.uc field,
        per-install leaf-flag re-derivation),
        kernel/src/mm/vmm.rs (+5 — `PAT_LARGE` + doc),
        kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs (+8 —
-       DERIVE/MAP doc rows + `//!` A-D1-6 note; no const/arg drift),
-       docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md (new),
+       DERIVE/MAP doc rows + `//!` A-D1-7 note; no const/arg drift),
+       docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md (new),
        docs/ring0/ABI-FREEZE-1.0.md (§13 row; `||||||| ee1cbf3a`
        base marker preserved verbatim),
        docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (cap-type row +
@@ -52,12 +52,12 @@ SCOPE: kernel/src/cap/space.rs (+68 — SharedInstall.uc field,
        `flags|HUGE_PAGE`, `reprotect_page_expect` huge arm,
        `unmap_page_locked` flag-record drop),
        pins kernel/tests/r01a-host/src/r_w5_sharedframe_uc_iomem.rs,
-       r_evid_rev1.rs allowlist +A-D1-6-SHAREDFRAME-UC-IOMEM.md,
+       r_evid_rev1.rs allowlist +A-D1-7-SHAREDFRAME-UC-IOMEM.md,
        TRACK-U-NATIVE-USERLAND.md END row,
        docs/tracku/W5_SHAREDFRAME_UC_IOMEM.md, cluster doc cells
        (R0_14_TCB_STATEMENT.md mm/ cap/ syscall/ + total), census
        re-aims (~180 sites), this sidecar.
-OUT OF SCOPE (named in A-D1-6): 1 GiB UC installs (PDPTE-PS),
+OUT OF SCOPE (named in A-D1-7): 1 GiB UC installs (PDPTE-PS),
        mixed WC/UC coverage inside one huge extent (refuses today —
        the uniform-type conjunct), nested/shadow UC sharing,
        DMA-domain binding of UC installs, WC-on-WB attribution

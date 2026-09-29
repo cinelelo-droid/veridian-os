@@ -329,11 +329,18 @@ pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 /// (GRANT), RSI = dest CNode CPtr, RDX = dest slot, R10 = gpa_base
 /// (4 KiB-aligned), R9 = len_pages (1..=524288; A-D1-5 lifted the
 /// A-D1-1 1024-page bound so a 1 GiB leaf's extent fits): mint a
-/// window cap covering a span of the bound gmem's committed coverage
-/// — guest-RAM or claim-minted UC/IoMem intervals alike (A-D1-6) —
-/// as a CDT child of the source cap; A-D1-6 admits a SharedFrame
-/// source, confining the child inside the parent's span and
-/// re-binding its bound gmem. RAX = 0 / MAX.
+/// window cap covering a span of the bound gmem's committed
+/// coverage — guest-RAM or claim-minted UC/IoMem intervals alike
+/// (A-D1-7) — as a CDT child of the source cap; A-D1-6 admits a
+/// SharedFrame source, confining the child inside the parent's span
+/// and re-binding its bound gmem. RAX = 0 / MAX.
+/// `SYS_SHAREDFRAME_DERIVE` — RDI = gmem CPtr (GRANT), RSI = dest CNode
+/// CPtr, RDX = dest slot, R10 = gpa_base (4 KiB-aligned), R9 =
+/// len_pages (1..=524288; A-D1-5 lifted the A-D1-1 1024-page bound so a
+/// 1 GiB leaf's extent fits): mint a window cap covering a span of the
+/// bound gmem's committed coverage — guest-RAM or claim-minted
+/// UC/IoMem intervals alike (A-D1-7) — as a CDT child of the gmem
+/// cap. RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// `SYS_SHAREDFRAME_MAP` — RDI = shared-frame CPtr (READ; +WRITE when
 /// the install maps writable), RSI = target VSpace PML4 phys (0 =
@@ -343,7 +350,7 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// page's HPA through the bound gmem's current interval table — the
 /// backing must be a live frame-registry object (`Frame` and `IoMem`
 /// share `TableId::Frame`, so a claim-minted UC page resolves to its
-/// IoMem object — A-D1-6) — commits the PTE and
+/// IoMem object — A-D1-7) — commits the PTE and
 /// both bookkeeping records (frame `FrameMapping` + window
 /// `SharedInstall`) inside the hold. A-D1-2:
 /// `SHAREDFRAME_MAP_HUGE` in the flags installs ONE 2 MiB
@@ -352,7 +359,7 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// `SHAREDFRAME_MAP_1G` in the flags installs ONE 1 GiB
 /// PDPT-PS leaf instead — 1 GiB-aligned window position,
 /// contiguous 262144-page extent, 1 GiB-aligned vaddr;
-/// mutually exclusive with `SHAREDFRAME_MAP_HUGE`. A-D1-6: a
+/// mutually exclusive with `SHAREDFRAME_MAP_HUGE`. A-D1-7: a
 /// UC-resolved install commits the interval's memory type —
 /// uncacheable (PWT|PCD) by default, write-combining under
 /// `FRAME_MAP_WC` (`PAT` on a 4 KiB leaf, `PAT_LARGE` bit 12 on a

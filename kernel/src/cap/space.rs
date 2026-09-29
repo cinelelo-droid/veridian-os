@@ -435,10 +435,12 @@ pub(crate) struct SharedInstall {
     /// (generation-exact registry identity — a recycled slot can never
     /// be torn down as our record).
     pub frame: ObjectHandle,
-    /// The window page this install covers — `SYS_SHAREDFRAME_MAP`
+    /// The first window page this install covers — `SYS_SHAREDFRAME_MAP`
     /// records the resolved gpa so `SYS_SHAREDFRAME_PROTECT` selects
-    /// exactly the installs of one page regardless of later gmem
-    /// remaps (A-D1-4).
+    /// the installs covering one page regardless of later gmem
+    /// remaps (A-D1-4). For a leaf install this is the leaf's base
+    /// page; `leaf_pages` carries the leaf's span (W5 leaf-granular
+    /// protect).
     pub gpa: u64,
     pub vspace_root: PhysAddr,
     /// The vspace incarnation this record was minted against — same
@@ -452,12 +454,19 @@ pub(crate) struct SharedInstall {
     /// A-D1-3: the domain-side record this install planted when the
     /// window carried a binding — `None` on unbound windows.
     pub dma: Option<SharedDmaInstall>,
-    /// A-D1-6: `true` when the install resolved through a UC interval
+    /// A-D1-7: `true` when the install resolved through a UC interval
     /// (a claim-minted IoMem leaf) — the committed PTE carries the
     /// UC/WC memory type, and `SYS_SHAREDFRAME_PROTECT` re-derives it
     /// from this mark plus the demoted rights word instead of
     /// silently re-arming the leaf write-back.
     pub uc: bool,
+    /// Pages the committed leaf covers — 1 for a 4 KiB install, 512
+    /// for `SHAREDFRAME_MAP_HUGE`, 262144 for `SHAREDFRAME_MAP_1G`
+    /// (W5 leaf-granular protect). Recorded at map: `map_flags` is
+    /// rewritten by `SYS_SHAREDFRAME_PROTECT` and the backing frame
+    /// may be dead at consult time, so leaf coverage is install
+    /// bookkeeping, never a frame lookup.
+    pub leaf_pages: u32,
 }
 
 /// A-D1-1 `SharedFrame` — a GPA-scoped delegated window over one
@@ -7007,7 +7016,7 @@ impl CapabilitySpace {
     /// window cap as a CDT child of a GRANT-held `GuestMemory` cap (the
     /// legitimate creation path the deferred spec requires). The window
     /// must lie wholly inside the bound gmem's CURRENT committed
-    /// coverage — guest-RAM or claim-minted UC/IoMem intervals (A-D1-6);
+    /// coverage — guest-RAM or claim-minted UC/IoMem intervals (A-D1-7);
     /// no HPA is pinned: resolution happens per page at
     /// `SYS_SHAREDFRAME_MAP` against whatever the gmem's interval table
     /// maps then. `len_pages` is bounded by `SHAREDFRAME_MAX_PAGES`; the
@@ -7109,7 +7118,7 @@ impl CapabilitySpace {
         // coverage — every 4 KiB page of the span must be backed by a
         // committed interval NOW, of either class: a non-UC interval is
         // committed guest RAM, a UC interval is a claim-minted IoMem
-        // leaf (A-D1-6 — UC-covered spans now derive, and one window may
+        // leaf (A-D1-7 — UC-covered spans now derive, and one window may
         // mix both classes; the per-page memory type is decided at map
         // time). A hole still derives a window that could only fail at
         // map time. Bounded: ≤524288 pages × interval count.
@@ -7175,7 +7184,7 @@ impl CapabilitySpace {
     /// the bound gmem's CURRENT interval table to an HPA, which must be
     /// the `phys_base` of a live frame-registry object (`Frame` and
     /// `IoMem` share `TableId::Frame`, so a claim-minted UC page resolves
-    /// to its IoMem object unchanged — A-D1-6). The default leg takes a
+    /// to its IoMem object unchanged — A-D1-7). The default leg takes a
     /// live 4 KiB object; A-D1-2's `SHAREDFRAME_MAP_HUGE` leg takes a
     /// live 2 MiB object whose whole 512-page extent resolves
     /// contiguously inside the window under ONE memory type (a RAM/UC
@@ -7184,7 +7193,7 @@ impl CapabilitySpace {
     /// 262144 pages into a live 1 GiB object (a UC gigantic install
     /// arms `PAT_LARGE` exactly like the 2 MiB leg — bit 12 is the PAT
     /// index select on every PS leaf). A UC install on a DMA-bound
-    /// window refuses — A-D1-6's claim-ledger design covers guest-RAM
+    /// window refuses — A-D1-7's claim-ledger design covers guest-RAM
     /// rows only. The
     /// commit writes BOTH bookkeeping records inside the hold: a
     /// `FrameMapping` on the backing frame (so `unmap_frame_translations`
@@ -7311,7 +7320,7 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(CapType::GuestMemory, gmem_handle) {
             return Err(VmmError::GmemNotFound);
         }
-        // A-D1-6: resolution is class-blind — the committed interval
+        // A-D1-7: resolution is class-blind — the committed interval
         // covering the gpa wins whatever its memory type, and `uc`
         // carries that type through to the leaf's cache attribute.
         let (hpa, uc) = {
@@ -7336,7 +7345,7 @@ impl CapabilitySpace {
                 // the install outright rather than leave part of the
                 // leaf unbacked. A-D1-5: the same re-resolution at
                 // 262144 pages — one PDPT-PS leaf translates its whole
-                // span. A-D1-6: one leaf also carries ONE cache
+                // span. A-D1-7: one leaf also carries ONE cache
                 // attribute — the run must be uniformly RAM or
                 // uniformly UC; a class seam mid-extent refuses.
                 for i in 1..leaf_pages {
@@ -7357,7 +7366,7 @@ impl CapabilitySpace {
         // object — every committed guest-RAM page comes from a Frame
         // cap and every committed UC page from a claim-minted IoMem
         // object, both in `self.frames`, so the existing
-        // base+size_bits identity carries A-D1-5/A-D1-6 unchanged: the
+        // base+size_bits identity carries A-D1-5/A-D1-7 unchanged: the
         // backing object's own granularity is the install granule — a
         // 4 KiB request resolving INTO a coarser chunk (or a
         // huge/gigantic request onto a 4 KiB one) still refuses.
@@ -7438,7 +7447,7 @@ impl CapabilitySpace {
             .sharedframe_object(sf_id)
             .and_then(|sf| sf.dma_binding());
         if let Some(domain_handle) = bound_domain {
-            // A-D1-6's claim-ledger design covers guest-RAM installs
+            // A-D1-7's claim-ledger design covers guest-RAM installs
             // only — a UC install on a bound window would plant the
             // domain-side row against device memory with no designed
             // semantics, so it refuses before any record commits.
@@ -7503,7 +7512,7 @@ impl CapabilitySpace {
         if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
             pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
         }
-        // A-D1-6: a UC-resolved install takes the interval's memory
+        // A-D1-7: a UC-resolved install takes the interval's memory
         // type — uncacheable by default (PWT|PCD, host PAT index 3),
         // write-combining when `FRAME_MAP_WC` is armed — the
         // `SYS_VSPACE_MAP_FRAME` non-RAM leg verbatim, and a
@@ -7658,6 +7667,7 @@ impl CapabilitySpace {
             mapper_cspace_root: root_cnode,
             dma: dma_install,
             uc,
+            leaf_pages: leaf_pages as u32,
         };
         let sf = self
             .sharedframe_object_mut(sf_id)
@@ -7856,9 +7866,15 @@ impl CapabilitySpace {
     }
 
     /// A-D1-4 `SYS_SHAREDFRAME_PROTECT` — tighten the rights of every
-    /// LIVE install of one window page. `gpa_base` names the page
-    /// inside the minted span (4 KiB-aligned, `< gpa_end`); `new_flags`
-    /// is the `FRAME_MAP_*` word the installs drop to. WRITE on the sf
+    /// LIVE install covering one window page. `gpa_base` names the
+    /// page inside the minted span (4 KiB-aligned, `< gpa_end`);
+    /// `new_flags` is the `FRAME_MAP_*` word the installs drop to.
+    /// W5: the named page selects by leaf coverage — a 4 KiB
+    /// install matches only its own page (page-exact), a
+    /// `SHAREDFRAME_MAP_HUGE`/`SHAREDFRAME_MAP_1G` install matches any
+    /// interior page and demotes WHOLESALE (the PTE is one leaf entry;
+    /// splitting a served leaf into 4 KiB records is a different
+    /// feature — no finer granularity is faked). WRITE on the sf
     /// cap is required — the door edits translations the holder did
     /// not necessarily map, so it carries the map door's writable
     /// authority verbatim. Demote-only: the arg must be a subset of
@@ -7932,7 +7948,18 @@ impl CapabilitySpace {
             }
             for opt in sf.installed().iter() {
                 if let Some(m) = opt {
-                    if m.gpa == gpa_base && pending.push(*m).is_err() {
+                    // W5 leaf-granular selection: `gpa_base` names
+                    // one window page and an install is in scope
+                    // when its leaf covers that page. A 4 KiB
+                    // install covers exactly one page (page-exact
+                    // semantics preserved); a 2 MiB/1 GiB leaf
+                    // matches any interior page and demotes
+                    // WHOLESALE — leaf granularity is the only
+                    // honest shape for a served leaf.
+                    if m.gpa <= gpa_base
+                        && gpa_base - m.gpa < m.leaf_pages as u64 * 4096
+                        && pending.push(*m).is_err()
+                    {
                         return Err(VmmError::InvalidMapping(
                             "shared-frame install walk overflowed",
                         ));
@@ -7946,7 +7973,7 @@ impl CapabilitySpace {
             ));
         }
 
-        // The base rights word — A-D1-6: the leaf's memory type is
+        // The base rights word — A-D1-7: the leaf's memory type is
         // re-derived per install inside the loop (a UC install keeps
         // UC, or WC when FRAME_MAP_WC survives the demote word), never
         // silently re-armed write-back.
@@ -8066,7 +8093,7 @@ impl CapabilitySpace {
                 .frame_object(m.frame.id)
                 .map(|f| (f.phys_base(), f.size_bits()));
             let frame_phys = backing.map(|(p, _)| p).unwrap_or(PhysAddr::ZERO);
-            // A-D1-6: a UC-resolved install's leaf keeps its memory
+            // A-D1-7: a UC-resolved install's leaf keeps its memory
             // type across the demote — WC stays WC while the demoted
             // word still arms FRAME_MAP_WC (dropping WC is itself a
             // demotion to plain UC); PAT_LARGE on a PS leaf, where

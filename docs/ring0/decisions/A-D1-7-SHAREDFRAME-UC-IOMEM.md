@@ -1,4 +1,4 @@
-# A-D1-6: `SYS_SHAREDFRAME_MAP` — UC/IoMem-backed window pages (row 82, unchanged wire shape)
+# A-D1-7: `SYS_SHAREDFRAME_MAP` — UC/IoMem-backed window pages (row 82, unchanged wire shape)
 
 - **Date:** 2026-09-29
 - **Status:** **RECORDED** — ABI-FREEZE-1.0 §8 amendment. The A-D1-1
@@ -126,7 +126,7 @@ LoC census). Doc: `docs/tracku/W5_SHAREDFRAME_UC_IOMEM.md`.
 `shared/src/syscall_abi.rs` — `[consts shared/src/syscall_abi.rs]`:
 doc rows only — the `SYS_SHAREDFRAME_DERIVE`/`_MAP` rows' prose names
 class-blind coverage + the UC leaf attribute; the `//!` amendment
-note adjoins A-D1-6. No const changed.
+note adjoins A-D1-7. No const changed.
 
 `kernel/src/syscall/abi.rs` — `[consts kernel/src/syscall/abi.rs]`:
 the identical twin doc rows (twin parity is `abi_gates`-asserted).

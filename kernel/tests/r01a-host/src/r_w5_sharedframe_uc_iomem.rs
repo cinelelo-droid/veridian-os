@@ -1,6 +1,6 @@
-//! Lane `w5-sharedframe-uc-iomem` — A-D1-6 UC/IoMem-backed SharedFrame
+//! Lane `w5-sharedframe-uc-iomem` — A-D1-7 UC/IoMem-backed SharedFrame
 //! window pages (amendment
-//! `docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md`). Closes the
+//! `docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md`). Closes the
 //! first out-of-scope residual A-D1-1 named ("UC/IoMem-backed pages —
 //! map refuses today"): `sharedframe_derive`'s coverage sweep and
 //! `sharedframe_map`'s resolution are class-blind — a committed UC
@@ -70,7 +70,7 @@ mod tests {
     const SHARED_ABI_RS: &str = "shared/src/syscall_abi.rs";
     const VMM_RS: &str = "kernel/src/mm/vmm.rs";
     const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
-    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md";
+    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-7-SHAREDFRAME-UC-IOMEM.md";
     const R0_E1_MD: &str = "docs/ring0/R0_E1_RING3_ABI_CONTRACT.md";
     const LANE_DOC: &str = "docs/tracku/W5_SHAREDFRAME_UC_IOMEM.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/w5-sharedframe-uc-iomem.cmd.txt";
@@ -114,7 +114,7 @@ mod tests {
     const PERMS_RW: u8 = (abi::GMAP_PERM_READ | abi::GMAP_PERM_WRITE) as u8;
 
     /// Model PTE flag words (`crate::mm::vmm::PageFlags`):
-    /// PRESENT|USER|NO_EXECUTE(+WRITABLE), plus the A-D1-6 attribute
+    /// PRESENT|USER|NO_EXECUTE(+WRITABLE), plus the A-D1-7 attribute
     /// legs — PWT(bit3)|PCD(bit4) for strong-UC, PAT(bit7) for WC on a
     /// 4 KiB leaf, PAT_LARGE(bit12) for WC on a PDE (bit 7 is PS
     /// there), and the model records `|1<<7` for any huge leaf.
@@ -749,7 +749,7 @@ mod tests {
     }
 
     /// The huge UC leaf demotes through the same per-install path —
-    /// the PDE re-flags at leaf base (the model's A-D1-6 arm) and the
+    /// the PDE re-flags at leaf base (the model's A-D1-7 arm) and the
     /// attribute stays UC.
     #[test]
     fn protect_demotes_huge_uc_install() {
@@ -831,7 +831,7 @@ mod tests {
             "h==first+i*4096&&u==first_uc",
             "windowextentisnotcontiguouslybackedbycommittedcoverage",
             "windowpageisnotbackedbycommittedcoverage",
-            "shared-framewindowisnotcoveredbycommittedguestmemory",
+            "shared-framewindowisnotcoveredbycommittedguestmemory" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */,
             "PageFlags::PAT_LARGE",
             "PageFlags::NO_CACHE",
             "PageFlags::WRITE_THROUGH",
@@ -874,8 +874,8 @@ mod tests {
         for (path, name) in [(ABI_RS, "kernel abi.rs"), (SHARED_ABI_RS, "shared abi")] {
             let text = read_anchor(path);
             assert!(
-                text.contains("A-D1-6"),
-                "{name} lost the A-D1-6 amendment note"
+                text.contains("A-D1-7"),
+                "{name} lost the A-D1-7 amendment note"
             );
         }
     }
@@ -891,7 +891,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 489 /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
+            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -903,7 +903,7 @@ mod tests {
             last_row.starts_with("| w5-sharedframe-uc-iomem |") || successor_admits(last_row)
         );
 
-        // kernel/src LoC census — +81 lines over the w4 tip (A-D1-6 UC
+        // kernel/src LoC census — +81 lines over the w4 tip (A-D1-7 UC
         // leg + protect per-install leaf flags + PAT_LARGE).
         let root = crate::source_pins::repo_root();
         let mut loc = 0usize;
@@ -924,7 +924,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_515, /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            153_549, /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
 
@@ -960,7 +960,7 @@ mod tests {
         // The amendment record carries the frozen-surface claims.
         let amendment = read_anchor(AMENDMENT);
         for needle in [
-            "A-D1-6",
+            "A-D1-7",
             "FRAME_MAP_WC",
             "PWT",
             "PCD",
@@ -974,12 +974,12 @@ mod tests {
         // Freeze doc: the §13 row for this amendment; R0_E1 re-scoped.
         let freeze = read_anchor(FREEZE_MD);
         assert!(
-            freeze.contains("w5-sharedframe-uc-iomem (A-D1-6"),
-            "ABI-FREEZE §13 lost the A-D1-6 row"
+            freeze.contains("w5-sharedframe-uc-iomem (A-D1-7"),
+            "ABI-FREEZE §13 lost the A-D1-7 row"
         );
         let r0e1 = read_anchor(R0_E1_MD);
         assert!(
-            r0e1.contains("UC/IoMem-backed pages landed at A-D1-6"),
+            r0e1.contains("UC/IoMem-backed pages landed at A-D1-7"),
             "R0_E1 deferred ledger not re-scoped"
         );
         assert!(
@@ -990,8 +990,8 @@ mod tests {
         // The manifest rebake names the amendment doc.
         let manifest = read_anchor(MANIFEST);
         assert!(
-            manifest.contains("A-D1-6-SHAREDFRAME-UC-IOMEM.md"),
-            "manifest missing the A-D1-6 doc hash"
+            manifest.contains("A-D1-7-SHAREDFRAME-UC-IOMEM.md"),
+            "manifest missing the A-D1-7 doc hash"
         );
 
         // Dispatch census unchanged — no new door, no consumed row.
@@ -999,7 +999,7 @@ mod tests {
         let flat_mod = flat(&mo);
         assert!(
             !flat_mod.contains("SYS_SHAREDFRAME_MAP2") && !flat_mod.contains("SYS_SHAREDFRAME_UC"),
-            "a new SharedFrame arm appeared — A-D1-6 keeps rows 78–83"
+            "a new SharedFrame arm appeared — A-D1-7 keeps rows 78–83"
         );
     }
 }
