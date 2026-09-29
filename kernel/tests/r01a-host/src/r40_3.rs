@@ -57,7 +57,7 @@ mod tests {
     const TYPES_RS: &str = "libveridian/src/types.rs";
     const ABI_RS: &str = "shared/src/syscall_abi.rs";
 
-    /// The 74 implemented rows of ABI-FREEZE-1.0 §2 — row index,
+    /// The 75 implemented rows of ABI-FREEZE-1.0 §2 — row index,
     /// opcode name, and the canonical libveridian wrapper that emits
     /// it (the audit's coverage matrix, as code). Rows 30 and 39 list
     /// the full-width wrapper; the convenience narrowings
@@ -133,6 +133,7 @@ mod tests {
         (66, "SYS_DMA_DOMAIN_GETFAULT", "dma_domain_getfault"),
         (70, "SYS_DEVICE_CLAIM", "device_claim"),
         (71, "SYS_VCPU_REGS", "vcpu_regs"),
+        (72, "SYS_VCPU_SREGS", "vcpu_sregs"),
         (73, "SYS_GMEM_MAP_RANGE", "gmem_map_range"),
         (74, "SYS_GMEM_MAP_IOMEM", "gmem_map_iomem"),
         (75, "SYS_DEVICE_CFG", "device_cfg"),
@@ -142,16 +143,16 @@ mod tests {
 
     /// Reserved and named-not-consumed rows that must never be
     /// emitted by a wrapper — the audit's trap class. 67–69 are
-    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`); 72/78/79 are
+    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`); 78/79 are
     /// reserved-typed too (Re-aim (a-shared-corr): F-SHARED-1-2 —
-    /// same claim ⇒ same shape), and the two amendment-parked
-    /// names (A-37-1 @67, A-30-1 @72) have no const at all.
+    /// same claim ⇒ same shape; Re-aim (merge-w2-vcpu-sregs-72): 72
+    /// consumed by A-30-1 SYS_VCPU_SREGS), and the remaining
+    /// amendment-parked name (A-37-1 @67) has no const at all.
     const NEVER_EMITTED: &[&str] = &[
         "SYS_DMA_RESERVED_67",
         "SYS_DMA_RESERVED_68",
         "SYS_DMA_RESERVED_69",
         "SYS_DEVICE_RESERVED_71",
-        "SYS_DEVICE_RESERVED_72",
         "SYS_DEVICE_RESERVED_73",
         "SYS_DEVICE_RESERVED_74",
         "SYS_DEVICE_RESERVED_75",
@@ -159,7 +160,6 @@ mod tests {
         "SYS_DEVICE_RESERVED_77",
         "SYS_DEVICE_RESERVED_78",
         "SYS_DEVICE_RESERVED_79",
-        "SYS_VCPU_SREGS",
         "SYS_DMA_DOMAIN_SET_NOTIFY",
     ];
 
@@ -176,11 +176,11 @@ mod tests {
     }
 
     /// Coverage matrix: every implemented row has a `pub fn` wrapper
-    /// that emits the row's opcode in a syscall position. 74 rows —
+    /// that emits the row's opcode in a syscall position. 75 rows —
     /// the freeze's implemented set, exactly.
     #[test]
     fn coverage_matrix_every_frozen_row_is_wrapped() {
-        assert_eq!(WRAPPED.len(), 74, "matrix must cover 74 frozen rows");
+        assert_eq!(WRAPPED.len(), 75 /* Re-aim (merge-w2-vcpu-sregs-72): +1 row 72 */, "matrix must cover 75 frozen rows");
         let src = read_anchor(SYSCALLS_RS);
         for (row, opcode, wrapper) in WRAPPED {
             assert!(

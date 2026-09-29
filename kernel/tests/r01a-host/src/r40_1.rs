@@ -111,7 +111,7 @@ mod tests {
             "SYS_DMA_DOMAIN_QUIESCE", "SYS_DMA_DOMAIN_GETFAULT",
             "SYS_DMA_ATTACH_DEVICE", "SYS_DMA_DETACH_DEVICE",
             "SYS_DMA_RESERVED_67", "SYS_DMA_RESERVED_68",
-            "SYS_DMA_RESERVED_69", "SYS_DEVICE_RESERVED_72",
+            "SYS_DMA_RESERVED_69", "SYS_VCPU_SREGS", /* Re-aim (merge-w2-vcpu-sregs-72): A-30-1 armed row 72 — member now the served door */
             "SYS_DEVICE_RESERVED_78", "SYS_DEVICE_RESERVED_79",
             "SYS_DEVICE_CLAIM",
             "SYS_INTERRUPT_MSI_BIND", "SYS_DEVICE_CFG",
@@ -126,17 +126,16 @@ mod tests {
     }
 
     /// Re-aim (a-shared-corr): F-SHARED-1-2 — the declared-but-
-    /// unimplemented rows `SYS_DEVICE_RESERVED_{72,78,79}` now sit
-    /// at arm position in the typed-refusal alternation (same claim
-    /// ⇒ same shape as the 67–69 arm; A-30-1's parked name and the
-    /// 78–79 free slots stay amendment-gated — an arm returning
-    /// `SYS_ERR_DMA_UNSUPPORTED` is not an allocation).
+    /// unimplemented rows `SYS_DEVICE_RESERVED_{78,79}` sit at arm
+    /// position in the typed-refusal alternation (same claim ⇒ same
+    /// shape as the 67–69 arm; Re-aim (merge-w2-vcpu-sregs-72):
+    /// A-30-1 consumed row 72 for the real SYS_VCPU_SREGS arm — it
+    /// left the reserved alternation by amendment, not by drift).
     #[test]
     fn reserved_unknown_rows_stay_unarmed() {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
         for name in [
-            "SYS_DEVICE_RESERVED_72",
             "SYS_DEVICE_RESERVED_78",
             "SYS_DEVICE_RESERVED_79",
         ] {
@@ -151,21 +150,22 @@ mod tests {
         let kf: String = src.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
             kf.contains(
-                "SYS_DEVICE_RESERVED_72|crate::syscall::abi::SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"
+                "crate::syscall::abi::SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"
             ),
-            "the 72|78|79 typed alternation moved"
+            "the 78|79 typed alternation moved"
         );
     }
 
-    /// The two named-not-consumed verb slots have no const allocated —
-    /// the names live in docs only (A-30-1 `SYS_VCPU_SREGS`, A-37-1
-    /// `SYS_DMA_DOMAIN_SET_NOTIFY`); allocating either is an amendment
-    /// that must land a const + arm in the same step.
+    /// The remaining named-not-consumed verb slot has no const allocated —
+    /// the name lives in docs only (A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY`);
+    /// allocating it is an amendment that must land a const + arm in the
+    /// same step. (Re-aim (merge-w2-vcpu-sregs-72): A-30-1 `SYS_VCPU_SREGS`
+    /// consumed — const + arm landed together.)
     #[test]
     fn named_not_consumed_verbs_have_no_const() {
         for rel in [SHARED_ABI_RS, KERNEL_ABI_RS] {
             let src = read_anchor(rel);
-            for name in ["SYS_VCPU_SREGS", "SYS_DMA_DOMAIN_SET_NOTIFY"] {
+            for name in ["SYS_DMA_DOMAIN_SET_NOTIFY"] {
                 assert!(
                     !src.contains(&format!("pub const {name}")),
                     "{name} must not exist as a const in {rel}"
@@ -196,11 +196,11 @@ mod tests {
         let arm2 = lines
             .iter()
             .position(|l| l.contains("SYS_DEVICE_RESERVED_79 => {"))
-            .expect("the 72|78|79 alternation arm must exist");
+            .expect("the 78|79 alternation arm must exist");
         let window2: String = lines[arm2..arm2 + 6].join("\n");
         assert!(
             window2.contains("SYS_ERR_DMA_UNSUPPORTED"),
-            "72|78|79 arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window2}"
+            "78|79 arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window2}"
         );
     }
 
@@ -278,10 +278,10 @@ mod tests {
         );
     }
 
-    /// The const-table census (shared twin): 87 `SYS_*` row consts
+    /// The const-table census (shared twin): 88 `SYS_*` row consts
     /// covering exactly rows 0..=80 densely (Re-aim (exit-status-1):
     /// ADR-0013 adjoined row 80 `SYS_TCB_EXIT_STATUS`); the dual-named
-    /// rows are exactly {71, 73, 74, 75, 76, 77}.
+    /// rows are exactly {71, 72, 73, 74, 75, 76, 77} (A-30-1 armed 72).
     #[test]
     fn const_table_census_86_names_80_rows() {
         let src = read_anchor(SHARED_ABI_RS);
@@ -304,7 +304,7 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 87 /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
+        assert_eq!(total, 88 /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
         assert_eq!(rows.len(), 81 /* Re-aim (exit-status-1) */, "distinct rows");
         for r in 0..=80u64 /* Re-aim (exit-status-1) */ {
             assert!(rows.contains_key(&r), "row {r} missing");
@@ -314,7 +314,7 @@ mod tests {
             .filter(|(_, v)| v.len() == 2)
             .map(|(r, _)| *r)
             .collect();
-        assert_eq!(dual, vec![71, 73, 74, 75, 76, 77]);
+        assert_eq!(dual, vec![71, 72, 73, 74, 75, 76, 77]); // Re-aim (merge-w2-vcpu-sregs-72): row 72 armed, both twins
     }
 
     /// `SyscallFrame` carries no `r11` field — R11 is clobbered by the

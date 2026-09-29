@@ -73,7 +73,7 @@ remaining `SYS_DEVICE_RESERVED_*` aliases dual-name their reserved
 rows plus `SYS_VCPU_SREGS` dual-naming armed row 72 beside the kept
 `SYS_DEVICE_RESERVED_72` alias (deliberate allocation history;
 `abi_gates` asserts twin parity).
-**82 dispatch arm-pattern members** in the frozen `match` (amended at
+**81 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; amended at a-30-1 —
 the `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed, §13).
 

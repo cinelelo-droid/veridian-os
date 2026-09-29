@@ -22,25 +22,27 @@ mod tests {
         let manifest = read_anchor(MANIFEST);
         // Re-aim (a-shared-corr): F-SHARED-1-2 armed 72/78/79 —
         // the frozen membership is 80 members over 76 arms (74 +
-        // the 67–69 alternation + the 72|78|79 alternation).
+        // the 67–69 alternation + the 78|79 alternation).
         // Re-aim (exit-status-1): ADR-0013 adjoined row 80 — 81
         // members over 77 arms (74 implemented + SYS_TCB_EXIT_STATUS
-        // + the 2 reserved alternations).
+        // + the 2 reserved alternations). Re-aim
+        // (merge-w2-vcpu-sregs-72): A-30-1 row 72 armed — 75
+        // implemented over 78 arms.
         assert!(
             manifest.contains("members = 81"),
             "manifest must carry the frozen dispatch membership (81 members)"
         );
         assert!(
-            manifest.contains("arms = 77"),
-            "manifest must carry the frozen arm count (77 arms: 75 + 2 reserved alternations)"
+            manifest.contains("arms = 78"),
+            "manifest must carry the frozen arm count (78 arms: 76 + 2 reserved alternations)"
         );
         let rows = manifest.lines().filter(|l| l.starts_with("row ")).count();
-        assert_eq!(rows, 74, "manifest must enumerate the 74 implemented rows");
+        assert_eq!(rows, 75, "manifest must enumerate the 75 implemented rows");
         let reserved = manifest
             .lines()
             .filter(|l| l.starts_with("reserved "))
             .count();
-        assert_eq!(reserved, 6, "manifest must enumerate the 6 reserved rows");
+        assert_eq!(reserved, 5 /* Re-aim (merge-w2-vcpu-sregs-72): row 72 implemented */, "manifest must enumerate the 5 reserved rows");
         assert!(
             manifest.contains("[amendments") && manifest.contains("[decisions"),
             "manifest must carry the amendment-marker sections"

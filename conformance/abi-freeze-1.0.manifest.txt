@@ -1555,7 +1555,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:5ec436756c1e3308
+§2 sha256:56be699a8b4c4ee6
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1606,6 +1606,7 @@ cnode-gates-d1 (d-CG-1 corrective — cap-gated policy doors) | corr/cnode-gates
 a-30-1 (A-30-1 SYS_VCPU_SREGS consumed at the first K-capable phase) | feat/w2-vcpu-sregs-72 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_VCPU_SREGS 72 adjoined beside the kept SYS_DEVICE_RESERVED_72 alias; VCPU_SREGS_OP_READ 0/VCPU_SREGS_OP_WRITE 1; the VCPU_SREG_* sreg-id space adjoined 19–58 (VCPU_SREG_ES_SEL, VCPU_SREG_CS_SEL, VCPU_SREG_SS_SEL, VCPU_SREG_DS_SEL, VCPU_SREG_FS_SEL, VCPU_SREG_GS_SEL, VCPU_SREG_LDTR_SEL, VCPU_SREG_TR_SEL, VCPU_SREG_ES_BASE, VCPU_SREG_CS_BASE, VCPU_SREG_SS_BASE, VCPU_SREG_DS_BASE, VCPU_SREG_FS_BASE, VCPU_SREG_GS_BASE, VCPU_SREG_LDTR_BASE, VCPU_SREG_TR_BASE, VCPU_SREG_ES_LIMIT, VCPU_SREG_CS_LIMIT, VCPU_SREG_SS_LIMIT, VCPU_SREG_DS_LIMIT, VCPU_SREG_FS_LIMIT, VCPU_SREG_GS_LIMIT, VCPU_SREG_LDTR_LIMIT, VCPU_SREG_TR_LIMIT, VCPU_SREG_ES_AR, VCPU_SREG_CS_AR, VCPU_SREG_SS_AR, VCPU_SREG_DS_AR, VCPU_SREG_FS_AR, VCPU_SREG_GS_AR, VCPU_SREG_LDTR_AR, VCPU_SREG_TR_AR, VCPU_SREG_GDTR_BASE, VCPU_SREG_GDTR_LIMIT, VCPU_SREG_IDTR_BASE, VCPU_SREG_IDTR_LIMIT, VCPU_SREG_CR0, VCPU_SREG_CR3, VCPU_SREG_CR4, VCPU_SREG_EFER) at VCPU_REG_END with VCPU_SREG_END 59, both twins, plus the //! register-map row. kernel/src/syscall/mod.rs — the SYS_VCPU_SREGS dispatch arm adjoined (RDI=vcpu WRITE, RSI=op, RDX=sreg_id, R10=value; 0 + RDX=value on op 0) and the reserved alternation re-aimed SYS_DEVICE_RESERVED_72/78/79 → SYS_DEVICE_RESERVED_78/79 (arm+body membership drift; the refusal body is unchanged). kernel/src/cap/space.rs — the vcpu_sregs door adjoined (non-watched, twin of vcpu_regs' cap gate). kernel/src/vm.rs, kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs, libveridian/src/syscalls.rs, vmm_smoke/src/main.rs, tools/run-w2-sregs-kvm.sh — implementation/evidence legs (non-watched). docs/ring0/decisions/A-30-1-VCPU-SREGS.md adjoined; the freeze doc ABI-FREEZE-1.0.md — §2 census, §3 row 72, §4 reserved-table line, §12 count + the doc-hash row for this amendment | §8 amendment — the A-30-1 named-not-consumed slot consumed: row 72 leaves the typed reserved arm for a served door; wire shape is the row-71 scalar map (same arg/out/error/auth classes — parked non-dying Vcpu+WRITE, scalars only, no user pointer); the sreg-id space is the closed-extensible append DQ-30-1/DQ-31-3 staged at VCPU_REG_END — no existing row's wire shape changed
 
 [decisions docs/ring0/decisions]
+A-30-1-MERGE-DOC-REBAKE.md sha256:2e5ea9178d7cd2fe
 A-30-1-VCPU-SREGS.md sha256:515f566137e44cdc
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
