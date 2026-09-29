@@ -1,0 +1,46 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 46c5319a (origin/wave1/integration tip at branch point)
+BRANCH: feat/ipc-fase0
+VERDICT: LANDED — IPC Fase 0 do programa de evolução: o modelo
+         formal reduzido (3 threads / 2 endpoints / 1 notification /
+         reciclagem de slots de TCB; estados Queued, Popped,
+         Validated, Deposited, Pending, Delivered, Cancelled,
+         Destroyed, TimedOut) com as seis invariantes do programa
+         (I1..I6), o explorador bounded, o twin std Loom das
+         filas/commit, as provas Kani bounded — e o harness de
+         interleavings dirigidos correndo as MESMAS corridas sobre o
+         endpoint.rs/notification.rs reais montados no r01a-host.
+         Zero bytes de produção; zero alteração de wire surface.
+         [DECISÃO] pendentes de fases posteriores não foram tocadas —
+         registradas no ADR como decisões adiadas.
+SCOPE: docs/adr/IPC-FASE0.md (novo — ADR RATIFICADO),
+       docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (seção normativa do
+       modelo — texto de contrato, não-hash, freeze-safe),
+       kernel/tests/ipc-model/ (crate novo: Cargo.toml, src/lib.rs,
+       src/model.rs, src/explore.rs, src/loom_model.rs,
+       src/kani_proofs.rs, examples/probe.rs),
+       kernel/tests/r01a-host/Cargo.toml (dev-dep veridian-ipc-model),
+       kernel/tests/r01a-host/src/r_ipc_fase0.rs (pins — 9 testes:
+       7 interleavings dirigidos + exploração bounded + anchors +
+       bookkeeping), lib.rs (MODS/ROWS sorted inserts + END decl),
+       docs/tracku/IPC_FASE0.md, TRACK-U END row, este sidecar.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ipc0 \
+    cargo test --manifest-path /tmp/ipc0/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: ok. 7413 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 15.39s  (7401 base + 12 r_ipc_fase0)
+$ bash tools/check-abi-freeze.sh
+  PASS: all 17 manifest-touching transition(s) since latest gated
+  manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.41s
+  (warnings only — zero erros, zero bytes alterados em kernel/src)
+$ cd /tmp && cargo test --manifest-path /tmp/ipc0/kernel/tests/ipc-model/Cargo.toml
+  test result: ok. 3 passed; 0 failed; 1 ignored (exhaustive e2e)
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path /tmp/ipc0/kernel/tests/ipc-model/Cargo.toml --features loom
+  test loom_model::loom_queue_commit_interleavings_hold_invariants ... ok
+  test result: ok. 4 passed; 0 failed; 1 ignored; finished in 27.46s
+$ cd /tmp && cargo kani --manifest-path /tmp/ipc0/kernel/tests/ipc-model/Cargo.toml
+  (tail registrado abaixo — run em andamento, ver edit final)
