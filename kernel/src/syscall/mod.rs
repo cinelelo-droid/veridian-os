@@ -7191,6 +7191,47 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        abi::SYS_SHAREDFRAME_DMA_WIDEN => {
+            // A-D1-12: RDI = SharedFrame CPtr (WRITE), RSI =
+            // widen_perms — the new domain-visibility ceiling word
+            // over DMA_PERM_READ|DMA_PERM_WRITE (0 = unrestricted
+            // R|W, the row-79 mask alphabet; widen-only — a word that
+            // drops a held bit refuses before any record moves),
+            // RDX = 0 reserved. The ceiling re-stamps records-first,
+            // then every live install's claim row + window record
+            // widen in lockstep and the SLPT twin drains + replants
+            // through the recorded device-set. RAX = 0 (RDX =
+            // installs replanted) / typed code.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_WIDEN: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_dma_widen(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+            ) {
+                Ok(replanted) => {
+                    frame.rdx = replanted;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_WIDEN: {:?}",
+                        err
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

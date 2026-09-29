@@ -8735,6 +8735,252 @@ impl CapabilitySpace {
         }
     }
 
+    /// A-D1-12 `SYS_SHAREDFRAME_DMA_WIDEN` — widen a live bound
+    /// window's domain-visibility ceiling on its live binding (the
+    /// A-D1-10 named out-of-scope residual: "Widening a bound
+    /// window's domain visibility on a live binding — refused by
+    /// design"). RDI = shared-frame CPtr (WRITE — the same gate every
+    /// window-mutating door carries). RSI = `widen_perms`, the new
+    /// ceiling word over `DMA_PERM_READ | DMA_PERM_WRITE` — the same
+    /// mask alphabet row 79's RDX carries: 0 is the unrestricted
+    /// `R | W` default, nonzero narrows to the mask's alphabet, and
+    /// bits outside it refuse `InvalidArgument` before any binding
+    /// state is consulted. RDX = 0 reserved-in / installs replanted
+    /// out.
+    ///
+    /// The compare is over effective masks (`0 ≡ R | W`): identical
+    /// ⇒ `Ok(0)` idempotent; a word that drops a currently-held bit —
+    /// narrowing or disjoint — refuses before any record moves
+    /// (narrowing stays with row 79's strict-subset installs-free
+    /// re-bind); otherwise the new word strictly widens the recorded
+    /// ceiling. The ceiling re-stamps FIRST — every planted row is
+    /// ⊆ the ceiling at every commit — then each live install's
+    /// record + the domain-side ledger row it planted widen in
+    /// lockstep to `install_perms & new_ceiling` (the install's own
+    /// post-demote rights still cap the row — widening never
+    /// resurrects a protect-demoted bit), and the SLPT twin drains
+    /// and replants through the recorded device-set so hardware
+    /// visibility lands in the same hold as the ledger rewrite.
+    pub(crate) fn sharedframe_dma_widen(
+        &mut self,
+        root_cnode: ObjectHandle,
+        shared_cptr: u64,
+        widen_perms: u64,
+        reserved: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let sf_cap = self
+            .lookup_slot_cap(root_cnode_id, shared_cptr)
+            .ok_or(VmmError::CapSpace("shared-frame cap not found"))?;
+        if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace(
+                "shared-frame dma widen requires WRITE on the cap",
+            ));
+        }
+        if sf_cap.cdt_node == CDT_NODE_NONE
+            || !CDT.lock().is_valid_at(sf_cap.cdt_node, sf_cap.cdt_gen)
+        {
+            return Err(VmmError::CdtInvalid);
+        }
+        if !self.cap_names_live_object(&sf_cap) {
+            return Err(VmmError::CapSpace("shared-frame cap names a dead object"));
+        }
+        // `widen_perms` is a rights word over `DMA_PERM_READ |
+        // DMA_PERM_WRITE` — bits outside the mask are malformed input
+        // and refuse before any binding state is consulted.
+        if (widen_perms
+            & !((crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE) as u64))
+            != 0
+        {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame dma widen perms outside the DMA_PERM mask",
+            ));
+        }
+        if reserved != 0 {
+            return Err(VmmError::InvalidArgument("reserved arg must be zero"));
+        }
+        let sf_id = sf_cap.object_ref;
+        let domain_handle = self
+            .sharedframe_object(sf_id)
+            .and_then(|sf| sf.dma_binding())
+            .ok_or(VmmError::InvalidMapping(
+                "shared-frame window is not dma-bound",
+            ))?;
+        if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
+            return Err(VmmError::InvalidMapping(
+                "bound dma domain is dead or recycled",
+            ));
+        }
+        if !matches!(
+            self.dma_domain_object(domain_handle.id)
+                .ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?
+                .lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created
+                | crate::dma_domain::DmaDomainLifecycle::Active
+        ) {
+            return Err(VmmError::InvalidMapping(
+                "bound dma domain is not in a mappable lifecycle",
+            ));
+        }
+        // Effective-mask compare (`0 ≡ R | W`): identical ⇒ Ok(0)
+        // idempotent; a word that drops a held bit refuses (narrowing
+        // is row 79's installs-free re-bind discipline); else the new
+        // word strictly widens the recorded ceiling.
+        let new_perms_u8 = widen_perms as u8;
+        let current_eff = match self
+            .sharedframe_object(sf_id)
+            .ok_or(VmmError::CapSpace("SharedFrame object missing"))?
+            .dma_bind_perms()
+        {
+            0 => crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE,
+            v => v,
+        };
+        let new_eff = match new_perms_u8 {
+            0 => crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE,
+            v => v,
+        };
+        if new_eff == current_eff {
+            return Ok(0);
+        }
+        if (current_eff & !new_eff) != 0 {
+            return Err(VmmError::InvalidMapping(
+                "shared-frame dma widen may only widen bound perms",
+            ));
+        }
+        // The installs whose planted row the widen actually grows —
+        // collected before the ceiling re-stamps so the sf borrow
+        // never spans a mutating consult.
+        let mut targets: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        {
+            let sf = self
+                .sharedframe_object(sf_id)
+                .ok_or(VmmError::CapSpace("SharedFrame object missing"))?;
+            for opt in sf.installed().iter() {
+                if let Some(m) = opt {
+                    if let Some(dma) = m.dma {
+                        if dma.domain != domain_handle {
+                            continue;
+                        }
+                        let mut install_perms = crate::dma_domain::DMA_PERM_READ;
+                        if (m.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                            install_perms |= crate::dma_domain::DMA_PERM_WRITE;
+                        }
+                        if (install_perms & new_eff) != dma.mapping.perms {
+                            let _ = targets.push(*m);
+                        }
+                    }
+                }
+            }
+        }
+        // Records-first ordering: the ceiling re-stamps BEFORE any
+        // row moves, so every planted row is ⊆ the ceiling at every
+        // commit — a hardware row never out-grants the window's
+        // recorded bound.
+        self.sharedframe_object_mut(sf_id)
+            .ok_or(VmmError::CapSpace("SharedFrame object missing"))?
+            .bind_dma_domain(domain_handle, new_perms_u8);
+        let mut replanted = 0u64;
+        for &m in targets.iter() {
+            let mut install_perms = crate::dma_domain::DMA_PERM_READ;
+            if (m.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                install_perms |= crate::dma_domain::DMA_PERM_WRITE;
+            }
+            let new_row_perms = install_perms & new_eff;
+            let Some(old_row) = m.dma.map(|dma| dma.mapping) else {
+                continue;
+            };
+            if self.frame_object_at(m.frame).is_none() {
+                // Dead backing — the install's own unmap/destroy
+                // cascade owns the drain; the paired records stay
+                // untouched for the reclaim sweep.
+                continue;
+            }
+            if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+                sf.update_install_dma_perms(m, m.map_flags, new_row_perms);
+            }
+            // The domain-side ledger row is rewritten in place by
+            // the exact claim tuple — hardware visibility mirrors
+            // the ledger, so the twin legs only run when the row the
+            // record claims is actually found.
+            let (row_found, stamped_did) = self
+                .dma_domain_object_mut(domain_handle.id)
+                .map(|domain| {
+                    (
+                        domain
+                            .mappings
+                            .iter_mut()
+                            .find(|row| **row == old_row)
+                            .map(|row| row.perms = new_row_perms)
+                            .is_some(),
+                        domain.iommu_domain,
+                    )
+                })
+                .unwrap_or((false, None));
+            let _ = (row_found, stamped_did);
+            #[cfg(all(feature = "iommu-program", not(test)))]
+            if row_found {
+                if let Some(did) = stamped_did {
+                    let members = self
+                        .sharedframe_object(sf_id)
+                        .map(|sf| sf.dma_programmed_devices())
+                        .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+                    if members.iter().any(|member| member.is_some()) {
+                        let did = crate::iommu::DmaDomainId(did);
+                        // Drain then replant at the widened word —
+                        // the same two-step `narrow_shared_dma_claim`
+                        // runs, through the first still-assigned
+                        // member of the recorded device-set
+                        // (`PermissionDenied` falls through to the
+                        // next member, every other error fails
+                        // closed): the twin is derived state over the
+                        // ledger row, and the re-plant lands in the
+                        // same hold so a device never observes a
+                        // widened row the ledger does not carry.
+                        let _ = crate::iommu::unmap_domain_iova(
+                            did,
+                            crate::iommu::Iova(old_row.iova),
+                            old_row.len,
+                        );
+                        if let Some(hpa) = self
+                            .frame_object_at(m.frame)
+                            .map(|f| f.phys_base().as_u64())
+                        {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_iova(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Iova(old_row.iova),
+                                    crate::iommu::Hpa(hpa),
+                                    old_row.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => {
+                                        continue
+                                    }
+                                    Err(_) => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            replanted += 1;
+        }
+        Ok(replanted)
+    }
+
     /// A-D1-8: the window's live descendants — every `SharedFrame`
     /// object whose recorded parent handle resolves transitively to
     /// `root`, generation-exact at each hop so a recycled ancestor

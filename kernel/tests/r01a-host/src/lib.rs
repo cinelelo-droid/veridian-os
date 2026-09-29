@@ -11350,6 +11350,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w6_gmem_large_map", /* Re-aim (w6-gmem-large-map): lane pin mod admitted sorted */
         "r_w6_sf_dma_program", /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
         "r_w7_iommu_multi_device", /* Re-aim (w7-iommu-multi-device): lane pin mod admitted sorted */
+        "r_w8_dma_bind_widen", /* Re-aim (w8-dma-bind-widen): lane pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11933,6 +11934,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w6-gmem-large-map |", /* Re-aim (w6-gmem-large-map): lane ledger row admitted sorted */
         "| w6-sf-dma-program |", /* Re-aim (w6-sf-dma-program): this lane's ledger row admitted sorted */
         "| w7-iommu-multi-device |", /* Re-aim (w7-iommu-multi-device): lane ledger row admitted sorted */
+        "| w8-dma-bind-widen |", /* Re-aim (w8-dma-bind-widen): lane ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -12027,6 +12029,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "155_901" /* Re-aim (w8-dma-bind-widen): +311 kernel/src LoC at lane head — A-D1-12 widen door + dispatch arm + ABI const twins (space.rs door ~+246 in cap/, mod.rs arm ~+60 in syscall/, abi.rs const+doc) — live recount at lane head */,
         "recount:kernel_loc" => "155_590" /* Re-aim (corr-w7-iommu-multi-device): live recount at corr tip 155_562 -> 155_590 (+28 — F-W7IMD-REV-1..4 corrective legs in space.rs) */ /* Re-aim (merge-w7-iommu-multi-device): live recount at merged tip 155_401 -> 155_562 (+161 — A-D1-11 legs fused) */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_375", /* Re-aim (w7-iommu-multi-device): +161 kernel/src LoC — A-D1-11 bound device-set legs (space.rs +116, iommu/mod.rs +18, virtio/handoff.rs +20, abi.rs +5, mod.rs +2); live recount at lane head */
         "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
@@ -14561,3 +14564,24 @@ pub mod r_rev_w7_iommu_multi_device;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w7_iommu_multi_device;
+
+// `r_w8_dma_bind_widen` — the w8-dma-bind-widen lane (A-D1-12):
+// SYS_SHAREDFRAME_DMA_WIDEN (row 86) widens a live bound window's
+// domain-visibility ceiling on its live binding — the A-D1-10 named
+// out-of-scope residual ("widening ... refused by design"), the
+// A-D1-11 "rights widening" deferral. RSI = widen_perms over the
+// row-79 mask alphabet (0 ≡ R|W); the effective-mask compare makes
+// identical idempotent Ok(0) and refuses a dropped bit before any
+// record moves (narrowing stays row 79's installs-free re-bind), else
+// the ceiling re-stamps records-first, every live install's claim row
+// + window record widen in lockstep to install_perms & widen_perms
+// (the install's own post-demote rights still cap the row), and the
+// SLPT twin drains + replants through the recorded device-set in the
+// same hold. RAX = 0 (RDX = installs replanted) / typed code. Pins at
+// kernel/tests/r01a-host/src/r_w8_dma_bind_widen.rs; amendment at
+// docs/ring0/decisions/A-D1-12-SHAREDFRAME-DMA-WIDEN.md; lane doc at
+// docs/tracku/W8_DMA_BIND_WIDEN.md; sidecar at
+// kernel/logs/solo-integration/w8-dma-bind-widen.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w8_dma_bind_widen;

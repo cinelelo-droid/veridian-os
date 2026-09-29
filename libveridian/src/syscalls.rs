@@ -1148,6 +1148,44 @@ pub fn sharedframe_dma_program(sf_cptr: u64, dev_cptr: u64) -> Result<u64, u64> 
     if ret == 0 { Ok(programmed) } else { Err(ret) }
 }
 
+/// A-D1-12 (row 86): widen a live bound SharedFrame window's
+/// domain-visibility ceiling on its live binding — `sf_cptr` must
+/// carry WRITE. `widen_perms` is the new ceiling word over
+/// `DMA_PERM_READ | DMA_PERM_WRITE` (0 = unrestricted `R | W`, the
+/// row-79 mask alphabet). Widen-only: identical ⇒ `Ok(0)`
+/// idempotent; a word that drops a held bit refuses. On success the
+/// recorded ceiling, every live install's claim row, and each SLPT
+/// twin have all moved to the widened word — returns the installs
+/// replanted.
+#[inline(always)]
+pub fn sharedframe_dma_widen(sf_cptr: u64, widen_perms: u64) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut replanted: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SHAREDFRAME_DMA_WIDEN => ret,
+            in("rdi") sf_cptr,
+            in("rsi") widen_perms,
+            // rdx is kernel-written across the boundary (installs
+            // replanted) — inout so LLVM cannot cache a stale value.
+            // The door requires the arg slot carry 0 on entry.
+            inout("rdx") 0u64 => replanted,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 { Ok(replanted) } else { Err(ret) }
+}
+
 /// Retype a 4 KiB frame from an `Untyped` cap.
 #[inline(always)]
 pub fn retype(

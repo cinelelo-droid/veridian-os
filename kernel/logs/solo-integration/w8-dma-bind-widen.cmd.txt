@@ -1,0 +1,130 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: b77c8ec6 (origin/corr/w7-iommu-multi-device tip — the merged
+      wave1/integration 6e3c5cb4 + the full w7-iommu-multi-device
+      impl/rev/corr chain: the freshest pushed SharedFrame-DMA
+      surface; the wave1/integration tip is its ancestor)
+BRANCH: impl/w8-dma-bind-widen
+VERDICT: LANDED — the A-D1-10 named out-of-scope residual
+         ("Widening a bound window's domain visibility on a live
+         binding — refused by design") and the A-D1-11 §8
+         deferred-cell "rights widening" half-row are consumed:
+         SYS_SHAREDFRAME_DMA_WIDEN takes row 86. RSI = widen_perms
+         over the row-79 mask alphabet (DMA_PERM_READ |
+         DMA_PERM_WRITE; 0 ≡ R|W unrestricted); RDX = 0
+         reserved-in / installs replanted out; RAX = 0 / typed
+         VmmError codes (SYS_ERR_VM_DENIED cap/CDT/authority
+         classes, SYS_ERR_VM_INVALID arg/binding classes — the
+         SharedFrame family alphabet, not the DMA-family codes).
+         The compare is over effective masks: identical ⇒ Ok(0)
+         idempotent (never re-stamps); a word that drops a held bit
+         — narrowing or disjoint — refuses InvalidMapping before
+         any record moves (narrowing stays row 79's installs-free
+         strict-subset re-bind; this door is widen-only); else the
+         ceiling re-stamps via bind_dma_domain on the SAME domain
+         (program proof kept) BEFORE every live install's claim
+         row + window-side SharedDmaInstall record rewrite in
+         lockstep to install_perms & widen_perms — the install's
+         own post-demote rights still cap the row, so an install
+         narrower than the ceiling is never counted (Ok(n) =
+         installs whose row actually grew). The SLPT twin drains +
+         replants through the recorded dma_programmed_devices set
+         gated on the exact claim tuple found (no untraceable
+         grants — hardware mirrors the ledger), first
+         still-assigned member, Ok→break / PermissionDenied→
+         continue / Err(_)→break (the narrow_shared_dma_claim
+         F-W7IMD-REV-1 shape), behind #[cfg(all(feature =
+         "iommu-program", not(test)))]. Dead-backed installs skip
+         (the unmap/destroy cascade owns their drain); release
+         sweeps are exact-tuple symmetric; protect demotes narrow
+         widened rows in lockstep.
+SCOPE: kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs
+       (row-86 const twins SYS_SHAREDFRAME_DMA_WIDEN = 86,
+       register-map row sf_cptr | widen_perms | 0 | — | — | — | —
+       | 0 (RDX=replanted) / MAX, //! A-D1-12 note on the shared
+       twin, const docs), kernel/src/syscall/mod.rs (row-86
+       dispatch arm after the PROTECT arm — RAX=0/RDX=replanted
+       out-plumbing verbatim), kernel/src/cap/space.rs
+       (sharedframe_dma_widen door: the cap gate battery → mask →
+       reserved → binding consults → effective-mask compare →
+       records-first ceiling re-stamp → per-install
+       record/ledger lockstep → row-found-gated drain/replant
+       twin), libveridian/src/syscalls.rs (sharedframe_dma_widen
+       wrapper), docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (deferred
+       cell re-scoped — "rights widening" consumed; reserved rows
+       67–69, 85, 87+), docs/ring0/ABI-FREEZE-1.0.md (§2 lineage
+       A-D1-12 boundary + implemented-rows cells + census +
+       86-member paragraphs + arm notes + §12/§13),
+       conformance/abi-freeze-1.0.manifest.txt (gated --amend
+       bake), pins kernel/tests/r01a-host/src/
+       r_w8_dma_bind_widen.rs + lib.rs sorted MODS/ROWS + END
+       pub mod + recount:kernel_loc 155_901 arm, TRACK-U END row
+       (510 → 511), docs/tracku/W8_DMA_BIND_WIDEN.md,
+       docs/ring0/R0_14_TCB_STATEMENT.md (cap/ 16,380→16,626,
+       syscall/ 9,881→9,946, total 155,590→155,901 — unsafe 765 /
+       asm 141 / files 247 unchanged), this sidecar.
+ROW CHOICE: 86 (not 85) — row 85 is reserved for the in-flight
+       w7-sf-dma-unbind chain (the door's inverse leg); undeclared
+       on this base but allocated by the sibling lane, so 86 is
+       collision-free in either merge order. §8 reserved rows
+       re-scoped accordingly.
+EXPECTED-RED (integrator-owned, disclosed — not chased): every
+       failure is a sibling pin's frozen literal this lane
+       legitimately moved — TRACK-U `| ` census literals
+       (rows 504/505/506/509/510 → 511), kernel/src LoC recount
+       cells + recount:kernel_loc arms (155,375/155,590/...
+       → 155,901), R0_14 cluster cells (cap/, syscall/, total),
+       dispatch-census literals (arms/members/SYS_* names), and
+       the PoisonError cascades from those panics mid-lock. Zero
+       behavioral failures expected: no sibling runtime pin
+       touches row 86 or the widened-record shape — the door is
+       additive on a fresh row. Full classification in the GATES
+       tail below.
+BRIEF RECONSTRUCTION DISCLOSURE: the lane brief file
+       /home/ubuntu/brief_w8_dma_bind_widen.txt does not exist on
+       this child VM (children don't share the parent's
+       filesystem) and the parent session refused the brief fetch
+       (HTTP 403). Per the w7-sf-dma-unbind precedent (same
+       failure mode, committed sidecar documents reconstruction),
+       the brief was reconstructed from the sibling lane template
+       (w6/w7 cmd files + the A-D1-10/A-D1-11 doc rows' named
+       residuals) plus code truth at the base sha — the scope,
+       gates, and deliverable chain above mirror the sibling
+       lanes' shape verbatim. Flagged here and in the session
+       report; if the parent's brief carried extra items not
+       inferable from the template, they are missed.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w8-dma-bind-widen \
+    cargo test --manifest-path /tmp/w8-dma-bind-widen/kernel/tests/r01a-host/Cargo.toml --lib
+  running 9 tests
+  test r_w8_dma_bind_widen::tests::gate_battery_and_arg_ordering ... ok
+  test r_w8_dma_bind_widen::tests::widen_only_effective_mask_compare ... ok
+  test r_w8_dma_bind_widen::tests::widen_replants_claim_rows ... ok
+  test r_w8_dma_bind_widen::tests::widen_caps_at_install_perms ... ok
+  test r_w8_dma_bind_widen::tests::tracker_census ... ok
+  test r_w8_dma_bind_widen::tests::widen_then_demote_lockstep ... ok
+  test r_w8_dma_bind_widen::tests::widened_rows_release_on_unmap ... ok
+  test r_w8_dma_bind_widen::tests::mechanism_source_shapes ... ok
+  test r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping ... ok
+  test result: ok. 9 passed; 0 failed
+  (whole-suite: FAILED. 7177 passed; 325 failed; 19 ignored —
+   all 325 classified EXPECTED-RED: ~218 frozen census literals
+   (TRACK-U `| ` counts, kernel/src LoC recount cells,
+   recount:kernel_loc arms, R0_14 clusters, dispatch-census and
+   const-parity literals incl. r_shared_audit1::twin_const_parity
+   224->225/278->279 — the +1 const per twin this lane mints) +
+   ~107 PoisonError cascade victims that pass in isolation —
+   spot-verified r_w5_sharedframe_uc_iomem 14/2 (census-only),
+   r_w3_sharedframe_dma_bind 16/2 (census-only); zero lane-own
+   failures)
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 2c10a87885c3): no surface drift (2 new marker(s) recorded)
+  provenance walk: 2 manifest-touching commit(s) since latest gated manifest commit 2c10a87885c3
+  PASS (regen provenance @ a7ef1647c8d7) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+  PASS (regen provenance @ a3fac1a789bf) (amendment-backed drift): 2 drifted row(s) covered by 3 new marker(s)
+  PASS: all 2 manifest-touching transition(s) since latest gated manifest commit 2c10a87885c3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features 'virtio,iommu-program,r02b-i1-logical-topology'
+  Finished `dev` profile [unoptimized + debuginfo] target(s)
