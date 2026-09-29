@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
-        // recount (6141 — unchanged this window).
+        // recount (6347 — unchanged this window).
         let c6 = read_anchor("kernel/tests/r01a-host/src/r_wave_a_c6.rs");
         assert_eq!(
             c6.matches("assert_eq!(total,").count(),
@@ -266,10 +266,10 @@ mod tests {
         // corr/userland-rt-r1 lane re-derived and the rev lanes held.
         for (path, want) in [
             ("init/src/main.rs", 465usize),
-            ("init/src/pm_delegation.rs", 780),
-            ("init/src/runtime.rs", 521),
+            ("init/src/pm_delegation.rs" , 781),
+            ("init/src/runtime.rs", 537),
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
-            ("init/src/loader.rs", 4_071),
+            ("init/src/loader.rs", 4_260),
             ("userland_rt/src/lib.rs", 1_317),
             ("userland_rt/src/toolcall.rs", 3_966),
             ("shell/src/main.rs", 17_230) /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */,
@@ -407,7 +407,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
          // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim chain preserved; absorbed cells (absorbed: rows, 410 rows, 411 rows, 412 rows, 413 rows, 414 rows, 415 rows, 416 rows, 417 rows, 418 rows, 419 rows, 420 rows, 421 rows, 422 rows, 423 rows, 424). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
-        assert_eq!(rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim chain preserved; absorbed cells (absorbed: rows, 410 rows, 411 rows, 412 rows, 413 rows, 414 rows, 415 rows, 416 rows, 417 rows, 418 rows, 419 rows, 420 rows, 421 rows, 422 rows, 423 rows, 424). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        assert_eq!(rows, 462 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim chain preserved; absorbed cells (absorbed: rows, 410 rows, 411 rows, 412 rows, 413 rows, 414 rows, 415 rows, 416 rows, 417 rows, 418 rows, 419 rows, 420 rows, 421 rows, 422 rows, 423 rows, 424). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

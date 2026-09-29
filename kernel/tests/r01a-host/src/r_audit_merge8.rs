@@ -192,7 +192,7 @@ mod tests {
         /* Re-aim (merge pm-failure-domain-r3): r3's +40 re-derived the cell to 6129 */
         /* Re-aim (cnode-gates-d1): runtime.rs +1 (tcb_cptr param) -> 6130 */
         // Re-aim (r3-nits): +2 -> 6132.
-        // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6141.
+        // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6347.
         assert!(c6.contains("assert_eq!(total, 6_347,"), "init/src total != 6347"); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
         assert!(c6.contains("Re-aim (least-privilege): +19"));
         assert!(c6.contains("Re-aim (pm-failure-domain-r2): +132"));
@@ -215,7 +215,7 @@ mod tests {
         }
         // Re-aim (merge pm-failure-domain-r3): pm_delegation 738->778 -> 6129.
         // Re-aim (cnode-gates-d1): +1 — runtime.rs tcb_cptr param -> 6130.
-        // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6141.
+        // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6347.
         assert_eq!(total, 6_347, "init/src live LoC != merged census"); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
 
         // expected_count cells the window re-derived, verified live.

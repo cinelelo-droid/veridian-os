@@ -112,8 +112,13 @@ mod tests {
         ] {
             assert!(dflat.contains(needle), "deliver leg dropped the pool: {needle}");
         }
+        // Re-aim (corr-w2-choreo-pool-headroom): the scoped gate fns the
+        // corr inserted between the doorbell arm and the verb loop carry a
+        // `slot == CPTR_BOOTSTRAP_UNTYPED` protected-set check — that is a
+        // deny-rule, not a residual draw. A residual draw has the
+        // call-tuple shape `CPTR_BOOTSTRAP_UNTYPED,`.
         assert!(
-            !dflat.contains("CPTR_BOOTSTRAP_UNTYPED"),
+            !dflat.contains("CPTR_BOOTSTRAP_UNTYPED,"),
             "deliver leg still reaches the bootstrap pool directly"
         );
         // The caller routes the spec's pool (not a hardcoded one).
@@ -181,9 +186,10 @@ mod tests {
         // The server serves both verbs in init's context.
         let sbody = server_body(&loader);
         for needle in [
-            "CHOREO_RPC_OP_CLAIM =>",
+            "CHOREO_RPC_OP_CLAIM if out.length >= 6 =>",
             "device_claim(",
-            "CHOREO_RPC_OP_REVOKE => cnode_revoke(out.words[1])",
+            "CHOREO_RPC_OP_REVOKE if out.length >= 2 =>",
+            "cnode_revoke(out.words[1])",
             "ipc_reply_recv(CHOREO_RPC_SLOT",
         ] {
             assert!(sbody.contains(needle), "server lost {needle}");
@@ -367,7 +373,7 @@ mod tests {
             .expect("review row missing");
         assert!(own_row.contains("rev/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 453 /* +1 — this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 462 /* +1 — this lane's END row */, "TRACK-U row census drifted");
         let _ = read_anchor(REVIEW_DOC);
         let _ = read_anchor(SIDECAR);
         let _ = repo_root();

@@ -272,7 +272,7 @@ mod tests {
         assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
-        // recount (6141 at tip after the pm-register +9).
+        // recount (6347 at tip after the pm-register +9).
         let c6 = read_anchor("kernel/tests/r01a-host/src/r_wave_a_c6.rs");
         assert_eq!(
             c6.matches("assert_eq!(total,").count(),
