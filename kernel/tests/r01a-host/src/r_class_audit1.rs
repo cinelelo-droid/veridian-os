@@ -311,7 +311,7 @@ mod tests {
             }
         }
         // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
-        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_249 /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
+        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_263 /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}"); /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
     }
 

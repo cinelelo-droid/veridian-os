@@ -405,7 +405,7 @@ mod tests {
             }
         }
         // Re-aim (a-class-rrc-rev-corr): re-derived at this lane's HEAD.
-        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_249 /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
+        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_263 /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

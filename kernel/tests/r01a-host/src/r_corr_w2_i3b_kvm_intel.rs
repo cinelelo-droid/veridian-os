@@ -256,7 +256,7 @@ mod tests {
     /// GREEN on this head (asserted here by construction — the pin file
     /// is read back and its asserted shape is re-checked); own lib.rs
     /// END decl + MODS/ROWS sorted admissions; TRACK-U END row appends
-    /// (census 453→454); own sidecar fields; corr doc exists with the
+    /// (census 459→454); own sidecar fields; corr doc exists with the
     /// finding verbatim.
     #[test]
     fn evidence_and_bookkeeping() {
@@ -305,7 +305,7 @@ mod tests {
         );
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 456 /* Re-aim (corr-w2-i3b-kvm-intel): +1 END row */ /* Re-aim (merge-corr-w2-i3b): union +2 w2-vcpu-sregs-72 rows */,
+            rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (corr-w2-i3b-kvm-intel): +1 END row */ /* Re-aim (merge-corr-w2-i3b): union +2 w2-vcpu-sregs-72 rows */,
             "TRACK-U row census drifted"
         );
 
