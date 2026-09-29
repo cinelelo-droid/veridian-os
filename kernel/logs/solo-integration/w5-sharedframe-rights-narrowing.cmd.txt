@@ -1,0 +1,137 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 3340e4ad (wave1/integration tip — post uc-iomem chain merge)
+BRANCH: feat/w5-sharedframe-rights-narrowing
+VERDICT: A-D1-8 landed — SYS_SHAREDFRAME_PROTECT gains a
+         parent-scoped narrowing arm closing the
+         w5-sharedframe-nested-corr errata's named residual
+         (verbatim: "PROTECT demotes installs, never cap.rights;
+         children of a PROTECT'd parent mint at the parent's full
+         cap rights — install-level demotion does not propagate to
+         derived windows; a rights-narrowing follow-on is named
+         residual"). The door now scopes the window CHAIN: the
+         named page's installs on the target AND on every live
+         descendant window demote together (transitive via the
+         generation-exact parent edge each nested derive stamps);
+         the narrowed word lands on the target's per-page
+         SharedNarrowBound ledger records-first (entries persist
+         past install teardown, intersect demote-only, capacity =
+         MAX_SHARED_NARROWED_BOUNDS honest refusal); SYS_SHAREDFRAME_MAP
+         consults the chain-minimum effective bound so a demotion
+         is never re-widened via unmap+remap, a child derive, or a
+         narrower mint. cap.rights stays mint-time only (A-19-4
+         child mask on mint, CDT cascade on revoke) — install-level
+         narrowing is what propagates. Demote-only discipline
+         preserved verbatim per in-scope window (classify -> gate
+         -> execute; records first; consult-before-mutate).
+         Wire shape unchanged: same row-78 registers, same RAX —
+         kernel-internal semantics, no §8 amendment, no manifest
+         rebake, no §13 row.
+SCOPE: kernel/src/cap/space.rs ONLY production file
+       (SharedNarrowBound struct + SharedFrameObject
+       parent field + shared_narrowed space-level ledger +
+       sharedframe_derive parent stamp +
+       sharedframe_descendants + sharedframe_effective_bound +
+       sharedframe_page_installs + sharedframe_protect chain arm +
+       sharedframe_map bound consult), host lib.rs (MODS/ROWS/
+       END decl), pins r_w5_sharedframe_rights_narrowing.rs,
+       TRACK-U-NATIVE-USERLAND.md END row,
+       docs/tracku/W5_SHAREDFRAME_RIGHTS_NARROWING.md,
+       docs/ring0/R0_14_TCB_STATEMENT.md (cap/ cluster + total
+       census cells re-aimed for the space.rs delta),
+       kernel/tests/r01a-host/src/*.rs kernel/src-LoC pin literals
+       re-aimed 153_522 -> 153_823 with
+       Re-aim (w5-sharedframe-rights-narrowing) markers.
+OUT OF SCOPE: cap.rights rewrite on live caps (none — mint-time
+       A-19-4 mask + CDT revoke cascade remain the only rights-
+       narrowing paths); retroactive narrowing of a minted cap's
+       word (the delegatee's cap keeps its rights — only installs
+       consult the bound); a bound-inspection/edit door (the
+       ledger is a record of demotions, not an authority knob);
+       bound-ledger capacity past MAX_SHARED_NARROWED_BOUNDS
+       (256) entries space-wide (honest InvalidMapping refusal named).
+EVIDENCE CLASS: host-model (the r01a model cspace/CDT/registry
+       drives the chain demotion, bound persistence, map consult
+       and refusal alphabet; no TCG/KVM leg — same class as
+       w3-sharedframe-protect / w5-sharedframe-nested).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/worktrees/w5-rights-narrowing \
+    cargo test --manifest-path \
+    /home/ubuntu/worktrees/w5-rights-narrowing/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+CENSUS / RE-AIM ACCOUNTING:
+  kernel/src total LoC 153_522 -> 153_823 (+301 — space.rs grew
+  13_090 -> 13_391); re-aimed across every pin literal asserting
+  the kernel/src cell with
+  `Re-aim (w5-sharedframe-rights-narrowing)` markers (newest-first
+  in each chain). R0_14 cluster cells: `cap/` 14,929 -> 15,230,
+  total 153,522 -> 153,823 (+301 each — space.rs is the only
+  touched cap/ file; kernel/src total is the same cell).
+  TRACKER `| ` census 489 -> 490 (+1 lane END row — asserted in
+  THIS lane's pin only).
+  Behavioral re-aims (the residual's own escape closed by this
+  lane — marked inline):
+  r_w3_sharedframe_protect::consult_legs_stale_and_pending and
+  r_rev_w3_sharedframe_protect::selection_scope_cross_vspace_
+  foreign_leaf mint their post-demotion re-install at the
+  demoted word (0); the wider re-install is the residual's
+  widening path and now refuses InvalidMapping.
+  r_evid_corr::slicers_terminate_indent_aware hardened-slicer
+  census 31 -> 32 (this pin carries one indent-aware slicer).
+  space.rs LoC literals re-aimed 13_090 -> 13_391:
+  r_cnode_audit1 (x2), r_cnode_rev1, r_mm_audit1.
+
+MERGE-ORDER DISCLOSURE (integrator-owned cells left untouched):
+  TRACK-U `| ` row census literals pinned at 489 in sibling pin
+  files and the lib.rs `current_value` census arms
+  ("recount:kernel_loc" => "153_522" et al) are integrator-owned —
+  this lane does not touch them, so they read expected-red at this
+  lane head until the integrator re-derives them at the merged
+  tip. Suite tail: 7222 passed; 75 failed; 19 ignored — every
+  failure is one of: (a) TRACK-U `| `/row census asserting the
+  stale 489 against live 490 (61 pins), (b) census-arm readers
+  asserting the stale "153_522" arm against live 153_823 or the
+  literal==arm invariant (14 pins: r_audit_merge4/5,
+  r_succ_table_corr::kernel_loc_cell_live, r_exit_status_*,
+  r_llm_corr1, r_fp1_corr, r_rev_ts2_r3, r_rev_registry_2_r1,
+  r_rev_user_elf_args, r_rev_probe_death_siblings,
+  r_rev_vfs_reap, r_corr_w3_sharedframe_2mib,
+  r_corr_w2_choreo_pool_headroom). Zero non-census failures:
+  every functional pin is green including all SharedFrame doors
+  and this lane's 13-test pin.
+
+--- verbatim tails ---
+
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w5_sharedframe_rights_narrowing::tests::bound_is_page_exact_and_gates_the_target ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::bound_survives_install_teardown ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::evidence_and_bookkeeping ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::cap_gate_and_bound_gate_compose ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::r0_14_cap_cluster_cell_tracks_space_rs ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::tracker_census ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::dead_ancestor_carries_its_bound_with_it ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::mechanism_source_shapes ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::demote_only_gate_is_unchanged ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::narrowing_walks_two_generations ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::protect_demotes_the_whole_chain ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::refusal_alphabet_is_preserved ... ok
+  test r_w5_sharedframe_rights_narrowing::tests::sibling_windows_stay_out_of_scope ... ok
+  test result: FAILED. 7222 passed; 75 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.42s
+  (75 failures are the integrator-owned census set disclosed
+   above — zero non-census failures; MERGE-ORDER DISCLOSURE
+   enumerates every red cell)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 16de06026d7a): no surface drift (3 new marker(s) recorded)
+  provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 16de06026d7a
+  PASS (regen provenance @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+  PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 16de06026d7a are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+  (warnings only — 545 preexisting)

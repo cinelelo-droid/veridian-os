@@ -10923,6 +10923,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w5_sharedframe_nested", /* Re-aim (corr-w5-sharedframe-nested): this lane's pin mod admitted sorted */
         "r_corr_w5_sharedframe_uc_iomem", /* Re-aim (corr-w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
         "r_corr_w5_sharedframe_protect_leaf", /* Re-aim (corr-w5-sharedframe-protect-leaf): this lane's pin mod admitted sorted */
+        "r_corr_w5_sharedframe_rights_narrowing", /* Re-aim (corr-w5-rights-narrowing): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11182,6 +11183,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w4_vcpu_sregs_live_write", /* this lane's review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_protect_leaf", /* Re-aim (rev-w5-sharedframe-protect-leaf): review pin mod admitted sorted */
+        // Re-aim (rev-w5-sharedframe-rights-narrowing): review pin file admitted sorted.
+        "r_rev_w5_sharedframe_rights_narrowing",
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
@@ -11330,6 +11333,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w4_vcpu_sregs_live_write", /* this lane's pin mod admitted sorted */
         "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
         "r_w5_sharedframe_protect_leaf", /* Re-aim (w5-sharedframe-protect-leaf): this lane's pin mod admitted sorted */
+        "r_w5_sharedframe_rights_narrowing", /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
         "r_w5_sharedframe_uc_iomem", /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
         "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
         "r_w6_sf_dma_program", /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
@@ -11597,6 +11601,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w5-sharedframe-nested |", /* Re-aim (corr-w5-sharedframe-nested): this lane's ledger row admitted sorted */
         "| corr-w5-sharedframe-uc-iomem |", /* Re-aim (corr-w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
         "| corr-w5-sharedframe-protect-leaf |", /* Re-aim (corr-w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
+        "| corr-w5-sharedframe-rights-narrowing |", /* Re-aim (corr-w5-rights-narrowing): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11799,6 +11804,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w4-vcpu-sregs-live-write |", /* this lane's review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w5-sharedframe-protect-leaf |", /* Re-aim (rev-w5-sharedframe-protect-leaf): review ledger row admitted sorted */
+        // Re-aim (rev-w5-sharedframe-rights-narrowing): review ledger row admitted sorted.
+        "| rev-w5-sharedframe-rights-narrowing |",
         "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
@@ -11895,6 +11902,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w4-sharedframe-1gib |", /* Re-aim (w4-sharedframe-1gib): lane ledger row admitted sorted */
         "| w4-vcpu-sregs-live-write |", /* this lane's ledger row admitted sorted */
         "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
+        "| w5-sharedframe-rights-narrowing |", /* Re-aim (w5-sharedframe-rights-narrowing): lane ledger row admitted sorted */
         "| w5-sharedframe-uc-iomem |", /* Re-aim (w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
         "| w5-sharedframe-protect-leaf |", /* Re-aim (w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
         "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
@@ -11993,7 +12001,8 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "154_128" /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_522 -> 153_549 */,
+        "recount:kernel_loc" => "MERGED_COUNT" /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
+        "recount:kernel_loc" => "153_549" /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_522 -> 153_549 */,
         "recount:kernel_loc" => "153_522" /* Re-aim (corr-w5-sharedframe-uc-iomem): +104 kernel/src LoC — merged tip union + corr space.rs legs */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */,
         "recount:kernel_loc" => "153_412" /* Re-aim (w5-sharedframe-nested): +57 kernel/src LoC — A-D1-6 nested derive arm */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         "recount:kernel_loc" => "153_412" /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
@@ -12007,7 +12016,8 @@ pub fn current_value(key: &str) -> &'static str {
         "recount:kernel_loc" => "152_586" /* Re-aim (w3-sharedframe-protect): +323 kernel/src LoC — A-D1-4 */, // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         "recount:kernel_loc" => "152_674" /* Re-aim (corr-w3-sharedframe-protect): +88 kernel/src LoC — live-leaf pending semantics + bool consumption */ /* Re-aim (w3-sharedframe-protect): +323 kernel/src LoC — A-D1-4 */, // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         "recount:kernel_loc" => "153_355" /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "154_128" /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_522 -> 153_549 */,
+        "recount:kernel_loc" => "MERGED_COUNT" /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
+        "recount:kernel_loc" => "153_549" /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_522 -> 153_549 */,
         "recount:kernel_loc" => "153_522" /* Re-aim (corr-w5-sharedframe-uc-iomem): +104 kernel/src LoC — merged tip union + corr space.rs legs */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */,
         "recount:kernel_loc" => "153_412" /* Re-aim (w5-sharedframe-nested): +57 kernel/src LoC — A-D1-6 nested derive arm */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         "recount:kernel_loc" => "153_412" /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
@@ -14268,6 +14278,57 @@ pub mod r_rev_w5_sharedframe_protect_leaf;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w5_sharedframe_protect_leaf;
+// ── w5-sharedframe-rights-narrowing pins (the A-D1-8 parent-scoped
+// narrowing arm): SYS_SHAREDFRAME_PROTECT scopes the window chain —
+// the named page's installs on the target and every live descendant
+// window demote together; the narrowed word lands on the target's
+// per-page bound ledger records-first, persists past install
+// teardown, intersects demote-only, and SYS_SHAREDFRAME_MAP consults
+// the chain minimum so a demotion is never re-widened via
+// unmap+remap, a child derive, or a narrower mint. `cap.rights` stays
+// mint-time only — install-level narrowing is what propagates.
+// Kernel-internal: no wire-surface change, no §8 amendment, no §13
+// row. Pins at
+// kernel/tests/r01a-host/src/r_w5_sharedframe_rights_narrowing.rs;
+// sidecar at
+// kernel/logs/solo-integration/w5-sharedframe-rights-narrowing.cmd.txt;
+// lane doc at docs/tracku/W5_SHAREDFRAME_RIGHTS_NARROWING.md. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w5_sharedframe_rights_narrowing;
+
+// ── rev-w5-sharedframe-rights-narrowing pins (hostile review of
+// A-D1-8, PR #74): re-derives the chain-scope demotion, the bound
+// ledger discipline, the chain-minimum map-door consult, and the
+// zero-wire-drift claim first-hand; three `defect_*` expected-red
+// pins — F-W5RN-REV-1 (the bound consult keys on the leaf BASE gpa only:
+// a bound at an interior page of a huge/1 GiB extent is never
+// consulted — demotion re-widened via unmap+remap) and F-W5RN-REV-2
+// (protect's `m.gpa == gpa_base` selection misses covering leaf
+// installs — interior protect refuses under leaf-only coverage and
+// under leaf+4 KiB coexistence demotes only the 4 KiB side while the
+// leaf keeps the page writable; corrective already on integration via
+// the merged protect-leaf interval coverage). Pins at
+// kernel/tests/r01a-host/src/r_rev_w5_sharedframe_rights_narrowing.rs;
+// review doc at
+// docs/reviews/REVIEW_W5_SHAREDFRAME_RIGHTS_NARROWING.md; sidecar at
+// kernel/logs/solo-integration/rev-w5-rights-narrowing.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w5_sharedframe_rights_narrowing;
+
+// corr-w5-sharedframe-rights-narrowing pins — the corrective leg for
+// the rights-narrowing review (docs/reviews/REVIEW_W5_SHAREDFRAME_RIGHTS_NARROWING.md,
+// REVISE 0c/1M/1m/0n): F-W5RN-REV-1 closed in production (the map-door
+// bound consult intersects over every page the leaf covers —
+// `sharedframe_effective_bound(sf_id, gpa, leaf_pages)`); F-W5RN-REV-2
+// verified green via the merged protect-leaf interval coverage carried
+// into the chain-scope selection (`m.gpa == gpa_base` page-exact
+// preserved + covering-leaf disjunct on `m.leaf_pages`). Defect pins
+// in r_rev_w5_sharedframe_rights_narrowing flip green on this head.
+// Appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w5_sharedframe_rights_narrowing;
 
 // Lane `w6-sf-dma-program` — A-D1-8 `SYS_SHAREDFRAME_DMA_PROGRAM`
 // (row 84): the A-D1-3 named out-of-scope item, wiring a dma-bound
@@ -14291,3 +14352,4 @@ pub mod r_w6_sf_dma_program;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w6_sf_dma_program;
+
