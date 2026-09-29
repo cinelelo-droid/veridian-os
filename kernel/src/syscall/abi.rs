@@ -330,9 +330,10 @@ pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 /// (4 KiB-aligned), R9 = len_pages (1..=524288; A-D1-5 lifted the
 /// A-D1-1 1024-page bound so a 1 GiB leaf's extent fits): mint a
 /// window cap covering a span of the bound gmem's committed
-/// guest-RAM coverage as a CDT child of the source cap — A-D1-6
-/// admits a SharedFrame source, confining the child inside the
-/// parent's span and re-binding its bound gmem. RAX = 0 / MAX.
+/// coverage — guest-RAM or claim-minted UC/IoMem intervals alike
+/// (A-D1-7) — as a CDT child of the source cap; A-D1-6 admits a
+/// SharedFrame source, confining the child inside the parent's span
+/// and re-binding its bound gmem. RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// `SYS_SHAREDFRAME_MAP` — RDI = shared-frame CPtr (READ; +WRITE when
 /// the install maps writable), RSI = target VSpace PML4 phys (0 =
@@ -340,7 +341,9 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// R10 = map flags (FRAME_MAP_WRITE; FRAME_MAP_EXEC refuses), R9 =
 /// page index inside the window. Installs ONE page: resolves the
 /// page's HPA through the bound gmem's current interval table — the
-/// backing must be a live FrameObject — commits the PTE and
+/// backing must be a live frame-registry object (`Frame` and `IoMem`
+/// share `TableId::Frame`, so a claim-minted UC page resolves to its
+/// IoMem object — A-D1-7) — commits the PTE and
 /// both bookkeeping records (frame `FrameMapping` + window
 /// `SharedInstall`) inside the hold. A-D1-2:
 /// `SHAREDFRAME_MAP_HUGE` in the flags installs ONE 2 MiB
@@ -349,7 +352,13 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// `SHAREDFRAME_MAP_1G` in the flags installs ONE 1 GiB
 /// PDPT-PS leaf instead — 1 GiB-aligned window position,
 /// contiguous 262144-page extent, 1 GiB-aligned vaddr;
-/// mutually exclusive with `SHAREDFRAME_MAP_HUGE`. RAX = 0
+/// mutually exclusive with `SHAREDFRAME_MAP_HUGE`. A-D1-7: a
+/// UC-resolved install commits the interval's memory type —
+/// uncacheable (PWT|PCD) by default, write-combining under
+/// `FRAME_MAP_WC` (`PAT` on a 4 KiB leaf, `PAT_LARGE` bit 12 on a
+/// PS leaf); a huge extent must be uniformly RAM or uniformly UC —
+/// one PDE carries one cache attribute. RAX = 0
+
 /// (RDX = installed HPA) / MAX.
 pub const SYS_SHAREDFRAME_MAP: u64 = 82;
 /// `SYS_SHAREDFRAME_UNMAP` — RDI = shared-frame CPtr. The

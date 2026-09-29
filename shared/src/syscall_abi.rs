@@ -145,8 +145,9 @@
 //! must be 2 MiB-aligned, installing ONE huge-PDE leaf plus the
 //! same paired FrameMapping/SharedInstall records keyed at the leaf
 //! base. Wire shape unchanged; flag absent ⇒ 4 KiB semantics
-//! verbatim. UC/IoMem-backed extent still refused. UC/IoMem
-//! delegations and nested/shadow sharing remain deferred.
+//! verbatim. UC/IoMem-backed extent still refused (relaxed at
+//! A-D1-7). UC/IoMem delegations and nested/shadow sharing remain
+//! deferred (the delegation half consumed at A-D1-7).
 //!
 //! A-D1-3: `SYS_SHAREDFRAME_DMA_BIND` takes row 79 — armed off the
 //! reserved slot (the `SYS_DEVICE_RESERVED_79` name stays pinned as
@@ -182,8 +183,25 @@
 //! gmem → window → nested window. Wire shape unchanged; a
 //! GuestMemory source ⇒ A-D1-1 semantics verbatim. EPT/NPT-side
 //! shadow sharing (installs into a guest's own second-level tables)
-//! and UC/IoMem delegations remain deferred.
+//! remains deferred.
 //!
+//! A-D1-7: UC/IoMem-backed window installs — the A-D1-1 named
+//! residual (UC/device-type memory outside guest-RAM) consumed. The
+//! derive coverage gate and the map resolution go class-blind: a
+//! UC-covered window derives, and a gpa resolving through a UC
+//! interval installs with the interval's memory type (PWT|PCD
+//! uncacheable, or the `FRAME_MAP_WC` PAT attribute — `PAT` on a
+//! 4 KiB leaf, `PAT_LARGE` bit 12 on a PS leaf). The backing must
+//! still be a live frame-registry object at the leaf base — `IoMem`
+//! shares `TableId::Frame`, so a 4 KiB install inside a coarser
+//! IoMem chunk refuses as before; a huge UC extent must be
+//! uniformly UC and contiguous into one live 2 MiB object.
+//! `SYS_SHAREDFRAME_PROTECT` re-derives the UC/WC attribute per
+//! install on demote (recorded on `SharedInstall.uc`) instead of
+//! re-arming write-back. Wire shape unchanged — no new row, flag
+//! bit, or arg; refusal shapes are otherwise preserved.
+//!
+
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
 //! - **†** `stack_top=0`: kernel auto-provisions a 4 KiB stack frame, returns provisioned top in RAX.
@@ -544,12 +562,13 @@ pub const SYS_SHAREDFRAME_DMA_BIND: u64 = 79;
 pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 
 /// A-D1-1 (SharedFrame): mint a GPA-scoped delegated window cap as a
-/// CDT child of a GRANT-held `GuestMemory` cap — A-D1-6 also admits
+/// CDT child of a GRANT-held `GuestMemory` cap — A-D1-7 also admits
 /// a GRANT-held `SharedFrame` source cap (a window delegates a
 /// sub-window confined inside the parent's span, re-binding its
 /// bound gmem). The window covers a span of the bound gmem's
-/// committed guest-RAM coverage; no HPA is pinned — resolution
-/// happens per page at `SYS_SHAREDFRAME_MAP`.
+/// committed coverage — guest-RAM or claim-minted UC/IoMem
+/// intervals alike (A-D1-7); no HPA is pinned — resolution happens
+/// per page at `SYS_SHAREDFRAME_MAP`.
 /// RDI = gmem or parent-window CPtr, RSI = dest CNode CPtr,
 /// RDX = dest slot, R10 = gpa_base (4 KiB-aligned), R9 = len_pages
 /// (1..=524288; A-D1-5 lifted the A-D1-1 1024-page bound so a 1 GiB
@@ -563,18 +582,20 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// (FRAME_MAP_WRITE; FRAME_MAP_EXEC refuses — a SharedFrame never
 /// installs executable translations), R9 = page index inside the
 /// window. The page's HPA resolves through the bound gmem's current
-/// interval table and must be the phys_base of a live FrameObject;
-/// the commit writes the PTE plus both bookkeeping records (frame
-/// `FrameMapping` + window `SharedInstall`) inside the
-/// capability-space hold. RAX = 0 (RDX = installed HPA) / MAX.
+/// interval table and must be the phys_base of a live frame-registry
+/// object — `Frame` and `IoMem` share `TableId::Frame`, so a
+/// claim-minted UC page resolves to its IoMem object at its own
+/// granularity (A-D1-7); the commit writes the PTE plus both
+/// bookkeeping records (frame `FrameMapping` + window `SharedInstall`)
+/// inside the capability-space hold. RAX = 0 (RDX = installed HPA) / MAX.
 ///
 /// A-D1-2: `SHAREDFRAME_MAP_HUGE` (bit 3 of map_flags, previously
 /// refused as unknown) installs ONE 2 MiB huge-PDE leaf instead —
 /// the page index must be 2 MiB-aligned within the window, the
 /// whole 512-page extent must resolve contiguously into one live
-/// 2 MiB FrameObject inside the delegated window, and `user_vaddr`
+/// 2 MiB frame object inside the delegated window, and `user_vaddr`
 /// must be 2 MiB-aligned. Flag absent ⇒ 4 KiB leaf semantics
-/// verbatim; UC/IoMem-backed extent refused either way.
+/// verbatim.
 ///
 /// A-D1-5: `SHAREDFRAME_MAP_1G` (bit 4 of map_flags, previously
 /// refused as unknown) installs ONE 1 GiB PDPT-PS leaf instead —
@@ -583,7 +604,20 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// 1 GiB FrameObject inside the delegated window, and `user_vaddr`
 /// must be 1 GiB-aligned. Mutually exclusive with
 /// `SHAREDFRAME_MAP_HUGE`; both absent ⇒ 4 KiB leaf semantics
-/// verbatim; UC/IoMem-backed extent refused either way.
+/// verbatim.
+///
+/// A-D1-7: a UC-resolved install is no longer refused — the leaf
+/// takes the interval's memory type: uncacheable by default
+/// (PWT|PCD — the `SYS_VSPACE_MAP_FRAME` non-RAM leg verbatim), or
+/// write-combining when `FRAME_MAP_WC` is armed (`PAT` on a 4 KiB
+/// leaf, `PAT_LARGE` bit 12 on a PS leaf where bit 7 is the PS bit
+/// itself); a RAM-backed install ignores WC exactly like the
+/// sibling door. One huge PDE carries one memory type, so the
+/// contiguous huge run must be uniformly RAM or uniformly UC — a
+/// class seam mid-extent refuses; a 4 KiB request resolving into
+/// a coarser IoMem chunk (or a huge request onto a 4 KiB object)
+/// refuses on the frame-identity gate.
+
 pub const SYS_SHAREDFRAME_MAP: u64 = 82;
 /// A-D1-1: batch-uninstall the window's user-space translations —
 /// RDI = shared-frame CPtr. The `owner_cspace_root` caller with WRITE
