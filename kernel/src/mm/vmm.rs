@@ -47,6 +47,11 @@ impl PageFlags {
     pub const HUGE_PAGE: Self = Self(1 << 7);
     pub const PAT: Self = Self(1 << 7); // Bit 7 is PAT in 4 KiB leaf page table entries
     pub const GLOBAL: Self = Self(1 << 8);
+    /// A-D1-6: bit 12 is PAT in 2 MiB/1 GiB leaf entries — bit 7 there
+    /// is the PS bit itself, so a huge-leaf write-combining attribute
+    /// encodes on this bit (the PAT index selects on {PAT, PCD, PWT}
+    /// identically at either level).
+    pub const PAT_LARGE: Self = Self(1 << 12);
     pub const NO_EXECUTE: Self = Self(1u64 << 63);
 
     /// Kernel code: readable, executable, not writable.

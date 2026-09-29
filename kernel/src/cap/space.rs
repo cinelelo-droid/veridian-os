@@ -449,6 +449,12 @@ pub(crate) struct SharedInstall {
     /// A-D1-3: the domain-side record this install planted when the
     /// window carried a binding — `None` on unbound windows.
     pub dma: Option<SharedDmaInstall>,
+    /// A-D1-6: `true` when the install resolved through a UC interval
+    /// (a claim-minted IoMem leaf) — the committed PTE carries the
+    /// UC/WC memory type, and `SYS_SHAREDFRAME_PROTECT` re-derives it
+    /// from this mark plus the demoted rights word instead of
+    /// silently re-arming the leaf write-back.
+    pub uc: bool,
 }
 
 /// A-D1-1 `SharedFrame` — a GPA-scoped delegated window over one
@@ -6993,8 +6999,9 @@ impl CapabilitySpace {
     /// A-D1-1 `SYS_SHAREDFRAME_DERIVE` — mint a GPA-scoped `SharedFrame`
     /// window cap as a CDT child of a GRANT-held `GuestMemory` cap (the
     /// legitimate creation path the deferred spec requires). The window
-    /// must lie wholly inside the bound gmem's CURRENT committed guest-RAM
-    /// coverage — no HPA is pinned: resolution happens per page at
+    /// must lie wholly inside the bound gmem's CURRENT committed
+    /// coverage — guest-RAM or claim-minted UC/IoMem intervals (A-D1-6);
+    /// no HPA is pinned: resolution happens per page at
     /// `SYS_SHAREDFRAME_MAP` against whatever the gmem's interval table
     /// maps then. `len_pages` is bounded by `SHAREDFRAME_MAX_PAGES`; the
     /// derived cap's rights are the A-19-4 child mask —
@@ -7039,24 +7046,23 @@ impl CapabilitySpace {
         }
         vm::gpa_range_within_limit(gpa_base, len_pages * 4096)?;
 
-        // The window must sit inside the bound gmem's committed guest-RAM
+        // The window must sit inside the bound gmem's committed
         // coverage — every 4 KiB page of the span must be backed by a
-        // non-UC interval NOW (a UC interval is a claim-minted IoMem
-        // page — MMIO windows stay out of this slice; a hole derives a
-        // window that could only fail at map time). Bounded: ≤1024 pages
-        // × interval count.
+        // committed interval NOW, of either class: a non-UC interval is
+        // committed guest RAM, a UC interval is a claim-minted IoMem
+        // leaf (A-D1-6 — UC-covered spans now derive, and one window may
+        // mix both classes; the per-page memory type is decided at map
+        // time). A hole still derives a window that could only fail at
+        // map time. Bounded: ≤1024 pages × interval count.
         let gmem = self
             .gmem_object(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
         for page in 0..len_pages {
             let gpa = gpa_base + page * 4096;
-            let covered = gmem
-                .mappings
-                .iter()
-                .any(|iv| !iv.uc && iv.covers_gpa(gpa));
+            let covered = gmem.mappings.iter().any(|iv| iv.covers_gpa(gpa));
             if !covered {
                 return Err(VmmError::InvalidMapping(
-                    "shared-frame window is not covered by committed guest-RAM",
+                    "shared-frame window is not covered by committed guest memory",
                 ));
             }
         }
@@ -7106,10 +7112,13 @@ impl CapabilitySpace {
     ///
     /// Backing resolution is at map time: the page's gpa resolves through
     /// the bound gmem's CURRENT interval table to an HPA, which must be
-    /// the `phys_base` of a live `FrameObject` (UC/IoMem intervals
-    /// refuse). The default leg takes a live 4 KiB frame; A-D1-2's
-    /// `SHAREDFRAME_MAP_HUGE` leg takes a live 2 MiB frame whose whole
-    /// 512-page extent resolves contiguously inside the window. The
+    /// the `phys_base` of a live frame-registry object (`Frame` and
+    /// `IoMem` share `TableId::Frame`, so a claim-minted UC page resolves
+    /// to its IoMem object unchanged — A-D1-6). The default leg takes a
+    /// live 4 KiB object; A-D1-2's `SHAREDFRAME_MAP_HUGE` leg takes a
+    /// live 2 MiB object whose whole 512-page extent resolves
+    /// contiguously inside the window under ONE memory type (a RAM/UC
+    /// mix refuses — one PDE carries one cache attribute). The
     /// commit writes BOTH bookkeeping records inside the hold: a
     /// `FrameMapping` on the backing frame (so `unmap_frame_translations`
     /// tears the PTE down if the frame dies) and a `SharedInstall` on
@@ -7199,46 +7208,58 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(CapType::GuestMemory, gmem_handle) {
             return Err(VmmError::GmemNotFound);
         }
-        let hpa = {
+        // A-D1-6: resolution is class-blind — the committed interval
+        // covering the gpa wins whatever its memory type, and `uc`
+        // carries that type through to the leaf's cache attribute.
+        let (hpa, uc) = {
             let gmem = self.gmem_object(gmem_handle.id).ok_or(VmmError::GmemNotFound)?;
-            let resolve = |gpa: u64| -> Option<u64> {
+            let resolve = |gpa: u64| -> Option<(u64, bool)> {
                 for iv in gmem.mappings.iter() {
-                    if !iv.uc && iv.covers_gpa(gpa) {
-                        return Some(iv.hpa_base + (gpa - iv.gpa_base));
+                    if iv.covers_gpa(gpa) {
+                        return Some((iv.hpa_base + (gpa - iv.gpa_base), iv.uc));
                     }
                 }
                 None
             };
-            let Some(first) = resolve(gpa) else {
+            let Some((first, first_uc)) = resolve(gpa) else {
                 return Err(VmmError::InvalidMapping(
-                    "window page is not backed by committed guest-RAM",
+                    "window page is not backed by committed coverage",
                 ));
             };
             if huge {
                 // A-D1-2: every page of the 512-page extent must
                 // resolve contiguously — one huge PDE translates the
-                // whole span, so a gap, a UC/IoMem-backed page, or a
-                // non-contiguous run refuses the install outright
-                // rather than leave part of the leaf unbacked.
+                // whole span, so a gap or a non-contiguous run refuses
+                // the install outright rather than leave part of the
+                // leaf unbacked. A-D1-6: one PDE also carries ONE cache
+                // attribute — the run must be uniformly RAM or
+                // uniformly UC; a class seam mid-extent refuses.
                 for i in 1..HUGE_PAGES {
-                    if resolve(gpa + i * 4096) != Some(first + i * 4096) {
-                        return Err(VmmError::InvalidMapping(
-                            "window extent is not contiguously backed by committed guest-RAM",
-                        ));
+                    match resolve(gpa + i * 4096) {
+                        Some((h, u)) if h == first + i * 4096 && u == first_uc => {}
+                        _ => {
+                            return Err(VmmError::InvalidMapping(
+                                "window extent is not contiguously backed by committed coverage",
+                            ));
+                        }
                     }
                 }
             }
-            first
+            (first, first_uc)
         };
 
-        // The HPA must be the phys_base of a live FrameObject —
-        // every committed guest-RAM page comes from a Frame cap, and a
-        // frame-aligned base keeps both bookkeeping records under the
-        // existing teardown consults (the frame-death sweep compares
-        // translate() to `frame.phys_base`). The default leg takes a
-        // 4 KiB frame; A-D1-2's huge leg takes a live 2 MiB
-        // FrameObject whose whole extent the window covers — a
-        // mid-extent hit on either granularity still refuses.
+        // The HPA must be the phys_base of a live frame-registry
+        // object — every committed guest-RAM page comes from a Frame
+        // cap and every committed UC page from a claim-minted IoMem
+        // object, both in `self.frames`, so the existing
+        // base+size_bits identity carries A-D1-6 unchanged: the
+        // backing object's own granularity is the install granule — a
+        // 4 KiB request resolving INTO a coarser IoMem chunk (or a
+        // huge request onto a 4 KiB one) still refuses. Frame-aligned
+        // bases keep both bookkeeping records under the existing
+        // teardown consults (the frame-death sweep compares
+        // translate() to `frame.phys_base`). A mid-extent hit on
+        // either granularity still refuses.
         let wanted_size_bits = if huge {
             crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
         } else {
@@ -7364,6 +7385,27 @@ impl CapabilitySpace {
         if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
             pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
         }
+        // A-D1-6: a UC-resolved install takes the interval's memory
+        // type — uncacheable by default (NPT PWT|PCD / EPT MT=UC),
+        // write-combining when `FRAME_MAP_WC` is armed — the
+        // `SYS_VSPACE_MAP_FRAME` non-RAM leg verbatim, and a
+        // RAM-backed install ignores WC exactly like the sibling door
+        // does. On a huge leaf the WC attribute is `PAT_LARGE`: bit 7
+        // on a PS leaf is the PS bit itself, not PAT.
+        if uc {
+            pte_flags = if (map_flags & crate::syscall::FRAME_MAP_WC) != 0 {
+                pte_flags
+                    | if huge {
+                        crate::mm::vmm::PageFlags::PAT_LARGE
+                    } else {
+                        crate::mm::vmm::PageFlags::PAT
+                    }
+            } else {
+                pte_flags
+                    | crate::mm::vmm::PageFlags::NO_CACHE
+                    | crate::mm::vmm::PageFlags::WRITE_THROUGH
+            };
+        }
         if huge {
             // A-D1-2: one PD leaf — same shootdown + rollback contract
             // as `map_page`; a present PDE (interior 4 KiB page or a
@@ -7485,6 +7527,7 @@ impl CapabilitySpace {
             map_flags,
             mapper_cspace_root: root_cnode,
             dma: dma_install,
+            uc,
         };
         let sf = self
             .sharedframe_object_mut(sf_id)
@@ -7773,6 +7816,10 @@ impl CapabilitySpace {
             ));
         }
 
+        // The base rights word — A-D1-6: the leaf's memory type is
+        // re-derived per install inside the loop (a UC install keeps
+        // UC, or WC when FRAME_MAP_WC survives the demote word), never
+        // silently re-armed write-back.
         let mut pte_flags = crate::mm::vmm::PageFlags::PRESENT
             | crate::mm::vmm::PageFlags::USER
             | crate::mm::vmm::PageFlags::NO_EXECUTE;
@@ -7889,11 +7936,32 @@ impl CapabilitySpace {
                 .frame_object(m.frame.id)
                 .map(|f| f.phys_base())
                 .unwrap_or(PhysAddr::ZERO);
+            // A-D1-6: a UC-resolved install's leaf keeps its memory
+            // type across the demote — WC stays WC while the demoted
+            // word still arms FRAME_MAP_WC (dropping WC is itself a
+            // demotion to plain UC); PAT_LARGE on a huge leaf, where
+            // bit 7 is the PS bit.
+            let leaf_flags = if m.uc {
+                if (new_flags & crate::syscall::FRAME_MAP_WC) != 0 {
+                    pte_flags
+                        | if (m.map_flags & crate::syscall::SHAREDFRAME_MAP_HUGE) != 0 {
+                            crate::mm::vmm::PageFlags::PAT_LARGE
+                        } else {
+                            crate::mm::vmm::PageFlags::PAT
+                        }
+                } else {
+                    pte_flags
+                        | crate::mm::vmm::PageFlags::NO_CACHE
+                        | crate::mm::vmm::PageFlags::WRITE_THROUGH
+                }
+            } else {
+                pte_flags
+            };
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
             match vmm.reprotect_page_expect(
                 crate::mm::address::VirtAddr::new(m.user_vaddr),
                 frame_phys,
-                pte_flags,
+                leaf_flags,
             ) {
                 Ok(crate::mm::vmm::ExpectReprotect::Reprotected(_)) => {
                     if !self.update_shared_install_flags(sf_id, m, new_flags) {

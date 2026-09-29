@@ -1,0 +1,141 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 1a04974c (wave1/integration tip at branch point — contains all
+       wave-1..4 merges incl. A-D1-1..5)
+BRANCH: feat/w5-sharedframe-uc-iomem
+VERDICT: A-D1-1 first residual, second half landed — SharedFrame
+         windows accept UC/IoMem-backed coverage where
+         `sharedframe_map` previously refused. `sharedframe_derive`'s
+         interval sweep and `sharedframe_map`'s resolver are now
+         class-blind: a committed `uc=true` interval (the
+         `SYS_GMEM_MAP_IOMEM` leaf over a claim-minted IoMem object)
+         satisfies a window exactly like guest RAM and resolves to the
+         IoMem leaf's phys base via
+         `Some((iv.hpa_base + (gpa - iv.gpa_base), iv.uc))`. The
+         unchanged phys_base+size_bits frame-registry identity (IoMem
+         objects share `self.frames` with RAM frames) keeps
+         UC-without-live-backing refusing identically and pins the
+         install granule to the backing object's own `size_bits`. UC
+         installs carry the device-memory attribute —
+         `NO_CACHE|WRITE_THROUGH` by default, PAT under
+         `FRAME_MAP_WC` (bit 7 on 4 KiB leaves; new
+         `PageFlags::PAT_LARGE` bit 12 on PDEs where bit 7 is PS —
+         the row-30 `SYS_VSPACE_MAP_FRAME` MMIO precedent). Huge
+         extents demand uniform memory type
+         (`u == first_uc`: one PDE, one attribute).
+         `sharedframe_protect` re-derives the leaf's memory-type bits
+         per install from `SharedInstall.uc` + `m.uc` — UC stays UC
+         on demote, WC keeps PAT while the rights word keeps the bit
+         and degrades to strong-UC without it; no silent write-back
+         re-arm. Wire shape unchanged: same doors, same registers,
+         same flag alphabet, same dispatch census, RAX=0/RDX=hpa;
+         `FRAME_MAP_WC` gains a real effect only on UC installs and
+         stays accepted-but-unattributed on WB (pre-amendment surface
+         verbatim).
+SCOPE: kernel/src/cap/space.rs (+68 — SharedInstall.uc field,
+       class-blind derive sweep + `(hpa, uc)` resolver, uniform-type
+       huge conjunct, UC PTE leg on both leaf sizes, protect
+       per-install leaf-flag re-derivation),
+       kernel/src/mm/vmm.rs (+5 — `PAT_LARGE` + doc),
+       kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs (+8 —
+       DERIVE/MAP doc rows + `//!` A-D1-6 note; no const/arg drift),
+       docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md (new),
+       docs/ring0/ABI-FREEZE-1.0.md (§13 row; `||||||| ee1cbf3a`
+       base marker preserved verbatim),
+       docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (cap-type row +
+       deferred-ledger re-scope),
+       conformance/abi-freeze-1.0.manifest.txt (rebaked via
+       `python3 tools/freeze_manifest.py --amend` — arms/members
+       unchanged; doc/drift cells only),
+       host lib.rs (MODS/ROWS sorted inserts + `pub mod
+       r_w5_sharedframe_uc_iomem;` at END; model parity:
+       `TRANSLATION_FLAGS` map, `map_huge_page` records
+       `flags|HUGE_PAGE`, `reprotect_page_expect` huge arm,
+       `unmap_page_locked` flag-record drop),
+       pins kernel/tests/r01a-host/src/r_w5_sharedframe_uc_iomem.rs,
+       r_evid_rev1.rs allowlist +A-D1-6-SHAREDFRAME-UC-IOMEM.md,
+       TRACK-U-NATIVE-USERLAND.md END row,
+       docs/tracku/W5_SHAREDFRAME_UC_IOMEM.md, cluster doc cells
+       (R0_14_TCB_STATEMENT.md mm/ cap/ syscall/ + total), census
+       re-aims (~180 sites), this sidecar.
+OUT OF SCOPE (named in A-D1-6): 1 GiB UC installs (PDPTE-PS),
+       mixed WC/UC coverage inside one huge extent (refuses today —
+       the uniform-type conjunct), nested/shadow UC sharing,
+       DMA-domain binding of UC installs, WC-on-WB attribution
+       (accepted-but-unattributed by design — row-30 precedent).
+EVIDENCE CLASS: host-model (the r01a model vmm mirrors the UC PTE
+       legs and the flag records; no TCG/KVM leg — same class as
+       w2-sharedframe-d1 and w3-sharedframe-2mib; no in-guest
+       SharedFrame exerciser exists).
+
+PINS: kernel/tests/r01a-host/src/r_w5_sharedframe_uc_iomem.rs —
+  claimed_iomem_backing_installs_a_real_uc_leaf (real mint path:
+  SystemManager fresh_space -> IoMem claim -> UC interval commit ->
+  window install + leaf flags + paired records incl. uc mark),
+  uc_install_flag_matrix, uc_installs_demand_live_backing_and_granularity,
+  huge_extent_uniform_memory_type,
+  protect_demotes_uc_install_preserving_memory_type,
+  protect_keeps_wc_when_the_word_keeps_it,
+  protect_demotes_huge_uc_install, unmap_sweeps_uc_install_records,
+  mechanism_source_shapes, tracker_census_and_bookkeeping (10 tests).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=$HOME/worktrees/w5-uc-iomem \
+    cargo test --manifest-path \
+    $HOME/worktrees/w5-uc-iomem/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p libveridian
+
+(verbatim tails below)
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w5_sharedframe_uc_iomem::tests::claimed_iomem_backing_installs_a_real_uc_leaf ... ok
+  test r_w5_sharedframe_uc_iomem::tests::huge_extent_uniform_memory_type ... ok
+  test r_w5_sharedframe_uc_iomem::tests::protect_demotes_huge_uc_install ... ok
+  test r_w5_sharedframe_uc_iomem::tests::protect_demotes_uc_install_preserving_memory_type ... ok
+  test r_w5_sharedframe_uc_iomem::tests::protect_keeps_wc_when_the_word_keeps_it ... ok
+  test r_w5_sharedframe_uc_iomem::tests::uc_install_flag_matrix ... ok
+  test r_w5_sharedframe_uc_iomem::tests::uc_installs_demand_live_backing_and_granularity ... ok
+  test r_w5_sharedframe_uc_iomem::tests::unmap_sweeps_uc_install_records ... ok
+  test r_w5_sharedframe_uc_iomem::tests::mechanism_source_shapes ... ok
+  test r_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping ... ok
+  test result: ok. 7179 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.07s
+  (lane-head census re-aims applied across sibling pins: TRACK-U
+   `| ` census 477 -> 478 (+1 END row), kernel/src recount
+   153_172 -> 153_253 (+81: space.rs +68, vmm.rs +5, abi.rs +8),
+   space.rs 12859 -> 12927 / 12_859 -> 12_927 (+68), vmm.rs
+   2_150 -> 2_155 (+5), mm/ cluster 5_897 -> 5_902 (+5), cap/
+   cluster 14_698 -> 14_766 (+68), syscall/ cluster 9_766 ->
+   9_774 (+8) — all `Re-aim (w5-sharedframe-uc-iomem)` marked)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit 255f702b66f4 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+  (warnings only — preexisting lint/warning set, zero errors)
+
+$ cargo check -p libveridian (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+
+CENSUS: TRACK-U `| ` rows 478 (477 + this lane's END row);
+  kernel/src recount (247 files, 153_253 LoC, 597 unsafe, 140 asm!)
+  — +81 LoC (space.rs +68 -> 12_927, vmm.rs +5 -> 2_155,
+  abi.rs +8 -> 1_115); MODS + ROWS sorted inserts +
+  `pub mod r_w5_sharedframe_uc_iomem;` at lib.rs END.
+
+MERGE-ORDER DISCLOSURE: ~180 lane-head census cells re-aimed in
+  place (Re-aim (w5-sharedframe-uc-iomem) markers — rows,477->478,
+  153_172->153_253, per-file and cluster cells incl. the
+  escaped-needle mirrors in r_class3_r3_corr / r_class3_r3_rev1 /
+  r_w4_scheduler_mutex_leak and the R0_14 doc table) so the host
+  suite runs fully green on this head; the integrator's landing
+  order does not change any of these cells — the kernel diff is
+  confined to cap/space.rs + mm/vmm.rs + syscall/abi.rs doc rows
+  and no ABI row moved beyond the documented amendment cells.

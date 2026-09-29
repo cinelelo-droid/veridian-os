@@ -328,8 +328,9 @@ pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 /// `SYS_SHAREDFRAME_DERIVE` — RDI = gmem CPtr (GRANT), RSI = dest CNode
 /// CPtr, RDX = dest slot, R10 = gpa_base (4 KiB-aligned), R9 =
 /// len_pages (1..=1024): mint a window cap covering a span of the
-/// bound gmem's committed guest-RAM coverage as a CDT child of the
-/// gmem cap. RAX = 0 / MAX.
+/// bound gmem's committed coverage — guest-RAM or claim-minted
+/// UC/IoMem intervals alike (A-D1-6) — as a CDT child of the gmem
+/// cap. RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// `SYS_SHAREDFRAME_MAP` — RDI = shared-frame CPtr (READ; +WRITE when
 /// the install maps writable), RSI = target VSpace PML4 phys (0 =
@@ -337,12 +338,19 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// R10 = map flags (FRAME_MAP_WRITE; FRAME_MAP_EXEC refuses), R9 =
 /// page index inside the window. Installs ONE page: resolves the
 /// page's HPA through the bound gmem's current interval table — the
-/// backing must be a live FrameObject — commits the PTE and
+/// backing must be a live frame-registry object (`Frame` and `IoMem`
+/// share `TableId::Frame`, so a claim-minted UC page resolves to its
+/// IoMem object — A-D1-6) — commits the PTE and
 /// both bookkeeping records (frame `FrameMapping` + window
 /// `SharedInstall`) inside the hold. A-D1-2:
 /// `SHAREDFRAME_MAP_HUGE` in the flags installs ONE 2 MiB
 /// huge-PDE leaf instead — 2 MiB-aligned window position,
-/// contiguous 512-page extent, 2 MiB-aligned vaddr. RAX = 0
+/// contiguous 512-page extent, 2 MiB-aligned vaddr. A-D1-6: a
+/// UC-resolved install commits the interval's memory type —
+/// uncacheable (PWT|PCD) by default, write-combining under
+/// `FRAME_MAP_WC` (`PAT` on a 4 KiB leaf, `PAT_LARGE` bit 12 on a
+/// PS leaf); a huge extent must be uniformly RAM or uniformly UC —
+/// one PDE carries one cache attribute. RAX = 0
 /// (RDX = installed HPA) / MAX.
 pub const SYS_SHAREDFRAME_MAP: u64 = 82;
 /// `SYS_SHAREDFRAME_UNMAP` — RDI = shared-frame CPtr. The
