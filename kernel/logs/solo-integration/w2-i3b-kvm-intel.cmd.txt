@@ -1,0 +1,86 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: a6ddd2b5 (origin/wave1/integration)
+BRANCH: feat/w2-i3b-kvm-intel
+VERDICT: KI-7 leg executed — "I.3B multi-AP KVM matrix (WS4-CANON-1 +
+         T1 storm)" on nested-VMX KVM Intel (vmx x16, Xeon Platinum
+         8559C). Canonical carrier -cpu host,migratable=off is
+         env-gated on this box (host leaf 0x15/0x16 zeroed ->
+         deterministic ZeroDenominator, BSP-only; recorded verbatim in
+         env-gate/). Real multi-AP evidence ran on the named-model
+         accommodation -cpu Icelake-Server-v5,+invtsc (KVM-Intel
+         class): smp2 x5 PASS aps=1 mask=0x3, smp4 x5 PASS aps=3
+         mask=0xf (strict verifier), storm smp4 x5 PASS claims=32 all
+         distinct. Two defects surfaced: d-W2I3B-1 fixed (main.rs pci
+         gate), d-W2I3B-2 disclosed verbatim (deterministic self-test
+         CSpace bootstrap-untyped panic at syscall/mod.rs:7519 —
+         storm-exonerated via isolation run), d-W2I3B-3 env bound
+         disclosed (leaf15/16 synthesis unavailable, QEMU 6.2 nested).
+SCOPE: kernel/src/main.rs (d-W2I3B-1 pci gate), tools/run-w2-i3b-kvm.sh
+       (new; svm->vmx gate + --cpu carrier record), docs/tracku/
+       W2_I3B_KVM_INTEL.md, pins r_w2_i3b_kvm_intel.rs, lib.rs END decl
+       + sorted MODS/ROWS admissions, TRACK-U row, committed serials
+       under kernel/logs/w2-i3b-kvm-intel/.
+
+ENV PROBE:
+  /dev/kvm present+rw (chmod 666 applied); kvm_intel nested=Y;
+  grep -c vmx /proc/cpuinfo = 16; QEMU 6.2.0 + OVMF 4M + mtools.
+  Host CPUID: leaf0 max=0x20; leaf15 eax=0 ebx=0 ecx=0;
+  leaf16 all-zero; leaf 0x80000007 invtsc=1; TSC ~= 2.40 GHz.
+
+LEGS (committed serial logs; every cmd.txt sidecar records
+  backend=nested-VMX-KVM-Intel + carrier_cpu verbatim):
+
+  1. Canonical carrier env-gate record (1 rep each):
+     tools/run-w2-i3b-kvm.sh --skip-build --smp {2,4} --repeat 1
+       --esp target/w2-i3b-runroot/esp-smp2
+       --log kernel/logs/w2-i3b-kvm-intel/env-gate/smp{2,4}-run01.log
+     -> both: [R02BI3AF] calibration rejected reason=ZeroDenominator
+        restore=none; BSP-only before INIT (d-W2I3B-3 env bound)
+
+  2. KI-7 multi-AP leg (5 reps each), carrier Icelake-Server-v5,+invtsc:
+     tools/run-w2-i3b-kvm.sh --skip-build
+       --cpu 'Icelake-Server-v5,+invtsc' --smp {2,4} --repeat 1
+       --esp target/w2-i3b-runroot/esp-smp2
+       --log kernel/logs/w2-i3b-kvm-intel/smp{2,4}/runNN.log
+     -> smp2 5/5 verify PASS aps=1 mask=0x3
+        smp4 5/5 verify PASS aps=3 mask=0xf
+        verify: bash tools/verify-r02bi3ar2-log.sh --log <runNN.log>
+          --mode Success --expect-aps {1,3} --expect-mask {0x3,0xf}
+
+  3. T1 storm leg (5 reps), features per storm-tcg-attempts.cmd.txt's
+     parked one-command recipe
+     (+bringup-self-tests,r01s-alloc-storm):
+     tools/run-w2-i3b-kvm.sh
+       --cpu 'Icelake-Server-v5,+invtsc'
+       --features 'r02b-i3ar2-linearizable,bringup-self-tests,
+                   r01s-alloc-storm'
+       --smp 4 --repeat 1
+       --esp target/w2-i3b-runroot/esp-storm
+       --run-root target/w2-i3b-runroot
+       --log kernel/logs/w2-i3b-kvm-intel/storm-smp4/runNN.log
+     -> 5/5 [R01S] alloc storm: PASS cpus=4 claims=32 all distinct
+        + mask=0xf + deadline protocol passed; then deterministic
+        KERNEL PANIC syscall/mod.rs:7519 "failed to allocate bootstrap
+        untyped memory" (d-W2I3B-2, strict verifier FAIL recorded)
+
+  4. Isolation (storm exoneration) — bringup-self-tests WITHOUT storm,
+     same carrier, one rep:
+     features 'r02b-i3ar2-linearizable,bringup-self-tests' --smp 4
+     -> identical panic at syscall/mod.rs:7519
+        (kernel/logs/w2-i3b-kvm-intel/isolation/run01.log)
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+    cargo test --manifest-path \
+    $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> 6793 passed; 150 failed; 19 ignored — all 150 are the
+       integrator-batched census-drift class (recount/census/truth/
+       bookkeeping/merge-union cells awaiting the integrator's re-aim);
+       zero r_w2_i3b_kvm_intel reds (7/7 pins green).
+  bash tools/check-abi-freeze.sh
+    -> PASS (bound proof @ 0e9384d5a66b) + PASS provenance empty +
+       PASS frozen surface identical — rc=0
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> Finished dev profile — rc=0 (warnings only; kernel touched:
+       main.rs d-W2I3B-1 one-line gate)

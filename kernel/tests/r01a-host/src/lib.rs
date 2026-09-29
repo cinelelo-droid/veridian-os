@@ -10558,6 +10558,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
+        "r_corr_w2_i3b_kvm_intel", /* Re-aim (corr-w2-i3b-kvm-intel): corr pin mod admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's pin mod admitted sorted.
         "r_corr_w2_sharedframe_d1",
         "r_d3_audit1",
@@ -10805,6 +10806,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
         "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
+        "r_rev_w2_i3b_kvm_intel", /* Re-aim (rev-w2-i3b-kvm-intel): review pin mod admitted sorted */
         // Re-aim (rev-w2-sharedframe-d1): review pin file admitted sorted.
         "r_rev_w2_sharedframe_d1",
         "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
@@ -10940,6 +10942,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w2_i3b_kvm_intel", /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
         "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
         "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
@@ -11192,6 +11195,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
+        "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
         "| corr-w2-sharedframe-d1 |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -11382,6 +11386,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
+        "| rev-w2-i3b-kvm-intel |", /* Re-aim (rev-w2-i3b-kvm-intel): review ledger row admitted sorted */
         // Re-aim (rev-w2-sharedframe-d1): review ledger row admitted sorted.
         "| rev-w2-sharedframe-d1 |",
         "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
@@ -11466,6 +11471,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w2-i3b-kvm-intel |", /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
         "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
@@ -13321,3 +13327,43 @@ pub mod r_w2_vcpu_sregs_72;
 // kernel/logs/solo-integration/rev-w2-vcpu-sregs-72.cmd.txt. Decl
 // appended at END — the successor_admits hatch admits it.
 pub mod r_rev_w2_vcpu_sregs_72;
+
+// Lane `feat/w2-i3b-kvm-intel` — KI-7 (the I.3B re-attempt's Intel
+// half): multi-AP + T1-storm serials under nested-VMX KVM Intel on the
+// named-model carrier (Icelake-Server-v5,+invtsc), canonical
+// `-cpu host,migratable=off` env-gate record, d-W2I3B-1 pci-gate fix
+// pin, d-W2I3B-2 disclosed suite panic pin, d-W2I3B-3 env bound. Pins
+// at kernel/tests/r01a-host/src/r_w2_i3b_kvm_intel.rs; sidecar at
+// kernel/logs/solo-integration/w2-i3b-kvm-intel.cmd.txt. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w2_i3b_kvm_intel;
+
+// Re-aim (rev-w2-i3b-kvm-intel): hostile independent review of the
+// KI-7 leg (I.3B Intel half) — every committed verdict re-derived
+// from the strict-verifier contract against the raw serials AND both
+// legs re-executed on this host (multi-AP `PASS: R2 Success aps=3
+// mask=0xf`; storm verdict then the d-W2I3B-2 panic verbatim at
+// syscall/mod.rs:7519). Verdict REVISE — 0c/0M/1m/2n: evidence sound;
+// F-W2I3B-REV-1 needs a corr lane (deterministic self-test root
+// exhaustion is a fixable kernel-side defect, not an env bound). Pins
+// at kernel/tests/r01a-host/src/r_rev_w2_i3b_kvm_intel.rs; doc at
+// docs/reviews/REV_W2_I3B_KVM_INTEL.md; sidecar at
+// kernel/logs/solo-integration/rev-w2-i3b-kvm-intel.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w2_i3b_kvm_intel;
+
+// Re-aim (corr-w2-i3b-kvm-intel): corrective lane closing the
+// review's REVISE findings — F-W2I3B-REV-1 fixed kernel-side per the
+// recommended shape (Minimal root for cspace_dispatch_self_test +
+// destroy_cspace teardown on both disposable test roots; validated
+// under nested-VMX KVM — both selftest combos run to completion past
+// member 5 where the panic fired); F-2 env-gate verify.txt
+// provenance label + F-3 cmd.txt esp-dir reuse note closed.
+// Pins at kernel/tests/r01a-host/src/r_corr_w2_i3b_kvm_intel.rs; doc
+// at docs/tracku/CORR_W2_I3B_KVM_INTEL.md; sidecar at
+// kernel/logs/solo-integration/corr-w2-i3b-kvm-intel.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w2_i3b_kvm_intel;

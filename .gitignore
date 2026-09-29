@@ -155,3 +155,11 @@ kernel/logs/kvm-vmx-exec/**/build-stage/
 kernel/logs/kvm-vmx-exec/**/esp/
 kernel/logs/kvm-vmx-exec/**/ovmf/
 kernel/logs/kvm-vmx-exec/**/target/
+
+# W2 I.3B KI-7 KVM-Intel evidence serial logs (multi-AP + T1-storm legs on nested VMX — classification evidence).
+!kernel/logs/w2-i3b-kvm-intel/**/*.log
+kernel/logs/w2-i3b-kvm-intel/**/build-stage/
+kernel/logs/w2-i3b-kvm-intel/**/esp/
+kernel/logs/w2-i3b-kvm-intel/**/esp-*/
+kernel/logs/w2-i3b-kvm-intel/**/ovmf/
+kernel/logs/w2-i3b-kvm-intel/**/target/
