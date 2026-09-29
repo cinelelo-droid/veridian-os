@@ -957,7 +957,11 @@ pub fn sharedframe_derive(
 /// interval table and must be the phys_base of a live 4 KiB
 /// `FrameObject`. On success returns the installed HPA; the commit
 /// wrote the PTE plus the paired frame/window bookkeeping records
-/// inside the kernel's capability-space hold.
+/// inside the kernel's capability-space hold. A-D1-2:
+/// `map_flags | SHAREDFRAME_MAP_HUGE` installs ONE 2 MiB PD-PS leaf
+/// instead — 2 MiB-aligned window position and `user_vaddr`, the
+/// whole 512-page extent inside the window and contiguously backed
+/// by non-UC guest-RAM resolving to a live 2 MiB `FrameObject`.
 #[inline(always)]
 pub fn sharedframe_map(
     sf_cptr: u64,

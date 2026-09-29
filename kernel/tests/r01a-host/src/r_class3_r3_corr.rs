@@ -280,7 +280,7 @@ mod tests {
     fn recount_cells_rebased() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"152_263\"") /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */,
+            lib.contains("\"recount:kernel_loc\" => \"152_360\"") /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 152_360 */,
             "central recount:kernel_loc not re-based to 152_263"
         );
     }

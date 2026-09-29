@@ -457,7 +457,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 459 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (rev-w2-i3b-kvm-intel): +1 END row */,
+            rows, 460 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (rev-w2-i3b-kvm-intel): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 — w3-sharedframe-2mib END row */,
             "TRACK-U row census drifted"
         );
     }

@@ -312,10 +312,13 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// R10 = map flags (FRAME_MAP_WRITE; FRAME_MAP_EXEC refuses), R9 =
 /// page index inside the window. Installs ONE page: resolves the
 /// page's HPA through the bound gmem's current interval table — the
-/// backing must be a live 4 KiB FrameObject — commits the PTE and
+/// backing must be a live FrameObject — commits the PTE and
 /// both bookkeeping records (frame `FrameMapping` + window
-/// `SharedInstall`) inside the hold. RAX = 0 (RDX = installed HPA) /
-/// MAX.
+/// `SharedInstall`) inside the hold. A-D1-2:
+/// `SHAREDFRAME_MAP_HUGE` in the flags installs ONE 2 MiB
+/// huge-PDE leaf instead — 2 MiB-aligned window position,
+/// contiguous 512-page extent, 2 MiB-aligned vaddr. RAX = 0
+/// (RDX = installed HPA) / MAX.
 pub const SYS_SHAREDFRAME_MAP: u64 = 82;
 /// `SYS_SHAREDFRAME_UNMAP` — RDI = shared-frame CPtr. The
 /// `owner_cspace_root` caller with WRITE sweeps every install of the
@@ -578,6 +581,12 @@ pub const VCPU_SREG_END: u64 = 59;
 pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;
 pub(crate) const FRAME_MAP_WC: u64 = 1 << 2;
+/// A-D1-2: `SYS_SHAREDFRAME_MAP`-only flag — one 2 MiB huge-PDE leaf
+/// over a contiguous, 2 MiB-aligned 512-page window extent backed by
+/// one live 2 MiB `FrameObject`, at a 2 MiB-aligned vaddr. Deliberate
+/// exclusion from `FRAME_MAP_KNOWN_BITS`: sibling doors keep refusing
+/// bit 3 as unknown.
+pub(crate) const SHAREDFRAME_MAP_HUGE: u64 = 1 << 3;
 pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC;
 pub(crate) const FAULT_REPLY_RESTART: u64 = 0;
 pub(crate) const FAULT_REPLY_RESUME: u64 = 1;
