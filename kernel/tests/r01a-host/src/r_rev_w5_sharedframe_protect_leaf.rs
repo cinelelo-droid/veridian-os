@@ -377,7 +377,7 @@ mod tests {
             .expect("interior demote");
         assert_eq!(count, 2);
         assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
-        assert_eq!(pte_flags(VSPACE_ROOT2, VA_4K_X), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT2, VA_4K_X), Some(PTE_RO | PTE_PS));
         // The leaf's phys is still the frame base — wholesale, not a
         // phantom 4 KiB PTE at the named interior address.
         let pt = vmm::PageTableManager::new_for_process(PhysAddr::new(VSPACE_ROOT));
@@ -613,7 +613,7 @@ mod tests {
         ));
         assert_eq!(
             pte_flags(VSPACE_ROOT, VA_HUGE_A),
-            Some(PTE_RO),
+            Some(PTE_RO | PTE_PS),
             "refused widening touched the leaf PTE"
         );
     }
@@ -729,7 +729,7 @@ mod tests {
         );
         let m = read_anchor(MANIFEST);
         assert!(
-            !m.contains("A-D1-7") && !m.contains("w5-sharedframe-protect-leaf"),
+            !m.contains("w5-sharedframe-protect-leaf") /* Re-aim (merge-w5-sharedframe-protect-leaf): A-D1-7 predates this lane (uc-iomem merge) */,
             "manifest drifted for a no-amendment lane"
         );
         let f = flat(&read_anchor(FREEZE_MD));
@@ -750,7 +750,7 @@ mod tests {
         let flat_lib = flat(&read_anchor(LIB));
         for needle in [
             "pubfnreprotect_page_expect(",
-            "TRANSLATION_FLAGS.lock().insert((root,base),flags.bits())",
+            "TRANSLATION_FLAGS.lock().insert((root,base),flags.bits()|PageFlags::HUGE_PAGE.bits())",
             "TRANSLATION_FLAGS.lock().remove(&(self.pml4_phys.as_u64(),flag_base))",
         ] {
             assert!(flat_lib.contains(needle), "host model lost `{needle}`");
