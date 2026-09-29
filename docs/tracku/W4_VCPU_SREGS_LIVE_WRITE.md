@@ -3,6 +3,12 @@
 Lane: `feat/w4-vcpu-sregs-live-write` · Spec anchor: A-30-1 (row 72,
 W2) · Door: `SYS_VCPU_SREGS` (syscall 72, `VCPU_SREGS_OP_WRITE`).
 
+Corrected by `corr-w4-vcpu-sregs-live-write` (`corr/w4-vcpu-sregs-live-write`,
+rev REVISE 0c/0M/0m/3n): the pause marker now reports the leg's real
+`ever_entered=` posture (F-1), the SVM honest bound below names the
+direct-VMCB write rather than borrowing VMX's staged-image contract
+(F-2), and the impl ledger row's kick term reads parked-latched (F-3).
+
 ## Verdict — verified-complete, no fabricated feature
 
 The lane question: does `OP_WRITE` on a RUNNING-capable vCPU reach
@@ -103,9 +109,10 @@ applied (first-entry image)`, six named K-class exits incl.
 ## Honest bounds
 
 - The leg proves one field (DS base) on one backend (VMX) — the
-  apply/sync machinery is field-agnostic over the 40-entry table and
-  the SVM VMCB arm shares the staged-image contract, but no SVM run
-  is claimed.
+  apply/sync machinery is field-agnostic over the 40-entry table; the
+  SVM arm carries no staged image — `sreg_write` lands directly on
+  the VMCB save area (live by construction — no dirty bitmap, no
+  resume-apply), but no SVM run is claimed.
 - The mid-run window exercised is a parked window between entries —
   the only door-visible state; the inexpressible mid-flight case is
   named above rather than demonstrated.

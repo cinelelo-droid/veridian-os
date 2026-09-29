@@ -10734,6 +10734,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w3_sharedframe_2mib", /* Re-aim (corr-w3-sharedframe-2mib): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_dma_bind", /* Re-aim (corr-w3-sharedframe-dma-bind): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_protect", /* Re-aim (corr-w3-sharedframe-protect): this lane's pin mod admitted sorted */
+        "r_corr_w4_vcpu_sregs_live_write", /* this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11388,6 +11389,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w3-sharedframe-2mib |", /* Re-aim (corr-w3-sharedframe-2mib): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-dma-bind |", /* Re-aim (corr-w3-sharedframe-dma-bind): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-protect |", /* Re-aim (corr-w3-sharedframe-protect): this lane's ledger row admitted sorted */
+        "| corr-w4-vcpu-sregs-live-write |", /* this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -13817,3 +13819,19 @@ pub mod r_w4_vcpu_sregs_live_write;
 // Decl appended at END — every prior END-reaching reader carries
 // the successor_admits hatch.
 pub mod r_rev_w4_vcpu_sregs_live_write;
+
+// Lane `corr-w4-vcpu-sregs-live-write` — closes
+// rev/w4-vcpu-sregs-live-write's three nit findings (REVISE
+// 0c/0M/0m/3n): the pause marker renamed posture-honest
+// (`ever_entered=` mirrored from the carrier's entered_backend
+// equivalent — non-KICK Ok exit), the SVM honest bound re-aimed to
+// the direct-VMCB write (no staged image on that arm), and the
+// ledger's kick term re-aimed to parked-latched. Evidence/doc text
+// only — zero kernel production bytes. Pins at
+// kernel/tests/r01a-host/src/r_corr_w4_vcpu_sregs_live_write.rs;
+// sidecar at
+// kernel/logs/solo-integration/corr-w4-vcpu-sregs-live-write.cmd.txt;
+// lane doc at docs/tracku/CORR_W4_VCPU_SREGS_LIVE_WRITE.md. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w4_vcpu_sregs_live_write;

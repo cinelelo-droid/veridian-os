@@ -116,7 +116,7 @@ mod tests {
         let r30_6 = read_anchor(VMENTRY_RUNNERS[2]);
         for needle in [
             "vm_inject_interrupt accepted vector=0x40",
-            "vcpu paused (never-entered)",
+            "vcpu paused (ever_entered=false)", /* Re-aim (corr-w4-vcpu-sregs-live-write): F-1 marker renamed posture-honest */
             "gmem_unmap re-unmap refused",
             "ever_entered=false",
             "run_cpu_mask=0x0",

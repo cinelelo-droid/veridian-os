@@ -415,7 +415,7 @@ CHAIN_EXEC=(
     "[vmm_smoke] vcpu_sregs mid-run ds.base write 0x4000->0xc000"
     "[vmm_smoke] vcpu_regs rax write FAILED VM_UNSUPPORTED"
     "[vmm_smoke] vm_inject_interrupt accepted vector=0x40"
-    "[vmm_smoke] vcpu paused (never-entered)"
+    "[vmm_smoke] vcpu paused (ever_entered=true)"
     "[vmm_smoke] vcpu_kick accepted"
     "[vmm_smoke] kicked run reports KICK (class 16)"
     "[vmm_smoke] double vcpu_kick coalesced"
