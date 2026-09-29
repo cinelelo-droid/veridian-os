@@ -291,9 +291,12 @@ mod tests {
         assert_eq!(r64(&image, 2 * 8), gdt::CODE32_FLAT);
         assert_eq!(r64(&image, 3 * 8), gdt::DATA32_FLAT);
 
-        // lgdt pseudo-descriptor: limit 31, base = GDT GPA.
+        // lgdt pseudo-descriptor: base = GDT GPA. Re-aim
+        // (w4-bzimage-consumer): a fifth descriptor joined the image —
+        // sel 0x20's TSS slot for the decompressor's `ltr` — so the
+        // limit is 40-byte image − 1 = 39.
         let gdtr = gdt::gdtr32(boot::GDT_GPA);
-        assert_eq!(r16(&gdtr, 0), 31, "gdtr.limit = 32-byte image − 1");
+        assert_eq!(r16(&gdtr, 0), 39, "gdtr.limit = 40-byte image − 1");
         assert_eq!(r32(&gdtr, 2), boot::GDT_GPA);
     }
 
@@ -441,7 +444,9 @@ mod tests {
         assert_eq!(s.es, 0x18);
         assert_eq!(s.ss, 0x18);
         assert_eq!(s.gdtr_base, boot::GDT_GPA as u64);
-        assert_eq!(s.gdtr_limit, 31);
+        // Re-aim (w4-bzimage-consumer): the GDT gained sel 0x20's TSS
+        // slot — the entry record's gdtr limit is now 40 B − 1 = 39.
+        assert_eq!(s.gdtr_limit, 39);
         assert_eq!((s.rbx, s.rbp, s.rdi), (0, 0, 0));
         // The selectors must name real descriptors in the emitted GDT.
         assert!((s.cs as usize) < gdt::BOOT_GDT_LEN && (s.ds as usize) < gdt::BOOT_GDT_LEN);

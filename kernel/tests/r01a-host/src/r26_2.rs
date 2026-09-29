@@ -321,7 +321,7 @@ mod tests {
             "WARNING: No initramfs",
         ));
         assert!(spawn_loop.contains("archive.find_file(spec.elf_name)"));
-        assert!(spawn_loop.contains("spawn_driver_domain(domain_data,spec,&mutboot_tid,None,)")); // Re-aim (spawn-runv)
+        assert!(spawn_loop.contains("spawn_driver_domain(domain_data,spec,&mutboot_tid,None,Some(&archive),)")); // Re-aim (spawn-runv)
     }
 
     // ── Slot audit ───────────────────────────────────────────────────
@@ -356,7 +356,7 @@ mod tests {
             (460, 464, "validate-time claim windows"),
             (465, 490, "tcg_driver staging band (to AGENT_MEM_GRANT_SLOT)"),
             (490, 491, "AGENT_MEM_GRANT_SLOT"),
-            (3888, 3947, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889)"),
+            (3888, 3952, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64)"),
         ];
         for (lo, hi) in spec_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -393,7 +393,7 @@ mod tests {
         for token in [
             "anchor_base:400", "anchor_base:408", "anchor_base:416",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:3888,limit:3947,}",
+            "stage_span:SlotSpan{base:3888,limit:3952,}",
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");

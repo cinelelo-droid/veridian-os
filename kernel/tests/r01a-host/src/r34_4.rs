@@ -187,6 +187,10 @@ mod tests {
             "fn grant_mint_huge(",
             "fn provision_zeroed_region(",
             "fn provision_domain_grant(",
+            // Re-aim (w4-bzimage-consumer): stage_domain_payload draws
+            // staged frames through the declared grant pools — it is a
+            // pool consumer.
+            "fn stage_domain_payload(",
         ]
             .iter()
             .map(|sig| {

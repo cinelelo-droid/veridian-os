@@ -25,6 +25,7 @@
 
 pub mod acpi;
 pub mod bzimage;
+pub mod consumer;
 pub mod entry;
 pub mod gdt;
 pub mod zeropage;

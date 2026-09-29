@@ -305,11 +305,11 @@ mod tests {
 
         // expected_count cells the window re-derived, verified live.
         for (path, want) in [
-            ("init/src/main.rs", 465usize),
-            ("init/src/pm_delegation.rs", 781), // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source,
+            ("init/src/main.rs", 466usize),
+            ("init/src/pm_delegation.rs", 783), // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source,
             ("init/src/runtime.rs", 537), // Re-aim (w2-choreo-pool-headroom): +16 — _from retype variants, // Re-aim (cnode-gates-d1): +1 tcb_cptr param
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 gate + F-PMINT-8 checked rollback + notify // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
-            ("init/src/loader.rs", 4_260), // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
+            ("init/src/loader.rs", 4_725) /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */, // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(
@@ -364,7 +364,7 @@ mod tests {
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 18"), "disjunct census drifted from 18");
+        assert!(am2.contains("total, 17" /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */), "disjunct census drifted from 18");
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and

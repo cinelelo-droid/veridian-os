@@ -116,6 +116,7 @@
 //! | `SYS_SHAREDFRAME_MAP` | sf_cptr | vspace (0=own) | user_vaddr | map_flags | page_idx | — | — | 0 (RDX=hpa) / MAX |
 //! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
 //! | `SYS_SHAREDFRAME_PROTECT` | sf_cptr | gpa_base | rights | — | — | — | — | 0 (RDX=protected) / MAX |
+//! | `SYS_SHAREDFRAME_DMA_PROGRAM` | sf_cptr | dev_cptr | 0 | — | — | — | — | 0 (RDX=programmed) / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -199,6 +200,16 @@
 //! install on demote (recorded on `SharedInstall.uc`) instead of
 //! re-arming write-back. Wire shape unchanged — no new row, flag
 //! bit, or arg; refusal shapes are otherwise preserved.
+//!
+//! A-D1-8: `SYS_SHAREDFRAME_DMA_PROGRAM` takes row 84 — the additive
+//! allocation past the SharedFrame block — wiring a dma-bound window
+//! down onto hardware. The door extends the bound domain's authority
+//! by the window's span, plants every live install's
+//! `iova = gpa -> hpa` second-level row at the install's effective
+//! perms, and re-programs the named VirtioDevice's context-table slot
+//! under the domain's DID. The window records the device — later
+//! `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit and
+//! the unmap/destroy cascades drain it with the claim row.
 //!
 //! A-D1-10: `SYS_SHAREDFRAME_DMA_BIND`'s RDX arg (previously ignored)
 //! becomes `bind_perms` — a domain-visibility rights word over
@@ -653,6 +664,26 @@ pub const SYS_SHAREDFRAME_MAP: u64 = 82;
 /// refuse; committed removals persist and the door is idempotent.
 /// RAX = 0 (RDX = installs removed) / MAX.
 pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
+/// A-D1-8 (row 84): `SYS_SHAREDFRAME_DMA_PROGRAM` — wire a dma-bound
+/// SharedFrame window down onto the bound domain's second-level page
+/// tables (the A-D1-3 named out-of-scope item: "a follow-on slice
+/// wires the context-table programming door"). RDI = shared-frame
+/// CPtr (WRITE), RSI = VirtioDevice cap CPtr (READ — the
+/// `SYS_DMA_ATTACH_DEVICE`@64 device-selector convention), RDX = 0
+/// reserved. The `iommu-program` program leg must be armed, the bound
+/// domain must be DID-stamped by a prior attach, and the named device
+/// must already carry that DID's assignment; the door then extends
+/// the domain's bound authority by the window's span, plants every
+/// LIVE install's `iova = gpa -> hpa` SLPT row at the install's
+/// effective perms, and re-programs the device's context under the
+/// domain. The window's recorded device lets later
+/// `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit;
+/// the unmap/destroy cascades drain it. Idempotent (re-runnable
+/// after a mid-door refusal). RAX = 0 (RDX = installs programmed) /
+/// `SYS_ERR_DMA_UNSUPPORTED` when the program leg or the DID stamp is
+/// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, binding, and
+/// assignment gates.
+pub const SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84;
 
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a

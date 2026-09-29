@@ -172,7 +172,7 @@ mod tests {
             (450, 460, "choreo slots + VFS_READY_NOTIF"),
             (460, 490, "validate windows + tcg staging band"),
             (490, 500, "AGENT_MEM_GRANT_SLOT + vfs mbx + pt + GRANT_STORE + choreo doorbell 499"), // Re-aim (slot-498): M-498-1 — doorbell moved into 499
-            (3888, 3947, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889)"),
+            (3888, 3952, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +3 ELF pages -> 62; w4-dbg +2 -> 64)"),
         ];
         for (lo, hi, name) in occupied {
             assert!(

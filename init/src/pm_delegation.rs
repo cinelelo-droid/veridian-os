@@ -107,6 +107,8 @@ const PM_DOMAIN_SPEC: DriverDomainSpec = DriverDomainSpec {
     platform_claim: None,
     aux_tcb: None,
     registry_door: false,
+    payload: None,
+    untyped_grants: None,
 };
 
 // ── Boot-state seeds ───────────────────────────────────────────────
@@ -412,7 +414,7 @@ pub(crate) fn spawn_pm(archive: &TarArchive) {
     print("[init] Found and spawning 'pm.elf' (process manager)...\n");
 
     let mut pm_tid = 0u64;
-    if !spawn_driver_domain(pm_data, &PM_DOMAIN_SPEC, &mut pm_tid, None) {
+    if !spawn_driver_domain(pm_data, &PM_DOMAIN_SPEC, &mut pm_tid, None, None) {
         print("[init] pm spawn failed; spawn door absent\n");
         return;
     }
