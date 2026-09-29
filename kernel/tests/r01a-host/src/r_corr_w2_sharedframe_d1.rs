@@ -76,7 +76,7 @@ mod tests {
     }
 
     /// F-1 closure is load-bearing: `sharedframe_derive` invokes
-    /// `cap_names_live_object(&gmem_cap)` in its gate region — before
+    /// `cap_names_live_object(&src_cap)` in its gate region — before
     /// the CDT edge derive and the registry stamp (a stale gate placed
     /// after the commit would be dead code). The map door's own gate
     /// is unchanged — the symmetry the review named is now real.
@@ -85,7 +85,10 @@ mod tests {
         let s = read_anchor(SPACE);
         let body = fn_body(&s, "fn sharedframe_derive(");
         let gate = body
-            .find("cap_names_live_object(&gmem_cap)")
+            // Re-aim (w5-sharedframe-nested): source binding renamed
+            // gmem_cap -> src_cap when the door gained the
+            // SharedFrame-source arm.
+            .find("cap_names_live_object(&src_cap)")
             .expect("derive still skips the live-object gate");
         let edge = body
             .find("derive_cdt_node")
@@ -225,7 +228,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 480 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */
+            rows, 481 /* Re-aim (w5-sharedframe-nested): +1 END row */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */
             "TRACK-U row census drifted"
         );
     }
