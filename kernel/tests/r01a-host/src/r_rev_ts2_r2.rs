@@ -427,7 +427,7 @@ mod tests {
         for (path, needle) in [
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
-                "rows, 471",
+                "rows, 474 /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
@@ -435,7 +435,7 @@ mod tests {
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",
-                "rows, 471",
+                "rows, 474 /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",

@@ -231,7 +231,7 @@ mod tests {
     /// Lane bookkeeping: all five expected-red defect pins' fixed
     /// shapes hold on this head (re-derived here); own lib.rs END decl
     /// + sorted MODS/ROWS admissions; TRACK-U corr END row appends
-    /// (census 464→465) and the impl/rev Evidence cells carry the
+    /// (census 464→474 /* Re-aim (merge-w3-linux-guest-r2) */) and the impl/rev Evidence cells carry the
     /// correction marker; own sidecar fields.
     #[test]
     fn evidence_and_bookkeeping() {
@@ -330,7 +330,7 @@ mod tests {
         );
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 465 /* Re-aim (corr-w3-linux-guest-r2): +1 END row */,
+            rows, 474 /* Re-aim (merge-w3-linux-guest-r2): merged-tip census */ /* Re-aim (corr-w3-linux-guest-r2): +1 END row */,
             "TRACK-U row census drifted"
         );
 

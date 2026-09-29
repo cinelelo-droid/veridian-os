@@ -10730,11 +10730,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w2_i3b_kvm_intel", /* Re-aim (corr-w2-i3b-kvm-intel): corr pin mod admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's pin mod admitted sorted.
         "r_corr_w2_sharedframe_d1",
+        "r_corr_w3_linux_guest_r2", /* Re-aim (corr-w3-linux-guest-r2): this lane's pin mod admitted sorted */
         "r_corr_w3_sharedframe_2mib", /* Re-aim (corr-w3-sharedframe-2mib): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_dma_bind", /* Re-aim (corr-w3-sharedframe-dma-bind): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_protect", /* Re-aim (corr-w3-sharedframe-protect): this lane's pin mod admitted sorted */
-        // Re-aim (corr-w3-linux-guest-r2): this lane's pin mod admitted sorted.
-        "r_corr_w3_linux_guest_r2",
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11383,13 +11382,11 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
         "| corr-w2-sharedframe-d1 |",
+        "| corr-w3-linux-guest-r2 |", /* Re-aim (corr-w3-linux-guest-r2): this lane's ledger row admitted sorted */
         "| corr-w3-sharedframe-2mib |", /* Re-aim (corr-w3-sharedframe-2mib): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-dma-bind |", /* Re-aim (corr-w3-sharedframe-dma-bind): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-protect |", /* Re-aim (corr-w3-sharedframe-protect): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
-        // Re-aim (corr-w3-linux-guest-r2): this lane's ledger row admitted sorted.
-        "| corr-w3-linux-guest-r2 |",
-        "| door-3 |",  /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
         "| door-3-l2-rev |", /* Re-aim (rev-door-3-l2-1): this lane's ledger row admitted sorted */
