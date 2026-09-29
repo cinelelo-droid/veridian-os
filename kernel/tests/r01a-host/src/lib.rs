@@ -11187,6 +11187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w5_sharedframe_rights_narrowing",
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
+        "r_rev_w6_dma_bind_perms", /* Re-aim (rev-w6-dma-bind-perms): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11807,6 +11808,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w5-sharedframe-rights-narrowing |",
         "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
+        "| rev-w6-dma-bind-perms |", /* Re-aim (rev-w6-dma-bind-perms): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14343,3 +14345,22 @@ pub mod r_corr_w5_sharedframe_rights_narrowing;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w6_dma_bind_perms;
+
+// `r_rev_w6_dma_bind_perms` — the hostile review leg for lane
+// w6-dma-bind-perms (docs/reviews/REVIEW_W6_DMA_BIND_PERMS.md, REVISE
+// 0c/0M/0m/2n): every claimed semantic re-derived at the source and
+// re-executed on the host model (RDX wire-through on both ABI twins +
+// dispatch + libveridian, bound-consult reads the ceiling, empty-perms
+// refusal precedes PTE + record, narrow-only re-bind on the effective
+// mask, protect lockstep narrows/drops rows, exact-tuple release
+// symmetry), plus hostile extras the lane's pins never reached — a
+// 2 MiB leaf install under a ceiling, a dead-domain re-bind
+// re-stamp, a parent-scope demote narrowing a descendant's row, and
+// refusal/lockstep re-execution. F-W6DBP-REV-1/2 expected-red defect
+// pins (amendment unwind overclaim; ledger-effect-before-record
+// ordering inside update_shared_install_flags). Pins at
+// kernel/tests/r01a-host/src/r_rev_w6_dma_bind_perms.rs; sidecar at
+// kernel/logs/solo-integration/rev-w6-dma-bind-perms.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w6_dma_bind_perms;
