@@ -262,7 +262,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 474 /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 480 /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
