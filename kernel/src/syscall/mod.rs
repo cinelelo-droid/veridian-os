@@ -6599,7 +6599,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // pages committed (the maximal contiguous prefix run — the
             // caller re-issues at slot_base += ret to cover the rest).
             // Each call commits at most one interval-compact tracker
-            // entry (P30-R5 / DQ-30-5(a)).
+            // entry (P30-R5 / DQ-30-5(a)).  A-D1-9: a head slot holding
+            // a 2 MiB / 1 GiB Frame cap IS the whole commit — one
+            // 512- / 262144-page leaf interval; the arm lives inside
+            // gmem_map_range (cap/space.rs), this arm's wire shape is
+            // unchanged.
             let caller_root = match current_cspace_root() {
                 Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,

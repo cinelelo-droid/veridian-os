@@ -202,7 +202,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 496 /* Re-aim (w6-dma-bind-perms): +1 END row */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
+            rows, 504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -606,9 +606,7 @@ mod tests {
         let disp = flat(&read_anchor(MOD_RS));
         for needle in [
             "abi::SYS_SHAREDFRAME_DMA_BIND=>{",
-            // Re-aim (w6-dma-bind-perms): A-D1-10 passes frame.rdx into
-            // the door — the arm gained the bind_perms arg.
-            "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi,frame.rdx)",
+            "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)",
             "abi::SYS_SHAREDFRAME_PROTECT=>{",
         ] {
             assert!(disp.contains(needle), "dispatch missing {needle}");
@@ -654,7 +652,7 @@ mod tests {
     fn census_cells_and_bookkeeping() {
         let freeze = read_anchor(FREEZE_MD);
         for needle in [
-            "93 `pub const SYS_*` names over 84 rows", /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */
+            "94 `pub const SYS_*` names over 85 rows", /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */
             "3 reserved-typed rows", /* Re-aim (merge-w3-sharedframe-protect): 78 armed by A-D1-4 */
             "w3-sharedframe-dma-bind",
             "A-D1-3",

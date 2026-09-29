@@ -109,7 +109,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            496 /* Re-aim (w6-dma-bind-perms): +1 END row */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 END rows (w5-protect-leaf f/r/c) */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 END rows (uc-iomem f/r/c) */ /* Re-aim (merge-w5-sharedframe-nested): +3 END rows */ /* Re-aim (merge-w4-vcpu-sregs-live-write): +3 END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
+            504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): END rows at merged tip */ /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
         );
     }
 }

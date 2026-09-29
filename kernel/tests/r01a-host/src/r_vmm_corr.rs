@@ -354,8 +354,10 @@ mod tests {
     #[test]
     fn f_vmm_1_3_unwind_residue_is_typed_not_swallowed() {
         let vm = flat(&read_anchor(VM_RS));
+        // Re-aim (w6-gmem-large-map): `granule_bits` arg adjoined —
+        // the sweep unit is the commit's own leaf granularity (A-D1-9).
         assert!(vm.contains(
-            "fnunmap_range_reverse(&mutself,gpa_base:u64,pages:u64)->Result<(),VmmError>"
+            "fnunmap_range_reverse(&mutself,gpa_base:u64,pages:u64,granule_bits:u8,)->Result<(),VmmError>"
         ));
         assert!(!vm.contains("let_=ept.unmap_4k(gpa);"));
         assert!(!vm.contains("let_=npt.unmap_4k(gpa);"));
@@ -363,7 +365,9 @@ mod tests {
         assert!(vm.contains("\"map_rangeunwindstrandedbackendleaves\""));
         assert!(vm.contains("gmemunwindresidue:"));
         // Caller: residue is logged; the primary error still surfaces.
-        assert!(vm.contains("self.unmap_range_reverse(gpa_base,pages).is_err()"));
+        // Re-aim (w6-gmem-large-map): the caller forwards the commit's
+        // own leaf granularity (A-D1-9 leaf commits unwind leaf-wise).
+        assert!(vm.contains("self.unmap_range_reverse(gpa_base,pages,granule_bits).is_err()"));
     }
 
     // ── F-VMM-1-4: cpu index bounded before the u8 cast ─────────────

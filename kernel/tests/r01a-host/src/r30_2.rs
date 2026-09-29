@@ -608,8 +608,12 @@ mod tests {
         assert!(vm.contains("heapless::Vec<GmemMapping, MAX_GMEM_MAPPINGS>"));
         let unwind = vm.find("fn unmap_range_reverse").expect("unwind loop");
         let window = &vm[unwind..(unwind + 1200).min(vm.len())];
+        // Re-aim (w6-gmem-large-map): the sweep unit is the commit's
+        // own leaf granularity (`granule_bits` — A-D1-9 leaf commits
+        // unwind one leaf per call, not a per-4 KiB sweep); still
+        // map-reverse.
         assert!(
-            window.contains("(0..pages).rev()"),
+            window.contains("(0..(pages / unit_pages)).rev()"),
             "the unwind must sweep in map-reverse order"
         );
         let space = read_anchor("kernel/src/cap/space.rs");

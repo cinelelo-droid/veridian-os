@@ -68,19 +68,19 @@ re-derive each fix at source AND on the host model:
 
 ## Evidence shape
 
-- TRACK-U END row `| corr-w6-dma-bind-perms |` (census 503→504) +
+- TRACK-U END row `| corr-w6-dma-bind-perms |` (census 504→507) +
   impl/rev Evidence cells carry `(correction landed via
   corr-w6-dma-bind-perms)`.
 - lib.rs: sorted `"r_corr_w6_dma_bind_perms"` MODS + `"|
   corr-w6-dma-bind-perms |"` ROWS inserts, END decl block,
-  `recount:kernel_loc` tip arm `155_247` (live recount at corr merge
+  `recount:kernel_loc` tip arm `155_401` (live recount at corr union
   tip).
-- R0_14 `cap/` 15,966→16,146 (+180) + `**total**` 155,060→155,247
+- R0_14 `cap/` 16,056→16,236 (+180) + `**total**` 155,214→155,401
   (+187), carrying merge + lane Re-aim arms; unsafe 765 / asm 141
   unmoved.
-- Own-lane pin census cells re-aimed in place (`rows, 496`/`497`→504,
-  space.rs `13_581`→`14_274`, libveridian `1_979`→`2_020`, kernel/src
-  `154_020`→`155_247`, R0_14 needle `154,020`→`155,247`).
+- Own-lane pin census cells re-aimed in place (`rows, 496`/`497`→507,
+  space.rs `13_581`→`14_364`, libveridian `1_979`→`2_020`, kernel/src
+  `154_020`→`155_401`, R0_14 needle `154,020`→`155,401`).
 - 14 dma-program pin `sharedframe_dma_bind` callsites re-aimed to the
   4-arg signature (`0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms
   arg — 0 = unrestricted */`).

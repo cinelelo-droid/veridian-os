@@ -414,7 +414,7 @@ mod tests {
         }
     }
 
-    /// TRACK-U `| ` census at the merged head: 504 rows (wave1's 501 +
+    /// TRACK-U `| ` census at the merged head: 507 rows (wave1's 504 +
     /// this lane's impl/rev END rows + this corr END row), the last row
     /// is this lane's (or a successor's own END append).
     #[test]
@@ -425,7 +425,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 504, /* Re-aim (corr-w6-dma-bind-perms): merged tip recount (+6 wave1 END rows +3 lane END rows over the lane's 495 base) */
+            rows, 507, /* Re-aim (corr-w6-dma-bind-perms): union tip recount (wave1 504 +3 lane END rows) */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker

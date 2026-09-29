@@ -130,7 +130,7 @@ carries `rev/w6-dma-bind-perms` merged on top of `wave1/integration`
 with the w6-sf-dma-program chain fused into A-D1-10's bound consult +
 protect demote; the 154,020/497 census figures in the original findings
 are the rev head's — the corr re-derives at the merged head: kernel/src
-**155,247**, `cap/` **16,146**, TRACK-U `| ` rows **504**):
+**155,401**, `cap/` **16,236**, TRACK-U `| ` rows **507**):
 
 | Finding | Closure |
 |---|---|
@@ -140,18 +140,18 @@ are the rev head's — the corr re-derives at the merged head: kernel/src
 Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w6_dma_bind_perms.rs`
 (8 tests); `pub mod r_corr_w6_dma_bind_perms;` at lib.rs END; sorted
 MODS/ROWS inserts; TRACK-U END row `| corr-w6-dma-bind-perms |`
-(census 503→504) + impl/rev Evidence cells amended; sidecar
+(census 504→507) + impl/rev Evidence cells amended; sidecar
 `kernel/logs/solo-integration/corr-w6-dma-bind-perms.cmd.txt`; lane doc
 `docs/tracku/CORR_W6_DMA_BIND_PERMS.md`. Production edits live in
 `kernel/src/cap/space.rs` only (the consult-first reorder inside
 `update_shared_install_flags`'s dma half, fused with
 `narrow_shared_dma_claim` on the merged head) — kernel-internal, zero
 wire drift (`tools/check-abi-freeze.sh` PASS — no amendment needed).
-Own-lane census cells re-aimed in place (`rows, 496`/`497` → 504;
-space.rs `13_581` → `14_274`; libveridian `1_979` → `2_020`; kernel/src
-`154_020` → `155_247`; R0_14 `cap/` 15,966→16,146 + `**total**`
-155,060→155,247 at the corr-merge live recount; lib.rs
-`recount:kernel_loc` tip arm `155_247` first per merge convention)
+Own-lane census cells re-aimed in place (`rows, 496`/`497` → 507;
+space.rs `13_581` → `14_364`; libveridian `1_979` → `2_020`; kernel/src
+`154_020` → `155_401`; R0_14 `cap/` 16,056→16,236 + `**total**`
+155,214→155,401 at the corr-union live recount; lib.rs
+`recount:kernel_loc` tip arm `155_401` first per merge convention)
 carrying `Re-aim (merge-w6-dma-bind-perms)` / `Re-aim
 (corr-w6-dma-bind-perms)` markers; 14 dma-program pin
 `sharedframe_dma_bind` callsites re-aimed to the 4-arg signature;

@@ -332,7 +332,7 @@ mod tests {
             .find(|line| line.starts_with("| corr-w4-bzimage-consumer |"))
             .expect("corr row");
         assert!(
-            own_row.contains("155,060") && own_row.contains("corr/w4-bzimage-consumer"),
+            own_row.contains("155,214") /* Re-aim (merge-w7-gmem-large-map) */ && own_row.contains("corr/w4-bzimage-consumer"),
             "corr row lost the fix names"
         );
         let impl_row = ledger
@@ -426,6 +426,6 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
+        assert_eq!(rows, 504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
     }
 }
