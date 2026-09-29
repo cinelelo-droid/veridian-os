@@ -9428,7 +9428,12 @@ impl CapabilitySpace {
     /// `page_count`) — the one backing interval `Npt::map_range_4k`
     /// programs — and returns the committed page count; the caller
     /// re-issues at `slot_base += ret` to cover a window a shared
-    /// untyped interleaved.  All checks (cap shape, liveness, gpa
+    /// untyped interleaved.
+    /// A-D1-9: a head slot holding a 2 MiB / 1 GiB `Frame` cap IS the
+    /// whole commit — one 512- / 262144-page leaf interval through
+    /// `map_leaf`; the `page_count` vs window-slots span bound applies
+    /// to the 4 KiB arm only.
+    /// All checks (cap shape, liveness, gpa
     /// arithmetic, perms, overlap, tracker capacity) precede any backend
     /// write; a mid-map backend failure unwinds the range in
     /// map-reverse order inside `GuestMemoryObject::map_range`.

@@ -31,11 +31,13 @@ mod tests {
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
     use crate::mm::vmm;
+    use std::sync::atomic::Ordering;
+
     use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::read_anchor;
     use crate::successor_admits;
     use crate::syscall as abi;
-    use crate::vm::{GmemBackendState, VmBackendState, VmmBackend, VmmError};
+    use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend, VmmError};
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
@@ -179,7 +181,7 @@ mod tests {
     /// granule-21 interval, `Ok(512)` in RDX like the 4 KiB path.
     #[test]
     fn leaf_arm_2m_head_commits_one_leaf_interval() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -225,7 +227,7 @@ mod tests {
     /// CNode ceiling, which never binds a leaf commit).
     #[test]
     fn leaf_arm_1g_head_commits_one_leaf_interval() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -265,7 +267,7 @@ mod tests {
     /// the covered interior indexes are don't-care.
     #[test]
     fn leaf_arm_rdx_returns_leaf_pages_and_reissue_composes() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 12);
@@ -310,7 +312,7 @@ mod tests {
     /// The leaf arm honors the perms argument verbatim.
     #[test]
     fn leaf_arm_perms_honored() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -334,7 +336,7 @@ mod tests {
     /// (b) Refusal shapes — every gate runs before any commit.
     #[test]
     fn leaf_arm_refusals() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -412,21 +414,56 @@ mod tests {
             matches!(r, Err(VmmError::CapSpace(_))),
             "no-WRITE head cap: {r:?}"
         );
-        // Empty head slot — verbatim walk refusal.
+        // Empty head slot — verbatim walk refusal. page_count=1 fits
+        // the window (1 <= 16 - 7), so the walk actually reads slot 7
+        // and refuses on the verbatim empty-slot string rather than
+        // the span bound.
         let r = space.gmem_map_range(
             root_h,
             gmem_cptr,
             window_cptr,
             GPA_2M_A,
-            HUGE_PAGES,
+            1,
             7,
             PERMS_RW,
         );
-        assert!(
-            matches!(r, Err(VmmError::InvalidMapping(_)) | Err(VmmError::InvalidArgument(_))),
-            "empty slot: {r:?}"
-        );
+        match r {
+            Err(VmmError::InvalidMapping(msg)) => {
+                assert_eq!(msg, "window slot is empty", "verbatim empty-slot refusal")
+            }
+            other => panic!("empty head with a fitting page_count: {other:?}"),
+        }
         assert_eq!(gmem_mappings_len(&space, gmem_id), 0, "nothing committed");
+
+        // Leaf-arm failure unwind — an injected mid-map backend
+        // failure on a leaf commit unwinds in one leaf-unit call
+        // (GMEM_MAP_RANGE_FAIL_AFTER drives the ModelOnly arm,
+        // GMEM_UNWIND_TRACE records the sweep's per-unit gpas): a
+        // 512-page leaf costs one unmap_leaf, not a 512-page sweep.
+        vm::GMEM_UNWIND_TRACE.lock().clear();
+        vm::GMEM_MAP_RANGE_FAIL_AFTER.store(0, Ordering::Relaxed);
+        let outcome = space.gmem_map_range(
+            root_h,
+            gmem_cptr,
+            window_cptr,
+            GPA_2M_A,
+            HUGE_PAGES,
+            0,
+            PERMS_RW,
+        );
+        vm::GMEM_MAP_RANGE_FAIL_AFTER.store(u64::MAX, Ordering::Relaxed);
+        assert!(matches!(outcome, Err(VmmError::InvalidMapping(_))));
+        let got: Vec<u64> = vm::GMEM_UNWIND_TRACE.lock().iter().copied().collect();
+        assert_eq!(
+            got,
+            vec![GPA_2M_A],
+            "leaf-commit unwind runs in leaf units"
+        );
+        assert_eq!(
+            gmem_mappings_len(&space, gmem_id),
+            0,
+            "a failed leaf commit lands no tracker interval"
+        );
     }
 
     /// A large frame at any non-head visited position keeps the walk's
@@ -434,7 +471,7 @@ mod tests {
     /// skip and never a mid-run leaf commit.
     #[test]
     fn large_frame_not_first_still_refuses() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -468,7 +505,7 @@ mod tests {
     /// commits one granule-12 interval.
     #[test]
     fn fourk_arm_unchanged() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -503,7 +540,7 @@ mod tests {
     /// PD-PS leaf and returns the frame's `phys_base`.
     #[test]
     fn door_committed_leaf_installs_sharedframe_huge() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -539,7 +576,7 @@ mod tests {
     /// granule-30 interval backs `SHAREDFRAME_MAP_1G`.
     #[test]
     fn door_committed_leaf_installs_sharedframe_1g() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -622,7 +659,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 496 /* Re-aim (w6-gmem-large-map): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 504 /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

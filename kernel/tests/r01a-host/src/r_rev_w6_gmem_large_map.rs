@@ -182,7 +182,7 @@ mod tests {
     /// ceiling never applies" claim).
     #[test]
     fn rev_leaf_commit_semantics() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         // Radix 4 = 16 slots — deliberately smaller than either leaf.
         let (gmem_id, gmem_cptr, window_cptr) =
@@ -238,7 +238,7 @@ mod tests {
     /// empty-slot refusal the lane's own pin never reaches (F-3).
     #[test]
     fn rev_gate_order_and_refusal_shapes() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 12);
@@ -341,7 +341,7 @@ mod tests {
     /// interval, never a mixed-granule merge.
     #[test]
     fn rev_reissue_coalesces_at_leaf_granule() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 12);
@@ -390,7 +390,7 @@ mod tests {
     /// a fused interval it splits at the leaf boundary.
     #[test]
     fn rev_leaf_unwind_and_atomic_unmap() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 12);
@@ -463,7 +463,7 @@ mod tests {
     /// leaf resolves an interior VA.
     #[test]
     fn rev_composition_end_to_end() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
@@ -637,7 +637,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 497 /* Re-aim (rev-w6-gmem-large-map): +1 review END row on the lane's 496 */,
+            rows, 504 /* Re-aim (rev-w6-gmem-large-map): +1 review END row on the lane's 496 */ /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

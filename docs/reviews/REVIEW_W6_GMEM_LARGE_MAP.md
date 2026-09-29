@@ -147,3 +147,39 @@ bash tools/check-abi-freeze.sh
 cargo check -p veridian-kernel --target x86_64-unknown-none
   → Finished `dev` profile (warnings only)
 ```
+
+## Corrective addendum — `corr/w6-gmem-large-map`
+
+Per-finding closure on this corrective head (`rev/w6-gmem-large-map`
+merged on top of `wave1/integration` carrying the
+w4-bzimage-consumer + w6-sf-dma-program chains; the 154,022/496
+census figures in the original findings are the rev head's — the
+corr re-derives at the merged head: kernel/src **155,214**, `cap/`
+**16,056**, TRACK-U `| ` rows **504**):
+
+| Finding | Closure |
+|---|---|
+| F-W6GLM-REV-1 (n) | **Closed — cell re-aimed.** TRACK-U's `| w6-gmem-large-map |` pins cell now reads "12 tests", matching the module's 12 `#[test]` fns. Expected-red pin `defect_n_w6glm_rev1_tracku_pin_cell_names_12_tests` greens. |
+| F-W6GLM-REV-2 (n) | **Closed — doc block re-aimed.** `gmem_map_range`'s `///` block in `kernel/src/cap/space.rs` now names the A-D1-9 leaf arm verbatim: a head slot holding a 2 MiB / 1 GiB `Frame` cap IS the whole commit — one 512- / 262144-page leaf interval through `map_leaf`, the `page_count` vs window-slots span bound applying to the 4 KiB arm only. Same shape the abi twins already carry. Expected-red pin `defect_n_w6glm_rev2_gmem_map_range_doc_names_leaf_arm` greens. |
+| F-W6GLM-REV-3 (n) | **Closed — leg tightened.** `leaf_arm_refusals`' empty-head leg now passes `page_count=1` (≤ `16 − 7`, so the span bound stays silent and the walk reads empty slot 7) and asserts the verbatim `Err(VmmError::InvalidMapping("window slot is empty"))` — the either-class union is gone. Expected-red pin `defect_n_w6glm_rev3_empty_head_leg_reaches_empty_slot_refusal` greens on the needle `"window slot is empty"`. |
+| F-W6GLM-REV-4 (n) | **Closed — runtime leg added.** `leaf_arm_refusals` now drives `GMEM_MAP_RANGE_FAIL_AFTER = 0` on the ModelOnly arm mid-test: the injected leaf-commit failure returns `Err(VmmError::InvalidMapping(_))`, `GMEM_UNWIND_TRACE` records `[gpa_base]` — one leaf-unit sweep, not a 512-page unmap — and no tracker interval lands. The leg lives inside the existing test so the module stays at 12 `#[test]` fns (F-1 stays closed). Expected-red pin `defect_n_w6glm_rev4_leaf_unwind_runtime_leg` greens on the `GMEM_MAP_RANGE_FAIL_AFTER` needle. |
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w6_gmem_large_map.rs` (9 tests);
+`pub mod r_corr_w6_gmem_large_map;` at lib.rs END; sorted
+MODS/ROWS inserts; TRACK-U END row `| corr-w6-gmem-large-map |`
+(census 503→504) + impl/rev Evidence cells amended; sidecar
+`kernel/logs/solo-integration/corr-w6-gmem-large-map.cmd.txt`; lane
+doc `docs/tracku/CORR_W6_GMEM_LARGE_MAP.md`. Production-side edits
+are doc/comment-only (`gmem_map_range`'s `///` block — kernel-internal,
+unwatched, zero wire drift; `tools/check-abi-freeze.sh` PASS — no
+amendment needed); the remaining fixes land inside the lane's own pin
+file. Own-lane census cells re-aimed in place (`rows, 496`/`497` →
+504; R0_14 `cap/` 15,966→16,056, `syscall/` 9,859→9,867, top-level
+6,285→6,341, `**total**` 155,060→155,214 at the merged+corr live
+recount; lib.rs `recount:kernel_loc` arm `155_214` first per merge
+convention) carrying `Re-aim (corr-w6-gmem-large-map)` /
+`Re-aim (merge-w6-gmem-large-map)` markers; the w6 lane pins'
+`.lock().unwrap()` sites hardened to `unwrap_or_else(into_inner)`
+against the documented TEST_LOCK poison-cascade artifact; other
+lanes' census literals stay integrator-owned expected-red.
