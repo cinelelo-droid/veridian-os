@@ -891,7 +891,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
+            rows, 509 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -924,7 +924,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            155_401 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_401 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */, /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            155_562 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_562 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */, /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
 

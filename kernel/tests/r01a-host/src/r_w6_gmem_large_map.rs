@@ -659,7 +659,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 509 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

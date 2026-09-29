@@ -366,12 +366,12 @@ mod tests {
         let flat_space = flat(&space);
         for needle in [
             "fnsharedframe_dma_program(",
-            "dma_programmed_device:Option<u32>",
+            "dma_programmed_devices:[Option<u32>;MAX_DMA_PROGRAMMED_DEVICES]" /* Re-aim (merge-w7-iommu-multi-device): singular field widened to device-set array (A-D1-11) */,
             "crate::iommu::authorize_domain_iova_span(did,gpa_base,gpa_end-gpa_base)",
             "crate::iommu::map_domain_iova(",
             "crate::iommu::unmap_domain_iova(",
-            "crate::iommu::attach_and_program_device(did,bdf)",
-            "domain.iommu_domain.is_some()&&programmed_device.is_none()",
+            "crate::iommu::attach_and_program_device(iommu_did,bdf)" /* Re-aim (merge-w7-iommu-multi-device): arg renamed at A-D1-11 union */,
+            "domain.iommu_domain.is_some()&&!dma_programmed" /* Re-aim (merge-w7-iommu-multi-device): has_dma_program() bool at A-D1-11 union */,
             "install.leaf_pagesasu64*4096",
             "(install.map_flags&crate::syscall::FRAME_MAP_WRITE)!=0" /* Re-aim (merge-w7-dma-bind-perms): consult-first fallback leg */,
             // The sibling doors' generation-exact backing consult —
@@ -656,7 +656,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
+            rows, 509 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

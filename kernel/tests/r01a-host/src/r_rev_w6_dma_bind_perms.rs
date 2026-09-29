@@ -262,7 +262,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 507 /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */,
+            rows, 509 /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last = tracker
@@ -722,11 +722,11 @@ mod tests {
         let count_loc = |path: &str| -> usize {
             read_anchor(path).lines().count()
         };
-        assert_eq!(count_loc(SPACE_RS), 14_364 /* Re-aim (merge-w6-dma-bind-perms): dma-program union + F-1/F-2 corrective legs fused */, "space.rs census");
+        assert_eq!(count_loc(SPACE_RS), 14_480 /* Re-aim (merge-w6-dma-bind-perms): dma-program union + F-1/F-2 corrective legs fused */, "space.rs census");
         assert_eq!(count_loc(LIBVERIDIAN_RS), 2_020 /* Re-aim (merge-w6-dma-bind-perms): bind_perms arg wrapper carried at merged tip */, "libveridian census");
-        assert_eq!(kernel_src_loc(), 155_401 /* Re-aim (merge-w6-dma-bind-perms): merged tip recount */, "kernel/src LoC census");
+        assert_eq!(kernel_src_loc(), 155_562 /* Re-aim (merge-w6-dma-bind-perms): merged tip recount */, "kernel/src LoC census");
         let r14 = read_anchor(R0_14_MD);
-        assert!(r14.contains("155,401" /* Re-aim (merge-w6-dma-bind-perms): merged-tip total */), "R0_14 head-total re-aimed");
+        assert!(r14.contains("155,562" /* Re-aim (merge-w6-dma-bind-perms): merged-tip total */), "R0_14 head-total re-aimed");
         for f in [AMENDMENT, LANE_DOC, LANE_SIDECAR, REVIEW_DOC] {
             assert!(anchor_path(f).exists(), "missing {f}");
         }

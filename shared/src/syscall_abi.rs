@@ -223,6 +223,15 @@
 //! or disjoint refuses). A demote via `SYS_SHAREDFRAME_PROTECT`
 //! narrows the planted domain row in lockstep (empty drops the row).
 //!
+//! A-D1-11: row 84's program coverage widens to the whole bound
+//! device-set — RSI names the anchor member (cap + liveness +
+//! assignment gates verbatim), and the door programs EVERY device
+//! carrying the bound DID's live assignment, stamping the bounded
+//! set. A member's refusal fails the door typed with the window left
+//! un-stamped (not transactional; the idempotent re-run completes the
+//! remaining members). Wire shape byte-identical — same args, same
+//! RAX/RDX contract, same refusal alphabet.
+//!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -677,16 +686,21 @@ pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
 /// A-D1-8 (row 84): `SYS_SHAREDFRAME_DMA_PROGRAM` — wire a dma-bound
 /// SharedFrame window down onto the bound domain's second-level page
 /// tables (the A-D1-3 named out-of-scope item: "a follow-on slice
-/// wires the context-table programming door"). RDI = shared-frame
+/// wires the context-table programming door"); A-D1-11 widened the
+/// program coverage to the whole bound device-set (the §8
+/// deferred-cell "multi-device programming" item). RDI = shared-frame
 /// CPtr (WRITE), RSI = VirtioDevice cap CPtr (READ — the
-/// `SYS_DMA_ATTACH_DEVICE`@64 device-selector convention), RDX = 0
-/// reserved. The `iommu-program` program leg must be armed, the bound
-/// domain must be DID-stamped by a prior attach, and the named device
-/// must already carry that DID's assignment; the door then extends
-/// the domain's bound authority by the window's span, plants every
-/// LIVE install's `iova = gpa -> hpa` SLPT row at the install's
-/// effective perms, and re-programs the device's context under the
-/// domain. The window's recorded device lets later
+/// `SYS_DMA_ATTACH_DEVICE`@64 device-selector convention, naming the
+/// anchor member), RDX = 0 reserved. The `iommu-program` program leg
+/// must be armed, the bound domain must be DID-stamped by a prior
+/// attach, and the anchor device must already carry that DID's
+/// assignment; the door then extends the domain's bound authority by
+/// the window's span, plants every LIVE install's
+/// `iova = gpa -> hpa` SLPT row at the install's effective perms, and
+/// re-programs EVERY bound member's context under the domain — a
+/// member's refusal fails the door typed with the set left
+/// un-stamped (not transactional; the idempotent re-run completes the
+/// remaining members). The window's recorded device-set lets later
 /// `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit;
 /// the unmap/destroy cascades drain it. Idempotent (re-runnable
 /// after a mid-door refusal). RAX = 0 (RDX = installs programmed) /
