@@ -112,7 +112,7 @@
 //! | `SYS_DEVICE_CFG` | dev_cptr | offset | dir | value | — | — | — | 0 (RDX=dword, dir 0) / MAX |
 //! | `SYS_INTERRUPT_MSI_BIND` | dev_cptr | tbl_idx | notif_cptr | badge | out_slot | — | — | 0 (RDX=msg addr, R8=msg data) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_BIND` | sf_cptr | domain_cptr | — | — | — | — | — | 0 / MAX |
-//! | `SYS_SHAREDFRAME_DERIVE` | gmem_cptr | dest_cn | dest_slot | gpa_base | len_pages | — | — | 0 / MAX |
+//! | `SYS_SHAREDFRAME_DERIVE` | gmem/sf_cptr | dest_cn | dest_slot | gpa_base | len_pages | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_MAP` | sf_cptr | vspace (0=own) | user_vaddr | map_flags | page_idx | — | — | 0 (RDX=hpa) / MAX |
 //! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
 //! | `SYS_SHAREDFRAME_PROTECT` | sf_cptr | gpa_base | rights | — | — | — | — | 0 (RDX=protected) / MAX |
@@ -171,6 +171,18 @@
 //! `SYS_SHAREDFRAME_DERIVE`'s `len_pages` bound lifts 1024 → 524288
 //! so a 1 GiB leaf's extent fits the window (the A-D1-2 named
 //! out-of-scope item consumed).
+//!
+//! A-D1-6: `SYS_SHAREDFRAME_DERIVE`'s source cptr (previously
+//! GuestMemory-only) also admits a GRANT-held `SharedFrame` cap —
+//! a window delegates a sub-window to its own delegatee. The child
+//! span is confined inside the parent window's [gpa_base, gpa_end),
+//! re-binds the parent's bound gmem verbatim (generation-exact),
+//! re-checks the bound gmem's CURRENT committed coverage, and hangs
+//! its CDT edge off the parent window cap — revocation cascades
+//! gmem → window → nested window. Wire shape unchanged; a
+//! GuestMemory source ⇒ A-D1-1 semantics verbatim. EPT/NPT-side
+//! shadow sharing (installs into a guest's own second-level tables)
+//! and UC/IoMem delegations remain deferred.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -532,13 +544,16 @@ pub const SYS_SHAREDFRAME_DMA_BIND: u64 = 79;
 pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 
 /// A-D1-1 (SharedFrame): mint a GPA-scoped delegated window cap as a
-/// CDT child of a GRANT-held `GuestMemory` cap. The window covers a
-/// span of the bound gmem's committed guest-RAM coverage; no HPA is
-/// pinned — resolution happens per page at `SYS_SHAREDFRAME_MAP`.
-/// RDI = gmem CPtr, RSI = dest CNode CPtr, RDX = dest slot,
-/// R10 = gpa_base (4 KiB-aligned), R9 = len_pages (1..=524288;
-/// A-D1-5 lifted the A-D1-1 1024-page bound so a 1 GiB leaf's
-/// extent fits the window).
+/// CDT child of a GRANT-held `GuestMemory` cap — A-D1-6 also admits
+/// a GRANT-held `SharedFrame` source cap (a window delegates a
+/// sub-window confined inside the parent's span, re-binding its
+/// bound gmem). The window covers a span of the bound gmem's
+/// committed guest-RAM coverage; no HPA is pinned — resolution
+/// happens per page at `SYS_SHAREDFRAME_MAP`.
+/// RDI = gmem or parent-window CPtr, RSI = dest CNode CPtr,
+/// RDX = dest slot, R10 = gpa_base (4 KiB-aligned), R9 = len_pages
+/// (1..=524288; A-D1-5 lifted the A-D1-1 1024-page bound so a 1 GiB
+/// leaf's extent fits the window).
 /// RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// A-D1-1: install one window page into a user VSpace — RDI =
