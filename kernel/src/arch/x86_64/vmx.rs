@@ -89,6 +89,7 @@ const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
 const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
 const CPU_BASED_ACTIVATE_SECONDARY_CONTROLS: u32 = 1 << 31;
 const SECONDARY_ENABLE_EPT: u32 = 1 << 1;
+const SECONDARY_ENABLE_VPID: u32 = 1 << 5;
 const SECONDARY_UNRESTRICTED_GUEST: u32 = 1 << 7;
 const VM_EXIT_HOST_ADDRESS_SPACE_SIZE: u32 = 1 << 9;
 
@@ -117,6 +118,7 @@ const EPTP_WB: u64 = 6;
 const EPTP_4_LEVEL: u64 = 3 << 3;
 const EPTP_ENABLE_AD: u64 = 1 << 6;
 
+const VMCS_VPID: u64 = 0x0000;
 const VMCS_CTRL_PIN_BASED: u64 = 0x4000;
 const VMCS_CTRL_CPU_BASED: u64 = 0x4002;
 const VMCS_CTRL_EXCEPTION_BITMAP: u64 = 0x4004;
@@ -179,8 +181,16 @@ const VMCS_GUEST_VMCS_LINK_POINTER: u64 = 0x2800;
 const VMCS_GUEST_DEBUGCTL: u64 = 0x2802;
 const VMCS_GUEST_PAT: u64 = 0x2804;
 const VMCS_GUEST_EFER: u64 = 0x2806;
+/// W4: guest PDPTR fields — the PAE page-table pointers the CPU loads
+/// at VM-entry. Under nested KVM the composed L2 runs PAE (the L0
+/// does not carry IA32e), so these must hold valid PDPE values or
+/// every guest access is a walk-time not-present fault.
+pub(crate) const VMCS_GUEST_PDPTR0: u64 = 0x280a;
+pub(crate) const VMCS_GUEST_PDPTR1: u64 = 0x280c;
+pub(crate) const VMCS_GUEST_PDPTR2: u64 = 0x280e;
+pub(crate) const VMCS_GUEST_PDPTR3: u64 = 0x2810;
 const VMCS_GUEST_CR0: u64 = 0x6800;
-const VMCS_GUEST_CR3: u64 = 0x6802;
+pub(crate) const VMCS_GUEST_CR3: u64 = 0x6802;
 const VMCS_GUEST_CR4: u64 = 0x6804;
 const VMCS_GUEST_ES_BASE: u64 = 0x6806;
 const VMCS_GUEST_CS_BASE: u64 = 0x6808;
@@ -380,7 +390,7 @@ pub enum VmExitAction {
 /// The stub pushes `rax, rbx, rcx, rdx, rsi, rdi, rbp, r8-r15`, so the last
 /// pushed register (`r15`) is the first field at the lowest stack address. It
 /// then pads RSP by 8 bytes before calling Rust so the SysV ABI alignment holds.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct VmExitFrame {
     pub r15: u64,
@@ -398,6 +408,31 @@ pub struct VmExitFrame {
     pub rcx: u64,
     pub rbx: u64,
     pub rax: u64,
+}
+
+impl VmExitFrame {
+    /// The all-zero GPR block — the first-entry posture the W1 arm's
+    /// literal `xor` sequence produced; the regs door's create image
+    /// (`crate::vm::VmxRegsImage::new`) starts here.
+    pub const fn zeroed() -> Self {
+        Self {
+            r15: 0,
+            r14: 0,
+            r13: 0,
+            r12: 0,
+            r11: 0,
+            r10: 0,
+            r9: 0,
+            r8: 0,
+            rbp: 0,
+            rdi: 0,
+            rsi: 0,
+            rdx: 0,
+            rcx: 0,
+            rbx: 0,
+            rax: 0,
+        }
+    }
 }
 
 struct VmxHost {
@@ -892,6 +927,39 @@ impl Ept {
         }
     }
 
+    /// Translate a guest-physical address to its host-physical frame
+    /// by walking this EPT, honoring 1 GiB / 2 MiB large leaves.
+    /// Returns Err(()) when the GPA is unbacked.
+    pub(crate) unsafe fn translate_gpa(&self, gpa: u64) -> Result<u64, ()> {
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+        let e0 = table_mut(self.pml4)[pml4_i];
+        if e0 & 7 == 0 {
+            return Err(());
+        }
+        let e1 = table_mut(PhysAddr::new(e0 & EPT_ADDR_MASK))[pdpt_i];
+        if e1 & 7 == 0 {
+            return Err(());
+        }
+        if e1 & EPT_PS != 0 {
+            return Ok((e1 & EPT_ADDR_MASK_1G) | (gpa & 0x3fff_ffff));
+        }
+        let e2 = table_mut(PhysAddr::new(e1 & EPT_ADDR_MASK))[pd_i];
+        if e2 & 7 == 0 {
+            return Err(());
+        }
+        if e2 & EPT_PS != 0 {
+            return Ok((e2 & EPT_ADDR_MASK_2M) | (gpa & 0x1f_ffff));
+        }
+        let e3 = table_mut(PhysAddr::new(e2 & EPT_ADDR_MASK))[pt_i];
+        if e3 & 7 == 0 {
+            return Err(());
+        }
+        Ok((e3 & EPT_ADDR_MASK) | (gpa & 0xfff))
+    }
+
     /// The EPTP value to be written at run time (§2.3).
     pub(crate) fn eptp(&self) -> u64 {
         self.eptp
@@ -1204,7 +1272,7 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
     let secondary = adjust_control(
         "secondary processor-based",
         IA32_VMX_PROCBASED_CTLS2,
-        SECONDARY_ENABLE_EPT | SECONDARY_UNRESTRICTED_GUEST,
+        SECONDARY_ENABLE_EPT | SECONDARY_UNRESTRICTED_GUEST | SECONDARY_ENABLE_VPID,
     )?;
     let exit = adjust_control(
         "vm-exit",
@@ -1238,11 +1306,24 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         )?;
         vmwrite_checked(VMCS_CTRL_VM_ENTRY_INSTRUCTION_LEN, 0, "entry_instr_len")?;
         vmwrite_checked(VMCS_CTRL_TPR_THRESHOLD, 0, "tpr_threshold")?;
-        vmwrite_checked(VMCS_CTRL_CR0_GUEST_HOST_MASK, 0, "cr0_mask")?;
+        // W4 (bzimage-consumer): mask CR0.PG. A guest `mov cr0` that
+        // would change PG exits to the run arm instead of executing
+        // in L2 — under nested KVM the L0 composition refuses the
+        // L2's own unpaged→paged transition with #GP, so the arm
+        // emulates the write (`emulate_cr0_write`) and the next
+        // resume enters the paged image as a consistent VM-entry.
+        vmwrite_checked(VMCS_CTRL_CR0_GUEST_HOST_MASK, CR0_PG, "cr0_mask")?;
         vmwrite_checked(VMCS_CTRL_CR4_GUEST_HOST_MASK, 0, "cr4_mask")?;
         vmwrite_checked(VMCS_CTRL_CR0_READ_SHADOW, 0, "cr0_shadow")?;
         vmwrite_checked(VMCS_CTRL_CR4_READ_SHADOW, 0, "cr4_shadow")?;
         vmwrite_checked(VMCS_CTRL_EPT_POINTER, ept.eptp(), "eptp")?;
+        // W4 (bzimage-consumer): VPID tags the guest's TLB so
+        // entry/exit doesn't flush it. Without it the guest's
+        // post-`mov cr0` instruction fetches walk cold: in the
+        // compat-mode window before the far jump the CPU walks
+        // PAE-format through the guest's 4-level tables and every
+        // fetch page-faults (the real HW path TLB-hits).
+        vmwrite_checked(VMCS_VPID, 1, "vpid")?;
     }
     crate::serial_println!(
         "[HYP] VMCS controls ok: pin={:#x}, proc={:#x}, secondary={:#x}, exit={:#x}, entry={:#x}",
@@ -1346,7 +1427,7 @@ pub unsafe extern "C" fn vmexit_stub() {
 }
 
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vmlaunch_entry() -> u64 {
+pub(crate) unsafe extern "C" fn vmlaunch_entry(frame: *const VmExitFrame) -> u64 {
     core::arch::naked_asm!(
         "push rbx",
         "push rbp",
@@ -1355,21 +1436,26 @@ pub(crate) unsafe extern "C" fn vmlaunch_entry() -> u64 {
         "push r14",
         "push r15",
         "mov qword ptr [rip + {return_rsp}], rsp",
-        "xor eax, eax",
-        "xor ebx, ebx",
-        "xor ecx, ecx",
-        "xor edx, edx",
-        "xor esi, esi",
-        "xor edi, edi",
-        "xor ebp, ebp",
-        "xor r8d, r8d",
-        "xor r9d, r9d",
-        "xor r10d, r10d",
-        "xor r11d, r11d",
-        "xor r12d, r12d",
-        "xor r13d, r13d",
-        "xor r14d, r14d",
-        "xor r15d, r15d",
+        // W4 (KI-2): restore the guest GPRs from the regs-door image —
+        // arg0 (`rdi`) is the frame pointer in the struct's `#[repr(C)]`
+        // push order (`r15` at +0 ... `rax` at +112); `rdi` restores
+        // last. The create image is `VmExitFrame::zeroed()`, identical
+        // to the W1 literal `xor` sequence.
+        "mov rax, [rdi + 112]",
+        "mov rbx, [rdi + 104]",
+        "mov rcx, [rdi + 96]",
+        "mov rdx, [rdi + 88]",
+        "mov rsi, [rdi + 80]",
+        "mov rbp, [rdi + 64]",
+        "mov r8,  [rdi + 56]",
+        "mov r9,  [rdi + 48]",
+        "mov r10, [rdi + 40]",
+        "mov r11, [rdi + 32]",
+        "mov r12, [rdi + 24]",
+        "mov r13, [rdi + 16]",
+        "mov r14, [rdi + 8]",
+        "mov r15, [rdi + 0]",
+        "mov rdi, [rdi + 72]",
         "vmlaunch",
         "setna al",
         "movzx rax, al",
@@ -1713,6 +1799,18 @@ unsafe fn vmwrite(field: u64, value: u64) -> Result<(), VmxError> {
     Ok(())
 }
 
+/// Read a VMCS field by index — used by the exit arm for guest-state
+/// it must inspect outside the fixed frame (e.g. guest CR3).
+pub(crate) unsafe fn vmread_field(field: u64) -> Result<u64, VmxError> {
+    vmread(field)
+}
+
+/// Write a VMCS field by index — used by the exit arm to author
+/// guest-state fields outside the fixed frame (e.g. PDPTRs).
+pub(crate) unsafe fn vmwrite_field(field: u64, value: u64) -> Result<(), VmxError> {
+    vmwrite(field, value)
+}
+
 unsafe fn vmread(field: u64) -> Result<u64, VmxError> {
     let value: u64;
     let failed: u8;
@@ -1900,6 +1998,48 @@ fn sreg_field_name(idx: usize) -> &'static str {
 /// fixed1` for CR0 and `(authored | fixed0) & fixed1` for CR4. A VMM
 /// that authors PE|PG keeps them (protected-mode entry is the door's
 /// purpose); the real-mode seed's NE-only profile is preserved.
+/// SDM 26.3.1.5: the "IA-32e mode guest" VM-entry control must equal
+/// the value `EFER.LMA` will hold at the completion of entry — a
+/// nested L0 runs that consistency check on each `vmresume`, so an
+/// L2 carrying `LME` without `LMA` (the pre-paging transition state)
+/// must enter with the bit clear, and the arm's emulated `mov cr0`
+/// path (`emulate_cr0_write`) sets `LMA` first and lands here with
+/// the bit set. Keep the pair glued: every door-side EFER
+/// application rewrites the control bit to match.
+fn sync_ia32e_entry_bit(efer: u64) -> Result<(), VmxError> {
+    const VM_ENTRY_IA32E_MODE: u64 = 1 << 9;
+    unsafe {
+        let mut ctls = vmread(VMCS_CTRL_VM_ENTRY_CONTROLS)?;
+        if efer & EFER_LMA != 0 {
+            ctls |= VM_ENTRY_IA32E_MODE;
+        } else {
+            ctls &= !VM_ENTRY_IA32E_MODE;
+        }
+        vmwrite_checked(VMCS_CTRL_VM_ENTRY_CONTROLS, ctls, "entry_ctls_ia32e_sync")
+    }
+}
+
+/// W4 (bzimage-consumer): apply a masked-bit `mov cr0` write into the
+/// loaded VMCS so the guest's own instruction never executes in L2
+/// (see the `cr0_mask` site for the nested-KVM bound). The write
+/// lands in guest-CR0 and the read shadow, keeps `EFER.LMA` honest
+/// with PG, and re-glues the IA-32e entry bit, so the next resume
+/// presents one consistent (un)paged image.
+pub(crate) fn emulate_cr0_write(value: u64) -> Result<(), VmxError> {
+    unsafe {
+        vmwrite(VMCS_GUEST_CR0, value)?;
+        vmwrite(VMCS_CTRL_CR0_READ_SHADOW, value)?;
+        let mut efer = vmread(VMCS_GUEST_EFER)?;
+        if value & CR0_PG != 0 {
+            efer |= EFER_LMA;
+        } else {
+            efer &= !EFER_LMA;
+        }
+        vmwrite(VMCS_GUEST_EFER, efer)?;
+        sync_ia32e_entry_bit(efer)
+    }
+}
+
 fn sreg_effective(idx: usize, value: u64) -> u64 {
     if idx == (crate::syscall::VCPU_SREG_CR0 - crate::syscall::VCPU_REG_END) as usize {
         let fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
@@ -1983,6 +2123,9 @@ pub(crate) fn configure_vmcs_guest_state(
         )?;
         vmwrite_checked(VMCS_GUEST_VMCS_LINK_POINTER, !0u64, "vmcs_link_pointer")?;
     }
+    sync_ia32e_entry_bit(sregs.get(
+        (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize,
+    ))?;
     sregs.clear_dirty();
     Ok(())
 }
@@ -2004,6 +2147,9 @@ pub(crate) fn apply_sregs_to_vmcs(
         unsafe {
             vmwrite_checked(*field, sreg_effective(idx, sregs.get(idx)), sreg_field_name(idx))?;
         }
+        if idx == (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize {
+            sync_ia32e_entry_bit(sregs.get(idx))?;
+        }
         applied += 1;
     }
     sregs.clear_dirty();
@@ -2021,6 +2167,40 @@ pub(crate) fn sync_sregs_from_vmcs(
     for (idx, field) in SREG_VMCS_FIELDS.iter().enumerate() {
         let value = unsafe { vmread(*field)? };
         sregs.sync(idx, value);
+    }
+    Ok(())
+}
+
+/// W4 (KI-2): apply the regs-door image's VMCS-resident trio
+/// (`rip`/`rsp`/`rflags`) to the loaded VMCS before an entry. The
+/// image always equals the effective program — synced post-exit to
+/// the hardware truth, door-authored in between — so the write is
+/// unconditional: a vCPU that never saw a door write lands the create
+/// image (`0`/`0`/`0x2`, the W1 literal posture) and a door write
+/// lands at the very next entry.
+pub(crate) fn apply_regs_to_vmcs(regs: &crate::vm::VmxRegsImage) -> Result<(), VmxError> {
+    unsafe {
+        vmwrite_checked(VMCS_GUEST_RIP, regs.rip, "guest_rip_regs")?;
+        vmwrite_checked(VMCS_GUEST_RSP, regs.rsp, "guest_rsp_regs")?;
+        vmwrite_checked(VMCS_GUEST_RFLAGS, regs.rflags, "guest_rflags_regs")?;
+    }
+    Ok(())
+}
+
+/// W4 (KI-2): fold the exit's GPR stash and the VMCS-resident trio
+/// back into the regs-door image — run AFTER `advance_guest_rip` so
+/// the parked `rip` is the next instruction (`VcpuReg::Nrip` reads
+/// answer it). The next `vmresume`/relaunch restores `regs.frame`
+/// wholesale, so the image IS the entry program.
+pub(crate) fn sync_regs_from_vmcs(
+    regs: &mut crate::vm::VmxRegsImage,
+    frame: &VmExitFrame,
+) -> Result<(), VmxError> {
+    regs.frame = *frame;
+    unsafe {
+        regs.rip = vmread(VMCS_GUEST_RIP)?;
+        regs.rsp = vmread(VMCS_GUEST_RSP)?;
+        regs.rflags = vmread(VMCS_GUEST_RFLAGS)?;
     }
     Ok(())
 }

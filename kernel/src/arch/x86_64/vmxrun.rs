@@ -17,13 +17,17 @@
 //!   (the SVM arm's DQ-30-1(b) create-time authoring twin — a VMCS is
 //!   only writable once loaded+active, so the authoring lives in the
 //!   arm, not the create path); later entries resume with `vmresume`.
-//! - The register door stays host-gated: the arm auto-advances
-//!   `GUEST_RIP` by `VM_EXIT_INSTRUCTION_LEN` on every completed exit
-//!   (the A-29-1 `RIP := NRIP` semantic, kernel-side) — the bare
-//!   payload's traversal needs no door.
-//! - Guest GPRs persist across entries: the exit frame is restored at
-//!   `vmresume` (SVM `frame:` parity — `VcpuBackendState::Vmx` keeps
-//!   the frame in the stash the exit handler fills).
+//! - W4 (KI-2): the register door is live — `VcpuBackendState::Vmx`
+//!   carries a `VmxRegsImage` whose frame block is restored at every
+//!   entry and whose `rip`/`rsp`/`rflags` trio is vmwritten before
+//!   each entry; the arm still auto-advances `GUEST_RIP` by
+//!   `VM_EXIT_INSTRUCTION_LEN` on every completed exit (the A-29-1
+//!   `RIP := NRIP` semantic, kernel-side), then folds the result back
+//!   into the image so the next entry — and a `Parked` door read —
+//!   observes it.
+//! - Guest GPRs persist across entries: the post-exit sync keeps the
+//!   regs image equal to the last exit's stashed frame plus any door
+//!   writes (SVM `frame:` parity — the stash itself stays untouched).
 //! - One arm at a time owns the per-BSP session: `VMX_RUN_GATE`
 //!   serializes the whole `ensure_current_vmcs` → `advance_guest_rip`
 //!   window (corr F-W1-vmx-exec-kvm-1) — see the gate's own comment.
@@ -38,7 +42,7 @@
 use crate::arch::x86_64::vmx;
 use crate::vm::{
     GmemBackendState, GuestMemoryObject, VmBackendState, VmExit, VmmError, VmxExitRecord,
-    VcpuObject, VmObject,
+    VcpuObject, VmObject, VmxRegsImage,
 };
 use core::sync::atomic::Ordering;
 use spin::Mutex;
@@ -97,6 +101,7 @@ pub(crate) fn vcpu_run(
     gmem: *mut GuestMemoryObject,
     cpu: u8,
     vmcs: &mut vmx::Vmcs,
+    regs: &mut VmxRegsImage,
 ) -> Result<VmExit, VmmError> {
     let caps = match unsafe { &(*vm).backend_state } {
         VmBackendState::Vmx { caps } => *caps,
@@ -156,6 +161,12 @@ pub(crate) fn vcpu_run(
         let door_fields = vmcs.sregs.dirty_count();
         vmx::configure_vmcs_guest_state(&mut vmcs.sregs)
             .map_err(|e| vmx_err_to_vmm(e, "vmcs guest state failed"))?;
+        // W4: the regs-door trio lands verbatim on the first entry
+        // too — the create image equals the literals
+        // `configure_vmcs_guest_state` just wrote; a door-authored
+        // program replaces them.
+        vmx::apply_regs_to_vmcs(regs)
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs regs apply failed"))?;
         crate::serial_println!(
             "[HYP] VMCS guest state ok: real-mode rip=0x0",
         );
@@ -172,6 +183,11 @@ pub(crate) fn vcpu_run(
         if applied > 0 {
             crate::serial_println!("[HYP] vmcs guest sregs: {} door fields applied", applied);
         }
+        // W4: the regs trio follows the same contract — the image is
+        // synced post-exit, so an unconditional apply is
+        // guest-evolution-safe (door writes landed in the image).
+        vmx::apply_regs_to_vmcs(regs)
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs regs apply failed"))?;
     }
 
     // §9.4 pause twin: the pending pause is consumed at entry and folds
@@ -188,21 +204,15 @@ pub(crate) fn vcpu_run(
     );
     let status = if first_entry {
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
-            vmx::vmlaunch_entry()
+            vmx::vmlaunch_entry(&regs.frame)
         })
     } else {
-        // The guest GPRs live only in the previous exit's stashed frame
-        // (VMX has no VMCS-resident GPR state) — peek it without
-        // consuming; the fresh exit's record replaces it below. A
-        // launched VMCS with no stash is a host inconsistency, never a
-        // guest verdict — refuse typed rather than enter on clobbered
-        // registers.
-        let (_, frame) = match vmx::peek_last_vmexit() {
-            Some(record) => record,
-            None => return Err(VmmError::ProbeFailed("vmx resume frame missing")),
-        };
+        // The resume program is the regs image's frame — synced to the
+        // previous exit's stash post-exit (plus any door writes), it
+        // is always the authoritative GPR block; VMX keeps no
+        // VMCS-resident GPR state.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
-            vmx::vmresume_entry(&frame)
+            vmx::vmresume_entry(&regs.frame)
         })
     };
     crate::serial_println!("[HYP] VM-entry returned status={:#x}", status);
@@ -233,7 +243,91 @@ pub(crate) fn vcpu_run(
     // EPT violations carry no reliable length) leaves RIP in place:
     // the next entry re-faults at the same RIP — bounded by the
     // caller's run budget.
-    let _ = vmx::advance_guest_rip();
+    // W4: skip the advance and the regs fold on a VM-entry FAILURE
+    // (reason bit 31 — invalid guest state is a launch failure, not
+    // an exit): the stash below then describes the *previous* exit,
+    // and advancing/syncing here would load the guest with the stale
+    // instruction length — observed: RIP corrupted to a mid-image
+    // garbage address and the guest resumed executing unmapped or
+    // probe-stub pages.
+    let entry_failed = ctx.reason & (1u64 << 31) != 0;
+    if !entry_failed {
+        let _ = vmx::advance_guest_rip();
+    }
+
+    // W4: fold the exit's GPR stash and the post-advance trio back
+    // into the regs-door image — a `Parked` door read observes the
+    // parked state and the next entry restores it verbatim.
+    vmx::sync_regs_from_vmcs(regs, &frame)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs regs sync failed"))?;
+
+    // W4 (bzimage-consumer): CR0.PG is masked (see the `cr0_mask`
+    // site), so a guest `mov cr0` reaches this arm as a CR-access
+    // exit — qual[3:0] = CR index, [5:4] = access type (0 = mov to
+    // CR), [11:8] = source GPR. RIP is already advanced; emulate the
+    // write into the VMCS and return the exit record so the caller's
+    // next resume enters the (un)paged image atomically.
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS
+        && (ctx.qualification & 0xf) == 0
+        && (ctx.qualification >> 4) & 0x3 == 0
+    {
+        let value = match (ctx.qualification >> 8) & 0xf {
+            0 => frame.rax,
+            1 => frame.rcx,
+            2 => frame.rdx,
+            3 => frame.rbx,
+            4 => regs.rsp,
+            5 => frame.rbp,
+            6 => frame.rsi,
+            7 => frame.rdi,
+            8 => frame.r8,
+            9 => frame.r9,
+            10 => frame.r10,
+            11 => frame.r11,
+            12 => frame.r12,
+            13 => frame.r13,
+            14 => frame.r14,
+            _ => frame.r15,
+        };
+        let _ = vmx::emulate_cr0_write(value);
+        if value & 0x8000_0000 != 0 {
+            // W4: under nested KVM the composed L2 runs PAE — the L0
+            // does not carry IA32e — so the entry's PDPTRs must be
+            // valid (the guest's own 4-level-format PDPT entries trip
+            // the PDPE reserved-bit check and every fetch not-present
+            // faults). The guest's PD is already a PAE directory of
+            // identity 2 MiB leaves: point PDPTR0 at it, and repair
+            // the in-memory PDPT[0] for the L0's mem-at-CR3 load.
+            let cr3 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR3).unwrap_or(0) };
+            let read_gq = |gpa: u64| -> u64 {
+                unsafe { ept.translate_gpa(gpa) }
+                    .ok()
+                    .and_then(|h| crate::acpi::phys_to_virt(h).ok())
+                    .map(|v| unsafe { (v as *const u64).read_volatile() })
+                    .unwrap_or(0)
+            };
+            // The guest's PML4E[0] points at its PDP page; PDPE[0]
+            // points at a PD — derive the PAE PD base from the
+            // guest's own tables rather than assuming an address.
+            let pdp_base = read_gq(cr3 & !0xfff) & 0x000f_ffff_ffff_f000;
+            let pd_base = read_gq(pdp_base) & 0x000f_ffff_ffff_f000;
+            let pdpte = if pd_base != 0 { pd_base | 0x1 } else { 0 };
+            let pdpt_h = unsafe { ept.translate_gpa(cr3 & !0x1f) }.unwrap_or(u64::MAX);
+            if pdpt_h != u64::MAX {
+                if let Ok(v) = crate::acpi::phys_to_virt(pdpt_h) {
+                    unsafe {
+                        (v as *mut u64).write_volatile(pdpte);
+                    }
+                }
+            }
+            let _ = unsafe {
+                vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR0, pdpte)
+                    .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR1, 0))
+                    .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR2, 0))
+                    .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR3, 0))
+            };
+        }
+    }
 
     // A-36-1 twin: a kick latched mid-flight is consumed at the exit
     // fold, exactly like the SVM arm's `svm_exitcode_to_vmexit`

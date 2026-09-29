@@ -157,7 +157,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (247, cur, 597, 140),
+            (247, cur, 610, 140) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */,
             "kernel/src recount drifted — read-only lane must match base truth"
         );
     }

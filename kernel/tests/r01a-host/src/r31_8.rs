@@ -39,7 +39,10 @@ mod tests {
         CapabilitySpace::test_clear_pending_reclaim();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
-        let root = space.test_create_cnode(6).expect("root CNode");
+        // Re-aim (W4 KI-2): radix 8 — the full-tracker pins fill
+        // MAX_GMEM_MAPPINGS (64) extents through a window whose source
+        // frames need ~100 root slots, past radix-6's 64.
+        let root = space.test_create_cnode(8).expect("root CNode");
         let destination = space.test_create_cnode(5).expect("destination CNode");
         space
             .test_insert_cap(
@@ -59,7 +62,8 @@ mod tests {
     }
 
     const fn dest_cptr(slot: u64) -> u64 {
-        2 | (slot << 6)
+        // Re-aim (W4 KI-2): the shift is the ROOT's radix (now 8).
+        2 | (slot << 8)
     }
 
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) {
@@ -102,7 +106,13 @@ mod tests {
             .expect("derive gmem");
         let gmem_id = space.test_slot_cap(destination, 8).unwrap().object_ref;
 
-        let window = space.test_create_cnode(4).expect("window CNode");
+        // Re-aim (W4 KI-2): size the window to the request — the
+        // full-tracker pins fill MAX_GMEM_MAPPINGS extents through it.
+        let mut window_radix = 4u8;
+        while (1usize << window_radix) < count {
+            window_radix += 1;
+        }
+        let window = space.test_create_cnode(window_radix).expect("window CNode");
         space
             .test_insert_cap(
                 destination,
@@ -281,41 +291,51 @@ mod tests {
     fn map_range_merges_on_a_full_tracker() {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, destination) = fresh_space();
-        let (gmem_id, gmem_cptr, window_cptr) =
-            model_vm_with_window(&mut space, root, destination, 16, 20);
+        // Re-aim (W4 KI-2): "full" keys on MAX_GMEM_MAPPINGS — the
+        // interval + (cap − 1) gpa-gapped single-page window commits.
+        // Window slot 16 (its source phys abuts the interval's run)
+        // is held back for the merge commit, so singles draw from 17.
+        let (gmem_id, gmem_cptr, window_cptr) = model_vm_with_window(
+            &mut space,
+            root,
+            destination,
+            16 + vm::MAX_GMEM_MAPPINGS,
+            20,
+        );
         let root_h = crate::cnode_h(&*space, root);
         space
             .gmem_map_range(root_h, gmem_cptr, window_cptr, 0x4_0000, 16, 0, 1)
             .expect("16-page window");
-        // 15 gpa-gapped singles → the tracker is full at 16 extents.
-        for i in 0..15u64 {
+        for i in 0..(vm::MAX_GMEM_MAPPINGS as u64 - 1) {
             space
-                .test_create_frame(root, 40 + i as usize)
-                .expect("single frame");
-            space
-                .gmem_map(root_h, gmem_cptr, 40 + i, 0x8_0000 + i * 0x2000, 1)
-                .expect("single map");
+                .gmem_map_range(
+                    root_h,
+                    gmem_cptr,
+                    window_cptr,
+                    0x8_0000 + i * 0x2000,
+                    1,
+                    17 + i,
+                    1,
+                )
+                .expect("single-page window commit");
         }
-        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), 16);
+        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), vm::MAX_GMEM_MAPPINGS);
 
-        // Root slot 36's phys follows the window run — the commit at
-        // gpa 0x5_0000 abuts the big interval on both axes and merges
-        // despite the full tracker.
-        space.test_create_frame(root, 36).expect("merge frame");
+        // Window slot 16's phys follows the interval's run — the
+        // commit at gpa 0x5_0000 abuts the big interval on both axes
+        // and merges despite the full tracker.
         space
-            .gmem_map(root_h, gmem_cptr, 36, 0x5_0000, 1)
+            .gmem_map_range(root_h, gmem_cptr, window_cptr, 0x5_0000, 1, 16, 1)
             .expect("a merge needs no tracker slot");
         let gmem = gmem_of(&space, gmem_id);
-        assert_eq!(gmem.mappings.len(), 16);
+        assert_eq!(gmem.mappings.len(), vm::MAX_GMEM_MAPPINGS);
         assert_eq!(gmem.mappings[0].len_pages, 17);
 
         // A non-mergeable commit on the same full tracker still fails
-        // closed.
-        space.test_create_frame(root, 56).expect("overflow frame");
-        assert!(matches!(
-            space.gmem_map(root_h, gmem_cptr, 56, 0xa_0000, 1),
-            Err(VmmError::OutOfMemory(_))
-        ));
+        // closed — the probe gpa sits past the (cap-sized) singles run.
+        space.test_create_frame(root, 200).expect("overflow frame");
+        let overflow = space.gmem_map(root_h, gmem_cptr, 200, 0x400_0000, 1);
+        assert!(matches!(overflow, Err(VmmError::OutOfMemory(_))), "overflow commit returned {:?}", overflow);
     }
 
     /// N6 ratified semantic at the tracker: interior-on-full refuses
@@ -325,23 +345,36 @@ mod tests {
     fn unmap_4k_interior_on_full_refuses_then_drains() {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, destination) = fresh_space();
-        let (gmem_id, gmem_cptr, window_cptr) =
-            model_vm_with_window(&mut space, root, destination, 16, 20);
+        // Re-aim (W4 KI-2): "full" keys on MAX_GMEM_MAPPINGS — the
+        // interval + (cap − 1) gpa-gapped single-page window commits
+        // drawn from window slots 16.. fill the tracker.
+        let (gmem_id, gmem_cptr, window_cptr) = model_vm_with_window(
+            &mut space,
+            root,
+            destination,
+            16 + vm::MAX_GMEM_MAPPINGS,
+            20,
+        );
         let root_h = crate::cnode_h(&*space, root);
         space
             .gmem_map_range(root_h, gmem_cptr, window_cptr, 0x4_0000, 16, 0, 1)
             .expect("16-page window");
-        for i in 0..15u64 {
+        for i in 0..(vm::MAX_GMEM_MAPPINGS as u64 - 1) {
             space
-                .test_create_frame(root, 40 + i as usize)
-                .expect("single frame");
-            space
-                .gmem_map(root_h, gmem_cptr, 40 + i, 0x8_0000 + i * 0x2000, 1)
-                .expect("single map");
+                .gmem_map_range(
+                    root_h,
+                    gmem_cptr,
+                    window_cptr,
+                    0x8_0000 + i * 0x2000,
+                    1,
+                    16 + i,
+                    1,
+                )
+                .expect("single-page window commit");
         }
-        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), 16);
+        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), vm::MAX_GMEM_MAPPINGS);
 
-        // Interior split needs a 17th slot — refuse, zero mutation.
+        // Interior split needs one more slot — refuse, zero mutation.
         assert!(matches!(
             space.gmem_unmap(root_h, gmem_cptr, 0x4_8000),
             Err(VmmError::OutOfMemory(_))
@@ -353,12 +386,15 @@ mod tests {
         space
             .gmem_unmap(root_h, gmem_cptr, 0x8_0000)
             .expect("drain one slot");
-        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), 15);
+        assert_eq!(
+            gmem_of(&space, gmem_id).mappings.len(),
+            vm::MAX_GMEM_MAPPINGS - 1
+        );
         space
             .gmem_unmap(root_h, gmem_cptr, 0x4_8000)
             .expect("interior unmap retries cleanly");
         let gmem = gmem_of(&space, gmem_id);
-        assert_eq!(gmem.mappings.len(), 16);
+        assert_eq!(gmem.mappings.len(), vm::MAX_GMEM_MAPPINGS);
         assert_eq!(gmem.mappings[0].len_pages, 8);
         assert_eq!(gmem.mappings[1].gpa_base, 0x4_9000);
         assert_eq!(gmem.mappings[1].len_pages, 7);
@@ -372,21 +408,34 @@ mod tests {
     fn frame_death_on_a_full_tracker_retains_then_drains() {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, destination) = fresh_space();
-        let (gmem_id, gmem_cptr, window_cptr) =
-            model_vm_with_window(&mut space, root, destination, 16, 20);
+        // Re-aim (W4 KI-2): "full" keys on MAX_GMEM_MAPPINGS — the
+        // interval + (cap − 1) gpa-gapped single-page window commits
+        // drawn from window slots 16.. fill the tracker.
+        let (gmem_id, gmem_cptr, window_cptr) = model_vm_with_window(
+            &mut space,
+            root,
+            destination,
+            16 + vm::MAX_GMEM_MAPPINGS,
+            20,
+        );
         let root_h = crate::cnode_h(&*space, root);
         space
             .gmem_map_range(root_h, gmem_cptr, window_cptr, 0x4_0000, 16, 0, 1)
             .expect("16-page window");
-        for i in 0..15u64 {
+        for i in 0..(vm::MAX_GMEM_MAPPINGS as u64 - 1) {
             space
-                .test_create_frame(root, 40 + i as usize)
-                .expect("single frame");
-            space
-                .gmem_map(root_h, gmem_cptr, 40 + i, 0x8_0000 + i * 0x2000, 1)
-                .expect("single map");
+                .gmem_map_range(
+                    root_h,
+                    gmem_cptr,
+                    window_cptr,
+                    0x8_0000 + i * 0x2000,
+                    1,
+                    16 + i,
+                    1,
+                )
+                .expect("single-page window commit");
         }
-        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), 16);
+        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), vm::MAX_GMEM_MAPPINGS);
 
         // Root slot 21's phys is interior to the big interval's hpa
         // run (gpa 0x4_1000) — the frame-death consult needs a split

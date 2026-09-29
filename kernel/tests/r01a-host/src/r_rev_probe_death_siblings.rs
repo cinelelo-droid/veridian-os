@@ -606,13 +606,13 @@ mod tests {
                 }
             }
         }
-        assert_eq!(users, 102, "central-table user census drifted"); // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101)
+        assert_eq!(users, 103, "central-table user census drifted"); // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101)
         let track = read_anchor(TRACKER);
         let rows = track
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 471 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         
     }
 }

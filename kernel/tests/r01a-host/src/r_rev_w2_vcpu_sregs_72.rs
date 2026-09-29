@@ -105,7 +105,13 @@ mod tests {
         let mut out = std::collections::BTreeMap::new();
         for line in src.lines() {
             let l = line.trim();
-            if let Some(rest) = l.strip_prefix("const ") {
+            // Re-aim (w4-bzimage-consumer): the consumer authors
+            // guest PDPTR/CR3 fields from the exit arm, so the field
+            // consts may carry a `pub(crate)` visibility prefix.
+            let rest = l
+                .strip_prefix("const ")
+                .or_else(|| l.strip_prefix("pub(crate) const "));
+            if let Some(rest) = rest {
                 if let Some((name, rhs)) = rest.split_once(": u64 = 0x") {
                     let hex = rhs.trim_end_matches(';').replace('_', "");
                     out.insert(
@@ -602,6 +608,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 471 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* this lane's END row */, "TRACK-U row census drifted");
     }
 }

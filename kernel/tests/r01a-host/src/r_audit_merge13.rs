@@ -194,7 +194,7 @@ mod tests {
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
         assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 102, "central-table user census live recount drifted"); // Re-aim (audit-merge-13): this lane's pin file joins the table -> 96. // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101)
+        assert_eq!(users, 103, "central-table user census live recount drifted"); // Re-aim (audit-merge-13): this lane's pin file joins the table -> 96. // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101)
 
         // The r_evid1 terminator census: held at 58 through this
         // window — the union-splice lanes' pin files carry built (not
@@ -268,11 +268,11 @@ mod tests {
         // vfs_server cell the corr/vfs-reap merge re-derived
         // (1241 -> 1215) and the registry cell audit/registry-2 pinned.
         for (path, want) in [
-            ("init/src/main.rs", 465usize),
-            ("init/src/pm_delegation.rs" , 781),
+            ("init/src/main.rs", 466usize),
+            ("init/src/pm_delegation.rs", 783),
             ("init/src/runtime.rs", 537),
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): probes retired
-            ("init/src/loader.rs", 4_260),
+            ("init/src/loader.rs", 4_721), // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim
             ("userland_rt/src/lib.rs", 1_317),
             ("userland_rt/src/toolcall.rs", 3_966),
             ("shell/src/main.rs", 17_230) /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */,
@@ -358,7 +358,7 @@ mod tests {
             "r_audit_merge11 rd3-needle double-assert union regressed"
         );
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 102\")")); // Re-aim (audit-merge-11): absorbed needle 90. Re-aim (audit-merge-12): -> 93. Re-aim (rev-tcg-smoke-2-r2): needle cells updated. Re-aim (audit-registry-2): -> 95. Re-aim (user-elf-args): -> 96. Re-aim (audit-merge-13): -> 97. Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101)
+        assert!(rd3.contains(".contains(\"users, 103\")")); // Re-aim (audit-merge-11): absorbed needle 90. Re-aim (audit-merge-12): -> 93. Re-aim (rev-tcg-smoke-2-r2): needle cells updated. Re-aim (audit-registry-2): -> 95. Re-aim (user-elf-args): -> 96. Re-aim (audit-merge-13): -> 97. Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101)
         assert!(rd3.contains("Re-aim (audit-pm-internals)"));
         assert!(rd3.contains("Re-aim (pm-internals-r1-corr)"));
         assert!(rd3.contains("Re-aim (audit-userland-rt)"));
@@ -378,15 +378,15 @@ mod tests {
         for (f, cells) in [
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
-                ["rows, 471", "rows, 471", "rows, 471", "rows, 471"].as_slice(),
+                ["rows, 472", "rows, 472", "rows, 472", "rows, 472"].as_slice(),
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",
-                ["rows, 471", "rows, 471", "rows, 471", "rows, 471"].as_slice(),
+                ["rows, 472", "rows, 472", "rows, 472", "rows, 472"].as_slice(),
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge12.rs",
-                ["rows, 471", "rows, 471", "rows, 471"].as_slice(),
+                ["rows, 472", "rows, 472", "rows, 472"].as_slice(),
             ),
         ] {
             let t = read_anchor(f);
@@ -451,8 +451,8 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-         // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 471 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 471) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 471) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 471) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 471) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 471) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
-        assert_eq!(rows, 471 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 471 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 471) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 471) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 471) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 471) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 471) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+         // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 472 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        assert_eq!(rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 472 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

@@ -462,7 +462,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge13.rs",
         ] {
             let src = read_anchor(f);
-            assert!(src.contains("users, 102"), "{f} user census not re-aimed"); // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 99) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101)
+            assert!(src.contains("users, 103"), "{f} user census not re-aimed"); // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 99) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101)
             assert!(
                 src.contains("Re-aim (rev-registry-2-r1)"),
                 "{f} missing this lane's re-aim mark"
@@ -477,13 +477,13 @@ mod tests {
             "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
         ] {
             assert!(
-                read_anchor(f).contains("rows, 471 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
+                read_anchor(f).contains("rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
                 "{f} row census not re-aimed"
             );
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 471 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
     }

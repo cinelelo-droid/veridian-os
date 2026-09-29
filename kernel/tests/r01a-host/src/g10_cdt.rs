@@ -70,10 +70,14 @@ mod tests {
     const INIT_ROOT_SLOTS: u64 = 4096;
 
     #[test]
-    fn g10_bound_recorded_at_2048() {
+    fn g10_bound_recorded() {
         // The recorded bound itself — any raise must touch this line
         // and re-justify the cost arithmetic below.
-        assert_eq!(MAX_CDT_NODES, 2048);
+        // Re-aim (w4-bzimage-consumer): 2048 -> 6144 — the payload
+        // window is the first arena-bound draw (2,723 mints) and the
+        // whole-run demand (~3.8 K live + ~600 zero legs) overflowed
+        // 4,096; the u16-worklist redesign prices the raise.
+        assert_eq!(MAX_CDT_NODES, 6144);
     }
 
     #[test]
@@ -81,7 +85,10 @@ mod tests {
         // Arena = N × size_of::<CdtEntry>() + {free_head, count} —
         // measured 40,976 B at N=2048 (20 B/node + 16 B header) in
         // `.data`: image bytes AND resident RAM, `kernel/linker.ld`.
-        assert_eq!(core::mem::size_of::<CapDerivationTree>(), 40976);
+        assert_eq!(
+            core::mem::size_of::<CapDerivationTree>(),
+            122896 /* Re-aim (w4-bzimage-consumer): arena at N=6144 */
+        );
         assert_eq!(
             core::mem::size_of::<CapDerivationTree>(),
             MAX_CDT_NODES * 20 + 16
@@ -90,24 +97,27 @@ mod tests {
 
     #[test]
     fn g10_worklist_stack_ceiling() {
-        // `revoke()` runs `to_visit` + `post_order` = two [u32; N]
-        // arrays on the caller's kernel stack — 8 B/node, paid on
-        // every revoke regardless of subtree size. The recorded
+        // `revoke()` runs `to_visit` + `post_order` = two [u16; N]
+        // arrays on the caller's kernel stack — 4 B/node, paid on
+        // every revoke regardless of subtree size (W4 redesign: node
+        // ids never reach u16::MAX inside this arena). The recorded
         // margin: the worklists may take at most a quarter of the
-        // 128 KiB thread stack — N ≤ 4096 structurally, everything
+        // 128 KiB thread stack — N ≤ 8192 structurally, everything
         // past that needs a worklist redesign or guard pages first.
-        const WORKLIST_BYTES_PER_NODE: usize = 2 * core::mem::size_of::<u32>();
-        assert_eq!(WORKLIST_BYTES_PER_NODE, 8);
+        const WORKLIST_BYTES_PER_NODE: usize = 2 * core::mem::size_of::<u16>();
+        assert_eq!(WORKLIST_BYTES_PER_NODE, 4);
         assert!(
             WORKLIST_BYTES_PER_NODE * MAX_CDT_NODES
                 <= KERNEL_THREAD_STACK_BYTES / 4
         );
-        // Verbatim: 2048 → 16 KiB; the structurally-safe raise bound
-        // 4096 → 32 KiB; 8192 → 64 KiB would already break this pin.
-        assert_eq!(WORKLIST_BYTES_PER_NODE * MAX_CDT_NODES, 16 * 1024);
+        // Verbatim: 2048 → 16 KiB at u32; the structurally-safe raise
+        // bound 8192 → 32 KiB at u16; past that breaks this pin.
+        // Re-aim (w4-bzimage-consumer): N=6144 → 24 KiB, still ≤ the
+        // quarter-stack margin.
+        assert_eq!(WORKLIST_BYTES_PER_NODE * MAX_CDT_NODES, 24 * 1024);
         assert_eq!(
             KERNEL_THREAD_STACK_BYTES / 4 / WORKLIST_BYTES_PER_NODE,
-            4096
+            8192
         );
     }
 

@@ -256,7 +256,7 @@ mod tests {
     // ── bookkeeping ──────────────────────────────────────────────
 
     /// kernel/src recount unchanged — the fix is net-zero-LoC, so the
-    /// centralized recount cell still measures (247, cur, 597, 140).
+    /// centralized recount cell still measures (247, cur, 610, 140) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */.
     #[test]
     fn recount_cells_unchanged() {
         let src = anchor_path(SRC_DIR);
@@ -295,7 +295,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (247, cur, 597, 140),
+            (247, cur, 610, 140) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */,
             "kernel/src recount drifted — the corrective must be net-zero"
         );
     }

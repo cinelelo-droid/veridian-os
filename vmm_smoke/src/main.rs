@@ -69,6 +69,15 @@ mod pt;
 // runtime shim lives here as `pt_leg`'s `RealDoor`).
 mod pt_leg;
 
+// W4 (KI-2) — the Linux-bzImage consumer leg: `linux_leg::run`
+// self-detects the payload info page init's `stage_domain_payload`
+// mapped (a null magic on every non-carrier profile — the zeroed
+// marker page — so run() returns without a byte and the byte stream
+// stays identical). On the carrier profile it commits the staged
+// bzImage + initramfs plus guest zeros into gmem, authors the
+// flat-32 vcpu state, and drives the emulated run loop.
+mod linux_leg;
+
 use core::panic::PanicInfo;
 use core::ptr;
 
@@ -939,7 +948,17 @@ pub extern "C" fn _start() -> ! {
                 }
             }
 
-            // 8d. Phase 32.4 pt leg — fires only when the initramfs
+            // 8d. W4 (KI-2) Linux-guest consumer leg — self-detects
+            //     the init-staged payload window (bzImage + initramfs
+            //     tar members on the linux-guest-carrier profile; a
+            //     zeroed info page everywhere else → silent return).
+            //     Runs after 8b/8c so the low-GPA space the blob legs
+            //     vacated is free for the guest's real-mode window
+            //     artifacts; the leg's own windows revoke themselves
+            //     at its end for the destroy-pass bound.
+            linux_leg::run(vm_cptr, gmem_cptr, vcpu_cptr);
+
+            // 8e. Phase 32.4 pt leg — fires only when the initramfs
             //     profile armed the vmm spec's e1000 request (init
             //     feature `pt`): drives the pt model's verbs against
             //     the live claim caps, then the GCP-6 revoke/re-claim

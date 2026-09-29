@@ -6870,8 +6870,18 @@ impl CapabilitySpace {
         let frame = self
             .frame_object(frame_cap.object_ref)
             .ok_or(VmmError::CapSpace("frame object not found"))?;
-        if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
-            return Err(VmmError::InvalidArgument("frame size must be 4 KiB"));
+        // W4 (KI-2): a 2 MiB frame commits one PD-PS leaf of its own
+        // granularity — the guest-RAM zero legs mint at the pool's huge
+        // shape so a 52 MiB guest cannot cost a CDT node per 4 KiB
+        // page (the arena's first honest bound). The 4 KiB path is
+        // unchanged.
+        let frame_size_bits = frame.size_bits();
+        if frame_size_bits != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K
+            && frame_size_bits != crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
+        {
+            return Err(VmmError::InvalidArgument(
+                "frame size must be 4 KiB or 2 MiB",
+            ));
         }
         // The `SYS_FRAME_MAP` share rule (syscall/mod.rs): a frame owned
         // by another CSpace root maps only when the delivered cap carries
@@ -6889,10 +6899,30 @@ impl CapabilitySpace {
         // architectural guest-phys limit aliases the low NPT/EPT space;
         // refuse typed, never mask the high bits.
         vm::gpa_within_limit(gpa)?;
+        if frame_size_bits == crate::syscall::FRAME_OBJECT_SIZE_BITS_2M {
+            // Same both-ends leaf-alignment gate `map_iomem` carries:
+            // a misaligned huge map fails typed, never silently splits.
+            let leaf_len = 1u64 << crate::syscall::FRAME_OBJECT_SIZE_BITS_2M;
+            if (gpa & (leaf_len - 1)) != 0 || (hpa.as_u64() & (leaf_len - 1)) != 0 {
+                return Err(VmmError::InvalidGpa);
+            }
+            vm::gpa_range_within_limit(gpa, leaf_len)?;
+        }
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
-        gmem.map_4k(gpa, hpa, perms)
+        if frame_size_bits == crate::syscall::FRAME_OBJECT_SIZE_BITS_2M {
+            gmem.map_range_typed(
+                gpa,
+                hpa,
+                1 << (crate::syscall::FRAME_OBJECT_SIZE_BITS_2M - 12),
+                perms,
+                false,
+                crate::syscall::FRAME_OBJECT_SIZE_BITS_2M,
+            )
+        } else {
+            gmem.map_4k(gpa, hpa, perms)
+        }
     }
 
     /// A-32-1 (row 74) `SYS_GMEM_MAP_IOMEM` — map ONE claim-minted

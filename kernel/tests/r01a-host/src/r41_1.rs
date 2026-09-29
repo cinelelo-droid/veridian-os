@@ -89,14 +89,14 @@ mod tests {
         let vmx_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-vmx\"))]");
         let svm_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-svm\"))]");
         let common_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-common\"))]");
-        assert_eq!(vmx_pos, 24 /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs vmx cfg sites */, "hypervisor-vmx cfg sites drifted");
+        assert_eq!(vmx_pos, 26 /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs vmx cfg sites */, "hypervisor-vmx cfg sites drifted");
         assert_eq!(svm_pos, 27 /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs svm cfg sites */, "hypervisor-svm cfg sites drifted");
         assert_eq!(vmx_neg, 3, "not(hypervisor-vmx) cfg sites drifted");
         assert_eq!(svm_neg, 4, "not(hypervisor-svm) cfg sites drifted");
         assert_eq!(common_neg, 1, "not(hypervisor-common) stub gate missing");
         assert_eq!(
             vmx_pos + svm_pos + vmx_neg + svm_neg + common_neg,
-            59 /* Re-aim (merge-w2-vcpu-sregs-72): +4 sregs cfg sites */,
+            61 /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +4 sregs cfg sites */,
             "the census's 55-point row set drifted"
         );
     }
@@ -172,7 +172,9 @@ mod tests {
         assert_eq!(count(&svm, "const SVM_INTERCEPT_"), 8, "SVM intercept bits drifted");
         assert_eq!(count(&vmx, "const VMCS_CTRL_"), 21, "VMCS ctrl encodings drifted");
         assert_eq!(count(&vmx, "const VMCS_RO_"), 5, "VMCS read-only encodings drifted");
-        assert_eq!(count(&vmx, "const VMCS_GUEST_"), 54, "VMCS guest encodings drifted");
+        // Re-aim (w4-bzimage-consumer): +4 — the consumer's PAE
+        // composition authors guest PDPTR0..PDPTR3 (0x280a..0x2810).
+        assert_eq!(count(&vmx, "const VMCS_GUEST_"), 58, "VMCS guest encodings drifted");
         assert_eq!(count(&vmx, "const VMCS_HOST_"), 20, "VMCS host encodings drifted");
         // The named absences 41.2's decode model needs (PG-41-1-4/8/9/14).
         for absent in [
@@ -650,13 +652,25 @@ mod tests {
 
     /// Register-door asymmetry (PG-41-1-7): the Vmx arms refuse
     /// verbatim on both read and write.
+    // Re-aim (W4 KI-2): the door went live — both arms serve the
+    // `VmxRegsImage` now (`regs.get` on read, `regs.set` on write),
+    // so the refusal pair is gone from vm.rs; the pin keeps the
+    // absence AND the new arm shape verbatim.
     #[test]
     fn register_door_vmx_refusals() {
         let vm = read_anchor(VM_RS);
         assert_eq!(
             count(&vm, "\"vmx register door is host-gated\""),
-            2,
-            "the VMX register-door refusal pair drifted"
+            0,
+            "the VMX register-door refusal pair is retired — the door serves VmxRegsImage"
+        );
+        assert!(
+            vm.contains("VcpuBackendState::Vmx { regs, .. } => Ok(regs.get(reg))"),
+            "the VMX read arm no longer serves the regs image"
+        );
+        assert!(
+            vm.contains("regs.set(reg, value);"),
+            "the VMX write arm no longer serves the regs image"
         );
     }
 

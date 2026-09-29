@@ -55,7 +55,9 @@ mod tests {
         let svm_idx = src.find("svm_vcpu_run(").expect("svm arm");
         let window = &src[run_start..svm_idx];
         assert!(window.contains("VMX vmlaunch is host-gated in A3"));
-        assert!(window.contains("vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs)"));
+        // Re-aim (W4 KI-2): the arm carries the regs image — the call
+        // site gained the `regs` binding.
+        assert!(window.contains("vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs, regs)"));
     }
 
     /// d-W1KVM-1 is load-bearing: the pause-iteration cap must stay
@@ -205,7 +207,7 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 471 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         
     }
 }
