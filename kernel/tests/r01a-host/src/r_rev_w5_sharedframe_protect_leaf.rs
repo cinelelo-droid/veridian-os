@@ -87,6 +87,7 @@ mod tests {
     const HUGE_FLAG: u64 = crate::syscall::SHAREDFRAME_MAP_HUGE;
 
     /// Model PTE flag words: PRESENT|USER|NO_EXECUTE(+WRITABLE).
+    const PTE_PS: u64 = 1 << 7;
     const PTE_RO: u64 = (1 << 0) | (1 << 2) | (1u64 << 63);
     const PTE_RW: u64 = PTE_RO | (1 << 1);
 
@@ -375,7 +376,7 @@ mod tests {
             .sharedframe_protect(root_h, sf_cptr, GPA_D + 300 * 4096, 0)
             .expect("interior demote");
         assert_eq!(count, 2);
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         assert_eq!(pte_flags(VSPACE_ROOT2, VA_4K_X), Some(PTE_RO));
         // The leaf's phys is still the frame base — wholesale, not a
         // phantom 4 KiB PTE at the named interior address.
@@ -494,8 +495,8 @@ mod tests {
                 .unwrap(),
             2
         );
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RO));
-        assert_eq!(pte_flags(VSPACE_ROOT2, VA_1G_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RO | PTE_PS));
+        assert_eq!(pte_flags(VSPACE_ROOT2, VA_1G_A), Some(PTE_RO | PTE_PS));
         // Coverage survives the first demote's map_flags rewrite: the
         // leaf bit is gone from the record yet an interior name still
         // selects it (leaf_pages carries the span, not map_flags).
@@ -596,7 +597,7 @@ mod tests {
             Err(VmmError::CapSpace(_))
         ));
         // Widening refuses BEFORE the PTE is touched and leaves it.
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RW));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RW | PTE_PS));
         assert!(matches!(
             space.sharedframe_protect(root_h, sf_cptr, GPA_D + 0x4000, 0),
             Ok(1)
@@ -654,7 +655,7 @@ mod tests {
         assert!(space
             .sharedframe_protect(root_h, sf_cptr, GPA_D + 0x2000, 0)
             .is_err());
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         let frame = space.frame_object(frame_a).expect("frame");
         assert!(frame
             .mappings()

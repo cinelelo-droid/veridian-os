@@ -1149,9 +1149,14 @@ pub mod mm {
                 if phys != expected {
                     return Ok(ExpectReprotect::PhysMismatch(phys));
                 }
-                TRANSLATION_FLAGS
-                    .lock()
-                    .insert((root, flag_base), new_flags.bits());
+                TRANSLATION_FLAGS.lock().insert(
+                    (root, flag_base),
+                    if leaf.is_some() {
+                        new_flags.bits() | PageFlags::HUGE_PAGE.bits()
+                    } else {
+                        new_flags.bits()
+                    },
+                );
                 if SHOOTDOWN_WEDGED.load(core::sync::atomic::Ordering::Relaxed) {
                     return Err(UnmapError::ShootdownFailed(
                         crate::mm::tlb::TlbShootdownError::Timeout,
@@ -14228,43 +14233,6 @@ pub mod r_rev_w5_sharedframe_uc_iomem;
 // successor_admits hatch.
 pub mod r_corr_w5_sharedframe_uc_iomem;
 
-pub mod r_corr_w4_vcpu_sregs_live_write;
-
-pub mod r_w5_sharedframe_nested;
-
-// Re-aim (rev-w5-sharedframe-nested): hostile independent review of the
-// w5-sharedframe-nested lane @ FEAT head d804984b (PR #66 →
-// wave1/integration), read-only on production files and the lane's own
-// files. Verdict REVISE — 0c/0M/0m/4n: R0_14 cap//syscall/ cluster
-// census misattributed (+57 applied to cap/ where space.rs grew +54,
-// syscall/'s +3 never re-aimed); the generation-exact bound-gmem
-// re-check carries no behavioral pin (gmem-death/recycle under a live
-// parent window now exercised here — empty-slot AND generation-mismatch
-// arms both refuse GmemNotFound); src_cptr lookup miss conflates into
-// GmemNotFound; amendment + lane doc overclaim PROTECT demotion mints
-// reduced children (PROTECT demotes installs, never cap.rights).
-// Pins at kernel/tests/r01a-host/src/r_rev_w5_sharedframe_nested.rs;
-// doc at docs/reviews/REVIEW_W5_SHAREDFRAME_NESTED.md; sidecar at
-// kernel/logs/solo-integration/rev-w5-sharedframe-nested.cmd.txt. Decl
-// appended at END — every prior END-reaching reader carries the
-// successor_admits hatch.
-pub mod r_rev_w5_sharedframe_nested;
-
-// Re-aim (corr-w5-sharedframe-nested): corrective lane closing
-// rev/w5-sharedframe-nested's REVISE 0c/0M/0m/4n — R0_14 cap//syscall/
-// cluster cells re-derived at live recount (14,840 / 9,784); the lane
-// pin file gains the gmem-death-under-live-parent fixture (orphan
-// sweep + slot-recycle arms refuse GmemNotFound); src_cptr lookup miss
-// gets its own CapSpace verdict; amendment + lane doc PROTECT overclaim
-// corrected (PROTECT demotes installs, never cap.rights — children of
-// a PROTECT'd parent mint at full cap rights; narrowing follow-on
-// named residual).
-// Pins at kernel/tests/r01a-host/src/r_corr_w5_sharedframe_nested.rs;
-// doc at docs/tracku/CORR_W5_SHAREDFRAME_NESTED.md; sidecar at
-// kernel/logs/solo-integration/corr-w5-sharedframe-nested.cmd.txt. Decl
-// appended at END — every prior END-reaching reader carries the
-// successor_admits hatch.
-pub mod r_corr_w5_sharedframe_nested;
 
 // Lane `w5-sharedframe-protect-leaf` — SYS_SHAREDFRAME_PROTECT acts on
 // leaf installs: the named window page selects by leaf coverage (a

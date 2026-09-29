@@ -94,6 +94,7 @@ mod tests {
 
     /// Model PTE flag words (`crate::mm::vmm::PageFlags` consts):
     /// PRESENT|USER|NO_EXECUTE(+WRITABLE).
+    const PTE_PS: u64 = 1 << 7;
     const PTE_RO: u64 = (1 << 0) | (1 << 2) | (1u64 << 63);
     const PTE_RW: u64 = PTE_RO | (1 << 1);
 
@@ -312,8 +313,8 @@ mod tests {
             )
             .expect("huge install B");
         assert_eq!(hpa_b, F2M_PHYS_B);
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RW));
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_B), Some(PTE_RW));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RW | PTE_PS));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_B), Some(PTE_RW | PTE_PS));
         // The leaf's records carry the span at map — selection never
         // has to ask the frame or the (later-rewritten) flags word.
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
@@ -334,13 +335,13 @@ mod tests {
         assert_eq!(protected, 1);
         // Leaf A's flag word is demoted at the leaf base; phys and
         // interior translation are untouched.
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         assert_eq!(
             pt.translate(crate::mm::address::VirtAddr::new(VA_HUGE_A + 0x3000)),
             Some(PhysAddr::new(F2M_PHYS_A + 0x3000))
         );
         // Leaf B is a different leaf — untouched.
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_B), Some(PTE_RW));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_B), Some(PTE_RW | PTE_PS));
         // Flag rows exist only at leaf bases — no interior rows.
         assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A + 0x1000), None);
         // Both paired records carry the demoted word; the frame-side
@@ -375,7 +376,7 @@ mod tests {
                 .unwrap(),
             1
         );
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_B), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_B), Some(PTE_RO | PTE_PS));
     }
 
     /// (b) Same wholesale demote at 1 GiB: a deep-interior page name
@@ -423,8 +424,8 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE | GIG_FLAG,
             )
             .expect("gigantic install vs2");
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RW));
-        assert_eq!(pte_flags(VSPACE_ROOT2, VA_1G_B), Some(PTE_RW));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RW | PTE_PS));
+        assert_eq!(pte_flags(VSPACE_ROOT2, VA_1G_B), Some(PTE_RW | PTE_PS));
 
         // Name a page 300 KiB into the leaf — every install covering
         // it demotes wholesale.
@@ -432,8 +433,8 @@ mod tests {
             .sharedframe_protect(root_h, sf_cptr, GPA_A + 0x4_8000, 0)
             .expect("protect deep-interior page of leaf");
         assert_eq!(protected, 2);
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RO));
-        assert_eq!(pte_flags(VSPACE_ROOT2, VA_1G_B), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RO | PTE_PS));
+        assert_eq!(pte_flags(VSPACE_ROOT2, VA_1G_B), Some(PTE_RO | PTE_PS));
         assert_eq!(
             pt.translate(crate::mm::address::VirtAddr::new(VA_1G_A + GIG - 4096)),
             Some(PhysAddr::new(F1G_PHYS_A + GIG - 4096))
@@ -467,7 +468,7 @@ mod tests {
             ),
             Err(VmmError::InvalidArgument(_))
         ));
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_1G_A), Some(PTE_RO | PTE_PS));
     }
 
     /// (b) Page-exact semantics preserved on the 4 KiB leg: a
@@ -568,7 +569,7 @@ mod tests {
             .expect("install");
         assert_eq!(install.map_flags, crate::syscall::FRAME_MAP_WRITE);
         assert_eq!(install.leaf_pages, 512);
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RW));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RW | PTE_PS));
 
         // Coverage still comes from leaf_pages — the interior name
         // still selects and demotes, even though map_flags no longer
@@ -579,7 +580,7 @@ mod tests {
                 .unwrap(),
             1
         );
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
         let install = sf
             .installed()
@@ -681,7 +682,7 @@ mod tests {
             ),
             Err(VmmError::InvalidArgument(_))
         ));
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         assert_eq!(space.test_sharedframe_install_count(sf_id), 1);
 
         // WRITE-holder-only: same cap without WRITE refuses.
@@ -735,7 +736,7 @@ mod tests {
         assert!(space
             .sharedframe_protect(root_h, sf_cptr, GPA_D + 0x2000, 0)
             .is_err());
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         let frame = space.frame_object(frame_a).expect("frame");
         assert!(frame
             .mappings()
@@ -814,7 +815,7 @@ mod tests {
             1
         );
         assert_eq!(space.test_sharedframe_install_count(sf_id), 1);
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO));
+        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
         let frame = space.frame_object(frame_a).expect("frame");
         assert!(frame
             .mappings()

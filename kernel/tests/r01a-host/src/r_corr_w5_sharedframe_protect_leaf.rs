@@ -44,6 +44,7 @@ mod tests {
 
     /// Model PTE flag words (`crate::mm::vmm::PageFlags` consts):
     /// PRESENT|USER|NO_EXECUTE(+WRITABLE).
+    const PTE_PS: u64 = 1 << 7;
     const PTE_RO: u64 = (1 << 0) | (1 << 2) | (1u64 << 63);
     const PTE_RW: u64 = PTE_RO | (1 << 1);
 
@@ -260,7 +261,7 @@ mod tests {
         );
         assert_eq!(
             vmm::TRANSLATION_FLAGS.lock().get(&(root, VA_LEAF)).copied(),
-            Some(PTE_RO),
+            Some(PTE_RO | (1 << 7)),
             "leaf-base flag word not demoted"
         );
         assert_eq!(
