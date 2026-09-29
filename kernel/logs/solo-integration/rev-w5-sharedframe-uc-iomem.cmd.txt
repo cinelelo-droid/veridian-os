@@ -1,0 +1,131 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 8aaf0679 (feat/w5-sharedframe-uc-iomem tip; PR #64, base
+      wave1/integration)
+BRANCH: rev/w5-sharedframe-uc-iomem
+VERDICT: REVISE — 0c/0M/3m/1n. Every committed claim independently
+         re-derived at source and host-model level — no reliance on
+         the lane's own pins: the real claim-mint path re-executed on
+         independent fixtures (device claim -> IoMem cap ->
+         gmem_map_iomem UC interval -> window derive + install ->
+         strong-UC leaf PTE_RO|PWT|PCD + paired records carrying uc);
+         the flag matrix re-run (UC default -> PCD|PWT index 3 = PA3
+         UC; UC+WC -> PAT bit 7 on 4 KiB / PAT_LARGE bit 12 on PD-PS =
+         index 4 = PA4 WC; WB+WC -> accepted-but-unattributed, the
+         row-30 precedent verbatim); refusal shapes held (UC coverage
+         without live backing fails the class-blind
+         phys_base+size_bits identity in self.frames; RAM/UC seam
+         mid-extent fails the uniform-type conjunct; 4 KiB request
+         interior to a 2 MiB chunk refuses; uncommitted hole in the
+         window fails the derive sweep); PAT programmed on BSP
+         (arch::init) AND every AP (smp.rs) — the index-4 WC select is
+         live on all cores; lifecycle audited class-blind end to end
+         (sharedframe_unmap sweep consults translate==phys_base +
+         paired-record drop are attribute-agnostic; reclaim_pins's
+         Frame|IoMem arm consults only dma_ref_count;
+         free_frame_object's PMM return is pmm_order-gated and
+         claim-minted IoMem carries pmm_order: None — no MMIO->PMM
+         return; NO leaked RAM-shaped assumption found); amendment
+         hygiene verified (twin doc-row-only edits,
+         FRAME_MAP_KNOWN_BITS = WRITE|EXEC|WC unchanged — bit 3 stays
+         deliberately outside it, arms 81 / members 84 unchanged,
+         §13 row + manifest sha256:412310ea165f7829 + R0_E1 re-scope
+         present; freeze gate PASS at head; kernel/src recount
+         153_253 honest +81). Merge seam inspected: git merge-tree vs
+         integration tip 3b937ca3 conflicts across ~60 files incl.
+         space.rs/vmm.rs/lib.rs/manifest/TRACK-U — the A-D1-5 giant
+         leg landed after this branch's merge-base 1a04974c.
+FINDINGS (pinned expected-red):
+  F-W5UC-REV-1 (m): a huge UC+WC leaf silently re-arms write-back on
+    the SECOND protect — update_install_flags rewrites map_flags with
+    the KNOWN_BITS-restricted word (bit 3 SHAREDFRAME_MAP_HUGE is
+    outside it), the leaf-size select m.map_flags & HUGE then reads a
+    word that no longer names the leaf, the PAT bit-7 arm lands on a
+    PS leaf where bit 7 IS the PS bit, PAT_LARGE stays clear, PAT
+    index falls to {0,0,0} = PA0 = WB — an equal-subset no-op protect
+    flips it while the stored record still reports the caller's WC
+    word. Model proof: two no-op protects on a HUGE|WC UC install ->
+    leaf 0x8000_0000_0000_0085 (PTE_RO|(1<<7)) vs pinned
+    0x8000_0000_0000_1085. Fix direction: key the leaf-size select on
+    the backing object's size_bits or a stored leaf granularity, not
+    the rewritable record word.
+  F-W5UC-REV-2 (m): a UC install on a DMA-bound window plants
+    DmaMapping{iova: gpa, frame_ref: <IoMem object>, len: 4096} +
+    dma_ref_count + the mark_claim_active edge unconditionally — the
+    bound arm has no uc consult. A-D1-6's out-of-scope list omits
+    DMA-domain binding while the lane's own prose calls it deferred:
+    committed but undesigned semantics (iova->MMIO-hpa translation
+    for an attached IOMMU; claim lifecycle advance on MMIO; the row
+    is released only through the SharedFrame sweep that planted it).
+  F-W5UC-REV-3 (m): A-D1-6's "the A-D1-5 SHAREDFRAME_MAP_GIANT leg
+    keeps its own bounds" is twice wrong — the symbol never existed
+    (integration's const is SHAREDFRAME_MAP_1G = 1<<4), and the
+    class-blind resolver does NOT keep the giant leg's bounds at the
+    merged head: MAX_PAGES 524288 + IOMEM_CHUNK_SIZE_BITS 30 admit a
+    1 GiB UC extent into the gigantic leg, the uniform-type conjunct
+    is huge-gated only, and `if huge` in the WC arm is false for a
+    gigantic install -> PAT bit 7 on a PDPTE-PS (the PS bit) ->
+    PAT_LARGE never set -> silent WB via map alone, no protect
+    needed. The PR conflicts at integration tip so the forced rebase
+    must extend the UC arms to huge||gigantic or refuse UC gigantic
+    installs, and the doc must name the real symbol or drop the claim.
+  F-W5UC-REV-4 (n): the map-door UC arm comment "(NPT PWT|PCD / EPT
+    MT=UC)" names the nested-table layer for a host IA-32e PTE
+    attribute — the installed leaf is a host PAT index {PAT,PCD,PWT};
+    NPT/EPT MT is the gmem layer gmem_map_iomem programs (the
+    phrasing was lifted verbatim from ~6906 where it is correct).
+VERIFIED SOUND: class-blind resolver + coverage sweep honest;
+  per-page re-resolve of the CURRENT interval table inside the huge
+  contiguity loop; frame-registry identity class-blind;
+  first protect keeps memory type on BOTH leaf sizes (4 KiB UC->UC,
+  UC+WC->WC / huge UC->UC, UC+WC->WC bit-12 leaf preserved);
+  unmap/sweep/teardown/reclaim class-blind; bound-install len:4096
+  stale-for-huge is merge-base-inherited (fixed on integration by
+  corr-w4-sharedframe-1gib d41f0881) — absorbed on rebase, not
+  charged; SYS_VSPACE_MAP_FRAME's non-RAM leg using bit-7 PAT on 2
+  MiB frames is a pre-existing integration-side no-op the lane's
+  PAT_LARGE selection out-corrects — not charged.
+SCOPE: docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md, pins
+       r_rev_w5_sharedframe_uc_iomem.rs (10 tests), lib.rs END decl +
+       sorted MODS/ROWS, TRACK-U END row (478->479), this sidecar.
+       Sibling census cells asserting `rows, 478` drift expected-red
+       across ~56 pin files by review-lane convention — documented
+       here, not re-aimed (only the END-reaching reader convention
+       survives; the integrator rebases the census). Read-only on
+       production files and the lane's own files.
+
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/worktrees/rev-w5-uc-iomem cargo test --manifest-path $HOME/worktrees/rev-w5-uc-iomem/kernel/tests/r01a-host/Cargo.toml --lib r_rev_w5_sharedframe_uc_iomem (tail):
+  test r_rev_w5_sharedframe_uc_iomem::tests::rev_amendment_and_wire_surface ... ok
+  test r_rev_w5_sharedframe_uc_iomem::tests::rev_claimed_iomem_installs_uc_leaf ... ok
+  test r_rev_w5_sharedframe_uc_iomem::tests::rev_lifecycle_paths_class_blind ... ok
+  test r_rev_w5_sharedframe_uc_iomem::tests::rev_protect_first_demote_preserves_type ... ok
+  test r_rev_w5_sharedframe_uc_iomem::tests::rev_uc_flag_matrix_and_refusal_shapes ... ok
+  test r_rev_w5_sharedframe_uc_iomem::tests::defect_m_w5uc_rev1_second_protect_flips_huge_wc_leaf_to_wb ... FAILED (expected-red: F-W5UC-REV-1 — leaf 0x8000_0000_0000_0085 after second no-op protect)
+  test r_rev_w5_sharedframe_uc_iomem::tests::defect_m_w5uc_rev2_bound_window_uc_install_plants_domain_row ... FAILED (expected-red: F-W5UC-REV-2 — install committed + domain row planted)
+  test r_rev_w5_sharedframe_uc_iomem::tests::defect_m_w5uc_rev3_giant_leg_compose_unaccounted ... FAILED (expected-red: F-W5UC-REV-3 — phantom symbol, gigantic leg unaccounted)
+  test r_rev_w5_sharedframe_uc_iomem::tests::defect_n_w5uc_rev4_uc_arm_comment_names_nested_layer ... FAILED (expected-red: F-W5UC-REV-4)
+  test r_rev_w5_sharedframe_uc_iomem::tests::tracker_census_and_bookkeeping ... ok
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/worktrees/rev-w5-uc-iomem cargo test --manifest-path $HOME/worktrees/rev-w5-uc-iomem/kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test result: FAILED. 7129 passed; 60 failed; 19 ignored — the
+  failures are exactly this lane's four expected-red defect pins
+  plus the batched lane-head census drift (56 cells: every
+  `rows, 478` census assert across lane/corr/rev pin files incl.
+  the merge-union audits — each already annotated "Re-aim
+  (w5-sharedframe-uc-iomem): +1 END row" — plus the
+  indent-aware-slicer census in r_evid_corr, 25->26: this file
+  carries an indent-aware fn_body slicer; expected-red by
+  review-lane convention, documented not re-aimed). Baseline at
+  the reviewed head before this file landed: 7179 passed /
+  0 failed / 19 ignored.
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+  provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 255f702b66f4
+  PASS (regen provenance @ 8aaf0679084f): no surface drift (2 new marker(s) recorded)
+  PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 255f702b66f4 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s)
+  (0 errors; warnings only — 545 preexisting classes)
