@@ -367,6 +367,76 @@ mod tests {
         assert!(x.states > 1_000, "model too thin — only {} states", x.states);
     }
 
+    /// The kani leg uses `Model::is_enabled` (predicate form) where the
+    /// explorer uses `enabled()` (enum form) — same guards, different
+    /// surface. Drift between the two is caught here: on every walked
+    /// state, a broad action sample must agree with `enabled()`.
+    #[test]
+    fn is_enabled_matches_enabled_on_random_walks() {
+        fn sample_action(r: &mut impl FnMut() -> u64) -> Action {
+            let wmax = MAX_WAITS as u64;
+            let obj = if r() % 2 == 0 {
+                Obj::Endpoint((r() % (N_ENDPOINTS as u64 + 1)) as usize)
+            } else {
+                Obj::Notif((r() % (N_NOTIFS as u64 + 1)) as usize)
+            };
+            let dir = match r() % 4 {
+                0 => Dir::Send,
+                1 => Dir::Recv,
+                2 => Dir::Call,
+                _ => Dir::Wait,
+            };
+            let t = (r() % (N_THREADS as u64 + 1)) as usize;
+            let w = (r() % (wmax + 2)) as usize;
+            match r() % 18 {
+                0 => Action::Attempt { t, obj, dir },
+                1 => Action::Revalidate { wait: w },
+                2 => Action::Deposit { wait: w },
+                3 => Action::AbortDeposit { wait: w },
+                4 => Action::Commit { wait: w },
+                5 => Action::Unblock { wait: w },
+                6 => Action::Consume { wait: w },
+                7 => Action::ConsumeCopyoutFail { wait: w },
+                8 => Action::TimerFire { wait: w },
+                9 => Action::FirePurge { idx: (r() % 6) as usize },
+                10 => Action::Suspend { t },
+                11 => Action::UnlinkWaiter { t },
+                12 => Action::Resume { t },
+                13 => Action::Destroy { obj },
+                14 => Action::DrainWait { wait: w },
+                15 => Action::DestroyComplete { obj },
+                16 => Action::Recycle { t },
+                _ => Action::Signal { notif: (r() % 2) as usize },
+            }
+        }
+        let mut seed = 0x9E3779B9u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            seed >> 33
+        };
+        for _walk in 0..300 {
+            let mut m = Model::new();
+            for _step in 0..40 {
+                let acts = m.enabled();
+                if acts.is_empty() {
+                    break;
+                }
+                for a in acts
+                    .iter()
+                    .cloned()
+                    .chain((0..24).map(|_| sample_action(&mut rng)))
+                {
+                    assert_eq!(
+                        m.is_enabled(&a),
+                        acts.contains(&a),
+                        "is_enabled drifted from enabled() on {a:?}"
+                    );
+                }
+                m.step(acts[(rng() as usize) % acts.len()]);
+            }
+        }
+    }
+
     /// The unbounded run — `cargo test --release -- --ignored`. Slow on
     /// purpose: this is the offline deep check, not a gate.
     #[test]

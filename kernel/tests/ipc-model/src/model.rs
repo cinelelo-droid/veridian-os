@@ -519,6 +519,178 @@ impl Model {
         }
     }
 
+    /// Predicate form of [`Self::enabled`]'s per-action guards — the
+    /// same preconditions and the same `lock_ok` tail, expressed
+    /// allocation-free for the kani harness (where enumerating a Vec
+    /// per step is infeasible). Locked to `enabled()` by the
+    /// `is_enabled_matches_enabled` equivalence test, which replays
+    /// explored states through both forms.
+    pub fn is_enabled(&self, a: &Action) -> bool {
+        let pre = match *a {
+            Action::Attempt { t, obj, dir } => {
+                if t >= N_THREADS
+                    || match obj {
+                        Obj::Endpoint(e) => e >= N_ENDPOINTS,
+                        Obj::Notif(n) => n >= N_NOTIFS,
+                    }
+                {
+                    return false;
+                }
+                let th = &self.threads[t];
+                if !th.occupied
+                    || th.run != RunState::Ready
+                    || th.bound_wait.is_some()
+                    || th.in_flight.is_some()
+                    || usize::from(self.attempts) >= MAX_ATTEMPTS
+                {
+                    return false;
+                }
+                match obj {
+                    Obj::Endpoint(e) => {
+                        if !self.endpoints[e].alive {
+                            return false;
+                        }
+                        match dir {
+                            Dir::Call => self.waits.len() < MAX_WAITS,
+                            Dir::Send => {
+                                self.first_live_recv(e).is_none()
+                                    || self.waits.len() < MAX_WAITS
+                            }
+                            Dir::Recv => {
+                                self.first_live_send_recv(e).is_none()
+                                    || self.waits.len() < MAX_WAITS
+                            }
+                            _ => false,
+                        }
+                    }
+                    Obj::Notif(n) => {
+                        if !self.notifs[n].alive || dir != Dir::Wait {
+                            return false;
+                        }
+                        self.notifs[n].word != 0 || self.waits.len() < MAX_WAITS
+                    }
+                }
+            }
+            Action::Suspend { t } => {
+                t < N_THREADS
+                    && self.threads[t].occupied
+                    && self.threads[t].run == RunState::Blocked
+                    && !self.unlinks.contains(&t)
+            }
+            Action::Resume { t } => {
+                t < N_THREADS
+                    && self.threads[t].occupied
+                    && self.threads[t].run == RunState::Suspended
+                    && !self.unlinks.contains(&t)
+            }
+            Action::Recycle { t } => {
+                if t >= N_THREADS {
+                    return false;
+                }
+                let th = &self.threads[t];
+                th.occupied
+                    && th.recycles < MAX_RECYCLES
+                    && (th.bound_wait.is_some()
+                        || th.pending.is_some()
+                        || th.in_flight.is_some()
+                        || th.flag_timeout.is_some()
+                        || th.flag_cancelled.is_some()
+                        || th.flag_destroyed.is_some())
+            }
+            Action::UnlinkWaiter { t } => {
+                t < N_THREADS && self.unlinks.contains(&t)
+            }
+            Action::FirePurge { idx } => idx < self.purges.len(),
+            Action::TimerFire { wait } => match self.wait(wait) {
+                Some(w) => {
+                    (w.state == WaitState::Queued || w.state == WaitState::Detached)
+                        && w.armed
+                        && !w.committed
+                        && !w.marked_timeout
+                        && self.threads[w.owner].run == RunState::Blocked
+                        && self.threads[w.owner].bound_wait == Some(wait)
+                }
+                None => false,
+            },
+            Action::Revalidate { wait } => {
+                matches!(self.wait(wait), Some(w) if w.state == WaitState::Popped)
+            }
+            Action::Deposit { wait } | Action::AbortDeposit { wait } => {
+                matches!(self.wait(wait), Some(w)
+                    if w.state == WaitState::Validated && w.caps > 0)
+            }
+            Action::Commit { wait } => {
+                matches!(self.wait(wait), Some(w)
+                    if (w.state == WaitState::Validated && w.caps == 0)
+                        || w.state == WaitState::Deposited)
+            }
+            Action::Unblock { wait } => {
+                matches!(self.wait(wait), Some(w) if w.state == WaitState::Pending)
+            }
+            Action::Consume { wait } | Action::ConsumeCopyoutFail { wait } => {
+                let Some(w) = self.wait(wait) else { return false };
+                let t = &self.threads[w.owner];
+                if w.state.terminal()
+                    || w.state == WaitState::Validated
+                    || w.state == WaitState::Deposited
+                    || t.run != RunState::Ready
+                    || t.bound_wait != Some(wait)
+                    || self.unlinks.contains(&w.owner)
+                {
+                    return false;
+                }
+                let armed = t.flag_timeout.is_some()
+                    || t.flag_destroyed.is_some()
+                    || t.flag_cancelled.is_some()
+                    || t.pending == Some(wait)
+                    || t.pending_err.is_some();
+                if matches!(a, Action::ConsumeCopyoutFail { .. }) {
+                    armed && w.dir == Dir::Recv && t.pending == Some(wait)
+                } else {
+                    armed
+                }
+            }
+            Action::ReplyDeliver { wait } => {
+                let Some(w) = self.wait(wait) else { return false };
+                if !w.reply || w.state != WaitState::Detached {
+                    return false;
+                }
+                match w.peer {
+                    Some(recv) => {
+                        let r = &self.threads[recv];
+                        r.occupied && r.reply_owed == Some(w.owner)
+                    }
+                    None => false,
+                }
+            }
+            Action::DrainWait { wait } => {
+                let Some(w) = self.wait(wait) else { return false };
+                matches!(self.hold, Some(Hold::Destroy { obj }) if w.on == obj)
+                    && w.linked
+                    && !w.state.terminal()
+            }
+            Action::DestroyComplete { obj } => {
+                matches!(self.hold, Some(Hold::Destroy { obj: o }) if o == obj)
+                    && self.queue(obj, Dir::Send).is_empty()
+                    && self.queue(obj, Dir::Recv).is_empty()
+                    && self.queue(obj, Dir::Wait).is_empty()
+            }
+            Action::Destroy { obj } => {
+                self.hold.is_none()
+                    && match obj {
+                        Obj::Endpoint(e) => e < N_ENDPOINTS && self.endpoints[e].alive,
+                        Obj::Notif(n) => n < N_NOTIFS && self.notifs[n].alive,
+                    }
+            }
+            Action::Signal { notif } => {
+                self.hold.is_none()
+                    && notif < N_NOTIFS
+                    && self.notifs[notif].alive
+            }
+        };
+        pre && self.lock_ok(a)
+    }
+
     /// Enumerate every enabled action at this state — the union of
     /// per-action precondition checks and the lock model.
     pub fn enabled(&self) -> Vec<Action> {
