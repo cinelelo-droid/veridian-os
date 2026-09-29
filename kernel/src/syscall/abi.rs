@@ -291,6 +291,15 @@ pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
+/// `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3, row 79 — armed off the kept
+/// `SYS_DEVICE_RESERVED_79` alias): bind a `SharedFrame` window into
+/// a `DmaDomain`. RDI = shared-frame CPtr (WRITE), RSI = domain CPtr
+/// (WRITE). Once bound, `SYS_SHAREDFRAME_MAP` installs each plant a
+/// domain-side `DmaMapping` (iova = installed GPA, R|W) — the
+/// window's pages become DMA-visible under the domain's iommu
+/// context — and the window's unmap/destroy cascades release them.
+/// RAX = 0 / MAX.
+pub const SYS_SHAREDFRAME_DMA_BIND: u64 = 79;
 
 /// ADR-0013 (exit-status channel): row 80 — the first additive
 /// allocation past the device/broker block. RDI = TCB CPtr (READ);

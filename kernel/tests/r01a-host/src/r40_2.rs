@@ -38,6 +38,7 @@ mod tests {
             "SYS_ERR_DMA_UNSUPPORTED",
             "u64::MAX",
             "0 dead rows",
+            "90 `pub const SYS_*` names over 83 rows", /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */
             "89 `pub const SYS_*` names over 83 rows", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
             "84 dispatch arm-pattern members", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
             "87 `pub const SYS_*` names over 80 rows",

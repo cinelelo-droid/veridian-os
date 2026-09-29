@@ -1029,6 +1029,31 @@ pub fn sharedframe_unmap(sf_cptr: u64) -> Result<u64, u64> {
     if ret == 0 { Ok(removed) } else { Err(ret) }
 }
 
+/// A-D1-3 (row 79): bind a SharedFrame window into a `DmaDomain` —
+/// `sf_cptr` must carry WRITE and `domain_cptr` WRITE. Once bound,
+/// each `sharedframe_map` install plants a domain-side `DmaMapping`
+/// (iova = installed GPA, R|W) so the window's pages are DMA-visible
+/// under the domain's iommu context; the window's unmap/destroy
+/// cascades release the domain rows. Bind precedes installation — a
+/// window with live installs refuses; the binding is sticky for the
+/// object's life.
+#[inline(always)]
+pub fn sharedframe_dma_bind(sf_cptr: u64, domain_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall7(
+            SYS_SHAREDFRAME_DMA_BIND,
+            sf_cptr,
+            domain_cptr,
+            0,
+            0,
+            0,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
 /// Retype a 4 KiB frame from an `Untyped` cap.
 #[inline(always)]
 pub fn retype(

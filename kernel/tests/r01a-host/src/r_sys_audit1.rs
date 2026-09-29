@@ -433,7 +433,7 @@ mod tests {
             assert!(abi.contains(needle), "abi.rs missing `{needle}`");
         }
         let manifest = read_anchor(MANIFEST);
-        assert!(manifest.contains("72, 78"));
+        assert!(manifest.contains("67–69 and 78")); /* Re-aim (w3-sharedframe-dma-bind): reserved census 79 armed */
         assert!(manifest.contains("SYS_ERR_DMA_UNSUPPORTED"));
     }
 

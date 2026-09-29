@@ -6828,9 +6828,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         // device rows refuse typed — same claim ⇒ same shape as the
         // 67..=69 reserved arm, never the `_` tail's untyped `u64::MAX`.
         // Re-aim (A-30-1): row 72 left the alternation — its sregs
-        // door armed it at the first K-capable phase.
-        crate::syscall::abi::SYS_DEVICE_RESERVED_78
-        | crate::syscall::abi::SYS_DEVICE_RESERVED_79 => {
+        // door armed it at the first K-capable phase. Re-aim (A-D1-3):
+        // row 79 left it too — the dma-bind door armed it.
+        crate::syscall::abi::SYS_DEVICE_RESERVED_78 => {
             crate::serial_println!(
                 "[DEVICE] syscall {} not implemented in this step",
                 syscall_num
@@ -7090,6 +7090,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_UNMAP: {:?}", err);
+                    err.as_return_code()
+                }
+            }
+        }
+        abi::SYS_SHAREDFRAME_DMA_BIND => {
+            // A-D1-3: RDI = SharedFrame CPtr (WRITE), RSI = DmaDomain
+            // CPtr (WRITE) — bind the window into the domain; its
+            // SYS_SHAREDFRAME_MAP installs then plant domain-side
+            // DmaMapping rows (iova = installed GPA, R|W), released by
+            // the window's unmap/destroy cascades.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_BIND: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_dma_bind(caller_root, frame.rdi, frame.rsi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_BIND: {:?}",
+                        err
+                    );
                     err.as_return_code()
                 }
             }
