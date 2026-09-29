@@ -10758,6 +10758,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
         "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
+        "r_rev_w2_choreo_pool_headroom", /* Re-aim (rev-w2-choreo-pool-headroom): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11329,6 +11330,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
+        "| rev-w2-choreo-pool-headroom |", /* Re-aim (rev-w2-choreo-pool-headroom): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13234,3 +13236,16 @@ pub mod r_corr_w1_vmx_exec_kvm;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w2_choreo_pool_headroom;
+
+// rev-w2-choreo-pool-headroom: hostile independent review of lane
+// w2-choreo-pool-headroom @ce76f2a0 (PR #41) — read-only on production
+// files. Verified-good pins re-derive the reserve-pool routing, the
+// cap_present scratch revoke, the WRITE-only custody door + server
+// shape, and the same-scenario ordered post-fix serial; two defect
+// pins assert the fixed shape of the unscoped-oracle and
+// length-unchecked findings (F-W2-CHOREO-POOL-HEADROOM-1/-2). Pins at
+// kernel/tests/r01a-host/src/r_rev_w2_choreo_pool_headroom.rs; sidecar
+// at kernel/logs/solo-integration/rev-w2-choreo-pool-headroom.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w2_choreo_pool_headroom;
