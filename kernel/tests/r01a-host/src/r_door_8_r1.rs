@@ -56,7 +56,7 @@ mod tests {
     fn step75_mints_carry_rw_not_all() {
         let loader = read_anchor(LOADER);
         let step75 = loader
-            .find("retype_notification(sync.init_i2d_slot)")
+            .find("retype_notification_from(spec.untyped_source, sync.init_i2d_slot)") // Re-aim (w2-choreo-pool-headroom): retype source is the spec pool
             .expect("step 7.5 arm gone");
         let window = &loader[step75..step75 + 1500];
         assert_eq!(

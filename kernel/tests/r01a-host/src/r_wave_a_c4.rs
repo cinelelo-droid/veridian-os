@@ -114,7 +114,7 @@ mod tests {
             "pub fn start_domain_choreo(spec: &DriverDomainSpec)",
             "static CHOREO_PENDING",
             "fn choreo_arm(spec: &DriverDomainSpec) -> u64",
-            "pub fn deliver_bootcheck_choreo(child_root_slot: u64)",
+            "pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64)" /* Re-aim (w2-choreo-pool-headroom): the sweep takes the choreo pool from the spec */,
             "const CHOREO_DOORBELL_SLOT: u64 = 499;", /* Re-aim (slot-498): M-498-1 fix — doorbell off the grant-store band */
             "BOOTCHECK_CHOREO_DOORBELL_SLOT",
             "CHOREO_PENDING.fetch_or(bits, Ordering::Relaxed)",
@@ -164,10 +164,12 @@ mod tests {
             &flat(d),
             &[
                 "letmask=CHOREO_PENDING.load(Ordering::Relaxed);",
-                "retype_notification(CHOREO_DOORBELL_SLOT)==u64::MAX",
+                "retype_notification_from(untyped_source,CHOREO_DOORBELL_SLOT)==u64::MAX" /* Re-aim (w2-choreo-pool-headroom): doorbell retype on the spec-declared reserve pool */,
                 "cnode_copy(sync.init_i2d_slot,child_root_slot",
                 "cnode_copy(spec.cnode_slot,child_root_slot",
-                "cnode_move(spec.anchor_base+iasu64,child_root_slot,spec.anchor_base+iasu64,",
+                "retype_endpoint_from(untyped_source,CHOREO_RPC_SLOT)" /* Re-aim (w2-choreo-pool-headroom): §6/§2.4 — the anchor custody move became the RPC door + server; custody never crosses the boundary */,
+                "cnode_mint(CHOREO_RPC_SLOT,child_root_slot,BOOTCHECK_CHOREO_RPC_SLOT",
+                "choreo_rpc_threadas*const()asu64",
                 "cnode_copy(CHOREO_DOORBELL_SLOT,child_root_slot,veridian_shared::slot_layout::BOOTCHECK_CHOREO_DOORBELL_SLOT,",
                 "sys_signal(CHOREO_DOORBELL_SLOT,mask);",
             ],
@@ -176,12 +178,12 @@ mod tests {
         let main = read_anchor(INIT_MAIN);
         let prov = fn_body(&main, "fn provision_bootcheck_authority(");
         assert!(
-            prov.contains("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot);"),
+            prov.contains("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source);"),
             "the provision leg lost the choreo delivery"
         );
         let r01b3 = prov.find("BOOTCHECK_R01B3_MODE_SLOT").expect("r01b3 mint gone");
         let deliver = prov
-            .find("deliver_bootcheck_choreo(spec.cnode_slot)")
+            .find("deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source)")
             .expect("delivery call gone");
         assert!(r01b3 < deliver, "delivery must follow the r01b3 mint");
     }

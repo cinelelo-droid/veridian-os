@@ -1851,6 +1851,14 @@ pub struct DriverDomainSpec {
     /// Mint the bootstrap Untyped at child slot 1 (Minimal-root shape —
     /// the domain retypes its own objects: notifications, frames).
     pub grant_untyped: bool,
+    /// w2-choreo-pool-headroom: the init-root Untyped this domain's
+    /// untyped-backed budget draws from — every spawn-machinery retype
+    /// (TCB, root CNode, staged frames, sync/aux/service objects) and
+    /// the `grant_untyped` slot-1 mint alike. `CPTR_BOOTSTRAP_UNTYPED`
+    /// shares init's 4 MiB pool; `CPTR_FRAME_UNTYPED` is the reserved
+    /// pool the must-succeed choreo domain draws from — its budget
+    /// cannot be drained by other domains' in-domain retype floods.
+    pub untyped_source: u64,
     /// Declared device requests (≤ `DDENV_MAX_DEVICES`).
     pub requests: &'static [DomainDeviceRequest],
     /// 36.2 (P36-R4): the spec's declared child-CNode claim span — a
@@ -2175,6 +2183,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 3947,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         claim_span: VMM_CLAIM_SPAN,
         reserved_slot: None,
         requests: &[
@@ -2272,6 +2281,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 490,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The TCG test-device claim window is IoMem@32 + Interrupt@33
         // + handle@34 → [32,35). The driver additionally retypes its
         // own IRQ notification at 40 — declared so a grown window can
@@ -2338,6 +2348,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 400,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The grown 0x1800 claim window under P33's per-page mint is
         // 64..70 (5 IoMem pages + DEVICE_DMA authority + handle — no
         // ISA line: the record's line collides with the e1000's);
@@ -2452,6 +2463,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 300,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The stub claims the same e1000 record the vmm does → its
         // resolved window is the record's full extent at base 32
         // (68 IoMem pages + Interrupt + DEVICE_DMA + handle →
@@ -2514,6 +2526,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 832,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
         reserved_slot: None,
@@ -2572,6 +2585,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 643,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
         reserved_slot: None,
@@ -2620,6 +2634,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 934,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The platform claim IS the claim territory: IoPort@32 +
         // Interrupt@33 inside the declared span, defended by the same
         // check_window preflight.
@@ -2679,6 +2694,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 1199,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
         reserved_slot: None,
@@ -2787,6 +2803,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 1434,
         },
         grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
         reserved_slot: None,
@@ -2840,6 +2857,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 987,
         },
         grant_untyped: true,
+        // w2-choreo-pool-headroom: the choreo domain's whole
+        // untyped-backed budget (spawn machinery + slot-1 mint +
+        // doorbell) draws from the reserved FRAME pool, not the shared
+        // bootstrap pool — a must-succeed consumer gets flood-
+        // independent headroom (the ptvblk fixture's in-domain frame
+        // floods drain source 1 to free=0; the reserve carries only
+        // this domain's legs, so the choreo can never wedge on it).
+        untyped_source: CPTR_FRAME_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
         reserved_slot: None,
@@ -3153,13 +3178,17 @@ pub fn spawn_driver_domain(
 
     // 2. Child objects: TCB cap + radix-12 root CNode. The cnode
     //    cap lives in init's root at spec.cnode_slot — the claim's
-    //    target_cnode_cptr.
-    if retype_tcb(spec.tcb_slot) == u64::MAX {
+    //    target_cnode_cptr. w2-choreo-pool-headroom: every untyped-
+    //    backed retype below draws from `spec.untyped_source` — the
+    //    spec declares which init-root pool serves its whole budget
+    //    (objects + granted mint), so a must-succeed domain is never
+    //    at the mercy of the shared bootstrap pool's watermark.
+    if retype_tcb_from(spec.untyped_source, spec.tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
         spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
-    if retype_cnode_into(spec.cnode_slot, 12) == u64::MAX {
+    if retype_cnode_from_into(spec.untyped_source, spec.cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
         spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
@@ -3185,7 +3214,7 @@ pub fn spawn_driver_domain(
     }
     if spec.grant_untyped
         && cnode_mint(
-            CPTR_BOOTSTRAP_UNTYPED,
+            spec.untyped_source,
             spec.cnode_slot,
             1,
             // Re-aim (pm-register): SYS_RETYPE is the only verb
@@ -3326,7 +3355,7 @@ pub fn spawn_driver_domain(
                 spawn_unwind(spec, stage, 0, true);
                 return false;
             }
-            if retype_frame_4k_into(stage) == u64::MAX
+            if retype_frame_4k_from_into(spec.untyped_source, stage) == u64::MAX
                 || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE)
                     == u64::MAX
             {
@@ -3385,7 +3414,7 @@ pub fn spawn_driver_domain(
         // idiom before it becomes a domain stack page — a retyped
         // frame's phys bytes are whatever the pool last held (~16KB
         // of residual bytes per spawn otherwise).
-        if retype_frame_4k_into(stage) == u64::MAX
+        if retype_frame_4k_from_into(spec.untyped_source, stage) == u64::MAX
             || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE)
                 == u64::MAX
         {
@@ -3546,7 +3575,7 @@ pub fn spawn_driver_domain(
         spawn_unwind(spec, stage, claimed, true);
         return false;
     }
-    if retype_frame_4k_into(stage) == u64::MAX
+    if retype_frame_4k_from_into(spec.untyped_source, stage) == u64::MAX
         || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE) == u64::MAX
     {
         print("[loader] failed DDENV staging frame\n");
@@ -3586,8 +3615,8 @@ pub fn spawn_driver_domain(
     //      resident cap — so the door-8 holder census is enforced by
     //      rights, not by unexercised restraint.
     if let Some(sync) = spec.sync {
-        if retype_notification(sync.init_i2d_slot) == u64::MAX
-            || retype_notification(sync.init_d2i_slot) == u64::MAX
+        if retype_notification_from(spec.untyped_source, sync.init_i2d_slot) == u64::MAX
+            || retype_notification_from(spec.untyped_source, sync.init_d2i_slot) == u64::MAX
             || cnode_mint(
                 sync.init_i2d_slot,
                 spec.cnode_slot,
@@ -3658,7 +3687,7 @@ pub fn spawn_driver_domain(
     //    `reserved_slot`); the domain binds + configures + starts the
     //    thread itself.
     if let Some(aux) = &spec.aux_tcb {
-        if retype_tcb(aux.init_slot) == u64::MAX
+        if retype_tcb_from(spec.untyped_source, aux.init_slot) == u64::MAX
             || cnode_mint(
                 aux.init_slot,
                 spec.cnode_slot,
@@ -3726,7 +3755,7 @@ pub fn spawn_driver_domain(
             spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
-        if retype_endpoint(service.endpoint_slot) == u64::MAX
+        if retype_endpoint_from(spec.untyped_source, service.endpoint_slot) == u64::MAX
             || cnode_mint(
                 service.endpoint_slot,
                 spec.cnode_slot,
@@ -3739,7 +3768,7 @@ pub fn spawn_driver_domain(
             spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
-        if retype_tcb(service.provider_tcb_slot) == u64::MAX
+        if retype_tcb_from(spec.untyped_source, service.provider_tcb_slot) == u64::MAX
             || cnode_mint(
                 service.provider_tcb_slot,
                 spec.cnode_slot,
@@ -3752,7 +3781,7 @@ pub fn spawn_driver_domain(
             spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
-        if retype_endpoint(service.client_endpoint_slot) == u64::MAX
+        if retype_endpoint_from(spec.untyped_source, service.client_endpoint_slot) == u64::MAX
             || cnode_mint(
                 service.client_endpoint_slot,
                 spec.cnode_slot,
@@ -3769,7 +3798,7 @@ pub fn spawn_driver_domain(
         // notifications minted ALL into the domain band. They are the
         // pre-registration session's transport (latching bits ride out
         // any timing skew — nothing waits on an endpoint queue).
-        if retype_notification(service.req_notif_slot) == u64::MAX
+        if retype_notification_from(spec.untyped_source, service.req_notif_slot) == u64::MAX
             || cnode_mint(
                 service.req_notif_slot,
                 spec.cnode_slot,
@@ -3778,7 +3807,7 @@ pub fn spawn_driver_domain(
                 libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
-            || retype_notification(service.rsp_notif_slot) == u64::MAX
+            || retype_notification_from(spec.untyped_source, service.rsp_notif_slot) == u64::MAX
             || cnode_mint(
                 service.rsp_notif_slot,
                 spec.cnode_slot,
@@ -3791,7 +3820,7 @@ pub fn spawn_driver_domain(
             // the claim window delivered an Interrupt cap. 28.7/F-10:
             // unconditional by ruling (uniform band shape); inert when
             // unbound — one Notification object, documented bound.
-            || retype_notification(service.irq_notif_slot) == u64::MAX
+            || retype_notification_from(spec.untyped_source, service.irq_notif_slot) == u64::MAX
             || cnode_mint(
                 service.irq_notif_slot,
                 spec.cnode_slot,
@@ -3897,6 +3926,14 @@ const VFS_MBX_RSP_NOTIF: u64 = 493;
 /// sync-parked driver on its I2D wait. 499 is free by the full
 /// init-root census (r_slot_498 pins the band table).
 const CHOREO_DOORBELL_SLOT: u64 = 499;
+/// The custody RPC door + its server thread: literal 52 rides the
+/// registry pair's same-in-both-roots convention (bootcheck mints it
+/// at `BOOTCHECK_CHOREO_RPC_SLOT`); op tags ride word0 of the CALL.
+const CHOREO_RPC_SLOT: u64 = 52;
+const CHOREO_RPC_TCB: u64 = 53;
+const BOOTCHECK_CHOREO_RPC_SLOT: u64 = 52;
+const CHOREO_RPC_OP_CLAIM: u64 = 1;
+const CHOREO_RPC_OP_REVOKE: u64 = 2;
 
 /// The accumulated choreo program — `BOOTCHECK_CHOREO_*_BIT` arm bits
 /// (one per sync-carrying spec whose hooks ran) plus the pt request
@@ -4006,12 +4043,18 @@ pub fn start_domain_choreo(spec: &DriverDomainSpec) {
 /// program (`Notification` OR-accumulates, so pre-launch signals are
 /// latched anyway — the sweep signals once, deliberately, after the
 /// bundles land).
-pub fn deliver_bootcheck_choreo(child_root_slot: u64) {
+/// `untyped_source` is the doorbell's pool — the caller passes the
+/// bootcheck spec's declared source so the doorbell joins the choreo
+/// domain's own budget (w2-choreo-pool-headroom: the reserve pool,
+/// never the shared bootstrap pool the domain floods drain).
+pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64) {
     let mask = CHOREO_PENDING.load(Ordering::Relaxed);
     if mask == 0 {
         return;
     }
-    if crate::runtime::retype_notification(CHOREO_DOORBELL_SLOT) == u64::MAX {
+    if crate::runtime::retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)
+        == u64::MAX
+    {
         // slot-498 / M-498-1: LOUD — a pending program whose doorbell
         // cannot be planted leaves every sync-parked driver waiting on
         // I2D bits only this sweep signals (a permanent wedge). Report
@@ -4038,22 +4081,38 @@ pub fn deliver_bootcheck_choreo(child_root_slot: u64) {
             print("\n");
             continue;
         }
-        for i in 0..spec.requests.len() {
-            if cnode_move(
-                spec.anchor_base + i as u64,
-                child_root_slot,
-                spec.anchor_base + i as u64,
-            ) == u64::MAX
-            {
-                print("[init-choreo] anchor move failed for ");
-                print(spec.elf_name);
-                print("\n");
-                break;
-            }
-        }
+        // R0.8 §6/§2.4: claim anchors are non-delegable `Authority`
+        // caps and SYS_DEVICE_CLAIM admits only the SystemManager
+        // caller profile, so anchor custody never leaves init's root —
+        // the choreo drives its revoke/claim steps through the RPC
+        // door minted below, which resolves the same literal slots in
+        // init's root.
         print("[init-choreo] ");
         print(spec.elf_name);
         print(" bundle installed\n");
+    }
+    // The custody door: an endpoint the choreo CALLs for its
+    // claim/anchor-revoke steps (both are init-only verbs under §2.4
+    // and §6). WRITE-only into the doorbell domain — it issues, never
+    // receives; the literal is the same in both roots, the registry
+    // pair's convention. The server thread is spawned pre-READY so a
+    // pending program's first leg never wedges on an unserved door.
+    if retype_endpoint_from(untyped_source, CHOREO_RPC_SLOT) == u64::MAX
+        || cnode_mint(
+            CHOREO_RPC_SLOT,
+            child_root_slot,
+            BOOTCHECK_CHOREO_RPC_SLOT,
+            libveridian::types::CapRights::WRITE.0,
+            0,
+        ) == u64::MAX
+        || retype_tcb_from(untyped_source, CHOREO_RPC_TCB) == u64::MAX
+        || tcb_create(CHOREO_RPC_TCB, 0) == u64::MAX
+        || tcb_configure(CHOREO_RPC_TCB, choreo_rpc_thread as *const () as u64, 0, 0, 0)
+            == u64::MAX
+        || tcb_start(CHOREO_RPC_TCB) == u64::MAX
+    {
+        print("[init-choreo] FATAL: custody door provisioning failed - pending choreo program undelivered; sync-parked drivers wedge\n");
+        return;
     }
     // Deliver the doorbell copy at the bootcheck-root slot, then ring
     // the mask — still pre-READY, so the domain's probe-gated
@@ -4068,4 +4127,36 @@ pub fn deliver_bootcheck_choreo(child_root_slot: u64) {
         return;
     }
     sys_signal(CHOREO_DOORBELL_SLOT, mask);
+}
+
+/// The SystemManager half of the domain choreography: R0.8 §2.4 keeps
+/// SYS_DEVICE_CLAIM (and the §6 anchor custody it implies) gated to
+/// this profile, so the bootcheck choreo CALLs each custody step over
+/// the delivered endpoint — word0 selects the verb, the extra words
+/// carry the door's own args verbatim, and the reply word0 returns the
+/// raw result so the caller's Ok/Err mapping is unchanged. The slots
+/// resolve identically in init's root under the mirror convention.
+fn choreo_rpc_thread() -> ! {
+    let mut out = libveridian::types::RecvOutput::new();
+    recv_word(CHOREO_RPC_SLOT, &mut out);
+    loop {
+        let reply = match out.words[0] {
+            CHOREO_RPC_OP_CLAIM => {
+                match libveridian::syscalls::device_claim(
+                    out.words[1],
+                    out.words[2],
+                    out.words[3],
+                    out.words[4],
+                    out.words[5],
+                ) {
+                    Ok(generation) => generation,
+                    Err(code) => code,
+                }
+            }
+            CHOREO_RPC_OP_REVOKE => cnode_revoke(out.words[1]),
+            _ => u64::MAX,
+        };
+        let msg = libveridian::types::MessageRegisters::one_word(0, reply);
+        libveridian::syscalls::ipc_reply_recv(CHOREO_RPC_SLOT, &msg, &mut out, 0);
+    }
 }

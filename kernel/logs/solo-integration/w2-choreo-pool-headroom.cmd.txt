@@ -1,0 +1,66 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: a6ddd2b5 (origin/wave1/integration tip)
+BRANCH: feat/w2-choreo-pool-headroom
+VERDICT: the wave-1 recorded wedge — `[CAP] retype_into_slot: untyped
+  failure source=1 dest_slot=499 requested_type=Notification size_bits=6
+  count=1 base=0xc800000 watermark=4194304 size=4194304 free=0` →
+  `[init-choreo] FATAL: doorbell retype failed` — repaired by routing the
+  whole choreo domain's untyped-backed budget off the shared 4 MiB
+  bootstrap pool onto the slot-23 reserved FRAME pool via
+  `DriverDomainSpec.untyped_source`. The same fixture where the wedge
+  fired now carries the full choreo marker chain end to end.
+SCOPE: init/src/loader.rs (+untyped_source routing + the custody RPC
+  door: endpoint mint + choreo_rpc_thread server), init/src/runtime.rs
+  (retype_*_from variants), init/src/main.rs (provision passes
+  spec.untyped_source), init/src/pm_delegation.rs (PM spec decl),
+  bootcheck/src/choreo.rs (same-named custody-verb shims riding
+  SYS_CALL), bootcheck/src/main.rs (cap_present scratch revoke),
+  tools/run-r38-2-tcg.sh (VBLK same-line marker merge), pins +
+  grammar + evidence logs.
+
+CHAIN OF FOUR DEFECTS the one wedge hid (each was unreachable behind
+  the previous):
+  1. doorbell retype free=0 — the ptvblk in-domain flood drains the
+     shared pool before the must-succeed bootcheck spawn + doorbell.
+     Fix: untyped_source split (bootcheck → CPTR_FRAME_UNTYPED, the
+     reserve pool whose contract names must-succeed paths; the other
+     ten specs keep CPTR_BOOTSTRAP_UNTYPED; zero ABI drift).
+  2. cap_present one-shot scratch — the probe copy landed in
+     BOOTCHECK_PROBE_SCRATCH_SLOT and stayed, so the doorbell probe
+     after READY died on the occupied destination. Unreachable while
+     bootcheck never spawned. Fix: revoke the scratch after a landed
+     probe.
+  3. Authority anchors non-delegable — the sweep's custody
+     cnode_move is refused since cnode-gates (R0.8 §6); no
+     delegation path can ever carry a claim anchor across the
+     boundary.
+  4. SYS_DEVICE_CLAIM is SystemManager-gated — R0.8 §2.4 (the ABI
+     freeze row-70 text) admits the verb only from the SystemManager
+     root profile; bootcheck's root binds Minimal and no door
+     elevates it, so every choreo claim returned
+     SYS_ERR_CLAIM_INVALID (observed verbatim:
+     `re-claim err=18446744073709551600`). The ratified contract makes
+     the claim init's provisioning verb — the wave-a-c4 move placed
+     the legs where the contract can never admit them.
+  Fix for 3+4 — the custody door: deliver mints a WRITE-only
+  endpoint into bootcheck at literal 52 and spawns
+  choreo_rpc_thread init-side, which RECVs on the same literal and
+  executes `device_claim`/anchor `cnode_revoke` under its
+  SystemManager root (same literal slots resolve identically — the
+  spec mirror's one-literal-two-roots convention). Bootcheck's legs
+  keep verbatim call sites through same-named SYS_CALL shims; the
+  drain band stays a local SYS_CNODE_REVOKE (pending_reclaim drains
+  on any revoke door). No ABI drift — slot 52 is a per-root literal
+  and SYS_CALL/SYS_REPLY_RECV are existing doors.
+
+EVIDENCE: kernel/logs/tcg-dma-unmap-w2/ — tools/run-r38-2-tcg.sh
+  --run-root kernel/logs/tcg-dma-unmap-w2 --init-features ptvblk
+  --intremap 1 --smp 1 --repeat 3 --timeout 300 (QEMU-TCG, q35,
+  intel-iommu intremap=on, OVMF — the identical shape the wedge was
+  recorded on).
+PINS: kernel/tests/r01a-host/src/r_w2_choreo_pool_headroom.rs +
+  `pub mod r_w2_choreo_pool_headroom;` at lib.rs END + MODS/ROWS
+  admissions + TRACK-U END row `| w2-choreo-pool-headroom |`
+  (census 451→452).
+DOC: docs/tracku/W2_CHOREO_POOL_HEADROOM.md — problem verbatim,
+  root cause, rejected shapes, fix, before/after serial.

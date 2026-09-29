@@ -118,7 +118,7 @@ mod tests {
         // Re-aim (r3-nits): +2 — R-PFD-R3-2 doc line in pm_delegation.
         // Re-aim (pm-register): +9 — grant_untyped bootstrap untyped
         // re-derived to R|W|G + provenance comment in loader.rs.
-        assert_eq!(total, 6_141, "init/src total LoC drifted ({total})"); // Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param
+        assert_eq!(total, 6_249, "init/src total LoC drifted ({total})"); // Re-aim (w2-choreo-pool-headroom): +108 — loader +35 (untyped_source field + routing), runtime +16 (_from retype variants), pm_delegation +1 // Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"

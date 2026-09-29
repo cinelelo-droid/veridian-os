@@ -354,8 +354,9 @@ mod tests {
             "irq_notif_slot doc must carry the F-10 documented-inert ruling"
         );
         // The mint sits in the unconditional service chain.
+        // Re-aim (w2-choreo-pool-headroom): the irq-notif retype draws the spec pool.
         assert!(
-            loader.contains("retype_notification(service.irq_notif_slot)"),
+            loader.contains("retype_notification_from(spec.untyped_source, service.irq_notif_slot)"),
             "irq notif stays an unconditional mint"
         );
 

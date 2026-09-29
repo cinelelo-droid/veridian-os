@@ -300,13 +300,13 @@ mod tests {
         let loader = read_anchor(LOADER);
         let flat = flat(&loader);
         let tcb = flat
-            .find("retype_tcb(spec.tcb_slot)")
+            .find("retype_tcb_from(spec.untyped_source,spec.tcb_slot)") // Re-aim (w2-choreo-pool-headroom): retype source is the spec pool
             .expect("domain TCB retype");
         let cnode = flat
-            .find("retype_cnode_into(spec.cnode_slot,12)")
+            .find("retype_cnode_from_into(spec.untyped_source,spec.cnode_slot,12)") // Re-aim (w2-choreo-pool-headroom)
             .expect("domain radix-12 CNode retype");
         let stage_frames = flat[tcb..]
-            .find("retype_frame_4k_into(stage)")
+            .find("retype_frame_4k_from_into(spec.untyped_source,stage)") // Re-aim (w2-choreo-pool-headroom)
             .map(|p| p + tcb)
             .expect("staging frame retype inside spawn");
         let claim = flat

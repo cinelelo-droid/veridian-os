@@ -196,7 +196,7 @@ mod tests {
             "choreo sweep d2i copy source drifted");
         assert!(dbody.contains("cnode_copy(spec.cnode_slot, child_root_slot, spec.cnode_slot)"),
             "choreo sweep cnode-cap copy drifted");
-        assert!(dbody.contains("retype_notification(CHOREO_DOORBELL_SLOT)"),
+        assert!(dbody.contains("retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)"),
             "doorbell retype moved");
 
         // bootcheck consumes its copies: waits d2i (READ), signals i2d

@@ -231,7 +231,7 @@ mod tests {
         // arm is now FATAL — a dropped program wedges sync-parked
         // drivers on their I2D waits, so it may never read as clean.
         let retype = loader
-            .find("retype_notification(CHOREO_DOORBELL_SLOT)")
+            .find("retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)") // Re-aim (w2-choreo-pool-headroom): reserve-pool retype
             .expect("doorbell retype gone");
         let fail_arm = loader
             .find("[init-choreo] FATAL: doorbell retype failed")

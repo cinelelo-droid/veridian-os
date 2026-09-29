@@ -28,6 +28,7 @@
 //! read, at the same values (the provisioning sweep keys on the same
 //! literals, so a mirror that drifted would miss its caps).
 
+use crate::runtime::cnode_revoke as sys_cnode_revoke;
 use crate::runtime::*;
 use veridian_shared::slot_layout::{
     BOOTCHECK_CHOREO_DOORBELL_SLOT, BOOTCHECK_CHOREO_PT_BIT,
@@ -41,6 +42,62 @@ use veridian_shared::slot_layout::{
     BOOTCHECK_TCG_I2D_SLOT, BOOTCHECK_TCG_UART_IOPORT_SLOT,
     CHILD_CSPACE_VMM_AUTHORITY_SLOT,
 };
+/// The custody RPC door: R0.8 §2.4 admits SYS_DEVICE_CLAIM only from
+/// the SystemManager root profile and §6 makes every `Authority`
+/// claim anchor non-delegable, so neither custody verb can execute in
+/// this root — the delivery mints an endpoint here (literal 52, the
+/// registry pair's same-in-both-roots convention) that init's server
+/// thread RECVs, running the verb on init's root where the same
+/// literal slots resolve to the same caps. word0 selects the op; the
+/// extra words carry the door's args verbatim; the reply word0 is the
+/// raw result, so the call keeps the verb's own Ok/Err contract.
+const BOOTCHECK_CHOREO_RPC_SLOT: u64 = 52;
+const CHOREO_RPC_OP_CLAIM: u64 = 1;
+const CHOREO_RPC_OP_REVOKE: u64 = 2;
+
+fn choreo_rpc(op: u64, args: &[u64]) -> u64 {
+    let mut msg = libveridian::types::MessageRegisters::new();
+    msg.info.length = 1 + args.len();
+    msg.words[0] = op;
+    msg.words[1..1 + args.len()].copy_from_slice(args);
+    let mut out = libveridian::types::RecvOutput::new();
+    libveridian::syscalls::ipc_call(BOOTCHECK_CHOREO_RPC_SLOT, &msg, &mut out, 0);
+    out.words[0]
+}
+
+/// Anchor custody is init-side — every choreo anchor slot RPCs to
+/// init's door. The drain band stays local: those slots only exist to
+/// trip the kernel's pending_reclaim drain, which runs on ANY revoke
+/// door, so a local revoke on an empty slot carries the same drain.
+fn cnode_revoke(slot: u64) -> u64 {
+    if slot == SVC_DRAIN_SLOT || slot == PT_DRAIN_SLOT {
+        sys_cnode_revoke(slot)
+    } else {
+        choreo_rpc(CHOREO_RPC_OP_REVOKE, &[slot])
+    }
+}
+
+/// The SystemManager-gated verb, ridden over the RPC door — same five
+/// args, same literal slots, same Ok(gen)/Err(typed) contract as the
+/// door the call sites name.
+fn device_claim(
+    packed_target: u64,
+    target_cnode_cptr: u64,
+    base_slot: u64,
+    access: u64,
+    anchor_slot: u64,
+) -> Result<u64, u64> {
+    let word = choreo_rpc(
+        CHOREO_RPC_OP_CLAIM,
+        &[packed_target, target_cnode_cptr, base_slot, access, anchor_slot],
+    );
+    if word > u64::MAX - 64 {
+        Err(word)
+    } else {
+        Ok(word)
+    }
+}
+
 use veridian_shared::syscall_abi::{
     CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
     CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY,
@@ -436,7 +493,7 @@ fn tcg_choreo_thread() -> ! {
         req.namespace as u64,
         req.record_id,
     );
-    match libveridian::syscalls::device_claim(
+    match device_claim(
         packed,
         spec.cnode_slot,
         req.base_slot as u64,
@@ -544,7 +601,7 @@ fn svc_revoke_choreo_thread() -> ! {
     );
     let mut reclaimed: Option<u64> = None;
     for _ in 0..64 {
-        match libveridian::syscalls::device_claim(
+        match device_claim(
             packed,
             spec.cnode_slot,
             req.base_slot as u64,
@@ -689,8 +746,9 @@ fn pt_choreo_thread() -> ! {
         req.record_id,
     );
     let mut reclaimed: Option<u64> = None;
+    let mut reclaim_err: u64 = 0;
     for _ in 0..64 {
-        match libveridian::syscalls::device_claim(
+        match device_claim(
             packed,
             spec.cnode_slot,
             req.base_slot as u64,
@@ -701,7 +759,8 @@ fn pt_choreo_thread() -> ! {
                 reclaimed = Some(gen2);
                 break;
             }
-            Err(_) => {
+            Err(e) => {
+                reclaim_err = e;
                 let _ = cnode_revoke(PT_DRAIN_SLOT);
                 yield_now();
             }
@@ -734,8 +793,9 @@ fn pt_choreo_thread() -> ! {
                 );
                 let vblk_anchor = spec.anchor_base + spec.requests.len() as u64 + 1;
                 let mut vgen2: Option<u64> = None;
+                let mut verr: u64 = 0;
                 for _ in 0..64 {
-                    match libveridian::syscalls::device_claim(
+                    match device_claim(
                         vpacked,
                         spec.cnode_slot,
                         vreq.base_slot as u64,
@@ -746,7 +806,8 @@ fn pt_choreo_thread() -> ! {
                             vgen2 = Some(g);
                             break;
                         }
-                        Err(_) => {
+                        Err(e) => {
+                            verr = e;
                             let _ = cnode_revoke(PT_DRAIN_SLOT);
                             yield_now();
                         }
@@ -760,6 +821,9 @@ fn pt_choreo_thread() -> ! {
                     }
                     None => {
                         print("[init-pt] vblk re-claim FAILED\n");
+                        print("[init-pt] vblk re-claim err=");
+                        tcg_print_u64(verr);
+                        print("\n");
                     }
                 }
             }
@@ -792,7 +856,7 @@ fn pt_choreo_thread() -> ! {
                 let ranchor = spec.anchor_base + spec.requests.len() as u64 + ridx as u64;
                 let mut rgen2: Option<u64> = None;
                 for _ in 0..64 {
-                    match libveridian::syscalls::device_claim(
+                    match device_claim(
                         rpacked,
                         spec.cnode_slot,
                         rreq.base_slot as u64,
@@ -829,6 +893,9 @@ fn pt_choreo_thread() -> ! {
         }
         None => {
             print("[init-pt] re-claim FAILED\n");
+            print("[init-pt] re-claim err=");
+            tcg_print_u64(reclaim_err);
+            print("\n");
             choreo_idle();
         }
     }
