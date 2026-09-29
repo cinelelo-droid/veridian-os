@@ -11191,6 +11191,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
+        "r_rev_w7_sf_dma_unbind", /* Re-aim (rev-w7-sf-dma-unbind): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11817,6 +11818,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
+        "| rev-w7-sf-dma-unbind |", /* Re-aim (rev-w7-sf-dma-unbind): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14433,3 +14435,17 @@ pub mod r_corr_w6_sf_dma_program;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w7_sf_dma_unbind;
+
+// Lane `rev-w7-sf-dma-unbind` — hostile review of `w7-sf-dma-unbind`
+// (PR #88): every claim re-derived at source and re-executed on the
+// host model; verdict REVISE — 0c/0M/0m/2n. Findings:
+// F-W7DU-REV-1 (n) the dispatch arm drops frame.rdx though RDX=0
+// reserved-in is documented (sibling row-84 arm validates it);
+// F-W7DU-REV-2 (n) the cfg(test) arm counts stale claim tuples whose
+// SLPT record a domain-side SYS_DMA_UNMAP already retired. Pins at
+// kernel/tests/r01a-host/src/r_rev_w7_sf_dma_unbind.rs; review doc at
+// docs/reviews/REVIEW_W7_SF_DMA_UNBIND.md; sidecar at
+// kernel/logs/solo-integration/rev-w7-sf-dma-unbind.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w7_sf_dma_unbind;
