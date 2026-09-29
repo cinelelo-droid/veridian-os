@@ -128,7 +128,7 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
     for e in m.log.iter() {
         if let Event::PurgeHit { wait, seq, .. } = e {
             if let Some(w) = m.wait(*wait) {
-                if *seq != u64::MAX && w.seq != *seq {
+                if w.seq != *seq {
                     v.push((
                         "I4 purge-hit-wrong-instance",
                         format!("purge seq {} hit wait {} seq {}", seq, wait, w.seq),
@@ -193,9 +193,14 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
     }
 
     // ── I6: timeout never leaves deposited caps without contract ────
+    // `committed` is the contract: a CALL's reply wait keeps
+    // `caps_installed` from its send delivery — the caps transferred
+    // under the commit, so the reply phase's timeout is about the
+    // reply, not stranded caps. Only an UNCOMMITTED deposit timing
+    // out violates.
     for (id, w) in m.waits.iter().enumerate() {
         let Some(w) = w else { continue };
-        if w.state == WaitState::TimedOut && w.caps_installed {
+        if w.state == WaitState::TimedOut && w.caps_installed && !w.committed {
             v.push((
                 "I6 timeout-with-caps",
                 format!("wait {} timed out after deposit", id),

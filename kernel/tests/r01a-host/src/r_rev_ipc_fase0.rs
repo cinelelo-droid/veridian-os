@@ -282,27 +282,35 @@ mod tests {
         assert!(m.threads[0].flag_cancelled.is_some());
     }
 
-    /// The model's timer gate excludes Popped waits outright (verified
-    /// current truth): after the pop, TimerFire is not enabled —
-    /// production's drain would still mark the thread (its consult is
-    /// on the TCB, never the wait's queue position).
+    /// Re-aim (corr-ipc-fase0): the gate now admits Popped waits —
+    /// the drain's consult is on the THREAD, never the wait's queue
+    /// position (F-IPC0-REV-1 closed). This leg re-derives the fixed
+    /// shape on the model: the mark lands inside the commit window
+    /// and the commit recheck refuses the doomed delivery.
     #[test]
-    fn rev_model_timerfire_gate_excludes_popped_waits() {
+    fn rev_model_timerfire_gate_marks_popped_waits() {
         let mut m = Model::new();
         m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
         m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
         assert!(
-            !m.is_enabled(&Action::TimerFire { wait: 0 }),
-            "on this head the commit window is unmarkable — F-IPC0-REV-1"
+            m.is_enabled(&Action::TimerFire { wait: 0 }),
+            "the commit window is markable — the drain consults the thread"
         );
+        m.step(Action::TimerFire { wait: 0 });
+        assert!(m.wait(0).unwrap().marked_timeout);
+        m.step(Action::Revalidate { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Detached);
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::TimedOut);
     }
 
-    /// The model's `dead_link` splices a marked waiter before any pop
-    /// can hand it out: mark→pop is unexpressible. Verified current
-    /// truth — the send binds a fresh wait instead of popping w0.
+    /// Re-aim (corr-ipc-fase0): `dead_link` consults the bound
+    /// identity only, so mark→pop is expressible — the marked waiter
+    /// is handed out once and the commit recheck refuses it
+    /// (F-IPC0-REV-3 closed). Re-derived on the model.
     #[test]
-    fn rev_model_marked_waiter_is_never_handed_out() {
+    fn rev_model_marked_waiter_is_handed_out_once() {
         let mut m = Model::new();
         m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
         assert!(m.is_enabled(&Action::TimerFire { wait: 0 }));
@@ -310,17 +318,24 @@ mod tests {
         m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
         assert_eq!(
             m.wait(0).unwrap().state,
-            WaitState::Queued,
-            "the marked waiter is spliced/skipped, never popped — F-IPC0-REV-3"
+            WaitState::Popped,
+            "the marked waiter pops once — the commit leg refuses it"
         );
-        assert_eq!(m.waits.len(), 2, "the send binds instead of popping");
+        m.step(Action::Revalidate { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Detached);
+        m.step(Action::Consume { wait: 0 });
+        // A second send now binds — the doomed peer resolved, nothing
+        // live left to pop.
+        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert_eq!(m.waits.len(), 2);
     }
 
-    /// In the model the reply wait is born unarmed: a CALL delivery
-    /// into a bound receiver spawns the caller's queue-less reply wait
-    /// with `armed = false` — verified current truth (F-IPC0-REV-2).
+    /// Re-aim (corr-ipc-fase0): a CALL's reply wait is born ARMED —
+    /// production re-arms `arm_ipc_timeout_from_frame` before the
+    /// reply-wait block — so it can lapse like production
+    /// (F-IPC0-REV-2 closed). Re-derived on the model.
     #[test]
-    fn rev_model_reply_wait_is_born_unarmed() {
+    fn rev_model_reply_wait_is_born_armed() {
         let mut m = Model::new();
         m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
         m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call });
@@ -328,11 +343,11 @@ mod tests {
         m.step(Action::Deposit { wait: 0 });
         m.step(Action::Commit { wait: 0 });
         assert_eq!(m.waits.len(), 2, "the call spawns one reply wait");
-        assert!(!m.wait(1).unwrap().armed);
-        assert!(m.wait(1).unwrap().committed);
+        assert!(m.wait(1).unwrap().armed);
+        assert!(!m.wait(1).unwrap().committed);
         assert!(
-            !m.is_enabled(&Action::TimerFire { wait: 1 }),
-            "the reply wait can never time out on this head"
+            m.is_enabled(&Action::TimerFire { wait: 1 }),
+            "the reply wait carries a deadline — it can lapse"
         );
     }
 

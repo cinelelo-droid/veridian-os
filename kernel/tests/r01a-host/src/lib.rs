@@ -2440,7 +2440,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_mint_revoke_and_slot_reuse_use_real_cnode_and_cdt() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         let source = Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0x44);
         space
@@ -2488,7 +2488,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_and_mint_fail_without_partial_cdt_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -2518,7 +2518,7 @@ mod tests {
 
     #[test]
     fn cspace_authorization_failures_and_rights_reduction_use_real_operations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -2599,7 +2599,7 @@ mod tests {
 
     #[test]
     fn cspace_move_checks_destination_before_removing_source() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -2636,7 +2636,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -2683,7 +2683,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         let cdt_before = CDT.lock().count();
         assert_eq!(
@@ -2732,7 +2732,7 @@ mod tests {
 
     #[test]
     fn cspace_ipc_sender_resolution_validates_each_cptr_without_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, _receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -2771,7 +2771,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_uses_a_capability_snapshot_not_a_later_source_slot_value() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -2810,7 +2810,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_rejects_a_snapshot_revoked_before_commit() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -2829,7 +2829,7 @@ mod tests {
 
     #[test]
     fn ipc_transaction_detects_a_destination_conflict_without_overwrite() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -2856,7 +2856,7 @@ mod tests {
 
     #[test]
     fn equal_cptr_values_are_resolved_within_the_selected_cspace_only() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root_a, _receiver) = fresh_cap_space();
         let root_b = space.test_create_cnode(5).expect("second CSpace root");
         space
@@ -2895,7 +2895,7 @@ mod tests {
 
     #[test]
     fn ipc_endpoint_preserves_fifo_queue_links_and_message_badge() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -2950,7 +2950,7 @@ mod tests {
 
     #[test]
     fn ipc_receiver_queue_delivers_without_leaving_a_stale_link() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         install_thread(0);
         install_thread(1);
@@ -2979,7 +2979,7 @@ mod tests {
 
     #[test]
     fn ipc_rendezvous_interleavings_are_fifo_and_leave_no_queue_membership() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut permutations = Vec::new();
         let mut values = [0usize, 1, 2, 3];
         fn permute(values: &mut [usize], start: usize, output: &mut Vec<[usize; 4]>) {
@@ -3049,7 +3049,7 @@ mod tests {
 
     #[test]
     fn ipc_and_notification_cleanup_is_idempotent_for_missing_and_waiting_threads() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -3094,7 +3094,7 @@ mod tests {
     /// behind it ("queued sends decay").
     #[test]
     fn ipc_stale_link_repush_corrupts_both_endpoint_queues() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -10906,6 +10906,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
+        "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11595,6 +11596,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
+        "| corr-ipc-fase0 |", /* Re-aim (corr-ipc-fase0): this lane's ledger row admitted sorted */
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
@@ -14559,3 +14561,22 @@ pub mod r_rev_w6_dma_bind_perms;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w6_dma_bind_perms;
+
+// `r_corr_ipc_fase0` — the ipc-fase0 corrective leg closing
+// REVIEW_IPC_FASE0's REVISE 0c/0M/3m/4n (MODEL lane: zero kernel/src
+// production bytes): TimerFire's consult admits `Popped` waits so the
+// pop→revalidate window is markable (F-IPC0-REV-1), reply waits are
+// born armed (`!committed || reply` exempt — F-IPC0-REV-2),
+// `dead_link` consults gen/occupied/`bound_wait` only so a marked
+// waiter is handed out once (F-IPC0-REV-3), `pending_err` resolves
+// the new terminal `Erred` (F-IPC0-REV-4), doc-cell corrections
+// (F-IPC0-REV-5/6), and dead arms purged (F-IPC0-REV-7) — plus the
+// explorer-forced mid-delivery consume teardown (`peer.in_flight` +
+// `RevalidateFail`) and the I6 `!committed` consult. Pins at
+// kernel/tests/r01a-host/src/r_corr_ipc_fase0.rs; lane doc at
+// docs/tracku/CORR_IPC_FASE0.md; review addendum in
+// docs/reviews/REVIEW_IPC_FASE0.md; sidecar at
+// kernel/logs/solo-integration/corr-ipc-fase0.cmd.txt. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_ipc_fase0;

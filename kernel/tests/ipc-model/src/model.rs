@@ -9,7 +9,10 @@
 //! model-internal structural state: the waiter's node is unlinked but
 //! the owner stays blocked — production reaches it when a delivery
 //! aborts post-pop or when a CALL sender re-blocks for the reply (the
-//! reply wait is queue-less, resolved by the reply link).
+//! reply wait is queue-less, resolved by the reply link). `Erred` is
+//! the second internal resolution: the `pending_send_error` wake — a
+//! deposit-rejected send resolves to its typed error, not to
+//! `Delivered`.
 //!
 //! ## Locks
 //!
@@ -81,6 +84,10 @@ pub enum WaitState {
     Cancelled,
     Destroyed,
     TimedOut,
+    /// Model-internal resolution: the `pending_send_error` wake — the
+    /// send/call's deposit was rejected pre-commit, so the waiter
+    /// resolves to the typed error rather than a delivery.
+    Erred,
 }
 
 impl WaitState {
@@ -104,6 +111,7 @@ impl WaitState {
                 | WaitState::Cancelled
                 | WaitState::Destroyed
                 | WaitState::TimedOut
+                | WaitState::Erred
         )
     }
 }
@@ -168,8 +176,8 @@ pub struct Purge {
     pub thread: Tid,
     /// Object identity captured at stamp time (`blocked_on`).
     pub on: Obj,
-    /// Wait-instance key captured at stamp time (`ipc_block_seq`).
-    /// `u64::MAX` = seq-blind (suspend path consults `blocked_on` only).
+    /// Wait-instance key captured at stamp time (`ipc_block_seq`) — a
+    /// rebind stamps a fresh seq, so a stale purge refuses.
     pub seq: Seq,
     /// The wait the purge was stamped for — bookkeeping for the audit.
     pub stamped_for: WaitId,
@@ -401,17 +409,16 @@ impl Model {
         }
     }
 
-    /// A linked node whose owner can no longer be delivered against —
-    /// dead links `pop_*` skips (production pops consult `state` +
-    /// `dying`; marked/cancelled/suspended owners are dead links).
-    fn dead_link(&self, w: &Wait) -> bool {
+    /// A linked node whose owner's CURRENT binding no longer names it
+    /// — dead links `pop_*` skips. Production's pop consults
+    /// `is_bound_here` (`blocked_on` == this object) + `dying` ONLY:
+    /// wake marks (`ipc_timed_out`, `ipc_wait_cancelled`, the
+    /// Suspended run-state) do NOT unpop — the doomed peer is handed
+    /// out exactly once and refused at the commit recheck
+    /// (`|| tcb.ipc_timed_out`).
+    fn dead_link(&self, id: WaitId, w: &Wait) -> bool {
         let t = &self.threads[w.owner];
-        w.owner_gen != t.generation
-            || !t.occupied
-            || t.run != RunState::Blocked
-            || w.marked_timeout
-            || t.flag_destroyed.is_some()
-            || t.flag_cancelled.is_some()
+        w.owner_gen != t.generation || !t.occupied || t.bound_wait != Some(id)
     }
 
     /// Locks this action's hold needs — used only for single-step
@@ -465,8 +472,12 @@ impl Model {
                     .notifs[notif]
                     .wait_q
                     .iter()
-                    .filter_map(|id| self.wait(*id))
-                    .find(|w| !self.dead_link(w))
+                    .find(|id| {
+                        self.wait(**id)
+                            .map(|w| !self.dead_link(**id, w) && !w.state.terminal())
+                            .unwrap_or(false)
+                    })
+                    .and_then(|id| self.wait(*id))
                 {
                     l = l.t(w.owner);
                 }
@@ -603,9 +614,19 @@ impl Model {
             Action::FirePurge { idx } => idx < self.purges.len(),
             Action::TimerFire { wait } => match self.wait(wait) {
                 Some(w) => {
-                    (w.state == WaitState::Queued || w.state == WaitState::Detached)
-                        && w.armed
-                        && !w.committed
+                    // The drain consults the THREAD only —
+                    // `state ∈ {BlockedOnSend, BlockedOnReceive}` +
+                    // `(ipc_deadline, ipc_wait_seq)` — so a mark lands
+                    // anywhere the owner is still blocked-on the wait:
+                    // queued, mid-commit-window (Popped), or a
+                    // queue-less reply wait (Detached). Validated /
+                    // Deposited exist only inside the commit hold,
+                    // which serializes the drain out.
+                    matches!(
+                        w.state,
+                        WaitState::Queued | WaitState::Popped | WaitState::Detached
+                    ) && w.armed
+                        && (!w.committed || w.reply)
                         && !w.marked_timeout
                         && self.threads[w.owner].run == RunState::Blocked
                         && self.threads[w.owner].bound_wait == Some(wait)
@@ -708,7 +729,6 @@ impl Model {
                 && th.bound_wait.is_none()
                 && th.in_flight.is_none()
                 && usize::from(self.attempts) < MAX_ATTEMPTS
-                && (self.waits.len() < MAX_WAITS || true)
             {
                 for e in 0..N_ENDPOINTS {
                     if !self.endpoints[e].alive {
@@ -770,23 +790,25 @@ impl Model {
         for (id, w) in self.waits.iter().enumerate() {
             let Some(w) = w else { continue };
             match w.state {
-                WaitState::Queued | WaitState::Detached => {
-                    // armed deadline fires only while the event still
-                    // names this wait instance — the drain's
-                    // `ipc_wait_seq == evt.wait_seq` consult. A stale
-                    // event (owner rebound, suspended, consumed, or
-                    // committed) dies unmatched.
+                // The markable surface: queued, popped-but-uncommitted
+                // (the commit window — the drain consults the thread,
+                // never the queue position), and queue-less reply
+                // waits. A stale event (owner rebound, suspended,
+                // consumed, or a send-side wait already committed)
+                // dies unmatched — the `ipc_wait_seq == evt.wait_seq`
+                // consult.
+                WaitState::Queued | WaitState::Popped | WaitState::Detached => {
                     if w.armed
-                        && !w.committed
+                        && (!w.committed || w.reply)
                         && !w.marked_timeout
                         && self.threads[w.owner].run == RunState::Blocked
                         && self.threads[w.owner].bound_wait == Some(id)
                     {
                         push(Action::TimerFire { wait: id });
                     }
-                }
-                WaitState::Popped => {
-                    push(Action::Revalidate { wait: id });
+                    if w.state == WaitState::Popped {
+                        push(Action::Revalidate { wait: id });
+                    }
                 }
                 WaitState::Validated => {
                     if w.caps > 0 {
@@ -890,7 +912,7 @@ impl Model {
             .copied()
             .find(|id| {
                 self.wait(*id)
-                    .map(|w| !self.dead_link(w) && !w.state.terminal())
+                    .map(|w| !self.dead_link(*id, w) && !w.state.terminal())
                     .unwrap_or(false)
             })
     }
@@ -902,7 +924,7 @@ impl Model {
             .copied()
             .find(|id| {
                 self.wait(*id)
-                    .map(|w| !self.dead_link(w) && !w.state.terminal())
+                    .map(|w| !self.dead_link(*id, w) && !w.state.terminal())
                     .unwrap_or(false)
             })
     }
@@ -1208,6 +1230,12 @@ impl Model {
             wm.gen_at_commit = Some(gen_at_commit);
             wm.marked_timeout = false; // commit disarms the deadline consult
             if call_reblock {
+                // CALL sender re-blocks: the wait becomes the caller's
+                // queue-less reply wait; the receiver records the
+                // debt. The reply phase keeps the deadline armed —
+                // production re-arms `arm_ipc_timeout_from_frame`
+                // before `block_current(BlockedOnReceive)`
+                // (syscall/mod.rs), so the reply wait can lapse.
                 wm.state = WaitState::Detached;
                 wm.reply = true;
                 wm.linked = false;
@@ -1253,7 +1281,7 @@ impl Model {
                     dir: Dir::Wait,
                     state: WaitState::Detached,
                     linked: false,
-                    armed: false,
+                    armed: true,
                     caps: 0,
                     reply: true,
                     is_call: false,
@@ -1262,7 +1290,9 @@ impl Model {
                     peer_gen: Some(self.threads[owner].generation),
                     caps_installed: false,
                     installed_on: None,
-                    committed: true,
+                    // born mid-commit: the reply leg's own commit is
+                    // `reply_deliver`, still ahead of it.
+                    committed: false,
                     gen_at_commit: Some(gen_at_commit),
                     marked_timeout: false,
                     copyout_ok: None,
@@ -1312,11 +1342,29 @@ impl Model {
             // F-SCH-REV-1-4: a committed install outranks the cancel
             // flag — the flag is consumed stale and the payload stands.
             if th.pending.is_some() { WaitState::Delivered } else { WaitState::Cancelled }
-        } else if th.pending == Some(w) || th.pending_err.is_some() {
+        } else if th.pending == Some(w) {
             WaitState::Delivered
+        } else if th.pending_err.is_some() {
+            // the `pending_send_error` wake — a typed error, not a
+            // delivery.
+            WaitState::Erred
         } else {
             unreachable!("consume enabled without a resolution");
         };
+        // A mid-delivery consume: the owner's own resolution wins and
+        // the in-flight peer's commit-leg recheck is refused on the
+        // same evidence (post-consume the owner is unbound / unflagged
+        // — `tcb.state != expected_state` fails either way). Tear the
+        // doomed delivery down with it.
+        if wait.state == WaitState::Popped {
+            if let Some(peer) = wait.peer {
+                self.threads[peer].in_flight = None;
+                self.log.push(Event::RevalidateFail { wait: w });
+            }
+            if matches!(self.hold, Some(Hold::Commit { wait: hw, .. }) if hw == w) {
+                self.hold = None;
+            }
+        }
         let th = &mut self.threads[t];
         th.pending = None;
         th.pending_err = None;
@@ -1368,7 +1416,7 @@ impl Model {
         let hit = th
             .bound_wait
             .and_then(|w| self.wait(w))
-            .filter(|w| w.on == p.on && (p.seq == u64::MAX || w.seq == p.seq))
+            .filter(|w| w.on == p.on && w.seq == p.seq)
             .map(|w| (w.on, w.seq));
         match hit {
             Some((on, _seq)) => {
@@ -1394,9 +1442,13 @@ impl Model {
     /// commit hold exactly as production allows.
     fn suspend(&mut self, t: Tid) {
         let bound = self.threads[t].bound_wait;
+        // The reply phase is unresolved even though the send-side
+        // commit ran — a reply-blocked caller cancels like any other
+        // bound wait (production's `reply_thread.is_none()` on the
+        // suspended caller).
         let committed = bound
             .and_then(|w| self.wait(w))
-            .map(|w| w.committed)
+            .map(|w| w.committed && !w.reply)
             .unwrap_or(false);
         let wait_seq = bound.and_then(|w| self.wait(w).map(|w| w.seq));
         let linked = bound
@@ -1497,7 +1549,7 @@ impl Model {
         // splice dead links off the head exactly like pop_wait.
         while let Some(&id) = self.notifs[n].wait_q.first() {
             let w = self.wait(id).unwrap().clone();
-            if self.dead_link(&w) || w.state.terminal() {
+            if self.dead_link(id, &w) || w.state.terminal() {
                 self.notifs[n].wait_q.remove(0);
                 self.wait_mut(id).unwrap().linked = false;
                 continue;

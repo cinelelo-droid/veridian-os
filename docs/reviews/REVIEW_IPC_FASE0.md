@@ -155,3 +155,35 @@ invariants on the states it does reach.
   rev-side lock-takers use `into_inner()`). Zero behavioral failures:
   every non-defect panic is the census literal or the poison.
   Integrator-owned — re-aimed at merge, not chased.
+
+## Corrective addendum — `corr/ipc-fase0`
+
+All seven findings Closed at the corr head (`rev/ipc-fase0` ∪
+`wave1/integration`). MODEL lane — fixes land in
+`kernel/tests/ipc-model/` + harness/doc cells; zero `kernel/src`
+production bytes (R0_14 `**total**` re-derived live in the corr pin).
+
+| Finding | Verdict | Closure |
+|---|---|---|
+| F-IPC0-REV-1 (m) | **Closed** | `TimerFire` admits `Popped` waits (both gates); the mark lands in the pop→revalidate window, `revalidate`'s marked/flag consults are live, owner resolves `TimedOut`. Two surfacing fixes the explorer forced: `consume` mid-window tears down the peer's `in_flight` + `Commit` hold (logs `RevalidateFail`), and `suspend` exempts `reply` waits from the `committed` consult. |
+| F-IPC0-REV-2 (m) | **Closed** | `spawn_reply_wait` emits `armed: true, committed: false`; the morphed `call_reblock` form keeps `committed` (I1 evidence) — both lapse via `(!committed \|\| reply)` and suspend's `committed && !reply`. The failed-`reply_deliver` wedge is gone (the armed deadline now lapses the bound wait). |
+| F-IPC0-REV-3 (m) | **Closed** | `dead_link(id, w)` consults gen/occupied/`bound_wait` only (production pop: `is_bound_here` + `dying`); the marked waiter pops once and the recheck refuses — the corr pin drives it both ways (marked + suspended). |
+| F-IPC0-REV-4 (n) | **Closed** | `consume` splits: `pending` → `Delivered`, `pending_err` → new terminal model-internal `WaitState::Erred` (`SYS_ERR_IPC_COPYOUT`). |
+| F-IPC0-REV-5 (n) | **Closed** | `IPC_FASE0.md` Kani cell → unwind 24 + real proof names. |
+| F-IPC0-REV-6 (n) | **Closed** | TRACK-U `| ipc-fase0 |` pins cell → 12 testes / 9 interleavings / unwind 24, amended in place. |
+| F-IPC0-REV-7 (n) | **Closed** | `p.seq == u64::MAX` arm + `MAX_WAITS \|\| true` tautology + explorer's stale-seq carve-out removed. |
+
+Explorer-forced follow-on (not a named finding): I6 audits
+`w.caps_installed && !w.committed` — a reply wait's send-phase caps
+committed, so its reply-phase `TimedOut` is no violation; the
+unrefined check flagged 1,614 states in `explore_bounded(400_000)`,
+all the same morphed-reply-lapse shape.
+
+Corr conventions: `kernel/tests/r01a-host/src/r_corr_ipc_fase0.rs`
+(12 tests — 8 directed model legs + source re-derivation + addendum
++ bookkeeping), `pub mod r_corr_ipc_fase0;` at lib.rs END + sorted
+MODS/ROWS admits, TRACK-U `| corr-ipc-fase0 |` END row + impl/rev
+Evidence amendments, the seven `defect_*` pins flipped green
+untouched, the three defect-truth `rev_*` legs re-aimed (renamed) to
+post-fix truth, `r_ipc_fase0`'s END-row pin hatched, sidecar at
+`kernel/logs/solo-integration/corr-ipc-fase0.cmd.txt`.

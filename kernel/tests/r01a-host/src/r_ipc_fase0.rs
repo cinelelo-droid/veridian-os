@@ -113,7 +113,7 @@ mod tests {
     // ---------------------------------------------------------------
     #[test]
     fn directed_timeout_mark_then_purge_blocks_the_delivery() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..3 {
             install(i);
@@ -150,7 +150,7 @@ mod tests {
     /// is the syscall layer's `ipc_timed_out` consult (anchor-pinned).
     #[test]
     fn directed_delivery_pop_before_timeout_purge_hands_out_once() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..3 {
             install(i);
@@ -181,7 +181,7 @@ mod tests {
     // ---------------------------------------------------------------
     #[test]
     fn directed_cancel_mark_before_purge_unlinks_the_waiter() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..3 {
             install(i);
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn directed_delivery_then_cancel_mark_is_instance_isolated() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..3 {
             install(i);
@@ -237,7 +237,7 @@ mod tests {
     /// can never name it.
     #[test]
     fn directed_cancelled_waiter_cannot_rebind_until_consumed() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..3 {
             install(i);
@@ -278,7 +278,7 @@ mod tests {
     // ---------------------------------------------------------------
     #[test]
     fn directed_destroy_drains_each_waiter_exactly_once() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..4 {
             install(i);
@@ -310,7 +310,7 @@ mod tests {
     /// the commit leg re-checks.
     #[test]
     fn directed_recycled_slot_fails_the_commit_recheck() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..3 {
             install(i);
@@ -338,7 +338,7 @@ mod tests {
     // ---------------------------------------------------------------
     #[test]
     fn directed_rebound_waiter_is_unreachable_from_the_stale_queue() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..4 {
             install(i);
@@ -390,7 +390,7 @@ mod tests {
     // ---------------------------------------------------------------
     #[test]
     fn directed_signal_wakes_each_queued_waiter_once() {
-        let _serial = TEST_LOCK.lock().expect("lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         for i in 0..3 {
             install(i);
@@ -519,7 +519,9 @@ mod tests {
             .last()
             .expect("tracker has rows");
         assert!(
-            last_data_row.starts_with("| ipc-fase0 |"),
+            last_data_row.starts_with("| ipc-fase0 |")
+                || crate::successor_admits(last_data_row),
+            /* Re-aim (corr-ipc-fase0): successor END rows admitted */
             "the lane's row is the END row: {last_data_row}"
         );
         // Sidecar carries the gate section grammar.
