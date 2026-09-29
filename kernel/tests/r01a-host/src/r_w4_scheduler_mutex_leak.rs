@@ -414,7 +414,7 @@ mod tests {
         // Central recount cell re-based on this head (+37 kernel/src
         // LoC, all in sched/scheduler.rs).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"153_459\" /* Re-aim (corr-w5-sharedframe-uc-iomem): +104 kernel/src LoC — merged tip union + corr space.rs legs */"),
+            lib.contains("\"recount:kernel_loc\" => \"153_515\" /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */"),
             "central recount cell not re-based to this head"
         );
         let sidecar = read_anchor(SIDECAR);
@@ -427,7 +427,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): merged-tip census */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */,
+            rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): merged-tip census */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */,
             "TRACK-U row census drifted"
         );
     }

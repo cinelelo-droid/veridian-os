@@ -7012,12 +7012,23 @@ impl CapabilitySpace {
     /// `SYS_SHAREDFRAME_MAP` against whatever the gmem's interval table
     /// maps then. `len_pages` is bounded by `SHAREDFRAME_MAX_PAGES`; the
     /// derived cap's rights are the A-19-4 child mask —
-    /// `created_cap_rights(SharedFrame, gmem_cap.rights)` — so a
-    /// READ-only gmem cap yields a READ-only window.
+    /// `created_cap_rights(SharedFrame, src_cap.rights)` — so a
+    /// READ-only source cap yields a READ-only window.
+    ///
+    /// A-D1-6: the source cptr also admits a GRANT-held `SharedFrame`
+    /// cap — a window delegates a sub-window to its own delegatee. The
+    /// child span is confined inside the parent window's
+    /// `[gpa_base, gpa_end)`, re-binds the parent's bound gmem verbatim
+    /// (generation-exact — a recycled gmem refuses even while the
+    /// parent window itself stays live), and re-checks the bound
+    /// gmem's CURRENT committed coverage. The CDT edge hangs off the
+    /// parent window cap, so revocation cascades gmem → window →
+    /// nested window; the child's rights are the same child mask over
+    /// the parent's rights.
     pub(crate) fn sharedframe_derive(
         &mut self,
         root_cnode: ObjectHandle,
-        gmem_cptr: u64,
+        src_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
         gpa_base: u64,
@@ -7027,17 +7038,48 @@ impl CapabilitySpace {
             return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
         }
         let root_cnode_id = root_cnode.id;
-        let gmem_cap = self
-            .lookup_slot_cap(root_cnode_id, gmem_cptr)
-            .ok_or(VmmError::GmemNotFound)?;
-        if gmem_cap.cap_type != CapType::GuestMemory || !gmem_cap.has_right(CapRights::GRANT) {
+        let src_cap = self
+            .lookup_slot_cap(root_cnode_id, src_cptr)
+            .ok_or(VmmError::CapSpace("shared-frame src cap not found"))?;
+        if !matches!(src_cap.cap_type, CapType::GuestMemory | CapType::SharedFrame)
+            || !src_cap.has_right(CapRights::GRANT)
+        {
             return Err(VmmError::CapSpace(
-                "shared-frame derive requires a GuestMemory cap with GRANT",
+                "shared-frame derive requires a GuestMemory or SharedFrame cap with GRANT",
             ));
         }
-        Self::require_valid_cdt(&gmem_cap)?;
-        if !self.cap_names_live_object(&gmem_cap) {
-            return Err(VmmError::CapSpace("guest-memory cap is stale"));
+        Self::require_valid_cdt(&src_cap)?;
+        if !self.cap_names_live_object(&src_cap) {
+            return Err(VmmError::CapSpace("shared-frame derive source cap is stale"));
+        }
+
+        // A-D1-6: the source cap names the window's binding — a
+        // GuestMemory cap binds that gmem directly; a SharedFrame cap
+        // re-binds the parent's bound gmem verbatim and confines the
+        // child window inside the parent's span.
+        let (gmem_handle, parent_span) = if src_cap.cap_type == CapType::SharedFrame {
+            let parent = self
+                .sharedframe_object(src_cap.object_ref)
+                .ok_or(VmmError::CapSpace("shared-frame parent window is stale"))?;
+            (
+                parent.gmem_handle(),
+                Some((parent.gpa_base(), parent.gpa_end())),
+            )
+        } else {
+            (
+                ObjectHandle {
+                    id: src_cap.object_ref,
+                    generation: src_cap.object_gen,
+                },
+                None,
+            )
+        };
+        // The bound gmem must be live — the same generation-exact
+        // consult the map door carries. On the GuestMemory leg this is
+        // already implied by the source cap's liveness; on the nested
+        // leg a parent window can outlive a recycled gmem.
+        if !self.slot_matches_handle(CapType::GuestMemory, gmem_handle) {
+            return Err(VmmError::GmemNotFound);
         }
 
         // F-VMM-1-1: same canonical gpa bound the map doors carry —
@@ -7053,6 +7095,16 @@ impl CapabilitySpace {
         }
         vm::gpa_range_within_limit(gpa_base, len_pages * 4096)?;
 
+        // A-D1-6: a nested window is confined inside its parent's
+        // span — delegation narrows, never widens.
+        if let Some((parent_base, parent_end)) = parent_span {
+            if gpa_base < parent_base || gpa_base + len_pages * 4096 > parent_end {
+                return Err(VmmError::InvalidMapping(
+                    "nested shared-frame window escapes the parent window's span",
+                ));
+            }
+        }
+
         // The window must sit inside the bound gmem's committed
         // coverage — every 4 KiB page of the span must be backed by a
         // committed interval NOW, of either class: a non-UC interval is
@@ -7061,9 +7113,9 @@ impl CapabilitySpace {
         // mix both classes; the per-page memory type is decided at map
         // time). A hole still derives a window that could only fail at
         // map time. Bounded: ≤524288 pages × interval count.
-        let gmem = self
-            .gmem_object(gmem_cap.object_ref)
-            .ok_or(VmmError::GmemNotFound)?;
+        let Some(gmem) = self.gmem_object(gmem_handle.id) else {
+            return Err(VmmError::GmemNotFound);
+        };
         for page in 0..len_pages {
             let gpa = gpa_base + page * 4096;
             let covered = gmem.mappings.iter().any(|iv| iv.covers_gpa(gpa));
@@ -7083,14 +7135,16 @@ impl CapabilitySpace {
         // The CDT edge is derived before the registry object is
         // stamped — a failed edge derive refuses the door with nothing
         // committed (the edge names the parent cap only, so it needs
-        // no object handle).
-        let (cdt_node, cdt_gen) = Self::derive_cdt_node(gmem_cap.cdt_node, gmem_cap.cdt_gen)
+        // no object handle). A-D1-6: on the nested leg the edge hangs
+        // off the parent window cap — revocation of the parent window
+        // sweeps every window derived from it.
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(src_cap.cdt_node, src_cap.cdt_gen)
             .map_err(VmmError::CapSpace)?;
 
         let handle = self
             .alloc_sharedframe(SharedFrameObject::new(
-                gmem_cap.object_ref,
-                gmem_cap.object_gen,
+                gmem_handle.id,
+                gmem_handle.generation,
                 gpa_base,
                 len_pages as u32,
                 root_cnode,
@@ -7098,7 +7152,7 @@ impl CapabilitySpace {
             .map_err(VmmError::CapSpace)?;
         let mut sf_cap = Capability::for_object(
             CapType::SharedFrame,
-            created_cap_rights(CapType::SharedFrame, gmem_cap.rights),
+            created_cap_rights(CapType::SharedFrame, src_cap.rights),
             handle,
         );
         sf_cap.cdt_node = cdt_node;

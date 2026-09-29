@@ -640,7 +640,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 486 /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */,
+            rows, 489 /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */,
             "TRACK-U row census drifted"
         );
     }

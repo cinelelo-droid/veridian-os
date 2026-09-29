@@ -241,7 +241,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -302,15 +302,10 @@ mod tests {
 
     /// (c) Contiguity is VERIFIED, not claimed by the interval table:
     /// a real 512-iteration loop re-resolves every page through the
-    /// CURRENT interval table and demands the run be exactly
-    /// `first + i·4096` under ONE memory type — Re-aim
-    /// (w5-sharedframe-uc-iomem): A-D1-6 made resolution class-blind
-    /// (`iv.uc` is carried into `(hpa, uc)`, no longer filtered out);
-    /// the huge leg gained the uniform-type conjunct `u == first_uc`
-    /// because one PDE carries one cache attribute, so a RAM/UC seam
-    /// mid-extent still refuses. The live backing must be a 2 MiB
-    /// object's `phys_base`; extent-in-window and both 2 MiB
-    /// alignments refuse up front.
+    /// CURRENT non-UC interval table and demands the run be exactly
+    /// `first + i·4096`; the live backing must be a 2 MiB frame's
+    /// `phys_base`; extent-in-window and both 2 MiB alignments refuse
+    /// up front.
     #[test]
     fn contiguity_re_resolved_per_page_in_source() {
         let s = read_anchor(SPACE_RS);
@@ -321,9 +316,8 @@ mod tests {
             "gpa % leaf_size != 0" /* Re-aim (merge-w4-sharedframe-1gib): alignment generalized to leaf_size */,
             "user_vaddr % leaf_size != 0" /* Re-aim (merge-w4-sharedframe-1gib): alignment generalized to leaf_size */,
             "for i in 1..leaf_pages" /* Re-aim (merge-w4-sharedframe-1gib): probe loop generalized to leaf_pages */,
-            "resolve(gpa + i * 4096)",
-            "h == first + i * 4096 && u == first_uc" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-6 class-blind resolution + uniform-type conjunct */,
-            "iv.uc" /* Re-aim (merge-w5-sharedframe-uc-iomem): the resolver carries (hpa, uc) tuples */,
+            "resolve(gpa + i * 4096) != Some(first + i * 4096)",
+            "!iv.uc",
             "FRAME_OBJECT_SIZE_BITS_2M",
             "f.phys_base().as_u64() == hpa && f.size_bits() == wanted_size_bits",
             "has_mapping_capacity",
@@ -385,20 +379,15 @@ mod tests {
                 .is_err(),
             "out-of-window extent accepted"
         );
-        // UC/IoMem-backed extent with NO live frame-registry backing
-        // refuses — Re-aim (w5-sharedframe-uc-iomem): A-D1-6 lifted the
-        // UC refusal itself, so a UC extent resolving onto the live
-        // F2M frame now installs; the pinned refusal is the same
-        // class as the 4 KiB leg's — UC coverage without a live
-        // object at the leaf base fails the frame-identity gate.
-        rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, 0x3_0000_0000, 1024, true)]);
+        // UC/IoMem-backed extent refuses.
+        rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F2M_PHYS_A, 1024, true)]);
         assert!(
             space
                 .sharedframe_map(
                     root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_1, 0, HUGE_FLAG
                 )
                 .is_err(),
-            "UC extent with no live backing accepted"
+            "UC-backed extent accepted"
         );
         // A hole in the extent refuses — only 256 pages committed.
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F2M_PHYS_A, 256, false)]);
@@ -656,8 +645,8 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 153_459 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */, space.rs `CapRights::ALL` census is 14,
-    /// libveridian syscalls.rs is 1968 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ lines — spot-checked against the
+    /// LoC recounts to 153_515 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */, space.rs `CapRights::ALL` census is 14,
+    /// libveridian syscalls.rs is 1971 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
     fn census_cells_recounted() {
@@ -680,7 +669,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_459 /* Re-aim (corr-w5-sharedframe-uc-iomem): kernel/src LoC at merged tip + corr legs */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 153_515 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
@@ -688,7 +677,7 @@ mod tests {
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 1968 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
+        assert_eq!(lv.lines().count(), 1971 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
     }
 
     /// F-W3SF2M-REV-1 (m, expected-red): a record-keyed huge leaf is
@@ -856,7 +845,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 486 /* Re-aim (corr-w5-sharedframe-uc-iomem): +3 END rows — rev-w5 + corr-w5 + tip absorbs */  /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 489 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

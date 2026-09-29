@@ -657,7 +657,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_459, /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            153_515, /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
     }
@@ -877,7 +877,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 486, /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
+            rows, 489, /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
