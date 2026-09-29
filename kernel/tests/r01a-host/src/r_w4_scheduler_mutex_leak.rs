@@ -27,9 +27,12 @@
 //! failed `try_lock` leg of `timer_tick` returns immediately after the
 //! 10us re-arm so the ~30us maintenance tail runs only on ticks that
 //! hold the queue — any brief IF=1 hold elsewhere is survivable inside
-//! one re-arm window; (c) `arm_ipc_timeout` — the other IF=1 arm-under-
-//! `q` site (`push_timer_event` -> `set_oneshot`) — is IRQ-atomic now
-//! too. The arm-under-hold contract of `schedule_next_timer` /
+//! one re-arm window; (c) `arm_ipc_timeout` — the last arm-under-`q`
+//! site outside an IRQ-atomic window (`push_timer_event` ->
+//! `set_oneshot`) — is IRQ-atomic now too; every caller is a
+//! `syscall/mod.rs` dispatch path at IF=0 per F-22-12, so the wrap
+//! is inert-today hardening that closes the class unconditionally.
+//! The arm-under-hold contract of `schedule_next_timer` /
 //! `push_timer_event` is unchanged: programming the LAPIC under the
 //! queue lock is correct once every caller's hold is IRQ-atomic, and
 //! the +10us failed-tick re-arm is still exactly 10us — nothing was
@@ -142,9 +145,11 @@ mod tests {
         assert!(body.contains("preemptivemultitaskingactive"));
     }
 
-    /// KV-U-1 (c): `arm_ipc_timeout` — the other IF=1 arm-under-`q`
-    /// site (`push_timer_event` -> `set_oneshot` fires inside the
-    /// `CORE_QUEUES[cpu]` hold) — holds the queue IRQ-atomically.
+    /// KV-U-1 (c): `arm_ipc_timeout` — the last arm-under-`q` site
+    /// outside an IRQ-atomic window (`push_timer_event` ->
+    /// `set_oneshot` fires inside the `CORE_QUEUES[cpu]` hold) —
+    /// holds the queue IRQ-atomically. Every caller is a syscall
+    /// dispatch path at IF=0 per F-22-12 — inert-today hardening.
     #[test]
     fn arm_ipc_timeout_hold_is_irq_atomic() {
         let s = read_anchor(SCHED);
@@ -276,14 +281,18 @@ mod tests {
         );
     }
 
-    /// Every lock-held arm site in the scheduler runs IRQ-atomic or in
-    /// IRQ context — the KV-U-1 census. `set_oneshot` /
-    /// `schedule_next_timer` / `push_timer_event` call sites are
-    /// covered by: the timer IRQ path (`timer_tick` itself runs at
-    /// IF=0), the callee's own window, an explicit
-    /// `disable_interrupts` window, or a caller that is already
-    /// IRQ-atomic (`execute_switch` — all five call sites hold a
-    /// disabled-interrupt region or run in IRQ context).
+    /// Every lock-held arm site in scheduler.rs runs IRQ-atomic or
+    /// in IRQ context — the KV-U-1 census, scoped to this file's
+    /// call sites. `set_oneshot` / `schedule_next_timer` /
+    /// `push_timer_event` call sites are covered by: the timer IRQ
+    /// path (`timer_tick` itself runs at IF=0), the callee's own
+    /// window, an explicit `disable_interrupts` window, or a caller
+    /// that is already IRQ-atomic (`execute_switch` — all five call
+    /// sites hold a disabled-interrupt region or run in IRQ
+    /// context). Outside this file's count (the kernel-wide
+    /// residual): sched/mod.rs's three `test_ipc_timeout_stale_event`
+    /// `push_timer_event`-under-lock sites — benign: pre-`start()`,
+    /// `SCHEDULER_ACTIVE`-gated, drained under the same hold.
     #[test]
     fn arm_sites_all_irq_atomic_or_irq_context() {
         let s = read_anchor(SCHED);

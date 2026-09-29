@@ -58,9 +58,13 @@ FIX SECTIONS:
     (nothing is skipped on this path — ipc/purge counts are 0 and
     pending is None — and the deferred sweep keeps cadence on the
     next successful tick).
-  KV-U-1(c): arm_ipc_timeout — the other IF=1 arm-under-`q` site
-    (`push_timer_event` -> `set_oneshot` inside the hold) wrapped in
+  KV-U-1(c): arm_ipc_timeout — the last arm-under-`q` site outside
+    an IRQ-atomic window (`push_timer_event` -> `set_oneshot`
+    inside the hold) wrapped in
     `disable_interrupts()`/`restore_interrupts(irq_was_enabled)`.
+    Wording corrected by corr-w4-scheduler-mutex-leak: every caller
+    is a syscall/mod.rs dispatch path at IF=0 per F-22-12 —
+    inert-today hardening, not an IF=1-reachable site.
   `schedule_next_timer`'s arm-under-hold contract is UNCHANGED —
   still `&mut CoreQueue`, still stamps `last_programmed_delay`,
   still programs the oneshot under the caller's guard; that contract

@@ -10734,6 +10734,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w3_sharedframe_2mib", /* Re-aim (corr-w3-sharedframe-2mib): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_dma_bind", /* Re-aim (corr-w3-sharedframe-dma-bind): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_protect", /* Re-aim (corr-w3-sharedframe-protect): this lane's pin mod admitted sorted */
+        "r_corr_w4_scheduler_mutex_leak", /* Re-aim (corr-w4-scheduler-mutex-leak): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11388,6 +11389,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w3-sharedframe-2mib |", /* Re-aim (corr-w3-sharedframe-2mib): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-dma-bind |", /* Re-aim (corr-w3-sharedframe-dma-bind): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-protect |", /* Re-aim (corr-w3-sharedframe-protect): this lane's ledger row admitted sorted */
+        "| corr-w4-scheduler-mutex-leak |", /* Re-aim (corr-w4-scheduler-mutex-leak): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -13811,3 +13813,19 @@ pub mod r_w4_scheduler_mutex_leak;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w4_scheduler_mutex_leak;
+
+// Lane `corr/w4-scheduler-mutex-leak` — corrective pass closing
+// rev/w4-scheduler-mutex-leak's REVISE findings (0c/0M/0m/2n) on
+// evidence wording only: F-1 the lane doc/impl pin/impl sidecar now
+// describe arm_ipc_timeout as the last arm-under-`q` site outside an
+// IRQ-atomic window, hardened unconditionally (F-22-12 keeps every
+// syscall-dispatch caller at IF=0 — inert-today hardening); F-2 the
+// impl pin's census comment is scoped to scheduler.rs with the
+// sched/mod.rs self-test residual named. Zero production bytes. Pins
+// at kernel/tests/r01a-host/src/r_corr_w4_scheduler_mutex_leak.rs;
+// sidecar at
+// kernel/logs/solo-integration/corr-w4-scheduler-mutex-leak.cmd.txt;
+// corr doc at docs/tracku/CORR_W4_SCHEDULER_MUTEX_LEAK.md. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w4_scheduler_mutex_leak;

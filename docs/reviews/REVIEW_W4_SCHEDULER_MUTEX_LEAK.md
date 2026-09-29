@@ -228,3 +228,22 @@ discipline-not-timing pin, maintenance-tail bound pin, F-1/F-2
 expected-red defect pins, review bookkeeping — 10 tests). Gates:
 verbatim tails in
 `kernel/logs/solo-integration/rev-w4-scheduler-mutex-leak.cmd.txt`.
+
+## Corrective addendum — `corr/w4-scheduler-mutex-leak`
+
+Per-finding closure on this corrective head:
+
+| Finding | Closure |
+|---|---|
+| F-W4SML-REV-1 (n) | **Closed.** The lane doc §3, the impl pin's doc comments, and the impl sidecar's KV-U-1(c) line all now motivate the `arm_ipc_timeout` wrap honestly: the last arm-under-`q` site outside an IRQ-atomic window, hardened unconditionally because the class demands it — F-22-12 keeps every `syscall/mod.rs` dispatch caller at IF=0 (IA32_FMASK masks IF; every kernel `sti` is `was_enabled`-guarded), so the wrap is inert-today hardening, nested-safe for any future IF=1 caller, not a reachable-today fix. `defect_n_w4sml_rev1_if1_reachability_overclaimed` green. |
+| F-W4SML-REV-2 (n) | **Closed.** The impl pin's census comment now names its file scope — "Every lock-held arm site in scheduler.rs" — and records the residual outside that count: `sched/mod.rs`'s three `test_ipc_timeout_stale_event` `push_timer_event`-under-lock sites (213/249/285 — benign: pre-`start()`, `SCHEDULER_ACTIVE`-gated, same-hold drains). `defect_n_w4sml_rev2_census_comment_scope` green. |
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w4_scheduler_mutex_leak.rs` (4
+tests); `pub mod r_corr_w4_scheduler_mutex_leak;` at lib.rs END +
+sorted MODS/ROWS admits; TRACK-U END row (census 476→477) + impl/rev
+Evidence cells amended; sidecar
+`kernel/logs/solo-integration/corr-w4-scheduler-mutex-leak.cmd.txt`;
+corr doc `docs/tracku/CORR_W4_SCHEDULER_MUTEX_LEAK.md`; lane-doc
+Corrective status note. Zero production bytes — evidence/docs/pins
+only; `tools/check-abi-freeze.sh` rc=0.
