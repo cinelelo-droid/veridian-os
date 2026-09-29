@@ -184,7 +184,6 @@
 //! GuestMemory source ⇒ A-D1-1 semantics verbatim. EPT/NPT-side
 //! shadow sharing (installs into a guest's own second-level tables)
 //! remains deferred.
-//!
 //! A-D1-7: UC/IoMem-backed window installs — the A-D1-1 named
 //! residual (UC/device-type memory outside guest-RAM) consumed. The
 //! derive coverage gate and the map resolution go class-blind: a
@@ -573,6 +572,14 @@ pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 /// RDX = dest slot, R10 = gpa_base (4 KiB-aligned), R9 = len_pages
 /// (1..=524288; A-D1-5 lifted the A-D1-1 1024-page bound so a 1 GiB
 /// leaf's extent fits the window).
+/// CDT child of a GRANT-held `GuestMemory` cap. The window covers a
+/// span of the bound gmem's committed coverage — guest-RAM or
+/// claim-minted UC/IoMem intervals alike (A-D1-7); no HPA is
+/// pinned — resolution happens per page at `SYS_SHAREDFRAME_MAP`.
+/// RDI = gmem CPtr, RSI = dest CNode CPtr, RDX = dest slot,
+/// R10 = gpa_base (4 KiB-aligned), R9 = len_pages (1..=524288;
+/// A-D1-5 lifted the A-D1-1 1024-page bound so a 1 GiB leaf's
+/// extent fits the window).
 /// RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// A-D1-1: install one window page into a user VSpace — RDI =

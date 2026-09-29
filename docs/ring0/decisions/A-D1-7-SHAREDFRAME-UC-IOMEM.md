@@ -45,18 +45,33 @@ phys_base+size_bits liveness identity is class-blind already.
   to an unbacked RAM page. The install granule stays the backing
   object's own `size_bits` — a 4 KiB install inside a coarser
   (2 MiB) IoMem chunk refuses, and a `SHAREDFRAME_MAP_HUGE` install
-  onto a 4 KiB object refuses, exactly as before.
+  onto a 4 KiB object refuses, exactly as before. The A-D1-5
+  `SHAREDFRAME_MAP_1G` leg composes the same consults class-blindly:
+  a UC interval covering a contiguous 262144-page run over a live
+  1 GiB backing object installs ONE PDPT-PS leaf, and `FRAME_MAP_WC`
+  arms `PAT_LARGE` there exactly as on a 2 MiB leaf (bit 12 is the
+  PAT index select on every PS leaf).
 - **The committed PTE carries the memory type.** UC-backed installs
   land with `NO_CACHE|WRITE_THROUGH` (strong UC, the MMIO-safe
   default); under `FRAME_MAP_WC` they take the PAT select — bit 7 on
-  a 4 KiB leaf, the new `PageFlags::PAT_LARGE` (bit 12) on a PDE since
-  bit 7 is PS there. RAM-backed installs are byte-identical to
+  a 4 KiB leaf, `PageFlags::PAT_LARGE` (bit 12) on a PS leaf at either
+  level (PD or PDPT), since bit 7 is the PS bit there. RAM-backed
+  installs are byte-identical to
   A-D1-1..5 — `FRAME_MAP_WC` on a WB window page remains
   accepted-but-unattributed, the pre-amendment surface kept verbatim.
 - **Huge extents demand ONE memory type.** The A-D1-2 contiguity scan
   gained a second conjunct: all 512 pages must resolve with the same
   `uc` — one PDE carries one cache attribute, so a RAM/UC seam
   mid-extent refuses with the same `InvalidMapping` shape as a gap.
+  The A-D1-5 merge generalizes the scan to `leaf_pages`, so a
+  262144-page gigantic extent obeys the identical conjunct.
+- **UC installs on a DMA-bound window refuse.** A-D1-3's bound-window
+  consult plants a domain-side `DmaMapping` + `dma_ref_count` for
+  every install — an interaction designed for guest-RAM rows only.
+  A UC install would plant a claim-ledger row against device memory
+  with no designed semantics, so `sharedframe_map` refuses it
+  (`"uc install on a dma-bound window"`) before any record commits;
+  designing that ledger interaction is a future amendment.
 - **`sharedframe_protect` preserves the memory type.** The A-D1-4
   rights rewrite rebuilt leaf flags from the demoted rights word
   alone, which would have silently re-armed a UC leaf write-back; it
@@ -64,9 +79,16 @@ phys_base+size_bits liveness identity is class-blind already.
   `map_flags` — UC installs keep UC (or WC, when `FRAME_MAP_WC`
   survives the subset gate; a demote that drops WC degrades the leaf
   to strong-UC — dropping an attribute is a demotion, adding it is
-  refused widening). The same arm re-flags huge-leaf installs
+  refused widening). The same arm re-flags PS-leaf installs
   (`PAT_LARGE` when WC survives) — the model's `reprotect_page_expect`
-  huge-leaf arm matches production's PDE/PDPT PS-leaf legs.
+  huge-leaf arm matches production's PDE/PDPT PS-leaf legs. The
+  leaf-size select keys on the backing object's `size_bits`, not the
+  stored `map_flags`: `update_install_flags` rewrites the stored word
+  through the `FRAME_MAP_KNOWN_BITS` mask, which the door-scoped
+  leaf-size flags (`SHAREDFRAME_MAP_HUGE`, `SHAREDFRAME_MAP_1G`) sit
+  outside — a second protect would otherwise misread every PS install
+  as a 4 KiB leaf and arm the bit-7 PAT, silently restoring
+  write-back.
 - **Paired records carry the mark.** `SharedInstall` gained a `uc`
   bool set at map time; the `FrameMapping` side is unchanged (the
   frame object it keys is the IoMem object — same registry, same
@@ -142,10 +164,9 @@ row 70 (`SYS_DEVICE_CLAIM` — the IoMem mint door).
 
 ## Out of scope
 
-- **1 GiB UC extents** — a UC interval covering a full 1 GiB run with
-  a live 1 GiB backing object is a composition this lane does not
-  exercise; the A-D1-5 `SHAREDFRAME_MAP_GIANT` leg keeps its own
-  bounds.
+- **UC installs on DMA-bound windows** — refused (`"uc install on a
+  dma-bound window"`); designing the claim-ledger interaction for
+  device-memory rows is a future amendment, not folded into this one.
 - **Nested/shadow sharing** — unchanged A-D1-1 residual.
 - **Rights widening** — unchanged A-D1-4 residual.
 - **`FRAME_MAP_WC` on RAM-backed installs** — deliberately

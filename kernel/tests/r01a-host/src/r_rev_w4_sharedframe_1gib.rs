@@ -250,7 +250,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 489 /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -388,15 +388,17 @@ mod tests {
                 .is_err(),
             "out-of-window extent accepted"
         );
-        // UC/IoMem-backed extent refuses.
+        // Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind — a
+        // uniformly UC-backed 1 GiB extent over a live 1 GiB object
+        // installs as a UC leaf; only a class seam mid-extent refuses.
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F1G_PHYS_A, 524288, true)]);
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG
+                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_B, 0, GIG_FLAG
                 )
-                .is_err(),
-            "UC-backed extent accepted"
+                .is_ok(),
+            "uniform UC-backed extent refused"
         );
         // A hole in the extent refuses — only the first HALF of the
         // leaf's 262144-page span is committed; the per-page
@@ -798,7 +800,7 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 153_412 /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, space.rs `CapRights::ALL` census is 15,
+    /// LoC recounts to 153_522 /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, space.rs `CapRights::ALL` census is 15,
     /// libveridian syscalls.rs is 1971 lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
@@ -822,7 +824,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_412 /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 153_522 /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
@@ -1001,7 +1003,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 489 /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

@@ -599,7 +599,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 486, /* Re-aim (rev-w4-vcpu-sregs-live-write): +1 rev END row */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +1 corr END row */
+            rows, 489, /* Re-aim (rev-w4-vcpu-sregs-live-write): +1 rev END row */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +1 corr END row */
             "TRACK-U row census drifted"
         );
     }

@@ -1,0 +1,121 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: ecddf128 (merge of origin/wave1/integration 3b937ca3 into
+      corr/w5-sharedframe-uc-iomem; rev tip 5d20d8a0 =
+      origin/rev/w5-sharedframe-uc-iomem; lane head 8aaf0679 =
+      feat/w5-sharedframe-uc-iomem tip)
+BRANCH: corr/w5-sharedframe-uc-iomem
+VERDICT: CLOSED — rev/w5-sharedframe-uc-iomem's REVISE 0c/0M/3m/1n
+         all fixed at source/doc/evidence.
+         F-W5UC-REV-1 (m): sharedframe_protect's UC/WC leaf-size
+         select keys on the backing object's size_bits (PAT_LARGE
+         when != FRAME_OBJECT_SIZE_BITS_4K) — the stored map_flags
+         word no longer feeds the select, so
+         update_install_flags's KNOWN_BITS-restricted rewrite
+         cannot drop the leaf-size bit it needs; the second
+         protect keeps the PAT_LARGE-armed word on every PS leaf.
+         F-W5UC-REV-2 (m): UC install on a DMA-bound window
+         refuses — InvalidMapping("uc install on a dma-bound
+         window") inside the bound_domain arm before any
+         DmaMapping / dma_ref_count / mark_claim_active commit;
+         A-D1-6 names the bound and parks the iova->MMIO ledger
+         composition as a future amendment.
+         F-W5UC-REV-3 (m): disposition = extend — the UC arm
+         reads `huge || gigantic` (bit 12 PAT_LARGE is the PAT
+         select on every PS leaf, PD-PS and PDPTE-PS alike);
+         A-D1-6 corrected to name SHAREDFRAME_MAP_1G — the
+         phantom SHAREDFRAME_MAP_GIANT symbol is gone; the doc
+         documents the class-blind gigantic composition and the
+         bound-window UC refusal.
+         F-W5UC-REV-4 (n): the map-door UC arm comment reads
+         "PWT|PCD, host PAT index 3" — NPT/EPT naming stays in
+         gmem_map_iomem's door where it is correct.
+SCOPE: kernel/src/cap/space.rs (production — size_bits-keyed
+       leaf-size select in sharedframe_protect, bound-window UC
+       refusal + PAT_LARGE gigantic arm + host-layer comment +
+       doc paragraph in sharedframe_map),
+       kernel/tests/r01a-host/src/lib.rs (host-model parity —
+       map_gigantic_page records the leaf flag word,
+       reprotect_page_expect gained the PDPT-PS arm,
+       unmap_page_locked removes the gigantic leaf's flag word;
+       END decl + sorted MODS/ROWS admits),
+       pins kernel/tests/r01a-host/src/r_corr_w5_sharedframe_
+       uc_iomem.rs, TRACK-U END row (485->486) + impl/rev
+       Evidence cells, docs/ring0/ABI-FREEZE-1.0.md §13 errata
+       row (w5-sharedframe-uc-iomem-corr),
+       docs/ring0/decisions/A-D1-6-SHAREDFRAME-UC-IOMEM.md
+       (corrected symbol + bound-window refusal + size_bits
+       select), conformance/abi-freeze-1.0.manifest.txt (gated
+       --amend rebake), docs/tracku/W5_SHAREDFRAME_UC_IOMEM.md
+       (status + corrective re-aims), docs/tracku/
+       CORR_W5_SHAREDFRAME_UC_IOMEM.md, review addendum in
+       docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md, rev+impl
+       pin re-aims (kernel/src LoC, TRACK-U census, END-mod
+       successor hatch), this sidecar. ABI drift: one §13
+       record-class errata row + the A-D1-6 content-hash row —
+       covered by the corr marker.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/worktrees/
+  corr-w5-uc-iomem, RUST_MIN_STACK=16777216, run from /tmp per
+  convention.
+
+FIX SECTIONS:
+  F-W5UC-REV-1: space.rs sharedframe_protect — the UC/WC leaf-size
+    select read `m.map_flags & SHAREDFRAME_MAP_HUGE`; it now
+    resolves the backing object once and arms PAT_LARGE when
+    `size_bits != FRAME_OBJECT_SIZE_BITS_4K`.
+  F-W5UC-REV-2: space.rs sharedframe_map bound_domain arm — UC
+    installs refuse InvalidMapping("uc install on a dma-bound
+    window") before the DmaMapping/dma_ref_count/claim-active
+    records commit.
+  F-W5UC-REV-3: space.rs sharedframe_map UC arm — `if huge` ->
+    `huge || gigantic`; A-D1-6 SHAREDFRAME_MAP_GIANT ->
+    SHAREDFRAME_MAP_1G + gigantic composition documented.
+  F-W5UC-REV-4: space.rs sharedframe_map UC arm comment —
+    "(NPT PWT|PCD / EPT MT=UC)" -> "(PWT|PCD, host PAT index 3)".
+
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/worktrees/corr-w5-uc-iomem \
+      cargo test --manifest-path $HOME/worktrees/corr-w5-uc-iomem/kernel/tests/r01a-host/Cargo.toml --lib
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+  kernel check:
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+
+CENSUS: TRACK-U `| ` rows 486 (485 + this lane's END row; impl/rev
+  Evidence cells amended in place); kernel/src recount 153_459 at
+  merged tip + corr space.rs legs (rev pin's 153_253 cell re-aimed
+  in place); MODS + ROWS sorted inserts + `pub mod
+  r_corr_w5_sharedframe_uc_iomem;` at lib.rs END.
+
+MERGE-ORDER DISCLOSURE: expected-red rev pins flipped green by the
+  source/doc/evidence fixes; the rev pin's stale cells (kernel/src
+  LoC, TRACK-U census, END-mod decl) are re-aimed in place with
+  Re-aim (corr-w5-sharedframe-uc-iomem) markers; the integrator's
+  landing order does not change any of these cells — the only
+  ABI-surface drift is the §13 record-class errata + the A-D1-6
+  content-hash covered by the corr marker.
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+  test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+  test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+  test result: ok. 7253 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.36s
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 8aaf0679084f): no surface drift (2 new marker(s) recorded)
+  provenance walk: 3 manifest-touching commit(s) since latest gated manifest commit 8aaf0679084f
+  PASS (regen provenance @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+  PASS (regen provenance @ d41f0881908d) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ ecddf128d9ea) (amendment-backed drift): 4 drifted row(s) covered by 3 new marker(s)
+  PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 8aaf0679084f are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.36s
+  (0 errors — warnings are baseline; none introduced by this lane's edits)

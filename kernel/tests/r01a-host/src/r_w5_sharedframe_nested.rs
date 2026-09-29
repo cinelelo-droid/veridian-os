@@ -191,7 +191,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 486 /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 489 /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -632,7 +632,7 @@ mod tests {
         }
         // The confinement gate precedes the committed-coverage loop.
         let confine = pos(&flat_space, "nestedshared-framewindowescapestheparentwindow'sspan");
-        let coverage = pos(&flat_space, "shared-framewindowisnotcoveredbycommittedguest-RAM");
+        let coverage = pos(&flat_space, "shared-framewindowisnotcoveredbycommittedguestmemory" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */);
         assert!(
             confine < coverage,
             "confinement must gate before coverage (out-of-span is a \

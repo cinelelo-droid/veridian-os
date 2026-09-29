@@ -2,6 +2,12 @@
 
 Lane `feat/w5-sharedframe-uc-iomem`, base `wave1/integration`.
 
+Status: reviewed REVISE (0c/0M/3m/1n) at `rev/w5-sharedframe-uc-iomem`
+(docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md); all four findings
+closed by the corrective lane `corr/w5-sharedframe-uc-iomem` — see
+docs/tracku/CORR_W5_SHAREDFRAME_UC_IOMEM.md. The statements below
+describe the corrected head unless a re-aim note says otherwise.
+
 ## What landed
 
 The second half of A-D1-1's first out-of-scope residual — "2
@@ -40,9 +46,11 @@ semantics, no new wire bits:
   demoted `map_flags` — a UC leaf demotes to UC, a WC leaf stays WC
   when the word keeps `FRAME_MAP_WC` and degrades to strong-UC when it
   doesn't (dropping an attribute is a demotion; adding one is refused
-  widening). The same arm re-flags huge leaves (`PAT_LARGE` when WC
-  survives) — the model's `reprotect_page_expect` huge-leaf arm
-  matches production's PS-leaf legs.
+  widening). The same arm re-flags PS leaves (`PAT_LARGE` when WC
+  survives; corrective re-aim corr-w5-sharedframe-uc-iomem — the
+  leaf-size select keys on the backing object's `size_bits`, which
+  survives the `map_flags` rewrite, not on the stored word) — the
+  model's `reprotect_page_expect` PS-leaf arms match production's.
 - **The mark.** `SharedInstall.uc` is recorded at map time; the
   `FrameMapping` side is unchanged — the IoMem object it keys lives
   in the same registry under the same teardown consults.
@@ -77,14 +85,22 @@ refusal target, kernel/src LoC census) — each carries a `Re-aim
 
 ## Out of scope (named honestly)
 
-- **1 GiB UC extents** — a uniform 1 GiB UC run over a live 1 GiB
-  object is a composition this lane doesn't exercise; A-D1-5's
-  `SHAREDFRAME_MAP_GIANT` keeps its own bounds.
+- ~~1 GiB UC extents~~ — **landed (corrective re-aim
+  corr-w5-sharedframe-uc-iomem).** The 1 GiB half composes
+  class-blindly: a uniform UC run over a live
+  `FRAME_OBJECT_SIZE_BITS_1G` object installs one PDPTE-PS leaf and
+  every UC arm covers it (`PAT_LARGE` is the PAT select on every PS
+  leaf). The prior text named a `SHAREDFRAME_MAP_GIANT` symbol that
+  never existed — the flag is `SHAREDFRAME_MAP_1G`.
 - **`FRAME_MAP_WC` on RAM-backed installs** — deliberately
   un-attributed (row 30's "WC only affects non-RAM" precedent carries
   the same shape).
 - **WT/WP/WB-IoMem attribute variants** — the leaf attribute space
   beyond {UC, WC} is not surfaced.
+- **UC installs on DMA-bound windows** — refuse
+  (corrective re-aim corr-w5-sharedframe-uc-iomem): A-D1-3's claim
+  ledger was designed for guest-RAM rows only; composing an
+  iova→MMIO row is a future amendment, not a silent commit.
 - **Nested/shadow sharing + rights widening** — unchanged A-D1-1 /
   A-D1-4 residuals; the D-1 deferred list in R0_E1 is re-scoped
   accordingly.

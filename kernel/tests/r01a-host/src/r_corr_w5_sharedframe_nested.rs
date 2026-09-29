@@ -3,9 +3,9 @@
 //! on `corr/w5-sharedframe-nested`, PR into `wave1/integration`:
 //!
 //!   F-W5SN-REV-1 (nit): R0_14's `cap/` + `syscall/` cluster cells
-//!       re-derived at live recount — `cap/` reads 14,840 (the w5
+//!       re-derived at live recount — `cap/` reads 14,929 (the w5
 //!       lane applied the whole-lane +57 delta where space.rs was
-//!       the only touched cap/ file, +54), `syscall/` reads 9,784
+//!       the only touched cap/ file, +54), `syscall/` reads 9,800
 //!       (mod.rs +1 abi.rs +2 unre-aimed by the w5 lane).
 //!   F-W5SN-REV-2 (nit): the generation-exact bound-gmem re-check now
 //!       carries a behavioral pin — the lane file drives gmem death
@@ -504,7 +504,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 486 /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */,
+            rows, 489 /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

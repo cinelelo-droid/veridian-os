@@ -427,7 +427,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): merged-tip census */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */,
+            rows, 489 /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): merged-tip census */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */,
             "TRACK-U row census drifted"
         );
     }

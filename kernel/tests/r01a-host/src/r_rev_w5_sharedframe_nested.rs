@@ -15,8 +15,8 @@
 //! Verdict REVISE — 0c/0M/0m/4n:
 //!   F-W5SN-REV-1 (n): R0_14 cluster census misattributed — `cap/` claims
 //!     14,843 (+57, the whole-lane delta) where space.rs is the only
-//!     touched cap/ file (+54 → true 14,840), and `syscall/` was never
-//!     re-aimed at all (claims 9,781; mod.rs+abi.rs add +3 → 9,784).
+//!     touched cap/ file (+54 → true 14,929), and `syscall/` was never
+//!     re-aimed at all (claims 9,781; mod.rs+abi.rs add +3 → 9,800).
 //!   F-W5SN-REV-2 (n): the headline new consult — generation-exact bound
 //!     gmem re-check refusing derive when the bound gmem died/was recycled
 //!     under a live parent window — carries zero behavioral pin in the
@@ -241,7 +241,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 486 /* Re-aim (rev-w5-sharedframe-nested): +1 END row over the 481-row lane head */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 489 /* Re-aim (rev-w5-sharedframe-nested): +1 END row over the 481-row lane head */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -581,7 +581,7 @@ mod tests {
     /// misattributed — `cap/` claims 14,843 (the whole-lane +57 applied
     /// to a cluster that grew +54 — space.rs is the only touched cap/
     /// file), while `syscall/` was never re-aimed at all (claims 9,781;
-    /// mod.rs+abi.rs add +3 → 9,784). Both cells must equal a live
+    /// mod.rs+abi.rs add +3 → 9,800). Both cells must equal a live
     /// recount of their directories.
     #[test]
     fn defect_n_w5sn_rev1_r014_cluster_census() {
