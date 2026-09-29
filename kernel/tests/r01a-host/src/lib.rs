@@ -10914,7 +10914,12 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w2-sharedframe-d1): review pin file admitted sorted.
         "r_rev_w2_sharedframe_d1",
         "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
+<<<<<<< HEAD
         "r_rev_w3_sharedframe_2mib", /* Re-aim (rev-w3-sharedframe-2mib): review pin mod admitted sorted */
+||||||| ca940f28
+=======
+        "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
+>>>>>>> origin/rev/w3-sharedframe-dma-bind
 
 
         "r_s1_corr",
@@ -11505,7 +11510,12 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w2-sharedframe-d1): review ledger row admitted sorted.
         "| rev-w2-sharedframe-d1 |",
         "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
+<<<<<<< HEAD
         "| rev-w3-sharedframe-2mib |", /* Re-aim (rev-w3-sharedframe-2mib): review ledger row admitted sorted */
+||||||| ca940f28
+=======
+        "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
+>>>>>>> origin/rev/w3-sharedframe-dma-bind
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13589,4 +13599,25 @@ pub mod r_corr_w3_sharedframe_2mib;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w3_sharedframe_dma_bind;
+<<<<<<< HEAD
 >>>>>>> origin/feat/w3-sharedframe-dma-bind
+||||||| ca940f28
+=======
+
+// Re-aim (rev-w3-sharedframe-dma-bind): hostile independent review of
+// the A-D1-3 DMA-bind door (SYS_SHAREDFRAME_DMA_BIND, row 79).
+// Verdict REVISE — 0c/0M/1m/3n: door discipline, generation-exact
+// binding + release accounting, pre-PTE refusal order, and census all
+// re-derived; adversarial runtime pins re-execute the accounting under
+// slot recycling, wrong-tuple pulls, and two-domain parity. F-W3SFDB-1
+// (m): bound installs plant unconditional R|W regardless of
+// map_flags/sf-cap rights; F-W3SFDB-2/3/4 (n): Created→Active never
+// bumps, claim Bound→Active edge never marks, bare += refcount bump.
+// Pins at
+// kernel/tests/r01a-host/src/r_rev_w3_sharedframe_dma_bind.rs; doc at
+// docs/reviews/REVIEW_W3_SHAREDFRAME_DMA_BIND.md; sidecar at
+// kernel/logs/solo-integration/rev-w3-sharedframe-dma-bind.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w3_sharedframe_dma_bind;
+>>>>>>> origin/rev/w3-sharedframe-dma-bind
