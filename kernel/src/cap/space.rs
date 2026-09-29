@@ -219,15 +219,22 @@ const MAX_REGISTRY_DMA_DOMAINS: usize = MAX_DMA_DOMAINS;
 // outstanding delegation; the bound is the gmem table's multiple.
 const MAX_REGISTRY_SHARED_FRAMES: usize = 64;
 
-/// A-D1-1: the largest SharedFrame window, in 4 KiB pages (4 MiB).
-/// Derive refuses a wider span so the coverage scan and the unmap sweep
-/// stay bounded.
-pub(crate) const SHAREDFRAME_MAX_PAGES: u32 = 1024;
+/// A-D1-1: the largest SharedFrame window, in 4 KiB pages. Derive
+/// refuses a wider span so the coverage scan and the unmap sweep
+/// stay bounded. A-D1-5 lifted the bound 1024 → 524288 (2 GiB): a
+/// `SHAREDFRAME_MAP_1G` install's whole 262144-page extent must fit
+/// inside the delegated window — two leaves' worth keeps the
+/// A-D1-2 window authority, not just a single leaf.
+pub(crate) const SHAREDFRAME_MAX_PAGES: u32 = 524288;
 
 /// A-D1-1: installed-mapping records a SharedFrame object tracks — one
 /// per `SYS_SHAREDFRAME_MAP` commit; bounded like `MAX_MAPPINGS` but
 /// scaled to the delegated window.
 const MAX_SHARED_INSTALLS: usize = 64;
+/// A-D1-8: space-level narrowed-bound ledger capacity — covers four
+/// windows' worth of fully-bound pages before the honest
+/// capacity-reached refusal lands.
+const MAX_SHARED_NARROWED_BOUNDS: usize = MAX_REGISTRY_SHARED_FRAMES * 4;
 
 /// F-30-06-1 / 31.8: `destroy_cspace` Phase-2 candidate-table bound.
 /// Sized past the whole registry population (256+256+256+256+256+12288
@@ -432,10 +439,12 @@ pub(crate) struct SharedInstall {
     /// (generation-exact registry identity — a recycled slot can never
     /// be torn down as our record).
     pub frame: ObjectHandle,
-    /// The window page this install covers — `SYS_SHAREDFRAME_MAP`
+    /// The first window page this install covers — `SYS_SHAREDFRAME_MAP`
     /// records the resolved gpa so `SYS_SHAREDFRAME_PROTECT` selects
-    /// exactly the installs of one page regardless of later gmem
-    /// remaps (A-D1-4).
+    /// the installs covering one page regardless of later gmem
+    /// remaps (A-D1-4). For a leaf install this is the leaf's base
+    /// page; `leaf_pages` carries the leaf's span (W5 leaf-granular
+    /// protect).
     pub gpa: u64,
     pub vspace_root: PhysAddr,
     /// The vspace incarnation this record was minted against — same
@@ -449,6 +458,40 @@ pub(crate) struct SharedInstall {
     /// A-D1-3: the domain-side record this install planted when the
     /// window carried a binding — `None` on unbound windows.
     pub dma: Option<SharedDmaInstall>,
+    /// A-D1-7: `true` when the install resolved through a UC interval
+    /// (a claim-minted IoMem leaf) — the committed PTE carries the
+    /// UC/WC memory type, and `SYS_SHAREDFRAME_PROTECT` re-derives it
+    /// from this mark plus the demoted rights word instead of
+    /// silently re-arming the leaf write-back.
+    pub uc: bool,
+    /// Pages the committed leaf covers — 1 for a 4 KiB install, 512
+    /// for `SHAREDFRAME_MAP_HUGE`, 262144 for `SHAREDFRAME_MAP_1G`
+    /// (W5 leaf-granular protect). Recorded at map: `map_flags` is
+    /// rewritten by `SYS_SHAREDFRAME_PROTECT` and the backing frame
+    /// may be dead at consult time, so leaf coverage is install
+    /// bookkeeping, never a frame lookup.
+    pub leaf_pages: u32,
+}
+
+/// A-D1-8: one window page's narrowed authority bound — the demoted
+/// `FRAME_MAP_*` ceiling `SYS_SHAREDFRAME_PROTECT` records against the
+/// page it demotes. The ledger is the window's own authority record,
+/// not the install's: entries outlive the installs they demoted, so a
+/// page demoted then uninstalled still refuses a wider re-install, and
+/// a nested window's effective bound is the chain minimum over its own
+/// bound plus every live ancestor's (a rights-narrowing propagates
+/// down the derive chain without copying entries). Entries are keyed
+/// by the owner window's generation-exact handle — the record dies
+/// with the window (`free_sharedframe` evicts them; a recycled slot's
+/// stale records can never consult-match anyway).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SharedNarrowBound {
+    /// The window the bound belongs to — generation-exact handle.
+    pub owner: ObjectHandle,
+    /// The window page (absolute gpa) the bound covers.
+    pub gpa: u64,
+    /// The `FRAME_MAP_*` word installs at `gpa` must never exceed.
+    pub flags: u64,
 }
 
 /// A-D1-1 `SharedFrame` — a GPA-scoped delegated window over one
@@ -483,6 +526,12 @@ pub struct SharedFrameObject {
     /// lives (the same sticky discipline `bind_iommu_did` carries).
     /// `None` = installs commit no domain-side records.
     dma_binding: Option<ObjectHandle>,
+    /// A-D1-8: the parent window this frame was derived under on the
+    /// A-D1-6 nested leg — the generation-exact registry handle, so a
+    /// recycled ancestor slot can never masquerade as the live parent.
+    /// `None` on a gmem-derived root. The chain is the transitive
+    /// scope a parent-scoped narrowing consults.
+    parent: Option<ObjectHandle>,
 }
 
 impl SharedFrameObject {
@@ -492,6 +541,7 @@ impl SharedFrameObject {
         gpa_base: u64,
         len_pages: u32,
         owner_cspace_root: ObjectHandle,
+        parent: Option<ObjectHandle>,
     ) -> Self {
         Self {
             gmem_id,
@@ -501,6 +551,7 @@ impl SharedFrameObject {
             owner_cspace_root,
             installed: [None; MAX_SHARED_INSTALLS],
             dma_binding: None,
+            parent,
         }
     }
 
@@ -592,6 +643,12 @@ impl SharedFrameObject {
             }
         }
         false
+    }
+
+    /// A-D1-8: the parent window this frame was derived under (nested
+    /// leg only); narrowing consults walk the chain from here.
+    pub(crate) fn parent(&self) -> Option<ObjectHandle> {
+        self.parent
     }
 }
 
@@ -727,6 +784,14 @@ pub struct CapabilitySpace {
     dma_domains: [RegistrySlot<DmaDomainObject>; MAX_REGISTRY_DMA_DOMAINS],
     /// A-D1-1: SharedFrame window objects (GPA-scoped gmem delegations).
     shared_frames: [RegistrySlot<SharedFrameObject>; MAX_REGISTRY_SHARED_FRAMES],
+    /// A-D1-8: the narrowed-authority bound ledger `SYS_SHAREDFRAME_PROTECT`
+    /// records — space-level like `root_profiles` (per-window entries would
+    /// embed a second install-capacity table in every window object). An
+    /// entry persists past the installs it demoted (demote-only
+    /// intersects, never re-widens), keys its owner window by the
+    /// generation-exact handle, and is evicted when that window is
+    /// freed.
+    shared_narrowed: [Option<SharedNarrowBound>; MAX_SHARED_NARROWED_BOUNDS],
     /// R0.8 §2.4 (Phase 24.3): the profile each root CNode was created
     /// with — the `SYS_DEVICE_CLAIM` caller gate (SystemManager only)
     /// and the claim-target-is-a-root check read it. One record per
@@ -1799,6 +1864,7 @@ impl CapabilitySpace {
             gmems: [const { RegistrySlot::empty() }; MAX_REGISTRY_GMEMS],
             dma_domains: [const { RegistrySlot::empty() }; MAX_REGISTRY_DMA_DOMAINS],
             shared_frames: [const { RegistrySlot::empty() }; MAX_REGISTRY_SHARED_FRAMES],
+            shared_narrowed: [None; MAX_SHARED_NARROWED_BOUNDS],
             root_profiles: [None; MAX_REGISTRY_CNODES],
             orphan_cursor: 0,
         }
@@ -2379,11 +2445,15 @@ impl CapabilitySpace {
                 if count != 1 {
                     return Err("Frame retype supports count=1 only");
                 }
-                // G8: 4 KiB or 2 MiB — the grant's hugepage granularity.
+                // G8: 4 KiB or 2 MiB — the grant's hugepage
+                // granularity. A-D1-5: 1 GiB joins the alphabet — the
+                // gigantic-granule backing a `SHAREDFRAME_MAP_1G`
+                // install requires.
                 if object_size_bits != FRAME_OBJECT_SIZE_BITS_4K
                     && object_size_bits != crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
+                    && object_size_bits != crate::syscall::FRAME_OBJECT_SIZE_BITS_1G
                 {
-                    return Err("Frame retype expects size_bits 12 or 21");
+                    return Err("Frame retype expects size_bits 12, 21 or 30");
                 }
                 Ok(())
             }
@@ -7023,17 +7093,29 @@ impl CapabilitySpace {
     /// A-D1-1 `SYS_SHAREDFRAME_DERIVE` — mint a GPA-scoped `SharedFrame`
     /// window cap as a CDT child of a GRANT-held `GuestMemory` cap (the
     /// legitimate creation path the deferred spec requires). The window
-    /// must lie wholly inside the bound gmem's CURRENT committed guest-RAM
-    /// coverage — no HPA is pinned: resolution happens per page at
+    /// must lie wholly inside the bound gmem's CURRENT committed
+    /// coverage — guest-RAM or claim-minted UC/IoMem intervals (A-D1-7);
+    /// no HPA is pinned: resolution happens per page at
     /// `SYS_SHAREDFRAME_MAP` against whatever the gmem's interval table
     /// maps then. `len_pages` is bounded by `SHAREDFRAME_MAX_PAGES`; the
     /// derived cap's rights are the A-19-4 child mask —
-    /// `created_cap_rights(SharedFrame, gmem_cap.rights)` — so a
-    /// READ-only gmem cap yields a READ-only window.
+    /// `created_cap_rights(SharedFrame, src_cap.rights)` — so a
+    /// READ-only source cap yields a READ-only window.
+    ///
+    /// A-D1-6: the source cptr also admits a GRANT-held `SharedFrame`
+    /// cap — a window delegates a sub-window to its own delegatee. The
+    /// child span is confined inside the parent window's
+    /// `[gpa_base, gpa_end)`, re-binds the parent's bound gmem verbatim
+    /// (generation-exact — a recycled gmem refuses even while the
+    /// parent window itself stays live), and re-checks the bound
+    /// gmem's CURRENT committed coverage. The CDT edge hangs off the
+    /// parent window cap, so revocation cascades gmem → window →
+    /// nested window; the child's rights are the same child mask over
+    /// the parent's rights.
     pub(crate) fn sharedframe_derive(
         &mut self,
         root_cnode: ObjectHandle,
-        gmem_cptr: u64,
+        src_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
         gpa_base: u64,
@@ -7043,17 +7125,57 @@ impl CapabilitySpace {
             return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
         }
         let root_cnode_id = root_cnode.id;
-        let gmem_cap = self
-            .lookup_slot_cap(root_cnode_id, gmem_cptr)
-            .ok_or(VmmError::GmemNotFound)?;
-        if gmem_cap.cap_type != CapType::GuestMemory || !gmem_cap.has_right(CapRights::GRANT) {
+        let src_cap = self
+            .lookup_slot_cap(root_cnode_id, src_cptr)
+            .ok_or(VmmError::CapSpace("shared-frame src cap not found"))?;
+        if !matches!(src_cap.cap_type, CapType::GuestMemory | CapType::SharedFrame)
+            || !src_cap.has_right(CapRights::GRANT)
+        {
             return Err(VmmError::CapSpace(
-                "shared-frame derive requires a GuestMemory cap with GRANT",
+                "shared-frame derive requires a GuestMemory or SharedFrame cap with GRANT",
             ));
         }
-        Self::require_valid_cdt(&gmem_cap)?;
-        if !self.cap_names_live_object(&gmem_cap) {
-            return Err(VmmError::CapSpace("guest-memory cap is stale"));
+        Self::require_valid_cdt(&src_cap)?;
+        if !self.cap_names_live_object(&src_cap) {
+            return Err(VmmError::CapSpace("shared-frame derive source cap is stale"));
+        }
+
+        // A-D1-6: the source cap names the window's binding — a
+        // GuestMemory cap binds that gmem directly; a SharedFrame cap
+        // re-binds the parent's bound gmem verbatim and confines the
+        // child window inside the parent's span.
+        let (gmem_handle, parent_span, parent_handle) = if src_cap.cap_type == CapType::SharedFrame {
+            let parent = self
+                .sharedframe_object(src_cap.object_ref)
+                .ok_or(VmmError::CapSpace("shared-frame parent window is stale"))?;
+            (
+                parent.gmem_handle(),
+                Some((parent.gpa_base(), parent.gpa_end())),
+                // A-D1-8: the child records the exact parent instance
+                // it was derived under — the chain a parent-scoped
+                // narrowing walks (generation-exact, so a recycled
+                // ancestor slot can never masquerade as it).
+                Some(ObjectHandle {
+                    id: src_cap.object_ref,
+                    generation: src_cap.object_gen,
+                }),
+            )
+        } else {
+            (
+                ObjectHandle {
+                    id: src_cap.object_ref,
+                    generation: src_cap.object_gen,
+                },
+                None,
+                None,
+            )
+        };
+        // The bound gmem must be live — the same generation-exact
+        // consult the map door carries. On the GuestMemory leg this is
+        // already implied by the source cap's liveness; on the nested
+        // leg a parent window can outlive a recycled gmem.
+        if !self.slot_matches_handle(CapType::GuestMemory, gmem_handle) {
+            return Err(VmmError::GmemNotFound);
         }
 
         // F-VMM-1-1: same canonical gpa bound the map doors carry —
@@ -7069,24 +7191,33 @@ impl CapabilitySpace {
         }
         vm::gpa_range_within_limit(gpa_base, len_pages * 4096)?;
 
-        // The window must sit inside the bound gmem's committed guest-RAM
+        // A-D1-6: a nested window is confined inside its parent's
+        // span — delegation narrows, never widens.
+        if let Some((parent_base, parent_end)) = parent_span {
+            if gpa_base < parent_base || gpa_base + len_pages * 4096 > parent_end {
+                return Err(VmmError::InvalidMapping(
+                    "nested shared-frame window escapes the parent window's span",
+                ));
+            }
+        }
+
+        // The window must sit inside the bound gmem's committed
         // coverage — every 4 KiB page of the span must be backed by a
-        // non-UC interval NOW (a UC interval is a claim-minted IoMem
-        // page — MMIO windows stay out of this slice; a hole derives a
-        // window that could only fail at map time). Bounded: ≤1024 pages
-        // × interval count.
-        let gmem = self
-            .gmem_object(gmem_cap.object_ref)
-            .ok_or(VmmError::GmemNotFound)?;
+        // committed interval NOW, of either class: a non-UC interval is
+        // committed guest RAM, a UC interval is a claim-minted IoMem
+        // leaf (A-D1-7 — UC-covered spans now derive, and one window may
+        // mix both classes; the per-page memory type is decided at map
+        // time). A hole still derives a window that could only fail at
+        // map time. Bounded: ≤524288 pages × interval count.
+        let Some(gmem) = self.gmem_object(gmem_handle.id) else {
+            return Err(VmmError::GmemNotFound);
+        };
         for page in 0..len_pages {
             let gpa = gpa_base + page * 4096;
-            let covered = gmem
-                .mappings
-                .iter()
-                .any(|iv| !iv.uc && iv.covers_gpa(gpa));
+            let covered = gmem.mappings.iter().any(|iv| iv.covers_gpa(gpa));
             if !covered {
                 return Err(VmmError::InvalidMapping(
-                    "shared-frame window is not covered by committed guest-RAM",
+                    "shared-frame window is not covered by committed guest memory",
                 ));
             }
         }
@@ -7100,22 +7231,25 @@ impl CapabilitySpace {
         // The CDT edge is derived before the registry object is
         // stamped — a failed edge derive refuses the door with nothing
         // committed (the edge names the parent cap only, so it needs
-        // no object handle).
-        let (cdt_node, cdt_gen) = Self::derive_cdt_node(gmem_cap.cdt_node, gmem_cap.cdt_gen)
+        // no object handle). A-D1-6: on the nested leg the edge hangs
+        // off the parent window cap — revocation of the parent window
+        // sweeps every window derived from it.
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(src_cap.cdt_node, src_cap.cdt_gen)
             .map_err(VmmError::CapSpace)?;
 
         let handle = self
             .alloc_sharedframe(SharedFrameObject::new(
-                gmem_cap.object_ref,
-                gmem_cap.object_gen,
+                gmem_handle.id,
+                gmem_handle.generation,
                 gpa_base,
                 len_pages as u32,
                 root_cnode,
+                parent_handle,
             ))
             .map_err(VmmError::CapSpace)?;
         let mut sf_cap = Capability::for_object(
             CapType::SharedFrame,
-            created_cap_rights(CapType::SharedFrame, gmem_cap.rights),
+            created_cap_rights(CapType::SharedFrame, src_cap.rights),
             handle,
         );
         sf_cap.cdt_node = cdt_node;
@@ -7136,10 +7270,19 @@ impl CapabilitySpace {
     ///
     /// Backing resolution is at map time: the page's gpa resolves through
     /// the bound gmem's CURRENT interval table to an HPA, which must be
-    /// the `phys_base` of a live `FrameObject` (UC/IoMem intervals
-    /// refuse). The default leg takes a live 4 KiB frame; A-D1-2's
-    /// `SHAREDFRAME_MAP_HUGE` leg takes a live 2 MiB frame whose whole
-    /// 512-page extent resolves contiguously inside the window. The
+    /// the `phys_base` of a live frame-registry object (`Frame` and
+    /// `IoMem` share `TableId::Frame`, so a claim-minted UC page resolves
+    /// to its IoMem object unchanged — A-D1-7). The default leg takes a
+    /// live 4 KiB object; A-D1-2's `SHAREDFRAME_MAP_HUGE` leg takes a
+    /// live 2 MiB object whose whole 512-page extent resolves
+    /// contiguously inside the window under ONE memory type (a RAM/UC
+    /// mix refuses — one PS leaf carries one cache attribute), and
+    /// A-D1-5's `SHAREDFRAME_MAP_1G` leg composes the same consults at
+    /// 262144 pages into a live 1 GiB object (a UC gigantic install
+    /// arms `PAT_LARGE` exactly like the 2 MiB leg — bit 12 is the PAT
+    /// index select on every PS leaf). A UC install on a DMA-bound
+    /// window refuses — A-D1-7's claim-ledger design covers guest-RAM
+    /// rows only. The
     /// commit writes BOTH bookkeeping records inside the hold: a
     /// `FrameMapping` on the backing frame (so `unmap_frame_translations`
     /// tears the PTE down if the frame dies) and a `SharedInstall` on
@@ -7170,8 +7313,12 @@ impl CapabilitySpace {
         // A-D1-2: the door's flag alphabet is the shared FRAME_MAP_*
         // bits plus its own SHAREDFRAME_MAP_HUGE — deliberately not in
         // FRAME_MAP_KNOWN_BITS so sibling doors keep refusing bit 3.
+        // A-D1-5: SHAREDFRAME_MAP_1G (bit 4) joins the same
+        // door-scoped alphabet — sibling doors keep refusing it too.
         if (map_flags
-            & !(crate::syscall::FRAME_MAP_KNOWN_BITS | crate::syscall::SHAREDFRAME_MAP_HUGE))
+            & !(crate::syscall::FRAME_MAP_KNOWN_BITS
+                | crate::syscall::SHAREDFRAME_MAP_HUGE
+                | crate::syscall::SHAREDFRAME_MAP_1G))
             != 0
         {
             return Err(VmmError::InvalidArgument("unknown map flags"));
@@ -7189,7 +7336,32 @@ impl CapabilitySpace {
             ));
         }
         let huge = (map_flags & crate::syscall::SHAREDFRAME_MAP_HUGE) != 0;
+        let gigantic = (map_flags & crate::syscall::SHAREDFRAME_MAP_1G) != 0;
+        // A-D1-5: the two leaf-size flags are mutually exclusive — a
+        // caller naming both asked for two different leaves over one
+        // extent, so the combination refuses like every other
+        // inconsistent flag shape.
+        if huge && gigantic {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame leaf size flags are mutually exclusive",
+            ));
+        }
         const HUGE_PAGES: u64 = crate::mm::address::HUGE_PAGE_SIZE / 4096;
+        const GIGANTIC_PAGES: u64 = crate::mm::address::GIGANTIC_PAGE_SIZE / 4096;
+        let leaf_pages = if gigantic {
+            GIGANTIC_PAGES
+        } else if huge {
+            HUGE_PAGES
+        } else {
+            1
+        };
+        let leaf_size = if gigantic {
+            crate::mm::address::GIGANTIC_PAGE_SIZE
+        } else if huge {
+            crate::mm::address::HUGE_PAGE_SIZE
+        } else {
+            4096
+        };
 
         let sf_id = sf_cap.object_ref;
         let (gmem_handle, gpa) = {
@@ -7204,23 +7376,48 @@ impl CapabilitySpace {
             // A-D1-2: a huge leaf installs 512 pages in one PDE — the
             // whole extent must stay inside the delegated window, so
             // the window's authority never covers a gpa the leaf
-            // would translate.
-            if huge && page_index + HUGE_PAGES > sf.len_pages() as u64 {
-                return Err(VmmError::InvalidArgument(
-                    "shared-frame huge extent outside the window",
-                ));
+            // would translate. A-D1-5: same rule at 1 GiB / 262144
+            // pages for the PDPT-PS leaf.
+            if (huge || gigantic) && page_index + leaf_pages > sf.len_pages() as u64 {
+                return Err(VmmError::InvalidArgument(if gigantic {
+                    "shared-frame 1 GiB extent outside the window"
+                } else {
+                    "shared-frame huge extent outside the window"
+                }));
             }
             (sf.gmem_handle(), sf.gpa_base() + page_index * 4096)
         };
-        if huge && gpa % crate::mm::address::HUGE_PAGE_SIZE != 0 {
-            return Err(VmmError::InvalidArgument(
-                "shared-frame huge install requires a 2 MiB-aligned window position",
+        // A-D1-8: the window's effective rights bound at this page is
+        // the chain minimum — its own narrowed entries plus every
+        // live ancestor's. An install whose flags escape the bound
+        // would silently re-widen what an ancestor's protect demoted,
+        // so the door refuses before any record commits — the same
+        // demote-only discipline the protect door enforces on its
+        // installs. The door-scoped leaf-size bits stay outside the
+        // rights alphabet the bound watches. F-W5RN-REV-1: a leaf-class
+        // install consults at covering-leaf granularity — every page
+        // the leaf would translate is bound-checked, so a bound
+        // recorded at an interior page of the extent cannot be
+        // re-widened by an unmap+remap at the covering base.
+        let rights_bound = self.sharedframe_effective_bound(sf_id, gpa, leaf_pages);
+        if (map_flags & crate::syscall::FRAME_MAP_KNOWN_BITS) & !rights_bound != 0 {
+            return Err(VmmError::InvalidMapping(
+                "shared-frame install exceeds the window's narrowed rights bound",
             ));
         }
-        if huge && user_vaddr % crate::mm::address::HUGE_PAGE_SIZE != 0 {
-            return Err(VmmError::InvalidArgument(
-                "shared-frame huge install requires a 2 MiB-aligned virtual address",
-            ));
+        if (huge || gigantic) && gpa % leaf_size != 0 {
+            return Err(VmmError::InvalidArgument(if gigantic {
+                "shared-frame 1 GiB install requires a 1 GiB-aligned window position"
+            } else {
+                "shared-frame huge install requires a 2 MiB-aligned window position"
+            }));
+        }
+        if (huge || gigantic) && user_vaddr % leaf_size != 0 {
+            return Err(VmmError::InvalidArgument(if gigantic {
+                "shared-frame 1 GiB install requires a 1 GiB-aligned virtual address"
+            } else {
+                "shared-frame huge install requires a 2 MiB-aligned virtual address"
+            }));
         }
 
         // The bound gmem must still be the exact instance the window was
@@ -7229,47 +7426,63 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(CapType::GuestMemory, gmem_handle) {
             return Err(VmmError::GmemNotFound);
         }
-        let hpa = {
+        // A-D1-7: resolution is class-blind — the committed interval
+        // covering the gpa wins whatever its memory type, and `uc`
+        // carries that type through to the leaf's cache attribute.
+        let (hpa, uc) = {
             let gmem = self.gmem_object(gmem_handle.id).ok_or(VmmError::GmemNotFound)?;
-            let resolve = |gpa: u64| -> Option<u64> {
+            let resolve = |gpa: u64| -> Option<(u64, bool)> {
                 for iv in gmem.mappings.iter() {
-                    if !iv.uc && iv.covers_gpa(gpa) {
-                        return Some(iv.hpa_base + (gpa - iv.gpa_base));
+                    if iv.covers_gpa(gpa) {
+                        return Some((iv.hpa_base + (gpa - iv.gpa_base), iv.uc));
                     }
                 }
                 None
             };
-            let Some(first) = resolve(gpa) else {
+            let Some((first, first_uc)) = resolve(gpa) else {
                 return Err(VmmError::InvalidMapping(
-                    "window page is not backed by committed guest-RAM",
+                    "window page is not backed by committed coverage",
                 ));
             };
-            if huge {
+            if huge || gigantic {
                 // A-D1-2: every page of the 512-page extent must
                 // resolve contiguously — one huge PDE translates the
-                // whole span, so a gap, a UC/IoMem-backed page, or a
-                // non-contiguous run refuses the install outright
-                // rather than leave part of the leaf unbacked.
-                for i in 1..HUGE_PAGES {
-                    if resolve(gpa + i * 4096) != Some(first + i * 4096) {
-                        return Err(VmmError::InvalidMapping(
-                            "window extent is not contiguously backed by committed guest-RAM",
-                        ));
+                // whole span, so a gap or a non-contiguous run refuses
+                // the install outright rather than leave part of the
+                // leaf unbacked. A-D1-5: the same re-resolution at
+                // 262144 pages — one PDPT-PS leaf translates its whole
+                // span. A-D1-7: one leaf also carries ONE cache
+                // attribute — the run must be uniformly RAM or
+                // uniformly UC; a class seam mid-extent refuses.
+                for i in 1..leaf_pages {
+                    match resolve(gpa + i * 4096) {
+                        Some((h, u)) if h == first + i * 4096 && u == first_uc => {}
+                        _ => {
+                            return Err(VmmError::InvalidMapping(
+                                "window extent is not contiguously backed by committed coverage",
+                            ));
+                        }
                     }
                 }
             }
-            first
+            (first, first_uc)
         };
 
-        // The HPA must be the phys_base of a live FrameObject —
-        // every committed guest-RAM page comes from a Frame cap, and a
-        // frame-aligned base keeps both bookkeeping records under the
+        // The HPA must be the phys_base of a live frame-registry
+        // object — every committed guest-RAM page comes from a Frame
+        // cap and every committed UC page from a claim-minted IoMem
+        // object, both in `self.frames`, so the existing
+        // base+size_bits identity carries A-D1-5/A-D1-7 unchanged: the
+        // backing object's own granularity is the install granule — a
+        // 4 KiB request resolving INTO a coarser chunk (or a
+        // huge/gigantic request onto a 4 KiB one) still refuses.
+        // Frame-aligned bases keep both bookkeeping records under the
         // existing teardown consults (the frame-death sweep compares
-        // translate() to `frame.phys_base`). The default leg takes a
-        // 4 KiB frame; A-D1-2's huge leg takes a live 2 MiB
-        // FrameObject whose whole extent the window covers — a
-        // mid-extent hit on either granularity still refuses.
-        let wanted_size_bits = if huge {
+        // translate() to `frame.phys_base`). A mid-extent hit on
+        // either granularity still refuses.
+        let wanted_size_bits = if gigantic {
+            crate::syscall::FRAME_OBJECT_SIZE_BITS_1G
+        } else if huge {
             crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
         } else {
             crate::syscall::FRAME_OBJECT_SIZE_BITS_4K
@@ -7288,7 +7501,9 @@ impl CapabilitySpace {
                 generation: slot.generation,
             });
         let Some(frame_handle) = frame_handle else {
-            return Err(VmmError::InvalidMapping(if huge {
+            return Err(VmmError::InvalidMapping(if gigantic {
+                "window extent is not backed by a live 1 GiB frame"
+            } else if huge {
                 "window extent is not backed by a live 2 MiB frame"
             } else {
                 "window page is not backed by a live 4 KiB frame"
@@ -7338,6 +7553,15 @@ impl CapabilitySpace {
             .sharedframe_object(sf_id)
             .and_then(|sf| sf.dma_binding());
         if let Some(domain_handle) = bound_domain {
+            // A-D1-7's claim-ledger design covers guest-RAM installs
+            // only — a UC install on a bound window would plant the
+            // domain-side row against device memory with no designed
+            // semantics, so it refuses before any record commits.
+            if uc {
+                return Err(VmmError::InvalidMapping(
+                    "uc install on a dma-bound window",
+                ));
+            }
             if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain is dead or recycled",
@@ -7371,7 +7595,7 @@ impl CapabilitySpace {
             if domain
                 .mappings
                 .iter()
-                .any(|m| m.iova < gpa + 4096 && gpa < m.iova + m.len)
+                .any(|m| m.iova < gpa + leaf_size && gpa < m.iova + m.len)
             {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain iova overlap",
@@ -7394,7 +7618,40 @@ impl CapabilitySpace {
         if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
             pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
         }
-        if huge {
+        // A-D1-7: a UC-resolved install takes the interval's memory
+        // type — uncacheable by default (PWT|PCD, host PAT index 3),
+        // write-combining when `FRAME_MAP_WC` is armed — the
+        // `SYS_VSPACE_MAP_FRAME` non-RAM leg verbatim, and a
+        // RAM-backed install ignores WC exactly like the sibling door
+        // does. On a PS leaf the WC attribute is `PAT_LARGE`: bit 7
+        // on a PS leaf is the PS bit itself, not PAT.
+        if uc {
+            pte_flags = if (map_flags & crate::syscall::FRAME_MAP_WC) != 0 {
+                pte_flags
+                    | if huge || gigantic {
+                        crate::mm::vmm::PageFlags::PAT_LARGE
+                    } else {
+                        crate::mm::vmm::PageFlags::PAT
+                    }
+            } else {
+                pte_flags
+                    | crate::mm::vmm::PageFlags::NO_CACHE
+                    | crate::mm::vmm::PageFlags::WRITE_THROUGH
+            };
+        }
+        if gigantic {
+            // A-D1-5: one PDPT leaf — same shootdown + rollback
+            // contract as `map_huge_page`; a present PDPTE (a PD
+            // holding any translation inside the span, or a prior
+            // gigantic leaf) refuses inside the VMM before any
+            // record commits.
+            vmm.map_gigantic_page(
+                crate::mm::address::VirtAddr::new(user_vaddr),
+                PhysAddr::new(hpa),
+                pte_flags,
+            )
+            .map_err(|_| VmmError::InvalidMapping("gigantic page table install failed"))?;
+        } else if huge {
             // A-D1-2: one PD leaf — same shootdown + rollback contract
             // as `map_page`; a present PDE (interior 4 KiB page or a
             // prior huge leaf) refuses inside the VMM before any
@@ -7434,17 +7691,17 @@ impl CapabilitySpace {
             ));
         }
         // A-D1-3: a bound window's install plants the domain-side
-        // `DmaMapping` (iova = installed GPA, perms = the install's
+        // `DmaMapping` (iova = installed GPA, len = `leaf_size` —
+        // the leaf's DMA-visible span, perms = the install's
         // effective rights — READ always, WRITE only when
         // `FRAME_MAP_WRITE` armed the PTE) plus its `dma_ref_count`
         // inside the same hold — the window's sweeps release it from
         // `drop_shared_install_records`, and the domain's own free
         // sweeps it from its side, after which the stale install
-        // record matches nothing and drops clean. The perms
-        // translation is `dma_domain_map`'s `perms ⊆ cap rights`
-        // discipline transposed: the door already refused
-        // `FRAME_MAP_WRITE` without sf-cap WRITE, so the planted row
-        // never exceeds the authority the installer presented.
+        // record matches nothing and drops clean. The planted row
+        // never exceeds the authority the installer presented
+        // (`perms ⊆ cap rights` discipline transposed from
+        // `dma_domain_map`).
         let dma_install = if let Some(domain_handle) = bound_domain {
             let mut perms = crate::dma_domain::DMA_PERM_READ;
             if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
@@ -7453,7 +7710,7 @@ impl CapabilitySpace {
             let mapping = crate::dma_domain::DmaMapping {
                 iova: gpa,
                 frame_ref: frame_handle.id,
-                len: 4096,
+                len: leaf_size,
                 perms,
             };
             let mut claim_binding = None;
@@ -7515,6 +7772,8 @@ impl CapabilitySpace {
             map_flags,
             mapper_cspace_root: root_cnode,
             dma: dma_install,
+            uc,
+            leaf_pages: leaf_pages as u32,
         };
         let sf = self
             .sharedframe_object_mut(sf_id)
@@ -7712,10 +7971,149 @@ impl CapabilitySpace {
         Ok(())
     }
 
+    /// A-D1-8: the window's live descendants — every `SharedFrame`
+    /// object whose recorded parent handle resolves transitively to
+    /// `root`, generation-exact at each hop so a recycled ancestor
+    /// slot never inherits the dead parent's children. The fixpoint
+    /// walk is bounded by the registry table (a corrupted link can
+    /// never spin), and the scope carries object handles, not ids, so
+    /// each descendant's own liveness consults stay exact.
+    fn sharedframe_descendants(
+        &self,
+        root: ObjectHandle,
+    ) -> heapless::Vec<ObjectHandle, MAX_REGISTRY_SHARED_FRAMES> {
+        let mut descendants: heapless::Vec<ObjectHandle, MAX_REGISTRY_SHARED_FRAMES> =
+            heapless::Vec::new();
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for idx in 0..MAX_REGISTRY_SHARED_FRAMES {
+                let Some(slot) = self.shared_frames.get(idx) else {
+                    continue;
+                };
+                let Some(obj) = slot.object.as_ref() else {
+                    continue;
+                };
+                let id = (idx + 1) as u64;
+                if id == root.id || descendants.iter().any(|h| h.id == id) {
+                    continue;
+                }
+                let in_scope = obj
+                    .parent()
+                    .is_some_and(|p| p == root || descendants.iter().any(|h| *h == p));
+                if in_scope {
+                    let _ = descendants.push(ObjectHandle {
+                        id,
+                        generation: slot.generation,
+                    });
+                    grew = true;
+                }
+            }
+        }
+        descendants
+    }
+
+    /// A-D1-8: the narrowed bound a window carries at `gpa` — the
+    /// entry is keyed by the window's generation-exact handle, so a
+    /// dead or recycled window's records can never consult-match.
+    fn narrowed_bound_for(&self, owner: ObjectHandle, gpa: u64) -> Option<u64> {
+        self.shared_narrowed
+            .iter()
+            .flatten()
+            .find(|b| b.owner == owner && b.gpa == gpa)
+            .map(|b| b.flags)
+    }
+
+    /// A-D1-8: the bound a window id reads as carrying at `gpa` —
+    /// resolves the live handle first, so a freed window's bound is
+    /// gone even before the free path's eviction pass runs.
+    pub(crate) fn shared_narrowed_bound(&self, sf_id: u64, gpa: u64) -> Option<u64> {
+        let owner = Self::slot(&self.shared_frames, sf_id).map(|slot| ObjectHandle {
+            id: sf_id,
+            generation: slot.generation,
+        })?;
+        self.narrowed_bound_for(owner, gpa)
+    }
+
+    /// A-D1-8: intersect `flags` into the window page's bound —
+    /// demote-only, never widens. A missing entry consumes a ledger
+    /// slot; `false` when the ledger is full and the page has none —
+    /// the caller refuses rather than leave an unrecorded demotion a
+    /// re-widening could escape through.
+    fn narrow_bound_record(&mut self, owner: ObjectHandle, gpa: u64, flags: u64) -> bool {
+        for slot in self.shared_narrowed.iter_mut() {
+            if let Some(b) = slot {
+                if b.owner == owner && b.gpa == gpa {
+                    b.flags &= flags;
+                    return true;
+                }
+            }
+        }
+        for slot in self.shared_narrowed.iter_mut() {
+            if slot.is_none() {
+                *slot = Some(SharedNarrowBound { owner, gpa, flags });
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A-D1-8: the effective `FRAME_MAP_*` ceiling a window carries at
+    /// `gpa` — the chain minimum over its own narrowed bound plus
+    /// every live ancestor's (a gmem-derived root has no ancestors).
+    /// A dead or recycled ancestor breaks the walk honestly: its
+    /// ledger died with it, and only the live chain constrains the
+    /// page. Bounded by the registry table so a corrupted link can
+    /// never spin. F-W5RN-REV-1: the consult is covering-leaf granular
+    /// — `leaf_pages` names the install's covered page count, and every
+    /// bound entry inside `[gpa, gpa + leaf_pages·4096)` intersects the
+    /// result, so a bound recorded at an interior page of a huge/1 GiB
+    /// extent constrains the leaf wholesale (a 4 KiB install covers
+    /// exactly its own page — the per-page consult collapses back to
+    /// it).
+    fn sharedframe_effective_bound(&self, sf_id: u64, gpa: u64, leaf_pages: u64) -> u64 {
+        let mut bound = crate::syscall::FRAME_MAP_KNOWN_BITS;
+        let mut current = Self::slot(&self.shared_frames, sf_id).map(|slot| ObjectHandle {
+            id: sf_id,
+            generation: slot.generation,
+        });
+        for _ in 0..MAX_REGISTRY_SHARED_FRAMES {
+            let Some(h) = current else {
+                break;
+            };
+            if !self.slot_matches_handle(CapType::SharedFrame, h) {
+                break;
+            }
+            let Some(sf) = self.sharedframe_object(h.id) else {
+                break;
+            };
+            if let Some(b) = self.narrowed_bound_for(h, gpa) {
+                bound &= b;
+            }
+            // Interior pages of the covered extent consult the same
+            // ledger: an entry at any page inside the leaf constrains
+            // the whole install — intersecting per covered page and
+            // intersecting the covered entries are the same word.
+            for b in self.shared_narrowed.iter().flatten() {
+                if b.owner == h && b.gpa > gpa && b.gpa - gpa < leaf_pages * 4096 {
+                    bound &= b.flags;
+                }
+            }
+            current = sf.parent();
+        }
+        bound
+    }
+
     /// A-D1-4 `SYS_SHAREDFRAME_PROTECT` — tighten the rights of every
-    /// LIVE install of one window page. `gpa_base` names the page
-    /// inside the minted span (4 KiB-aligned, `< gpa_end`); `new_flags`
-    /// is the `FRAME_MAP_*` word the installs drop to. WRITE on the sf
+    /// LIVE install covering one window page. `gpa_base` names the
+    /// page inside the minted span (4 KiB-aligned, `< gpa_end`);
+    /// `new_flags` is the `FRAME_MAP_*` word the installs drop to.
+    /// W5: the named page selects by leaf coverage — a 4 KiB
+    /// install matches only its own page (page-exact), a
+    /// `SHAREDFRAME_MAP_HUGE`/`SHAREDFRAME_MAP_1G` install matches any
+    /// interior page and demotes WHOLESALE (the PTE is one leaf entry;
+    /// splitting a served leaf into 4 KiB records is a different
+    /// feature — no finer granularity is faked). WRITE on the sf
     /// cap is required — the door edits translations the holder did
     /// not necessarily map, so it carries the map door's writable
     /// authority verbatim. Demote-only: the arg must be a subset of
@@ -7723,6 +8121,19 @@ impl CapabilitySpace {
     /// before any PTE is touched; `FRAME_MAP_EXEC` refuses outright
     /// (absent from the family mask) and read-only demotion
     /// (`FRAME_MAP_WRITE` cleared) is the honest first semantics.
+    ///
+    /// A-D1-8 parent-scoped narrowing arm: the in-scope set is the
+    /// window chain — the page's installs on this window AND on every
+    /// live descendant window (the residual A-D1-6's errata named:
+    /// install-level demotion now propagates transitively so a
+    /// PROTECT'd parent's authority bounds its children's installs).
+    /// The target's own installs take `new_flags` verbatim under the
+    /// demote-only gate; a descendant's install demotes to
+    /// `map_flags & new_flags` — demote-only by construction, never a
+    /// widening refusal source. The narrowed word lands on the
+    /// target's bound ledger records-first, and `SYS_SHAREDFRAME_MAP`
+    /// consults the chain minimum so the demotion can never be
+    /// re-widened through unmap+map or a narrower mint.
     ///
     /// Each in-scope install runs the A-D1-1 sweep consult verbatim:
     /// a Destroyed owner drops stale paired records, a NeverRegistered
@@ -7775,9 +8186,21 @@ impl CapabilitySpace {
         }
         let sf_id = sf_cap.object_ref;
 
-        // In-scope set: the installs minted for THIS window page.
-        let mut pending: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
-            heapless::Vec::new();
+        // A-D1-8: the scope is the window chain — this window plus
+        // every live descendant window derived under it (the
+        // parent-scoped narrowing arm the A-D1-6 errata named):
+        // narrowing a parent's authority demotes the chain's installs
+        // transitively. Handles are generation-exact, so a recycled
+        // ancestor slot never inherits the dead parent's children.
+        let descendants = Self::slot(&self.shared_frames, sf_id)
+            .map(|slot| ObjectHandle {
+                id: sf_id,
+                generation: slot.generation,
+            })
+            .map(|h| self.sharedframe_descendants(h))
+            .unwrap_or_default();
+
+        // The gpa names a page inside THIS window's span.
         {
             let sf = self
                 .sharedframe_object(sf_id)
@@ -7787,178 +8210,275 @@ impl CapabilitySpace {
                     "gpa outside the shared-frame window",
                 ));
             }
-            for opt in sf.installed().iter() {
-                if let Some(m) = opt {
-                    if m.gpa == gpa_base && pending.push(*m).is_err() {
-                        return Err(VmmError::InvalidMapping(
-                            "shared-frame install walk overflowed",
-                        ));
-                    }
-                }
-            }
         }
-        if pending.is_empty() {
+        // A-D1-8: refusal consults the whole chain — the page refuses
+        // only when no in-scope window carries an install.
+        if self.sharedframe_page_installs(sf_id, gpa_base).is_empty()
+            && !descendants
+                .iter()
+                .any(|h| !self.sharedframe_page_installs(h.id, gpa_base).is_empty())
+        {
             return Err(VmmError::InvalidMapping(
                 "window page has no installed translations",
             ));
         }
 
-        let mut pte_flags = crate::mm::vmm::PageFlags::PRESENT
-            | crate::mm::vmm::PageFlags::USER
-            | crate::mm::vmm::PageFlags::NO_EXECUTE;
-        if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
-            pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
-        }
-
-        // Classify first — read-only consults, nothing committed. The
-        // demote-only gate then runs over the live set BEFORE any
-        // record drops or PTE writes, so a widening arg refuses the
-        // whole call with the tables untouched.
-        let mut live: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
-            heapless::Vec::new();
-        let mut stale_pairs: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
-            heapless::Vec::new();
-        let mut stale_installs: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
-            heapless::Vec::new();
-        let mut pending_shootdowns: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
-            heapless::Vec::new();
+        let mut protected = 0u64;
         let mut blocked = false;
-        for &m in pending.iter() {
-            match crate::mm::vmm::vspace_registration_state_at(
-                m.vspace_root,
-                m.vspace_generation,
-            ) {
-                crate::mm::vmm::VSpaceRegistration::Destroyed => {
-                    let _ = stale_pairs.push(m);
-                }
-                crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
-                    // C2-N1: unproven lifecycle — fail closed, retain.
-                    blocked = true;
-                }
-                crate::mm::vmm::VSpaceRegistration::Registered => {
-                    if !self.slot_matches_handle(CapType::Frame, m.frame) {
-                        // Dead/recycled backing frame — the frame's own
-                        // teardown swept (or never had) the PTE; the
-                        // window-side record is stale bookkeeping.
-                        let _ = stale_installs.push(m);
-                        continue;
-                    }
-                    let pending_shootdown = self
-                        .frame_object(m.frame.id)
-                        .map(|f| {
-                            f.mappings().iter().flatten().any(|fm| {
-                                fm.vspace_root == m.vspace_root
-                                    && fm.user_vaddr == m.user_vaddr
-                                    && fm.shootdown_pending
-                            })
-                        })
-                        .unwrap_or(false);
-                    if pending_shootdown {
-                        let _ = pending_shootdowns.push(m);
-                    } else {
-                        let _ = live.push(m);
-                    }
-                }
-            }
-        }
-        for &m in live.iter() {
-            if (new_flags & !m.map_flags) != 0 {
-                return Err(VmmError::InvalidArgument(
-                    "shared-frame protect is demote-only — rights widening refused",
-                ));
-            }
-        }
-
-        // Dead-owner pairs are bookkeeping-only — both records drop.
-        for &m in stale_pairs.iter() {
-            self.drop_shared_install_records(sf_id, m);
-        }
-        for &m in stale_installs.iter() {
-            if let Some(sf) = self.sharedframe_object_mut(sf_id) {
-                sf.remove_install_exact(m);
-            }
-        }
-        // A pending mark splits two honest shapes: the F-20-4 unmap leg
-        // (the PTE was already cleared — a re-driven ACK proves the last
-        // stale reference is gone, so the pair drops) and this door's
-        // live-leaf leg (the re-flag committed and the PTE still
-        // translates to the frame — the ACK proves the invalidation
-        // landed, so the pair KEEPS the demoted word and only the mark
-        // clears). Discriminate on the leaf, not the bit alone.
-        for &m in pending_shootdowns.iter() {
-            match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
-                m.vspace_root,
-                crate::mm::address::VirtAddr::new(m.user_vaddr),
-            ) {
-                Ok(()) => {
-                    let leaf_live = self
-                        .frame_object(m.frame.id)
-                        .map(|f| {
-                            crate::mm::vmm::PageTableManager::new_for_process(
-                                m.vspace_root,
-                            )
-                            .translate(crate::mm::address::VirtAddr::new(
-                                m.user_vaddr,
-                            )) == Some(f.phys_base())
-                        })
-                        .unwrap_or(false);
-                    if leaf_live {
-                        if let Some(frame) = self.frame_object_mut(m.frame.id) {
-                            frame.clear_mapping_pending(m.vspace_root, m.user_vaddr);
+        // The chain scope iterates the target first — the demote-only
+        // gate and the bound-ledger write (records-first) run only on
+        // the target's own installs, so a widening arg refuses the
+        // whole call with the chain's tables untouched. A descendant's
+        // installs demote to `map_flags & new_flags` — demote-only by
+        // construction, so the gate never applies to them and they
+        // never write bounds of their own.
+        for (sf_id, is_target) in core::iter::once((sf_id, true))
+            .chain(descendants.iter().map(|h| (h.id, false)))
+        {
+            // In-scope set: the installs minted for THIS window page.
+            let mut pending: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+                heapless::Vec::new();
+            {
+                let Some(sf) = self.sharedframe_object(sf_id) else {
+                    continue;
+                };
+                for opt in sf.installed().iter() {
+                    if let Some(m) = opt {
+                        // W5 leaf-granular selection: `gpa_base` names
+                        // one window page and an install is in scope
+                        // when its leaf covers that page. A 4 KiB
+                        // install covers exactly one page (page-exact
+                        // semantics preserved); a 2 MiB/1 GiB leaf
+                        // matches any interior page and demotes
+                        // WHOLESALE — leaf granularity is the only
+                        // honest shape for a served leaf.
+                        if (m.gpa == gpa_base
+                            || (m.gpa < gpa_base
+                                && gpa_base - m.gpa < m.leaf_pages as u64 * 4096))
+                            && pending.push(*m).is_err()
+                        {
+                            return Err(VmmError::InvalidMapping(
+                                "shared-frame install walk overflowed",
+                            ));
                         }
+                    }
+                }
+            }
+            if pending.is_empty() && !is_target {
+                continue;
+            }
+
+            // Classify first — read-only consults, nothing committed. The
+            // demote-only gate then runs over the live set BEFORE any
+            // record drops or PTE writes, so a widening arg refuses the
+            // whole call with the tables untouched.
+            let mut live: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+                heapless::Vec::new();
+            let mut stale_pairs: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+                heapless::Vec::new();
+            let mut stale_installs: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+                heapless::Vec::new();
+            let mut pending_shootdowns: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+                heapless::Vec::new();
+            for &m in pending.iter() {
+                match crate::mm::vmm::vspace_registration_state_at(
+                    m.vspace_root,
+                    m.vspace_generation,
+                ) {
+                    crate::mm::vmm::VSpaceRegistration::Destroyed => {
+                        let _ = stale_pairs.push(m);
+                    }
+                    crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
+                        // C2-N1: unproven lifecycle — fail closed, retain.
+                        blocked = true;
+                    }
+                    crate::mm::vmm::VSpaceRegistration::Registered => {
+                        if !self.slot_matches_handle(CapType::Frame, m.frame) {
+                            // Dead/recycled backing frame — the frame's own
+                            // teardown swept (or never had) the PTE; the
+                            // window-side record is stale bookkeeping.
+                            let _ = stale_installs.push(m);
+                            continue;
+                        }
+                        let pending_shootdown = self
+                            .frame_object(m.frame.id)
+                            .map(|f| {
+                                f.mappings().iter().flatten().any(|fm| {
+                                    fm.vspace_root == m.vspace_root
+                                        && fm.user_vaddr == m.user_vaddr
+                                        && fm.shootdown_pending
+                                })
+                            })
+                            .unwrap_or(false);
+                        if pending_shootdown {
+                            let _ = pending_shootdowns.push(m);
+                        } else {
+                            let _ = live.push(m);
+                        }
+                    }
+                }
+            }
+            if is_target {
+                for &m in live.iter() {
+                    if (new_flags & !m.map_flags) != 0 {
+                        return Err(VmmError::InvalidArgument(
+                            "shared-frame protect is demote-only — rights widening refused",
+                        ));
+                    }
+                }
+                // A-D1-8: the narrowed ceiling lands on this window's
+                // bound ledger BEFORE any PTE or install record moves —
+                // records-first, and the ledger is what makes the
+                // demotion persist past uninstalls (demote-only: a
+                // second protect intersects onto the recorded bound,
+                // never widens it). A full ledger refuses rather than
+                // leave the demotion unrecorded — the same honest-bound
+                // refusal shape the install walk carries.
+                let recorded =
+                    self.narrow_bound_record(sf_cap.object_handle(), gpa_base, new_flags);
+                if !recorded {
+                    return Err(VmmError::InvalidMapping(
+                        "shared-frame narrowed-bound record capacity reached",
+                    ));
+                }
+            }
+
+            // Dead-owner pairs are bookkeeping-only — both records drop.
+            for &m in stale_pairs.iter() {
+                self.drop_shared_install_records(sf_id, m);
+            }
+            for &m in stale_installs.iter() {
+                if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+                    sf.remove_install_exact(m);
+                }
+            }
+            // A pending mark splits two honest shapes: the F-20-4 unmap leg
+            // (the PTE was already cleared — a re-driven ACK proves the last
+            // stale reference is gone, so the pair drops) and this door's
+            // live-leaf leg (the re-flag committed and the PTE still
+            // translates to the frame — the ACK proves the invalidation
+            // landed, so the pair KEEPS the demoted word and only the mark
+            // clears). Discriminate on the leaf, not the bit alone.
+            for &m in pending_shootdowns.iter() {
+                match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                    m.vspace_root,
+                    crate::mm::address::VirtAddr::new(m.user_vaddr),
+                ) {
+                    Ok(()) => {
+                        let leaf_live = self
+                            .frame_object(m.frame.id)
+                            .map(|f| {
+                                crate::mm::vmm::PageTableManager::new_for_process(
+                                    m.vspace_root,
+                                )
+                                .translate(crate::mm::address::VirtAddr::new(
+                                    m.user_vaddr,
+                                )) == Some(f.phys_base())
+                            })
+                            .unwrap_or(false);
+                        if leaf_live {
+                            if let Some(frame) = self.frame_object_mut(m.frame.id) {
+                                frame.clear_mapping_pending(m.vspace_root, m.user_vaddr);
+                            }
+                        } else {
+                            self.drop_shared_install_records(sf_id, m);
+                        }
+                    }
+                    Err(_) => blocked = true,
+                }
+            }
+            for &m in live.iter() {
+                // A-D1-8: the install's demoted word — the target takes
+                // `new_flags` verbatim; a descendant's install demotes
+                // to the intersection, demote-only by construction.
+                let new_flags = if is_target {
+                    new_flags
+                } else {
+                    m.map_flags & new_flags
+                };
+                // The base rights word — A-D1-7: the leaf's memory type is
+                // re-derived per install inside the loop (a UC install keeps
+                // UC, or WC when FRAME_MAP_WC survives the demote word), never
+                // silently re-armed write-back.
+                let mut pte_flags = crate::mm::vmm::PageFlags::PRESENT
+                    | crate::mm::vmm::PageFlags::USER
+                    | crate::mm::vmm::PageFlags::NO_EXECUTE;
+                if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                    pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
+                }
+                let backing = self
+                    .frame_object(m.frame.id)
+                    .map(|f| (f.phys_base(), f.size_bits()));
+                let frame_phys = backing.map(|(p, _)| p).unwrap_or(PhysAddr::ZERO);
+                // A-D1-7: a UC-resolved install's leaf keeps its memory
+                // type across the demote — WC stays WC while the demoted
+                // word still arms FRAME_MAP_WC (dropping WC is itself a
+                // demotion to plain UC); PAT_LARGE on a PS leaf, where
+                // bit 7 is the PS bit. The leaf-size select keys on the
+                // backing object's stored granularity, not m.map_flags:
+                // update_install_flags rewrites the stored word through
+                // FRAME_MAP_KNOWN_BITS, which SHAREDFRAME_MAP_HUGE/1G sit
+                // outside — a second protect would misread every PS
+                // install as a 4 KiB leaf and arm the bit-7 PAT (the PS
+                // bit itself), silently restoring write-back.
+                let leaf_flags = if m.uc {
+                    if (new_flags & crate::syscall::FRAME_MAP_WC) != 0 {
+                        pte_flags
+                            | if backing.map(|(_, sb)| sb) != Some(FRAME_OBJECT_SIZE_BITS_4K) {
+                                crate::mm::vmm::PageFlags::PAT_LARGE
+                            } else {
+                                crate::mm::vmm::PageFlags::PAT
+                            }
                     } else {
+                        pte_flags
+                            | crate::mm::vmm::PageFlags::NO_CACHE
+                            | crate::mm::vmm::PageFlags::WRITE_THROUGH
+                    }
+                } else {
+                    pte_flags
+                };
+                let mut vmm =
+                    crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
+                match vmm.reprotect_page_expect(
+                    crate::mm::address::VirtAddr::new(m.user_vaddr),
+                    frame_phys,
+                    leaf_flags,
+                ) {
+                    Ok(crate::mm::vmm::ExpectReprotect::Reprotected(_)) => {
+                        if !self.update_shared_install_flags(sf_id, m, new_flags) {
+                            // A half-matched pair means the records diverged
+                            // between classify and update — refuse the call
+                            // rather than report a clean demote count.
+                            blocked = true;
+                        } else {
+                            protected += 1;
+                        }
+                    }
+                    Ok(crate::mm::vmm::ExpectReprotect::Absent)
+                    | Ok(crate::mm::vmm::ExpectReprotect::PhysMismatch(_)) => {
+                        // Stale bookkeeping on a live root — drop both
+                        // records, never touch the foreign PTE.
                         self.drop_shared_install_records(sf_id, m);
                     }
-                }
-                Err(_) => blocked = true,
-            }
-        }
-        let mut protected = 0u64;
-        for &m in live.iter() {
-            let frame_phys = self
-                .frame_object(m.frame.id)
-                .map(|f| f.phys_base())
-                .unwrap_or(PhysAddr::ZERO);
-            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
-            match vmm.reprotect_page_expect(
-                crate::mm::address::VirtAddr::new(m.user_vaddr),
-                frame_phys,
-                pte_flags,
-            ) {
-                Ok(crate::mm::vmm::ExpectReprotect::Reprotected(_)) => {
-                    if !self.update_shared_install_flags(sf_id, m, new_flags) {
-                        // A half-matched pair means the records diverged
-                        // between classify and update — refuse the call
-                        // rather than report a clean demote count.
+                    Err(crate::mm::vmm::UnmapError::NotMapped) => {
                         blocked = true;
-                    } else {
-                        protected += 1;
                     }
-                }
-                Ok(crate::mm::vmm::ExpectReprotect::Absent)
-                | Ok(crate::mm::vmm::ExpectReprotect::PhysMismatch(_)) => {
-                    // Stale bookkeeping on a live root — drop both
-                    // records, never touch the foreign PTE.
-                    self.drop_shared_install_records(sf_id, m);
-                }
-                Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                    blocked = true;
-                }
-                Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
-                    // The re-flag COMMITTED — the leaf is authoritative
-                    // and still translating; only the acknowledged
-                    // Protect shootdown is unproven. Record the
-                    // committed demotion on the pair, then mark the
-                    // frame record pending: pending here means
-                    // "invalidation owed on a LIVE leaf" — the pending
-                    // leg discriminates leaf state before touching the
-                    // pair, so the demotion survives retry-ACK instead
-                    // of orphaning the translation.
-                    debug_assert!(self.update_shared_install_flags(sf_id, m, new_flags));
-                    if let Some(frame) = self.frame_object_mut(m.frame.id) {
-                        frame.mark_mapping_pending(m.vspace_root, m.user_vaddr);
+                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                        // The re-flag COMMITTED — the leaf is authoritative
+                        // and still translating; only the acknowledged
+                        // Protect shootdown is unproven. Record the
+                        // committed demotion on the pair, then mark the
+                        // frame record pending: pending here means
+                        // "invalidation owed on a LIVE leaf" — the pending
+                        // leg discriminates leaf state before touching the
+                        // pair, so the demotion survives retry-ACK instead
+                        // of orphaning the translation.
+                        debug_assert!(self.update_shared_install_flags(sf_id, m, new_flags));
+                        if let Some(frame) = self.frame_object_mut(m.frame.id) {
+                            frame.mark_mapping_pending(m.vspace_root, m.user_vaddr);
+                        }
+                        blocked = true;
                     }
-                    blocked = true;
                 }
             }
         }
@@ -7969,6 +8489,31 @@ impl CapabilitySpace {
         } else {
             Ok(protected)
         }
+    }
+
+    /// A-D1-8: one window's installs recorded at a page — the same
+    /// leaf-covering gather the protect in-scope walk carries, callable
+    /// per window in the chain scope.
+    fn sharedframe_page_installs(
+        &self,
+        sf_id: u64,
+        gpa_base: u64,
+    ) -> heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> {
+        let mut pending: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        if let Some(sf) = self.sharedframe_object(sf_id) {
+            for opt in sf.installed().iter() {
+                if let Some(m) = opt {
+                    if m.gpa == gpa_base
+                        || (m.gpa < gpa_base
+                            && gpa_base - m.gpa < m.leaf_pages as u64 * 4096)
+                    {
+                        let _ = pending.push(*m);
+                    }
+                }
+            }
+        }
+        pending
     }
 
     /// A-D1-1: sweep one SharedFrame's install records with the same
@@ -8231,6 +8776,15 @@ impl CapabilitySpace {
         let obj_id = handle.id;
         if self.sweep_shared_installs(obj_id, None).is_err() {
             return false;
+        }
+        // A-D1-8: the window's narrowed-bound records die with it —
+        // the owner's slot is freed, so its authority bounds go too
+        // (entries are keyed generation-exact, so a future window in
+        // this slot can never inherit the dead one's demotions).
+        for entry in self.shared_narrowed.iter_mut() {
+            if entry.is_some_and(|b| b.owner.id == obj_id) {
+                *entry = None;
+            }
         }
         let Some(slot) = self.shared_frames.get_mut((obj_id - 1) as usize) else {
             return false;
@@ -9934,6 +10488,33 @@ impl CapabilitySpace {
         .map(|_| handle.id)
     }
 
+    /// A-D1-5 test helper: mint a 1 GiB `Frame` object and a cap for
+    /// it in `cnode_id`/`slot`. The physical base is 1 GiB-aligned —
+    /// the gigantic leg's backing object. Same `ObjectHandle::NONE`
+    /// owner and `ALL` rights as `test_create_frame`.
+    #[cfg(test)]
+    pub(crate) fn test_create_frame_1g(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+    ) -> Result<u64, &'static str> {
+        let frame = FrameObject {
+            phys_base: PhysAddr::new(0x4_0000_0000u64 + (slot as u64 * 0x4000_0000)),
+            size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_1G,
+            owner_cspace_root: ObjectHandle::NONE,
+            mappings: [None; MAX_MAPPINGS],
+            dma_ref_count: 0,
+            pmm_order: None,
+        };
+        let handle = self.alloc_frame(frame)?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::for_object(CapType::Frame, CapRights::ALL, handle),
+        )
+        .map(|_| handle.id)
+    }
+
     /// R-19-1 test helper: allocate a `DmaDomain` object and install its cap
     /// in `cnode_id`/`slot`. Returns the registry index and generation.
     #[cfg(test)]
@@ -9980,6 +10561,7 @@ impl CapabilitySpace {
             gpa_base,
             len_pages,
             owner_cspace_root,
+            None,
         ))
         .map_err(|_| "SharedFrame allocation failed")
     }

@@ -1,0 +1,114 @@
+TIMESTAMP: 2026-09-29T05:45Z
+RUNNER:    tools/run-w4-sregs-live-write.sh --run-root kernel/logs/w4-vcpu-sregs-live-write/run --timeout 240 --repeat 1
+BASE:      wave1/integration f032cb11 (origin tip at branch)
+BRANCH: feat/w4-vcpu-sregs-live-write
+COMMITS:   (see git log feat/w4-vcpu-sregs-live-write)
+VERDICT:   PASS — SYS_VCPU_SREGS live-write leg verified-complete at
+           source AND proven on real VMCS: a mid-run ds.base write
+           (0x4000->0xc000) on a parked, previously-entered vCPU rode
+           through two KICK-consume runs untouched and applied at the
+           post-kick entry's vmresume (1 door field applied), shifting
+           the zeros-tail fault to EPT_VIOLATION p0=0xc000. ZERO
+           production bytes — evidence + carrier leg only.
+
+SCOPE
+ - Verify-at-source (deliverable 1): the live-write leg is already
+   end-to-end — door OP_WRITE -> VcpuObject::sregs -> sreg_write ->
+   vmcs.sregs.set (staged image mutate + dirty |= 1<<idx) ->
+   next real entry's resume arm apply_sregs_to_vmcs (dirty-only,
+   vmwrite_checked per idx, clear_dirty) -> post-exit
+   sync_sregs_from_vmcs. Nothing to implement; no fabricated feature.
+ - In-flight shape named: the parked window — run() holds the vCPU
+   latch for the whole in-flight span (Entered vm.rs:1470 -> Parked
+   :1586), so the door can never observe VMX non-root; VcpuNotParked
+   stays the typed backstop. KICK latched while Parked is consumed at
+   generic entry (VmExit::Kick) — no backend dispatch, dirty rides
+   through. Host-only fields unreachable: SREG_VMCS_FIELDS is a
+   40-entry VMCS_GUEST_* table — no host-field id in the wire space.
+ - vmm_smoke/src/main.rs (carrier leg): mid-run ds.base door write
+   0x4000->0xc000 after the post-run sreg read-backs; post-kick
+   run leg reports the shifted fault GPA + verdict marker.
+ - tools/run-w4-sregs-live-write.sh (new): cloned from the w2 KVM
+   runner; --cpu flag, carrier_cpu verbatim in the sidecar, extended
+   CHAIN_EXEC (69 markers) covering the mid-run write -> resume apply
+   -> shifted-gpa verdict.
+ - kernel/tests/r01a-host/src/r_w4_vcpu_sregs_live_write.rs (new,
+   8 pins): end-to-end source path, parked-window in-flight shape,
+   guest-only field table, carrier leg, ordered committed-serial
+   chain incl. the dirty-survives-kick window, runner/env probe,
+   doc honesty, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod
+   r_w4_vcpu_sregs_live_write; at END + sorted MODS/ROWS inserts.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 474->475).
+ - docs/tracku/W4_VCPU_SREGS_LIVE_WRITE.md (new): verbatim tails +
+   honest bounds.
+ - kernel/logs/w4-vcpu-sregs-live-write/: committed serial +
+   runner-emitted .cmd.txt.
+ - ZERO kernel production bytes: kernel/src, shared/src, init/src,
+   bootloader/src untouched. Row-72 wire shape unchanged (no ABI
+   drift — semantics of the existing WRITE op).
+
+ENV PROBE (KVM-Intel leg)
+ /dev/kvm crw-rw-rw- (o+rw granted this session — ubuntu not in kvm
+ group); kvm_intel nested=Y; Xeon Platinum 8375C; QEMU 6.2.0;
+ OVMF_CODE_4M + fresh VARS copy per run; nested-VMX under -accel kvm.
+ carrier_cpu= verbatim: 'Icelake-Server-v5,+invtsc,+vmx' — the
+ Icelake-v5 model masks CPUID.VMX; +vmx required on top of W2's
+ Icelake-Server-v5,+invtsc accommodation (w3 note) else the HYP
+ probe fails closed UnsupportedCpu.
+
+KVM-INTEL EVIDENCE (verbatim, w4-sregs-live-write.log,
+sha256 3df2aa3a387c67b583da32df14d4a85117fe4f60bbee045727893e24c6ef6c11)
+ [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+ [HYP] VMXON ok at phys 0xd02d000
+ [HYP] VMCS controls ok: pin=0x16, proc=0x852061f2, secondary=0x82, exit=0x36ffb, entry=0x11fb
+ [HYP] VMCS guest state ok: real-mode rip=0x0
+ [HYP] vmcs guest sregs: 7 door fields applied (first-entry image)
+ [HYP] VM-entry vmlaunch phys=0xd02c000
+ [vmm_smoke] vcpu_run[0] exit=CPUID p0=0x0 p1=0x0
+ [vmm_smoke] vcpu_run[1] exit=IO p0=0x10100e9 p1=0x56
+ [vmm_smoke] vcpu_run[2] exit=MSR p0=0xc0010114 p1=0x0
+ [vmm_smoke] vcpu_run[3] exit=MSR p0=0x1c0010114 p1=0x0
+ [vmm_smoke] vcpu_run[4] exit=EPT_VIOLATION p0=0x6000 p1=0x0
+ [vmm_smoke] vcpu_run[5] exit=HALT p0=0x0 p1=0x0
+ [vmm_smoke] guest exit matrix observed (K-class)
+ [vmm_smoke] door-authored ds.base shifted paging-violation gpa to 0x6000
+ [vmm_smoke] vcpu_sregs post ds.base=0x4000 / post cs.ar=0x9b / post cr0=0x20 / post ldtr.ar=0x10000
+ [vmm_smoke] vcpu_sregs mid-run ds.base write 0x4000->0xc000   <- THE LEG
+ [vmm_smoke] kicked run reports KICK (class 16)
+ [vmm_smoke] double vcpu_kick coalesced
+ [vmm_smoke] latched kick reports KICK once
+ [HYP] vmcs guest sregs: 1 door fields applied                 <- resume arm, dirty-only
+ [HYP] VM-entry vmresume phys=0xd02c000
+ [HYP] VM-exit reason=0x30 qual=0x183 rip=0x2b -> stop
+ [vmm_smoke] post-kick run exit EPT_VIOLATION p0=0xc000        <- shifted: was 0x4000
+ [vmm_smoke] mid-run ds.base write shifted next-entry fault gpa to 0xc000
+ [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT            <- terminal marker
+ [TEARDOWN] vCPU 1 freed ever_entered=true
+ Between the mid-run write and the resume apply there is NO
+ 'door fields applied' and NO 'VM-entry' line — the two kick runs
+ consumed at generic entry and never reached the backend, so the
+ dirty bit demonstrably survived them.
+
+LEGS
+ 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> Finished, 0 errors.
+ 2. bash tools/check-abi-freeze.sh -> PASS (frozen surface identical;
+    no row-72 wire drift — semantics of the existing WRITE op only).
+ 3. host r01a suite -> (see GATES)
+ 4. tools/run-w4-sregs-live-write.sh -> CHAIN_EXEC complete, 69
+    markers in order, PASS (verbatim above).
+
+GATES: (verbatim tails)
+ gate 1 (host suite): test result: FAILED. 7104 passed; 51 failed;
+   19 ignored — all 51 reds are the batched lane-head census class
+   (prior lanes' census pins frozen at their merge-time TRACK-U
+   truth, drifted by this lane's +1 END row: 'left: 475 right: 474';
+   integrator re-aims post-merge). Own pin r_w4_vcpu_sregs_
+   live_write 8/8 ok.
+ gate 2 (abi freeze): PASS (frozen surface identical to committed
+   manifest, regen provenance verified; no manifest-touching commits
+   since 255f702b66f4 — provenance walk empty; 13 drifted rows
+   covered by 3 markers — none ours).
+ gate 3 (kernel check): cargo check -p veridian-kernel --target
+   x86_64-unknown-none -> Finished `dev` profile, 0 errors.

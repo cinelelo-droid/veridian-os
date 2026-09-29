@@ -404,7 +404,7 @@ mod tests {
         // (the definition itself is `fn insert_cap_slot(` — no `self.`).
         assert_eq!(
             count_occurrences(&space, "self.insert_cap_slot("),
-            26, // Re-aim (w2-sharedframe-d1): +1 — sharedframe_derive commits through the funnel /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m commits through the funnel */
+            27, // Re-aim (w2-sharedframe-d1): +1 — sharedframe_derive commits through the funnel /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m commits through the funnel */ /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g commits through the funnel */
             "funnel call-site count drifted — re-derive the census"
         );
         // The three non-funnel cnode inserts (F-CAP-1-12) are exactly:

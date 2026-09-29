@@ -117,11 +117,11 @@ mod tests {
     /// asserts the new exact count of `Re-aim (`+`||`+`.contains(`
     /// disjunct bodies — the 17 sanctioned END-successor keeps only.
     #[test]
-    fn disjunct_census_is_17() {
+    fn disjunct_census_is_18() {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(
-            am2.contains("total, 17"),
-            "disjunct_admission_census_exact not at 17"
+            am2.contains("total, 18"),
+            "disjunct_admission_census_exact not at 18"
         );
         // The central lib.rs block itself must not introduce a counted
         // disjunct shape: no `||` between an assert and `.contains(` in
@@ -148,7 +148,7 @@ mod tests {
         let census = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         for needle in [
             "fn disjunct_admission_census_exact",
-            "total, 17",
+            "total, 18",
             "Re-aim (succ-table)",
         ] {
             assert!(census.contains(needle), "census pin missing `{needle}`");
