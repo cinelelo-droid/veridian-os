@@ -15,3 +15,8 @@ pci-program = []
 [dependencies]
 heapless = { version = "0.8", default-features = false }
 microtensor-kv-cache = { path = "../../../crates/microtensor-kv-cache" }
+
+[dev-dependencies]
+# ipc-fase0: the reduced formal model — bounded exploration runs as a
+# host pin beside the directed interleavings.
+veridian-ipc-model = { path = "../ipc-model" }

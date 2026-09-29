@@ -7131,9 +7131,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // cap CPtr (READ — the SYS_DMA_ATTACH_DEVICE@64 device
             // selector), RDX = 0 reserved. Programs the bound domain's
             // second-level page tables with every live install's
-            // iova=gpa->hpa and re-programs the named device's context
-            // under the domain; the window stamps the device so later
-            // installs plant their SLPT twin at map. RAX = 0
+            // iova=gpa->hpa and re-programs every bound member's context
+            // under the domain — A-D1-11 widened the program coverage
+            // from the named device to the whole bound device-set, RSI
+            // naming the anchor member; the window stamps the set so
+            // later installs plant their SLPT twin at map. RAX = 0
             // (RDX = installs programmed) / DMA-family typed code.
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_handle(),
@@ -7159,6 +7161,46 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(err) => {
                     crate::serial_println!(
                         "[SYSCALL] SYS_SHAREDFRAME_DMA_PROGRAM: {:?}",
+                        err
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
+        abi::SYS_SHAREDFRAME_DMA_UNBIND => {
+            // A-D1-9: RDI = SharedFrame CPtr (WRITE), RSI = 0
+            // reserved (the window's recorded device is the program
+            // provenance — no selector re-resolved at teardown),
+            // RDX = 0 reserved-in / installs-drained out. Drains
+            // every live install's SLPT twin off the bound domain
+            // (drain-by-record, absent twin a no-op), then clears
+            // the window's recorded device — the stamped-domain
+            // install refusal re-arms. RAX = 0 / DMA-family typed
+            // code.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_UNBIND: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_dma_unbind(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+            ) {
+                Ok(drained) => {
+                    frame.rdx = drained;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_UNBIND: {:?}",
                         err
                     );
                     err.as_return_code()

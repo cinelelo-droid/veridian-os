@@ -1,0 +1,95 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 82c18000 (origin/wave1/integration tip at branch point)
+BRANCH: impl/w7-iommu-multi-device
+VERDICT: LANDED — the §8 deferred-cell "multi-device programming"
+         residual (the A-D1-8 named out-of-scope item) is consumed:
+         SYS_SHAREDFRAME_DMA_PROGRAM (row 84) widens its program
+         coverage from the named device to the whole bound
+         device-set — every device carrying the bound DID's live
+         assignment (`iommu::assigned_devices`, the assignments
+         ledger as sole set provenance). RSI names the anchor member
+         (cap/liveness/assignment_domain gates verbatim);
+         `attach_and_program_device` runs per member; the bounded
+         set (`SharedFrameObject.dma_programmed_devices` —
+         [Option<u32>; MAX_DMA_PROGRAMMED_DEVICES] of packed
+         seg<<16|bus<<8|dev<<3|fn records, bound = the VirtIO
+         handoff table's membership bound) stamps only after every
+         member succeeds. A member's refusal fails the door typed
+         with the set left un-stamped (F-IOMMU-1-3 stays armed) —
+         not transactional; the idempotent re-run completes the
+         remaining members. `has_dma_program` backs the
+         stamped-AND-unprogrammed map consult;
+         `dma_programmed_device` survives as the first-member
+         projection; the map commit-leg twin + narrow re-plant
+         iterate the recorded set through the first still-assigned
+         member (PermissionDenied -> next member, else fail-closed).
+         Zero wire-shape change: same registers, same RAX/RDX
+         contract, same SYS_ERR_DMA_* alphabet, dispatch census
+         verbatim (arms = 85, members = 85, SYS_* names = 94 over
+         85 rows).
+SCOPE: kernel/src/cap/space.rs (dma_programmed_device field widened
+       to dma_programmed_devices + MAX_DMA_PROGRAMMED_DEVICES bound +
+       accessors/projection/has_dma_program/mark_dma_programmed +
+       rebind-clear, the door's production arm enumerating
+       iommu::assigned_devices + per-member attach_and_program_device
+       + records-first set-capacity refusal, the cfg(test) mirror
+       sweeping stamped handoff entries plus the anchor, sharedframe_map's
+       set-emptiness consult + commit-leg twin plant through a
+       still-assigned recorded member + claim-fail drain consult,
+       narrow_shared_dma_claim's re-plant leg iterating the recorded
+       set, pack_dma_device_bdf/unpack_dma_device_bdf),
+       kernel/src/iommu/mod.rs (assigned_devices adjoined),
+       kernel/src/virtio/handoff.rs (devices_in_iommu_domain — the
+       cfg(test) model enumeration),
+       kernel/src/syscall/mod.rs (row-84 arm comment re-aim; body
+       byte-identical), kernel/src/syscall/abi.rs +
+       shared/src/syscall_abi.rs (row-84 doc rows re-aimed + the //!
+       A-D1-11 note on the shared twin),
+       docs/ring0/{ABI-FREEZE-1.0.md (§2 lineage A-D1-11 boundary +
+       §13 record row), decisions/A-D1-11-SHAREDFRAME-DMA-MULTI-DEVICE.md,
+       R0_E1_RING3_ABI_CONTRACT.md (deferred-cell re-scope),
+       R0_14_TCB_STATEMENT.md (§3 cluster recounts: cap/ 16,172,
+       syscall/ 9,874, iommu/ 8,628, virtio/ 15,299, total 155,375)},
+       conformance/abi-freeze-1.0.manifest.txt (gated --amend bake),
+       pins kernel/tests/r01a-host/src/r_w7_iommu_multi_device.rs +
+       lib.rs sorted MODS/ROWS + END pub mod + recount:kernel_loc
+       155_375 arm, TRACK-U END row, docs/tracku/W7_IOMMU_MULTI_DEVICE.md,
+       this sidecar.
+EXPECTED-RED (integrator-owned, disclosed — not chased): suite
+       7137/304/19+1own = every failure is a sibling pin's frozen
+       literal this lane legitimately moved — TRACK-U `| ` census
+       (504 -> 505), kernel/src LoC recount cells and
+       recount:kernel_loc arm (155,214/155_214 -> 155,375/155_375),
+       R0_14 cluster cells + per-file LoC (cap/space.rs,
+       iommu/mod.rs), the w6-era source-shape needles
+       (`dma_programmed_device:Option<u32>` — field widened to the
+       array, `programmed_device.is_none()` consult shape — now
+       `!dma_programmed`), and the PoisonError cascades from those
+       panics mid-lock. Zero runtime pins failed: every behavioral
+       w3–w6 leg (refusals, claim-row commits, drains, rebinds)
+       still green — the first-member projection + identical
+       {anchor} behavior carry them.
+MERGE-ORDER DISCLOSURE: sibling feat/w7-sf-dma-unbind (@0a2c90aa)
+       also touches kernel/src/cap/space.rs (+265 — the door's
+       inverse leg). Overlap is in the SharedFrameObject record
+       region + the map/narrow consults; my edits sit in distinct
+       hunks (record field/accessors, door arm, twin legs) but a
+       textual conflict on adjacent accessors is possible — the
+       integrator owns the re-aim union either way. In-flight
+       w6-dma-bind-perms (A-D1-10) precedes A-D1-11 numbering.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w7imd \
+    cargo test --manifest-path /tmp/w7imd/kernel/tests/r01a-host/Cargo.toml --lib
+  test r_w7_iommu_multi_device::tests::mechanism_source_shapes ... ok
+  (all 8 lane pins green — see EXPECTED-RED for the 304-failure classification)
+  test result: FAILED. 7137 passed; 304 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.58s
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ cf9745e747f5) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit cf9745e747f5 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 53 suggestions)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.04s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features 'virtio,iommu-program,r02b-i1-logical-topology'
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 408 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 53 suggestions)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s

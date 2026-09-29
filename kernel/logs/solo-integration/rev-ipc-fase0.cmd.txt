@@ -1,0 +1,134 @@
+TIMESTAMP: 2026-09-29 UTC
+RUNNER: devin-1e4f035b015646c4ba99e73266ed3833 (child of
+        devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE: 2d2783b8 (feat/ipc-fase0 head, PR #91)
+BRANCH: rev/ipc-fase0
+WORKTREE: /tmp/ipc0r (shared git dir — review leg, zero production
+          bytes)
+VERDICT: REVISE — 0 critical / 0 major / 3 minor / 4 notes; full
+         findings table in docs/reviews/REVIEW_IPC_FASE0.md. Review
+         artifacts only: the review doc, kernel/tests/r01a-host/src/
+         r_rev_ipc_fase0.rs (21 tests — 8 production/model rev_*
+         re-executions, 5 rev_* production-anchor pins, 7
+         expected-red defect_* pins, 1 bookkeeping; the THREADS-bearing
+         legs take HARNESS_TEST_LOCK via into_inner() (poison-tolerant,
+         sibling convention)), TRACK-U END row `| rev-ipc-fase0 |`,
+         lib.rs sorted MODS/ROWS admits + END decl, this sidecar.
+FINDINGS:
+  F-IPC0-REV-1 (m) — model commit window unmarkable: TimerFire gates
+    on `w.state == Queued || Detached` (model.rs:606, ~:773), so a
+    Popped wait can't be marked; production's drain consults only the
+    THREAD (BlockedOnSend|BlockedOnReceive + deadline + wait_seq —
+    `timer_event_live`, all true mid-window) and the commit leg's
+    `|| tcb.ipc_timed_out` (space.rs:10782) is the live refusal there.
+    Dead revalidate consults (`!wait.marked_timeout`,
+    `flag_timeout.is_none()`); ADR's I6 mechanism never exercised;
+    Suspend does land in the same window — unforced asymmetry.
+  F-IPC0-REV-2 (m) — reply waits born `armed: false` + `committed`
+    (spawn_reply_wait :1256) and committed-gated (call_reblock) →
+    never time out; production re-arms arm_ipc_timeout_from_frame
+    before the reply block (syscall/mod.rs:3681 — 13 arm sites).
+    Failed reply_deliver recheck leaves a permanently unresolvable
+    bound wait (reply_owed cleared, no flag → Consume never enabled).
+  F-IPC0-REV-3 (m) — dead_link treats marked_timeout/flag_cancelled/
+    !Blocked as unpoppable → mark→pop unexpressible; production pops
+    consult is_bound_here + dying only (endpoint.rs:681-716) and hand
+    the marked waiter out once — proven by the lane's own RACE-1B and
+    re-executed here (rev_pop_before_purge_hands_marked_waiter_out_once,
+    rev_pop_ignores_cancel_and_suspend_marks). dead_link's doc comment
+    ("production pops consult state + dying") misdescribes the gate.
+  F-IPC0-REV-4 (n) — consume resolves pending_err error-wakes as
+    WaitState::Delivered (model.rs:1315); production returns the typed
+    pending_send_error — a failed send ends in the delivery-committed
+    terminal name.
+  F-IPC0-REV-5 (n) — docs/tracku/IPC_FASE0.md:15 claims "unwind 96" +
+    an "I1..I6 sob passos nondet" proof; actual #[kani::unwind(24)] on
+    three is_enabled truth-tables (the file's own header admits
+    multi-step step() under CBMC is infeasible).
+  F-IPC0-REV-6 (n) — TRACK-U | ipc-fase0 | pins cell: "7 interleavings
+    dirigidos … 9 testes" + "unwind 96"; actual 12 #[test] fns (9
+    directed + exploration + anchors + bookkeeping), unwind 24.
+  F-IPC0-REV-7 (n) — dead arms: fire_purge's `p.seq == u64::MAX`
+    seq-blind consult never constructed (suspend's unlink goes via
+    `unlinks`/UnlinkWaiter); enabled()'s `(waits.len() < MAX_WAITS ||
+    true)` tautology (model.rs:711).
+EXPECTED-RED INVENTORY (not chased — review-lane convention):
+  - the 7 defect_* pins above (assert fixed shapes);
+  - the lane's own `bookkeeping_lane_artifacts_exist_and_register`
+    END-row assert `last_data_row.starts_with("| ipc-fase0 |")` —
+    no successor_admits hatch — drifts +1 (this lane's END row is now
+    `| rev-ipc-fase0 |`);
+  - every sibling `rows, 502` / END-row census literal drifts +1 —
+    integrator-owned, re-aimed at merge (same convention as
+    rev-w6-gmem-large-map's 82-cell drift);
+  - zero behavioral/production-facing failures expected.
+GATES (re-executed first-hand in /tmp/ipc0r):
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ipc0r \
+    cargo test --manifest-path /tmp/ipc0r/kernel/tests/r01a-host/Cargo.toml --lib
+  feat head (pre-review): test result: ok. 7413 passed; 0 failed;
+  19 ignored (includes r_ipc_fase0's 12).
+  scoped r_rev_ipc_fase0 (at commit head): 14 passed; 7 failed —
+  exactly the 7 defect_* expected-red pins.
+  FULL SUITE at rev head: 7246 passed; 188 failed; 19 ignored.
+  Decomposition of the 188: ~80 `rows,502`-style census cells +
+  1 lane END-row pin (the ipc-fase0 lane's own
+  `starts_with("| ipc-fase0 |")` assert — no successor_admits hatch)
+  + 7 defect_* + ~100 poison collateral: census pins panic while
+  holding HARNESS_TEST_LOCK and the mutex poisons; every later
+  `.expect("test lock")` acquisition dies with PoisonError (the suite
+  is order-fragile by construction — same class as prior rev lanes;
+  zero behavioral failures: every non-defect panic is either the
+  census literal or a PoisonError). Integrator-owned — re-aimed at
+  merge, not chased here. My rev_* lock-takers use
+  `into_inner()` acquisition so sibling panics cannot kill them.
+$ bash tools/check-abi-freeze.sh
+  PASS: all 17 manifest-touching transition(s) since latest gated
+  manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile — warnings only, zero errors, zero bytes
+  altered in kernel/src.
+$ cd /tmp && cargo test --manifest-path \
+    /tmp/ipc0r/kernel/tests/ipc-model/Cargo.toml
+  test result: ok. 4 passed; 0 failed; 1 ignored (exhaustive e2e);
+  includes explore_bounded(400_000) + is_enabled random-walk
+  equivalence.
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
+    /tmp/ipc0r/kernel/tests/ipc-model/Cargo.toml --features loom
+  test result: ok. 5 passed; 0 failed; 1 ignored —
+  loom_queue_commit_interleavings_hold_invariants ok.
+  NB: `cd /tmp` is load-bearing — the repo-root .cargo/config.toml
+  carries `build-std = ["core","alloc","compiler_builtins"]` and cargo
+  resolves it by CWD; run from inside the repo the loom leg fails with
+  E0152 duplicate lang items (loom's std deps vs rebuilt core).
+$ cd /tmp && cargo kani --manifest-path ...   — NOT INSTALLED on this
+  box (no kani in the blueprint). Verified instead via committed
+  kernel/logs/kani-fase0.log: 3× "VERIFICATION:- SUCCESSFUL",
+  "Complete - 3 successfully verified harnesses, 0 failures, 3
+  total." (pin: rev_kani_log_records_three_successes)
+PRODUCTION COUNTER-EVIDENCE ANCHORS (verified):
+  - timer_event_live consults state∈{BlockedOnSend,BlockedOnReceive}
+    + ipc_deadline==evt.deadline + ipc_wait_seq==evt.wait_seq —
+    never the wait's queue position (scheduler.rs);
+  - ipc_deposit_commit_leg recheck = generation + expected_state +
+    `|| tcb.ipc_timed_out` ONLY — no ipc_wait_cancelled /
+    ipc_object_destroyed arm (space.rs:10780-10787); commit disarms
+    `tcb.ipc_deadline = 0` under the same hold (space.rs:10810);
+  - pop_recv/pop_send skip `!is_bound_here` + `is_dying` only —
+    marked/suspended waiters still pop once (endpoint.rs:681+);
+  - suspend arms ipc_wait_cancelled only while
+    pending_ipc.is_none() && reply_thread.is_none()
+    (scheduler.rs:3334 — the model's !committed && pending.is_none()
+    twin) + deferred post-hold unlink (the model's unlinks
+    obligation);
+  - SYS_WAIT carries no deadline ABI (syscall/mod.rs:2470) — the
+    model's armed=false for notif waits is correct;
+  - 13 arm_ipc_timeout_from_frame sites incl. the SYS_CALL reply-wait
+    re-arm at :3681 (reply waits DO arm in production).
+SCOPE: docs/reviews/REVIEW_IPC_FASE0.md (novo),
+       kernel/tests/r01a-host/src/r_rev_ipc_fase0.rs (novo),
+       TRACK-U-NATIVE-USERLAND.md (+1 END row),
+       kernel/tests/r01a-host/src/lib.rs (MODS/ROWS sorted inserts +
+       END decl), kernel/logs/solo-integration/rev-ipc-fase0.cmd.txt
+       (this file). Zero production bytes; zero wire surface.

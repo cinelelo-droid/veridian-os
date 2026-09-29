@@ -1,0 +1,49 @@
+//! IPC Fase 0 — executable formal model of the VeridianOS IPC wait
+//! lifecycle (ADR `docs/adr/IPC-FASE0.md`).
+//!
+//! Reduced configuration (per the program spec): **3 TCB slots** with
+//! index+generation recycling, **2 endpoints**, **1 notification**. The
+//! model is a deterministic transition system: [`Model::enabled`]
+//! enumerates every atomic step a production lock-hold allows and
+//! [`Model::step`] applies one; [`explore`] walks the whole reachable
+//! graph and runs the six standing invariants at every visited state.
+//!
+//! ## Faithfulness map (production → model)
+//!
+//! | production (kernel)                              | model action            |
+//! |--------------------------------------------------|-------------------------|
+//! | `ep.send`/`ep.receive`/`Notification::wait` bind | `Action::Attempt`       |
+//! | `pop_send`/`pop_recv`/`pop_wait` (CAP_SPACE)     | `Attempt` pop arm       |
+//! | T4c recheck + `ipc_deposit_*` plan (hold entry)  | `Action::Revalidate`    |
+//! | `deposit_ipc_caps_leg`                           | `Action::Deposit`       |
+//! | `commit` closure / `commit_pending_ipc`          | `Action::Commit`        |
+//! | `unblock_thread`                                 | `Action::Unblock`       |
+//! | resume + `take_*` consume                        | `Action::Consume`       |
+//! | timer drain mark (`ipc_timed_out`, `Ready`)      | `Action::TimerFire`     |
+//! | deferred `(blocked_on, block_seq)` purge         | `Purge` + `FirePurge`   |
+//! | `suspend_thread` mark (CQ+THREADS)               | `Action::Suspend`       |
+//! | its post-hold `remove_thread_from_ipc_queues`    | `Action::UnlinkWaiter`  |
+//! | `resume_thread`                                  | `Action::Resume`        |
+//! | object destroy drain + `wake_with_object_destroyed` | `Action::Destroy` + `DrainWait` |
+//! | TCB delete + slot re-incarnation (gen bump)      | `Action::Recycle`       |
+//! | `signal`/`signal_and_consume`                    | `Action::Signal`        |
+//! | reply delivery to a CALL sender                  | `Action::ReplyDeliver`  |
+//!
+//! The modeled locks are exactly the production order `CAP_SPACE ->
+//! THREADS[i]`: every action names the locks its hold takes; while a
+//! multi-step hold (commit window, destroy drain) is open, only
+//! actions whose lock set is disjoint may interpose — the same
+//! freedom the real scheduler has.
+//!
+//! Later phases extend this file (new states, new actions, new
+//! invariants) — see ADR §Decisão item 6.
+
+pub mod explore;
+#[cfg(kani)]
+pub mod kani_proofs;
+#[cfg(all(loom, test))]
+pub mod loom_model;
+pub mod model;
+
+pub use explore::{explore, explore_bounded, Exploration, Violation};
+pub use model::*;

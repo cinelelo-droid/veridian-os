@@ -431,6 +431,26 @@ pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Op
     table[idx].as_ref().map(f)
 }
 
+/// A-D1-11 (host model): every active entry stamped with `domain`'s
+/// DID — the device-set the `cfg(test)` arm of
+/// `SYS_SHAREDFRAME_DMA_PROGRAM` sweeps, standing in for the
+/// production arm's live-assignment enumeration (`iommu::assigned_devices`)
+/// the host fixture cannot plant. One table-lock hold, same as
+/// `armed_notify_for_bdf`.
+#[cfg(test)]
+pub fn devices_in_iommu_domain(domain: IommuDomainId) -> [Option<Bdf>; MAX_VIRTIO_DEVICES] {
+    let table = VIRTIO_DEVICES.lock();
+    let mut out = [None; MAX_VIRTIO_DEVICES];
+    let mut count = 0;
+    for entry in table.iter().flatten() {
+        if entry.active && entry.iommu_domain == Some(domain) && count < MAX_VIRTIO_DEVICES {
+            out[count] = Some(entry.bdf);
+            count += 1;
+        }
+    }
+    out
+}
+
 /// Phase 35.1 / P35-R3 + DQ-35-3(a) + n-35-1 (37.6): the held-drain's
 /// read of the armed-queue leg — `Some((bar_phys, notify_off,
 /// queue_idx))` only while an ACTIVE entry names `bdf` AND its queue is

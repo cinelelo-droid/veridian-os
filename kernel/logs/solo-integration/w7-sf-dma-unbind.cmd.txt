@@ -1,0 +1,100 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 46c5319a (origin/wave1/integration tip at branch point)
+BRANCH: feat/w7-sf-dma-unbind
+VERDICT: LANDED — SYS_SHAREDFRAME_DMA_UNBIND (row 85, additive out
+         of `_`-arm space — no reserved row consumed), the lifecycle
+         counterpart to A-D1-8's program door: the window must be
+         dma-bound, the bound domain must resolve live in
+         Created/Active lifecycle and be DID-stamped (attach is the
+         only provenance — unstamped or
+         not(iommu-program/virtio/r02b-i1) => SYS_ERR_DMA_UNSUPPORTED;
+         unbound => SYS_ERR_DMA_DENIED); under one CAP_SPACE hold the
+         door drains every live install's SLPT twin off the domain by
+         the recorded claim tuple (unmap_domain_iova drain-by-record
+         — absent twin no-op, drained record counts) and clears the
+         window's dma_programmed_device LAST — a mid-door refusal
+         leaves the proof armed, a re-run completes the drain, and on
+         success SYS_SHAREDFRAME_MAP's stamped-domain refusal re-arms
+         verbatim. The claim-ledger rows, the append-only authorized
+         span, and the device<->domain attachment stay — binding/
+         domain/attach-detach lifecycles, not this door's. Idempotent
+         — an unprogrammed window returns 0.
+SCOPE: kernel/src/cap/space.rs (clear_dma_programmed + the
+       sharedframe_dma_unbind door's production/parked/test arms),
+       kernel/src/syscall/{mod,abi}.rs (arm + const/doc),
+       shared/src/syscall_abi.rs (const/doc + register-map row),
+       libveridian/src/syscalls.rs (wrapper),
+       docs/ring0/{ABI-FREEZE-1.0.md (census + lineage + §13 row),
+       decisions/A-D1-9-SHAREDFRAME-DMA-UNBIND.md,
+       R0_E1_RING3_ABI_CONTRACT.md (deferred-ledger re-scope),
+       R0_14_TCB_STATEMENT.md (cluster recounts)},
+       conformance/abi-freeze-1.0.manifest.txt (gated --amend bake),
+       pins kernel/tests/r01a-host/src/r_w7_sf_dma_unbind.rs +
+       lib.rs sorted MODS/ROWS + END pub mod + kernel_loc arm,
+       sibling census re-aims (rows 501->502, manifest
+       arms/members 83/85 -> 84/86, freeze-doc 95-over-86 + 86
+       members + >=86/78-85, R0_E1 86+, kernel/src LoC
+       155,060 -> 155,389), TRACK-U END row,
+       docs/tracku/W7_SF_DMA_UNBIND.md, this sidecar.
+EXPECTED-RED (integrator-owned, not chased): none classified at
+       lane gate time — sibling census cells this diff drifts are
+       re-aimed in place per the impl-lane convention.
+GATES:
+  (1) host suite — `cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=/tmp/w7du cargo test
+      --manifest-path /tmp/w7du/kernel/tests/r01a-host/Cargo.toml --lib`
+      verbatim tail:
+      test virtio_tests::queue::vio8_api_surface::packed_proof_is_rejected_by_split_queue ... ok
+      test virtio_tests::transport::unknown_vendor_is_rejected_fail_closed ... ok
+      test virtio_tests::transport::missing_capabilities_status_bit_rejected ... ok
+      test virtio_tests::queue::vio8_api_surface::split_proof_is_rejected_by_packed_queue ... ok
+      test vmm_vb1::contract::tests::negotiate_is_typed_never_silent ... ok
+      test vmm_vb1::contract::tests::err_space_is_closed_and_contiguous ... ok
+      test vmm_vb1::contract::tests::ops_table_is_self_consistent ... ok
+      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+      test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+      test r_wave4_corr::tests::kernel_recount_measured ... ok
+      
+      test result: ok. 7408 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 8.19s
+  (2) freeze gate — `cd /tmp/w7du && bash tools/check-abi-freeze.sh`
+      verbatim tail:
+      PASS (regen provenance @ bc0e1faba279) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ dd03847dcc58) (amendment-backed drift): 102 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ 05a72fd5f710) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 67f6fb19ea5c) (amendment-backed drift): 19 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ f2ff61277276) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ 674c456a8478) (amendment-backed drift): 13 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+      PASS (regen provenance @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ d41f0881908d) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 8aaf0679084f): no surface drift (2 new marker(s) recorded)
+      PASS (regen provenance @ d804984b4374): no surface drift (3 new marker(s) recorded)
+      PASS (regen provenance @ a09c90bb8570) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 16de06026d7a): no surface drift (3 new marker(s) recorded)
+      PASS (regen provenance @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 7d0fbf3102bf) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+      PASS: all 17 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+      PASS: frozen surface identical to committed manifest (regen provenance verified)
+  (3a) kernel check — `cd /tmp/w7du && cargo check -p veridian-kernel
+      --target x86_64-unknown-none` verbatim tail:
+      
+      For more information about this error, try `rustc --explain E0133`.
+      warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+          Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+      warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+      note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+  (3b) armed profile — `cd /tmp/w7du && cargo check -p veridian-kernel
+      --target x86_64-unknown-none --features
+      iommu-program,virtio,r02b-i1-logical-topology` verbatim tail:
+      
+      For more information about this error, try `rustc --explain E0133`.
+      warning: `veridian-kernel` (bin "veridian-kernel") generated 408 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 53 suggestions)
+          Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+      warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+      note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+NOTES: GitHub Actions CI is unavailable on this repo (billing) —
+      the three local gates above are the lane's evidence. The lane
+      brief was unreachable from this session's VM (sibling/worktree
+      reconstruction from the w6 lane's identical template + code
+      truth at the base sha); flag in the session report.
