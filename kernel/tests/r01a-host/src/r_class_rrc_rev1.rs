@@ -405,7 +405,7 @@ mod tests {
             }
         }
         // Re-aim (a-class-rrc-rev-corr): re-derived at this lane's HEAD.
-        assert_eq!((files, loc, unsafe_n, asm_n), (247, 153_135 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */, 597, 140),
+        assert_eq!((files, loc, unsafe_n, asm_n), (247, 153_318 /* Re-aim (w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 gigantic leg */  /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */, 599 /* Re-aim (w4-sharedframe-1gib): +2 unsafe — map_gigantic_page */, 141 /* Re-aim (w4-sharedframe-1gib): +1 asm! — invlpg shootdown */),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

@@ -241,7 +241,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 471 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 472 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -295,8 +295,8 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         assert!(
-            body.contains("FRAME_MAP_KNOWN_BITS | crate::syscall::SHAREDFRAME_MAP_HUGE"),
-            "the map door's flag alphabet is not KNOWN_BITS|HUGE"
+            flat(body).contains("!(crate::syscall::FRAME_MAP_KNOWN_BITS|crate::syscall::SHAREDFRAME_MAP_HUGE|crate::syscall::SHAREDFRAME_MAP_1G)"),
+            "the map door's flag alphabet is not KNOWN_BITS|HUGE|1G" /* Re-aim (w4-sharedframe-1gib): bit 4 joins the door-scoped alphabet */
         );
     }
 
@@ -311,11 +311,11 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         for needle in [
-            "page_index + HUGE_PAGES > sf.len_pages()",
+            "page_index + leaf_pages > sf.len_pages() as u64", // Re-aim (w4-sharedframe-1gib): extent check is leaf-size generic
             "shared-frame huge extent outside the window",
-            "gpa % crate::mm::address::HUGE_PAGE_SIZE != 0",
-            "user_vaddr % crate::mm::address::HUGE_PAGE_SIZE != 0",
-            "for i in 1..HUGE_PAGES",
+            "gpa % leaf_size != 0", // Re-aim (w4-sharedframe-1gib): alignment check is leaf-size generic
+            "user_vaddr % leaf_size != 0", // Re-aim (w4-sharedframe-1gib): alignment check is leaf-size generic
+            "for i in 1..leaf_pages", // Re-aim (w4-sharedframe-1gib): re-resolution loop is leaf-size generic
             "resolve(gpa + i * 4096) != Some(first + i * 4096)",
             "!iv.uc",
             "FRAME_OBJECT_SIZE_BITS_2M",
@@ -645,7 +645,7 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 153_135, space.rs `CapRights::ALL` census is 14,
+    /// LoC recounts to 153_318 /* Re-aim (w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 gigantic leg */, space.rs `CapRights::ALL` census is 14,
     /// libveridian syscalls.rs is 1962 lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
@@ -669,15 +669,15 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_135 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 153_318 /* Re-aim (w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 gigantic leg */  /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
-            14,
+            15, /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g */
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 1962 /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
+        assert_eq!(lv.lines().count(), 1968 /* Re-aim (w4-sharedframe-1gib): +6 — A-D1-5 wrapper doc */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
     }
 
     /// F-W3SF2M-REV-1 (m, expected-red): a record-keyed huge leaf is
@@ -845,7 +845,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 471 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 472 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

@@ -217,7 +217,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 471 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 472 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -688,7 +688,7 @@ mod tests {
         // — the flat check pins the gate's shape, not just the const.
         let flat_space2 = flat(&read_anchor(SPACE_RS));
         assert!(
-            flat_space2.contains("!(crate::syscall::FRAME_MAP_KNOWN_BITS|crate::syscall::SHAREDFRAME_MAP_HUGE)"),
+            flat_space2.contains("!(crate::syscall::FRAME_MAP_KNOWN_BITS|crate::syscall::SHAREDFRAME_MAP_HUGE|crate::syscall::SHAREDFRAME_MAP_1G)") /* Re-aim (w4-sharedframe-1gib): bit 4 joins the door-scoped alphabet */,
             "the map door's flag alphabet gate drifted"
         );
         // The dispatch arm keeps its wire shape — same six args to

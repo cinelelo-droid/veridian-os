@@ -83,7 +83,8 @@ mod tests {
         for token in [
             "object_size_bits!=FRAME_OBJECT_SIZE_BITS_4K",
             "object_size_bits!=crate::syscall::FRAME_OBJECT_SIZE_BITS_2M",
-            "size_bits12or21",
+            "size_bits12,21or30",
+            "object_size_bits!=crate::syscall::FRAME_OBJECT_SIZE_BITS_1G", // Re-aim (w4-sharedframe-1gib): 1G class joins the Frame retype arm
         ] {
             assert!(frame_arm.contains(token), "retype Frame arm missing {token}");
         }

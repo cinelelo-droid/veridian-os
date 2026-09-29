@@ -343,7 +343,7 @@ mod tests {
         let space = read_anchor(CAP_SPACE);
         assert_eq!(
             space.matches("CapRights::ALL").count(),
-            14, /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */
+            15, /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g */ /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */
             "space.rs ALL census drifted"
         );
         let caps = read_anchor(CAPABILITY);

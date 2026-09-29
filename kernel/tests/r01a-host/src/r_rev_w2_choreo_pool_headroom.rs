@@ -373,7 +373,7 @@ mod tests {
             .expect("review row missing");
         assert!(own_row.contains("rev/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 471 /* +1 — this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 472 /* +1 — this lane's END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */, "TRACK-U row census drifted");
         let _ = read_anchor(REVIEW_DOC);
         let _ = read_anchor(SIDECAR);
         let _ = repo_root();

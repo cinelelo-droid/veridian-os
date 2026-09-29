@@ -15,6 +15,9 @@ pub const PAGE_SIZE: u64 = 4096;
 /// Huge page size: 2 MiB.
 pub const HUGE_PAGE_SIZE: u64 = 2 * 1024 * 1024;
 
+/// Gigantic page size: 1 GiB — a PDPT-PS leaf.
+pub const GIGANTIC_PAGE_SIZE: u64 = 1024 * 1024 * 1024;
+
 /// Offset added to a physical address to get its Direct Physical Map virtual address.
 /// This maps all physical memory starting at the upper half of the address space.
 /// Linux uses the same convention.
