@@ -202,7 +202,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 472 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
+            rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger

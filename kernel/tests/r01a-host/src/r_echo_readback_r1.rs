@@ -109,7 +109,7 @@ mod tests {
         assert!(successor_admits("| echo-readback-r1 |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            472 /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
+            498 /* Re-aim (merge-w4-bzimage-consumer): END rows at merged tip */ /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
         );
     }
 }

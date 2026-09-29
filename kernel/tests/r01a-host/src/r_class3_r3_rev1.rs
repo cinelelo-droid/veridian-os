@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"153_582\"" /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 153_582 */,
-            "central recount:kernel_loc drifted from 152_263"
+            lib.contains("\"recount:kernel_loc\" => \"154_341\"" /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 153_582 */,
+            "central recount:kernel_loc drifted from 154_341"
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel
@@ -354,7 +354,7 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1304"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1302 /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
             "u64::MAX census cell drifted from 1283"
 
         );

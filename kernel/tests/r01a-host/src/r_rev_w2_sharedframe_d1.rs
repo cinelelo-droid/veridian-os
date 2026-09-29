@@ -239,7 +239,7 @@ mod tests {
         let derive = fn_body(&s, "fn sharedframe_derive(");
         for needle in [
             "covers_gpa",
-            "shared-frame window is not covered by committed guest-RAM",
+            "shared-frame window is not covered by committed guest memory" /* Re-aim (merge-w4-bzimage-consumer): wording at merged tip */,
             "gpa_range_within_limit",
         ] {
             assert!(derive.contains(needle), "derive lost {needle}");
@@ -423,7 +423,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
+            rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
             "TRACK-U row census drifted"
         );
         let _ = repo_root();

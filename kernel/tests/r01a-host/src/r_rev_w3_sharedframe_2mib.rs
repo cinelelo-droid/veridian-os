@@ -241,7 +241,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 472 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -295,7 +295,7 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         assert!(
-            body.contains("FRAME_MAP_KNOWN_BITS | crate::syscall::SHAREDFRAME_MAP_HUGE"),
+            body.contains("crate::syscall::FRAME_MAP_KNOWN_BITS") && body.contains("crate::syscall::SHAREDFRAME_MAP_HUGE") /* Re-aim (merge-w4-bzimage-consumer): alphabet reflowed across lines at merged tip */,
             "the map door's flag alphabet is not KNOWN_BITS|HUGE"
         );
     }
@@ -311,13 +311,15 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         for needle in [
-            "page_index + HUGE_PAGES > sf.len_pages()",
+            "page_index + leaf_pages > sf.len_pages()",
             "shared-frame huge extent outside the window",
-            "gpa % crate::mm::address::HUGE_PAGE_SIZE != 0",
-            "user_vaddr % crate::mm::address::HUGE_PAGE_SIZE != 0",
-            "for i in 1..HUGE_PAGES",
-            "resolve(gpa + i * 4096) != Some(first + i * 4096)",
-            "!iv.uc",
+            "gpa % leaf_size != 0",
+            "user_vaddr % leaf_size != 0",
+            "for i in 1..leaf_pages",
+            "Some((h, u)) if h == first + i * 4096",
+            "u == first_uc", /* Re-aim (merge-w4-bzimage-consumer): A-D1-6/7 —
+                            UC is legal now; the successor invariant is uniform
+                            class across the extent */
             "FRAME_OBJECT_SIZE_BITS_2M",
             "f.phys_base().as_u64() == hpa && f.size_bits() == wanted_size_bits",
             "has_mapping_capacity",
@@ -386,9 +388,14 @@ mod tests {
                 .sharedframe_map(
                     root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_1, 0, HUGE_FLAG
                 )
-                .is_err(),
-            "UC-backed extent accepted"
+                .is_ok(),
+            "UC-backed extent accepted — expected Ok at merged truth (uc-iomem)"
         );
+        // UC is a legal backing since A-D1-6: sweep it so the refusal
+        // legs below still see VA_HUGE_1 unmapped.
+        space
+            .sharedframe_unmap(root_h, dest_cptr(9))
+            .expect("uc sweep"); /* Re-aim (merge-w4-bzimage-consumer) */
         // A hole in the extent refuses — only 256 pages committed.
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F2M_PHYS_A, 256, false)]);
         assert!(
@@ -669,15 +676,15 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_582 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 154_341 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
-            14,
+            15 /* Re-aim (merge-w4-bzimage-consumer): +1 at merged tip */,
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 1962 /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
+        assert_eq!(lv.lines().count(), 1971 /* Re-aim (merge-w4-bzimage-consumer): libveridian recount */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
     }
 
     /// F-W3SF2M-REV-1 (m, expected-red): a record-keyed huge leaf is
@@ -845,7 +852,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 472 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

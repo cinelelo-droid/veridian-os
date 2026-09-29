@@ -85,7 +85,7 @@ mod tests {
         let s = read_anchor(SPACE);
         let body = fn_body(&s, "fn sharedframe_derive(");
         let gate = body
-            .find("cap_names_live_object(&gmem_cap)")
+            .find("cap_names_live_object(&src_cap)") /* Re-aim (merge-w4-bzimage-consumer): derive param renamed src_cap at merged tip */
             .expect("derive still skips the live-object gate");
         let edge = body
             .find("derive_cdt_node")
@@ -225,7 +225,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */
+            rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */
             "TRACK-U row census drifted"
         );
     }

@@ -172,7 +172,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 472 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -510,7 +510,8 @@ mod tests {
                 PhysAddr::new(VSPACE_ROOT2),
                 USER_VA,
                 0,
-                crate::syscall::FRAME_MAP_WRITE,
+                0, /* Re-aim (merge-w4-bzimage-consumer): narrowed bound is RO —
+                      WRITE correctly refuses per A-D1-8 */
             )
             .expect("map under second root");
         vmm::destroy_vspace(

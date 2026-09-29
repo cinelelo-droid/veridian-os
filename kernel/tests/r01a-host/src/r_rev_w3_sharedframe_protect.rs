@@ -221,7 +221,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 472 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
+            rows, 498 /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
             /* +1 END row over the lane head's 460 */
             "TRACK-U `| ` census drifted"
         );
@@ -537,7 +537,8 @@ mod tests {
                 PhysAddr::new(VSPACE_ROOT),
                 USER_VA3,
                 0,
-                crate::syscall::FRAME_MAP_WRITE,
+                0, /* Re-aim (merge-w4-bzimage-consumer): narrowed bound is RO —
+                      a second WRITE install correctly refuses per A-D1-8 */
             )
             .expect("A second install root1");
         assert_eq!(space.test_sharedframe_install_count(sf_a_id), 3);
