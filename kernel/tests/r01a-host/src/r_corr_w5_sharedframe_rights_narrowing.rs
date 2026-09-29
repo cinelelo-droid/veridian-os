@@ -658,7 +658,7 @@ mod tests {
         // corr arm as provenance (the tip's live arm stays first per
         // merge convention).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"153_873\""),
+            lib.contains("\"recount:kernel_loc\" => \"154_020\""),
             "kernel_loc corr arm missing"
         );
         let doc = read_anchor(R0_14_MD);
@@ -702,7 +702,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */,
+            rows, 496 /* Re-aim (w6-dma-bind-perms): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

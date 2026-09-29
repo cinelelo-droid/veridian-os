@@ -363,9 +363,9 @@ mod tests {
     }
 
     /// Census cells honestly re-derived on THIS branch: kernel/src
-    /// newline census 153_873 /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ (+13 — the vmm refusal arm plus the
+    /// newline census 154_020 /* Re-aim (w6-dma-bind-perms): +147 kernel/src LoC — A-D1-10 bind_perms arg + protect lockstep */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ (+13 — the vmm refusal arm plus the
     /// space.rs doc re-aim), space.rs `CapRights::ALL` stays 14,
-    /// libveridian syscalls.rs stays 1971 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */, TRACK-U `| ` rows 468.
+    /// libveridian syscalls.rs stays 1979 /* Re-aim (w6-dma-bind-perms): +8 libveridian — bind_perms arg */ /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */, TRACK-U `| ` rows 468.
     #[test]
     fn census_cells_recounted() {
         let root = crate::source_pins::repo_root();
@@ -387,7 +387,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_873 /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
+            154_020 /* Re-aim (w6-dma-bind-perms): +147 kernel/src LoC — A-D1-10 bind_perms arg + protect lockstep */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
             "kernel/src LoC census drifted"
         );
         let s = read_anchor(SPACE_RS);
@@ -397,14 +397,14 @@ mod tests {
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 1971 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
+        assert_eq!(lv.lines().count(), 1979 /* Re-aim (w6-dma-bind-perms): +8 libveridian — bind_perms arg */ /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
         let ledger = read_anchor(TRACKER);
         let rows = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 496 /* Re-aim (w6-dma-bind-perms): +1 END row */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
     }

@@ -7096,7 +7096,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // CPtr (WRITE) — bind the window into the domain; its
             // SYS_SHAREDFRAME_MAP installs then plant domain-side
             // DmaMapping rows (iova = installed GPA, R|W), released by
-            // the window's unmap/destroy cascades.
+            // the window's unmap/destroy cascades. A-D1-10: RDX =
+            // bind_perms — the domain-visibility rights word (0 =
+            // unrestricted R|W; nonzero narrows each planted row to
+            // `install_perms & bind_perms`).
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_handle(),
                 Err(err) => {
@@ -7108,7 +7111,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.sharedframe_dma_bind(caller_root, frame.rdi, frame.rsi) {
+            match space.sharedframe_dma_bind(caller_root, frame.rdi, frame.rsi, frame.rdx) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!(

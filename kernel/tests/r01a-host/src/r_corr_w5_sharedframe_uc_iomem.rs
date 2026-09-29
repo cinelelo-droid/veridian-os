@@ -386,7 +386,7 @@ mod tests {
             let sf_cptr = dest_cptr(9);
             let (dom_id, dom_cptr) = minted_domain(&mut space, root, destination, 10);
             space
-                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
                 .expect("bind");
             vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
 
@@ -422,7 +422,7 @@ mod tests {
         let sf_cptr = dest_cptr(9);
         let (_dom_id, dom_cptr) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -640,7 +640,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */,
+            rows, 496 /* Re-aim (w6-dma-bind-perms): +1 END row */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */,
             "TRACK-U row census drifted"
         );
     }

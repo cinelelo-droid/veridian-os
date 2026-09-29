@@ -314,6 +314,10 @@ pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 /// domain-side `DmaMapping` (iova = installed GPA, R|W) — the
 /// window's pages become DMA-visible under the domain's iommu
 /// context — and the window's unmap/destroy cascades release them.
+/// A-D1-10: RDX = `bind_perms` — the domain-visibility rights word
+/// over `DMA_PERM_READ | DMA_PERM_WRITE` (0 = unrestricted default;
+/// a nonzero word narrows each planted row to
+/// `install_perms & bind_perms`; bits outside the mask refuse).
 /// RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DMA_BIND: u64 = 79;
 

@@ -274,10 +274,10 @@ mod tests {
         let (d1_id, d1_cptr, _h1) = minted_domain(&mut space, root, destination, 11);
         let (d2_id, d2_cptr, _h2) = minted_domain(&mut space, root, destination, 12);
         space
-            .sharedframe_dma_bind(root_h, sf1_cptr, d1_cptr)
+            .sharedframe_dma_bind(root_h, sf1_cptr, d1_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind w1->d1");
         space
-            .sharedframe_dma_bind(root_h, sf2_cptr, d2_cptr)
+            .sharedframe_dma_bind(root_h, sf2_cptr, d2_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind w2->d2");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -320,7 +320,7 @@ mod tests {
             let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
             let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
             space
-                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
                 .expect("bind");
             assert_eq!(
                 space.dma_domain_object(dom_id).unwrap().lifecycle,
@@ -456,7 +456,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */, /* +1 — this lane's END row */
+            rows, 496 /* Re-aim (w6-dma-bind-perms): +1 END row */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */, /* +1 — this lane's END row */
             "TRACK-U row census drifted"
         );
     }

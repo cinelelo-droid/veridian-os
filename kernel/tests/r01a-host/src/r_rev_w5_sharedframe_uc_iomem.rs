@@ -657,7 +657,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_873 /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */, /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            154_020 /* Re-aim (w6-dma-bind-perms): +147 kernel/src LoC — A-D1-10 bind_perms arg + protect lockstep */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */, /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
     }
@@ -783,7 +783,7 @@ mod tests {
             let sf_cptr = dest_cptr(9);
             let (dom_id, dom_cptr) = minted_domain(&mut space, root, destination, 10);
             space
-                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
                 .expect("bind");
             vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
 
@@ -877,7 +877,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */, /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
+            rows, 496 /* Re-aim (w6-dma-bind-perms): +1 END row */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */, /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
