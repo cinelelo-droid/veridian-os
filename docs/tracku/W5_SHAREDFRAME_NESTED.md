@@ -58,9 +58,13 @@ The semantics are the honest delegation shape:
   the gmem authority stays live.
 - **Authority** — the source must hold GRANT on either leg; a
   READ-only window cannot delegate. Child rights are the A-19-4 mask
-  `created_cap_rights(SharedFrame, parent.rights)` — a demoted parent
-  (A-D1-4 PROTECT, or a reduced mint) yields a commensurately
-  reduced child.
+  `created_cap_rights(SharedFrame, parent.rights)` — it reads
+  `cap.rights` only, so a reduced mint yields a commensurately
+  reduced child. A-D1-4 `SYS_SHAREDFRAME_PROTECT` demotes live
+  installs/PTEs and never writes `cap.rights`: children of a
+  PROTECT'd parent mint at the parent's full cap rights (the
+  install-level demotion does not propagate; a rights-narrowing
+  follow-on is named residual).
 
 ## What landed
 

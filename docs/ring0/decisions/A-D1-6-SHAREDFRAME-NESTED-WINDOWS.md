@@ -74,9 +74,14 @@ The residual splits into two legs:
   (edge derive precedes the registry stamp).
 - **Authority** — child rights are the A-19-4 child mask
   `created_cap_rights(SharedFrame, parent.rights)`: a READ-only
-  window cannot delegate (the GRANT gate refuses), and a parent
-  demoted by A-D1-4 `SYS_SHAREDFRAME_PROTECT` mints commensurately
-  reduced children — no widening.
+  window cannot delegate (the GRANT gate refuses), and a reduced
+  mint yields a commensurately reduced child — no widening. The
+  mask reads `cap.rights` only: A-D1-4 `SYS_SHAREDFRAME_PROTECT`
+  demotes live installs/PTEs and never writes `cap.rights`, so
+  children of a PROTECT'd parent mint at the parent's full cap
+  rights — install-level demotion does not propagate to derived
+  windows (a rights-narrowing follow-on that would propagate it is
+  named residual).
 - RAX = 0 / MAX; the minted cap lands at the caller-named dest slot —
   identical contract.
 - Lifecycle unchanged: ADR-0002's rules carry verbatim on either leg —
