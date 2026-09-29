@@ -11195,6 +11195,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w6_gmem_large_map", /* Re-aim (rev-w6-gmem-large-map): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
+        "r_rev_w7_linux_guest_init", /* Re-aim (rev-w7-linux-guest-init): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11827,6 +11828,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w6-gmem-large-map |", /* Re-aim (rev-w6-gmem-large-map): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
+        "| rev-w7-linux-guest-init |", /* Re-aim (rev-w7-linux-guest-init): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14544,3 +14546,17 @@ pub mod r_corr_w6_dma_bind_perms;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w7_linux_guest_init;
+
+// Review lane rev-w7-linux-guest-init — hostile independent review of
+// lane w7-linux-guest-init (PR #99 -> wave1/integration, head
+// 5eeae5059). Verdict REVISE (2c/2M/1m/0n): the carrier
+// accommodations the claimed sparse_init bound depends on are absent
+// from the committed tree (first-hand nested-VMX re-run: zero guest
+// bytes, deterministic entry-fail livelock); the lane's own carrier
+// pin is red at tip; door-authored GUEST_EFER lands verbatim dropping
+// composed LMA (self-inflicted bit9 de-glue, not a KVM flap). Report
+// at docs/reviews/REVIEW_W7_LINUX_GUEST_INIT.md; sidecar at
+// kernel/logs/solo-integration/rev-w7-linux-guest-init.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w7_linux_guest_init;

@@ -1,0 +1,51 @@
+BASE: feat/w7-linux-guest-init @ 5eeae5059 (PR #99 -> wave1/integration; merge-base 6e3c5cb4; integration tip 96a39d3e5 at review time)
+BRANCH: rev/w7-linux-guest-init
+LANE: hostile review of w7-linux-guest-init (feat head 5eeae5059, PR #99 -> wave1/integration); read-only on production + lane files; artifacts: docs/reviews/REVIEW_W7_LINUX_GUEST_INIT.md, kernel/tests/r01a-host/src/r_rev_w7_linux_guest_init.rs (+pub mod END decl, sorted MODS/ROWS), this TRACK-U END row (census 508->509), this sidecar.
+VERDICT: REVISE — 2c/2M/1m/0n
+FINDINGS:
+  F-W7LGI-REV-1 (c): the carrier accommodations the bound depends on were never committed — 5eeae5059 touches zero vmm_smoke/ files; linux_leg.rs last touched by 6c2489535 keeps earlyprintk-only cmdline (:67), verbatim EFER door pass-through (:617), no pit_count/uart_scratch/dump_guest_state; consumer.rs:342 still advertises INVPCID 1<<10. First-hand nested-VMX re-run at the committed tip: byte-identical preamble (2,383 untyped-retype failures) then the EFER MSR-write exit at rip=0xffffffff81000239 is serviced verbatim and every later vmresume fails 0x80000021 at frozen rip=0xffffffff8100023b — zero [guest] bytes in 237k lines vs the lane log's 76 (banner -> sparse_init+0xa28 -> panic -> exits=13958/guest_bytes=5255). The bound is a real run of a dirty tree. Pin: defect_n_w7lgi_rev1_carrier_accommodations_uncommitted (expected-red).
+  F-W7LGI-REV-2 (c): "suite fully green (7473/0)" false at committed tip — measured 7472 passed / 1 failed: the lane's own carrier_accommodations_present pin is red asserting needles for uncommitted code. Same corrective as F-1.
+  F-W7LGI-REV-3 (M): door-authored GUEST_EFER lands verbatim (sreg_effective has no EFER arm, apply writes it then syncs entry bit9, the controls tail re-glues bit9 from live EFER each resume). Authored 0x901 carries no hardware-derived LMA -> sync de-glues bit9 while the guest is in IA-32e mode -> every nested entry fails guest-state checks. Re-derived from my storm log: iter1 entry=0x13fb on composed efer=0x500, door-apply writes 0x901, fail image efer=0x901/entry=0x11fb, all later iters 0x11fb. The "KVM bit9 flap" residual misattributes a self-inflicted de-glue. Pin: defect_n_w7lgi_rev3_door_efer_verbatim_drops_composed_lma (expected-red).
+  F-W7LGI-REV-4 (M): 208-file merge conflict onto wave1/integration@96a39d3e5 reproduced first-hand; re-aimed census cells correct at the lane's own base but stale at merge (kernel_loc 155_559 vs merged 155,935; TRACK-U 507->508 vs merged 516->517). Rebase + re-derive at the merged head.
+  F-W7LGI-REV-5 (m): bookkeeping describes the uncommitted tree (FIX SECTIONS linux_leg.rs +145 / consumer.rs +9 absent from the diff; TRACK-U row claims "8 tests", the pin module carries 9).
+SCOPE (hunt items, all re-derived at source; evidence leg re-executed first-hand where the harness permits — nested-VMX KVM, QEMU 6.2, --cpu host --smp 1 --memory 512 --release, lane's own runner verbatim):
+  committed compose fixes: sound — CR4 VMXE|SMXE guest-host mask + CR4_READ_SHADOW + emulate_cr4_write ((value|fixed0)&fixed1 field, authored shadow) mirrors the CR0.PG pattern; sreg_shadow_field pairs CR0/CR4 on configure + apply; qual[11:8] 16-GPR decode both directions with id4->regs.rsp; arms sit post-advance_guest_rip + post-sync_regs_from_vmcs.
+  controls-tail bit9 re-glue: correct in isolation — first-hand: while live GUEST_EFER=0x500 the tail printed entry=0x13fb and the guest ran long-mode text; the wedge starts exactly when the door-authored 0x901 lands (F-3).
+  evidence log: genuine + internally consistent, but of a dirty tree — the preamble is byte-comparable to my committed-tip re-run (identical 2,383 retype count); the divergence is exactly the carrier delta.
+  bound naming: honest — /init marker honestly absent; sparse_init NULL under paging_init is a guest-software bound on the dirty tree's run.
+  zero wire drift at lane tip: abi-freeze PASS first-hand; VMCS const additions are pub(crate)-internal; VMCS_GUEST_BNDCFGS census 58->59 real.
+  census honesty at the lane's own base: kernel/src 155,559/247, cap/ 16,236, space.rs 14,364, syscall/ 9,874, TRACK-U 508 — all re-counted first-hand at this head.
+GATES: re-run first-hand on rev head rev/w7-linux-guest-init @ this commit:
+  host suite: 7303 passed / 177 failed / 19 ignored — of the failures: 2 mine expected-red defect pins (defect_n_w7lgi_rev1/rev3), the lane's own carrier_accommodations_present + evidence_and_bookkeeping (red at tip — F-2; the second also absorbs the +1 TRACK-U drift), and ~173 prior-lane census/bookkeeping cells drifted +1 by this review's TRACK-U END row (508->509) and lib.rs END decl — the standard review-lane census drift, integrator-owned per convention, not re-aimed.
+  bash tools/check-abi-freeze.sh: PASS — all 23 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 amendment-covered; frozen surface identical to committed manifest.
+  cargo check -p veridian-kernel --target x86_64-unknown-none: Finished clean (545 preexisting warnings).
+  evidence leg (first-hand re-run, committed lane tip, nested-VMX KVM): tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /tmp/rev-evidence/w7lgi-committed — QEMU terminated at ~13min inside an infinite entry-fail storm; log at kernel/logs/../rev-evidence not committed (237k lines, see review doc §First-hand evidence legs for verbatim tails).
+--- verbatim tails ---
+$ RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_w7_linux_guest_init
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 7492 filtered out
+  failures: r_rev_w7_linux_guest_init::tests::defect_n_w7lgi_rev1_carrier_accommodations_uncommitted
+            r_rev_w7_linux_guest_init::tests::defect_n_w7lgi_rev3_door_efer_verbatim_drops_composed_lma
+            (the two expected-red defect pins — red until a corr lands the
+             carrier legs / the EFER compose contract; every other rev pin
+             green)
+
+$ (full suite) cargo test --lib
+test result: FAILED. 7303 passed; 177 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ bash tools/check-abi-freeze.sh
+PASS: all 23 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.69s
+
+$ tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release
+    (committed lane tip 5eeae5059) — first-hand reproduction, verbatim storm tail:
+    5230  [HYP] VM-exit reason=0x20 (MSR write) rip=0xffffffff81000239
+    5234  [HYP] VMCS controls ok ... entry=0x13fb
+    5235  [HYP] vmcs guest sregs: 1 door fields applied
+    5236  [HYP] VM-exit reason=0x80000021 rip=0xffffffff8100023b
+    5237  [HYP] entry-fail image: efer=0x901 entry=0x11fb
+    ...   identical fail image x65k+; [guest] bytes: 0; QEMU killed ~13min.
+RE-AIM NOTE: review lane = zero kernel/src bytes — the kernel_loc arm stays at the lane's 155_559; TRACK-U census cells asserting `rows, 508` (the lane's own + prior lanes' re-aimed pins) drift +1 expected-red by this review's END row — convention: not re-aimed on a review lane; integrator union re-derives at merge.
+DISCLOSURE: the evidence leg's 237k-line log is not committed (size); the verbatim tails above and the review doc carry the load-bearing lines. My first-hand evidence run directory sits at /tmp/rev-evidence/w7lgi-committed on the review machine.
