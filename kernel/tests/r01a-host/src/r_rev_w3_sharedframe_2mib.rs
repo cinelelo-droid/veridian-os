@@ -65,7 +65,8 @@ mod tests {
     const GPA_A: u64 = 0x20_0000;
     const F2M_SLOT_A: usize = 3;
     const F2M_SLOT_B: usize = 4;
-    const F2M_PHYS_A: u64 = 0x1_0000_0000 + (F2M_SLOT_A as u64) * 0x20_0000;
+    // Re-aim (corr-w3-sharedframe-2mib): F-W3SF2M-REV-3 disjoint base.
+    const F2M_PHYS_A: u64 = 0x2_0000_0000 + (F2M_SLOT_A as u64) * 0x20_0000;
 
     /// Extra 2 MiB-aligned install vaddrs for the capacity pin.
     const VA_HUGE_1: u64 = 0x0000_0080_0000;
@@ -240,7 +241,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 461,
+            rows, 462 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -644,7 +645,7 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 152_360, space.rs `CapRights::ALL` census is 14,
+    /// LoC recounts to 152_373, space.rs `CapRights::ALL` census is 14,
     /// libveridian syscalls.rs is 1901 lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
@@ -668,7 +669,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 152_360, "kernel/src LoC census drifted");
+        assert_eq!(loc, 152_373 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
@@ -844,7 +845,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 461, "TRACK-U row census drifted");
+        assert_eq!(rows, 462 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

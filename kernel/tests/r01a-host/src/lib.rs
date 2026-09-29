@@ -791,13 +791,26 @@ pub mod mm {
             /// A-D1-1 mirror: `SYS_SHAREDFRAME_MAP` calls the production
             /// 3-arg `map_page` (flags + `Result`) — the model records no
             /// PTE flag bits, so flags are validated upstream in
-            /// cap::space and dropped here.
+            /// cap::space and dropped here. F-W3SF2M-REV-1 mirror: a
+            /// user-half install interior to a present PD-PS leaf refuses
+            /// like production `map_page_no_flush` — the leaf is
+            /// record-keyed, so a silent split would strand interior
+            /// translations on the unmap sweep.
             pub fn map_page(
                 &mut self,
                 virt: VirtAddr,
                 phys: PhysAddr,
                 _flags: PageFlags,
             ) -> Result<(), &'static str> {
+                let root = self.pml4_phys.as_u64();
+                let interior_of_leaf = HUGE_TRANSLATIONS
+                    .lock()
+                    .range((root, 0)..=(root, virt.as_u64()))
+                    .next_back()
+                    .is_some_and(|((_, base), _)| virt.as_u64() - base < HUGE_SIZE);
+                if interior_of_leaf && (virt.as_u64() >> 39) & 0x1FF < 256 {
+                    return Err("2 MiB region already mapped");
+                }
                 self.seed_page(virt, phys);
                 Ok(())
             }
@@ -10650,6 +10663,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w2_i3b_kvm_intel", /* Re-aim (corr-w2-i3b-kvm-intel): corr pin mod admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's pin mod admitted sorted.
         "r_corr_w2_sharedframe_d1",
+        "r_corr_w3_sharedframe_2mib", /* Re-aim (corr-w3-sharedframe-2mib): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11292,6 +11306,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
         "| corr-w2-sharedframe-d1 |",
+        "| corr-w3-sharedframe-2mib |", /* Re-aim (corr-w3-sharedframe-2mib): corr ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11666,11 +11681,11 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_360", /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_373" /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
 // Re-aim (merge class3-r2-corr): END-append union.
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_360", /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_373" /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -13521,3 +13536,15 @@ pub mod r_corr_w2_choreo_pool_headroom;
 // successor_admits hatch.
 pub mod r_w3_sharedframe_2mib;
 pub mod r_rev_w3_sharedframe_2mib;
+// corr-w3-sharedframe-2mib corrective lane — closes the REVISE
+// findings of review PR #47: F-W3SF2M-REV-1 (user-half PD-PS leaf
+// split refusal in map_page_no_flush + model mirror),
+// F-W3SF2M-REV-2 (sharedframe_map door doc re-aimed to A-D1-2),
+// F-W3SF2M-REV-3 (test_create_frame_2m disjoint phys base
+// 0x2_0000_0000). Pins at
+// kernel/tests/r01a-host/src/r_corr_w3_sharedframe_2mib.rs; doc at
+// docs/tracku/CORR_W3_SHAREDFRAME_2MIB.md; sidecar at
+// kernel/logs/solo-integration/corr-w3-sharedframe-2mib.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w3_sharedframe_2mib;

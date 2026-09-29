@@ -1,0 +1,42 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 3934947f (rev/w3-sharedframe-2mib tip; atop feat tip f2ff6127;
+      base wave1/integration)
+BRANCH: corr/w3-sharedframe-2mib
+VERDICT: CLOSED — F-W3SF2M-REV-1 fixed at the leaf per the review's
+         preferred shape (user-half PD-PS leaf split refusal in
+         map_page_no_flush + host-model mirror; the preexisting
+         SYS_VSPACE_MAP_FRAME 2 MiB instance closes in the same arm —
+         no carried residual); F-W3SF2M-REV-2/F-W3SF2M-REV-3 nits
+         closed (door doc re-aim + disjoint fixture phys base).
+SCOPE: kernel/src/mm/vmm.rs (refusal arm), kernel/src/cap/space.rs
+       (doc re-aim + test_create_frame_2m disjoint base), host model
+       kernel/tests/r01a-host/src/lib.rs (map_page leaf consult) +
+       sorted MODS/ROWS inserts + END decl, new pin
+       r_corr_w3_sharedframe_2mib.rs, TRACK-U END row (461->462) +
+       impl/rev evidence notes, review-doc Corrective addendum,
+       corr doc, this sidecar. No syscall/ABI surface touched — flag
+       state unchanged (A-D1-2 only); manifest not rebaked.
+
+GATES:
+  1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> \
+       cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+  2) bash tools/check-abi-freeze.sh
+  3) cargo check -p veridian-kernel --target x86_64-unknown-none
+
+GATE OUTPUT (tails appended post-run):
+
+  1) host suite:
+     test result: ok. 7037 passed; 0 failed; 19 ignored; 0 measured;
+     0 filtered out; finished in 10.65s
+
+  2) check-abi-freeze:
+     PASS (bound proof @ f2ff61277276) (amendment-backed drift): 2
+     drifted row(s) covered by 2 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest
+     commit f2ff61277276 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen
+     provenance verified)
+
+  3) kernel check:
+     Finished `dev` profile [unoptimized + debuginfo] target(s) in
+     17.35s  (exit 0; warnings only, preexisting)

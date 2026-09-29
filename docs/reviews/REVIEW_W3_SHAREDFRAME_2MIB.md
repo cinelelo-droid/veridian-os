@@ -47,3 +47,30 @@ The doc comment immediately above `fn sharedframe_map` still reads "the `phys_ba
 - Pins: `kernel/tests/r01a-host/src/r_rev_w3_sharedframe_2mib.rs` — 11 verified-good pins + 3 `defect_*` expected-red pins (the fixed shapes above) + bookkeeping (own mod at END, own row at ledger END with verdict, census 461).
 - Gates: host suite `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` (expected-red on the three defect pins), `bash tools/check-abi-freeze.sh`, `cargo check -p veridian-kernel --target x86_64-unknown-none` — verbatim tails in `kernel/logs/solo-integration/rev-w3-sharedframe-2mib.cmd.txt`.
 - Corrective lane: `corr/w3-sharedframe-2mib` should close F-W3SF2M-REV-1 (prefer the leaf-preserving refusal in `map_page_no_flush`) and both nits; all three defect pins then flip green.
+
+## Corrective addendum
+
+Closed by lane `corr-w3-sharedframe-2mib` (branch
+`corr/w3-sharedframe-2mib` off rev tip `3934947f`, PR into
+`wave1/integration`; lane doc `docs/tracku/CORR_W3_SHAREDFRAME_2MIB.md`):
+
+- **F-W3SF2M-REV-1 — FIXED.** `map_page_no_flush`'s `pte_huge` arm now
+  refuses a 4 KiB install interior to a present **user-half** PD-PS leaf
+  (`virt.pml4_index() < 256` → `Err("2 MiB region already mapped")`)
+  before allocating or splitting — the leaf-preserving refusal this
+  review recommended. Every record-keyed leaf is user-half by
+  construction, so the record set can no longer desynchronize; the
+  preexisting `SYS_VSPACE_MAP_FRAME` 2 MiB instance closes in the same
+  arm (no carried residual). Kernel-half direct-map/MMIO leaves keep
+  splitting — unrecorded, load-bearing for `map_mmio_region`. The host
+  model's `map_page` mirrors the refusal; the defect pin now observes
+  `interior_after == None` because the install never lands.
+- **F-W3SF2M-REV-2 — FIXED.** The stale "outside this slice — refuse"
+  sentence is gone from `sharedframe_map`'s doc comment; it names the
+  A-D1-2 4 KiB/huge legs (UC/IoMem still refuses).
+- **F-W3SF2M-REV-3 — FIXED.** `test_create_frame_2m` draws from
+  `0x2_0000_0000`, disjoint from `test_create_frame`'s `0x1_0000_0000`;
+  the F2M_PHYS constants re-aimed in both pin files.
+
+All three `defect_*` pins flipped green; pins at
+`kernel/tests/r01a-host/src/r_corr_w3_sharedframe_2mib.rs` (8 tests).
