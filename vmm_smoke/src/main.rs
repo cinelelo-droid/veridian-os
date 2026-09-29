@@ -582,6 +582,7 @@ pub extern "C" fn _start() -> ! {
             }
 
             let mut ran_exits = false;
+            let mut vcpu_entered = false;
             let mut named_exit = false;
             let mut door_ept_gpa = 0u64;
             for i in 0..MAX_EXITS {
@@ -591,6 +592,11 @@ pub extern "C" fn _start() -> ! {
                 match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
                     Ok(()) => {
                         ran_exits = true;
+                        // An entry-consumed kick returns Ok(KICK)
+                        // having dispatched no backend — mirroring the
+                        // kernel's `entered_backend` predicate, only a
+                        // non-KICK exit marks the vCPU entered.
+                        vcpu_entered |= exit != VCPU_RUN_EXIT_KICK;
                         named_exit |= exit != VCPU_RUN_EXIT_UNKNOWN;
                         // A-30-1: capture the first paging-violation GPA
                         // — with the door-authored DS base it must read
@@ -812,16 +818,21 @@ pub extern "C" fn _start() -> ! {
                 Ok(()) => { print("[vmm_smoke] vm_inject_interrupt on non-vm NOT refused\n"); },
             }
 
-            // 8. `SYS_VCPU_PAUSE` on the never-entered vcpu (30.6 leg),
-            //    plus a refused lifecycle op on the wrong cap type, then
-            //    ordered unmaps and exit — process exit runs the §9
-            //    teardown pass and destroys this CSpace.
+            // 8. `SYS_VCPU_PAUSE` on the parked vcpu — the marker
+            //    reports the leg's real entered posture (the 30.6 leg
+            //    authored it never-entered; legs that ran exits print
+            //    `ever_entered=true`) — plus a refused lifecycle op on
+            //    the wrong cap type, then ordered unmaps and exit —
+            //    process exit runs the §9 teardown pass and destroys
+            //    this CSpace.
             if let Err(e) = vcpu_pause(vcpu_cptr) {
                 print("[vmm_smoke] vcpu_pause FAILED ");
                 print(describe_err(e));
                 print("\n");
             } else {
-                print("[vmm_smoke] vcpu paused (never-entered)\n");
+                print("[vmm_smoke] vcpu paused (ever_entered=");
+                print(if vcpu_entered { "true" } else { "false" });
+                print(")\n");
             }
             match vcpu_pause(vm_cptr) {
                 Err(e) => {

@@ -1,0 +1,195 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 39f8b39a (rev/w4-vcpu-sregs-live-write tip; lane head bc431d4d =
+      feat/w4-vcpu-sregs-live-write tip; merge-base f032cb11 =
+      origin/wave1/integration at branch point)
+BRANCH: corr/w4-vcpu-sregs-live-write
+VERDICT: CLOSED — rev/w4-vcpu-sregs-live-write's REVISE 0c/0M/0m/3n all
+         fixed at carrier/doc/ledger text; zero kernel production bytes.
+         F-W4VSL-REV-1 (n): pause marker posture-honest — vmm_smoke
+         tracks a vcpu_entered flag mirroring the kernel's
+         entered_backend predicate (a non-KICK Ok exit => entered; a
+         KICK-consume return dispatches no backend) and prints
+         `vcpu paused (ever_entered=<bool>)`. Gates re-aimed split by
+         consumer: this leg's gate carries `ever_entered=true`, the
+         never-entered TCG legs keep `ever_entered=false` (r41_3's
+         runner needle re-aimed in place), and the sibling KVM
+         runners shortened to the posture-neutral
+         `[vmm_smoke] vcpu paused` because their chain markers are
+         ordered-matched onto committed serials that keep the stale
+         line verbatim. The sha256-pinned w4 serial is untouched;
+         the rename is noted in its .cmd.txt sidecar.
+         F-W4VSL-REV-2 (n): the honest bound names SVM's real shape —
+         VcpuBackendState::Svm{vmcb,asid,frame} carries no
+         sregs/VcpuSregImage; sreg_write lands directly on the VMCB
+         save area (live by construction; the staged-image contract
+         is the VMX mechanism).
+         F-W4VSL-REV-3 (n): the impl ledger row's kick cell reads
+         parked-latched (latched while Parked -> generic-entry
+         consume -> VmExit::Kick), no longer borrowing vm.rs's
+         defined in-flight "mid-flight" term (latched while
+         Entered -> dispatched -> applied first).
+SCOPE: vmm_smoke/src/main.rs (marker + entered_backend mirror flag),
+       tools/run-w4-sregs-live-write.sh, tools/run-w2-sregs-kvm.sh,
+       tools/run-w1-vmx-kvm.sh, tools/run-r30-6-tcg.sh,
+       tools/run-r36-1-tcg.sh (chain needles), r41_3 runner needle
+       re-aim, docs/tracku/W4_VCPU_SREGS_LIVE_WRITE.md (status +
+       honest bound), docs/tracku/CORR_W4_VCPU_SREGS_LIVE_WRITE.md,
+       docs/reviews/REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md (corrective
+       addendum), TRACK-U-NATIVE-USERLAND.md (corr END row 476->477 +
+       impl/rev Evidence cells), kernel/tests/r01a-host/src/
+       r_corr_w4_vcpu_sregs_live_write.rs, lib.rs END decl + sorted
+       MODS/ROWS, kernel/logs/w4-vcpu-sregs-live-write/
+       w4-sregs-live-write.cmd.txt (marker_rename note; serial
+       verbatim), sibling census cells (r_w4 475->477, r_rev_w4
+       476->477 re-aimed in place with Re-aim markers), this sidecar.
+       Zero kernel/src bytes; ABI surface untouched.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$WT,
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+
+FIX SECTIONS:
+  F-W4VSL-REV-1: vmm_smoke/src/main.rs — `let mut vcpu_entered =
+    false;` + `vcpu_entered |= exit != VCPU_RUN_EXIT_KICK;` in the
+    vcpu_run Ok arm + marker `vcpu paused (ever_entered=<bool>)`;
+    tools/run-w4-sregs-live-write.sh needle -> `ever_entered=true`;
+    tools/run-r30-6-tcg.sh / run-r36-1-tcg.sh needles ->
+    `ever_entered=false`; tools/run-w1-vmx-kvm.sh /
+    run-w2-sregs-kvm.sh needles -> posture-neutral
+    `[vmm_smoke] vcpu paused` (committed serials keep the stale
+    line verbatim; rev pins ordered-match them); r41_3.rs needle
+    re-aimed in place; serial .cmd.txt gains marker_rename note.
+  F-W4VSL-REV-2: docs/tracku/W4_VCPU_SREGS_LIVE_WRITE.md honest
+    bound — "the SVM VMCB arm shares the staged-image contract" ->
+    "the SVM arm carries no staged image — sreg_write lands
+    directly on the VMCB save area (live by construction — no
+    dirty bitmap, no resume-apply), but no SVM run is claimed."
+  F-W4VSL-REV-3: TRACK-U-NATIVE-USERLAND.md impl row kick cell —
+    "mid-flight kicks" -> "parked-latched kicks".
+
+PINS:
+  kernel/tests/r01a-host/src/r_corr_w4_vcpu_sregs_live_write.rs —
+  5 tests: f1_pause_marker_posture_honest (carrier mirror + gate
+  split + serial verbatim + r41_3 re-aim), f2_svm_bound_direct_vmcb
+  (doc bound + variant has no VcpuSregImage), f3_kick_term_parked_
+  latched (impl row term + vm.rs defined term intact),
+  review_addendum_records_closure, evidence_and_bookkeeping (END
+  row, impl/rev Evidence cells, MODS/ROWS/END lib.rs, recount cell
+  153_135 unchanged, own sidecar fields, TRACK-U census 477).
+  The 3 expected-red defect_* pins in
+  r_rev_w4_vcpu_sregs_live_write.rs flip green on this head.
+
+GATES:
+  1) cd /tmp && RUST_MIN_STACK=16777216 \
+       R01A_HOST_REPO_ROOT=$WT \
+       cargo test --manifest-path $WT/kernel/tests/r01a-host/
+       Cargo.toml --lib
+  2) bash tools/check-abi-freeze.sh
+  3) cargo check -p veridian-kernel --target x86_64-unknown-none
+
+CENSUS:
+  TRACK-U `| ` rows: 476 (at head) -> 477 (+1 corr END row).
+  Own census cells re-aimed in place: r_w4_vcpu_sregs_live_write.rs
+  `rows, 475` -> 477, r_rev_w4_vcpu_sregs_live_write.rs `rows, 476`
+  -> 477 (Re-aim (corr-w4-vcpu-sregs-live-write) markers).
+  Prior lanes' 474-census cells drift +3 expected-red — batched
+  lane-head census drift per review-lane convention (this head
+  carries rev + corr rows over their heads), documented here, not
+  re-aimed.
+  kernel/src LoC recount cell: "recount:kernel_loc" => "153_135"
+  unchanged (zero production bytes).
+
+MERGE-ORDER DISCLOSURE:
+  This branch is based on rev/w4-vcpu-sregs-live-write @ 39f8b39a
+  (not on origin/wave1/integration). Rows/appends are END-located
+  and MODS/ROWS sorted inserts; a successor landing after this
+  lane re-derives the same anchors via successor_admits.
+
+--- verbatim tails ---
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/worktrees/corr-w4-sregs-live \
+    cargo test --manifest-path \
+    /home/ubuntu/worktrees/corr-w4-sregs-live/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: FAILED. 7120 passed; 51 failed; 19 ignored; 0 measured;
+0 filtered out; finished in 8.59s
+
+All 51 failures are the documented batched lane-head census drift —
+every one is `assertion 'left == right' failed: TRACK-U [-|]-row
+census drifted  left: 477  right: 474` in prior lanes' census cells
+(this head carries the rev + corr END rows over their heads; own
+cells re-aimed in place, others stand per review-lane convention).
+The 3 defect_* pins in r_rev_w4_vcpu_sregs_live_write.rs pass
+(flip green); all 5 r_corr_w4_vcpu_sregs_live_write.rs tests pass;
+no other assertion kind failed. Failure list verbatim:
+
+    r_audit_merge10::tests::merge_unions_verified
+    r_audit_merge11::tests::merge_unions_verified
+    r_audit_merge12::tests::merge_unions_verified
+    r_audit_merge13::tests::merge_unions_verified
+    r_audit_merge14::tests::merge_unions_verified
+    r_corr2_echo_gate_defaults::tests::evidence_and_bookkeeping
+    r_corr_echo_gate_defaults::tests::evidence_and_bookkeeping
+    r_corr_w1_reclaim_thread::tests::evidence_and_bookkeeping
+    r_corr_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
+    r_corr_w2_choreo_pool_headroom::tests::corr_lane_bookkeeping
+    r_corr_w2_i3b_kvm_intel::tests::evidence_and_bookkeeping
+    r_corr_w2_sharedframe_d1::tests::evidence_and_bookkeeping
+    r_corr_w3_linux_guest_r2::tests::evidence_and_bookkeeping
+    r_corr_w3_sharedframe_2mib::tests::census_cells_recounted
+    r_corr_w3_sharedframe_dma_bind::tests::evidence_and_bookkeeping
+    r_corr_w3_sharedframe_protect::tests::evidence_and_bookkeeping
+    r_echo_bounds::tests::lane_bookkeeping_and_evidence_limits
+    r_echo_envp_argc0::tests::lane_bookkeeping_and_evidence_limits
+    r_echo_readback_r1::tests::lane_bookkeeping_and_evidence_limits
+    r_rev2_corr_echo_gate_defaults::tests::evidence_and_bookkeeping
+    r_rev_echo_gate_chain::tests::evidence_and_bookkeeping
+    r_rev_probe_death_siblings::tests::reaim_census
+    r_rev_registry_2_r1::tests::sound_audit_pins_sharp_census_held
+    r_rev_tcg_echo_readback_1::tests::evidence_and_bookkeeping
+    r_rev_ts2_r3::tests::sound_census_cells_and_reaim_marks
+    r_rev_user_elf_args::tests::census_cells_at_post_review_truth
+    r_rev_vfs_reap::tests::sound_defect_pins_sharp_census_held
+    r_rev_w1_dma_unmap_tcg::tests::review_evidence_and_bookkeeping
+    r_rev_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
+    r_rev_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
+    r_rev_w2_choreo_pool_headroom::tests::rev_lane_bookkeeping
+    r_rev_w2_i3b_kvm_intel::tests::review_bookkeeping
+    r_rev_w2_sharedframe_d1::tests::evidence_and_bookkeeping
+    r_rev_w2_vcpu_sregs_72::tests::evidence_and_bookkeeping
+    r_rev_w3_linux_guest_r2::tests::review_bookkeeping
+    r_rev_w3_sharedframe_2mib::tests::evidence_and_bookkeeping
+    r_rev_w3_sharedframe_2mib::tests::tracker_census
+    r_rev_w3_sharedframe_dma_bind::tests::evidence_and_bookkeeping
+    r_rev_w3_sharedframe_protect::tests::tracker_census_and_ledger_row
+    r_w1_dma_unmap_tcg::tests::evidence_and_bookkeeping
+    r_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
+    r_w1_reclaim_thread::tests::evidence_and_bookkeeping
+    r_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
+    r_w2_choreo_pool_headroom::tests::lane_bookkeeping
+    r_w2_i3b_kvm_intel::tests::evidence_and_bookkeeping
+    r_w2_sharedframe_d1::tests::tracker_census
+    r_w2_vcpu_sregs_72::tests::evidence_and_bookkeeping
+    r_w3_linux_guest_r2::tests::evidence_and_bookkeeping
+    r_w3_sharedframe_2mib::tests::tracker_census
+    r_w3_sharedframe_dma_bind::tests::tracker_census
+    r_w3_sharedframe_protect::tests::tracker_census
+
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ 255f702b66f4) (amendment-backed drift): 13
+drifted row(s) covered by 3 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest
+commit 255f702b66f4 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+$ cd kernel && cargo check -p veridian-kernel \
+    --target x86_64-unknown-none
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in
+    14.46s
+warning: `veridian-kernel` (bin "veridian-kernel") generated 543
+warnings (pre-existing on the review head — zero new warnings; the
+diff touches no kernel/src file)
