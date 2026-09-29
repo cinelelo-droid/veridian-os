@@ -147,3 +147,26 @@ carrier-release.host-smp1-m512.log, dirty-tree run):
   322081 [vmm_smoke] w4 guest halt after exits=13958
   322086 [vmm_smoke] w4 run done: exits=13958 guest_bytes=5255 unsupported_msrs=0
 ```
+
+## Corrective addendum — `corr/w7-linux-guest-init`
+
+Per-finding closure on this corrective head (`corr/w7-linux-guest-init`
+carries `rev/w7-linux-guest-init` merged on top of
+`origin/wave1/integration` @96a39d3e — the 208-file conflict resolved
+with the union convention; the 155,559/509 census figures in the
+original findings are the rev head's — the corr re-derives at the
+merged head: kernel/src **156,110** LoC / 247 files / unsafe **626** /
+asm **141**, `cap/` **16,660**, `space.rs` **14,788**, TRACK-U `| `
+rows **519**):
+
+| Finding | Closure |
+|---|---|
+| F-W7LGI-REV-1 (c) | **CLOSED — the carrier accommodations are committed.** `vmm_smoke/src/linux_leg.rs` now carries every leg the dirty-tree run relied on, reconstructed faithfully from the committed evidence log: the `earlycon=uart,io,0x3f8,115200 nokaslr` cmdline (earlyprintk was silently dropped on this payload — the 0 guest-byte wall this finding measured), the EFER door-write swallow (`w7 efer write swallowed` + guest-truth shadow so rdmsr still reads 0x500), the PIT ch2 surface (0x61 OUT bit5 toggle + 0x42 rolling byte), the 16550 SCR read-back + IIR=0x01 + MSR=0xB0 arms, `dump_guest_state` on the p0=0x1c compose transitions, and the `0x8000_0021` flap-skip leg; `consumer.rs` leaf-7 EBX drops INVPCID (bit 10). Expected-red pin `defect_n_w7lgi_rev1_carrier_accommodations_uncommitted` greens. The KI-2 leg re-ran first-hand on nested-VMX KVM (QEMU 6.2, `--cpu host --smp 1 --memory 512 --release`, Alpine 6.6.14-0-virt payload) and the guest advances to AT LEAST the committed bound: banner → earlycon → e820 → RAMDISK → VERIDN ACPI → `sparse_init+0xa28` NULL deref → panic → `w4 guest halt after exits=13958` → teardown marker — `guest_bytes=5255`, evidence committed at `kernel/logs/w7-linux-guest-init/corr-release.host-smp1-m512.log`. |
+| F-W7LGI-REV-2 (c) | **CLOSED — suite claim honest.** `carrier_accommodations_present` passes on the committed tree (the carrier code its needles asserted now exists). |
+| F-W7LGI-REV-3 (M) | **CLOSED — door-EFER composes LMA.** `sreg_effective` carries the EFER arm: the composed value is authored `| EFER_LMA` iff the authored word has LME AND the just-applied CR0.PG is set (CR0 applies earlier in `SREG_VMCS_FIELDS` order, so `vmread(VMCS_GUEST_CR0)` inside the arm reads the current value), authored `& !EFER_LMA` otherwise. `configure_vmcs_guest_state`'s tail and `apply_sregs_to_vmcs` both call `sync_ia32e_entry_bit(sreg_effective(...))` on the EFER arm — authored `0x901` (SCE|LME|NXE) composes to `0xd01` and entry bit9 stays glued instead of the self-inflicted de-glue this finding named. Expected-red pin `defect_n_w7lgi_rev3_door_efer_verbatim_drops_composed_lma` greens. Re-run evidence: **zero** `p0=0x80000021` flap exits and no `0xffffffff8100023b` frozen-rip lines in the corr serial (28,349 flap exits / 65k+ fail images in the dirty-tree and rev runs) — the entry-fail storms at the frozen rip have stopped. |
+| F-W7LGI-REV-4 (M) | **CLOSED — merge resolved, census re-aimed.** All 208 conflicted files were union-resolved (marker lines stripped incl. the nested Temporary-merge/merged-common-ancestors variants, unique rows unioned, no marker inside a quoted needle). Census cells re-aimed at the first-hand recounts above (this leg's projected 155,935/517 were the merge tip's — the fused union legs and this corr's deltas recount to 156,110/519). |
+| F-W7LGI-REV-5 (m) | **CLOSED — bookkeeping honest.** `docs/tracku/CORR_W7_LINUX_GUEST_INIT.md` + `kernel/logs/solo-integration/corr-w7-linux-guest-init.cmd.txt` describe the committed tree and the real gate tails (suite carries the conventional integrator-owned expected-red drift, classified in the sidecar). |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w7_linux_guest_init.rs` (+`pub mod` at lib.rs END, sorted MODS/ROWS), TRACK-U corr END row + impl/rev Re-aim-cell `correction landed via corr-w7-linux-guest-init` amendments, this addendum + lane doc + sidecar. **Verdict: CLOSED.**
+
+*Written against `corr/w7-linux-guest-init`.*

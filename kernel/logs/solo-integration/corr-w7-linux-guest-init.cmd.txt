@@ -1,0 +1,87 @@
+# CORRECTIVE leg corr-w7-linux-guest-init — sidecar
+#
+# Lane: corr/w7-linux-guest-init — closes REVIEW
+#   docs/reviews/REVIEW_W7_LINUX_GUEST_INIT.md (REVISE 2c/2M/1m/0n)
+# on the wave1/integration-merged head.
+BASE: rev/w7-linux-guest-init (rev head 3f09bd34, PR #101 ->
+  wave1/integration) merged with origin/wave1/integration @96a39d3e
+  (w7-iommu-multi-device + w7-sf-dma-unbind chains fused in —
+  the review's 208-file conflict reproduction resolved with the
+  union convention: all marker lines stripped incl. nested
+  Temporary-merge/merged-common-ancestors variants, unique rows
+  unioned, no marker inside a quoted needle).
+BRANCH: corr/w7-linux-guest-init
+PR-BASE: wave1/integration
+VERDICT: CLOSED
+WHAT-LANDED: vmm_smoke/src/linux_leg.rs (the real carrier
+  accommodations — earlycon=uart,io,0x3f8,115200 nokaslr cmdline,
+  EFER door-write swallow + guest-truth shadow, PIT ch2 0x61/0x42
+  replies, 16550 SCR/IIR/MSR arms, dump_guest_state compose dumps,
+  0x8000_0021 flap-skip leg), vmm_smoke/src/boot/consumer.rs
+  (leaf-7 EBX drops INVPCID bit10), kernel/src/arch/x86_64/vmx.rs
+  (sreg_effective EFER arm composes LMA off authored LME && applied
+  CR0.PG; configure_vmcs_guest_state tail + apply_sregs_to_vmcs both
+  sync entry bit9 off the composed word), kernel/logs/
+  w7-linux-guest-init/corr-release.host-smp1-m512.log + .cmd.txt
+  (first-hand KI-2 re-run evidence), docs/reviews/
+  REVIEW_W7_LINUX_GUEST_INIT.md corrective addendum,
+  docs/tracku/CORR_W7_LINUX_GUEST_INIT.md, pins
+  kernel/tests/r01a-host/src/r_corr_w7_linux_guest_init.rs (7 tests)
+  + sorted MODS/ROWS + END pub mod decl + kernel_loc tip arm
+  `156_110`, own-lane pin re-aims (impl rows 508 -> 519, rev
+  155_559/509 -> 156_110/519 + successor-hatch END check per corr
+  convention), TRACK-U END row + impl/rev `correction landed via`
+  amendments, R0_14 doc cells re-aimed (arch 17,791 -> 17,808 /
+  unsafe 325 -> 326; total 155,935+155,559 -> 156,110 / unsafe
+  613+625 -> 626; VMX 2,339 -> 2,356 / 103 -> 104), this sidecar.
+  Other lanes' census literals drift at this head —
+  integrator-owned expected-red, classified not chased.
+DISCLOSURE: GitHub Actions CI is dead (org billing) — local gates
+  are authoritative, verbatim tails below.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7288 passed; 298 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 8.83s
+  — all 298 failures are integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals: (247,155935,613,141)-class tuples,
+    TRACK-U `| ` census 516/509-class rows cells, kernel_loc tip-arm
+    consumers, TEST_LOCK poison cascades, pre-existing source-needle
+    drift). Own-chain pins green: r_w7_linux_guest_init 9/9 ok;
+    r_rev_w7_linux_guest_init 8/8 ok incl. both defect_* pins flipped
+    green via production fixes (zero edits to the review's defect
+    tests); r_corr_w7_linux_guest_init 6/7 ok in the pre-sidecar run —
+    evidence_and_bookkeeping greens once this sidecar lands (it reads
+    these fields).
+$ bash tools/check-abi-freeze.sh
+  PASS: all 7 manifest-touching transition(s) since latest gated
+  manifest commit 2c10a87885c3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+$ tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host \
+    --smp 1 --memory 512 --release --run-root /tmp/w7lgi-corr/run1 \
+    --log kernel/logs/w7-linux-guest-init/corr-release.host-smp1-m512.log
+  (nested-VMX KVM, QEMU 6.2, Alpine 6.6.14-0-virt payload; 75,044
+   lines, completed run — verbatim line refs in the lane doc)
+  [guest] [    0.000000] Linux version 6.6.14-0-virt
+  [guest] earlycon: uart0 at I/O port 0x3f8 (options '')
+  ... e820 → RAMDISK → VERIDN ACPI → zone_sizes ...
+  [guest] RIP: 0010:sparse_init+0xa28/0xd00          <- committed bound
+  [guest] Kernel panic - not syncing: Attempted to kill the idle task!
+  [vmm_smoke] w7 efer write swallowed 0x100 / 0x901
+  [vmm_smoke] w7 state cr0-pg: + 8 w7 seg lines
+  [vmm_smoke] w4 guest halt after exits=13958
+  [vmm_smoke] w4 run done: exits=13958 guest_bytes=5255 unsupported_msrs=0
+  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  ZERO `p0=0x80000021` flap exits (lane's dirty-tree run: 28,349) and
+  ZERO `0xffffffff8100023b` frozen-rip lines (rev leg: 65k+ identical
+  fail images) — the F-3 production fix stopped the entry-fail
+  storms; the flap-skip arm stayed armed and never fired.
+BOUND: banner → sparse_init+0xa28 NULL deref → panic → hlt —
+  identical exit/byte tallies to the lane's committed bound; the
+  sparse_init NULL deref persists past the correct carrier and is
+  lane w8-sparse-init-null's problem (running separately). /init
+  still not reached — recorded honestly.

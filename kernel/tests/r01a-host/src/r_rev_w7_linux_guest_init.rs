@@ -145,11 +145,11 @@ mod tests {
             }
         }
         assert_eq!(files, 247, "kernel/src .rs file count");
-        assert_eq!(loc, 155_559, "kernel/src LoC at rev head");
+        assert_eq!(loc, 156_110 /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union legs + corr carrier/EFER legs */, "kernel/src LoC at rev head");
 
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 509, "TRACK-U row count at rev head");
+        assert_eq!(rows, 519 /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */, "TRACK-U row count at rev head");
     }
 
     /// F-W7LGI-REV-1 (critical): the carrier accommodations the bound
@@ -216,9 +216,9 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert_eq!(
-            last_mod, "pub mod r_rev_w7_linux_guest_init;",
-            "rev pin mod must sit at lib.rs END"
+        assert!(
+            last_mod == "pub mod r_rev_w7_linux_guest_init;" || crate::successor_admits(last_mod),
+            "rev pin mod must sit at lib.rs END (or a successor's END decl)"
         );
         let flat_lib = flat(&lib);
         for needle in [
@@ -254,7 +254,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 509 /* Re-aim (rev-w7-linux-guest-init): +1 review END row */,
+            rows, 519 /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */ /* Re-aim (rev-w7-linux-guest-init): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger
