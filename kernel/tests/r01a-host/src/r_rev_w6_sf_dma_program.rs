@@ -373,7 +373,7 @@ mod tests {
             "crate::iommu::attach_and_program_device(did,bdf)",
             "domain.iommu_domain.is_some()&&programmed_device.is_none()",
             "install.leaf_pagesasu64*4096",
-            "write:(install.map_flags&crate::syscall::FRAME_MAP_WRITE)!=0",
+            "(install.map_flags&crate::syscall::FRAME_MAP_WRITE)!=0" /* Re-aim (merge-w7-dma-bind-perms): consult-first fallback leg */,
             // The sibling doors' generation-exact backing consult —
             // the convention F-1 names as the fix shape.
             "slot_matches_handle(CapType::Frame,m.frame)",
@@ -656,7 +656,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
+            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

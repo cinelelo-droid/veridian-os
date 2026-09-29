@@ -245,7 +245,7 @@ mod tests {
         let disp = flat(&read_anchor(SYSCALL_MOD));
         for needle in [
             "abi::SYS_SHAREDFRAME_DMA_BIND=>{",
-            "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)",
+            "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi,frame.rdx)",
             "abi::SYS_SHAREDFRAME_PROTECT=>{",
             "SYS_DMA_RESERVED_67|crate::syscall::abi::SYS_DMA_RESERVED_68|crate::syscall::abi::SYS_DMA_RESERVED_69=>{",
             "SYS_ERR_DMA_UNSUPPORTED",
@@ -391,7 +391,7 @@ mod tests {
         let m = read_anchor(MANIFEST);
         for needle in [
             "SYS_SHAREDFRAME_DMA_BIND: u64 = 79",
-            "sha256:a2d6bbeb5503c803",
+            "sha256:34e11be803ed6f71", /* Re-aim (merge-w7-dma-bind-perms) */
             "arms = 82",
             "members = 84",
             "SYS_DMA_RESERVED_67",
@@ -777,7 +777,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* +1 END row over the lane head's 460 */
+            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* +1 END row over the lane head's 460 */
             "TRACK-U row census drifted"
         );
     }
