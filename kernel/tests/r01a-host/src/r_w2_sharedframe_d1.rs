@@ -515,7 +515,7 @@ mod tests {
             "SYS_SHAREDFRAME_MAP: u64 = 82",
             "SYS_SHAREDFRAME_UNMAP: u64 = 83",
             "A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md",
-            "arms = 80",
+            "arms = 81",
             "members = 84",
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");

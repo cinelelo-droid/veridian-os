@@ -354,7 +354,7 @@ mod tests {
         let abi = read_anchor(SYSCALL_ABI);
         assert_eq!(
             count(&abi, "pub const SYS_"),
-            110 // Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83, // Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS (A-30-1) // Re-aim (merge exit-status-1): +1 SYS_TCB_EXIT_STATUS
+            110, // Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 // Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS (A-30-1) // Re-aim (merge exit-status-1): +1 SYS_TCB_EXIT_STATUS
             "the syscall door alphabet grew"
         );
         let ulib = read_anchor(ULIB);

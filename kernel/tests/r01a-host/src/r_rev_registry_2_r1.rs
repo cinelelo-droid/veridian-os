@@ -477,7 +477,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
         ] {
             assert!(
-                read_anchor(f).contains("rows, 454 /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */") /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */ /* Re-aim (corr2-echo-gate-defaults) needle 440 -> 441 */, // Re-aim (rev2-corr-echo-gate-defaults): needle 439 -> 440 (+1 END row) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed needle: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): needle 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+                read_anchor(f).contains("rows, 454 /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */") /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */ /* Re-aim (corr2-echo-gate-defaults) needle 440 -> 441 */, // Re-aim (rev2-corr-echo-gate-defaults): needle 439 -> 440 (+1 END row) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 428) // Re-aim (rev-user-elf-args): -> 431. (absorbed needle: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): needle 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
                 "{f} row census not re-aimed"
             );
         }

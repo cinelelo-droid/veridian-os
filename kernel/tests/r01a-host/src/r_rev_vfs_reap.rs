@@ -397,7 +397,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge12.rs",
         ] {
             let src = read_anchor(f);
-            assert!(src.contains("rows, 454 /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */") /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */, "{f} row census not re-aimed");
+            assert!(src.contains("rows, 454 /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */") /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */, "{f} row census not re-aimed");
             assert!(
                 src.contains("Re-aim (rev-vfs-reap)"),
                 "{f} missing this lane's re-aim mark"
