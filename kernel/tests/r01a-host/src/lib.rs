@@ -10758,6 +10758,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
         "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
+        "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11329,6 +11330,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
+        "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13233,3 +13235,11 @@ pub mod r_corr_w1_vmx_exec_kvm;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w2_vcpu_sregs_72;
+
+// rev/w2-vcpu-sregs-72 — hostile independent review of the lane
+// (SOUND — 0c/0M/0m/3n). Pins at
+// kernel/tests/r01a-host/src/r_rev_w2_vcpu_sregs_72.rs; doc at
+// docs/reviews/REV_W2_VCPU_SREGS_72.md; sidecar at
+// kernel/logs/solo-integration/rev-w2-vcpu-sregs-72.cmd.txt. Decl
+// appended at END — the successor_admits hatch admits it.
+pub mod r_rev_w2_vcpu_sregs_72;
