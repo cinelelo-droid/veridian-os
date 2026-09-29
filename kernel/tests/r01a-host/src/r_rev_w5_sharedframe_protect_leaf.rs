@@ -377,7 +377,7 @@ mod tests {
             .expect("interior demote");
         assert_eq!(count, 2);
         assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_A), Some(PTE_RO | PTE_PS));
-        assert_eq!(pte_flags(VSPACE_ROOT2, VA_4K_X), Some(PTE_RO | PTE_PS));
+        assert_eq!(pte_flags(VSPACE_ROOT2, VA_4K_X), Some(PTE_RO));
         // The leaf's phys is still the frame base — wholesale, not a
         // phantom 4 KiB PTE at the named interior address.
         let pt = vmm::PageTableManager::new_for_process(PhysAddr::new(VSPACE_ROOT));

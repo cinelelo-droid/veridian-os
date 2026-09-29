@@ -854,7 +854,7 @@ mod tests {
             "pubfnmap_huge_page(",
             "pubfnmap_gigantic_page(",
             "pubfnreprotect_page_expect(",
-            "TRANSLATION_FLAGS.lock().insert((root,base),flags.bits())",
+            "TRANSLATION_FLAGS.lock().insert((root,base),flags.bits()|PageFlags::HUGE_PAGE.bits())",
         ] {
             assert!(flat_lib.contains(needle), "host model lost `{needle}`");
         }
@@ -887,7 +887,7 @@ mod tests {
         // nothing on the wire moved.
         let m = read_anchor(MANIFEST);
         assert!(
-            !m.contains("A-D1-7") && !m.contains("w5-sharedframe-protect-leaf"),
+            !m.contains("w5-sharedframe-protect-leaf") /* Re-aim (merge-w5-sharedframe-protect-leaf): A-D1-7 predates this lane (uc-iomem merge) */,
             "manifest drifted for a no-amendment lane"
         );
         let f = flat(&read_anchor(FREEZE_MD));
