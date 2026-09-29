@@ -762,7 +762,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 501 /* Re-aim (merge-w6-sf-dma-program): merged tip recount */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */,
+            rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): merged tip recount */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

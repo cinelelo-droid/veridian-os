@@ -265,7 +265,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (w6-sf-dma-program): +1 lane END row */,
+            rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (w6-sf-dma-program): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -660,8 +660,8 @@ mod tests {
         }
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 83",
-            "members = 85",
+            "arms = 84", /* Re-aim (w7-sf-dma-unbind): +1 dispatch arm */
+            "members = 86", /* Re-aim (w7-sf-dma-unbind): +1 arm member */
             "SYS_SHAREDFRAME_DMA_PROGRAM",
             "w6-sf-dma-program",
         ] {

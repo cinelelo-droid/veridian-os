@@ -404,15 +404,15 @@ mod tests {
     }
 
     /// (d) Census cells verified live: the manifest reproduces
-    /// byte-identical (`arms = 83`/`members = 85` —
+    /// byte-identical (`arms = 84`/`members = 86` —
     /// `tools/freeze_manifest.py` re-emit matched at this head), and
     /// the claim-row shape `DmaMapping{perms}` exists for F-2's pin.
     #[test]
     fn verified_census_cells() {
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 83",
-            "members = 85",
+            "arms = 84", /* Re-aim (w7-sf-dma-unbind): +1 dispatch arm */
+            "members = 86", /* Re-aim (w7-sf-dma-unbind): +1 arm member */
             "SYS_SHAREDFRAME_DMA_PROGRAM",
         ] {
             assert!(manifest.contains(needle), "manifest missing {needle}");
@@ -656,7 +656,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
+            rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

@@ -659,6 +659,14 @@ impl SharedFrameObject {
         self.dma_programmed_device = Some(device);
     }
 
+    /// A-D1-9: drop the program proof — the unbind door clears the
+    /// recorded device after draining the installs' SLPT twins, so
+    /// `sharedframe_map`'s stamped-domain refusal re-arms.
+    #[allow(dead_code)] // production callers are all(iommu-program, virtio, r02b-i1)
+    pub(crate) fn clear_dma_programmed(&mut self) {
+        self.dma_programmed_device = None;
+    }
+
     /// A-D1-4: exact-match rewrite of a record's rights word — the
     /// window-side half of `update_shared_install_flags` (mirrors
     /// `FrameObject::update_mapping_flags`).
@@ -8478,6 +8486,263 @@ impl CapabilitySpace {
                         | u32::from(bdf.function),
                 );
             Ok(programmed)
+        }
+    }
+
+    /// A-D1-9 `SYS_SHAREDFRAME_DMA_UNBIND` — the lifecycle counterpart
+    /// to `sharedframe_dma_program`: drain the hardware legs the
+    /// program door planted so a window's DMA footprint can be
+    /// retracted without tearing the window or its claim-ledger
+    /// binding down. `shared_cptr` must carry WRITE; `reserved` must
+    /// be 0 — the window's recorded device is the program provenance,
+    /// so no selector re-resolves at teardown (a detached device
+    /// cannot be re-looked-up, and the door must still drain what a
+    /// since-detached device left programmed). The window must be
+    /// dma-bound and the bound domain must be live, in a mappable
+    /// lifecycle, and DID-stamped — the same provenance gates the
+    /// program door runs. Under one hold the door then unmaps every
+    /// live install's SLPT twin off the bound domain
+    /// (`unmap_domain_iova`'s drain-by-record — an absent twin is a
+    /// no-op), clears the window's recorded device LAST so a mid-door
+    /// refusal leaves the proof armed and a re-run completes the
+    /// drain, and returns the records drained. The claim-ledger rows
+    /// (`DmaDomainObject.mappings`, `install.dma`,
+    /// `frame.dma_ref_count`) stay — the window remains dma-bound and
+    /// a re-program re-plants the twins from the same claims. The
+    /// authorized iova span and the device↔domain attachment also
+    /// stay: the authority range is append-only (no deauthorize
+    /// exists) and the context-table slot is the
+    /// `SYS_DMA_ATTACH/DETACH_DEVICE` pair's lifecycle, not this
+    /// window-scoped door's. Idempotent — an unprogrammed window
+    /// drains nothing and returns 0.
+    ///
+    /// The error alphabet is the DMA family's (`DmaDomainError`
+    /// `as_return_code`): `SYS_ERR_DMA_UNSUPPORTED` when the build
+    /// carries no `iommu-program`/`virtio` program leg or the bound
+    /// domain is unstamped; `SYS_ERR_DMA_DENIED` for the cap,
+    /// lifecycle, and binding gates.
+    pub(crate) fn sharedframe_dma_unbind(
+        &mut self,
+        root_cnode: ObjectHandle,
+        shared_cptr: u64,
+        reserved: u64,
+    ) -> Result<u64, DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+
+        #[cfg(all(
+            not(test),
+            feature = "iommu-program",
+            feature = "virtio",
+            feature = "r02b-i1-logical-topology"
+        ))]
+        {
+            if reserved != 0 {
+                return Err(DmaDomainError::InvalidArgument(
+                    "reserved arg must be zero",
+                ));
+            }
+            let sf_cap = self
+                .lookup_slot_cap(root_cnode_id, shared_cptr)
+                .ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;
+            if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::WRITE) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame dma unbind requires WRITE on the cap",
+                ));
+            }
+            if sf_cap.cdt_node == CDT_NODE_NONE
+                || !CDT.lock().is_valid_at(sf_cap.cdt_node, sf_cap.cdt_gen)
+            {
+                return Err(DmaDomainError::CdtInvalid);
+            }
+            if !self.cap_names_live_object(&sf_cap) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame cap names a dead object",
+                ));
+            }
+            let sf_id = sf_cap.object_ref;
+            let domain_handle = self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_binding())
+                .ok_or(DmaDomainError::InvalidState(
+                    "shared-frame window is not dma-bound",
+                ))?;
+            if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is dead or recycled",
+                ));
+            }
+            let domain = self
+                .dma_domain_object(domain_handle.id)
+                .ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is not in a mappable lifecycle",
+                ));
+            }
+            // The stamped DID is the only hardware-domain provenance —
+            // a never-attached domain has no second-level page table
+            // to drain. `unmap_domain_iova` is drain-by-record: the
+            // claim tuple (iova, len) the commit leg recorded IS the
+            // removal key — the drain consults no device assignment,
+            // so the door drains what a since-detached device left
+            // programmed. An absent twin (a domain-side release that
+            // freed the row already) is a no-op; a drained record
+            // counts.
+            let did = domain
+                .iommu_domain
+                .map(crate::iommu::DmaDomainId)
+                .ok_or(DmaDomainError::UnsupportedBackend(
+                    "bound dma domain is not iommu-stamped — attach precedes unbind",
+                ))?;
+            // Idempotent: nothing was programmed — and twins can only
+            // exist under the program proof — so an unprogrammed
+            // window drains nothing.
+            let programmed = self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_programmed_device());
+            if programmed.is_none() {
+                return Ok(0);
+            }
+            let mut drained = 0u64;
+            {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    let Some(dma) = &install.dma else {
+                        continue;
+                    };
+                    match crate::iommu::unmap_domain_iova(
+                        did,
+                        crate::iommu::Iova(dma.mapping.iova),
+                        dma.mapping.len,
+                    ) {
+                        Ok(Some(_)) => drained += 1,
+                        Ok(None) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
+            // The program proof clears LAST under the hold — a mid-door
+            // refusal leaves it armed, the drained twins stay drained,
+            // and a re-run completes the drain against the same claim
+            // rows.
+            self.sharedframe_object_mut(sf_id)
+                .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
+                .clear_dma_programmed();
+            Ok(drained)
+        }
+
+        #[cfg(all(
+            not(test),
+            not(all(
+                feature = "iommu-program",
+                feature = "virtio",
+                feature = "r02b-i1-logical-topology"
+            ))
+        ))]
+        {
+            let _ = (root_cnode_id, shared_cptr, reserved);
+            return Err(DmaDomainError::UnsupportedBackend(
+                "shared-frame dma unbind requires a host/virtio+broker profile not present in this kernel build",
+            ));
+        }
+
+        // `cfg(test)` mirror: the door's cap-side gates run verbatim —
+        // WRITE-held SharedFrame cap, live bound domain in a mappable
+        // lifecycle, DID stamp present. The hardware drain has no host
+        // fixture (the singleton manager's SLPT records cannot be
+        // planted under `cfg(test)`), so the model counts the live
+        // installs whose claim rows carry the twin stand-in
+        // (`install.dma`) — the record the production drain would key
+        // on — then clears the window's program proof.
+        #[cfg(test)]
+        {
+            if reserved != 0 {
+                return Err(DmaDomainError::InvalidArgument(
+                    "reserved arg must be zero",
+                ));
+            }
+            let sf_cap = self
+                .lookup_slot_cap(root_cnode_id, shared_cptr)
+                .ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;
+            if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::WRITE) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame dma unbind requires WRITE on the cap",
+                ));
+            }
+            if sf_cap.cdt_node == CDT_NODE_NONE
+                || !CDT.lock().is_valid_at(sf_cap.cdt_node, sf_cap.cdt_gen)
+            {
+                return Err(DmaDomainError::CdtInvalid);
+            }
+            if !self.cap_names_live_object(&sf_cap) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame cap names a dead object",
+                ));
+            }
+            let sf_id = sf_cap.object_ref;
+            let domain_handle = self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_binding())
+                .ok_or(DmaDomainError::InvalidState(
+                    "shared-frame window is not dma-bound",
+                ))?;
+            if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is dead or recycled",
+                ));
+            }
+            let domain = self
+                .dma_domain_object(domain_handle.id)
+                .ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is not in a mappable lifecycle",
+                ));
+            }
+            if domain.iommu_domain.is_none() {
+                return Err(DmaDomainError::UnsupportedBackend(
+                    "bound dma domain is not iommu-stamped — attach precedes unbind",
+                ));
+            }
+            // Idempotent — mirrors the production proof check: an
+            // unprogrammed window drains nothing.
+            if self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_programmed_device())
+                .is_none()
+            {
+                return Ok(0);
+            }
+            let drained = {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                // The production drain consults `install.dma` — the
+                // recorded claim tuple is the removal key — mirrored:
+                // a live install carrying the twin stand-in counts.
+                sf.installed()
+                    .iter()
+                    .flatten()
+                    .filter(|install| install.dma.is_some())
+                    .count() as u64
+            };
+            self.sharedframe_object_mut(sf_id)
+                .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
+                .clear_dma_programmed();
+            Ok(drained)
         }
     }
 

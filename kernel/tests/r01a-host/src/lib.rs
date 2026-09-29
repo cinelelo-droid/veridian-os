@@ -11341,6 +11341,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w5_sharedframe_uc_iomem", /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
         "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
         "r_w6_sf_dma_program", /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
+        "r_w7_sf_dma_unbind", /* Re-aim (w7-sf-dma-unbind): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11915,6 +11916,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w5-sharedframe-protect-leaf |", /* Re-aim (w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
         "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
         "| w6-sf-dma-program |", /* Re-aim (w6-sf-dma-program): this lane's ledger row admitted sorted */
+        "| w7-sf-dma-unbind |", /* Re-aim (w7-sf-dma-unbind): this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -12009,9 +12011,9 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "155_060" /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip — bzimage tip 155,060 + dma-program chain */ /* Re-aim (corr-w4-bzimage-consumer): +468 kernel/src LoC — merged tip union (w4-bzimage-consumer vmxrun/vm/space/cdt legs) + corr F-W4BZ-REV-1/4/5 legs (+21) */ /* Re-aim (corr-w6-sf-dma-program): +140 kernel/src LoC — F-W6DP-REV-1 generation-exact sweep consult + F-W6DP-REV-2 claim-row/SLPT-twin demote narrowing + F-W6DP-REV-3/4 honesty legs */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
-        "recount:kernel_loc" => "155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */" /* Re-aim (corr-w6-sf-dma-program): provenance arm — merged tip union */,
-        "recount:kernel_loc" => "155_060" /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
+        "recount:kernel_loc" => "155_389" /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip — bzimage tip 155,060 + dma-program chain */ /* Re-aim (corr-w4-bzimage-consumer): +468 kernel/src LoC — merged tip union (w4-bzimage-consumer vmxrun/vm/space/cdt legs) + corr F-W4BZ-REV-1/4/5 legs (+21) */ /* Re-aim (corr-w6-sf-dma-program): +140 kernel/src LoC — F-W6DP-REV-1 generation-exact sweep consult + F-W6DP-REV-2 claim-row/SLPT-twin demote narrowing + F-W6DP-REV-3/4 honesty legs */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
+        "recount:kernel_loc" => "155_389 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */" /* Re-aim (corr-w6-sf-dma-program): provenance arm — merged tip union */,
+        "recount:kernel_loc" => "155_389 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */" /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
 
         "recount:kernel_loc" => "153_549" /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_522 -> 153_549 */,
         "recount:kernel_loc" => "153_522" /* Re-aim (corr-w5-sharedframe-uc-iomem): +104 kernel/src LoC — merged tip union + corr space.rs legs */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */,
@@ -14415,3 +14417,19 @@ pub mod r_rev_w6_sf_dma_program;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w6_sf_dma_program;
+
+// Lane `w7-sf-dma-unbind` — A-D1-9 `SYS_SHAREDFRAME_DMA_UNBIND`
+// (row 85): the lifecycle counterpart to row 84's program door —
+// under one hold the door drains every live install's SLPT twin off
+// the bound domain (drain-by-record) and clears the window's
+// recorded device LAST so `SYS_SHAREDFRAME_MAP`'s stamped-domain
+// refusal re-arms; the claim-ledger binding, the authorized span,
+// and the device↔domain attachment survive. Idempotent — an
+// unprogrammed window returns 0 drained. Pins at
+// kernel/tests/r01a-host/src/r_w7_sf_dma_unbind.rs; amendment at
+// docs/ring0/decisions/A-D1-9-SHAREDFRAME-DMA-UNBIND.md; lane doc
+// at docs/tracku/W7_SF_DMA_UNBIND.md; sidecar at
+// kernel/logs/solo-integration/w7-sf-dma-unbind.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w7_sf_dma_unbind;

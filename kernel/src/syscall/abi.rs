@@ -393,6 +393,31 @@ pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
 /// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, binding, and
 /// assignment gates.
 pub const SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84;
+/// A-D1-9 (row 85): `SYS_SHAREDFRAME_DMA_UNBIND` — the lifecycle
+/// counterpart to `SYS_SHAREDFRAME_DMA_PROGRAM`@84, draining the
+/// hardware legs the program door planted so a window's DMA
+/// footprint can be retracted without tearing the window or its
+/// claim-ledger binding down. RDI = shared-frame CPtr (WRITE),
+/// RSI = 0 reserved (the window's recorded device is the program
+/// provenance — no selector is re-resolved at teardown), RDX = 0
+/// reserved-in / installs-drained out, RAX = 0. The `iommu-program`
+/// leg must be armed, the window must be dma-bound, and the bound
+/// domain must be live + DID-stamped — the same provenance gates
+/// the program door runs; under one `CAP_SPACE` hold the door
+/// unmaps every live install's SLPT twin off the bound domain
+/// (drain-by-record — an absent twin is a no-op), then clears the
+/// window's recorded device, re-arming `SYS_SHAREDFRAME_MAP`'s
+/// stamped-domain refusal (F-IOMMU-1-3 verbatim). The claim-ledger
+/// rows and the device↔domain attachment stay — those lifecycles
+/// belong to `SYS_SHAREDFRAME_DMA_BIND`'s binding record and the
+/// `SYS_DMA_ATTACH/DETACH_DEVICE` pair respectively, not to this
+/// door. Idempotent: an unprogrammed window drains nothing and
+/// returns 0, and a re-run after a mid-door refusal completes the
+/// drain (the window's program proof clears last).
+/// `SYS_ERR_DMA_UNSUPPORTED` when the leg or the DID stamp is
+/// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, and
+/// binding gates.
+pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.

@@ -369,7 +369,7 @@ mod tests {
         // corr arm as provenance (the tip's live arm stays first per
         // merge convention — corr's arm follows it).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */\""),
+            lib.contains("\"recount:kernel_loc\" => \"155_389 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */\""),
             "kernel_loc corr arm missing"
         );
         let doc = read_anchor(R0_14_MD);
@@ -426,6 +426,6 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
+        assert_eq!(rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
     }
 }
