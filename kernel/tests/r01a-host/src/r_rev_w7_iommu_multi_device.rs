@@ -585,7 +585,7 @@ mod tests {
                 i = e;
             }
         }
-        assert_eq!(members.len(), 85, "arm members: {members:?}");
+        assert_eq!(members.len(), 86 /* Re-aim (merge-w7-sf-dma-unbind): +1 — A-D1-9 row 85 member joins the dispatch set */, "arm members: {members:?}");
         assert!(
             members.iter().any(|m| m == "SYS_SHAREDFRAME_DMA_PROGRAM"),
             "row 84 arm missing"
@@ -825,7 +825,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 509, /* Re-aim (rev-w7-iommu-multi-device): +1 review END row on the lane's 505 */
+            rows, 512 /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */, /* Re-aim (rev-w7-iommu-multi-device): +1 review END row on the lane's 505 */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

@@ -411,8 +411,8 @@ mod tests {
     fn verified_census_cells() {
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 83",
-            "members = 85",
+            "arms = 84" /* Re-aim (merge-w7-sf-dma-unbind): dispatch census re-derived at merged tip */,
+            "members = 86" /* Re-aim (merge-w7-sf-dma-unbind): dispatch census re-derived at merged tip */,
             "SYS_SHAREDFRAME_DMA_PROGRAM",
         ] {
             assert!(manifest.contains(needle), "manifest missing {needle}");
@@ -656,7 +656,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 509 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
+            rows, 512 /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

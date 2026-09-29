@@ -421,7 +421,7 @@ mod tests {
             .find(|line| line.starts_with("| corr-w6-gmem-large-map |"))
             .expect("corr row");
         assert!(
-            own_row.contains("155,562") /* Re-aim (merge-w7-dma-bind-perms) */ && own_row.contains("window slot is empty"),
+            own_row.contains("155,907") /* Re-aim (merge-w7-dma-bind-perms) */ && own_row.contains("window slot is empty"),
             "corr row lost the fix names"
         );
         let impl_row = ledger
@@ -506,7 +506,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 509 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w6-gmem-large-map): merged tip recount 503 */ /* Re-aim (corr-w6-gmem-large-map): +1 corr END row */,
+            rows, 512 /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w6-gmem-large-map): merged tip recount 503 */ /* Re-aim (corr-w6-gmem-large-map): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

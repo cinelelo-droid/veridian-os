@@ -29,11 +29,11 @@ mod tests {
         // (merge-w2-vcpu-sregs-72): A-30-1 row 72 armed — 75
         // implemented over 78 arms.
         assert!(
-            manifest.contains("members = 85"), /* Re-aim (w6-sf-dma-program): members 84 -> 85 */
+            manifest.contains("members = 86") /* Re-aim (w7-sf-dma-unbind): +1 arm member */, /* Re-aim (w6-sf-dma-program): members 84 -> 85 */
             "manifest must carry the frozen dispatch membership (85 members; Re-aim (w2-sharedframe-d1): +3; Re-aim (w3-sharedframe-dma-bind): net 0 — A-D1-3 armed 79, RESERVED_79 left the alternation)"
         );
         assert!(
-            manifest.contains("arms = 83"), /* Re-aim (w6-sf-dma-program): arms 82 -> 83 */
+            manifest.contains("arms = 84") /* Re-aim (w7-sf-dma-unbind): +1 dispatch arm */, /* Re-aim (w6-sf-dma-program): arms 82 -> 83 */
             "manifest must carry the frozen arm count (83 arms: 78 + 3 A-D1-1 sharedframe doors + 1 A-D1-3 dma-bind door + 1 A-D1-8 dma-program door; Re-aim (w6-sf-dma-program))"
         );
         let rows = manifest.lines().filter(|l| l.starts_with("row ")).count();

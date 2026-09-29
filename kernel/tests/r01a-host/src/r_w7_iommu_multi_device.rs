@@ -303,7 +303,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 509 /* Re-aim (w7-iommu-multi-device): +1 lane END row */,
+            rows, 512 /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -717,7 +717,7 @@ mod tests {
             assert!(manifest.contains(needle), "manifest missing {needle}");
         }
         let tcb = read_anchor(TCB_MD);
-        for needle in ["16,352" /* Re-aim (merge-w7-iommu-multi-device) */, "9,881" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "155,562" /* Re-aim (merge-w7-iommu-multi-device) */] {
+        for needle in ["16,632" /* Re-aim (merge-w7-iommu-multi-device) */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "155,907" /* Re-aim (merge-w7-iommu-multi-device) */] {
             assert!(tcb.contains(needle), "R0_14 census missing {needle}");
         }
         let lib = read_anchor(LIB);
