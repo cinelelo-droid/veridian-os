@@ -172,7 +172,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 460 /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 462 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -428,8 +428,10 @@ mod tests {
     /// records (protect reports 0 re-protected — nothing live was
     /// demoted); a wedged Protect shootdown refuses with the leaf
     /// already re-flagged and the frame record marked pending — the
-    /// next pass re-drives the acknowledged shootdown and drops the
-    /// pair.
+    /// next pass re-drives the acknowledged shootdown and, the leaf
+    /// still live, clears the mark and KEEPS the pair (Re-aim
+    /// (corr-w3-sharedframe-protect): F-W3SP-REV-1 — pending on a
+    /// live leaf means "invalidation owed", never "record dead").
     #[test]
     fn consult_legs_stale_and_pending() {
         let _g = TEST_LOCK.lock().unwrap();
@@ -456,8 +458,11 @@ mod tests {
             .expect("map");
 
         // Wedged shootdown: the PTE re-flags, the door refuses, the
-        // frame record marks pending, the paired records keep the
-        // pre-failure rights word (cleanup is owed).
+        // frame record marks pending, and the paired records carry the
+        // committed demoted word (Re-aim (corr-w3-sharedframe-protect):
+        // the wedged arm now writes the demoted word into the pair —
+        // the leaf is authoritative; pending means "invalidation owed
+        // on a LIVE leaf", not "record dead").
         vmm::SHOOTDOWN_WEDGED.store(true, core::sync::atomic::Ordering::Relaxed);
         assert!(space
             .sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0)
@@ -470,22 +475,32 @@ mod tests {
             .flatten()
             .any(|m| m.user_vaddr == USER_VA && m.shootdown_pending));
         vmm::SHOOTDOWN_WEDGED.store(false, core::sync::atomic::Ordering::Relaxed);
-        // The retry leg ACKs and drops the pair — no live install was
-        // demoted, so the count is 0. (The leaf itself was only
-        // re-flagged, never cleared — the F-20-4 pending shape the
-        // row-10 door carries verbatim: teardown committed, the RO
-        // leaf stays behind.)
+        // Re-aim (corr-w3-sharedframe-protect): the retry leg
+        // discriminates leaf state — the leaf still translates to the
+        // frame, so the ACK clears the pending mark and KEEPS the pair
+        // at the committed demoted word; the count is 0 (nothing live
+        // was re-flagged this pass) and the install survives.
         assert_eq!(
             space
                 .sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0)
                 .unwrap(),
             0
         );
-        assert_eq!(space.test_sharedframe_install_count(sf_id), 0);
+        assert_eq!(space.test_sharedframe_install_count(sf_id), 1);
+        let frame = space.frame_object(frame_id).expect("frame");
+        assert!(frame
+            .mappings()
+            .iter()
+            .flatten()
+            .any(|m| m.user_vaddr == USER_VA && !m.shootdown_pending));
 
         // A second install under a DIFFERENT root, then that owner
         // destroyed: the record is stale bookkeeping — both records
-        // drop, protect reports 0.
+        // drop. The kept first pair is a live install again, so this
+        // pass re-demotes it through the live leg and reports 1
+        // (Re-aim (corr-w3-sharedframe-protect): under the orphaned
+        // drop the count pinned 0; honest is 1 — the first install
+        // survives and its leaf is re-driven).
         const VSPACE_ROOT2: u64 = 0x0308_0000;
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT2), root_h);
         space
@@ -508,15 +523,16 @@ mod tests {
             space
                 .sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0)
                 .unwrap(),
-            0
+            1
         );
-        assert_eq!(space.test_sharedframe_install_count(sf_id), 0);
+        assert_eq!(space.test_sharedframe_install_count(sf_id), 1);
         let frame = space.frame_object(frame_id).expect("frame");
         assert!(frame
             .mappings()
             .iter()
             .flatten()
-            .all(|m| m.user_vaddr != USER_VA));
+            .all(|m| m.user_vaddr != USER_VA
+                || m.vspace_root != PhysAddr::new(VSPACE_ROOT2)));
     }
 
     /// (d) Source-shape pins: the const twins carry row 78 beside the

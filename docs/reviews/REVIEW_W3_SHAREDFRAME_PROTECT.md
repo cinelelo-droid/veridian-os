@@ -217,3 +217,15 @@ PTE flag-profile caller-proof, census+amendment re-verification,
 F-1 expected-red defect pin, F-2/F-3 expected-red source pins,
 bookkeeping — 10 tests). Gates: verbatim tails in
 `kernel/logs/solo-integration/rev-w3-sharedframe-protect.cmd.txt`.
+
+## Corrective addendum — `corr/w3-sharedframe-protect`
+
+Per-finding closure on this corrective head:
+
+| Finding | Closure |
+|---|---|
+| F-W3SP-REV-1 (m) | **Closed at source.** `shootdown_pending` is honest about leaf state. The `ShootdownFailed` arm (space.rs:~7580) writes the committed demotion into BOTH paired records via `update_shared_install_flags` first, then marks the frame record pending — pending now means "invalidation owed on a LIVE leaf" (the `mark_mapping_pending` doc records both meanings). Every consumer discriminates the leaf before the drop contract: this door's pending leg (retry-ACK ⇒ `translate == frame_phys` ? `clear_mapping_pending` + pair kept at the demoted word : `drop_shared_install_records`), `sweep_shared_installs`'s fast-path (gated on leaf-not-ours; a live leaf falls through to the phys-match unmap — an honest failure there re-marks pending under the real PTE-cleared contract), and `unmap_frame_translations`'s pending arm (same gate — the shared repair also closes row-10 `SYS_FRAME_PROTECT`'s inherited latent shape). New `FrameObject::clear_mapping_pending`. A translating leaf can never outlive its paired records; the orphan/unwedge/dangle class is gone. Expected-red pin `defect_m_w3sp_rev1_pending_orphans_live_leaf` goes green; impl pin `consult_legs_stale_and_pending` re-aimed to the keep-pair semantics. |
+| F-W3SP-REV-2 (n) | **Closed at source.** `update_shared_install_flags -> bool` — `hits &= frame.update_mapping_flags(...)` and `hits &= sf.update_install_flags(...)`, both consumed: the Reprotected arm blocks the call on a half-miss (reported refusal, never silent divergence), the wedged arm `debug_assert!`s it. Expected-red pin `defect_n_w3sp_rev2_update_flags_bool_discarded` goes green. |
+| F-W3SP-REV-3 (n) | **Closed at source.** r40_1/r40_2/r40_3 reserved-typed comments narrowed to row 79 — the armed rows are named by their amendments (72 by A-30-1 `SYS_VCPU_SREGS`, 78 by A-D1-4 `SYS_SHAREDFRAME_PROTECT`); machine cells were already correct. Expected-red pin `defect_n_w3sp_rev3_reserved_comment_drift` goes green. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w3_sharedframe_protect.rs` (5 tests); `pub mod r_corr_w3_sharedframe_protect;` at lib.rs END; MODS/ROWS sorted inserts; TRACK-U END row (census 461→462) + impl/rev Evidence cells amended; sidecar `kernel/logs/solo-integration/corr-w3-sharedframe-protect.cmd.txt`; lane doc `docs/tracku/CORR_W3_SHAREDFRAME_PROTECT.md`. Kernel diff is `kernel/src/cap/space.rs` only (+88 LoC net — leaf-state discrimination, `clear_mapping_pending`, bool consumption, doc contracts); no ABI drift (`tools/check-abi-freeze.sh` PASS; A-D1-4 surface identical). The ~160 lane-head census cells (`rows, 460/461` → 462, `152_586` → `152_674`, central `recount:kernel_loc` ×2) are re-aimed in place with `Re-aim (corr-w3-sharedframe-protect)` markers — fully green suite on this head.

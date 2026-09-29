@@ -209,7 +209,9 @@ mod tests {
     }
 
     /// The review lane adds exactly one TRACK-U END row — the `| `
-    /// census on this branch is 461 (lane head's 460 + 1) — and the
+    /// census on this branch is 461 (lane head's 460 + 1; Re-aim
+    /// (corr-w3-sharedframe-protect): the corrective's own END row
+    /// makes it 462 here) — and the
     /// row lands at END.
     #[test]
     fn tracker_census_and_ledger_row() {
@@ -219,7 +221,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 461,
+            rows, 462 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
             /* +1 END row over the lane head's 460 */
             "TRACK-U `| ` census drifted"
         );
