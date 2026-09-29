@@ -332,7 +332,7 @@ mod tests {
             .find(|line| line.starts_with("| corr-w4-bzimage-consumer |"))
             .expect("corr row");
         assert!(
-            own_row.contains("155,401") /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ && own_row.contains("corr/w4-bzimage-consumer"),
+            own_row.contains("155,935" /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */) /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ && own_row.contains("corr/w4-bzimage-consumer"),
             "corr row lost the fix names"
         );
         let impl_row = ledger
@@ -426,6 +426,6 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
+        assert_eq!(rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): merged tip */ , "TRACK-U row census drifted");
     }
 }

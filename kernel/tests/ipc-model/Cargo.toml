@@ -1,0 +1,23 @@
+[package]
+name = "veridian-ipc-model"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace: the harness crate must not inherit the kernel
+# tree's build-std configuration (same constraint as r01a-host).
+[workspace]
+
+[features]
+# The loom leg compiles only under `--cfg loom` + this feature; a plain
+# `cargo test` never sees loom code. Run:
+#   RUSTFLAGS="--cfg loom" cargo test --features loom
+loom = ["dep:loom"]
+
+[dependencies]
+loom = { version = "0.7", optional = true }
+
+[lints.rust]
+# `loom`/`kani` are condition names injected by their own runners, not by
+# cargo — declaring them keeps `cargo test`/`cargo check` warning-free.
+unexpected_cfgs = { level = "allow", check-cfg = ["cfg(loom)", "cfg(kani)"] }

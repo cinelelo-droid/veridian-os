@@ -552,7 +552,7 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let tcb = read_anchor(R0_14);
-        for needle in ["16,380", "155,590", "corr-w7-iommu-multi-device"] {
+        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip cap census */, "155,935" /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */, "corr-w7-iommu-multi-device"] {
             assert!(tcb.contains(needle), "R0_14 missing {needle}");
         }
         let lib = read_anchor(LIB);
@@ -598,7 +598,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 510,
+            rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip ledger census */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         for needle in [

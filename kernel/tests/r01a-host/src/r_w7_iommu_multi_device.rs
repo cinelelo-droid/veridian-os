@@ -303,7 +303,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 510 /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */,
+            rows, 516 /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -735,10 +735,10 @@ mod tests {
             assert!(manifest.contains(needle), "manifest missing {needle}");
         }
         let tcb = read_anchor(TCB_MD);
-        for needle in ["16,380", "9,881", "8,628", "15,299", "155,590"] {
-            // Re-aim (corr-w7-iommu-multi-device): R0_14 live recount at
-            // the corr tip — cap/ 16,380, syscall/ 9,881, iommu/ 8,628,
-            // virtio/ 15,299, total 155,590.
+        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "155,935" /* Re-aim (merge-corr-w7-iommu-multi-device): 155,907 -> 155,935 */] {
+            // Re-aim (merge-corr-w7-iommu-multi-device): R0_14 live recount at
+            // the merged tip — cap/ 16,660, syscall/ 9,946, iommu/ 8,628,
+            // virtio/ 15,299, total 155,935.
             assert!(tcb.contains(needle), "R0_14 census missing {needle}");
         }
         let lib = read_anchor(LIB);
