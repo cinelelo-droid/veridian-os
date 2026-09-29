@@ -11186,6 +11186,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w5-sharedframe-rights-narrowing): review pin file admitted sorted.
         "r_rev_w5_sharedframe_rights_narrowing",
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
+        "r_rev_w6_gmem_large_map", /* Re-aim (rev-w6-gmem-large-map): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
 
 
@@ -11806,6 +11807,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w5-sharedframe-rights-narrowing): review ledger row admitted sorted.
         "| rev-w5-sharedframe-rights-narrowing |",
         "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
+        "| rev-w6-gmem-large-map |", /* Re-aim (rev-w6-gmem-large-map): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -14345,3 +14347,19 @@ pub mod r_corr_w5_sharedframe_rights_narrowing;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w6_gmem_large_map;
+
+// rev-w6-gmem-large-map — the hostile independent review of the
+// w6-gmem-large-map impl lane (PR #82, A-D1-9 `SYS_GMEM_MAP_RANGE`
+// leaf arm): verdict SOUND — 0c/0M/0m/4n. Independent re-executions
+// through the production door on ModelOnly (leaf commit shapes incl.
+// a 1 GiB commit through a 16-slot window, gate battery + the
+// disclosed INVALID→DENIED swap + the real empty-slot refusal,
+// granule-21 coalescing, one-call leaf-unit unwind trace,
+// leaf-atomic unmap + fused split, door-committed-leaf → SharedFrame
+// HUGE composition), source anchors, plus 4 expected-red
+// `defect_n_w6glm_*` pins (F-W6GLM-REV-1..4). Review doc
+// docs/reviews/REVIEW_W6_GMEM_LARGE_MAP.md; sidecar
+// kernel/logs/solo-integration/rev-w6-gmem-large-map.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w6_gmem_large_map;

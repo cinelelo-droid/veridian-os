@@ -1,0 +1,99 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: de32bf9d (impl/w6-gmem-large-map head; merge-base with
+      wave1/integration = dd5710e3)
+BRANCH: rev/w6-gmem-large-map
+VERDICT: SOUND — 0c/0M/0m/4n. Hostile independent review of lane
+         w6-gmem-large-map (PR #82, A-D1-9 SYS_GMEM_MAP_RANGE leaf
+         arm). Every committed claim re-derived first-hand — nothing
+         in the lane doc, A-D1-9, the sidecar, or the PR description
+         trusted. The mechanism is correct: arm-select bounds split →
+         head-granule peek → verbatim per-slot battery on the head
+         slot → pre-commit leaf gates → one granule-21/30 interval
+         via map_leaf; generation masking via cap_names_live_object;
+         leaf-atomic unmap incl. fused-interval leaf-boundary split;
+         granule-keyed coalescing; backend map/unmap leaf legs the
+         same legs map_iomem has exercised since A-38-1; the
+         INVALID→DENIED wire-class swap for doubly-failing inputs is
+         disclosed in A-D1-9 with an example naming both classes.
+         The disclosed 'ordering swap' is real (refused set
+         unchanged, both classes pre-existing) and honestly named.
+FINDINGS:
+  F-W6GLM-REV-1 (n): TRACK-U `w6-gmem-large-map` row pins cell
+      claims "11 tests" — the module defines 12 #[test] fns and the
+      lane's own sidecar lists all 12 ("this lane's 12-test pin").
+      Same class as F-W2-VCPU_SREGS_72-3. Expected-red pin
+      defect_n_w6glm_rev1_tracku_pin_cell_names_12_tests.
+  F-W6GLM-REV-2 (n): gmem_map_range's /// contract
+      (cap/space.rs ~8766) still documents the pure-4 KiB door —
+      "Every slot in the requested window range must hold a live
+      4 KiB Frame cap … commits the maximal contiguous-phys PREFIX
+      run" — while kernel/src/syscall/abi.rs + shared/syscall_abi.rs
+      WERE re-aimed with the leaf arm. Kernel-internal doc drift;
+      the function's own contract misdescribes its body.
+      Expected-red pin
+      defect_n_w6glm_rev2_gmem_map_range_doc_names_leaf_arm.
+  F-W6GLM-REV-3 (n): leaf_arm_refusals' "Empty head slot" leg
+      (radix-4/16-slot window, slot_base=7, page_count=512) fires
+      the 4 KiB-arm span bound (InvalidArgument), never reaching
+      the empty-slot InvalidMapping("window slot is empty") the
+      comment names; the InvalidMapping|InvalidArgument union
+      assert cannot distinguish. Re-executed first-hand: a
+      page_count=1 empty-head call DOES answer the verbatim
+      string — production is correct; the leg is mislabeled.
+      Expected-red pin
+      defect_n_w6glm_rev3_empty_head_leg_reaches_empty_slot_refusal.
+  F-W6GLM-REV-4 (n): unmap_range_reverse's leaf-unit sweep
+      (unit_pages = 1<<(granule_bits−12) + ept/npt unmap_leaf
+      residue legs) is source-needled only — no lane pin injects a
+      leaf commit's mid-map backend failure, though
+      GMEM_MAP_RANGE_FAIL_AFTER (< len_bytes/4096) +
+      GMEM_UNWIND_TRACE reach it in ModelOnly: one [gpa_base] trace
+      entry. Re-executed in rev_leaf_unwind_and_atomic_unmap —
+      behavior correct; the lane file just never asks. Expected-red
+      pin defect_n_w6glm_rev4_leaf_unwind_runtime_leg.
+SCOPE: review artifacts only — docs/reviews/REVIEW_W6_GMEM_LARGE_MAP.md,
+       kernel/tests/r01a-host/src/r_rev_w6_gmem_large_map.rs (11
+       tests: 6 verified re-executions + 4 expected-red defect pins +
+       bookkeeping), TRACK-U-NATIVE-USERLAND.md END row
+       (| rev-w6-gmem-large-map |, rows 496→497), lib.rs ×3 (sorted
+       MODS/ROWS inserts + END decl with successor_admits note),
+       this sidecar. Zero production bytes changed.
+CENSUS (independently recounted, all match the lane's claims):
+       kernel/src 154_022 (+149 = space.rs 13_441→13_526, vm.rs
+       3_139→3_195, abi twins +8); cap/ 15_365; syscall/ 9_808;
+       top-level 6_225; TRACK-U `| ` rows 496→497 (own row);
+       vmx cfg sites 25 / svm 28 / sum 61.
+INTEGRATOR-OWNED EXPECTED-RED: sibling lanes' TRACK-U `rows,N` and
+       kernel/src-LoC recount literals drift +1 row / +149 LoC under
+       this lane's own bookkeeping — not re-aimed here (review-lane
+       convention: own-diff cells only), classified as the
+       integrator's bounded expected-red, same class as the impl
+       lane's 82.
+
+--- verbatim tails ---
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w6glr \
+    cargo test --manifest-path /tmp/w6glr/kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_rev_w6_gmem_large_map::tests::defect_n_w6glm_rev1_tracku_pin_cell_names_12_tests ... FAILED (expected-red)
+  test r_rev_w6_gmem_large_map::tests::defect_n_w6glm_rev2_gmem_map_range_doc_names_leaf_arm ... FAILED (expected-red)
+  test r_rev_w6_gmem_large_map::tests::defect_n_w6glm_rev3_empty_head_leg_reaches_empty_slot_refusal ... FAILED (expected-red)
+  test r_rev_w6_gmem_large_map::tests::defect_n_w6glm_rev4_leaf_unwind_runtime_leg ... FAILED (expected-red)
+  test result: FAILED. 7273 passed; 87 failed; 19 ignored; 0 measured; 0 filtered out
+  (87 = 82 inherited integrator-owned census literals (74× TRACK-U
+   496-vs-495 + 8× kernel/src LoC 154_022-vs-153_873 recount-class,
+   now reading 497/154_022 — same integrator-owned class under my
+   +1 END row) + 1 impl-lane census cell
+   (r_w6_gmem_large_map::tracker_census pinned 496, now drifts 497 —
+   same integrator-owned +1-row class) + 4 own expected-red defect
+   pins. Zero behavioral failures; scoped run
+   r_rev_w6_gmem_large_map = 7 green / 4 expected-red.)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS: all 17 manifest-touching transition(s) since latest gated
+        manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+        provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s)
