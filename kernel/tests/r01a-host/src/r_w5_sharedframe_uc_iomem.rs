@@ -891,7 +891,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 489 /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
+            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -924,7 +924,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_522, /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            153_549, /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
 

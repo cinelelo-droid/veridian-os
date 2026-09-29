@@ -255,7 +255,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 489 /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

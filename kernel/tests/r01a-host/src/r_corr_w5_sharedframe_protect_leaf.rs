@@ -408,7 +408,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 489 /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */,
+            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

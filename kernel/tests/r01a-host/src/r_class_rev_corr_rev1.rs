@@ -414,7 +414,7 @@ mod tests {
                 }
             }
         }
-                assert_eq!((files, loc, unsafe_n, asm_n), (247, 153_522 /* Re-aim (w5-sharedframe-nested): +57 kernel/src LoC — A-D1-6 nested derive arm */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */, 599, 141),
+                assert_eq!((files, loc, unsafe_n, asm_n), (247, 153_549 /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (w5-sharedframe-nested): +57 kernel/src LoC — A-D1-6 nested derive arm */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */, 599, 141),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}") /* Re-aim (a-class-rrc-rev-corr) */;
     }
 }
