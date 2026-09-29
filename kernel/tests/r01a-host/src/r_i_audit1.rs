@@ -519,7 +519,7 @@ mod tests {
             .expect("grant section marker gone");
         let stack_leg = &loader[start..end];
         assert!(
-            stack_leg.contains("retype_frame_4k_into(stage)")
+            stack_leg.contains("retype_frame_4k_from_into(spec.untyped_source, stage)") // Re-aim (w2-choreo-pool-headroom): stack frames draw the spec pool
                 && stack_leg.contains("vspace_map_frame("),
             "stack stage lost its map leg"
         );

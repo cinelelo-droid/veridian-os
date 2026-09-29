@@ -107,7 +107,7 @@ fn provision_bootcheck_authority(r01b3: bool) {
     // copies/moves at the same slot numbers, then the doorbell fires
     // the arm/variant mask. Still pre-READY; a bare mask reads as a
     // silent no-op when no hook recorded a bit.
-    crate::loader::deliver_bootcheck_choreo(spec.cnode_slot);
+    crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source);
 }
 
 /// Track U wave-a-c3: the provisioning-complete sentinel — minted only

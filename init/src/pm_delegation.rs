@@ -97,6 +97,7 @@ const PM_DOMAIN_SPEC: DriverDomainSpec = DriverDomainSpec {
     anchor_base: PM_ANCHOR_BASE,
     stage_span: PM_STAGE_SPAN,
     grant_untyped: true,
+    untyped_source: CPTR_BOOTSTRAP_UNTYPED,
     requests: &[],
     claim_span: SlotSpan::EMPTY,
     reserved_slot: None,

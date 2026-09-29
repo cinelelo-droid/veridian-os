@@ -152,7 +152,7 @@ mod tests {
         );
         let main = read_anchor(INIT_MAIN);
         let deliver = main
-            .find("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot)")
+            .find("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source)" /* Re-aim (w2-choreo-pool-headroom): the spec carries the choreo pool */)
             .expect("choreo delivery call gone");
         let provision = main
             .find("fn provision_bootcheck_authority")
@@ -174,7 +174,7 @@ mod tests {
         let order = [
             "let mask = CHOREO_PENDING.load(Ordering::Relaxed);",
             "if mask == 0 {",
-            "retype_notification(CHOREO_DOORBELL_SLOT)",
+            "retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)" /* Re-aim (w2-choreo-pool-headroom): doorbell retype draws spec.untyped_source (the reserve pool) */,
             "[init-choreo] FATAL: doorbell retype failed",
             "for spec in DRIVER_DOMAINS.iter() {\n        if mask & choreo_arm(spec)",
             "[init-choreo] FATAL: doorbell copy failed",

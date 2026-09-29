@@ -246,10 +246,10 @@ mod tests {
         // expected_count cells at live truth.
         for (path, want) in [
             ("init/src/main.rs", 465usize),
-            ("init/src/pm_delegation.rs", 780),
-            ("init/src/runtime.rs", 521),
+            ("init/src/pm_delegation.rs", 781), // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source,
+            ("init/src/runtime.rs", 537), // Re-aim (w2-choreo-pool-headroom): +16 — _from retype variants,
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 gate + F-PMINT-8 checked rollback + notify
-            ("init/src/loader.rs", 4_071),
+            ("init/src/loader.rs", 4_162), // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door,
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(
@@ -312,7 +312,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 451 /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim chain: ->410, rev-pmint-r1->411; : ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418.  kept. Re-aim (audit-registry-2): +1 END row -> 422. (absorbed cells: rows, 423 rows, 423 pre-window) // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed cells: rows, 419 rows, 420 pre-window) rows, 421 // Re-aim (rev-vfs-reap): +1 -> 424. rows, 422 // : +1 -> 425. rows, 424 // : kept. // : kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        assert_eq!(rows, 452 /* Re-aim (w2-choreo-pool-headroom): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim chain: ->410, rev-pmint-r1->411; : ->412; shell-surface-r1-corr->413; Re-aim (userland-rt-r1): +1 -> 414; Re-aim (rev-shell-surface-r1): +1 -> 415. Re-aim (audit-vfs-server): +1 -> 418.  kept. Re-aim (audit-registry-2): +1 END row -> 422. (absorbed cells: rows, 423 rows, 423 pre-window) // Re-aim (rev-ts2-r3): +1 -> 423. (absorbed cells: rows, 419 rows, 420 pre-window) rows, 421 // Re-aim (rev-vfs-reap): +1 -> 424. rows, 422 // : +1 -> 425. rows, 424 // : kept. // : kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

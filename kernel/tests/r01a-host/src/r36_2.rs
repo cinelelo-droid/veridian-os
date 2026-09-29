@@ -597,7 +597,8 @@ mod tests {
         let bound_at = body
             .find("stage_demand_fits(spec.stage_span,stage_demand)")
             .expect("stage bound in body");
-        let first_mint = body.find("retype_tcb(spec.tcb_slot)").expect("tcb mint");
+        // Re-aim (w2-choreo-pool-headroom): the TCB retype draws the spec pool.
+        let first_mint = body.find("retype_tcb_from(spec.untyped_source,spec.tcb_slot)").expect("tcb mint");
         assert!(
             bound_at < first_mint,
             "the staging bound must precede the first minted object"

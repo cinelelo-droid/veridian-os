@@ -194,7 +194,7 @@ mod tests {
         }
         let loader = read_anchor(LOADER);
         assert!(loader.contains("CHOREO_DOORBELL_SLOT: u64 = 499"));
-        assert!(loader.contains("retype_notification(CHOREO_DOORBELL_SLOT)"));
+        assert!(loader.contains("retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)"));
         assert!(loader.contains("FATAL: doorbell retype failed"));
         let c4 = read_anchor(C4_SIDECAR);
         assert!(
@@ -388,6 +388,6 @@ mod tests {
             .expect("review row");
         assert!(own_row.contains("SOUND"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 451 /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* +1 review END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 452 /* Re-aim (w2-choreo-pool-headroom): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* +1 review END row */, "TRACK-U row census drifted");
     }
 }

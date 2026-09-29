@@ -195,11 +195,11 @@ mod tests {
         // Spawn step 7.5: retype both into init's root, mint both into
         // the child cnode at ALL/badge-0 before start.
         assert_eq!(
-            loader.matches("retype_notification(sync.init_i2d_slot)").count(),
+            loader.matches("retype_notification_from(spec.untyped_source,sync.init_i2d_slot)") /* Re-aim (w2-choreo-pool-headroom) */.count(),
             1
         );
         assert_eq!(
-            loader.matches("retype_notification(sync.init_d2i_slot)").count(),
+            loader.matches("retype_notification_from(spec.untyped_source,sync.init_d2i_slot)") /* Re-aim (w2-choreo-pool-headroom) */.count(),
             1
         );
         assert_eq!(
@@ -217,14 +217,16 @@ mod tests {
             "child d2i mint site drifted"
         );
         // deliver_bootcheck_choreo: copy i2d + d2i + the domain cnode
-        // cap into bootcheck's root at the same slot numbers; MOVE the
-        // anchors; copy + ring the doorbell once.
+        // cap into bootcheck's root at the same slot numbers; mint the
+        // custody door + spawn its server; copy + ring the doorbell
+        // once.
         let deliver = fn_body(&loader, "pubfndeliver_bootcheck_choreo(");
         for needle in [
             "cnode_copy(sync.init_i2d_slot,child_root_slot,sync.init_i2d_slot)",
             "cnode_copy(sync.init_d2i_slot,child_root_slot,sync.init_d2i_slot)",
             "cnode_copy(spec.cnode_slot,child_root_slot,spec.cnode_slot)",
-            "cnode_move(spec.anchor_base+iasu64,child_root_slot,",
+            "cnode_mint(CHOREO_RPC_SLOT,child_root_slot,BOOTCHECK_CHOREO_RPC_SLOT",
+            "choreo_rpc_threadas*const()asu64",
             "sys_signal(CHOREO_DOORBELL_SLOT,mask)",
         ] {
             assert!(deliver.contains(needle), "deliver lost {needle}");
@@ -232,7 +234,7 @@ mod tests {
         // Doorbell: retype + one copy 499 -> BOOTCHECK slot.
         // (Re-aim (door-8-r1): slot-498 moved the init staging slot
         // off the grant store — 498 -> 499.)
-        assert!(deliver.contains("retype_notification(CHOREO_DOORBELL_SLOT)"));
+        assert!(deliver.contains("retype_notification_from(untyped_source,CHOREO_DOORBELL_SLOT)")); // Re-aim (w2-choreo-pool-headroom): doorbell draws the spec pool
         assert!(deliver.contains(
             "cnode_copy(CHOREO_DOORBELL_SLOT,child_root_slot,veridian_shared::slot_layout::BOOTCHECK_CHOREO_DOORBELL_SLOT"
         ));

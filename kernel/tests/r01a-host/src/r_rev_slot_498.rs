@@ -117,7 +117,7 @@ mod tests {
             .expect("empty-program early return gone")
             + mask;
         let retype = loader
-            .find("retype_notification(CHOREO_DOORBELL_SLOT)")
+            .find("retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)") // Re-aim (w2-choreo-pool-headroom): reserve-pool retype
             .expect("doorbell retype gone");
         let fatal_retype = loader
             .find("[init-choreo] FATAL: doorbell retype failed")

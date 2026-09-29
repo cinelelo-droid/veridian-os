@@ -180,7 +180,7 @@ mod tests {
                     // plus the spec's `bootcheck.elf` row.
                     assert_eq!(
                         text.matches("bootcheck").count(),
-                        22,
+                        25, /* Re-aim (w2-choreo-pool-headroom): +3 — untyped_source doc + the custody RPC door's bootcheck-side mint literals */
                         "loader.rs names bootcheck only in the doorbell sweep + spec"
                     );
                 } else if rel == "init/src/main.rs" {

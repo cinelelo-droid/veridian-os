@@ -80,7 +80,7 @@ mod tests {
         // The occupied-destination arm now reports FATAL (still
         // returns — the sweep for other pending bits is unaffected).
         let retype = loader
-            .find("retype_notification(CHOREO_DOORBELL_SLOT) == u64::MAX")
+            .find("retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)\n        == u64::MAX")
             .expect("doorbell retype arm gone");
         assert!(
             loader[retype..].contains("FATAL: doorbell retype failed"),
@@ -125,7 +125,7 @@ mod tests {
         let auth = main
             .find("fn provision_bootcheck_authority")
             .expect("authority fn gone");
-        assert!(main[auth..].contains("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot)"));
+        assert!(main[auth..].contains("crate::loader::deliver_bootcheck_choreo(spec.cnode_slot, spec.untyped_source)"));
     }
 
     /// m-DOOR-8-1 pinned — under blk-conf the svc arm is suppressed at
@@ -138,7 +138,7 @@ mod tests {
             .expect("svc suppression arm gone");
         assert!(loader[sup..].contains("return;"), "suppression no longer returns");
         // The pair is still minted at spawn step 7.5 regardless.
-        assert!(loader.contains("retype_notification(sync.init_i2d_slot)"));
+        assert!(loader.contains("retype_notification_from(spec.untyped_source, sync.init_i2d_slot)"));
         assert!(loader.contains("sync.child_i2d_slot"));
     }
 
@@ -155,7 +155,7 @@ mod tests {
         // Step 7.5 is the second `if let Some(sync) = spec.sync` arm
         // (the first is spawn_unwind's revoke) — anchor on its retype.
         let step75 = loader
-            .find("retype_notification(sync.init_i2d_slot)")
+            .find("retype_notification_from(spec.untyped_source, sync.init_i2d_slot)")
             .expect("step 7.5 arm gone");
         let window = &loader[step75..step75 + 1500];
         assert_eq!(
@@ -246,7 +246,7 @@ mod tests {
     fn census_producers_enumerated() {
         let loader = read_anchor(LOADER);
         for needle in [
-            "pub fn deliver_bootcheck_choreo(child_root_slot: u64)",
+            "pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64)" /* Re-aim (w2-choreo-pool-headroom): the sweep takes the choreo pool from the spec */,
             "sys_signal(CHOREO_DOORBELL_SLOT, mask)",
             "veridian_shared::slot_layout::BOOTCHECK_CHOREO_DOORBELL_SLOT",
         ] {

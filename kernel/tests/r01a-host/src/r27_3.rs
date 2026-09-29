@@ -256,30 +256,30 @@ mod tests {
         assert!(reg.contains("DOMAIN_SERVICE_REGISTRY_SLOT"));
         assert!(reg.contains("CapRights::WRITE.0"));
         // (2) service endpoint — retyped then minted RW|GRANT.
-        assert!(block.contains("retype_endpoint(service.endpoint_slot)"));
+        assert!(block.contains("retype_endpoint_from(spec.untyped_source,service.endpoint_slot)"));
         let self_ep = between(&block, "service.endpoint_slot,", "u64::MAX");
         assert!(self_ep.contains("DOMAIN_SERVICE_SELF_ENDPOINT_SLOT"));
         assert!(self_ep.contains("CapRights::RW.0|libveridian::types::CapRights::GRANT.0"));
         // (3) provider TCB — retyped then minted WRITE.
-        assert!(block.contains("retype_tcb(service.provider_tcb_slot)"));
+        assert!(block.contains("retype_tcb_from(spec.untyped_source,service.provider_tcb_slot)"));
         let tcb = between(&block, "service.provider_tcb_slot,", "u64::MAX");
         assert!(tcb.contains("DOMAIN_SERVICE_PROVIDER_TCB_SLOT"));
         assert!(tcb.contains("CapRights::WRITE.0"));
         // (4) client endpoint — retyped then minted RW|GRANT (27.5: the
         // D3 HELLO deposits it into the provider; IPC cap transfer
         // requires GRANT on the source, so RW alone wedged the chain).
-        assert!(block.contains("retype_endpoint(service.client_endpoint_slot)"));
+        assert!(block.contains("retype_endpoint_from(spec.untyped_source,service.client_endpoint_slot)") /* Re-aim (w2-choreo-pool-headroom): retypes draw the spec-declared pool */);
         let client_ep = between(&block, "service.client_endpoint_slot,", "u64::MAX");
         assert!(client_ep.contains("DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT"));
         assert!(client_ep.contains("CapRights::RW.0|libveridian::types::CapRights::GRANT.0"));
         // (5)/(6) the doorbell pair — notifications retyped then
         // minted RW at 100/101. Re-aim (least-privilege): ALL→RW —
         // drivers signal req / wait rsp, no other verb exists.
-        assert!(block.contains("retype_notification(service.req_notif_slot)"));
+        assert!(block.contains("retype_notification_from(spec.untyped_source,service.req_notif_slot)"));
         let req_n = between(&block, "service.req_notif_slot,", "u64::MAX");
         assert!(req_n.contains("DOMAIN_SERVICE_REQ_NOTIF_SLOT"));
         assert!(req_n.contains("CapRights::RW.0"));
-        assert!(block.contains("retype_notification(service.rsp_notif_slot)"));
+        assert!(block.contains("retype_notification_from(spec.untyped_source,service.rsp_notif_slot)"));
         let rsp_n = between(&block, "service.rsp_notif_slot,", "u64::MAX");
         assert!(rsp_n.contains("DOMAIN_SERVICE_RSP_NOTIF_SLOT"));
         assert!(rsp_n.contains("CapRights::RW.0"));
@@ -287,7 +287,7 @@ mod tests {
         // (least-privilege): bind gates WRITE, wait gates READ); the
         // driver binds the claim window's Interrupt cap to it when
         // 27.6 authored a line, otherwise it sits inert.
-        assert!(block.contains("retype_notification(service.irq_notif_slot)"));
+        assert!(block.contains("retype_notification_from(spec.untyped_source,service.irq_notif_slot)"));
         let irq_n = between(&block, "service.irq_notif_slot,", "u64::MAX");
         assert!(irq_n.contains("DOMAIN_SERVICE_IRQ_NOTIF_SLOT"));
         assert!(irq_n.contains("CapRights::RW.0"));

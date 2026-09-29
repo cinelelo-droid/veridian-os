@@ -214,7 +214,7 @@ mod tests {
             .find("domainmemorygrantoutofband;spawndenied")
             .expect("band refusal marker");
         let first_object = body
-            .find("retype_tcb(spec.tcb_slot)")
+            .find("retype_tcb_from(spec.untyped_source,spec.tcb_slot)") // Re-aim (w2-choreo-pool-headroom): retype source is the spec pool
             .expect("TCB retype is the first object");
         assert!(
             denied < first_object,

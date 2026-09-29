@@ -10890,6 +10890,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w2_choreo_pool_headroom", /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11409,6 +11410,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w2-choreo-pool-headroom |", /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -11520,7 +11522,7 @@ pub fn current_value(key: &str) -> &'static str {
         "census:spawn_door_decode_name_refs" => "3" /* Re-aim (merge spawn-runv-r1-rev): dead dup removed — def + RUN + RUNV */,
         // r_tcg_gate FATAL-print censuses (the runtime wedge paths the
         // TCG boot-smoke gate's forbidden scan exists to catch).
-        "census:fatal_loader" => "2",
+        "census:fatal_loader" => "3", // Re-aim (w2-choreo-pool-headroom): +1 — the custody-door provisioning FATAL arm
         "census:fatal_pm_delegation" => "2",
         "census:fatal_pm_pack" => "6", // Re-aim (door-3-l1): +unrecordable-seed halt
         "census:fatal_kernel_panic" => "1",
@@ -11581,12 +11583,12 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_071, /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_162, /* Re-aim (w2-choreo-pool-headroom): +91 — DriverDomainSpec.untyped_source + spec decls + routed retypes + custody RPC door (endpoint mint + choreo_rpc_thread) in the sweep */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
-        "init/src/pm_delegation.rs" => 780, // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
+        "init/src/pm_delegation.rs" => 781, // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source declared // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 397, // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
         "pm/src/proc_table.rs" => 310, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +name_field_pull_safe funnel guard // Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned field + mark_* gates + F-PMINT-7 refusal
-        "init/src/runtime.rs" => 521, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
+        "init/src/runtime.rs" => 537, // Re-aim (w2-choreo-pool-headroom): +16 — retype_{endpoint,cnode,notification,tcb}_from[_into] source-parametrized variants (bootstrap wrappers kept) // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
         "pm/src/spawn_door.rs" => 1_306, // Re-aim (corr-probe-death-siblings): -32 — F-AVS-1 sibling sweep/probe/reclaim/stale-binding retirements + refuse-to-reap docs // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 op_kill provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         // Re-aim (audit-pm-internals): new census keys — the pm/src
@@ -13221,3 +13223,14 @@ pub mod r_rev_w1_vmx_exec_kvm;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w1_vmx_exec_kvm;
+
+// w2-choreo-pool-headroom: the ptvblk wedge fix — DriverDomainSpec.
+// untyped_source routes every spawn/grant/doorbell retype to the spec's
+// declared pool; the bootcheck choreo domain draws the reserved FRAME
+// untyped (slot 23) so the must-succeed leg can't die on the shared
+// bootstrap pool's watermark. Pins at
+// kernel/tests/r01a-host/src/r_w2_choreo_pool_headroom.rs; sidecar at
+// kernel/logs/solo-integration/w2-choreo-pool-headroom.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w2_choreo_pool_headroom;

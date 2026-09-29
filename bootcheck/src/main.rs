@@ -38,9 +38,15 @@ fn panic_handler(_info: &PanicInfo) -> ! {
 userland_rt::domain_entry!();
 
 /// True when `slot` in this root holds a cap — probed by copying it to a
-/// scratch slot (an empty source makes the copy fail).
+/// scratch slot (an empty source makes the copy fail). A landed probe
+/// copy is revoked again: the scratch must be empty for the next probe,
+/// or every later `cap_present` dies on the occupied destination.
 pub(crate) fn cap_present(slot: u64) -> bool {
-    cnode_copy(slot, CSPACE_SELF_SLOT, BOOTCHECK_PROBE_SCRATCH_SLOT) != u64::MAX
+    let present = cnode_copy(slot, CSPACE_SELF_SLOT, BOOTCHECK_PROBE_SCRATCH_SLOT) != u64::MAX;
+    if present {
+        let _ = cnode_revoke(BOOTCHECK_PROBE_SCRATCH_SLOT);
+    }
+    present
 }
 
 /// Spin until init's post-spawn provisioning mint has landed. init mints

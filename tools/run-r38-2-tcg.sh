@@ -682,12 +682,15 @@ fi
 # ride the VMM chain; the attach verdict itself is NOT pinned — it is
 # the evidence (attach=Ok under armed IR, fail-closed under
 # intremap=0), captured verbatim into the sidecar below.
+# 33.4 (DQ-33-5(b)): the staged stub's identical claim resolves the
+# named refusal — under `pt` (implied by `ptvblk`) the whole verdict
+# prints on ONE line, so its needles merge into a single marker: the
+# chain binder demands a strictly-later line per marker (F-CONF-1-9)
+# and three same-line needles could never all bind.
 VBLK_MARKERS=(
     " base=120"
     "[loader] Spawning driver domain 'virtio_blk_driver.elf"
-    "[loader] device claim failed"
-    "DEVICE_CLAIMED"
-    "; spawn denied"
+    "[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied"
 )
 # 32.6 — the teardown/kill-switch order pin, re-pinned to the grown
 # window set + relocated leg slots. The teardown→re-claim sequence

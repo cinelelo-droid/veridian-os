@@ -178,10 +178,14 @@ pub(crate) fn recv_word(endpoint_cptr: u64, out: &mut libveridian::types::RecvOu
 }
 
 pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
+    retype_endpoint_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_ENDPOINT,
             ENDPOINT_SIZE_BITS as u64,
@@ -191,10 +195,14 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
 }
 
 pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
+    retype_cnode_from_into(CPTR_BOOTSTRAP_UNTYPED, dest_cptr, radix_bits)
+}
+
+pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_CNODE,
             radix_bits,
@@ -341,10 +349,14 @@ pub(crate) fn tcb_fault_get_snapshot(tcb_cptr: u64, out: &mut FaultSnapshotAbi) 
 }
 
 pub(crate) fn retype_notification(dest_cptr: u64) -> u64 {
+    retype_notification_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+pub(crate) fn retype_notification_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_NOTIFICATION,
             NOTIFICATION_SIZE_BITS as u64,
@@ -391,10 +403,14 @@ pub(crate) fn retype_frame_2m_from_into(source_cptr: u64, dest_cptr: u64) -> u64
 }
 
 pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
+    retype_tcb_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_TCB,
             TCB_SIZE_BITS as u64,
