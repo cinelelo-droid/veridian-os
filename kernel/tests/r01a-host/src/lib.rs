@@ -11093,6 +11093,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8_r1",
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
+        "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11755,6 +11756,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
         // Re-aim (rev-echo-gate-chain): review ledger row admitted sorted.
         "| rev-echo-gate-chain |",
+        "| rev-ipc-fase0 |", /* Re-aim (rev-ipc-fase0): review ledger row admitted sorted */
         "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
         "| rev-pm-register-1 |",
@@ -14434,3 +14436,19 @@ pub mod r_corr_w6_sf_dma_program;
 // kernel/logs/solo-integration/ipc-fase0.cmd.txt. Decl appended at END
 // — every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_ipc_fase0;
+
+// Lane `rev-ipc-fase0` — the hostile independent review of the
+// ipc-fase0 impl lane (PR #91, IPC Fase 0: the reduced executable
+// state-machine + directed-interleaving harness + ADR RATIFICADO):
+// verdict REVISE — 0c/0M/3m/4n. Verified re-executions: the
+// marked-waiter pop on real endpoint.rs (the shape the model cannot
+// produce — F-IPC0-REV-3), the suspend-mark-in-window model leg (the
+// mark class that DOES reach the commit window — the F-IPC0-REV-1
+// asymmetry), the born-unarmed reply wait leg (F-IPC0-REV-2), the
+// drain/commit-leg/reply-arm production anchors, the kani-log census;
+// 7 expected-red `defect_*` pins + bookkeeping. Review doc
+// docs/reviews/REVIEW_IPC_FASE0.md; sidecar
+// kernel/logs/solo-integration/rev-ipc-fase0.cmd.txt. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_ipc_fase0;
