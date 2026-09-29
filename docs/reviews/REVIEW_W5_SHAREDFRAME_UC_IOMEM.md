@@ -60,3 +60,45 @@ A-D1-6's out-of-scope bullet reads "the A-D1-5 `SHAREDFRAME_MAP_GIANT` leg keeps
 - Pins: `kernel/tests/r01a-host/src/r_rev_w5_sharedframe_uc_iomem.rs` — 6 verified-good pins + 4 `defect_*` expected-red pins (the fixed shapes above) + bookkeeping (own mod at END, own row at ledger END with verdict, census 153_253).
 - Gates: host suite `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` (green modulo the four defect pins + batched lane-head census drift — every `rows,478` cell goes expected-red by review-lane convention and is documented, not re-aimed), `bash tools/check-abi-freeze.sh` PASS, `cargo check -p veridian-kernel --target x86_64-unknown-none` clean — verbatim tails in `kernel/logs/solo-integration/rev-w5-sharedframe-uc-iomem.cmd.txt`.
 - Corrective lane: `corr/w5-sharedframe-uc-iomem` (or the forced rebase) should close F-W5UC-REV-1 (leaf-size select off a survivable source), F-W5UC-REV-2 (refuse or amend+pin the bound UC install), F-W5UC-REV-3 (giant-leg UC arms + doc symbol) at the integration merge, and F-W5UC-REV-4 (comment re-aim); all four defect pins then flip green.
+
+## Corrective addendum (corr-w5-sharedframe-uc-iomem)
+
+All four findings closed on `corr/w5-sharedframe-uc-iomem` at the
+merged head (`origin/wave1/integration` tip `3b937ca3` merged first —
+the ~60-file conflict the finding text predicted — then fixed):
+
+- **F-W5UC-REV-1 (m) — closed.** `sharedframe_protect`'s UC/WC
+  leaf-size select keys on the backing object's `size_bits` —
+  `PAT_LARGE` whenever the granularity is not
+  `FRAME_OBJECT_SIZE_BITS_4K`. The select no longer reads
+  `SharedInstall.map_flags`, so `update_install_flags`'s
+  KNOWN_BITS-restricted rewrite can no longer drop the leaf-size bit
+  the select needs. The corr pin's double-protect leg holds
+  `PTE_RO|PAT_LARGE|PS` through install + two no-op protects while the
+  recorded word shows bit 3 gone. The select covers every PS level —
+  the PDPTE-PS arm is armed by the same backing-size consult.
+- **F-W5UC-REV-2 (m) — closed by refusal.** `sharedframe_map` refuses
+  a UC install on a DMA-bound window
+  (`InvalidMapping("uc install on a dma-bound window")`) inside the
+  `bound_domain` arm before any `DmaMapping`/`dma_ref_count`/
+  claim-active edge commits; the corr pin re-executes bound-UC →
+  refused with zero domain rows and zero refs, and bound-RAM → still
+  installs. A-D1-6 names the bound and parks an iova→MMIO ledger row
+  as a future amendment.
+- **F-W5UC-REV-3 (m) — closed by extension.** Disposition: compose,
+  not refuse. The UC arm reads `huge || gigantic` so `PAT_LARGE`
+  (bit 12, the PAT select under every PS bit) arms on the gigantic
+  leg too; the corr pin installs a 1 GiB UC window over a live
+  `SIZE_BITS_1G` object and reads back the `PAT_LARGE`-armed PDPTE-PS
+  word through a double protect (the host model gained the PDPT-PS
+  `reprotect_page_expect` arm + the `map_gigantic_page` flag record
+  to mirror production). The A-D1-6 text names the real
+  `SHAREDFRAME_MAP_1G` symbol — `SHAREDFRAME_MAP_GIANT` is gone.
+- **F-W5UC-REV-4 (n) — closed.** The map-door UC arm comment reads
+  `PWT|PCD, host PAT index 3`; the NPT/EPT phrasing stays inside
+  `gmem_map_iomem`'s door where it names the nested-table layer
+  correctly.
+
+Sidecar `kernel/logs/solo-integration/corr-w5-sharedframe-uc-iomem.cmd.txt`
+carries the verbatim gate tails; all 4 `defect_*` pins flipped green
+because the named code/text moved, not the pins.

@@ -655,7 +655,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_253, "kernel/src LoC census drifted");
+        assert_eq!(
+            loc,
+            153_459, /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            "kernel/src LoC census drifted"
+        );
     }
 
     // ── Defect pins (expected-red on this head) ──
@@ -873,7 +877,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 479, /* Re-aim (rev-w5-sharedframe-uc-iomem): +1 review END row */
+            rows, 486, /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -894,10 +898,15 @@ mod tests {
             lib.contains("\"| rev-w5-sharedframe-uc-iomem |\""),
             "ROWS missing the review ledger admit"
         );
+        let last_mod = lib
+            .lines()
+            .filter(|line| line.trim_start().starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
-            lib.trim_end()
-                .ends_with("pub mod r_rev_w5_sharedframe_uc_iomem;"),
-            "the review mod decl is not at lib.rs END"
+            last_mod == "pub mod r_rev_w5_sharedframe_uc_iomem;"
+                || successor_admits(last_mod),
+            "the review mod decl is not at lib.rs END: {last_mod}"
         );
         for path in [REVIEW_DOC, SIDECAR, AMENDMENT] {
             assert!(

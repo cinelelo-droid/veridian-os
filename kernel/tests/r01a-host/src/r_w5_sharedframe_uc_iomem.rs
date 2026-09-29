@@ -838,7 +838,13 @@ mod tests {
             "pubuc:bool",
             // protect's per-install re-derivation keyed on the mark.
             "ifm.uc{",
-            "m.map_flags&crate::syscall::SHAREDFRAME_MAP_HUGE",
+            // Re-aim (corr-w5-sharedframe-uc-iomem): the leaf-size
+            // select keys on the backing object's stored granularity
+            // — `m.map_flags & SHAREDFRAME_MAP_HUGE` read a word
+            // `update_install_flags` rewrites through KNOWN_BITS
+            // (F-W5UC-REV-1), so the backing `size_bits` feeds it.
+            "f.size_bits()",
+            "FRAME_OBJECT_SIZE_BITS_4K",
         ] {
             assert!(
                 flat_space.contains(needle),
@@ -885,7 +891,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 478 /* Re-aim (w5-sharedframe-uc-iomem): +1 lane END row */,
+            rows, 486 /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -916,7 +922,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_253, "kernel/src LoC census drifted");
+        assert_eq!(
+            loc,
+            153_459, /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            "kernel/src LoC census drifted"
+        );
 
         // Lane artifacts on disk.
         for path in [AMENDMENT, LANE_DOC, SIDECAR] {
@@ -936,9 +946,15 @@ mod tests {
             lib.contains("\"| w5-sharedframe-uc-iomem |\""),
             "ROWS missing the lane ledger admit"
         );
+        let last_mod = lib
+            .lines()
+            .filter(|line| line.trim_start().starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
-            lib.trim_end().ends_with("pub mod r_w5_sharedframe_uc_iomem;"),
-            "the lane mod decl is not at lib.rs END"
+            last_mod == "pub mod r_w5_sharedframe_uc_iomem;"
+                || successor_admits(last_mod),
+            "the lane mod decl is not at lib.rs END: {last_mod}"
         );
 
         // The amendment record carries the frozen-surface claims.

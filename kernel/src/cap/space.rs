@@ -7125,7 +7125,13 @@ impl CapabilitySpace {
     /// live 4 KiB object; A-D1-2's `SHAREDFRAME_MAP_HUGE` leg takes a
     /// live 2 MiB object whose whole 512-page extent resolves
     /// contiguously inside the window under ONE memory type (a RAM/UC
-    /// mix refuses — one PDE carries one cache attribute). The
+    /// mix refuses — one PS leaf carries one cache attribute), and
+    /// A-D1-5's `SHAREDFRAME_MAP_1G` leg composes the same consults at
+    /// 262144 pages into a live 1 GiB object (a UC gigantic install
+    /// arms `PAT_LARGE` exactly like the 2 MiB leg — bit 12 is the PAT
+    /// index select on every PS leaf). A UC install on a DMA-bound
+    /// window refuses — A-D1-6's claim-ledger design covers guest-RAM
+    /// rows only. The
     /// commit writes BOTH bookkeeping records inside the hold: a
     /// `FrameMapping` on the backing frame (so `unmap_frame_translations`
     /// tears the PTE down if the frame dies) and a `SharedInstall` on
@@ -7378,6 +7384,15 @@ impl CapabilitySpace {
             .sharedframe_object(sf_id)
             .and_then(|sf| sf.dma_binding());
         if let Some(domain_handle) = bound_domain {
+            // A-D1-6's claim-ledger design covers guest-RAM installs
+            // only — a UC install on a bound window would plant the
+            // domain-side row against device memory with no designed
+            // semantics, so it refuses before any record commits.
+            if uc {
+                return Err(VmmError::InvalidMapping(
+                    "uc install on a dma-bound window",
+                ));
+            }
             if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain is dead or recycled",
@@ -7435,16 +7450,16 @@ impl CapabilitySpace {
             pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
         }
         // A-D1-6: a UC-resolved install takes the interval's memory
-        // type — uncacheable by default (NPT PWT|PCD / EPT MT=UC),
+        // type — uncacheable by default (PWT|PCD, host PAT index 3),
         // write-combining when `FRAME_MAP_WC` is armed — the
         // `SYS_VSPACE_MAP_FRAME` non-RAM leg verbatim, and a
         // RAM-backed install ignores WC exactly like the sibling door
-        // does. On a huge leaf the WC attribute is `PAT_LARGE`: bit 7
+        // does. On a PS leaf the WC attribute is `PAT_LARGE`: bit 7
         // on a PS leaf is the PS bit itself, not PAT.
         if uc {
             pte_flags = if (map_flags & crate::syscall::FRAME_MAP_WC) != 0 {
                 pte_flags
-                    | if huge {
+                    | if huge || gigantic {
                         crate::mm::vmm::PageFlags::PAT_LARGE
                     } else {
                         crate::mm::vmm::PageFlags::PAT
@@ -7993,19 +8008,25 @@ impl CapabilitySpace {
         }
         let mut protected = 0u64;
         for &m in live.iter() {
-            let frame_phys = self
+            let backing = self
                 .frame_object(m.frame.id)
-                .map(|f| f.phys_base())
-                .unwrap_or(PhysAddr::ZERO);
+                .map(|f| (f.phys_base(), f.size_bits()));
+            let frame_phys = backing.map(|(p, _)| p).unwrap_or(PhysAddr::ZERO);
             // A-D1-6: a UC-resolved install's leaf keeps its memory
             // type across the demote — WC stays WC while the demoted
             // word still arms FRAME_MAP_WC (dropping WC is itself a
-            // demotion to plain UC); PAT_LARGE on a huge leaf, where
-            // bit 7 is the PS bit.
+            // demotion to plain UC); PAT_LARGE on a PS leaf, where
+            // bit 7 is the PS bit. The leaf-size select keys on the
+            // backing object's stored granularity, not m.map_flags:
+            // update_install_flags rewrites the stored word through
+            // FRAME_MAP_KNOWN_BITS, which SHAREDFRAME_MAP_HUGE/1G sit
+            // outside — a second protect would misread every PS
+            // install as a 4 KiB leaf and arm the bit-7 PAT (the PS
+            // bit itself), silently restoring write-back.
             let leaf_flags = if m.uc {
                 if (new_flags & crate::syscall::FRAME_MAP_WC) != 0 {
                     pte_flags
-                        | if (m.map_flags & crate::syscall::SHAREDFRAME_MAP_HUGE) != 0 {
+                        | if backing.map(|(_, sb)| sb) != Some(FRAME_OBJECT_SIZE_BITS_4K) {
                             crate::mm::vmm::PageFlags::PAT_LARGE
                         } else {
                             crate::mm::vmm::PageFlags::PAT

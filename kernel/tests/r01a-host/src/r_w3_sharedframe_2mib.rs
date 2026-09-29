@@ -217,7 +217,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 486 /* Re-aim (corr-w5-sharedframe-uc-iomem): +3 END rows — rev-w5 + corr-w5 + tip absorbs */  /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -652,7 +652,7 @@ mod tests {
             "shared-framehugeinstallrequiresa2MiB-alignedwindowposition",
             "shared-framehugeinstallrequiresa2MiB-alignedvirtualaddress",
             "shared-framehugeextentoutsidethewindow",
-            "windowextentisnotcontiguouslybackedbycommittedguest-RAM",
+            "windowextentisnotcontiguouslybackedbycommittedcoverage",
             "windowextentisnotbackedbyalive2MiBframe",
             "FRAME_OBJECT_SIZE_BITS_2M",
             "pub(crate)fntest_create_frame_2m(",

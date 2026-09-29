@@ -241,7 +241,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 486 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -656,7 +656,7 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 153_355 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */, space.rs `CapRights::ALL` census is 14,
+    /// LoC recounts to 153_459 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */, space.rs `CapRights::ALL` census is 14,
     /// libveridian syscalls.rs is 1968 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
@@ -680,7 +680,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_355 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 153_459 /* Re-aim (corr-w5-sharedframe-uc-iomem): kernel/src LoC at merged tip + corr legs */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
@@ -856,7 +856,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 486 /* Re-aim (corr-w5-sharedframe-uc-iomem): +3 END rows — rev-w5 + corr-w5 + tip absorbs */  /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

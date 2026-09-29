@@ -551,10 +551,11 @@ mod tests {
             "own row not at TRACKER END: {last_row}"
         );
         assert!(
-            last_row.contains("rev/w4-vcpu-sregs-live-write")
-                && last_row.contains("REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md")
-                && last_row.contains("r_rev_w4_vcpu_sregs_live_write.rs")
-                && last_row.contains("rev-w4-vcpu-sregs-live-write.cmd.txt"),
+            successor_admits(last_row)
+                || (last_row.contains("rev/w4-vcpu-sregs-live-write")
+                    && last_row.contains("REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md")
+                    && last_row.contains("r_rev_w4_vcpu_sregs_live_write.rs")
+                    && last_row.contains("rev-w4-vcpu-sregs-live-write.cmd.txt")),
             "own TRACKER row is missing a required cell"
         );
         let lib = read_anchor(LIB);
@@ -592,7 +593,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 483, /* Re-aim (rev-w4-vcpu-sregs-live-write): +1 rev END row */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +1 corr END row */
+            rows, 486, /* Re-aim (rev-w4-vcpu-sregs-live-write): +1 rev END row */ /* Re-aim (corr-w4-vcpu-sregs-live-write): +1 corr END row */
             "TRACK-U row census drifted"
         );
     }
