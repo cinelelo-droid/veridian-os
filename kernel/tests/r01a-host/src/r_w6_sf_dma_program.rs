@@ -265,7 +265,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (w6-sf-dma-program): +1 lane END row */,
+            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (w6-sf-dma-program): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -329,7 +329,7 @@ mod tests {
         // Bound but unstamped -> UnsupportedBackend (attach precedes
         // program; a never-attached domain has no SLPT to program).
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         assert!(matches!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
@@ -394,7 +394,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -420,7 +420,7 @@ mod tests {
             derived_window(&mut space, root, destination, gmem_cptr, 15);
         let (_d2, dom2_cptr, _dh2) = minted_domain(&mut space, root, destination, 16);
         space
-            .sharedframe_dma_bind(root_h, sf2_cptr, dom2_cptr)
+            .sharedframe_dma_bind(root_h, sf2_cptr, dom2_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind2");
         let dom2_id = space
             .test_slot_cap(destination, 16)
@@ -454,7 +454,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
@@ -507,7 +507,7 @@ mod tests {
         let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
@@ -537,7 +537,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
@@ -555,7 +555,7 @@ mod tests {
         space.test_free_dma_domain(dom_id);
         let (dom2_id, dom2_cptr, _dh2) = minted_domain(&mut space, root, destination, 16);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("re-bind after stale");
         assert_eq!(
             space.sharedframe_object(sf_id).unwrap().dma_programmed_device(),
@@ -660,8 +660,8 @@ mod tests {
         }
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 84", /* Re-aim (w7-sf-dma-unbind): +1 dispatch arm */
-            "members = 86", /* Re-aim (w7-sf-dma-unbind): +1 arm member */
+            "arms = 83",
+            "members = 85",
             "SYS_SHAREDFRAME_DMA_PROGRAM",
             "w6-sf-dma-program",
         ] {

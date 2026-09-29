@@ -286,7 +286,7 @@ mod tests {
         // Central recount cell re-based on this head (+88 kernel/src
         // LoC, all in cap/space.rs).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"155_389 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */\""),
+            lib.contains("\"recount:kernel_loc\" => \"155_060\""),
             "central recount cell not re-based to this head"
         );
         let doc = read_anchor(LANE_DOC);
@@ -299,7 +299,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
+            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

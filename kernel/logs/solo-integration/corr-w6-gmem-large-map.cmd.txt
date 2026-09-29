@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 833d5f31 (rev/w6-gmem-large-map tip; merged head cf9745e7
+      carries origin/wave1/integration @ 46c5319a incl. the
+      w4-bzimage-consumer + w6-sf-dma-program chains; merge base
+      dd5710e3)
+BRANCH: corr/w6-gmem-large-map
+VERDICT: CLOSED — rev/w6-gmem-large-map's SOUND 0c/0M/0m/4n all four
+         closed at evidence/doc.
+         F-W6GLM-REV-1 (n): TRACK-U `| w6-gmem-large-map |` pins cell
+         undercounted the module's 12 #[test] fns as 11 — re-aimed to
+         "12 tests". defect_n_w6glm_rev1_tracku_pin_cell_names_12_tests
+         greens; corr pin f1_tracku_pin_cell_names_12_tests re-derives
+         the cell and the 12-fn census.
+         F-W6GLM-REV-2 (n): gmem_map_range's own /// doc block
+         (kernel/src/cap/space.rs) still contracted a pure-4 KiB door
+         while the abi twins carried the leaf arm — re-aimed: the block
+         now names the A-D1-9 leaf arm verbatim (a 2 MiB / 1 GiB head
+         `Frame` cap IS the whole commit — one 512-/262144-page leaf
+         interval through `map_leaf`; the page_count vs window-slots
+         span bound applies to the 4 KiB arm only). Doc/comment-only —
+         space.rs is kernel-internal, unwatched.
+         defect_n_w6glm_rev2_gmem_map_range_doc_names_leaf_arm greens;
+         corr pin f2_gmem_map_range_doc_names_leaf_arm re-runs the
+         defect pin's own walk-back extraction.
+         F-W6GLM-REV-3 (n): leaf_arm_refusals' "empty head" leg used
+         page_count=512, slot_base=7 on a radix-4 window — the
+         512 > 16−7 span bound (InvalidArgument) fired instead of the
+         named refusal. Tightened to page_count=1 ≤ 16−7: the walk
+         reads empty slot 7 and the leg asserts the verbatim
+         Err(VmmError::InvalidMapping("window slot is empty")); the
+         either-class union is gone.
+         defect_n_w6glm_rev3_empty_head_leg_reaches_empty_slot_refusal
+         greens on the needle; corr pin
+         f3_empty_head_reaches_verbatim_refusal re-derives the leg
+         through the production door in-model.
+         F-W6GLM-REV-4 (n): unmap_range_reverse's leaf-unit sweep was
+         source-needled only. A runtime leg inside leaf_arm_refusals
+         drives GMEM_MAP_RANGE_FAIL_AFTER=0 on the ModelOnly arm (the
+         seam rev_leaf_unwind_and_atomic_unmap proved): the injected
+         leaf-commit failure returns Err(InvalidMapping(_)),
+         GMEM_UNWIND_TRACE == [gpa_base] — one leaf-unit call, not a
+         512-page sweep — and zero tracker residue. Placed inside the
+         existing test so the module stays at 12 #[test] fns (a 13th
+         would re-break F-1's re-aimed cell).
+         defect_n_w6glm_rev4_leaf_unwind_runtime_leg greens on the
+         needle; corr pin f4_leaf_unwind_is_one_leaf_unit re-derives
+         the sweep in-model.
+SCOPE: kernel/src/cap/space.rs (+5 LoC — gmem_map_range /// doc block
+       A-D1-9 leaf-arm clause; doc/comment only, kernel-internal,
+       unwatched — zero wire drift), lane pin file
+       kernel/tests/r01a-host/src/r_w6_gmem_large_map.rs (empty-head
+       leg tightened + FAIL_AFTER/UNWIND_TRACE leg inside
+       leaf_arm_refusals; rows, 496 -> 504 census cell re-aimed in
+       place; 9 TEST_LOCK.lock().unwrap() sites hardened to
+       unwrap_or_else(|e| e.into_inner())), rev pin file
+       r_rev_w6_gmem_large_map.rs (rows, 497 -> 504 census cell
+       re-aimed in place; 5 TEST_LOCK sites hardened — the rev
+       sidecar's documented poison-cascade artifact), corr pins
+       kernel/tests/r01a-host/src/r_corr_w6_gmem_large_map.rs (9
+       tests) + sorted MODS/ROWS inserts + END pub mod decl +
+       kernel_loc arm `155_214` (tip's live arm first per merge
+       convention), docs/ring0/R0_14_TCB_STATEMENT.md (`cap/`
+       15,966->16,056, `syscall/` 9,859->9,867, top-level
+       6,285->6,341, `**total**` 155,060->155,214 at merged+corr live
+       recount under the corr Re-aim arms + provenance tails),
+       TRACK-U END row + impl/rev Evidence amends +
+       w6-gmem-large-map pins-cell re-aim, docs/reviews addendum +
+       lane doc + this sidecar.
+       Other lanes' census literals drift at this head —
+       integrator-owned expected-red, classified not chased (the
+       integrator's sweep owns them): the merge took --theirs on all
+       129 literal-only pin-file conflicts (their census literals
+       carry the integration lineage; merged truth is a third value
+       anyway) and resolved the 4 structural files by union —
+       TRACK-U rows trunk-then-branch (501->503 at merge, +1 corr =
+       504), ABI-FREEZE §13 + manifest rows unioned ordered
+       A-D1-8 then A-D1-9, lib.rs sorted-list unions + END decls
+       trunk-then-branch then the corr decl at END.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7133 passed; 300 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 7.64s
+  — all 300 failures are integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals; e.g. corr-w6-sf-dma-program's
+    `rows, 501` literal now reads 504). Own-lane pins green:
+    r_w6_gmem_large_map: 12/12 ok; r_rev_w6_gmem_large_map: 11/11 ok
+    incl. all 4 defect_n_w6glm_* pins flipped green;
+    r_corr_w6_gmem_large_map: 9/9 ok (evidence_and_bookkeeping
+    re-run after this sidecar landed — see re-run tail below).
+    The w6 lane pins' `.lock().unwrap()` sites were hardened to
+    `unwrap_or_else(|e| e.into_inner())` — the rev sidecar's
+    documented TEST_LOCK poison-cascade artifact (a panicking pin on
+    another lane can no longer kill this lane's lock-holders; model
+    state is re-initialized per test by fresh_space).
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ d4863d65cec2): no surface drift (2 new marker(s)
+  recorded)
+  provenance walk: 2 manifest-touching commit(s) since latest gated
+  manifest commit d4863d65cec2
+  PASS (regen provenance @ 7d0fbf3102bf) (amendment-backed drift): 12
+  drifted row(s) covered by 2 new marker(s)
+  PASS (regen provenance @ cf9745e747f5) (amendment-backed drift): 12
+  drifted row(s) covered by 2 new marker(s)
+  PASS: all 2 manifest-touching transition(s) since latest gated
+  manifest commit d4863d65cec2 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.75s
+    (545 warnings — pre-existing classes only; the E0133 dma_domain
+    report is a pre-existing future-incompat warning, not this lane)

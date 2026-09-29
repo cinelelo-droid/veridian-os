@@ -111,7 +111,7 @@
 //! | `SYS_VCPU_SREGS` | vcpu_cptr | op | sreg_id | val_in | — | — | — | 0 (RDX=value, op 0) / MAX |
 //! | `SYS_DEVICE_CFG` | dev_cptr | offset | dir | value | — | — | — | 0 (RDX=dword, dir 0) / MAX |
 //! | `SYS_INTERRUPT_MSI_BIND` | dev_cptr | tbl_idx | notif_cptr | badge | out_slot | — | — | 0 (RDX=msg addr, R8=msg data) / MAX |
-//! | `SYS_SHAREDFRAME_DMA_BIND` | sf_cptr | domain_cptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_SHAREDFRAME_DMA_BIND` | sf_cptr | domain_cptr | bind_perms | — | — | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_DERIVE` | gmem/sf_cptr | dest_cn | dest_slot | gpa_base | len_pages | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_MAP` | sf_cptr | vspace (0=own) | user_vaddr | map_flags | page_idx | — | — | 0 (RDX=hpa) / MAX |
 //! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
@@ -221,6 +221,18 @@
 //! rows and the device↔domain attachment stay (the binding's and the
 //! attach/detach pair's lifecycles, not this door's). Idempotent —
 //! an unprogrammed window returns 0 drained.
+//!
+//! A-D1-10: `SYS_SHAREDFRAME_DMA_BIND`'s RDX arg (previously ignored)
+//! becomes `bind_perms` — a domain-visibility rights word over
+//! `DMA_PERM_READ | DMA_PERM_WRITE`. 0 reproduces the pre-amendment
+//! semantics verbatim (each bound plant plants
+//! `install_perms & (R | W)`); a nonzero word narrows each planted
+//! row to `install_perms & bind_perms` — pure narrowing, never a
+//! widening. Bits outside the mask refuse; an install the ceiling
+//! empties refuses pre-commit; a same-domain re-bind with a strict
+//! subset re-stamps the ceiling (identical stays idempotent; widening
+//! or disjoint refuses). A demote via `SYS_SHAREDFRAME_PROTECT`
+//! narrows the planted domain row in lockstep (empty drops the row).
 //!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -421,26 +433,36 @@ pub const SYS_DEVICE_RESERVED_73: u64 = 73;
 /// Phase 30.2 — architect allocation ratified in PLAN-PHASE30). The
 /// `SYS_DEVICE_RESERVED_73` name stays pinned.
 ///
-/// Walks a caller-owned *window* CNode from `slot_base` — each visited
-/// slot must be a live 4 KiB `Frame` cap (WRITE + valid CDT) — and
-/// commits the maximal contiguous-phys PREFIX run (capped at
-/// `page_count`) into the guest in one translation
-/// (`Npt::map_range_4k`). RDX returns the committed page count; the
-/// caller re-issues at `slot_base += ret`, `gpa_base += ret * 4096` to
-/// cover a window whose backing a shared untyped interleaved — each
-/// call commits ≤1 interval (P30-R5 / DQ-30-5(a)). Scalars in,
-/// scalars out — no user pointer (P30-R4 / DQ-30-2):
+/// Walks a caller-owned *window* CNode from `slot_base` — the 4 KiB
+/// arm: each visited slot must be a live 4 KiB `Frame` cap (WRITE +
+/// valid CDT) — and commits the maximal contiguous-phys PREFIX run
+/// (capped at `page_count`) into the guest in one translation
+/// (`Npt::map_range_4k`). A-D1-9's leaf arm: a head slot holding a
+/// live 2 MiB / 1 GiB `Frame` cap IS the whole commit — one 512- /
+/// 262144-page WB leaf interval (`map_leaf`); the `page_count` vs
+/// window-slots span bound applies to the 4 KiB arm only (a leaf
+/// commit reads exactly the head slot — its covered interior indexes
+/// are don't-care under the same page-indexed convention). RDX
+/// returns the committed page count (the leaf's whole page count on
+/// the leaf arm); the caller re-issues at `slot_base += ret`,
+/// `gpa_base += ret * 4096` to cover a window whose backing a shared
+/// untyped interleaved — each call commits ≤1 interval (P30-R5 /
+/// DQ-30-5(a)). Scalars in, scalars out — no user pointer
+/// (P30-R4 / DQ-30-2):
 ///   RDI = gmem CPtr (WRITE), RSI = window CNode CPtr (WRITE),
-///   RDX = gpa base (4 KiB aligned) → committed pages on success,
+///   RDX = gpa base (4 KiB aligned; leaf-size aligned on the leaf
+///   arm) → committed pages on success,
 ///   R10 = perms (`GMAP_PERM_*`), R8 = page count, R9 = window slot
 ///   base, RAX = 0 / err.
 /// Refusals: empty/non-Frame/non-WRITE window slot, stale cap, or
-/// non-4KiB frame at the visited head → `SYS_ERR_VM_INVALID` /
-/// `SYS_ERR_VM_DENIED`; gpa-range overlap with a committed interval →
-/// `SYS_ERR_VM_INVALID`; window out of cnode bounds / page_count 0 →
-/// `SYS_ERR_VM_INVALID`. All checks precede any backend write; a
-/// mid-map backend failure unwinds the mapped prefix in map-reverse
-/// order.
+/// non-4KiB frame at any visited non-head position →
+/// `SYS_ERR_VM_INVALID` / `SYS_ERR_VM_DENIED`; leaf arm:
+/// `page_count` smaller than the head frame's leaf or a `gpa_base`
+/// that is not leaf-size aligned → `SYS_ERR_VM_INVALID`; gpa-range
+/// overlap with a committed interval → `SYS_ERR_VM_INVALID`; window
+/// out of cnode bounds / page_count 0 → `SYS_ERR_VM_INVALID`. All
+/// checks precede any backend write; a mid-map backend failure
+/// unwinds the mapped prefix in map-reverse leaf-unit order.
 pub const SYS_GMEM_MAP_RANGE: u64 = 73;
 pub const SYS_DEVICE_RESERVED_74: u64 = 74;
 /// `SYS_GMEM_MAP_IOMEM` (A-32-1, row 74 — the passthrough device-page
@@ -570,7 +592,13 @@ pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 /// bound, `SYS_SHAREDFRAME_MAP` installs each plant a domain-side
 /// `DmaMapping` (iova = installed GPA, R|W) — the window's pages
 /// become DMA-visible under the domain's iommu context — and the
-/// window's unmap/destroy cascades release them. RAX = 0 / MAX.
+/// window's unmap/destroy cascades release them. A-D1-10: RDX =
+/// `bind_perms`, the domain-visibility rights word over
+/// `DMA_PERM_READ | DMA_PERM_WRITE` — 0 = unrestricted default, a
+/// nonzero word narrows each planted row to
+/// `install_perms & bind_perms` (pure narrowing; bits outside the
+/// mask refuse; a same-domain strict-subset re-bind re-stamps the
+/// ceiling). RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DMA_BIND: u64 = 79;
 
 /// ADR-0013 (exit-status channel): read and consume a dead thread's

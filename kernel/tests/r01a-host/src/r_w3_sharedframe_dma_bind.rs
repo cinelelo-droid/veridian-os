@@ -202,7 +202,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
+            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -233,7 +233,7 @@ mod tests {
 
         // The door records the binding on the object, generation-exact.
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
         assert_eq!(sf.dma_binding(), Some(dom_handle));
@@ -241,14 +241,14 @@ mod tests {
 
         // Same-domain re-bind is idempotent.
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("idempotent re-bind");
 
         // A different LIVE domain refuses.
         let (_dom2_id, dom2_cptr, dom2_handle) =
             minted_domain(&mut space, root, destination, 11);
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr),
+            space.sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::InvalidMapping(_))
         ));
 
@@ -260,7 +260,7 @@ mod tests {
             .test_insert_cap(destination, 12, ro_sf)
             .expect("read-only sf cap");
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, dest_cptr(12), dom_cptr),
+            space.sharedframe_dma_bind(root_h, dest_cptr(12), dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::CapSpace(_))
         ));
         let dom_cap = space.test_slot_cap(destination, 10).unwrap();
@@ -270,26 +270,26 @@ mod tests {
             .test_insert_cap(destination, 13, ro_dom)
             .expect("grant-only domain cap");
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dest_cptr(13)),
+            space.sharedframe_dma_bind(root_h, sf_cptr, dest_cptr(13), 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::CapSpace(_))
         ));
         // A non-domain cap refuses (frame cap at root slot FRAME_SLOT).
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, FRAME_SLOT as u64),
+            space.sharedframe_dma_bind(root_h, sf_cptr, FRAME_SLOT as u64, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::CapSpace(_))
         ));
         // A non-sharedframe cap refuses (gmem at destination slot 8).
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, gmem_cptr, dom_cptr),
+            space.sharedframe_dma_bind(root_h, gmem_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::CapSpace(_))
         ));
         // Unresolvable cptrs refuse.
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, dest_cptr(20), dom_cptr),
+            space.sharedframe_dma_bind(root_h, dest_cptr(20), dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::CapSpace(_))
         ));
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dest_cptr(21)),
+            space.sharedframe_dma_bind(root_h, sf_cptr, dest_cptr(21), 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::CapSpace(_))
         ));
 
@@ -297,7 +297,7 @@ mod tests {
         // to a live domain replaces it.
         space.test_free_dma_domain(dom_id);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("re-bind onto live domain after stale");
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
         assert_eq!(sf.dma_binding(), Some(dom2_handle));
@@ -320,7 +320,7 @@ mod tests {
             .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
             .expect("install before bind");
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr),
+            space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
             Err(VmmError::InvalidMapping(_))
         ));
     }
@@ -339,7 +339,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, dom_handle) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
 
@@ -402,7 +402,7 @@ mod tests {
         let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -433,7 +433,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -467,7 +467,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         let pt = || {
@@ -565,7 +565,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -606,7 +606,7 @@ mod tests {
         let disp = flat(&read_anchor(MOD_RS));
         for needle in [
             "abi::SYS_SHAREDFRAME_DMA_BIND=>{",
-            "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi)",
+            "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi,frame.rdx)",
             "abi::SYS_SHAREDFRAME_PROTECT=>{",
         ] {
             assert!(disp.contains(needle), "dispatch missing {needle}");

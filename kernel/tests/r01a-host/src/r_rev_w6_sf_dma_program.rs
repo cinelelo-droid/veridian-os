@@ -267,7 +267,7 @@ mod tests {
         ));
         // Bound but unstamped — attach is the only DID provenance.
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         assert!(matches!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
@@ -283,7 +283,7 @@ mod tests {
         // object programs only after its own stamp.
         let (dom2_id, dom2_cptr, _dh2) = minted_domain(&mut space, root, destination, 12);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("rebind to live domain");
         stamped(&mut space, dom2_id);
         assert_eq!(
@@ -305,7 +305,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
@@ -373,7 +373,7 @@ mod tests {
             "crate::iommu::attach_and_program_device(did,bdf)",
             "domain.iommu_domain.is_some()&&programmed_device.is_none()",
             "install.leaf_pagesasu64*4096",
-            "write:(install.map_flags&crate::syscall::FRAME_MAP_WRITE)!=0",
+            "(install.map_flags&crate::syscall::FRAME_MAP_WRITE)!=0" /* Re-aim (merge-w7-dma-bind-perms): consult-first fallback leg */,
             // The sibling doors' generation-exact backing consult —
             // the convention F-1 names as the fix shape.
             "slot_matches_handle(CapType::Frame,m.frame)",
@@ -404,15 +404,15 @@ mod tests {
     }
 
     /// (d) Census cells verified live: the manifest reproduces
-    /// byte-identical (`arms = 84`/`members = 86` —
+    /// byte-identical (`arms = 83`/`members = 85` —
     /// `tools/freeze_manifest.py` re-emit matched at this head), and
     /// the claim-row shape `DmaMapping{perms}` exists for F-2's pin.
     #[test]
     fn verified_census_cells() {
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 84", /* Re-aim (w7-sf-dma-unbind): +1 dispatch arm */
-            "members = 86", /* Re-aim (w7-sf-dma-unbind): +1 arm member */
+            "arms = 83",
+            "members = 85",
             "SYS_SHAREDFRAME_DMA_PROGRAM",
         ] {
             assert!(manifest.contains(needle), "manifest missing {needle}");
@@ -474,7 +474,7 @@ mod tests {
         let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -565,7 +565,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -656,7 +656,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 502 /* Re-aim (w7-sf-dma-unbind): +1 TRACK-U END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
+            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

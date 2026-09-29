@@ -6599,7 +6599,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // pages committed (the maximal contiguous prefix run — the
             // caller re-issues at slot_base += ret to cover the rest).
             // Each call commits at most one interval-compact tracker
-            // entry (P30-R5 / DQ-30-5(a)).
+            // entry (P30-R5 / DQ-30-5(a)).  A-D1-9: a head slot holding
+            // a 2 MiB / 1 GiB Frame cap IS the whole commit — one
+            // 512- / 262144-page leaf interval; the arm lives inside
+            // gmem_map_range (cap/space.rs), this arm's wire shape is
+            // unchanged.
             let caller_root = match current_cspace_root() {
                 Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
@@ -7096,7 +7100,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // CPtr (WRITE) — bind the window into the domain; its
             // SYS_SHAREDFRAME_MAP installs then plant domain-side
             // DmaMapping rows (iova = installed GPA, R|W), released by
-            // the window's unmap/destroy cascades.
+            // the window's unmap/destroy cascades. A-D1-10: RDX =
+            // bind_perms — the domain-visibility rights word (0 =
+            // unrestricted R|W; nonzero narrows each planted row to
+            // `install_perms & bind_perms`).
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_handle(),
                 Err(err) => {
@@ -7108,7 +7115,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.sharedframe_dma_bind(caller_root, frame.rdi, frame.rsi) {
+            match space.sharedframe_dma_bind(caller_root, frame.rdi, frame.rsi, frame.rdx) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!(
