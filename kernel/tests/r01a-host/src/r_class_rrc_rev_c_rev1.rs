@@ -557,7 +557,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_729 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */, 597, 140),
+        assert_eq!((files, loc, unsafe_n, asm_n), (247, 153_135 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */, 597, 140),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

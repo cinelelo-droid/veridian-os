@@ -143,8 +143,8 @@ mod tests {
 
     /// Reserved and named-not-consumed rows that must never be
     /// emitted by a wrapper — the audit's trap class. 67–69 are
-    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`); 79 is
-    /// reserved-typed too (Re-aim (a-shared-corr): F-SHARED-1-2 —
+    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`); rows 78 and 79
+    /// are armed at A-D1-4/A-D1-3 (Re-aim (a-shared-corr): F-SHARED-1-2 —
     /// same claim ⇒ same shape; Re-aim (merge-w2-vcpu-sregs-72): 72
     /// consumed by A-30-1 SYS_VCPU_SREGS; Re-aim
     /// (w3-sharedframe-protect): 78 armed by A-D1-4

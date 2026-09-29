@@ -131,7 +131,7 @@ mod tests {
         assert!(successor_admits("| echo-bounds |"));
         assert_eq!(
             ledger.lines().filter(|line| line.starts_with("| ")).count(),
-            468 /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
+            471 /* Re-aim (merge-w2-i3b-kvm-intel) */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
         );
     }
 }

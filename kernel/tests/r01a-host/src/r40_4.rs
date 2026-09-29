@@ -42,7 +42,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("reserved "))
             .count();
-        assert_eq!(reserved, 4 /* Re-aim (w3-sharedframe-dma-bind): row 79 implemented */, "manifest must enumerate the 4 reserved rows");
+        assert_eq!(reserved, 3 /* Re-aim (merge-w3-sharedframe-protect): rows 78+79 implemented */, "manifest must enumerate the 4 reserved rows");
         assert!(
             manifest.contains("[amendments") && manifest.contains("[decisions"),
             "manifest must carry the amendment-marker sections"

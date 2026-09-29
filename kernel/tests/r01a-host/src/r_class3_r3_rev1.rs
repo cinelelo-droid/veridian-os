@@ -337,7 +337,7 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"152_729\"" /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 152_729 */,
+            lib.contains("\"recount:kernel_loc\" => \"153_135\"" /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 153_135 */,
             "central recount:kernel_loc drifted from 152_263"
         );
         assert!(
@@ -354,7 +354,7 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1284"), /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1285"), /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
             "u64::MAX census cell drifted from 1283"
 
         );

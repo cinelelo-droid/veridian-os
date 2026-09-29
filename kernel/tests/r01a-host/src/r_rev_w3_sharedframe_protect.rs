@@ -221,7 +221,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 462 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
+            rows, 471 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
             /* +1 END row over the lane head's 460 */
             "TRACK-U `| ` census drifted"
         );
@@ -713,9 +713,12 @@ mod tests {
         let flat_mod = flat(&read_anchor(MOD_RS));
         // Alternation re-aimed: only 79 keeps the typed refusal.
         assert!(
-            flat_mod.contains("crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{")
+            !flat_mod.contains("crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{")
                 && !flat_mod.contains(
                     "SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79"
+                )
+                && flat_mod.contains(
+                    "crate::syscall::abi::SYS_DMA_RESERVED_67|crate::syscall::abi::SYS_DMA_RESERVED_68|crate::syscall::abi::SYS_DMA_RESERVED_69=>{"
                 ),
             "reserved alternation still carries row 78 or lost row 79"
         );

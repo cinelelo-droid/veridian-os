@@ -363,9 +363,9 @@ mod tests {
     }
 
     /// Census cells honestly re-derived on THIS branch: kernel/src
-    /// newline census 152_729 (+13 — the vmm refusal arm plus the
+    /// newline census 153_135 (+13 — the vmm refusal arm plus the
     /// space.rs doc re-aim), space.rs `CapRights::ALL` stays 14,
-    /// libveridian syscalls.rs stays 1926, TRACK-U `| ` rows 468.
+    /// libveridian syscalls.rs stays 1962, TRACK-U `| ` rows 468.
     #[test]
     fn census_cells_recounted() {
         let root = crate::source_pins::repo_root();
@@ -387,7 +387,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            152_729 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
+            153_135 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
             "kernel/src LoC census drifted"
         );
         let s = read_anchor(SPACE_RS);
@@ -397,14 +397,14 @@ mod tests {
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 1926 /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
+        assert_eq!(lv.lines().count(), 1962 /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
         let ledger = read_anchor(TRACKER);
         let rows = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 468 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 471 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
     }

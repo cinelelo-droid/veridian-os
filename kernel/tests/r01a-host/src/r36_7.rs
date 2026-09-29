@@ -198,7 +198,7 @@ mod tests {
             "DQ-33-4's pt-shadow excision is lifted",
             "readback=0x80018411",
             "re-arms the vector's binding",
-            "67–69, 79, 84+", /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — deferred band re-scoped */
+            "67–69, 84+", /* Re-aim (merge-w3-sharedframe-protect): 78+79 armed — reserved set is 67–69 */ /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — deferred band re-scoped */
         ] {
             assert!(
                 abi.contains(needle),

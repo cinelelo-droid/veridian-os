@@ -172,7 +172,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 462 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 471 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -568,10 +568,11 @@ mod tests {
         let protect_at = pos(&flat_mod, "abi::SYS_SHAREDFRAME_PROTECT=>{");
         let wild_at = pos(&flat_mod, "_=>{crate::serial_println!(\"[SYSCALL]Unknownsyscall");
         assert!(unmap_at < protect_at && protect_at < wild_at);
-        assert!(pos(&flat_mod, "crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{") > 0);
+        assert!(!flat_mod.contains("crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"));
         assert!(
-            !flat_mod.contains("SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79"),
-            "reserved alternation still carries row 78"
+            !flat_mod.contains("SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79")
+                && !flat_mod.contains("crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{"),
+            "reserved alternation still carries a device-reserved row"
         );
         let flat_space = flat(&read_anchor(SPACE_RS));
         for needle in [

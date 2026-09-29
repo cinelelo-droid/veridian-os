@@ -24,7 +24,8 @@ mod tests {
     const POLICY_MD: &str = "docs/ring0/ABI_POLICY.md";
 
     /// The freeze artifact exists and declares the frozen set's shape:
-    /// 75 implemented rows (0–67, 70–77 — A-30-1 armed 72), 4 reserved-typed
+    /// 75 implemented rows (0–67, 70–77 — A-30-1 armed 72, A-D1-4 armed 78,
+    /// A-D1-3 armed 79), 3 reserved-typed
     /// (67–69 + 79 → `SYS_ERR_DMA_UNSUPPORTED`).
     /// Re-aim (a-shared-corr): F-SHARED-1-2 armed the three
     /// declared-but-unimplemented device rows at the typed refusal, the
@@ -42,7 +43,7 @@ mod tests {
             "SYS_ERR_DMA_UNSUPPORTED",
             "u64::MAX",
             "0 dead rows",
-            "90 `pub const SYS_*` names over 83 rows", /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */
+            "93 `pub const SYS_*` names over 84 rows", /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */ /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */
             "89 `pub const SYS_*` names over 83 rows", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
             "84 dispatch arm-pattern members", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
             "87 `pub const SYS_*` names over 80 rows",

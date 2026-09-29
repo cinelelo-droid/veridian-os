@@ -12,7 +12,7 @@
 //! (0–66, 70, 71, 73–77); 3 reserved-typed (67–69 →
 //! `SYS_ERR_DMA_UNSUPPORTED` via the alternation arm); 3
 //! reserved-unknown — Re-aim (a-shared-corr): F-SHARED-1-2 moved
-//! 72, 78, 79 to the typed `SYS_ERR_DMA_UNSUPPORTED` refusal
+//! armed at A-30-1/A-D1-4/A-D1-3 — reserved rows are 67–69 alone
 //! (same claim ⇒ same shape as 67–69; the `_` tail now only owns
 //! ≥80/undeclared); 6 dual-named
 //! rows (71, 73–77 `SYS_DEVICE_RESERVED_*` aliases); 2
@@ -74,7 +74,7 @@ mod tests {
     /// freeze's machine tripwire.
     /// Re-aim (exit-status-1): ADR-0013 adjoined row 80
     /// `SYS_TCB_EXIT_STATUS` — the served set is now 81 members over
-    /// 81 distinct rows (the reserved alternation at 72/78/79
+    /// 81 distinct rows (the reserved alternation at 67/68/69
     /// unchanged).
     #[test]
     fn dispatch_arm_set_is_the_frozen_77() {
@@ -112,7 +112,7 @@ mod tests {
             "SYS_DMA_ATTACH_DEVICE", "SYS_DMA_DETACH_DEVICE",
             "SYS_DMA_RESERVED_67", "SYS_DMA_RESERVED_68",
             "SYS_DMA_RESERVED_69", "SYS_VCPU_SREGS", /* Re-aim (merge-w2-vcpu-sregs-72): A-30-1 armed row 72 — member now the served door */
-            "SYS_DEVICE_RESERVED_78",
+            "SYS_SHAREDFRAME_PROTECT", /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 armed row 78 — member now the served door */
             "SYS_SHAREDFRAME_DMA_BIND", /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 armed row 79 — member now the served door */
             "SYS_DEVICE_CLAIM",
             "SYS_INTERRUPT_MSI_BIND", "SYS_DEVICE_CFG",
@@ -129,7 +129,7 @@ mod tests {
     }
 
     /// Re-aim (a-shared-corr): F-SHARED-1-2 — the declared-but-
-    /// unimplemented row `SYS_DEVICE_RESERVED_78` sits at arm position
+    /// row `SYS_DEVICE_RESERVED_78` alias const stays — its arm is gone (A-D1-4 armed 78); before the arm it sat
     /// in the typed-refusal arm (same claim ⇒ same shape as the
     /// 67–69 arm; Re-aim (merge-w2-vcpu-sregs-72): A-30-1 consumed row
     /// 72 for the real SYS_VCPU_SREGS arm — it left the reserved
@@ -140,10 +140,26 @@ mod tests {
     fn reserved_unknown_rows_stay_unarmed() {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
-        for name in ["SYS_DEVICE_RESERVED_78"] {
+        for name in [
+            "SYS_DMA_RESERVED_67",
+            "SYS_DMA_RESERVED_68",
+            "SYS_DMA_RESERVED_69",
+        ] {
             assert!(
                 members.iter().any(|m| m == name),
                 "{name} lost its typed-refusal arm"
+            );
+        }
+        for name in ["SYS_DEVICE_RESERVED_78"] {
+            assert!(
+                !members.iter().any(|m| m == name),
+                "{name} still parked in the reserved alternation"
+            );
+        }
+        for name in ["SYS_DEVICE_RESERVED_79"] {
+            assert!(
+                !members.iter().any(|m| m == name),
+                "{name} still parked in the reserved alternation"
             );
         }
         // The arm returns the reserved-typed code, not the `_` tail's
@@ -152,7 +168,7 @@ mod tests {
         let kf: String = src.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
             kf.contains(
-                "crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{"
+                "crate::syscall::abi::SYS_DMA_RESERVED_67|crate::syscall::abi::SYS_DMA_RESERVED_68|crate::syscall::abi::SYS_DMA_RESERVED_69=>{"
             ),
             "the 78 typed-refusal arm moved"
         );
@@ -176,9 +192,10 @@ mod tests {
         }
     }
 
-    /// The reserved-typed arms: `SYS_DMA_RESERVED_{67,68,69}` and
-    /// `SYS_DEVICE_RESERVED_78` (Re-aim (a-shared-corr): F-SHARED-1-2;
-    /// Re-aim (w3-sharedframe-dma-bind): A-D1-3 armed 79) share typed
+    /// The reserved-typed arms: `SYS_DMA_RESERVED_{67,68,69}` alone
+    /// (Re-aim (a-shared-corr): F-SHARED-1-2; Re-aim
+    /// (w3-sharedframe-dma-bind): A-D1-3 armed 79; Re-aim
+    /// (merge-w3-sharedframe-protect): A-D1-4 armed 78) share typed
     /// arms returning
     /// `SYS_ERR_DMA_UNSUPPORTED` — a different fail-closed code than
     /// the `_`-arm rows, pinned verbatim.
@@ -195,16 +212,16 @@ mod tests {
             window.contains("SYS_ERR_DMA_UNSUPPORTED"),
             "reserved arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window}"
         );
-        // The 78 arm is the same shape (Re-aim a-shared-corr;
-        // re-aim w3-sharedframe-dma-bind — 79 armed at A-D1-3).
+        // The 67|68|69 alternation keeps the same refusal shape —
+        // the lone reserved arm left (A-D1-3/A-D1-4 armed 79/78).
         let arm2 = lines
             .iter()
-            .position(|l| l.contains("SYS_DEVICE_RESERVED_78 => {"))
-            .expect("the 78 typed-refusal arm must exist");
-        let window2: String = lines[arm2..arm2 + 6].join("\n");
+            .position(|l| l.contains("SYS_DMA_RESERVED_67"))
+            .expect("the 67|68|69 typed-refusal arm must exist");
+        let window2: String = lines[arm2..arm2 + 8].join("\n");
         assert!(
             window2.contains("SYS_ERR_DMA_UNSUPPORTED"),
-            "78 arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window2}"
+            "67|68|69 arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window2}"
         );
     }
 
@@ -308,7 +325,7 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 92 /* Re-aim (w3-sharedframe-dma-bind): +1 — A-D1-3 row 79 twin */ /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
+        assert_eq!(total, 93 /* Re-aim (merge-w3-sharedframe-protect): +1 — A-D1-4 row 78 twin */ /* Re-aim (w3-sharedframe-dma-bind): +1 — A-D1-3 row 79 twin */ /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
         assert_eq!(rows.len(), 84 /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (exit-status-1) */, "distinct rows");
         for r in 0..=83u64 /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ /* Re-aim (exit-status-1) */ {
             assert!(rows.contains_key(&r), "row {r} missing");
@@ -318,7 +335,7 @@ mod tests {
             .filter(|(_, v)| v.len() == 2)
             .map(|(r, _)| *r)
             .collect();
-        assert_eq!(dual, vec![71, 72, 73, 74, 75, 76, 77, 79]); // Re-aim (w3-sharedframe-dma-bind): row 79 armed, kept RESERVED_79 alias // Re-aim (merge-w2-vcpu-sregs-72): row 72 armed, both twins
+        assert_eq!(dual, vec![71, 72, 73, 74, 75, 76, 77, 78, 79]); // Re-aim (merge-w3-sharedframe-protect): row 78 armed, kept RESERVED_78 alias // Re-aim (w3-sharedframe-dma-bind): row 79 armed, kept RESERVED_79 alias // Re-aim (merge-w2-vcpu-sregs-72): row 72 armed, both twins
     }
 
     /// `SyscallFrame` carries no `r11` field — R11 is clobbered by the

@@ -202,7 +202,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 468 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
+            rows, 471 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -607,12 +607,14 @@ mod tests {
         for needle in [
             "abi::SYS_SHAREDFRAME_DMA_BIND=>{",
             "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi)",
-            "crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{",
+            "abi::SYS_SHAREDFRAME_PROTECT=>{",
         ] {
             assert!(disp.contains(needle), "dispatch missing {needle}");
         }
-        // The 78|79 alternation is gone — 79 is armed.
+        // The 78|79 alternation is gone — both armed.
         assert!(!disp.contains(
+            "crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{"
+        ) && !disp.contains(
             "crate::syscall::abi::SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"
         ));
         let space = read_anchor(SPACE_RS);
@@ -650,8 +652,8 @@ mod tests {
     fn census_cells_and_bookkeeping() {
         let freeze = read_anchor(FREEZE_MD);
         for needle in [
-            "90 `pub const SYS_*` names over 83 rows",
-            "4 reserved-typed rows",
+            "93 `pub const SYS_*` names over 84 rows", /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */
+            "3 reserved-typed rows", /* Re-aim (merge-w3-sharedframe-protect): 78 armed by A-D1-4 */
             "w3-sharedframe-dma-bind",
             "A-D1-3",
         ] {

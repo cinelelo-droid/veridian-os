@@ -246,7 +246,7 @@ mod tests {
         for needle in [
             "abi::SYS_SHAREDFRAME_DMA_BIND=>{",
             "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi)",
-            "crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{",
+            "abi::SYS_SHAREDFRAME_PROTECT=>{",
             "SYS_DMA_RESERVED_67|crate::syscall::abi::SYS_DMA_RESERVED_68|crate::syscall::abi::SYS_DMA_RESERVED_69=>{",
             "SYS_ERR_DMA_UNSUPPORTED",
         ] {
@@ -255,8 +255,8 @@ mod tests {
         assert!(
             !disp.contains(
                 "SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"
-            ),
-            "the 78|79 alternation survived the arm of 79"
+            ) && !disp.contains("crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{"),
+            "the device-reserved alternation survived the arms of 78/79"
         );
         let lv = flat(&read_anchor(LIBVERIDIAN));
         for needle in ["fnsharedframe_dma_bind(", "SYS_SHAREDFRAME_DMA_BIND"] {
@@ -777,7 +777,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 468 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* +1 END row over the lane head's 460 */
+            rows, 471 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* +1 END row over the lane head's 460 */
             "TRACK-U row census drifted"
         );
     }

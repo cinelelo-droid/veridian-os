@@ -98,6 +98,7 @@ SYS_VCPU_KICK: u64 = 76
 SYS_DEVICE_RESERVED_77: u64 = 77
 SYS_INTERRUPT_MSI_BIND: u64 = 77
 SYS_DEVICE_RESERVED_78: u64 = 78
+SYS_SHAREDFRAME_PROTECT: u64 = 78
 SYS_DEVICE_RESERVED_79: u64 = 79
 SYS_SHAREDFRAME_DMA_BIND: u64 = 79
 SYS_TCB_EXIT_STATUS: u64 = 80
@@ -409,6 +410,7 @@ SYS_VCPU_KICK: u64 = 76
 SYS_DEVICE_RESERVED_77: u64 = 77
 SYS_INTERRUPT_MSI_BIND: u64 = 77
 SYS_DEVICE_RESERVED_78: u64 = 78
+SYS_SHAREDFRAME_PROTECT: u64 = 78
 SYS_DEVICE_RESERVED_79: u64 = 79
 SYS_SHAREDFRAME_DMA_BIND: u64 = 79
 SYS_TCB_EXIT_STATUS: u64 = 80
@@ -683,7 +685,6 @@ arm SYS_DMA_DOMAIN_GETFAULT
 arm SYS_DMA_ATTACH_DEVICE
 arm SYS_DMA_DETACH_DEVICE
 arm SYS_DMA_RESERVED_67 | SYS_DMA_RESERVED_68 | SYS_DMA_RESERVED_69
-arm SYS_DEVICE_RESERVED_78
 arm SYS_DEVICE_CLAIM
 arm SYS_INTERRUPT_MSI_BIND
 arm SYS_DEVICE_CFG
@@ -692,6 +693,7 @@ arm SYS_SHAREDFRAME_DERIVE
 arm SYS_SHAREDFRAME_MAP
 arm SYS_SHAREDFRAME_UNMAP
 arm SYS_SHAREDFRAME_DMA_BIND
+arm SYS_SHAREDFRAME_PROTECT
 body SYS_SEND sha256:275c3d56f262acd4
 body SYS_RECV sha256:328fc2434c853305
 body SYS_RETYPE sha256:097cdba7095ee6e5
@@ -765,7 +767,6 @@ body SYS_DMA_DOMAIN_GETFAULT sha256:82ee6dec1c4e9908
 body SYS_DMA_ATTACH_DEVICE sha256:c6605e505fae4b3f
 body SYS_DMA_DETACH_DEVICE sha256:064943a40651aeba
 body SYS_DMA_RESERVED_67 | SYS_DMA_RESERVED_68 | SYS_DMA_RESERVED_69 sha256:27e6ec4828974d92
-body SYS_DEVICE_RESERVED_78 sha256:403faebec92ce76b
 body SYS_DEVICE_CLAIM sha256:00938e8f8ac09442
 body SYS_INTERRUPT_MSI_BIND sha256:20574d3c4e21fe58
 body SYS_DEVICE_CFG sha256:7449ebfa9929e77a
@@ -774,6 +775,7 @@ body SYS_SHAREDFRAME_DERIVE sha256:72528598530267a8
 body SYS_SHAREDFRAME_MAP sha256:5a45a3b21a15941d
 body SYS_SHAREDFRAME_UNMAP sha256:00e8f57ce1385360
 body SYS_SHAREDFRAME_DMA_BIND sha256:a2d6bbeb5503c803
+body SYS_SHAREDFRAME_PROTECT sha256:3ac2a6a31e7d36be
 tail SYS_RETYPE -> u64::MAX
 tail SYS_CNODE_COPY -> u64::MAX
 tail SYS_FRAME_MAP -> u64::MAX
@@ -1538,7 +1540,6 @@ row 77 = SYS_INTERRUPT_MSI_BIND (A-36-2) | RDI=device, RSI=table index, RDX=noti
 reserved 67 = SYS_DMA_RESERVED_67 — named for A-37-1 SYS_DMA_DOMAIN_SET_NOTIFY | SYS_ERR_DMA_UNSUPPORTED (MAX-6) | keep-reserved verbatim; allocate only via A-37-1
 reserved 68 = SYS_DMA_RESERVED_68 | MAX-6 | keep-reserved verbatim
 reserved 69 = SYS_DMA_RESERVED_69 | MAX-6 | keep-reserved verbatim
-reserved 78 = SYS_DEVICE_RESERVED_78 | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr
 
 [feature-matrix docs/ring0/ABI-FREEZE-1.0.md §5]
 virtio absent | 40–48 | u64::MAX (arm absent)
@@ -1551,7 +1552,7 @@ vspace-map-anon absent | 39 | u64::MAX (cfg-paired arm)
 no vCPU backend built | 50–59 | SYS_ERR_VM_* typed verdicts (runtime, arm unconditional)
 
 [wires docs/ring0/ABI-FREEZE-1.0.md §7]
-syscall_abi.rs (const twin) | frozen | — | 89 SYS_* names / 83 rows; error band MAX-1..=MAX-18; VCPU_REG_* 0–19; CAP_TYPE_* 0–18; rights bits; AGENT_MEM_UNTYPED_SLOTS
+syscall_abi.rs (const twin) | frozen | — | 92 SYS_* names / 84 rows; error band MAX-1..=MAX-18; VCPU_REG_* 0–19; CAP_TYPE_* 0–18; rights bits; AGENT_MEM_UNTYPED_SLOTS
 d3_contract.rs (D3 device ops) | frozen at v1 | served v1 | ops 0x30–0x39 {HELLO, LOAD_RANGE, CHUNK, STORE_CHUNK, STORE_RANGE, DONE, ACK, ERR, NEXT, CLOSE}; A-31-BLK v1.1 semantics
 d3_contract.rs (D3_VFS ops) | frozen at v2 | window [1,2] | ops 0x40–0x4B + typed D3_OP_ERR | (code<<32); D3_VFS_ERR_* 1..=13; D3_VFS_ATTR_* attr alphabet (tmpfs-exec); D3_VFS_MAX_SESSIONS=4, D3_VFS_MAX_FDS=8 (A-U6-VFS v2)
 d3_session.rs | frozen (D3-adjacent) | — | multi-session table discipline: bind/find/release, per-session fds[8] + pull cursor; internals contract-internal
@@ -1572,7 +1573,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:e7a6cc8fdcb3ec92
+§2 sha256:385992fa30ed1451
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1582,7 +1583,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 §9 sha256:4673221798c2cde7
 §10 sha256:cd22b14a819d55ad
 §11 sha256:421e66726ab8df91
-§12 sha256:1ecd04f707010a89
+§12 sha256:d35bceb067bad979
 §13-prose sha256:4738cf46713911dd
 
 [amendments docs/ring0/ABI-FREEZE-1.0.md §13]
@@ -1624,6 +1625,7 @@ cnode-gates-d1 (d-CG-1 corrective — cap-gated policy doors) | corr/cnode-gates
 a-30-1 (A-30-1 SYS_VCPU_SREGS consumed at the first K-capable phase) | feat/w2-vcpu-sregs-72 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_VCPU_SREGS 72 adjoined beside the kept SYS_DEVICE_RESERVED_72 alias; VCPU_SREGS_OP_READ 0/VCPU_SREGS_OP_WRITE 1; the VCPU_SREG_* sreg-id space adjoined 19–58 (VCPU_SREG_ES_SEL, VCPU_SREG_CS_SEL, VCPU_SREG_SS_SEL, VCPU_SREG_DS_SEL, VCPU_SREG_FS_SEL, VCPU_SREG_GS_SEL, VCPU_SREG_LDTR_SEL, VCPU_SREG_TR_SEL, VCPU_SREG_ES_BASE, VCPU_SREG_CS_BASE, VCPU_SREG_SS_BASE, VCPU_SREG_DS_BASE, VCPU_SREG_FS_BASE, VCPU_SREG_GS_BASE, VCPU_SREG_LDTR_BASE, VCPU_SREG_TR_BASE, VCPU_SREG_ES_LIMIT, VCPU_SREG_CS_LIMIT, VCPU_SREG_SS_LIMIT, VCPU_SREG_DS_LIMIT, VCPU_SREG_FS_LIMIT, VCPU_SREG_GS_LIMIT, VCPU_SREG_LDTR_LIMIT, VCPU_SREG_TR_LIMIT, VCPU_SREG_ES_AR, VCPU_SREG_CS_AR, VCPU_SREG_SS_AR, VCPU_SREG_DS_AR, VCPU_SREG_FS_AR, VCPU_SREG_GS_AR, VCPU_SREG_LDTR_AR, VCPU_SREG_TR_AR, VCPU_SREG_GDTR_BASE, VCPU_SREG_GDTR_LIMIT, VCPU_SREG_IDTR_BASE, VCPU_SREG_IDTR_LIMIT, VCPU_SREG_CR0, VCPU_SREG_CR3, VCPU_SREG_CR4, VCPU_SREG_EFER) at VCPU_REG_END with VCPU_SREG_END 59, both twins, plus the //! register-map row. kernel/src/syscall/mod.rs — the SYS_VCPU_SREGS dispatch arm adjoined (RDI=vcpu WRITE, RSI=op, RDX=sreg_id, R10=value; 0 + RDX=value on op 0) and the reserved alternation re-aimed SYS_DEVICE_RESERVED_72/78/79 → SYS_DEVICE_RESERVED_78/79 (arm+body membership drift; the refusal body is unchanged). kernel/src/cap/space.rs — the vcpu_sregs door adjoined (non-watched, twin of vcpu_regs' cap gate). kernel/src/vm.rs, kernel/src/arch/x86_64/{vmx,vmxrun,svm}.rs, libveridian/src/syscalls.rs, vmm_smoke/src/main.rs, tools/run-w2-sregs-kvm.sh — implementation/evidence legs (non-watched). docs/ring0/decisions/A-30-1-VCPU-SREGS.md adjoined; the freeze doc ABI-FREEZE-1.0.md — §2 census, §3 row 72, §4 reserved-table line, §12 count + the doc-hash row for this amendment | §8 amendment — the A-30-1 named-not-consumed slot consumed: row 72 leaves the typed reserved arm for a served door; wire shape is the row-71 scalar map (same arg/out/error/auth classes — parked non-dying Vcpu+WRITE, scalars only, no user pointer); the sreg-id space is the closed-extensible append DQ-30-1/DQ-31-3 staged at VCPU_REG_END — no existing row's wire shape changed
 w3-sharedframe-2mib (A-D1-2 SharedFrame 2 MiB-backed window installs — second D-1 slice) | feat/w3-sharedframe-2mib | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SHAREDFRAME_MAP_HUGE 1<<3 const rows adjoined beside FRAME_MAP_WC (deliberately outside FRAME_MAP_KNOWN_BITS — sibling doors keep refusing bit 3), the SYS_SHAREDFRAME_MAP doc rows re-aimed, //! A-D1-2 note adjoined. kernel/src/syscall/mod.rs — unchanged (the row-82 arm shape is stable; reserved row 67 untouched, no SYS_SHAREDFRAME_MAP2). kernel/src/cap/space.rs — sharedframe_map's huge leg: 2 MiB-aligned window position + 512-page extent inside the window + contiguous non-UC gmem resolution + live FRAME_OBJECT_SIZE_BITS_2M backing + one map_huge_page PD-PS leaf + the same paired FrameMapping/SharedInstall records keyed at the leaf base (kernel-internal, unwatched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — deferred-ledger row re-scoped. docs/ring0/decisions/A-D1-2-SHAREDFRAME-2MIB-WINDOWS.md + the doc-hash row for this amendment | §8 amendment — a previously-refused map_flags bit gains defined semantics on served row 82: set, the map door installs ONE 2 MiB PD-PS leaf (map_huge_page) plus the dual records instead of one 4 KiB PTE, gated on 2 MiB-aligned gpa + vaddr, extent-in-window, contiguous non-UC committed backing, and a live 2 MiB FrameObject; flag absent ⇒ 4 KiB semantics byte-identical — dispatch census (arms = 81, members = 84) and every other row's wire shape unchanged
 w3-sharedframe-dma-bind (A-D1-3 SharedFrame DMA-domain binding — the A-D1-1 named deferred item) | feat/w3-sharedframe-dma-bind | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_SHAREDFRAME_DMA_BIND 79 adjoined beside the kept SYS_DEVICE_RESERVED_79 alias (const rows + //! register-map row + the A-D1-3 note + the reserved-rows no-args line re-aimed to 67–69 and 78). kernel/src/syscall/mod.rs — one new dispatch match arm/body row (SYS_SHAREDFRAME_DMA_BIND → space.sharedframe_dma_bind, RDI=sf cptr, RSI=domain cptr) in previously reserved-arm space; the reserved alternation re-aimed SYS_DEVICE_RESERVED_78/79 → SYS_DEVICE_RESERVED_78 alone (arm+body membership drift; the refusal body is unchanged; match-site count unchanged). kernel/src/cap/space.rs — SharedDmaInstall record on SharedInstall, SharedFrameObject.dma_binding + accessors, the sharedframe_dma_bind door body, sharedframe_map's bound consult/commit legs (DmaMapping{iova=gpa, frame_ref, len=4096, R+W} + dma_ref_count), drop_shared_dma_record on the install-sweep path (kernel-internal, unwatched). libveridian/src/syscalls.rs — sharedframe_dma_bind wrapper (implementation leg, non-watched). docs/ring0/decisions/A-D1-3-SHAREDFRAME-DMA-BIND.md adjoined; the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells (implemented-row enumeration, reserved-typed 5→4, SYS_* names 89→90 over 83 rows, dispatch member note) + §4 reserved-table row-79 removal + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row on previously reserved row 79 (the kept SYS_DEVICE_RESERVED_79 alias preserves the dual-name convention): a SharedFrame window bound into a DmaDomain makes every SYS_SHAREDFRAME_MAP commit also plant a domain-side DmaMapping (iova = installed GPA, R+W) plus the paired dma_ref_count — installs become DMA-visible under the domain's claim ledger; the window's unmap/destroy cascades release exactly the rows they planted, generation-exact. Door discipline: sf cap WRITE + domain cap WRITE (A16-D-5 — GRANT alone is never sufficient to mutate a domain); binding precedes installation; sticky binding — same-domain idempotent, different-live refuses, dead/recycled re-binds
+w3-sharedframe-protect (A-D1-4 SYS_SHAREDFRAME_PROTECT — the SharedFrame protect door) | feat/w3-sharedframe-protect | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_SHAREDFRAME_PROTECT 78 adjoined beside the kept SYS_DEVICE_RESERVED_78 alias, plus the //! register-map row and the reserved-row note. kernel/src/syscall/mod.rs — the SYS_SHAREDFRAME_PROTECT dispatch arm adjoined (RDI=SharedFrame+WRITE, RSI=window gpa_base, RDX=new FRAME_MAP_* rights in / installs re-protected out) and the reserved alternation re-aimed SYS_DEVICE_RESERVED_78/79 → SYS_DEVICE_RESERVED_79 (arm+body membership drift; the refusal body is byte-identical). kernel/src/cap/space.rs — the sharedframe_protect door + SharedInstall.gpa + paired-record rewrite helpers (non-watched). libveridian/src/syscalls.rs — the sharedframe_protect wrapper (non-watched). docs/ring0/decisions/A-D1-4-SHAREDFRAME-PROTECT.md adjoined; the freeze doc ABI-FREEZE-1.0.md — §2 census, §4 reserved-table row-78 line removed, §7 syscall_abi.rs verdict cell, §12 count + the doc-hash row for this amendment | §8 amendment — the A-D1-1 named out-of-scope item consumed: row 78 leaves the typed reserved arm for a served demote-only door — tighten the rights of one window page's LIVE installs (write→read downgrade; widening refused before any PTE or record is touched); the consult/pending-shootdown legs are the A-D1-1 sweep verbatim; every other row's wire shape unchanged
 
 [decisions docs/ring0/decisions]
 A-30-1-MERGE-DOC-REBAKE.md sha256:2e5ea9178d7cd2fe
@@ -1632,6 +1634,8 @@ A-D1-1-MERGE-DOC-REBAKE.md sha256:62af24b7a46f33bb
 A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md sha256:7d2a02922b851910
 A-D1-2-SHAREDFRAME-2MIB-WINDOWS.md sha256:fa5b1f13cc4cad5e
 A-D1-3-SHAREDFRAME-DMA-BIND.md sha256:e1f28974f40177d6
+A-D1-4-DOC-REBAKE.md sha256:73588af8a8438e5e
+A-D1-4-SHAREDFRAME-PROTECT.md sha256:bd339f67d29b349d
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
 A-U5-1-ASSIST-EPOCH-TAG.md sha256:3e1ce82d986ff31e

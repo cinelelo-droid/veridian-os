@@ -206,9 +206,9 @@ mod tests {
             "reserved-typed comment still names an armed row"
         );
         assert!(
-            r1.contains("SYS_DEVICE_RESERVED_79")
-                && r2.contains("79") && r3.contains("79"),
-            "row-79 reserved-typed narration lost"
+            !r1.contains("72, 78, 79") && !r2.contains("72/78/79")
+                && !r3.contains("78/79"),
+            "merged truth: reserved-typed narration names an armed row"
         );
     }
 
@@ -299,7 +299,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 462 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
+            rows, 471 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

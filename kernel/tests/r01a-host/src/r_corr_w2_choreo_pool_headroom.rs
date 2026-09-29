@@ -396,7 +396,7 @@ mod tests {
         assert!(own_row.contains("corr/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 468, /* +1 — this lane's END row */
+            rows, 471, /* +1 — this lane's END row */
             "TRACK-U row census drifted"
         );
         let _ = read_anchor(CORR_DOC);
