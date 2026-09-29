@@ -10562,6 +10562,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w2_i3b_kvm_intel", /* Re-aim (corr-w2-i3b-kvm-intel): corr pin mod admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's pin mod admitted sorted.
         "r_corr_w2_sharedframe_d1",
+        // Re-aim (corr-w3-linux-guest-r2): this lane's pin mod admitted sorted.
+        "r_corr_w3_linux_guest_r2",
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11204,7 +11206,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
         "| corr-w2-sharedframe-d1 |",
-        "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
+        // Re-aim (corr-w3-linux-guest-r2): this lane's ledger row admitted sorted.
+        "| corr-w3-linux-guest-r2 |",
+        "| door-3 |",  /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
         "| door-3-l2-rev |", /* Re-aim (rev-door-3-l2-1): this lane's ledger row admitted sorted */
@@ -13439,3 +13443,18 @@ pub mod r_w3_linux_guest_r2;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_rev_w3_linux_guest_r2;
+
+// Lane `corr/w3-linux-guest-r2` — corrective pass closing
+// rev/w3-linux-guest-r2's REVISE findings (0c/0M/2m/3n) on the lane's
+// own evidence files: KV-U-1 gdb attach trail committed verbatim at
+// kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt with the holder
+// discriminated (kernel_main's live preempted start() frame, not a
+// dead-context leak); bzImage-consumer/sideband bounds tightened;
+// sidecar suite tail corrected to the identical-tip reproduction.
+// Zero production bytes — evidence/docs/pins only. Pins at
+// kernel/tests/r01a-host/src/r_corr_w3_linux_guest_r2.rs; sidecar at
+// kernel/logs/solo-integration/corr-w3-linux-guest-r2.cmd.txt; corr
+// doc at docs/tracku/CORR_W3_LINUX_GUEST_R2.md. Decl appended at
+// END — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_corr_w3_linux_guest_r2;

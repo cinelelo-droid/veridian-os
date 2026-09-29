@@ -14,6 +14,13 @@ the literal `/init` leg is parked on carrier coverage, not
 environment.** Nothing below claims a serial marker, leg verdict,
 or gate that did not actually appear.
 
+**Corrective status:** `corr/w3-linux-guest-r2` closes the REVISE
+(0c/0M/2m/3n) of `docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md` on this
+doc + the lane's evidence files — the KV-U-1 gdb trail is now
+committed (`kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt`) and the
+holder named; per-finding detail in
+`docs/tracku/CORR_W3_LINUX_GUEST_R2.md`.
+
 ## Host / environment (verbatim probe)
 
 ```
@@ -137,23 +144,46 @@ verbatim env-gate datum appended to W2's leaf-0x15/0x16 record.
 
 ## KV-U-1 — mechanism root-caused this lane (gdb on the QEMU stub)
 
-W1 named the finding; this lane located the defect. Attach points
-taken during a parked debug run:
+W1 named the finding; this lane located the defect. The attach
+trail is committed verbatim at
+`kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt` (reproduced on this
+lane's kernel image; corrected on the corr pass per review F-1/F-2).
 
-- `CORE_QUEUES[0]` spin-mutex is **permanently held** from before/at
-  the first armed ~1 µs tick (leaked guard on a dead context —
-  `schedule_next_timer` arms `delay=1` whenever `ready_count>0`, so
-  the lock is captured inside the first-tick window).
-- Every subsequent timer IRQ hits the `try_lock` else-branch at
+- `CORE_QUEUES[0]` spin-mutex is **continuously held** — lock byte
+  `0x01` at every attach across a ~9.6 M-tick storm, with
+  `local_ticks=0` (the `try_lock` success arm at
+  `scheduler.rs:2260` never ran once), `ready_count=3`,
+  `current=Some(0)`, `last_programmed_delay=1` (the first
+  `schedule_next_timer` arm, `delay=1` for `ready_count>0` at
+  `scheduler.rs:2396-2399`).
+- The holder is a **live, preempted context — not a leaked guard on
+  a dead context**: the base of the IRQ stack decodes to
+  `_start` → `kernel_main` → `sched::scheduler::start` →
+  `MutexGuard<CoreQueue>::deref_mut` → `schedule_next_timer` →
+  `set_oneshot` → `lapic_set_oneshot` → `lapic_write` —
+  `kernel_main` frozen mid-hold inside `start()`'s queue-critical
+  section (`scheduler.rs:3091-3097`) when the first armed tick
+  landed.
+- Every timer IRQ then hits the `try_lock` else-branch at
   `kernel/src/sched/scheduler.rs:2283-2287` →
-  `TimerImpl::set_oneshot(10)` → a ~10 µs re-arm storm.
-- BSP sits ~100 % inside `timer_tick` →
-  `rollback_expired_migrations` (256-slot THREADS scan +
-  `apic_to_logical` lookups). Queue state at attach:
-  `ready_count=3`, `current=Some(0)`, `local_ticks=0`,
-  `last_programmed_delay=1`.
-- Ring-3 is never **dispatched** — not "entered and silent". The
-  boot thread's post-`start()` `loop { hlt }` breakpoint never hits;
+  `TimerImpl::set_oneshot(10)` → a ~10 µs re-arm storm
+  (~13–22 kHz observed).
+- Handlers run with IF=1, and the unconditional
+  `rollback_expired_migrations` scan (256 × `THREADS[i].lock()` at
+  `scheduler.rs:1299-1336`, called at :2362) outlasts the 10 µs
+  window, so ticks preempt ticks — the in-flight IRQ's saved frame
+  (vector `0x20`) reads `rip=lapic_write+195`, `rflags=0x296`:
+  a previous IRQ interrupted mid-re-arm. Attach residency is ~100 %
+  inside `timer_tick`, split between the re-arm path and the scan.
+- The wedge is self-sustaining: the only path that could drop the
+  queue (rescheduling the frozen `start()` frame) is
+  `timer_tick_inner` → `execute_switch`, which is gated by the same
+  `try_lock`. So the preempted holder never resumes and the lock
+  never releases.
+- Ring-3 is never **dispatched** — not "entered and silent". A
+  breakpoint on the post-`start()` `loop { hlt }`
+  (`main.rs:1783` / `*0xffffffff80004522`) never hit across a 10 s
+  continue while TICKS advanced ~131 k and the lock stayed `0x01`;
   `vmm_smoke` never prints.
 - Deterministic in debug builds under KVM LAPIC timing; the release
   build's timing dodges the capture window (3/3 runs clean); absent
@@ -166,12 +196,15 @@ deliverable is the named mechanism + timing bound, not a fix.
 ## Committed captures (F-W1-LINUX_GUEST_KVM-1 sideband rule)
 
 - `kv-u1-sideband.icelake-smp1-m512.log` — 50,010-line
-  `-d int,guest_errors` capture: 50,006 `Invalid read at addr
-  0xFED40000` (QEMU TPM-TIS window) + 4 at +0x14/+0x30, an
-  **early-boot (OVMF-phase) burst that ceases before the stall** —
-  during the stall, zero guest_errors/int activity. W1's "sustained
-  0xFED40000 poll" is re-characterized: the sideband is an OVMF
-  TPM-probe artifact, not guest-side execution evidence.
+  `-d int,guest_errors` capture: a uniform TPM-TIS reject stream —
+  50,006 ops at the base (50,004 `Invalid read` + 2 `Invalid write`
+  at addr `0xFED40000`) + 4 `Invalid read` at `+0x14`/`+0x30` — an
+  early-boot burst-class capture carrying no timestamps, zero `int`
+  records, and no phase markers, so the stall window is not
+  locatable in-file (the burst ceasing is visible only as the
+  file's end). W1's "sustained 0xFED40000 poll" is re-characterized
+  as an OVMF TPM-probe artifact class; the capture itself does not
+  bound it relative to the stall.
 - `kv-u1-serial.icelake-smp1-m512.log`, `userland-kv-smoke.icelake-smp1-m512.log` —
   the parked serials for the kv-smoke leg (`Scheduler started`, no
   `static kv cache smoke passed`).
@@ -185,19 +218,30 @@ deliverable is the named mechanism + timing bound, not a fix.
 r38-6)`) is **not** reached. The bound is carrier coverage, not
 environment:
 
-1. **No domain-side bzImage consumer.** `tools/linux-guest` produced
-   `target/linux-guest/bzImage` (14,513,152 B, `HdrS` protocol
-   0x020f, code32_start 0x00100000) + `initramfs.cpio` (1,881,600 B,
-   `/init`+busybox+vsock-probe). Both ride the carrier's initramfs
-   tar as **inert members** — `vmm_smoke` runs its authored
-   `blob.bin` real-mode payload at GPA 0; nothing loads or
-   long-mode-boots the bzImage.
+1. **No bzImage consumer is wired on this carrier leg.**
+   `tools/linux-guest` produced `target/linux-guest/bzImage`
+   (14,513,152 B, `HdrS` protocol 0x020f, code32_start 0x00100000) +
+   `initramfs.cpio` (1,881,600 B, `/init`+busybox+vsock-probe). Both
+   ride the carrier's initramfs tar as **inert members** —
+   `vmm_smoke` runs its authored `blob.bin` real-mode payload at
+   GPA 0; nothing loads or long-mode-boots the bzImage on this
+   leg. The Phase-30.3 bzImage parser + zeropage/GDT/ACPI/entry
+   builders are compiled into the carrier crate (`mod boot;` at
+   `vmm_smoke/src/main.rs:40`, exercised by the r30_3 host pin) —
+   `vmm_smoke::boot` simply has zero `boot::` call sites on this
+   leg's runtime flow (its own header files the live wire as
+   K-parked).
 2. **gmem window.** The r30-2 window (960 frames ≈ 3.75 MiB) is
    under the ~14 MiB bzImage anyway; staging the kernel image needs
    a bigger or paged mapping.
-3. **KV-U-1 is not fixed** — it is root-caused. Debug-shape carriers
-   on this kernel will still park until the `CORE_QUEUES` lock-leak
-   is fixed (a kernel lane, not this one).
+3. **KV-U-1 is not fixed** — it is root-caused to the committed
+   bound: a continuously-held `CORE_QUEUES[0]` whose holder is
+   `kernel_main`'s own `start()` frame, preempted mid-hold inside
+   the first `schedule_next_timer` and never rescheduled because
+   the IRQ-side rescue path is gated by the same `try_lock` (the
+   wedge leg named above). Debug-shape carriers on
+   this kernel will still park until the wedge is fixed (a kernel
+   lane, not this one).
 
 ## Artifacts
 

@@ -68,21 +68,41 @@ KVM-INTEL EVIDENCE — PARKED CLASS (KV-U-1)
    No vmlaunch, no terminal marker: vmm_smoke never dispatched.
  userland-kv-smoke.icelake-smp1-m512.log: same wall (no
    'static kv cache smoke passed').
- kv-u1-sideband.icelake-smp1-m512.log (50,010 lines): 50,006
-   'Invalid read at addr 0xFED40000 ... reason: rejected' (+4 at
-   +0x14/+0x30) — early-boot OVMF TPM-probe burst ONLY, ceases before
-   the stall; re-characterizes W1's 'sustained poll'.
- KV-U-1 root cause (gdb on QEMU stub): CORE_QUEUES[0] spin-mutex
-   permanently held from before the first armed ~1us tick; every
-   timer IRQ fails try_lock -> set_oneshot(10) re-arm storm
-   (kernel/src/sched/scheduler.rs:2283-2287); BSP ~100% in
-   timer_tick/rollback_expired_migrations; ready_count=3,
-   current=Some(0), local_ticks=0, last_programmed_delay=1.
-   Deterministic in debug; release timing dodges it; absent in TCG.
+ kv-u1-sideband.icelake-smp1-m512.log (50,010 lines): uniform
+   TPM-TIS rejects — 50,006 ops at base (50,004 'Invalid read' + 2
+   'Invalid write' @0xFED40000) + 4 reads @+0x14/+0x30; early-boot
+   burst-class, no timestamps/int records/phase markers — the stall
+   window is not locatable in-file; re-characterizes W1's
+   'sustained poll' as the OVMF TPM-probe class.
+ KV-U-1 root cause (gdb on QEMU stub — committed transcript
+   kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt): CORE_QUEUES[0]
+   spin-mutex held continuously — lock byte 0x01 at every attach
+   across a ~9.6M-tick storm; queue state ready_count=3,
+   current=Some(0), local_ticks=0 (the try_lock success arm at
+   scheduler.rs:2260 never ran once), last_programmed_delay=1
+   (start()'s first schedule_next_timer arm). Holder identified by
+   stack decode: a live, preempted context — kernel_main frozen
+   mid-hold inside sched::scheduler::start +
+   MutexGuard<CoreQueue>::deref_mut -> schedule_next_timer ->
+   set_oneshot -> lapic_set_oneshot -> lapic_write
+   (scheduler.rs:3091-3097), NOT a leaked guard on a dead context.
+   Every timer IRQ fails try_lock -> set_oneshot(10) re-arm storm
+   (scheduler.rs:2283-2287, ~13-22 kHz); handlers run IF=1 and the
+   unconditional 256x THREADS[i].lock() rollback scan (:2362,
+   :1299-1336) outlasts the window, so ticks preempt ticks (saved
+   IRQ frame: vector 0x20, rip=lapic_write+195, rflags=0x296).
+   Wedge sustain: the rescue path (timer_tick_inner ->
+   execute_switch) is gated by the same try_lock, so the frozen
+   start() frame never reschedules; hlt-loop breakpoint
+   (main.rs:1783) never hit across a 10s continue (+131k ticks,
+   lock still 0x01). Deterministic in debug; release timing dodges
+   it; absent in TCG.
 
 BOUND FOR THE LITERAL /init LEG (carrier coverage, not environment)
  bzImage (14,513,152 B, HdrS 0x020f) + initramfs.cpio (1,881,600 B)
- ride the tar as inert members — no domain-side bzImage consumer;
+ ride the tar as inert members — no bzImage consumer wired on
+ this leg (vmm_smoke::boot exists compiled-in via `mod boot;` but
+ has zero boot:: call sites; exercised only by the r30_3 host pin);
  r30-2 gmem window (960 frames ~3.75 MiB) < bzImage. Marker
  'veridian-ldd guest: /init reached (tools/linux-guest r38-6)' not
  emitted.
@@ -97,11 +117,15 @@ LEGS
     observed 3/3 (above).
 
 GATES: (verbatim tails)
- gate 1 (host suite): test result: FAILED. 6998 passed; 39 failed;
-   19 ignored — all 39 reds are the batched lane-head census class
-   (prior lanes' evidence_and_bookkeeping/census pins frozen at their
-   merge-time TRACK-U truth, drifted by this lane's +1 END row;
-   integrator re-aims post-merge). Own pin r_w3_linux_guest_r2 8/8 ok.
+ gate 1 (host suite): test result: FAILED. 6999 passed; 38 failed;
+   19 ignored — identical-tip reproduction recorded by the review
+   lane at c36cde67; all 38 reds are the batched lane-head census
+   class (prior lanes' evidence_and_bookkeeping/census pins frozen
+   at their merge-time TRACK-U truth, drifted by this lane's +1 END
+   row; integrator re-aims post-merge). Supersedes this sidecar's
+   earlier mid-development record '6998 passed; 39 failed' — stale
+   by one (pasted while the lane's own bookkeeping pin was still
+   red). Own pin r_w3_linux_guest_r2 8/8 ok.
  gate 2 (abi freeze): PASS (verbatim above).
  gate 3 (kernel check): cargo check -p veridian-kernel --target
    x86_64-unknown-none -> Finished `dev` profile, 0 errors.
