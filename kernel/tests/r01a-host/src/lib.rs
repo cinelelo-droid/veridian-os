@@ -10513,6 +10513,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
+        "r_corr_w2_choreo_pool_headroom", /* Re-aim (corr-w2-choreo-pool-headroom): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11141,6 +11142,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
+        "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11583,7 +11585,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_162, /* Re-aim (w2-choreo-pool-headroom): +91 — DriverDomainSpec.untyped_source + spec decls + routed retypes + custody RPC door (endpoint mint + choreo_rpc_thread) in the sweep */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_260, /* Re-aim (corr-w2-choreo-pool-headroom): +98 — F-1/F-2 scoped dispatch + length gates + F-3 provisioning unwind + F-6 literal cross-ref */ /* Re-aim (w2-choreo-pool-headroom): +91 — DriverDomainSpec.untyped_source + spec decls + routed retypes + custody RPC door (endpoint mint + choreo_rpc_thread) in the sweep */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 781, // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source declared // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 397, // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
@@ -13234,3 +13236,14 @@ pub mod r_corr_w1_vmx_exec_kvm;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w2_choreo_pool_headroom;
+
+// Corrective closing rev/w2-choreo-pool-headroom's REVISE findings:
+// choreo_rpc_thread scoped to declared DRIVER_DOMAINS territory
+// (anchor bands for REVOKE, declared request tuples for CLAIM) with
+// RecvOutput.length gates, the partial-provisioning unwind, and the
+// F-4..F-7 notes folded in. Pins at
+// kernel/tests/r01a-host/src/r_corr_w2_choreo_pool_headroom.rs;
+// sidecar at kernel/logs/solo-integration/corr-w2-choreo-pool-headroom.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w2_choreo_pool_headroom;

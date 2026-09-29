@@ -1,0 +1,82 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: ce76f2a0 (feat/w2-choreo-pool-headroom tip; impl PR #41, base wave1/integration)
+BRANCH: corr/w2-choreo-pool-headroom
+REVIEW: docs/reviews/REVIEW-W2-CHOREO-POOL-HEADROOM.md @ 7a871ff7 (rev/w2-choreo-pool-headroom, PR #42) — REVISE 0c/1M/1m/5n
+VERDICT: all seven findings closed on this head —
+         F-W2-CHOREO-POOL-HEADROOM-1 (M): choreo_rpc_thread is no longer
+           an unscoped SystemManager oracle — OP_REVOKE routes through
+           choreo_rpc_revoke_permitted (protected set refused first —
+           cptr 1 / door endpoint 52 / server TCB 53 / doorbell 499 /
+           every spec's cnode+tcb — then admits only DRIVER_DOMAINS
+           anchor bands anchor_base..+2*requests.len()) and OP_CLAIM
+           routes through choreo_rpc_claim_permitted (declared request
+           tuples only: device_claim_target(ns,id) re-pack + declaring
+           spec's own cnode_slot + request's own base_slot/access +
+           anchor inside band); refused verbs reply u64::MAX.
+         F-W2-CHOREO-POOL-HEADROOM-2 (m): out.length >= 6 / >= 2 gates
+           both arms — short messages refuse instead of executing over
+           stale buffer words.
+         F-3 (n): deliver bail arm unwinds reverse-construction
+           (tcb_delete + cnode_revoke TCB + cnode_revoke endpoint —
+           kernel no-ops on absent caps, endpoint revoke cascades the
+           bootcheck-root mint).
+         F-4 (n): ChoreoSpec/anchor_base spec mirror re-worded —
+           anchors stay init-side, door resolves same literals in
+           init's root.
+         F-5 (n): sub-500 census gains (52, 54, "choreo RPC endpoint +
+           door TCB").
+         F-6 (n): door literals cross-referenced per-root (twin paths
+           named in both definition blocks; manifest verified clean —
+           no slot_layout amendment, per review's at-minimum option).
+         F-7 (n): door named a SystemManager proxy with scoped verbs —
+           server doc + W2 lane doc + R0_14 §7 findings bullet (§3/§4
+           cell tables untouched; §2.4 preserved in scope, not letter).
+SCOPE: init/src/loader.rs (scoped dispatch + two gate fns + bail
+       unwind + doc/literal comments), bootcheck/src/choreo.rs
+       (doc/literal comments only — no codegen), docs/ring0/
+       R0_14_BOUNDARY_1.0.md (§7 bullet), docs/tracku/
+       W2_CHOREO_POOL_HEADROOM.md (custody-door framing) +
+       CORR_W2_CHOREO_POOL_HEADROOM.md (finding→fix→evidence map),
+       kernel/tests/r01a-host/src/r_slot_498.rs + r_w2_choreo_pool_headroom.rs
+       (needle re-aims) + r_corr_w2_choreo_pool_headroom.rs (9 pins),
+       lib.rs (MODS/ROWS sorted admits + END decl + loader.rs LoC cell
+       4162→4260), census re-aims r_wave_a_c6/r_audit_merge8-14/
+       r_mm_audit1 (init/src total 6249→6347) + r_class_audit2/
+       r_class3_r3_rev1 (u64::MAX 1271→1274) + r_wave_a_c1 (bootcheck
+       mentions 25→26) + TRACK-U census 452→453 across 25 files +
+       TRACK-U-NATIVE-USERLAND.md END row +
+       kernel/logs/tcg-dma-unmap-w2-corr/ evidence cell.
+
+ENV PROBE:
+  QEMU 6.2.0 + OVMF; TCG backend; host INTEL XEON PLATINUM 8559C;
+  /dev/kvm not required for this gate.
+
+EVIDENCE LEG (fresh corr cell — same fixture/intremap/smp as the impl):
+  bash tools/run-r38-2-tcg.sh --run-root kernel/logs/tcg-dma-unmap-w2-corr \
+    --init-features ptvblk --intremap 1 --smp 1 --repeat 3 --timeout 300
+    -> iter1: full choreo chain in order under the SCOPED door —
+       choreo thread started -> choreo up -> anchor revoked -> vblk
+       anchor revoked -> re-claim gen=4 -> vblk re-claim gen=5 -> pt
+       gen2 caps live -> choreography complete; no 'custody door
+       provisioning failed', no 'doorbell retype failed'
+    -> iter2/iter3: identical chain (see r38-2-pttcg.r{2,3}.log +
+       r38-2-pttcg.cmd.txt sidecar in the cell)
+
+GATES:
+  bash tools/check-abi-freeze.sh
+    -> PASS (bound proof @ 0e9384d5a66b) (amendment-backed drift):
+       4 drifted row(s) covered by 1 new marker(s)
+    -> PASS: no manifest-touching commits since latest gated manifest
+       commit 0e9384d5a66b — provenance walk empty
+    -> PASS: frozen surface identical to committed manifest (regen
+       provenance verified) — rc=0
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> Finished dev profile (539 warnings, all preexisting) — rc=0
+  cargo check -p init / cargo check -p bootcheck
+    -> Finished dev profile — rc=0 (only preexisting warnings)
+  Host suite (cd /tmp, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT set):
+    cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> 6952 passed; 0 failed; 19 ignored — suite fully green on this head
+       (all 9 r_corr_w2_choreo_pool_headroom pins included; both expected-
+       red→green shapes F-1/F-2 verified flipped, evidence chain on the
+       fresh corr TCG cell, census cells re-derived at this head's truth).
