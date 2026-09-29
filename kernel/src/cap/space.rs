@@ -9428,7 +9428,12 @@ impl CapabilitySpace {
     /// `page_count`) — the one backing interval `Npt::map_range_4k`
     /// programs — and returns the committed page count; the caller
     /// re-issues at `slot_base += ret` to cover a window a shared
-    /// untyped interleaved.  All checks (cap shape, liveness, gpa
+    /// untyped interleaved.
+    /// A-D1-9: a head slot holding a 2 MiB / 1 GiB `Frame` cap IS the
+    /// whole commit — one 512- / 262144-page leaf interval through
+    /// `map_leaf`; the `page_count` vs window-slots span bound applies
+    /// to the 4 KiB arm only.
+    /// All checks (cap shape, liveness, gpa
     /// arithmetic, perms, overlap, tracker capacity) precede any backend
     /// write; a mid-map backend failure unwinds the range in
     /// map-reverse order inside `GuestMemoryObject::map_range`.
@@ -9466,7 +9471,34 @@ impl CapabilitySpace {
             .cnode(window_cap.object_ref)
             .ok_or(VmmError::CapSpace("window cnode object missing"))?;
         let window_slots = window.num_slots() as u64;
-        if page_count == 0 || slot_base >= window_slots || page_count > window_slots - slot_base {
+        // A-D1-9: the empty/`slot_base` bounds run before the head
+        // slot's granularity selects the arm; the `page_count` vs
+        // window-slots span bound is a property of the per-4 KiB walk
+        // only — a leaf commit reads exactly the head slot (its covered
+        // interior indexes are don't-care under the same page-indexed
+        // convention), so a 1 GiB commit's 262144-page span is never
+        // bounded by the CNode slot ceiling.
+        if page_count == 0 || slot_base >= window_slots {
+            return Err(VmmError::InvalidArgument("map window out of cnode bounds"));
+        }
+        // Arm select: the head slot's granularity is read before the
+        // span bound — a large frame (2 MiB / 1 GiB) IS the whole
+        // commit. `head_leaf_pages` is the head frame's size in 4 KiB
+        // pages, or 0 when the head slot does not resolve to a live
+        // large `Frame` object (a 4 KiB head, a non-Frame head, or an
+        // unresolvable head all take the 4 KiB arm and refuse in the
+        // walk's own per-slot order).
+        let head_leaf_pages = match window
+            .get(slot_base as usize)
+            .filter(|cap| cap.cap_type == CapType::Frame)
+            .and_then(|cap| self.frame_object(cap.object_ref))
+            .map(|frame| frame.size_bits())
+        {
+            Some(crate::syscall::FRAME_OBJECT_SIZE_BITS_2M) => 512,
+            Some(crate::syscall::FRAME_OBJECT_SIZE_BITS_1G) => 262_144,
+            _ => 0,
+        };
+        if head_leaf_pages == 0 && page_count > window_slots - slot_base {
             return Err(VmmError::InvalidArgument("map window out of cnode bounds"));
         }
 
@@ -9479,11 +9511,20 @@ impl CapabilitySpace {
         // contiguous PREFIX run (capped at `page_count`) and returns the
         // committed length — the caller re-issues the door at
         // `slot_base += ret` to cover the rest, one interval per call.
+        //
+        // A-D1-9: a head slot holding a 2 MiB / 1 GiB `Frame` cap IS the
+        // whole commit — the leaf arm below runs the walk's per-slot
+        // gate battery verbatim on exactly that slot, then commits one
+        // `run_pages`-sized leaf interval. A large frame at any non-head
+        // position keeps the walk's verbatim refusal.
         let mut hpa_base = 0u64;
         let mut run_pages = 1u64;
-        for i in 0..page_count {
+        let mut granule_bits = crate::syscall::FRAME_OBJECT_SIZE_BITS_4K;
+        if head_leaf_pages != 0 {
+            // Leaf arm — same per-slot gates, evaluated on the head
+            // slot only.
             let cap = window
-                .get((slot_base + i) as usize)
+                .get(slot_base as usize)
                 .ok_or(VmmError::InvalidMapping("window slot is empty"))?;
             if cap.cap_type != CapType::Frame || !cap.has_right(CapRights::WRITE) {
                 return Err(VmmError::CapSpace("window slot is not a writable Frame cap"));
@@ -9495,9 +9536,7 @@ impl CapabilitySpace {
             let frame = self
                 .frame_object(cap.object_ref)
                 .ok_or(VmmError::InvalidMapping("window frame object missing"))?;
-            if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
-                return Err(VmmError::InvalidMapping("window frame is not 4KiB"));
-            }
+            let leaf_bits = frame.size_bits();
             // The `SYS_FRAME_MAP` share rule, per window slot: a frame
             // owned by another CSpace root maps only when the cap
             // carries `REVOKE`.
@@ -9508,13 +9547,57 @@ impl CapabilitySpace {
                     "frame mapping across CSpace roots requires REVOKE share right",
                 ));
             }
-            let hpa = frame.phys_base().as_u64();
-            if i == 0 {
-                hpa_base = hpa;
-            } else if hpa != hpa_base + i * 4096 {
-                break;
+            // Leaf-shaped gates, all before any commit: the declared
+            // span covers the frame's whole leaf and `gpa_base` is
+            // leaf-aligned (hpa alignment is enforced again inside
+            // `GuestMemoryObject::map_leaf`, same class as map_iomem).
+            if page_count < head_leaf_pages {
+                return Err(VmmError::InvalidArgument(
+                    "declared page span is smaller than the head frame's leaf",
+                ));
             }
-            run_pages = i + 1;
+            if (gpa_base & ((1u64 << leaf_bits) - 1)) != 0 {
+                return Err(VmmError::InvalidGpa);
+            }
+            hpa_base = frame.phys_base().as_u64();
+            run_pages = head_leaf_pages;
+            granule_bits = leaf_bits;
+        } else {
+            for i in 0..page_count {
+                let cap = window
+                    .get((slot_base + i) as usize)
+                    .ok_or(VmmError::InvalidMapping("window slot is empty"))?;
+                if cap.cap_type != CapType::Frame || !cap.has_right(CapRights::WRITE) {
+                    return Err(VmmError::CapSpace("window slot is not a writable Frame cap"));
+                }
+                Self::require_valid_cdt(&cap)?;
+                if !self.cap_names_live_object(&cap) {
+                    return Err(VmmError::InvalidMapping("window frame cap is stale"));
+                }
+                let frame = self
+                    .frame_object(cap.object_ref)
+                    .ok_or(VmmError::InvalidMapping("window frame object missing"))?;
+                if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err(VmmError::InvalidMapping("window frame is not 4KiB"));
+                }
+                // The `SYS_FRAME_MAP` share rule, per window slot: a frame
+                // owned by another CSpace root maps only when the cap
+                // carries `REVOKE`.
+                if frame.owner_cspace_root() != root_cnode
+                    && !cap.has_right(CapRights::REVOKE)
+                {
+                    return Err(VmmError::CapSpace(
+                        "frame mapping across CSpace roots requires REVOKE share right",
+                    ));
+                }
+                let hpa = frame.phys_base().as_u64();
+                if i == 0 {
+                    hpa_base = hpa;
+                } else if hpa != hpa_base + i * 4096 {
+                    break;
+                }
+                run_pages = i + 1;
+            }
         }
 
         // F-VMM-1-1: canonical bound at the door — the committed
@@ -9524,7 +9607,14 @@ impl CapabilitySpace {
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
-        gmem.map_range(gpa_base, PhysAddr::new(hpa_base), run_pages, perms)?;
+        if granule_bits == crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
+            gmem.map_range(gpa_base, PhysAddr::new(hpa_base), run_pages, perms)?;
+        } else {
+            // A-D1-9: one atomic granule-{21,30} interval — the
+            // tracker's leaf-aware commit installs the PS leaf
+            // wholesale (never a 262144-iteration 4 KiB sweep).
+            gmem.map_leaf(gpa_base, PhysAddr::new(hpa_base), granule_bits, perms)?;
+        }
         Ok(run_pages)
     }
 

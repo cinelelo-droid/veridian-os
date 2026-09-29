@@ -186,13 +186,17 @@ pub const SYS_DEVICE_RESERVED_73: u64 = 73;
 /// WRITE) from `slot_base` and commit the maximal contiguous-phys
 /// PREFIX run (capped at `page_count`) — the caller re-issues at
 /// `slot_base += ret` to cover a window a shared untyped interleaved.
+/// A-D1-9: a head slot holding a 2 MiB / 1 GiB `Frame` cap IS the whole
+/// commit — one 512- / 262144-page leaf interval; the `page_count` vs
+/// window-slots span bound applies to the 4 KiB arm only.
 /// Scalars in, scalars out — no user pointer (P30-R4):
 ///   RDI = gmem CPtr (WRITE), RSI = window CNode CPtr (WRITE),
-///   RDX = gpa base (4 KiB aligned) → committed pages on success,
+///   RDX = gpa base (4 KiB aligned; leaf-size aligned on the leaf
+///   arm) → committed pages on success,
 ///   R10 = perms (`GMAP_PERM_*`), R8 = page count, R9 = window slot
 ///   base, RAX = 0 / err.
 /// All checks precede any backend write; a mid-map backend failure
-/// unwinds the mapped prefix in map-reverse order (P30-R5 /
+/// unwinds the mapped prefix in map-reverse leaf-unit order (P30-R5 /
 /// DQ-30-5(a) interval-compact tracker — ≤ one entry per call).
 pub const SYS_GMEM_MAP_RANGE: u64 = 73;
 pub const SYS_DEVICE_RESERVED_74: u64 = 74;
