@@ -15,3 +15,4 @@ iter1_log_sha256=5be05fcb076df6580103e22e89c94b73b325a814a114f8202d6ab3d19af6308
 timestamp_end=2026-09-28T23:19:11+00:00
 exit_status=124
 timeout_status=timed_out
+note=esp-dir-name-reuse: recorded ESP path name 'esp-smp2' is the leg-shared dir name (reused verbatim across reps/legs) — cosmetic, command= stays the verbatim invocation (REV F-W2I3B-REV-3)

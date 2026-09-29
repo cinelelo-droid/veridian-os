@@ -149,3 +149,15 @@ Review pins: `kernel/tests/r01a-host/src/r_rev_w2_i3b_kvm_intel.rs`
 fix-shape, F-1 expected-red defect pin, bookkeeping — 9 tests).
 Gates: verbatim tails in
 `kernel/logs/solo-integration/rev-w2-i3b-kvm-intel.cmd.txt`.
+
+## Corrective addendum — `corr/w2-i3b-kvm-intel`
+
+Per-finding closure on this corrective head:
+
+| Finding | Closure |
+|---|---|
+| F-W2I3B-REV-1 (m, kernel defect) | **Closed at source, both recommended shapes.** `cspace_dispatch_self_test` now allocates a **Minimal** root via `create_minimal_root_cspace()` (self CNode + one order-10 bootstrap Untyped — everything the CNode-syscall exercise needs) instead of a SystemManager grant set (~7 order-10 ≈28 MiB), and the suite gains the missing free path: both disposable test roots take an explicit `destroy_cspace` teardown — `test_ioport_recompute`'s SystemManager root after its managed thread is deleted (it keeps the grant-set profile because the exercise needs its IoPort cap; its ~28 MiB now returns to the PMM instead of leaking across members), and the dispatcher test's Minimal root after the previous root is restored. The teardown is the production exit path (`destroy_cspace_on_exit`) — PmmOwned untypeds freed, Foreign kept. Re-executed under nested-VMX KVM on this host: `bringup-self-tests` (selftest-nostorm) AND `+r01s-alloc-storm` (selftest-storm) both run to completion — `[R01S] alloc storm: PASS cpus=4 claims=32 all distinct` → `[T8b] IoPort revocation recompute: PASS` → `[SYSCALL] CSpace dispatcher self-test passed` (the panic site) → `[IPC] All self-tests passed` → A2 PASS `pmm_before == pmm_after` → `[B012] exit-status table: PASS` → `VeridianOS Phase V: Userland Transition`. Zero `KERNEL PANIC`/`panic at` markers; the expected-red pin `defect_m_w2i3b_rev1_selftest_systemmanager_root` goes green. Surfaced by the fix (disclosed, non-fatal): A1 `vspace destroy: FAIL reason=vspace incarnation unknown` — preexisting F-MEM-REV-1-1 fail-closed gate vs `create_new_vspace`'s unregistered root, masked on every prior `bringup-self-tests` leg by the panic. |
+| F-W2I3B-REV-2 (n) | **Closed.** Both env-gate `verify.txt` records carry a `provenance: hand-authored` line naming the class/absent field-record format — the filename no longer implies strict-verifier output; content unchanged. |
+| F-W2I3B-REV-3 (n) | **Closed.** The 13 committed cmd.txt sidecars that record leg-shared/reused ESP dir names (smp4×5 + env-gate×2 → `esp-smp2`, storm×5 → `esp-storm`, isolation → `esp-nostorm`) each carry a `note=esp-dir-name-reuse` line; `command=` stays the verbatim invocation. Additive edits only. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w2_i3b_kvm_intel.rs` (8 tests); `pub mod r_corr_w2_i3b_kvm_intel;` at lib.rs END + sorted MODS/ROWS admits; TRACK-U END row (census 453→454); sidecar `kernel/logs/solo-integration/corr-w2-i3b-kvm-intel.cmd.txt`; doc `docs/tracku/CORR_W2_I3B_KVM_INTEL.md`. Kernel diff is `kernel/src/syscall/mod.rs` only (Minimal profile + two `destroy_cspace` teardowns); no ABI drift (`tools/check-abi-freeze.sh` rc=0).

@@ -10513,6 +10513,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
+        "r_corr_w2_i3b_kvm_intel", /* Re-aim (corr-w2-i3b-kvm-intel): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11142,6 +11143,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
+        "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -13251,3 +13253,17 @@ pub mod r_w2_i3b_kvm_intel;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w2_i3b_kvm_intel;
+
+// Re-aim (corr-w2-i3b-kvm-intel): corrective lane closing the
+// review's REVISE findings — F-W2I3B-REV-1 fixed kernel-side per the
+// recommended shape (Minimal root for cspace_dispatch_self_test +
+// destroy_cspace teardown on both disposable test roots; validated
+// under nested-VMX KVM — both selftest combos run to completion past
+// member 5 where the panic fired); F-2 env-gate verify.txt
+// provenance label + F-3 cmd.txt esp-dir reuse note closed.
+// Pins at kernel/tests/r01a-host/src/r_corr_w2_i3b_kvm_intel.rs; doc
+// at docs/tracku/CORR_W2_I3B_KVM_INTEL.md; sidecar at
+// kernel/logs/solo-integration/corr-w2-i3b-kvm-intel.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w2_i3b_kvm_intel;

@@ -7249,6 +7249,11 @@ fn test_ioport_recompute() {
     assert_eq!(ranges, [None; 4]);
 
     let _ = scheduler::delete_thread(idx, None);
+    // The disposable SystemManager root's owned untypeds return to the
+    // PMM — later suite members draw from the same fixture pool.
+    if let Err(err) = crate::cap::space::destroy_cspace(&root_cap) {
+        crate::serial_println!("[T8b] test-root teardown refused: {}", err);
+    }
     crate::serial_println!("[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)");
 }
 
@@ -7515,8 +7520,11 @@ pub(crate) fn cspace_dispatch_self_test() {
     })
     .expect("BSP idle TCB exists");
 
+    // A Minimal profile carries everything the dispatcher exercise needs
+    // (self CNode + one bootstrap Untyped) — the SystemManager grant set's
+    // extra order-10 untypeds would only drain the fixture's PMM pool.
     let root =
-        crate::cap::space::create_process_root_cspace().expect("self-test CSpace root allocation");
+        crate::cap::space::create_minimal_root_cspace().expect("self-test CSpace root allocation");
     let root_id = root.object_ref;
     let untyped = crate::cap::space::lookup_cap(&root, ROOT_UNTYPED_CPTR)
         .expect("self-test bootstrap Untyped");
@@ -7635,6 +7643,11 @@ pub(crate) fn cspace_dispatch_self_test() {
     // else-branch clear) rewrote the live thread's IoPort ranges —
     // re-poll the UART claim invariant post-hold.
     crate::serial::uart_claim_poll();
+    // The disposable root's untyped returns to the PMM — the suite runs
+    // on a drained fixture pool with no free path between members.
+    if let Err(err) = crate::cap::space::destroy_cspace(&root) {
+        crate::serial_println!("[SYSCALL] self-test CSpace teardown refused: {}", err);
+    }
     crate::serial_println!("[SYSCALL] CSpace dispatcher self-test passed");
 }
 

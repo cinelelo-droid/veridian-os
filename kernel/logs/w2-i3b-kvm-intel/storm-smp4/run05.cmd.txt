@@ -15,3 +15,4 @@ iter1_log_sha256=47f2142c50f51d53cefe715795aec0a1a6e0bb613cec93c3d8154eabed4b312
 timestamp_end=2026-09-28T23:35:49+00:00
 exit_status=124
 timeout_status=timed_out
+note=esp-dir-name-reuse: recorded ESP path name 'esp-storm' is the leg-shared dir name (reused verbatim across reps/legs) — cosmetic, command= stays the verbatim invocation (REV F-W2I3B-REV-3)

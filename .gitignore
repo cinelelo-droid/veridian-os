@@ -160,5 +160,6 @@ kernel/logs/kvm-vmx-exec/**/target/
 !kernel/logs/w2-i3b-kvm-intel/**/*.log
 kernel/logs/w2-i3b-kvm-intel/**/build-stage/
 kernel/logs/w2-i3b-kvm-intel/**/esp/
+kernel/logs/w2-i3b-kvm-intel/**/esp-*/
 kernel/logs/w2-i3b-kvm-intel/**/ovmf/
 kernel/logs/w2-i3b-kvm-intel/**/target/
