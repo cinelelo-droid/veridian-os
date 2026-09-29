@@ -11347,6 +11347,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w6_dma_bind_perms", /* Re-aim (w6-dma-bind-perms): lane pin mod admitted sorted */
         "r_w6_gmem_large_map", /* Re-aim (w6-gmem-large-map): lane pin mod admitted sorted */
         "r_w6_sf_dma_program", /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
+        "r_w7_linux_guest_init", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11927,6 +11928,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w6-dma-bind-perms |", /* Re-aim (w6-dma-bind-perms): lane ledger row admitted sorted */
         "| w6-gmem-large-map |", /* Re-aim (w6-gmem-large-map): lane ledger row admitted sorted */
         "| w6-sf-dma-program |", /* Re-aim (w6-sf-dma-program): this lane's ledger row admitted sorted */
+        "| w7-linux-guest-init |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -12021,6 +12023,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "155_559" /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs entry-ctl bit9 re-glue + CR4 mask/shadow/emulate + entry-fail image, vmxrun.rs CR-access arms + w7 entry image */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_401" /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
         "recount:kernel_loc" => "155_060" /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip — bzimage tip 155,060 + dma-program chain */ /* Re-aim (corr-w4-bzimage-consumer): +468 kernel/src LoC — merged tip union (w4-bzimage-consumer vmxrun/vm/space/cdt legs) + corr F-W4BZ-REV-1/4/5 legs (+21) */ /* Re-aim (corr-w6-sf-dma-program): +140 kernel/src LoC — F-W6DP-REV-1 generation-exact sweep consult + F-W6DP-REV-2 claim-row/SLPT-twin demote narrowing + F-W6DP-REV-3/4 honesty legs */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
@@ -14522,3 +14525,22 @@ pub mod r_rev_w6_dma_bind_perms;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w6_dma_bind_perms;
+
+// Lane `w7-linux-guest-init` — the KI-2 literal-/init retry on the
+// wave1/integration head carrying the KV-U-1 scheduler-mutex fix.
+// The L2 Alpine 6.6.14-0-virt guest boots the real composed
+// nested-VMX path through `setup_arch` to a guest-side bound —
+// `sparse_init+0xa28` NULL read under `paging_init` -> panic -> hlt
+// at exits=13958, guest_bytes=5255; /init not reached (the leg's
+// bound is guest-software early memory-init shape). Lane fixes:
+// vmx.rs entry-ctl bit9 re-glue per resume + CR4 VMXE|SMXE mask &
+// read shadow + emulate_cr4_write + entry-fail image; vmxrun.rs
+// mov-to/from-CR arms (source/decode + shadow serve); linux_leg.rs
+// earlycon cmdline + PIT ch2 rolling + 16550 SCR/IIR/MSR + EFER
+// door swallow; consumer.rs leaf-7 INVPCID drop. Pins at
+// kernel/tests/r01a-host/src/r_w7_linux_guest_init.rs; lane doc at
+// docs/tracku/W7_LINUX_GUEST_INIT.md; sidecar at
+// kernel/logs/solo-integration/w7-linux-guest-init.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w7_linux_guest_init;

@@ -75,6 +75,7 @@ const CR0_PE: u64 = 1 << 0;
 const CR0_NE: u64 = 1 << 5;
 const CR0_PG: u64 = 1 << 31;
 const CR4_VMXE: u64 = 1 << 13;
+const CR4_SMXE: u64 = 1 << 14;
 const EFER_SCE: u64 = 1 << 0;
 const EFER_LME: u64 = 1 << 8;
 pub(crate) const EFER_LMA: u64 = 1 << 10;
@@ -128,7 +129,7 @@ const VMCS_CTRL_CR3_TARGET_COUNT: u64 = 0x400a;
 const VMCS_CTRL_VM_EXIT_CONTROLS: u64 = 0x400c;
 const VMCS_CTRL_VM_EXIT_MSR_STORE_COUNT: u64 = 0x400e;
 const VMCS_CTRL_VM_EXIT_MSR_LOAD_COUNT: u64 = 0x4010;
-const VMCS_CTRL_VM_ENTRY_CONTROLS: u64 = 0x4012;
+pub(crate) const VMCS_CTRL_VM_ENTRY_CONTROLS: u64 = 0x4012;
 const VMCS_CTRL_VM_ENTRY_MSR_LOAD_COUNT: u64 = 0x4014;
 const VMCS_CTRL_VM_ENTRY_INTR_INFO: u64 = 0x4016;
 const VMCS_CTRL_VM_ENTRY_EXCEPTION_ERROR_CODE: u64 = 0x4018;
@@ -138,8 +139,8 @@ const VMCS_CTRL_SECONDARY_CPU_BASED: u64 = 0x401e;
 const VMCS_CTRL_EPT_POINTER: u64 = 0x201a;
 const VMCS_CTRL_CR0_GUEST_HOST_MASK: u64 = 0x6000;
 const VMCS_CTRL_CR4_GUEST_HOST_MASK: u64 = 0x6002;
-const VMCS_CTRL_CR0_READ_SHADOW: u64 = 0x6004;
-const VMCS_CTRL_CR4_READ_SHADOW: u64 = 0x6006;
+pub(crate) const VMCS_CTRL_CR0_READ_SHADOW: u64 = 0x6004;
+pub(crate) const VMCS_CTRL_CR4_READ_SHADOW: u64 = 0x6006;
 
 const VMCS_RO_GUEST_PHYSICAL_ADDRESS: u64 = 0x2400;
 const VMCS_RO_VM_INSTRUCTION_ERROR: u64 = 0x4400;
@@ -166,7 +167,7 @@ const VMCS_GUEST_TR_LIMIT: u64 = 0x480e;
 const VMCS_GUEST_GDTR_LIMIT: u64 = 0x4810;
 const VMCS_GUEST_IDTR_LIMIT: u64 = 0x4812;
 const VMCS_GUEST_ES_AR: u64 = 0x4814;
-const VMCS_GUEST_CS_AR: u64 = 0x4816;
+pub(crate) const VMCS_GUEST_CS_AR: u64 = 0x4816;
 const VMCS_GUEST_SS_AR: u64 = 0x4818;
 const VMCS_GUEST_DS_AR: u64 = 0x481a;
 const VMCS_GUEST_FS_AR: u64 = 0x481c;
@@ -189,9 +190,9 @@ pub(crate) const VMCS_GUEST_PDPTR0: u64 = 0x280a;
 pub(crate) const VMCS_GUEST_PDPTR1: u64 = 0x280c;
 pub(crate) const VMCS_GUEST_PDPTR2: u64 = 0x280e;
 pub(crate) const VMCS_GUEST_PDPTR3: u64 = 0x2810;
-const VMCS_GUEST_CR0: u64 = 0x6800;
+pub(crate) const VMCS_GUEST_CR0: u64 = 0x6800;
 pub(crate) const VMCS_GUEST_CR3: u64 = 0x6802;
-const VMCS_GUEST_CR4: u64 = 0x6804;
+pub(crate) const VMCS_GUEST_CR4: u64 = 0x6804;
 const VMCS_GUEST_ES_BASE: u64 = 0x6806;
 const VMCS_GUEST_CS_BASE: u64 = 0x6808;
 const VMCS_GUEST_SS_BASE: u64 = 0x680a;
@@ -209,6 +210,7 @@ const VMCS_GUEST_RFLAGS: u64 = 0x6820;
 const VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS: u64 = 0x6822;
 const VMCS_GUEST_SYSENTER_ESP: u64 = 0x6824;
 const VMCS_GUEST_SYSENTER_EIP: u64 = 0x6826;
+const VMCS_GUEST_BNDCFGS: u64 = 0x2812;
 
 const VMCS_HOST_ES_SELECTOR: u64 = 0x0c00;
 const VMCS_HOST_CS_SELECTOR: u64 = 0x0c02;
@@ -1313,7 +1315,15 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         // emulates the write (`emulate_cr0_write`) and the next
         // resume enters the paged image as a consistent VM-entry.
         vmwrite_checked(VMCS_CTRL_CR0_GUEST_HOST_MASK, CR0_PG, "cr0_mask")?;
-        vmwrite_checked(VMCS_CTRL_CR4_GUEST_HOST_MASK, 0, "cr4_mask")?;
+        // W7 (linux-guest-init): mask CR4.VMXE|SMXE — under nested
+        // KVM the L0's guest-state check forces the pair into the
+        // L2's guest-CR4 field, so an L2 `mov cr4` clearing one would
+        // #GP on real hardware (its CR4.VMXE says "in VMX
+        // operation"). Masked instead: the write exits to the run arm,
+        // which keeps the field's forced set and shadows the guest's
+        // authored value (`emulate_cr4_write`) — same pattern as the
+        // CR0.PG mask above.
+        vmwrite_checked(VMCS_CTRL_CR4_GUEST_HOST_MASK, CR4_VMXE | CR4_SMXE, "cr4_mask")?;
         vmwrite_checked(VMCS_CTRL_CR0_READ_SHADOW, 0, "cr0_shadow")?;
         vmwrite_checked(VMCS_CTRL_CR4_READ_SHADOW, 0, "cr4_shadow")?;
         vmwrite_checked(VMCS_CTRL_EPT_POINTER, ept.eptp(), "eptp")?;
@@ -1325,13 +1335,25 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         // fetch page-faults (the real HW path TLB-hits).
         vmwrite_checked(VMCS_VPID, 1, "vpid")?;
     }
+    // W7 (linux-guest-init): this whole controls block is rewritten on
+    // every resume, so the IA-32e entry-control bit `emulate_cr0_write`
+    // glued to the guest's EFER.LMA gets re-baselined away — under
+    // nested KVM the L0 recomputes the composed guest EFER.LMA from
+    // this bit, so a stale baseline enters the L2 in a non-IA-32e mode
+    // (observed: the long-mode `lret` lands in legacy PAE and the
+    // decompressor's `mov ss,#0` #GPs — triple at 0x100208). Re-glue the
+    // pair from the effective guest EFER the same way the door-apply
+    // EFER path does.
+    let guest_efer = unsafe { vmread(VMCS_GUEST_EFER)? };
+    sync_ia32e_entry_bit(guest_efer)?;
+    let entry_effective = unsafe { vmread(VMCS_CTRL_VM_ENTRY_CONTROLS)? };
     crate::serial_println!(
         "[HYP] VMCS controls ok: pin={:#x}, proc={:#x}, secondary={:#x}, exit={:#x}, entry={:#x}",
         pin,
         proc,
         secondary,
         exit,
-        entry
+        entry_effective
     );
     Ok(())
 }
@@ -1355,6 +1377,24 @@ pub extern "C" fn handle_vmexit(_frame: &mut VmExitFrame) -> VmExitAction {
         ctx.qualification,
         ctx.guest_rip
     );
+    // W7 (linux-guest-init): a nested entry failure reflects back as
+    // reason 33 + bit31 — dump the VMCS fields the guest-state check
+    // composes over so the failing one is named in the evidence.
+    if ctx.reason == 0x8000_0021 {
+        let rd = |f: u64| unsafe { vmread_field(f) }.unwrap_or(0xffff_ffff_ffff_ffff);
+        crate::serial_println!(
+            "[HYP] entry-fail image: efer={:#x} entry={:#x} intst={:#x} act={:#x} dbgctl={:#x} sysenter={:#x}/{:#x}/{:#x} bnd={:#x}",
+            rd(VMCS_GUEST_EFER),
+            rd(VMCS_CTRL_VM_ENTRY_CONTROLS),
+            rd(VMCS_GUEST_INTERRUPTIBILITY),
+            rd(VMCS_GUEST_ACTIVITY_STATE),
+            rd(VMCS_GUEST_DEBUGCTL),
+            rd(VMCS_GUEST_SYSENTER_CS),
+            rd(VMCS_GUEST_SYSENTER_ESP),
+            rd(VMCS_GUEST_SYSENTER_EIP),
+            rd(VMCS_GUEST_BNDCFGS),
+        );
+    }
     VmExitAction::Stop
 }
 
@@ -2040,6 +2080,34 @@ pub(crate) fn emulate_cr0_write(value: u64) -> Result<(), VmxError> {
     }
 }
 
+/// W7 (linux-guest-init): the CR4 twin of `emulate_cr0_write` — the
+/// mask covers VMXE|SMXE so a guest `mov cr4` touching them exits
+/// here instead of #GP-ing in L2 (KVM's nested guest-state check
+/// insists the VMCS field carry the forced set; the read shadow
+/// carries the guest's authored value — its reads and reads after
+/// the arm's write stay honest).
+pub(crate) fn emulate_cr4_write(value: u64) -> Result<(), VmxError> {
+    let fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+    let fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+    unsafe {
+        vmwrite(VMCS_GUEST_CR4, (value | fixed0) & fixed1)?;
+        vmwrite(VMCS_CTRL_CR4_READ_SHADOW, value)
+    }
+}
+
+/// W7 (linux-guest-init): the VMCS read-shadow field paired with a
+/// shadowed sreg index, if any — `sreg_effective`'s forced bits must
+/// stay invisible to the guest's own `mov from cr` reads.
+fn sreg_shadow_field(idx: usize) -> Option<u64> {
+    if idx == (crate::syscall::VCPU_SREG_CR0 - crate::syscall::VCPU_REG_END) as usize {
+        Some(VMCS_CTRL_CR0_READ_SHADOW)
+    } else if idx == (crate::syscall::VCPU_SREG_CR4 - crate::syscall::VCPU_REG_END) as usize {
+        Some(VMCS_CTRL_CR4_READ_SHADOW)
+    } else {
+        None
+    }
+}
+
 fn sreg_effective(idx: usize, value: u64) -> u64 {
     if idx == (crate::syscall::VCPU_SREG_CR0 - crate::syscall::VCPU_REG_END) as usize {
         let fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
@@ -2048,6 +2116,12 @@ fn sreg_effective(idx: usize, value: u64) -> u64 {
     } else if idx == (crate::syscall::VCPU_SREG_CR4 - crate::syscall::VCPU_REG_END) as usize {
         let fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
         let fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+        // W7 (linux-guest-init): fixed0 as probed on this nested
+        // carrier carries VMXE, and KVM's nested guest-state check
+        // binds it into the L2's VMCS field — authoring CR4 without
+        // it fails VM-entry (vm_instruction_error=0x5). The bit stays;
+        // the cr4_mask+shadow pair is what keeps the guest's own
+        // `mov cr4` writes from #GP-ing on it.
         (value | fixed0) & fixed1
     } else {
         value
@@ -2093,6 +2167,13 @@ pub(crate) fn configure_vmcs_guest_state(
                 sreg_effective(idx, sregs.get(idx)),
                 sreg_field_name(idx),
             )?;
+            // W7 (linux-guest-init): CR0/CR4 read shadows carry the
+            // authored (pre-clamp) value — the guest's own `mov from
+            // cr` reads the image it wrote, not the fixed0-forced
+            // effective.
+            if let Some(shadow) = sreg_shadow_field(idx) {
+                vmwrite_checked(shadow, sregs.get(idx), "sreg read shadow")?;
+            }
         }
 
         vmwrite_checked(VMCS_GUEST_RIP, 0, "guest_rip")?;
@@ -2146,6 +2227,9 @@ pub(crate) fn apply_sregs_to_vmcs(
         }
         unsafe {
             vmwrite_checked(*field, sreg_effective(idx, sregs.get(idx)), sreg_field_name(idx))?;
+            if let Some(shadow) = sreg_shadow_field(idx) {
+                vmwrite_checked(shadow, sregs.get(idx), "sreg read shadow")?;
+            }
         }
         if idx == (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize {
             sync_ia32e_entry_bit(sregs.get(idx))?;

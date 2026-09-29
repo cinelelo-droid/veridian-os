@@ -298,7 +298,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 507 /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +10 union END rows at corr tip */ /* Re-aim (w6-dma-bind-perms): +1 END row */,
+            rows, 508 /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +10 union END rows at corr tip */ /* Re-aim (w6-dma-bind-perms): +1 END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
