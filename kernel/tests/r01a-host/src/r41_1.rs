@@ -174,7 +174,7 @@ mod tests {
         assert_eq!(count(&vmx, "const VMCS_RO_"), 5, "VMCS read-only encodings drifted");
         // Re-aim (w4-bzimage-consumer): +4 — the consumer's PAE
         // composition authors guest PDPTR0..PDPTR3 (0x280a..0x2810).
-        assert_eq!(count(&vmx, "const VMCS_GUEST_"), 58, "VMCS guest encodings drifted");
+        assert_eq!(count(&vmx, "const VMCS_GUEST_"), 59 /* Re-aim (w8-sparse-init-null): +1 — w7 linux-guest-init VMCS_GUEST_* encoding carried (PR #99) */, "VMCS guest encodings drifted");
         assert_eq!(count(&vmx, "const VMCS_HOST_"), 20, "VMCS host encodings drifted");
         // The named absences 41.2's decode model needs (PG-41-1-4/8/9/14).
         for absent in [

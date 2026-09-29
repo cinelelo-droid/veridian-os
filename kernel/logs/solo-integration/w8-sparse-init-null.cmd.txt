@@ -1,0 +1,92 @@
+TIMESTAMP: 2026-09-29T21:00Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root kernel/logs/w8-sparse-init-null --log kernel/logs/w8-sparse-init-null/carrier-release.host-smp1-m512.log
+BASE:      wave1/integration 96a39d3e5 (origin tip at branch)
+BRANCH:    impl/w8-sparse-init-null
+COMMITS:   (see git log impl/w8-sparse-init-null)
+VERDICT:   BOUNDED-ADVANCED — w7's guest-visible crash is closed: two
+           VeridianOS-side defects root-caused with evidence and fixed.
+           The L2 Alpine guest now boots through verify_cpu/identification,
+           enters secondary_startup_64 clean (efer=0xd01, entry=0x13fb —
+           the former 0x80000021 storm site), does PCI config probes,
+           pat_init/MTRR/APIC_BASE/KERNEL_GS_BASE MSR work, and parks at
+           native_halt after exits=349 / guest_bytes=0 — a silent
+           pre-console park, the named bound. Zero entry-fail exits,
+           zero guest-run EPT violations, no panic. /init not reached —
+           the marker stays absent (pinned negative).
+
+SCOPE
+ - kernel/src/arch/x86_64/vmx.rs: sreg_effective EFER arm composes LMA
+   from the live VMCS_GUEST_EFER (hardware-derived, not door-writable —
+   a guest wrmsr carries SCE|LME|NXE, e.g. 0x901, and verbatim apply
+   dropped LMA on the already-ia32e guest → entry bit re-baselined
+   clear → L0 guest-state check rejection = the 0x80000021 storm);
+   apply_sregs_to_vmcs + configure_vmcs_guest_state re-sync the ia32e
+   entry bit from the landed field, not the stash.
+ - kernel/src/arch/x86_64/vmxrun.rs: w7's nested-KVM compose legs
+   carried verbatim via `git checkout 5eeae5059 --` (PR #99 is unmerged
+   — the w7 pins at this base could not reproduce without them; the
+   files are byte-identical to that tip).
+ - vmm_smoke/src/boot/consumer.rs: zero_runs resumes at the staged
+   initrd end — the pad between the staged cpio and the leaf-aligned
+   initrd_end_gpa is e820-usable RAM and must be EPT-backed (memblock
+   top-down allocations land there first — w7's sparse_init NULL-deref:
+   3,083 EPT violations at 0x33fcXXX, no present sections, NULL node
+   read at sparse_init+0xa28 = `mov 0x0,%r14`). Plus the Pit2 model:
+   gate (0x61 bit0), mode/reload latch (0x43/0x42), lobyte-hibyte
+   read-back, 11_932 ticks per serviced exit.
+ - vmm_smoke/src/linux_leg.rs: Pit2 bound to ports 0x42/0x43/0x61,
+   ticked per serviced exit; `[vmm_smoke] w8 msr` census line left in
+   (one line per MSR exit — the bound-naming evidence for the next
+   lane).
+ - kernel/tests/r01a-host/src/r_w8_sparse_init_null.rs (new, 8 pins):
+   runner shape, ordered leg chain, defect-classes-absent negatives,
+   honest /init bound, vmx/consumer/leg source anchors, lane-doc +
+   bookkeeping legs.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w8_sparse_init_null;
+   at END + sorted MODS/ROWS inserts.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 516->517).
+ - docs/tracku/W8_SPARSE_INIT_NULL.md (new).
+ - kernel/logs/w8-sparse-init-null/: committed serial + runner sidecar.
+ - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw (a+rw applied — root:kvm ownership, ubuntu not in kvm
+ group — passwordless sudo); kvm_intel nested=Y; Xeon Platinum 8375C;
+ QEMU 6.2.0; OVMF_CODE_4M/VARS_4M; nested-VMX under -accel kvm -cpu
+ host. Guest payload: Alpine vmlinuz-virt 6.6.14 (bzImage) + a minimal
+ static-busybox initramfs staged at target/linux-guest/{bzImage,
+ initramfs.cpio}.
+
+KVM-INTEL EVIDENCE — verbatim tails
+ plan + coverage:
+   [vmm_smoke] w4 plan: ram=0x3400000 kernel=[0x100000,0xada000) initrd=[0x3200000,0x3400000)
+   [vmm_smoke] w4 map_range gpa=0x3200000 pages=265 intervals=1
+   [vmm_smoke] w4 map_range gpa=0x3309000 pages=247 intervals=1    <- the pad, now backed
+   [vmm_smoke] w4 guest zeros=793 (+19x2MiB) frames in 1 windows
+ EFER compose (the storm fix) at secondary_startup_64's wrmsr:
+   [vmm_smoke] w8 msr r0xc0000080
+   [vmm_smoke] w8 msr w0xc0000080=0x901
+   [HYP] w7 entry image: efer=0xd01 entry_ctls=0x13fb cr0=0x80050033 cr4=0x20a0 cs.ar=0xa09b
+   (LMA composed back in — 0xd01 = 0x901|0x400 — entry controls keep bit9)
+ post-calibration MSR census + the park:
+   [vmm_smoke] w8 msr w0x277=0x407050600070106   (pat_init)
+   [vmm_smoke] w8 msr w0x2ff=0x0                 (MTRR_DEF_TYPE, twice)
+   [vmm_smoke] w8 msr r0x1b                      (IA32_APIC_BASE)
+   [vmm_smoke] w8 msr r0xc0000100                (FS_BASE)
+   [vmm_smoke] w8 msr r0xc0000101                (GS_BASE)
+   [vmm_smoke] w8 msr r0xc0000102                (KERNEL_GS_BASE)
+   [HYP] VM-exit reason=0xc qual=0x0 rip=0xffffffff8107d59d   (native_halt)
+   [vmm_smoke] w4 guest halt after exits=349
+   [vmm_smoke] w4 run done: exits=349 guest_bytes=0 unsupported_msrs=0
+   [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+ terminal_marker=observed; absent from the log: reason=0x80000021,
+ w4 ept violation, BUG/Oops/Kernel panic, [guest] bytes (bound).
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+ - abi-freeze: bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel --target x86_64-unknown-none
+ - KVM leg re-run: the guest advances past sparse_init (tsc_early_init /
+   PIT calibration ran — postdates paging_init) to the silent park —
+   the pinned leg above.

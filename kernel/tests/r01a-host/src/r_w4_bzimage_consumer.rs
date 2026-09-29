@@ -253,9 +253,10 @@ mod tests {
             initrd_first_slot: KERNEL_PAGES,
         };
         let (runs, n) = con::zero_runs(&plan);
-        // The leaf-aligned initrd end lands AT ram_size — the trailing
-        // run is empty and the emitter elides zero-length spans.
-        assert_eq!(n, 4);
+        // Re-aim (w8-sparse-init-null): the trailing run resumes at the
+        // STAGED initrd end (`initrd_gpa + initrd_pages * 4096`), not the
+        // leaf-aligned edge — the pad is e820-usable and must be backed.
+        assert_eq!(n, 5);
         assert_eq!(runs[0], con::ZeroRun { gpa: 0, pages: 7 }); // ..0x7000
         assert_eq!(
             runs[1],
@@ -278,9 +279,17 @@ mod tests {
                 pages: (INITRD_GPA - KERNEL_END_GPA) / 4096,
             }
         );
+        // The initrd tail pad [staged_end, ram_size) — w8's coverage fix.
+        assert_eq!(
+            runs[4],
+            con::ZeroRun {
+                gpa: INITRD_GPA + INITRD_PAGES * 4096,
+                pages: (RAM_SIZE - (INITRD_GPA + INITRD_PAGES * 4096)) / 4096,
+            }
+        );
         // The pinned pair's zero footprint fits four radix-12 windows.
         let total: u64 = runs[..n].iter().map(|r| r.pages).sum();
-        assert_eq!(total, 10_274);
+        assert_eq!(total, 10_586 /* Re-aim (w8-sparse-init-null): +312 pad pages */);
         assert!(total <= con::ZERO_WIN_COUNT * 4096);
     }
 
@@ -509,7 +518,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): +26 merged-chain END rows +1 corr END row */ /* Re-aim (w4-bzimage-consumer): +1 lane END row */,
+            517 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): +26 merged-chain END rows +1 corr END row */ /* Re-aim (w4-bzimage-consumer): +1 lane END row */,
             "TRACK-U row census drifted"
         );
         let row = ledger
@@ -581,7 +590,7 @@ mod tests {
         // nets +193 lines over the earlier calibrated head.
         assert_eq!(
             loc,
-            155_935 /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (corr-w4-bzimage-consumer): live recount at merged head + corr legs */,
+            156_107 /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (corr-w4-bzimage-consumer): live recount at merged head + corr legs */,
             "kernel/src LoC census drifted"
         );
         // The init-file cells the lane moved (loader/main/pm_delegation

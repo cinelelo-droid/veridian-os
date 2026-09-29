@@ -560,6 +560,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut ept_repeat = 0u64;
     let mut unsupported_msr = 0u64;
     let mut guest_bytes = 0u64;
+    // W8 (sparse-init-null): the 8254 ch2 counter the guest's
+    // `pit_calibrate_tsc` polls — one tick per serviced exit at the
+    // service-latency rate (see `Pit2`).
+    let mut pit2 = con::Pit2::new();
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
         let mut p0 = 0u64;
@@ -567,6 +571,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
             Ok(()) => {
                 exits += 1;
+                pit2.tick();
                 match exit {
                     VCPU_RUN_EXIT_IO => {
                         let port = con::io_port(p0);
@@ -582,10 +587,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     }
                                     uart.clear();
                                 }
+                            } else if port == con::PIT_MODE_PORT {
+                                pit2.write_mode();
+                            } else if port == con::PIT2_DATA_PORT {
+                                pit2.write_data(p1);
+                            } else if port == con::PORT_B {
+                                pit2.write_gate(p1);
                             }
                         } else {
                             let v = if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
                                 con::uart_in(port)
+                            } else if port == con::PIT2_DATA_PORT {
+                                pit2.read()
                             } else {
                                 con::bus_in_default(con::io_size(p0))
                             };
@@ -610,6 +623,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     }
                     VCPU_RUN_EXIT_MSR => {
                         let msr = con::msr_index(p0);
+                        // W8 (sparse-init-null): name the park bound —
+                        // the MSR census maps which registers the guest
+                        // pokes immediately before `native_halt`.
+                        print("[vmm_smoke] w8 msr ");
+                        print(if con::msr_is_write(p0) { "w" } else { "r" });
+                        print_hex(u64::from(msr));
+                        if con::msr_is_write(p0) {
+                            print("=");
+                            print_hex(p1);
+                        }
+                        print("\n");
                         if con::msr_is_write(p0) {
                             match con::msr_write_kind(msr) {
                                 con::MsrWrite::Efer => {
