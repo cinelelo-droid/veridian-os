@@ -280,7 +280,7 @@ mod tests {
     fn recount_cells_rebased() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"153_135\"" /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 153_135 */,
+            lib.contains("\"recount:kernel_loc\" => \"153_172\"" /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 153_172 /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ */,
             "central recount:kernel_loc not re-based to 152_263"
         );
     }

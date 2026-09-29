@@ -363,7 +363,7 @@ mod tests {
     }
 
     /// Census cells honestly re-derived on THIS branch: kernel/src
-    /// newline census 153_135 (+13 — the vmm refusal arm plus the
+    /// newline census 153_172 /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ (+13 — the vmm refusal arm plus the
     /// space.rs doc re-aim), space.rs `CapRights::ALL` stays 14,
     /// libveridian syscalls.rs stays 1962, TRACK-U `| ` rows 468.
     #[test]
@@ -387,7 +387,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_135 /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
+            153_172 /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
             "kernel/src LoC census drifted"
         );
         let s = read_anchor(SPACE_RS);
@@ -404,7 +404,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 471 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 472 /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
     }

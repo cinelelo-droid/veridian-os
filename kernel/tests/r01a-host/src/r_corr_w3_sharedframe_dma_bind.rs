@@ -456,7 +456,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 471, /* +1 — this lane's END row */
+            rows, 472, /* Re-aim (w4-scheduler-mutex-leak): +1 END row */ /* +1 — this lane's END row */
             "TRACK-U row census drifted"
         );
     }
