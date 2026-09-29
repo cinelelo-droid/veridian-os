@@ -526,6 +526,12 @@ pub struct SharedFrameObject {
     /// lives (the same sticky discipline `bind_iommu_did` carries).
     /// `None` = installs commit no domain-side records.
     dma_binding: Option<ObjectHandle>,
+    /// A-D1-10: the domain-visibility rights ceiling the bind stamped —
+    /// the RDX `bind_perms` word over `DMA_PERM_READ | DMA_PERM_WRITE`.
+    /// 0 = unrestricted (the pre-amendment default, `R | W`); a nonzero
+    /// word narrows each planted domain row to
+    /// `install_perms & dma_bind_perms`.
+    dma_bind_perms: u8,
     /// A-D1-8: the DMA-programmed device's packed BDF
     /// (`segment<<16 | bus<<8 | device<<3 | function`) — recorded by
     /// `SYS_SHAREDFRAME_DMA_PROGRAM` after it plants every live
@@ -562,6 +568,7 @@ impl SharedFrameObject {
             owner_cspace_root,
             installed: [None; MAX_SHARED_INSTALLS],
             dma_binding: None,
+            dma_bind_perms: 0,
             dma_programmed_device: None,
             parent,
         }
@@ -633,14 +640,45 @@ impl SharedFrameObject {
         self.dma_binding
     }
 
+    /// A-D1-10: the stamped bind-perms word — 0 reads as the
+    /// unrestricted `DMA_PERM_READ | DMA_PERM_WRITE` default.
+    pub(crate) fn dma_bind_perms(&self) -> u8 {
+        self.dma_bind_perms
+    }
+
     /// A-D1-3: stamp the domain binding — the door writes it once.
+    /// A-D1-10: `perms` is the domain-visibility ceiling stamped
+    /// alongside (0 = unrestricted); a same-domain narrowing re-bind
+    /// re-stamps both fields, so the word never survives the binding
+    /// it was minted under.
     /// A-D1-8: a re-bind onto a DIFFERENT domain drops the recorded
     /// program proof — the stamp's DID it was made against is gone.
-    pub(crate) fn bind_dma_domain(&mut self, domain: ObjectHandle) {
+    pub(crate) fn bind_dma_domain(&mut self, domain: ObjectHandle, perms: u8) {
         if self.dma_binding != Some(domain) {
             self.dma_programmed_device = None;
         }
         self.dma_binding = Some(domain);
+        self.dma_bind_perms = perms;
+    }
+
+    /// A-D1-10: exact-match rewrite of a record's `dma` half — the
+    /// install-side half of the protect-narrow lockstep (mirrors
+    /// `update_install_flags`; `None` drops the record when the
+    /// domain row was removed).
+    pub(crate) fn update_install_dma(
+        &mut self,
+        install: SharedInstall,
+        dma: Option<SharedDmaInstall>,
+    ) -> bool {
+        for slot in self.installed.iter_mut() {
+            if let Some(m) = slot {
+                if *m == install {
+                    m.dma = dma;
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// A-D1-8: the device the bound domain's SLPT was programmed
@@ -7633,10 +7671,16 @@ impl CapabilitySpace {
         // to the domain ledger). The iova is the installed page's GPA
         // — a bound window makes its guest-RAM installs DMA-visible at
         // the address the guest already programs.
-        let (bound_domain, programmed_device) = self
+        let (bound_domain, bound_bind_perms, programmed_device) = self
             .sharedframe_object(sf_id)
-            .map(|sf| (sf.dma_binding(), sf.dma_programmed_device()))
-            .unwrap_or((None, None));
+            .map(|sf| {
+                (
+                    sf.dma_binding(),
+                    sf.dma_bind_perms(),
+                    sf.dma_programmed_device(),
+                )
+            })
+            .unwrap_or((None, 0, None));
         if let Some(domain_handle) = bound_domain {
             // A-D1-7's claim-ledger design covers guest-RAM installs
             // only — a UC install on a bound window would plant the
@@ -7688,6 +7732,21 @@ impl CapabilitySpace {
             {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain iova overlap",
+                ));
+            }
+            // A-D1-10: the bound ceiling is decided inside the bound
+            // consult — an install it empties refuses before the PTE
+            // commits, with the rest of the bound refusals.
+            let mut eff_perms = crate::dma_domain::DMA_PERM_READ;
+            if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                eff_perms |= crate::dma_domain::DMA_PERM_WRITE;
+            }
+            if bound_bind_perms != 0 {
+                eff_perms &= bound_bind_perms;
+            }
+            if eff_perms == 0 {
+                return Err(VmmError::InvalidMapping(
+                    "bound install narrowed to empty domain visibility",
                 ));
             }
         }
@@ -7795,6 +7854,12 @@ impl CapabilitySpace {
             let mut perms = crate::dma_domain::DMA_PERM_READ;
             if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
                 perms |= crate::dma_domain::DMA_PERM_WRITE;
+            }
+            // A-D1-10: the bound perms ceiling narrows the row — pure
+            // narrowing (`&`), never a widening (the empty case already
+            // refused in the bound consult above).
+            if bound_bind_perms != 0 {
+                perms &= bound_bind_perms;
             }
             let mapping = crate::dma_domain::DmaMapping {
                 iova: gpa,
@@ -8052,6 +8117,7 @@ impl CapabilitySpace {
         root_cnode: ObjectHandle,
         shared_cptr: u64,
         domain_cptr: u64,
+        bind_perms: u64,
     ) -> Result<(), VmmError> {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
@@ -8085,6 +8151,18 @@ impl CapabilitySpace {
                 "dma domain cap names a dead object",
             ));
         }
+        // A-D1-10: the RDX word is a rights mask over
+        // `DMA_PERM_READ | DMA_PERM_WRITE` — bits outside the mask are
+        // malformed input, refused before any state consult (0 = the
+        // pre-amendment unrestricted default).
+        if (bind_perms
+            & !((crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE) as u64))
+            != 0
+        {
+            return Err(VmmError::InvalidArgument(
+                "unknown dma bind perms",
+            ));
+        }
         let domain_handle = ObjectHandle {
             id: domain_cap.object_ref,
             generation: domain_cap.object_gen,
@@ -8095,16 +8173,45 @@ impl CapabilitySpace {
             .and_then(|sf| sf.dma_binding());
         if let Some(existing) = existing {
             if existing == domain_handle {
-                return Ok(());
+                // A-D1-10: re-bind on the same live domain — effective
+                // masks compare with 0 ≡ R|W, so an identical re-bind
+                // stays idempotent; a strict-subset word re-stamps the
+                // ceiling (narrowing only); widening or disjoint words
+                // refuse.
+                let current = match self
+                    .sharedframe_object(sf_id)
+                    .map(|sf| sf.dma_bind_perms())
+                    .unwrap_or(0)
+                {
+                    0 => crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE,
+                    word => word,
+                };
+                let new = if bind_perms == 0 {
+                    crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE
+                } else {
+                    bind_perms as u8
+                };
+                if new == current {
+                    return Ok(());
+                }
+                if (new & !current) != 0 {
+                    return Err(VmmError::InvalidMapping(
+                        "shared-frame dma re-bind may only narrow bound perms",
+                    ));
+                }
+                // Narrowing re-stamp — falls through the installs-live
+                // refusal and the lifecycle/iommu gates below like any
+                // other bind.
+            } else {
+                if self.slot_matches_handle(CapType::DmaDomain, existing) {
+                    return Err(VmmError::InvalidMapping(
+                        "shared-frame already bound to a live dma domain",
+                    ));
+                }
+                // The recorded domain is dead or recycled — its own free
+                // already swept its mappings and ref counts, so the stale
+                // record may be overwritten by a fresh bind.
             }
-            if self.slot_matches_handle(CapType::DmaDomain, existing) {
-                return Err(VmmError::InvalidMapping(
-                    "shared-frame already bound to a live dma domain",
-                ));
-            }
-            // The recorded domain is dead or recycled — its own free
-            // already swept its mappings and ref counts, so the stale
-            // record may be overwritten by a fresh bind.
         }
         if self
             .sharedframe_object(sf_id)
@@ -8135,7 +8242,7 @@ impl CapabilitySpace {
         }
         self.sharedframe_object_mut(sf_id)
             .ok_or(VmmError::CapSpace("SharedFrame object missing"))?
-            .bind_dma_domain(domain_handle);
+            .bind_dma_domain(domain_handle, bind_perms as u8);
         Ok(())
     }
 
@@ -8321,7 +8428,19 @@ impl CapabilitySpace {
                         install.leaf_pages as u64 * 4096,
                         crate::iommu::DmaPerms {
                             read: true,
-                            write: (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0,
+                            // A-D1-10: the twin mirrors the claim
+                            // row's stamped word — a bind ceiling
+                            // narrows the hardware grant the same as
+                            // the ledger (identical to the install's
+                            // own rights when no ceiling applies).
+                            write: install
+                                .dma
+                                .map(|d| {
+                                    (d.mapping.perms & crate::dma_domain::DMA_PERM_WRITE) != 0
+                                })
+                                .unwrap_or_else(|| {
+                                    (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0
+                                }),
                         },
                     ) {
                         Ok(()) | Err(crate::iommu::IommuError::AlreadyMapped) => {
@@ -9297,6 +9416,47 @@ impl CapabilitySpace {
         } else {
             hits = false;
         }
+        // A-D1-10: the planted domain row mirrors the install's
+        // effective rights — demoting the install narrows the row in
+        // lockstep (a demotion that empties the row drops it plus its
+        // `dma_ref_count`, the unmap cascade verbatim). The install
+        // record is consulted FIRST — a miss drops `hits` and leaves
+        // the domain ledger untouched, never a narrowed row paired
+        // with a stale record.
+        if let Some(dma) = m.dma {
+            let narrowed = if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                dma.mapping.perms
+            } else {
+                dma.mapping.perms & crate::dma_domain::DMA_PERM_READ
+            };
+            if narrowed != dma.mapping.perms {
+                let mut record = m;
+                record.map_flags = new_flags;
+                let dma_update = (narrowed != 0).then(|| SharedDmaInstall {
+                    domain: dma.domain,
+                    mapping: crate::dma_domain::DmaMapping {
+                        perms: narrowed,
+                        ..dma.mapping
+                    },
+                });
+                if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+                    hits &= sf.update_install_dma(record, dma_update);
+                } else {
+                    hits = false;
+                }
+                if narrowed == 0 {
+                    self.drop_shared_dma_record(dma);
+                } else if self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
+                    if let Some(domain) = self.dma_domain_object_mut(dma.domain.id) {
+                        if let Some(row) =
+                            domain.mappings.iter_mut().find(|row| **row == dma.mapping)
+                        {
+                            row.perms = narrowed;
+                        }
+                    }
+                }
+            }
+        }
         // A-D1-8 (corr): once the paired records committed, the
         // install's THIRD record — the claim row a bound window
         // planted at map — narrows to the same word, and the SLPT
@@ -9320,17 +9480,40 @@ impl CapabilitySpace {
     /// unprogrammed window or unstamped domain carries no twin to
     /// re-plant. A refused re-plant after drain is fail-closed —
     /// hardware never holds a wider grant than the record.
+    /// A-D1-10 (corr): the claim side narrows from the row's own
+    /// recorded perms — the stamped bind ceiling is preserved and the
+    /// row never re-widens; a `0` result was already drained (row +
+    /// record + twin) by the caller's drop leg, so the helper never
+    /// re-plants a removed grant.
     fn narrow_shared_dma_claim(&mut self, sf_id: u64, m: SharedInstall, new_flags: u64) {
         let Some(dma) = m.dma else { return };
-        let mut perms = crate::dma_domain::DMA_PERM_READ;
+        // The twin mirrors the install's own rights word, not the
+        // ceiling-narrowed claim row's — the trigger is the install's
+        // rights actually moving under this commit.
+        let mut install_perms = crate::dma_domain::DMA_PERM_READ;
         if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
-            perms |= crate::dma_domain::DMA_PERM_WRITE;
+            install_perms |= crate::dma_domain::DMA_PERM_WRITE;
         }
-        if perms == dma.mapping.perms {
+        let mut old_install_perms = crate::dma_domain::DMA_PERM_READ;
+        if (m.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+            old_install_perms |= crate::dma_domain::DMA_PERM_WRITE;
+        }
+        if install_perms == old_install_perms {
+            return;
+        }
+        let perms = if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+            dma.mapping.perms
+        } else {
+            dma.mapping.perms & crate::dma_domain::DMA_PERM_READ
+        };
+        if perms == 0 {
             return;
         }
         if !self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
             return;
+        }
+        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+            sf.update_install_dma_perms(m, new_flags, perms);
         }
         let stamped_did = self
             .dma_domain_object_mut(dma.domain.id)
@@ -9345,9 +9528,6 @@ impl CapabilitySpace {
                 domain.iommu_domain
             })
             .unwrap_or(None);
-        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
-            sf.update_install_dma_perms(m, new_flags, perms);
-        }
         // The hardware twin drains and re-plants at the narrowed
         // word — `map_domain_iova`'s in-hold assignment re-check (the
         // m-35-2 stale-stamp guard) fails a detached device closed.
@@ -9428,7 +9608,12 @@ impl CapabilitySpace {
     /// `page_count`) — the one backing interval `Npt::map_range_4k`
     /// programs — and returns the committed page count; the caller
     /// re-issues at `slot_base += ret` to cover a window a shared
-    /// untyped interleaved.  All checks (cap shape, liveness, gpa
+    /// untyped interleaved.
+    /// A-D1-9: a head slot holding a 2 MiB / 1 GiB `Frame` cap IS the
+    /// whole commit — one 512- / 262144-page leaf interval through
+    /// `map_leaf`; the `page_count` vs window-slots span bound applies
+    /// to the 4 KiB arm only.
+    /// All checks (cap shape, liveness, gpa
     /// arithmetic, perms, overlap, tracker capacity) precede any backend
     /// write; a mid-map backend failure unwinds the range in
     /// map-reverse order inside `GuestMemoryObject::map_range`.
@@ -9466,7 +9651,34 @@ impl CapabilitySpace {
             .cnode(window_cap.object_ref)
             .ok_or(VmmError::CapSpace("window cnode object missing"))?;
         let window_slots = window.num_slots() as u64;
-        if page_count == 0 || slot_base >= window_slots || page_count > window_slots - slot_base {
+        // A-D1-9: the empty/`slot_base` bounds run before the head
+        // slot's granularity selects the arm; the `page_count` vs
+        // window-slots span bound is a property of the per-4 KiB walk
+        // only — a leaf commit reads exactly the head slot (its covered
+        // interior indexes are don't-care under the same page-indexed
+        // convention), so a 1 GiB commit's 262144-page span is never
+        // bounded by the CNode slot ceiling.
+        if page_count == 0 || slot_base >= window_slots {
+            return Err(VmmError::InvalidArgument("map window out of cnode bounds"));
+        }
+        // Arm select: the head slot's granularity is read before the
+        // span bound — a large frame (2 MiB / 1 GiB) IS the whole
+        // commit. `head_leaf_pages` is the head frame's size in 4 KiB
+        // pages, or 0 when the head slot does not resolve to a live
+        // large `Frame` object (a 4 KiB head, a non-Frame head, or an
+        // unresolvable head all take the 4 KiB arm and refuse in the
+        // walk's own per-slot order).
+        let head_leaf_pages = match window
+            .get(slot_base as usize)
+            .filter(|cap| cap.cap_type == CapType::Frame)
+            .and_then(|cap| self.frame_object(cap.object_ref))
+            .map(|frame| frame.size_bits())
+        {
+            Some(crate::syscall::FRAME_OBJECT_SIZE_BITS_2M) => 512,
+            Some(crate::syscall::FRAME_OBJECT_SIZE_BITS_1G) => 262_144,
+            _ => 0,
+        };
+        if head_leaf_pages == 0 && page_count > window_slots - slot_base {
             return Err(VmmError::InvalidArgument("map window out of cnode bounds"));
         }
 
@@ -9479,11 +9691,20 @@ impl CapabilitySpace {
         // contiguous PREFIX run (capped at `page_count`) and returns the
         // committed length — the caller re-issues the door at
         // `slot_base += ret` to cover the rest, one interval per call.
+        //
+        // A-D1-9: a head slot holding a 2 MiB / 1 GiB `Frame` cap IS the
+        // whole commit — the leaf arm below runs the walk's per-slot
+        // gate battery verbatim on exactly that slot, then commits one
+        // `run_pages`-sized leaf interval. A large frame at any non-head
+        // position keeps the walk's verbatim refusal.
         let mut hpa_base = 0u64;
         let mut run_pages = 1u64;
-        for i in 0..page_count {
+        let mut granule_bits = crate::syscall::FRAME_OBJECT_SIZE_BITS_4K;
+        if head_leaf_pages != 0 {
+            // Leaf arm — same per-slot gates, evaluated on the head
+            // slot only.
             let cap = window
-                .get((slot_base + i) as usize)
+                .get(slot_base as usize)
                 .ok_or(VmmError::InvalidMapping("window slot is empty"))?;
             if cap.cap_type != CapType::Frame || !cap.has_right(CapRights::WRITE) {
                 return Err(VmmError::CapSpace("window slot is not a writable Frame cap"));
@@ -9495,9 +9716,7 @@ impl CapabilitySpace {
             let frame = self
                 .frame_object(cap.object_ref)
                 .ok_or(VmmError::InvalidMapping("window frame object missing"))?;
-            if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
-                return Err(VmmError::InvalidMapping("window frame is not 4KiB"));
-            }
+            let leaf_bits = frame.size_bits();
             // The `SYS_FRAME_MAP` share rule, per window slot: a frame
             // owned by another CSpace root maps only when the cap
             // carries `REVOKE`.
@@ -9508,13 +9727,57 @@ impl CapabilitySpace {
                     "frame mapping across CSpace roots requires REVOKE share right",
                 ));
             }
-            let hpa = frame.phys_base().as_u64();
-            if i == 0 {
-                hpa_base = hpa;
-            } else if hpa != hpa_base + i * 4096 {
-                break;
+            // Leaf-shaped gates, all before any commit: the declared
+            // span covers the frame's whole leaf and `gpa_base` is
+            // leaf-aligned (hpa alignment is enforced again inside
+            // `GuestMemoryObject::map_leaf`, same class as map_iomem).
+            if page_count < head_leaf_pages {
+                return Err(VmmError::InvalidArgument(
+                    "declared page span is smaller than the head frame's leaf",
+                ));
             }
-            run_pages = i + 1;
+            if (gpa_base & ((1u64 << leaf_bits) - 1)) != 0 {
+                return Err(VmmError::InvalidGpa);
+            }
+            hpa_base = frame.phys_base().as_u64();
+            run_pages = head_leaf_pages;
+            granule_bits = leaf_bits;
+        } else {
+            for i in 0..page_count {
+                let cap = window
+                    .get((slot_base + i) as usize)
+                    .ok_or(VmmError::InvalidMapping("window slot is empty"))?;
+                if cap.cap_type != CapType::Frame || !cap.has_right(CapRights::WRITE) {
+                    return Err(VmmError::CapSpace("window slot is not a writable Frame cap"));
+                }
+                Self::require_valid_cdt(&cap)?;
+                if !self.cap_names_live_object(&cap) {
+                    return Err(VmmError::InvalidMapping("window frame cap is stale"));
+                }
+                let frame = self
+                    .frame_object(cap.object_ref)
+                    .ok_or(VmmError::InvalidMapping("window frame object missing"))?;
+                if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err(VmmError::InvalidMapping("window frame is not 4KiB"));
+                }
+                // The `SYS_FRAME_MAP` share rule, per window slot: a frame
+                // owned by another CSpace root maps only when the cap
+                // carries `REVOKE`.
+                if frame.owner_cspace_root() != root_cnode
+                    && !cap.has_right(CapRights::REVOKE)
+                {
+                    return Err(VmmError::CapSpace(
+                        "frame mapping across CSpace roots requires REVOKE share right",
+                    ));
+                }
+                let hpa = frame.phys_base().as_u64();
+                if i == 0 {
+                    hpa_base = hpa;
+                } else if hpa != hpa_base + i * 4096 {
+                    break;
+                }
+                run_pages = i + 1;
+            }
         }
 
         // F-VMM-1-1: canonical bound at the door — the committed
@@ -9524,7 +9787,14 @@ impl CapabilitySpace {
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
-        gmem.map_range(gpa_base, PhysAddr::new(hpa_base), run_pages, perms)?;
+        if granule_bits == crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
+            gmem.map_range(gpa_base, PhysAddr::new(hpa_base), run_pages, perms)?;
+        } else {
+            // A-D1-9: one atomic granule-{21,30} interval — the
+            // tracker's leaf-aware commit installs the PS leaf
+            // wholesale (never a 262144-iteration 4 KiB sweep).
+            gmem.map_leaf(gpa_base, PhysAddr::new(hpa_base), granule_bits, perms)?;
+        }
         Ok(run_pages)
     }
 

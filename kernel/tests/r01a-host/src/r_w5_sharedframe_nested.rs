@@ -191,7 +191,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 502 /* Re-aim (ipc-fase0): +1 ipc-fase0 END row */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

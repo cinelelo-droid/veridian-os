@@ -1081,15 +1081,23 @@ pub fn sharedframe_unmap(sf_cptr: u64) -> Result<u64, u64> {
 /// under the domain's iommu context; the window's unmap/destroy
 /// cascades release the domain rows. Bind precedes installation — a
 /// window with live installs refuses; the binding is sticky for the
-/// object's life.
+/// object's life. A-D1-10: `bind_perms` (RDX) is the
+/// domain-visibility rights word over `DMA_PERM_READ |
+/// DMA_PERM_WRITE` — 0 = unrestricted (pre-amendment semantics
+/// verbatim); a nonzero word narrows each planted row to
+/// `install_perms & bind_perms`; bits outside the mask refuse.
 #[inline(always)]
-pub fn sharedframe_dma_bind(sf_cptr: u64, domain_cptr: u64) -> Result<(), u64> {
+pub fn sharedframe_dma_bind(
+    sf_cptr: u64,
+    domain_cptr: u64,
+    bind_perms: u64,
+) -> Result<(), u64> {
     let ret = unsafe {
         syscall7(
             SYS_SHAREDFRAME_DMA_BIND,
             sf_cptr,
             domain_cptr,
-            0,
+            bind_perms,
             0,
             0,
             0,
