@@ -151,3 +151,29 @@ $ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
   warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.73s
   (0 errors — warnings are baseline; none introduced by this lane's edits)
+
+--- post-merge (wave1/integration 9f4d61ee — w5-sharedframe-protect-leaf chain) re-run @ bf1faf3f ---
+  Third tip-merge resolved --theirs throughout: the incoming head
+  already carries this lane's UC work rebaked as A-D1-7 (3340e4ad
+  merge-sweep) plus the protect-leaf chain (leaf-coverage select +
+  leaf-first reprotect consult). Conflicts were A-D1-6 -> A-D1-7
+  naming deltas + lane-head census re-aims only (rows 492,
+  kernel/src 153_549, cap/ 14_956, space.rs 13_117). Sidecar tails
+  re-appended (theirs lacked this file's tail blocks).
+
+$ cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path $HOME/worktrees/corr-w5-uc-iomem/kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+  test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+  test result: ok. 7309 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.47s
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (regen provenance @ 8aaf0679084f): no surface drift (2 new marker(s) recorded)
+  PASS (regen provenance @ 16de06026d7a): no surface drift (3 new marker(s) recorded)
+  PASS (regen provenance @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+  PASS: all 3 manifest-touching transition(s) since latest gated manifest commit a09c90bb8570 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.67s
+  (0 errors — warnings are baseline; none introduced by this lane's edits)
