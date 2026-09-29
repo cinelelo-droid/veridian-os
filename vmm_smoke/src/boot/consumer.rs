@@ -337,9 +337,10 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             (1, 0, ecx, edx)
         }
         7 => {
-            // EBX: FSGSBASE BMI1 BMI2 SMEP INVPCID — the kernel probes
-            // these for the low-level feature word.
-            (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8) | (1 << 10), 0, 0)
+            // EBX: FSGSBASE BMI1 BMI2 SMEP — INVPCID stays out of the
+            // advertised word (the carrier has no INVPCID emulation,
+            // so the kernel must not take that path).
+            (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)
         }
         0x8000_0000 => (0x8000_0008, 0, 0, 0),
         0x8000_0001 => {

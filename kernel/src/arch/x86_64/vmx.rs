@@ -2123,6 +2123,21 @@ fn sreg_effective(idx: usize, value: u64) -> u64 {
         // the cr4_mask+shadow pair is what keeps the guest's own
         // `mov cr4` writes from #GP-ing on it.
         (value | fixed0) & fixed1
+    } else if idx == (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize {
+        // W7 (linux-guest-init corr): compose LMA instead of landing
+        // the authored word verbatim — a door-authored EFER carries
+        // SCE|LME|NXE but never LMA (hardware derives it from
+        // LME&&PG), and a verbatim write would let the
+        // `sync_ia32e_entry_bit` re-glue clear entry bit9 while the
+        // guest is in IA-32e. EFER is the last SREG_VMCS_FIELDS arm so
+        // the live CR0 field already carries this apply's clamped
+        // value when the arm runs.
+        let cr0 = unsafe { vmread(VMCS_GUEST_CR0).unwrap_or(0) };
+        if value & EFER_LME != 0 && cr0 & CR0_PG != 0 {
+            value | EFER_LMA
+        } else {
+            value & !EFER_LMA
+        }
     } else {
         value
     }
@@ -2204,9 +2219,8 @@ pub(crate) fn configure_vmcs_guest_state(
         )?;
         vmwrite_checked(VMCS_GUEST_VMCS_LINK_POINTER, !0u64, "vmcs_link_pointer")?;
     }
-    sync_ia32e_entry_bit(sregs.get(
-        (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize,
-    ))?;
+    let efer_idx = (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize;
+    sync_ia32e_entry_bit(sreg_effective(efer_idx, sregs.get(efer_idx)))?;
     sregs.clear_dirty();
     Ok(())
 }
@@ -2232,7 +2246,10 @@ pub(crate) fn apply_sregs_to_vmcs(
             }
         }
         if idx == (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize {
-            sync_ia32e_entry_bit(sregs.get(idx))?;
+            // The authored word never carries the hardware-derived
+            // LMA — sync the entry bit from the composed field
+            // value, not the verbatim authored one.
+            sync_ia32e_entry_bit(sreg_effective(idx, sregs.get(idx)))?;
         }
         applied += 1;
     }
