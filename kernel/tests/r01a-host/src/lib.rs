@@ -11193,6 +11193,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w6_gmem_large_map", /* Re-aim (rev-w6-gmem-large-map): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
+        "r_rev_w7_iommu_multi_device", /* Re-aim (rev-w7-iommu-multi-device): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11822,6 +11823,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w6-gmem-large-map |", /* Re-aim (rev-w6-gmem-large-map): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
+        "| rev-w7-iommu-multi-device |", /* Re-aim (rev-w7-iommu-multi-device): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14481,3 +14483,19 @@ pub mod r_corr_w6_gmem_large_map;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w7_iommu_multi_device;
+
+// rev-w7-iommu-multi-device — the hostile independent review of the
+// w7-iommu-multi-device impl lane (PR #90, A-D1-11 — the row-84
+// bound device-set widening): verdict SOUND — 0c/0M/0m/4n.
+// Independent re-executions on the host model (member-exclusion
+// battery — other-DID + revoked members never land — DID-exact
+// re-enumeration across re-bind, idempotent re-run growth, the
+// A-D1-8 gate battery in order, F-IOMMU-1-3 lift + claim-row
+// commit, the arm-pattern dispatch census re-counted = 85 with row
+// 84 present), source anchors, plus 4 expected-red
+// `defect_n_w7imd_*` pins (F-W7IMD-REV-1..4). Review doc
+// docs/reviews/REVIEW_W7_IOMMU_MULTI_DEVICE.md; sidecar
+// kernel/logs/solo-integration/rev-w7-iommu-multi-device.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_rev_w7_iommu_multi_device;
