@@ -409,7 +409,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */,
+            rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

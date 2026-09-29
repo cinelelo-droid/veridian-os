@@ -262,7 +262,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -988,7 +988,7 @@ mod tests {
             "SHAREDFRAME_MAP_1G: u64 = 1 << 4",
             "A-D1-5-SHAREDFRAME-1GIB-LEAVES.md",
             "arms = 81",
-            "members = 84",
+            "members = 85", /* Re-aim (w6-sf-dma-program): members 84 -> 85 */
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");
         }

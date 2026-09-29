@@ -657,7 +657,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_549, /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            154_128 /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 row-84 door + SLPT twin/drain + iommu span-authorize */, /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
     }
@@ -877,7 +877,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 492, /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
+            rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */, /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +1 corr END row at merged tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

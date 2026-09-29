@@ -1099,6 +1099,47 @@ pub fn sharedframe_dma_bind(sf_cptr: u64, domain_cptr: u64) -> Result<(), u64> {
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
+/// A-D1-8 (row 84): program a dma-bound SharedFrame window onto the
+/// bound domain's second-level page tables — `sf_cptr` must carry
+/// WRITE and `dev_cptr` names the VirtioDevice cap (READ) whose
+/// context-table slot the door (re-)programs under the domain's DID.
+/// The bound domain must be DID-stamped by a prior
+/// `dma_domain_attach_device`, and the named device must already
+/// carry that DID's assignment. Every LIVE install plants its
+/// `iova = gpa -> hpa` SLPT row at the install's effective perms;
+/// later `sharedframe_map` installs plant their SLPT twin at commit
+/// and the unmap/destroy cascades drain it. Idempotent — re-runnable
+/// after a mid-door refusal. On success returns the installs
+/// programmed.
+#[inline(always)]
+pub fn sharedframe_dma_program(sf_cptr: u64, dev_cptr: u64) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut programmed: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SHAREDFRAME_DMA_PROGRAM => ret,
+            in("rdi") sf_cptr,
+            in("rsi") dev_cptr,
+            // rdx is kernel-written across the boundary (installs
+            // programmed) — inout so LLVM cannot cache a stale value.
+            // The door requires the arg slot carry 0 on entry.
+            inout("rdx") 0u64 => programmed,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 { Ok(programmed) } else { Err(ret) }
+}
+
 /// Retype a 4 KiB frame from an `Untyped` cap.
 #[inline(always)]
 pub fn retype(

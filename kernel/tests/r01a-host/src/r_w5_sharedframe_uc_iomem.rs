@@ -891,7 +891,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
+            rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -924,7 +924,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_549, /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
+            154_128 /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 row-84 door + SLPT twin/drain + iommu span-authorize */, /* Re-aim (merge-w5-sharedframe-protect-leaf): +27 kernel/src LoC — SharedInstall.leaf_pages + leaf-coverage select at merged tip */ /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 153_459 -> 153_522 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */
             "kernel/src LoC census drifted"
         );
 
@@ -999,7 +999,7 @@ mod tests {
         let flat_mod = flat(&mo);
         assert!(
             !flat_mod.contains("SYS_SHAREDFRAME_MAP2") && !flat_mod.contains("SYS_SHAREDFRAME_UC"),
-            "a new SharedFrame arm appeared — A-D1-7 keeps rows 78–83"
+            "a new SharedFrame arm appeared — A-D1-7 keeps rows 78–84" /* Re-aim (w6-sf-dma-program): A-D1-8 armed 84 */
         );
     }
 }

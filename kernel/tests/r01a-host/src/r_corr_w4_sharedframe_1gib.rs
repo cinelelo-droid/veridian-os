@@ -96,7 +96,7 @@ mod tests {
         let plant = body
             .find("let mapping = crate::dma_domain::DmaMapping {")
             .expect("dma plant");
-        let lit = &body[plant..(plant + 400).min(body.len())];
+        let lit = &body[plant..(plant + 384).min(body.len())]; /* Re-aim (w6-sf-dma-program): claim-literal window — the A-D1-8 twin comment's em-dash split the 400-byte end */
         assert!(
             !lit.contains("len: 4096") && lit.contains("len: leaf_size"),
             "bound-domain claim row still 4 KiB-shaped for leaf installs"
@@ -291,7 +291,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */,
+            rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

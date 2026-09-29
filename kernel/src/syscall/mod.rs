@@ -7119,6 +7119,45 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        abi::SYS_SHAREDFRAME_DMA_PROGRAM => {
+            // A-D1-8: RDI = SharedFrame CPtr (WRITE), RSI = VirtioDevice
+            // cap CPtr (READ — the SYS_DMA_ATTACH_DEVICE@64 device
+            // selector), RDX = 0 reserved. Programs the bound domain's
+            // second-level page tables with every live install's
+            // iova=gpa->hpa and re-programs the named device's context
+            // under the domain; the window stamps the device so later
+            // installs plant their SLPT twin at map. RAX = 0
+            // (RDX = installs programmed) / DMA-family typed code.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_PROGRAM: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_dma_program(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+            ) {
+                Ok(programmed) => {
+                    frame.rdx = programmed;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SHAREDFRAME_DMA_PROGRAM: {:?}",
+                        err
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
         abi::SYS_SHAREDFRAME_PROTECT => {
             // A-D1-4: RDI = SharedFrame CPtr (WRITE), RSI = the window
             // page's gpa_base, RDX = the new FRAME_MAP_* rights word —

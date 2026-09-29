@@ -246,7 +246,7 @@ mod tests {
         let rows =
             ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (corr-w4-scheduler-mutex-leak): +1 END row */,
+            rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (corr-w4-scheduler-mutex-leak): +1 END row */,
             "TRACK-U row census drifted"
         );
 

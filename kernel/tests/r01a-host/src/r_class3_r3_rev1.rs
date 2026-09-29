@@ -354,7 +354,7 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1285"), /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1286"), /* Re-aim (w6-sf-dma-program): needle 1285 -> 1286 — row-84 door `=> u64::MAX` arm */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
             "u64::MAX census cell drifted from 1283"
 
         );

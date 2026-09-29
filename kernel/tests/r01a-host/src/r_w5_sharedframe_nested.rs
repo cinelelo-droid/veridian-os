@@ -191,7 +191,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -703,8 +703,8 @@ mod tests {
         for needle in [
             "SYS_SHAREDFRAME_DERIVE: u64 = 81",
             "A-D1-6-SHAREDFRAME-NESTED-WINDOWS.md",
-            "arms = 82",
-            "members = 84",
+            "arms = 83", /* Re-aim (w6-sf-dma-program): arms 82 -> 83 */
+            "members = 85", /* Re-aim (w6-sf-dma-program): members 84 -> 85 */
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");
         }

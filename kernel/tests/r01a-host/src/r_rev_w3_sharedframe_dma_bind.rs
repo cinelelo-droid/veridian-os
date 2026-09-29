@@ -392,8 +392,8 @@ mod tests {
         for needle in [
             "SYS_SHAREDFRAME_DMA_BIND: u64 = 79",
             "sha256:a2d6bbeb5503c803",
-            "arms = 82",
-            "members = 84",
+            "arms = 83", /* Re-aim (w6-sf-dma-program): arms 82 -> 83 */
+            "members = 85", /* Re-aim (w6-sf-dma-program): members 84 -> 85 */
             "SYS_DMA_RESERVED_67",
             "SYS_DMA_RESERVED_68",
             "SYS_DMA_RESERVED_69",
@@ -777,7 +777,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* +1 END row over the lane head's 460 */
+            rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* +1 END row over the lane head's 460 */
             "TRACK-U row census drifted"
         );
     }

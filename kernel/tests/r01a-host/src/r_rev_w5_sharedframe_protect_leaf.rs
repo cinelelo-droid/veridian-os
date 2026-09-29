@@ -264,7 +264,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -898,7 +898,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

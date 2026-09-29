@@ -202,7 +202,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
+            rows, 493 /* Re-aim (w6-sf-dma-program): +1 END row */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -652,7 +652,7 @@ mod tests {
     fn census_cells_and_bookkeeping() {
         let freeze = read_anchor(FREEZE_MD);
         for needle in [
-            "93 `pub const SYS_*` names over 84 rows", /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */
+            "94 `pub const SYS_*` names over 85 rows", /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */
             "3 reserved-typed rows", /* Re-aim (merge-w3-sharedframe-protect): 78 armed by A-D1-4 */
             "w3-sharedframe-dma-bind",
             "A-D1-3",
@@ -672,8 +672,8 @@ mod tests {
         }
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 82",
-            "members = 84",
+            "arms = 83", /* Re-aim (w6-sf-dma-program): arms 82 -> 83 */
+            "members = 85", /* Re-aim (w6-sf-dma-program): members 84 -> 85 */
             "SYS_SHAREDFRAME_DMA_BIND",
         ] {
             assert!(manifest.contains(needle), "manifest missing {needle}");
