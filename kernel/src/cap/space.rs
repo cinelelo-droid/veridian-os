@@ -6946,6 +6946,9 @@ impl CapabilitySpace {
             ));
         }
         Self::require_valid_cdt(&gmem_cap)?;
+        if !self.cap_names_live_object(&gmem_cap) {
+            return Err(VmmError::CapSpace("guest-memory cap is stale"));
+        }
 
         // F-VMM-1-1: same canonical gpa bound the map doors carry —
         // page-aligned base, nonzero bounded length, range inside the
@@ -6988,6 +6991,13 @@ impl CapabilitySpace {
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
             .map_err(VmmError::CapSpace)?;
 
+        // The CDT edge is derived before the registry object is
+        // stamped — a failed edge derive refuses the door with nothing
+        // committed (the edge names the parent cap only, so it needs
+        // no object handle).
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(gmem_cap.cdt_node, gmem_cap.cdt_gen)
+            .map_err(VmmError::CapSpace)?;
+
         let handle = self
             .alloc_sharedframe(SharedFrameObject::new(
                 gmem_cap.object_ref,
@@ -6996,9 +7006,6 @@ impl CapabilitySpace {
                 len_pages as u32,
                 root_cnode,
             ))
-            .map_err(VmmError::CapSpace)?;
-
-        let (cdt_node, cdt_gen) = Self::derive_cdt_node(gmem_cap.cdt_node, gmem_cap.cdt_gen)
             .map_err(VmmError::CapSpace)?;
         let mut sf_cap = Capability::for_object(
             CapType::SharedFrame,
@@ -7466,6 +7473,7 @@ impl CapabilitySpace {
             return false;
         };
         slot.object = None;
+        report.shared_frames_freed += 1;
         let _ = report.events.push((CapType::SharedFrame, obj_id, 5));
         true
     }
@@ -9839,6 +9847,9 @@ pub struct DestroyCspaceReport {
     pub gmems_freed: usize,
     /// R0.6 DmaDomain object frees (Phase 18 / A3).
     pub dma_domains_freed: usize,
+    /// A-D1-1 SharedFrame object frees (rank-5 residual destroy /
+    /// orphan sweep).
+    pub shared_frames_freed: usize,
     /// §9.6 backend-op failures quarantined and logged (the pass continues;
     /// the object is leaked visibly rather than panicking).
     pub quarantined: usize,
@@ -9886,6 +9897,7 @@ impl DestroyCspaceReport {
             vms_freed: 0,
             gmems_freed: 0,
             dma_domains_freed: 0,
+            shared_frames_freed: 0,
             quarantined: 0,
             untypeds_pinned: 0,
             frames_pinned: 0,

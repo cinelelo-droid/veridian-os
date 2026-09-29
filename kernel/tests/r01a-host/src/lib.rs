@@ -10558,6 +10558,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
+        // Re-aim (corr-w2-sharedframe-d1): this lane's pin mod admitted sorted.
+        "r_corr_w2_sharedframe_d1",
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11188,6 +11190,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
+        // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
+        "| corr-w2-sharedframe-d1 |",
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -13289,3 +13293,12 @@ pub mod r_w2_sharedframe_d1;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w2_sharedframe_d1;
+
+// corr-w2-sharedframe-d1 corrective lane — closes
+// F-W2-sharedframe-d1-1..3: live-object gate at the derive door,
+// edge-before-stamp ordering inside sharedframe_derive, and the
+// shared_frames_freed report counter. Pins at
+// kernel/tests/r01a-host/src/r_corr_w2_sharedframe_d1.rs.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w2_sharedframe_d1;

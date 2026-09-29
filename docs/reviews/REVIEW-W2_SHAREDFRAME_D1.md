@@ -130,3 +130,15 @@ bookkeeping asymmetry in `DestroyCspaceReport`.
     sidecar carries TIMESTAMP/BASE/BRANCH/VERDICT/SCOPE/GATES; lane
     doc `docs/tracku/W2_SHAREDFRAME_D1.md` names A-D1-1, the out-of-
     scope list, and the host-model evidence bound.
+
+## Corrective addendum — `corr/w2-sharedframe-d1`
+
+Per-finding closure on this corrective head:
+
+| Finding | Closure |
+|---|---|
+| F-W2-sharedframe-d1-1 (m) | **Closed at source.** `sharedframe_derive` now calls `cap_names_live_object(&gmem_cap)` beside `require_valid_cdt` (space.rs:6949) — a slot recycled under the source cap refuses `CapSpace("guest-memory cap is stale")` at the door instead of minting a window bound to a dead generation. Same gate shape the map door carries for the sf cap at :7053. Expected-red pin `defect_m_w2sf1_derive_skips_live_object_gate` goes green. |
+| F-W2-sharedframe-d1-2 (m) | **Closed at source.** Inside `sharedframe_derive` the `derive_cdt_node` edge derive now precedes `alloc_sharedframe` (space.rs:6994-7009) — the edge names the parent cap only, so a CDT-capacity or parent-revoked-mid-window derive failure refuses before the registry object is stamped (the vcpu door's own edge-first discipline). The stranded-object path the orphan sweep had to collect is gone. Expected-red pin `defect_m_w2sf2_derive_allocates_before_cdt_edge` goes green. |
+| F-W2-sharedframe-d1-3 (n) | **Closed at source.** `DestroyCspaceReport` gains typed `shared_frames_freed: usize` — field on the report, zero-init in `empty()`, bump inside `free_sharedframe` ahead of the rank-5 event push — symmetric with `gmems_freed`/`dma_domains_freed`. Expected-red pin `defect_n_w2sf3_no_sharedframes_freed_counter` goes green. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w2_sharedframe_d1.rs` (5 tests); `pub mod r_corr_w2_sharedframe_d1;` at lib.rs END; MODS/ROWS sorted inserts; TRACK-U END row (census 453→454); sidecar `kernel/logs/solo-integration/corr-w2-sharedframe-d1.cmd.txt`; lane doc `docs/tracku/CORR_W2_SHAREDFRAME_D1.md`. Kernel diff is `kernel/src/cap/space.rs` only (+live-object gate, derive order, counter — ~20 LoC); no ABI drift (`tools/check-abi-freeze.sh` PASS).
