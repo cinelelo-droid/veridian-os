@@ -81,6 +81,12 @@ pub const CDT_NONE: CdtNodeId = u32::MAX;
 /// 6,144 (+40,960 B static again; worklists 24 KiB ≤ quarter-stack).
 pub const MAX_CDT_NODES: usize = 6144;
 
+// corr F-W4BZ-REV-1: the u16 worklists in `revoke()` truncate node
+// ids to u16 — the bound they rely on is enforced, not comment-
+// asserted: a raise past 65,536 fails at compile time rather than
+// silently aliasing node ids into wrong-subtree revokes.
+const _: () = assert!(MAX_CDT_NODES <= 65536);
+
 /// R-19-1: a CDT node whose generation reached `u32::MAX` is retired and
 /// never returned to the free list. `CDT_NONE` is a *node id*, not a
 /// generation; the two values do not share semantics.

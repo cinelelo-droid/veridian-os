@@ -125,7 +125,8 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 473,
+            rows,
+            498 /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -241,7 +242,9 @@ mod tests {
             // BzSetupSects reads 0x1F1 only after the length gate.
             "ifdata.len()<0x202{",
             "PayloadSkip::BzSetupSects=>{",
-            "(u64::from(data[0x1F1])+1)*512",
+            // Re-aim (corr-w4-bzimage-consumer): F-W4BZ-REV-2 lands —
+            // 0->4 setup_sects normalization, same as BzImage::parse.
+            "(ifsects==0{4}else{sects}+1)*512",
             // skip past the member's own bytes refuses.
             "ifskip>data.len()asu64{",
             // the radix-12 window cap.
@@ -432,7 +435,9 @@ mod tests {
             "let_=vmx::advance_guest_rip();",
             "vmx::sync_regs_from_vmcs(regs,&frame)",
             "ctx.basic_reason==crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS",
-            "let_=vmx::emulate_cr0_write(value);",
+            // Re-aim (corr-w4-bzimage-consumer): F-W4BZ-REV-4 lands —
+            // the CR-access arm now propagates the emulate result.
+            "emulate_cr0_write(value).map_err",
         ] {
             assert!(vmxrun.contains(needle), "vmxrun.rs lost `{needle}`");
         }

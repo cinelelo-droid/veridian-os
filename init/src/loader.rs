@@ -3132,7 +3132,11 @@ fn stage_domain_payload(
                     print("[loader] bzImage member too small for a setup header\n");
                     return PayloadStage::Failed;
                 }
-                (u64::from(data[0x1F1]) + 1) * 512
+                // corr F-W4BZ-REV-2: the same 0→4 back-compat
+                // `BzImage::parse` applies — a zero setup_sects
+                // means 4 (boot.rst note (1)).
+                let sects = u64::from(data[0x1F1]);
+                (if sects == 0 { 4 } else { sects } + 1) * 512
             }
         };
         if skip > data.len() as u64 {

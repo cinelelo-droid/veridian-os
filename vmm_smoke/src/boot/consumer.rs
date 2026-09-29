@@ -6,7 +6,7 @@
 //! and the r_w4 pins cross-check them against `libveridian::payload`);
 //! the syscall-driving leg lives in `crate::linux_leg`.
 
-use super::bzimage::BzImage;
+use super::bzimage::{BzImage, XLF_KERNEL_64};
 use super::{ACPI_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 
 // ── init↔consumer contract (mirror of `libveridian::payload`) ────────
@@ -83,7 +83,10 @@ pub fn parse_info_page(page: &[u8; 4096]) -> Option<InfoView> {
     if member_count == 0 || member_count > PAYLOAD_MAX_MEMBERS {
         return None;
     }
-    if grant_count == 0 || grant_base + grant_count > 4096 {
+    let Some(grant_end) = grant_base.checked_add(grant_count) else {
+        return None;
+    };
+    if grant_count == 0 || grant_end > 4096 {
         return None;
     }
     let mut members = [MemberView {
@@ -107,6 +110,7 @@ pub fn parse_info_page(page: &[u8; 4096]) -> Option<InfoView> {
             || page_count > 4096 - first_slot
             || byte_len > page_count * 4096
             || byte_len == 0
+            || skip > byte_len
         {
             return None;
         }
@@ -178,7 +182,15 @@ pub fn plan_layout(
     let need = core::cmp::max(bz.pref_address() + u64::from(bz.init_size()), kernel_end);
     let need = need + initrd_end_len;
     let ram_size = need.div_ceil(RAM_ALIGN) * RAM_ALIGN;
-    if ram_size + kernel_pages * 4096 + initrd_end_len > free_bytes {
+    // corr F-W4BZ-REV-6: the flat-32 entry plan only holds for a
+    // 64-bit bzImage that loads at KERNEL_GPA — refuse a header that
+    // asks otherwise rather than staging it at the wrong gpa.
+    if bz.code32_start() != KERNEL_GPA || bz.xloadflags() & XLF_KERNEL_64 == 0 {
+        return None;
+    }
+    // The band pays the committed RAM span; the staged spans already
+    // live inside `ram_size` — pricing them again double-counts.
+    if ram_size > free_bytes {
         return None;
     }
     // Leaf-align the initrd span: the flanking zero runs' edges then

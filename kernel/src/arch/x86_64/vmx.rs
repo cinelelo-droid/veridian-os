@@ -77,7 +77,7 @@ const CR0_PG: u64 = 1 << 31;
 const CR4_VMXE: u64 = 1 << 13;
 const EFER_SCE: u64 = 1 << 0;
 const EFER_LME: u64 = 1 << 8;
-const EFER_LMA: u64 = 1 << 10;
+pub(crate) const EFER_LMA: u64 = 1 << 10;
 const EFER_NXE: u64 = 1 << 11;
 
 const FEATURE_CONTROL_LOCK: u64 = 1 << 0;
@@ -180,7 +180,7 @@ const VMCS_GUEST_SYSENTER_CS: u64 = 0x482a;
 const VMCS_GUEST_VMCS_LINK_POINTER: u64 = 0x2800;
 const VMCS_GUEST_DEBUGCTL: u64 = 0x2802;
 const VMCS_GUEST_PAT: u64 = 0x2804;
-const VMCS_GUEST_EFER: u64 = 0x2806;
+pub(crate) const VMCS_GUEST_EFER: u64 = 0x2806;
 /// W4: guest PDPTR fields — the PAE page-table pointers the CPU loads
 /// at VM-entry. Under nested KVM the composed L2 runs PAE (the L0
 /// does not carry IA32e), so these must hold valid PDPE values or

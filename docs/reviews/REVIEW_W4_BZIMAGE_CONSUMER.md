@@ -362,3 +362,36 @@ comment correction, the F-2 skip/checked_add bounds, the F-3 doc
 cells, the F-4 error consumption, the F-5 precondition record (or
 repair elision), the F-6 budget/bindings fix; flip the six
 `defect_*` expected-red pins green by fixing the actual defects.
+
+## Corrective addendum — `corr/w4-bzimage-consumer`
+
+Per-finding closure on this corrective head (merged on top of
+`wave1/integration`; census figures in the original findings are the
+rev head's — the corr re-derives at the merged head):
+
+| Finding | Closure |
+|---|---|
+| F-W4BZ-REV-1 (m) | **Closed in production.** `cdt.rs` now carries `const _: () = assert!(MAX_CDT_NODES <= 65536);` — the bound the u16 revoke worklists truncate into is compile-time enforced; a raise past 65,536 fails the build instead of silently aliasing node ids into wrong-subtree revokes. Expected-red pin `defect_m_w4bz_rev1_u16_worklist_bound_unenforced` goes green. |
+| F-W4BZ-REV-2 (n) | **Closed in production.** `parse_info_page` computes the grant band with `checked_add`, refuses `grant_count == 0` / `grant_end > 4096`, and the member loop refuses `skip > byte_len`; init's `PayloadSkip::BzSetupSects` arm normalizes `setup_sects == 0` to 4 exactly as `BzImage::parse` does (`(if sects == 0 { 4 } else { sects } + 1) * 512`). Expected-red pin `defect_n_w4bz_rev2_info_bounds_incomplete` goes green. |
+| F-W4BZ-REV-3 (n) | **Closed in the doc.** `docs/tracku/W4_BZIMAGE_CONSUMER.md` re-derived to code: GDTR `0x9000/0x27` (5-entry GDT — `0x1F` would leave the TSS descriptor unreachable), IDTR `0/0`. Expected-red pin `defect_n_w4bz_rev3_doc_state_drift` goes green. |
+| F-W4BZ-REV-4 (n) | **Closed in production.** The vmxrun CR-access arm propagates: `emulate_cr0_write(value).map_err(..)?`, the guest CR3 vmread `?`, `read_gq` is `Result`-typed end to end (translate_gpa/phys_to_virt failures surface as `ProbeFailed`), and the PDPTR vmwrite chain `.map_err(..)?`. Expected-red pin `defect_n_w4bz_rev4_emulate_errors_discarded` goes green. |
+| F-W4BZ-REV-5 (n) | **Closed in production** — the gate option, not just the record. `vmx.rs` exports `VMCS_GUEST_EFER`/`EFER_LMA` `pub(crate)`; the in-memory PDPT[0] write runs only while `guest_efer & EFER_LMA == 0` (the composed L2 runs PAE — the L0 does not carry ia32e), and the PAE-only precondition is named at the site. An ia32e-carrying carrier skips the PML4[0] clobber. Expected-red pin `defect_n_w4bz_rev5_pdpt_repair_unconditional` goes green. |
+| F-W4BZ-REV-6 (n) | **Closed in production.** `plan_layout` prices only the committed RAM span (`ram_size > free_bytes` refuses; the staged spans already live inside it — no double-count) and binds the header: `bz.code32_start() != KERNEL_GPA || bz.xloadflags() & XLF_KERNEL_64 == 0` refuses before staging. Expected-red pin `defect_n_w4bz_rev6_plan_over_counts` goes green. |
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w4_bzimage_consumer.rs` (9 tests);
+`pub mod r_corr_w4_bzimage_consumer;` at lib.rs END; MODS/ROWS
+inserts; TRACK-U END row `| corr-w4-bzimage-consumer |` (census
+497→498) + impl/rev Evidence cells amended; sidecar
+`kernel/logs/solo-integration/corr-w4-bzimage-consumer.cmd.txt`; lane
+doc `docs/tracku/CORR_W4_BZIMAGE_CONSUMER.md`. Production edits are
+the cdt const-assert, the consumer bounds + plan fix, the loader
+setup_sects normalization, the vmxrun propagation + EFER gate, and
+comments — kernel-internal only, no wire drift
+(`tools/check-abi-freeze.sh` PASS). The lane's own census cells are
+re-aimed in place (`rows, 472/473` → 498, impl pin recount
+153_582→154_341 + loader 4_721→4_725, rev pin's stale
+emulate/setup_sects needles, R0_14 `cap/` 15,343 / `arch/` 17,633 /
+`**total**` 154,341 at merged-head live recount) with
+`Re-aim (corr-w4-bzimage-consumer)` markers; other lanes' census
+literals stay integrator-owned expected-red.

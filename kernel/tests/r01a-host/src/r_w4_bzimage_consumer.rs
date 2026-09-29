@@ -102,7 +102,7 @@ mod tests {
     /// the text instead of the types).
     #[test]
     fn w4_contract_literals_match_libveridian() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let payload = read_anchor(PAYLOAD_RS);
         for needle in [
             "0x5749_4E44_5041_594C",
@@ -130,7 +130,7 @@ mod tests {
     /// past the committed span).
     #[test]
     fn w4_info_page_decode_and_refusals() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let page = make_info_page();
         let info = con::parse_info_page(&page).expect("valid info page");
         assert_eq!(info.window_slot, 200);
@@ -186,7 +186,7 @@ mod tests {
     /// member carries it), and a file_len under `setup_end` refuses.
     #[test]
     fn w4_bzimage_prefix_parse() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prefix = payload_prefix();
         let bz = BzImage::parse_prefix(&prefix, FILE_LEN).expect("prefix parses");
         assert_eq!(bz.version(), 0x020F);
@@ -218,7 +218,7 @@ mod tests {
     /// ends exactly at the RAM top, and a starved grant band refuses.
     #[test]
     fn w4_plan_layout_on_pinned_pair() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prefix = payload_prefix();
         let bz = BzImage::parse_prefix(&prefix, FILE_LEN).unwrap();
         // The band's honest room — 24 pools less the staged window.
@@ -242,7 +242,7 @@ mod tests {
     /// initrd) + (initrd_end,ram).
     #[test]
     fn w4_zero_runs_cover_non_authored_span() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let plan = con::GpaPlan {
             ram_size: RAM_SIZE,
             kernel_end_gpa: KERNEL_END_GPA,
@@ -288,7 +288,7 @@ mod tests {
     /// the max-leaf reports, and the brand string.
     #[test]
     fn w4_cpuid_table() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (a, b, _c, d) = con::cpuid_result(0, 0);
         assert_eq!(a, 0xD);
         assert_eq!((b as u32, d as u32), (0x756E_6547, 0x4965_6E69));
@@ -316,7 +316,7 @@ mod tests {
     /// swallowed; COM1 LSR always-ready, off-surface reads float.
     #[test]
     fn w4_msr_and_bus_tables() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use con::MsrWrite::*;
         assert_eq!(con::msr_write_kind(0xC000_0080), Efer);
         assert_eq!(con::msr_write_kind(0xC000_0100), FsBase);
@@ -344,7 +344,7 @@ mod tests {
     /// `vcpu_run` reply packing.
     #[test]
     fn w4_exit_payload_decoders() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // IO: p0 = port | (size << 16) | (write << 24).
         let p0 = 0x3F8 | (1 << 16) | (1 << 24);
         assert_eq!(con::io_port(p0), 0x3F8);
@@ -370,7 +370,7 @@ mod tests {
     /// flush, sanitization.
     #[test]
     fn w4_uart_line_discipline() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut u = con::Uart::new();
         assert_eq!(u.feed(b'A'), None);
         assert_eq!(u.feed(b'B'), None);
@@ -399,7 +399,7 @@ mod tests {
     /// non-carrier silence.
     #[test]
     fn w4_source_shapes() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "enum PayloadStage",
@@ -487,7 +487,7 @@ mod tests {
     /// touches init/vmm_smoke, not kernel/src bytes).
     #[test]
     fn w4_lane_grammar() {
-        let _l = TEST_LOCK.lock().unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let lib = read_anchor(LIB);
         assert!(lib.contains("\"r_w4_bzimage_consumer\","));
         assert!(lib.contains("\"| w4-bzimage-consumer |\","));
@@ -509,7 +509,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            472 /* Re-aim (w4-bzimage-consumer): +1 lane END row */,
+            498 /* Re-aim (corr-w4-bzimage-consumer): +26 merged-chain END rows +1 corr END row */ /* Re-aim (w4-bzimage-consumer): +1 lane END row */,
             "TRACK-U row census drifted"
         );
         let row = ledger
@@ -579,10 +579,17 @@ mod tests {
         // kernel surface (vmxrun PDPTR author, translate_gpa,
         // vmread/vmwrite_field, VPID, door work in vm.rs/space.rs)
         // nets +193 lines over the earlier calibrated head.
-        assert_eq!(loc, 153_582, "kernel/src LoC census drifted");
+        assert_eq!(
+            loc,
+            154_341 /* Re-aim (corr-w4-bzimage-consumer): live recount at merged head + corr legs */,
+            "kernel/src LoC census drifted"
+        );
         // The init-file cells the lane moved (loader/main/pm_delegation
         // staging edits).
-        assert_eq!(crate::expected_count("init/src/loader.rs"), 4_721);
+        assert_eq!(
+            crate::expected_count("init/src/loader.rs"),
+            4_725 /* Re-aim (corr-w4-bzimage-consumer): +4 — F-W4BZ-REV-2 setup_sects 0->4 normalization */
+        );
         assert_eq!(crate::expected_count("init/src/main.rs"), 466);
         assert_eq!(crate::expected_count("init/src/pm_delegation.rs"), 783);
     }

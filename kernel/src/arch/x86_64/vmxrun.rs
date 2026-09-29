@@ -289,43 +289,58 @@ pub(crate) fn vcpu_run(
             14 => frame.r14,
             _ => frame.r15,
         };
-        let _ = vmx::emulate_cr0_write(value);
+        vmx::emulate_cr0_write(value)
+            .map_err(|e| vmx_err_to_vmm(e, "cr0 write emulate failed"))?;
         if value & 0x8000_0000 != 0 {
             // W4: under nested KVM the composed L2 runs PAE — the L0
-            // does not carry IA32e — so the entry's PDPTRs must be
+            // does not carry ia32e — so the entry's PDPTRs must be
             // valid (the guest's own 4-level-format PDPT entries trip
             // the PDPE reserved-bit check and every fetch not-present
             // faults). The guest's PD is already a PAE directory of
             // identity 2 MiB leaves: point PDPTR0 at it, and repair
             // the in-memory PDPT[0] for the L0's mem-at-CR3 load.
-            let cr3 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR3).unwrap_or(0) };
-            let read_gq = |gpa: u64| -> u64 {
-                unsafe { ept.translate_gpa(gpa) }
-                    .ok()
-                    .and_then(|h| crate::acpi::phys_to_virt(h).ok())
-                    .map(|v| unsafe { (v as *const u64).read_volatile() })
-                    .unwrap_or(0)
+            let cr3 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR3) }
+                .map_err(|e| vmx_err_to_vmm(e, "guest cr3 read failed"))?;
+            let read_gq = |gpa: u64| -> Result<u64, VmmError> {
+                let h = unsafe { ept.translate_gpa(gpa) }
+                    .map_err(|_| VmmError::ProbeFailed("pdpt repair gpa translate failed"))?;
+                let v = crate::acpi::phys_to_virt(h)
+                    .map_err(|_| VmmError::ProbeFailed("pdpt repair phys_to_virt failed"))?;
+                Ok(unsafe { (v as *const u64).read_volatile() })
             };
             // The guest's PML4E[0] points at its PDP page; PDPE[0]
             // points at a PD — derive the PAE PD base from the
             // guest's own tables rather than assuming an address.
-            let pdp_base = read_gq(cr3 & !0xfff) & 0x000f_ffff_ffff_f000;
-            let pd_base = read_gq(pdp_base) & 0x000f_ffff_ffff_f000;
+            let pdp_base = read_gq(cr3 & !0xfff)? & 0x000f_ffff_ffff_f000;
+            let pd_base = read_gq(pdp_base)? & 0x000f_ffff_ffff_f000;
             let pdpte = if pd_base != 0 { pd_base | 0x1 } else { 0 };
-            let pdpt_h = unsafe { ept.translate_gpa(cr3 & !0x1f) }.unwrap_or(u64::MAX);
-            if pdpt_h != u64::MAX {
-                if let Ok(v) = crate::acpi::phys_to_virt(pdpt_h) {
-                    unsafe {
-                        (v as *mut u64).write_volatile(pdpte);
-                    }
+            // corr F-W4BZ-REV-5: the in-memory PDPT[0] repair is
+            // PAE-only — its slot-0 write is correct only while the
+            // composed L2 runs PAE (the L0 does not carry ia32e).
+            // On an ia32e-carrying carrier the CR3 page is a PML4 and
+            // the same write is a PML4[0] clobber — gate the repair on
+            // the authored guest EFER's LMA bit.
+            let guest_efer = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_EFER) }
+                .map_err(|e| vmx_err_to_vmm(e, "guest efer read failed"))?;
+            if guest_efer & vmx::EFER_LMA == 0 {
+                let pdpt_h = unsafe { ept.translate_gpa(cr3 & !0x1f) }
+                    .map_err(|_| VmmError::ProbeFailed("pdpt page translate failed"))?;
+                // PAE-only write — the EFER.LMA gate above is the
+                // precondition that keeps this from being a PML4[0]
+                // clobber on an ia32e carrier.
+                let v = crate::acpi::phys_to_virt(pdpt_h)
+                    .map_err(|_| VmmError::ProbeFailed("pdpt page phys_to_virt failed"))?;
+                unsafe {
+                    (v as *mut u64).write_volatile(pdpte);
                 }
             }
-            let _ = unsafe {
+            unsafe {
                 vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR0, pdpte)
                     .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR1, 0))
                     .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR2, 0))
                     .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR3, 0))
-            };
+            }
+            .map_err(|e| vmx_err_to_vmm(e, "pdptr vmwrite failed"))?;
         }
     }
 

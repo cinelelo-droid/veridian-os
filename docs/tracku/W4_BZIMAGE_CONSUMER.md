@@ -10,6 +10,16 @@ linux-virt 6.6.14) + `initramfs.cpio` (817,664 B) no longer ride the
 vmm_smoke tar as inert members — init stages them into a consumer
 payload window and `vmm_smoke::linux_leg` boots the kernel.
 
+Status: reviewed REVISE (0c/0M/1m/5n) at `rev/w4-bzimage-consumer`
+(docs/reviews/REVIEW_W4_BZIMAGE_CONSUMER.md); all six findings closed
+by the corrective lane `corr/w4-bzimage-consumer` — see
+docs/tracku/CORR_W4_BZIMAGE_CONSUMER.md. The statements below describe
+the impl head; the corrected head carries the enforced u16 CDT bound,
+the completed info-page bounds + normalized `setup_sects` staging, the
+code-derived GDTR/IDTR pair (0x9000/0x27, 0/0), the propagating
+CR-access arm, the EFER.LMA-gated PDPT[0] repair, and the bound
+`plan_layout` budget.
+
 ### The contract (init side — `init/src/loader.rs`)
 
 - `DriverDomainSpec` gains `payload: Option<DomainPayload>` +
@@ -76,8 +86,9 @@ payload window and `vmm_smoke::linux_leg` boots the kernel.
    and a zero LAPIC stub page at 0xFEE00000 for the legacy probe.
 7. **vcpu authoring** — flat-32 protected-mode entry: CS 0x10/AR
    0xC09B, data 0x18/0xC093, LDTR unusable, TR 0x08 on the authored
-   TSS (base 0x9800, limit 0x67, AR 0x008B), GDTR 0x9000/0x1F,
-   IDTR 0/0xFFFF, CR0=PE(1) (the door's clamps add NE), CR3/CR4/EFER=0,
+   TSS (base 0x9800, limit 0x67, AR 0x008B), GDTR 0x9000/0x27
+   (5-entry GDT — 0x1F would leave the TSS descriptor unreachable),
+   IDTR 0/0, CR0=PE(1) (the door's clamps add NE), CR3/CR4/EFER=0,
    RIP=0x100000, RSI=0x7000, RFLAGS=2, all GPRs 0.
 8. **Run loop** — `vcpu_run` exits are consumed: IO `out` to 0x3F8
    feeds a line buffer printed with `[guest]`; `in` replies model
