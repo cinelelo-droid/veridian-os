@@ -33,14 +33,11 @@ mod tests {
             "manifest must carry the frozen dispatch membership (84 members; Re-aim (w2-sharedframe-d1): +3)"
         );
         assert!(
-            manifest.contains("arms = 78"),
-            "manifest must carry the frozen arm count (78 arms: 76 + 2 reserved alternations)"
-            manifest.contains("arms = 80"),
-            "manifest must carry the frozen arm count (80 arms: 78 + 2 reserved alternations; Re-aim (w2-sharedframe-d1): +3)"
+            manifest.contains("arms = 81"),
+            "manifest must carry the frozen arm count (81 arms: 78 + 3 A-D1-1 sharedframe doors; Re-aim (merge-w2-sharedframe-d1+sregs))"
         );
         let rows = manifest.lines().filter(|l| l.starts_with("row ")).count();
-        assert_eq!(rows, 75, "manifest must enumerate the 75 implemented rows");
-        assert_eq!(rows, 74, "manifest must enumerate the 74 implemented rows"); // Re-aim (w2-sharedframe-d1): rows 81–83 carry their §3 fields in the A-D1-1 record, not the §3 table (same disposition as row 80 → ADR-0013)
+        assert_eq!(rows, 75, "manifest must enumerate the 75 implemented rows"); // Re-aim (w2-sharedframe-d1): rows 81–83 carry their §3 fields in the A-D1-1 record, not the §3 table (same disposition as row 80 → ADR-0013)
         let reserved = manifest
             .lines()
             .filter(|l| l.starts_with("reserved "))

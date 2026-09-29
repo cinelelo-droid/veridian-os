@@ -428,7 +428,8 @@ mod tests {
             REPORT,
         ] {
             let t = read_anchor(f);
-            for marker in ["                assert!(
+            for marker in ["<<<<<<< ", ">>>>>>> ", "||||||| "] {
+                assert!(
                     !t.lines().any(|l| l.starts_with(marker)),
                     "conflict marker residual in {f}"
                 );
@@ -450,8 +451,8 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 453 /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 424 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
-        assert_eq!(rows, 452 /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 424 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+         // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 424 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        assert_eq!(rows, 456 /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-13): this lane's END row -> 425. rows, 424 // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 426) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 427) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 428) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 429) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 430) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.
@@ -527,7 +528,7 @@ mod tests {
         let am11 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge11.rs");
         assert_eq!(
             am11.matches("Re-aim (audit-merge-13)").count(),
-            5,
+            6 /* Re-aim (merge-w2-sharedframe-d1+sregs): union added one */,
             "Re-aim (audit-merge-13) marker census in r_audit_merge11 drifted"
         );
         let am12 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge12.rs");

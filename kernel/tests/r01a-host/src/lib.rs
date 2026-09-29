@@ -10805,9 +10805,9 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
         "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
-        "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
         // Re-aim (rev-w2-sharedframe-d1): review pin file admitted sorted.
         "r_rev_w2_sharedframe_d1",
+        "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -10940,8 +10940,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
-        "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
         "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
+        "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11382,9 +11382,9 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
-        "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
         // Re-aim (rev-w2-sharedframe-d1): review ledger row admitted sorted.
         "| rev-w2-sharedframe-d1 |",
+        "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -11466,8 +11466,8 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
-        "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
+        "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -11562,11 +11562,11 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_249", /* Re-aim (merge-w2-sharedframe-d1): +979 kernel/src LoC — SharedFrame D-1 doors */// Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_249", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
 // Re-aim (merge class3-r2-corr): END-append union.
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "152_249", /* Re-aim (merge-w2-sharedframe-d1): +979 kernel/src LoC — SharedFrame D-1 doors */// Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "152_249", // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) // Re-aim (class3-r2-corr): 149,165 -> 149,237 (+72 occupant-keyed restore + committed-gated re-drive arm) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
         "census:try_lock_sites" => "43",
@@ -13281,28 +13281,13 @@ pub mod r_rev_w1_vmx_exec_kvm;
 // successor_admits hatch.
 pub mod r_corr_w1_vmx_exec_kvm;
 
-// W2 vcpu-sregs-72 lane — the A-30-1 SYS_VCPU_SREGS segment door (row
-// 72) armed at the first K-capable phase, with KVM-Intel evidence
-// (door-authored DS base steers the blob's mov ax,[0x2000] fault to
-// GPA 0x6000 through a real vmlaunch). Pins at
-// kernel/tests/r01a-host/src/r_w2_vcpu_sregs_72.rs; sidecar at
-// kernel/logs/solo-integration/w2-vcpu-sregs-72.cmd.txt. Decl
-// appended at END — every prior END-reaching reader carries the
-// successor_admits hatch.
-pub mod r_w2_vcpu_sregs_72;
-
-// rev/w2-vcpu-sregs-72 — hostile independent review of the lane
-// (SOUND — 0c/0M/0m/3n). Pins at
-// kernel/tests/r01a-host/src/r_rev_w2_vcpu_sregs_72.rs; doc at
-// docs/reviews/REV_W2_VCPU_SREGS_72.md; sidecar at
-// kernel/logs/solo-integration/rev-w2-vcpu-sregs-72.cmd.txt. Decl
-// appended at END — the successor_admits hatch admits it.
-pub mod r_rev_w2_vcpu_sregs_72;
 // W2 SharedFrame D-1 lane — A-D1-1 first slice: CapType::SharedFrame
 // (12) activated with derive/map/unmap doors over registry-backed
 // windows. Pins at kernel/tests/r01a-host/src/r_w2_sharedframe_d1.rs.
 // Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
 pub mod r_w2_sharedframe_d1;
+
 // rev-w2-sharedframe-d1 review lane — hostile independent review of
 // A-D1-1 SharedFrame (PR #33). Verified-good pins re-derive the ABI
 // rows/dispatch/cap-type plumbing/IPC-lift/reclaim arms + amendment
@@ -13310,11 +13295,29 @@ pub mod r_w2_sharedframe_d1;
 // F-W2-sharedframe-d1-1..3. Pins at
 // kernel/tests/r01a-host/src/r_rev_w2_sharedframe_d1.rs.
 // Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
 pub mod r_rev_w2_sharedframe_d1;
+
 // corr-w2-sharedframe-d1 corrective lane — closes
 // F-W2-sharedframe-d1-1..3: live-object gate at the derive door,
 // edge-before-stamp ordering inside sharedframe_derive, and the
 // shared_frames_freed report counter. Pins at
 // kernel/tests/r01a-host/src/r_corr_w2_sharedframe_d1.rs.
 // Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
 pub mod r_corr_w2_sharedframe_d1;
+// W2 vcpu-sregs-72 lane — the A-30-1 SYS_VCPU_SREGS segment door (row
+// 72) armed at the first K-capable phase, with KVM-Intel evidence
+// (door-authored DS base steers the blob's mov ax,[0x2000] fault to
+// GPA 0x6000 through a real vmlaunch). Pins at
+// kernel/tests/r01a-host/src/r_w2_vcpu_sregs_72.rs; sidecar at
+// kernel/logs/solo-integration/w2-vcpu-sregs-72.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+pub mod r_w2_vcpu_sregs_72;
+// rev/w2-vcpu-sregs-72 — hostile independent review of the lane
+// (SOUND — 0c/0M/0m/3n). Pins at
+// kernel/tests/r01a-host/src/r_rev_w2_vcpu_sregs_72.rs; doc at
+// docs/reviews/REV_W2_VCPU_SREGS_72.md; sidecar at
+// kernel/logs/solo-integration/rev-w2-vcpu-sregs-72.cmd.txt. Decl
+// appended at END — the successor_admits hatch admits it.
+pub mod r_rev_w2_vcpu_sregs_72;

@@ -225,7 +225,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 454, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */
+            rows, 456 /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */
             "TRACK-U row census drifted"
         );
     }

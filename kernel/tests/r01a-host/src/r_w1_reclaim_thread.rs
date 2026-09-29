@@ -487,8 +487,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 453 /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
-            rows, 452 /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
+            rows, 456 /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */
             "TRACK-U row census drifted"
         );
     }

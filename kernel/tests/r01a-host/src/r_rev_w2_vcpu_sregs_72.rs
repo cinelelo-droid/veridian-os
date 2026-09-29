@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn amendment_artifacts_reverified() {
         let manifest = read_anchor(MANIFEST);
-        for needle in ["arms = 78", "members = 81", "a-30-1"] {
+        for needle in ["arms = 81" /* Re-aim (merge-w2-sharedframe-d1+sregs): 78 + 3 sharedframe arms */, "members = 84" /* Re-aim (merge-w2-sharedframe-d1+sregs) */, "a-30-1"] {
             assert!(manifest.contains(needle), "manifest lost `{needle}`");
         }
         let dec = read_anchor(DECISION);
@@ -602,6 +602,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 453 /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 456 /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* this lane's END row */, "TRACK-U row census drifted");
     }
 }

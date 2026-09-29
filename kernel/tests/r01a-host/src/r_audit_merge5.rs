@@ -120,13 +120,13 @@ mod tests {
         }
         // Re-aim (merge class3-r3-corr): class3-r3 landed +62 between audit
         // base and merge — tip truth is 149_631. /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */
-        assert_eq!(crate::current_value("recount:kernel_loc"), "151_270"); /* Re-aim (w1-reclaim-thread) */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        assert_eq!(crate::current_value("recount:kernel_loc"), "151_585"); /* Re-aim (w1-reclaim-thread) */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        assert_eq!(crate::current_value("recount:kernel_loc"), "152_249"); /* Re-aim (w1-reclaim-thread) */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        assert_eq!(crate::current_value("recount:kernel_loc"), "152_249"); /* Re-aim (w1-reclaim-thread) */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         let r14 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for needle in [
-            "**151,270**", // Re-aim (w1-reclaim-thread): total cell re-based // Re-aim (cnode-gates-d1): total cell re-based // Re-aim (corr-registry-2-r1): 149,631 -> 149,637 (+6 — F-ARG2-1)
             "**151,585**", /* Re-aim (w2-sharedframe-d1): total cell re-based — 150,618 -> 151,585 (+967) */ // Re-aim (w1-reclaim-thread): total cell re-based // Re-aim (cnode-gates-d1): total cell re-based // Re-aim (corr-registry-2-r1): 149,631 -> 149,637 (+6 — F-ARG2-1)
             "**150,618**",
+            "**151,270**", // Re-aim (w1-reclaim-thread): total cell re-based // Re-aim (cnode-gates-d1): total cell re-based // Re-aim (corr-registry-2-r1): 149,631 -> 149,637 (+6 — F-ARG2-1)
             "149,294 -> 149,448",
             "149,448 -> 149,520",
             "149,520 -> 149,582",

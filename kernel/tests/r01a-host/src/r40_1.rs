@@ -306,12 +306,9 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 88 /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
-        assert_eq!(rows.len(), 81 /* Re-aim (exit-status-1) */, "distinct rows");
-        for r in 0..=80u64 /* Re-aim (exit-status-1) */ {
-        assert_eq!(total, 90 /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */, "row consts: {rows:#?}");
-        assert_eq!(rows.len(), 84 /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */, "distinct rows");
-        for r in 0..=83u64 /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ {
+        assert_eq!(total, 91 /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
+        assert_eq!(rows.len(), 84 /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (exit-status-1) */, "distinct rows");
+        for r in 0..=83u64 /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ /* Re-aim (exit-status-1) */ {
             assert!(rows.contains_key(&r), "row {r} missing");
         }
         let dual: Vec<u64> = rows
