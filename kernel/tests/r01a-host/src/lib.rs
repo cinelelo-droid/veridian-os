@@ -11197,6 +11197,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
         "r_rev_w7_iommu_multi_device", /* Re-aim (rev-w7-iommu-multi-device): review pin mod admitted sorted */
+        "r_rev_w8_dma_bind_widen", /* Re-aim (rev-w8-dma-bind-widen): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11832,6 +11833,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
         "| rev-w7-iommu-multi-device |", /* Re-aim (rev-w7-iommu-multi-device): review ledger row admitted sorted */
+        "| rev-w8-dma-bind-widen |", /* Re-aim (rev-w8-dma-bind-widen): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14585,3 +14587,17 @@ pub mod r_corr_w7_iommu_multi_device;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w8_dma_bind_widen;
+
+// rev-w8-dma-bind-widen — hostile independent review of lane
+// w8-dma-bind-widen (A-D1-12, SYS_SHAREDFRAME_DMA_WIDEN row 86):
+// verdict SOUND — 0c/0M/0m/1n. Independent re-executions of the
+// gate battery, effective-mask compare, lockstep replant,
+// install-caps-ceiling, widen→demote→release, plus the
+// F-W8DBW-REV-1 expected-red pin (replanted out-count counts rows
+// never moved on the row_found == false path). Review doc at
+// docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md; pins at
+// kernel/tests/r01a-host/src/r_rev_w8_dma_bind_widen.rs; sidecar at
+// kernel/logs/solo-integration/rev-w8-dma-bind-widen.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w8_dma_bind_widen;
