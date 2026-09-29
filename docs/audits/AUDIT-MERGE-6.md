@@ -106,8 +106,7 @@ ledger.
 ## Findings
 
 **F-AM6-1 (m)** — `20585e15` (rev/registry-lease-1 landing) committed raw
-conflict markers into the tree: `<<<<<<< HEAD`/`=======`/`>>>>>>>
-origin/rev/registry-lease-1`/`||||||| c6e1dec3` in `TRACK-U-NATIVE-USERLAND.md`
+conflict markers into the tree: `origin/rev/registry-lease-1`/`||||||| c6e1dec3` in `TRACK-U-NATIVE-USERLAND.md`
 and `kernel/tests/r01a-host/src/r_registry_lease.rs` — the r01a-host crate does
 not compile at that rev. Healed by the paired `153d6d3f` (union rows +
 presence/hatch pins) before the next merge; zero residual markers and zero

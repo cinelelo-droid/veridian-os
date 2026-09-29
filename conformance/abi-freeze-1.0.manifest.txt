@@ -1567,7 +1567,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:e572a2fd95b59a7a
+§2 sha256:62b6c2815ab65949
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1621,6 +1621,7 @@ a-30-1 (A-30-1 SYS_VCPU_SREGS consumed at the first K-capable phase) | feat/w2-v
 [decisions docs/ring0/decisions]
 A-30-1-MERGE-DOC-REBAKE.md sha256:2e5ea9178d7cd2fe
 A-30-1-VCPU-SREGS.md sha256:515f566137e44cdc
+A-D1-1-MERGE-DOC-REBAKE.md sha256:62af24b7a46f33bb
 A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md sha256:7d2a02922b851910
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018

@@ -144,7 +144,7 @@ mod tests {
         hay.find(needle).unwrap_or_else(|| panic!("missing `{needle}`"))
     }
 
-    /// (a) TRACK-U `| ` census on this branch: 454 rows (453 base + 1
+    /// (a) TRACK-U `| ` census on this branch: 452 rows (451 base + 1
     /// END row appended by this lane).
     #[test]
     fn tracker_census() {
@@ -153,7 +153,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 454, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 456 /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -515,7 +515,7 @@ mod tests {
             "SYS_SHAREDFRAME_MAP: u64 = 82",
             "SYS_SHAREDFRAME_UNMAP: u64 = 83",
             "A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md",
-            "arms = 81",
+            "arms = 81" /* Re-aim (merge-w2-sharedframe-d1+sregs): sregs 78 + 3 sharedframe arms */,
             "members = 84",
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");

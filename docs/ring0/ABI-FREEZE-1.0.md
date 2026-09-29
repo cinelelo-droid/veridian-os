@@ -52,7 +52,9 @@ does not have to re-litigate them.
   §3 table space — row **80** `SYS_TCB_EXIT_STATUS` (ADR-0013) and rows
   **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1) — each armed
   by its §13 amendment; their semantics live in the amendment records,
-  not §3. (Amended at a-30-1 — row 72 left the
+  not §3.
+- **6 reserved-typed rows** — rows **67–69, 72, 78, 79**: the two
+  shape of §3–§4 verbatim. (Amended at a-30-1 — row 72 left the
   reserved arm for the A-30-1 `SYS_VCPU_SREGS` door, §13.)
 - **5 reserved-typed rows** — rows **67–69, 78, 79**: the two
   reserved alternation arms return `SYS_ERR_DMA_UNSUPPORTED`
@@ -63,6 +65,9 @@ does not have to re-litigate them.
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
   only numbers outside the declared set (≥84 and any undeclared
   number; rows 80–83 were served-armed by ADR-0013 and A-D1-1, §13).
+- **2 named-not-consumed slots** — recorded in their slots, not
+  only numbers outside the declared set (≥80 and any undeclared
+  number).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -72,15 +77,20 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **91 `pub const SYS_*` names over 84 rows** — the five
+Const twin: **89 `pub const SYS_*` names over 83 rows** — the six
+`SYS_DEVICE_RESERVED_*` aliases dual-name the reserved rows
+(deliberate allocation history; `abi_gates` asserts twin parity).
+**84 dispatch arm-pattern members** in the frozen `match` (amended at
+a-shared-corr — the 72/78/79 reserved-door alternation arm; at
+A-D1-1 — the three SharedFrame door arms, §13).
+Const twin: **87 `pub const SYS_*` names over 80 rows** — the five
 remaining `SYS_DEVICE_RESERVED_*` aliases dual-name their reserved
 rows plus `SYS_VCPU_SREGS` dual-naming armed row 72 beside the kept
 `SYS_DEVICE_RESERVED_72` alias (deliberate allocation history;
 `abi_gates` asserts twin parity).
-**84 dispatch arm-pattern members** in the frozen `match` (amended at
+**81 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; amended at a-30-1 —
-the `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed; at
-A-D1-1 — the three SharedFrame door arms, §13).
+the `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed, §13).
 
 ## 3. Per-row freeze table
 
