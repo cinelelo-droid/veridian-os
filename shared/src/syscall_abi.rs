@@ -160,6 +160,19 @@
 //! demote-only rights door for the window page's live installs
 //! (WRITE-holder-only; widening and EXEC refuse).
 //!
+//! A-D1-5: `SYS_SHAREDFRAME_MAP`'s `map_flags` arg gains
+//! `SHAREDFRAME_MAP_1G` (bit 4, previously refused as unknown) —
+//! set, the page_index window position must be 1 GiB-aligned, the
+//! whole 262144-page extent must resolve contiguously into one live
+//! 1 GiB frame inside the delegated window, and the caller vaddr
+//! must be 1 GiB-aligned, installing ONE PDPT-PS leaf plus the
+//! same paired FrameMapping/SharedInstall records keyed at the leaf
+//! base. Mutually exclusive with `SHAREDFRAME_MAP_HUGE`. Wire shape
+//! unchanged; flag absent ⇒ existing leaf semantics verbatim.
+//! `SYS_SHAREDFRAME_DERIVE`'s `len_pages` bound lifts 1024 → 524288
+//! so a 1 GiB leaf's extent fits the window (the A-D1-2 named
+//! out-of-scope item consumed).
+//!
 //! A-D1-6: UC/IoMem-backed window installs — the A-D1-1 named
 //! residual (UC/device-type memory outside guest-RAM) consumed. The
 //! derive coverage gate and the map resolution go class-blind: a
@@ -176,6 +189,7 @@
 //! re-arming write-back. Wire shape unchanged — no new row, flag
 //! bit, or arg; refusal shapes are otherwise preserved.
 //!
+
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
 //! - **†** `stack_top=0`: kernel auto-provisions a 4 KiB stack frame, returns provisioned top in RAX.
@@ -541,7 +555,9 @@ pub const SYS_TCB_EXIT_STATUS: u64 = 80;
 /// claim-minted UC/IoMem intervals alike (A-D1-6); no HPA is
 /// pinned — resolution happens per page at `SYS_SHAREDFRAME_MAP`.
 /// RDI = gmem CPtr, RSI = dest CNode CPtr, RDX = dest slot,
-/// R10 = gpa_base (4 KiB-aligned), R9 = len_pages (1..=1024).
+/// R10 = gpa_base (4 KiB-aligned), R9 = len_pages (1..=524288;
+/// A-D1-5 lifted the A-D1-1 1024-page bound so a 1 GiB leaf's
+/// extent fits the window).
 /// RAX = 0 / MAX.
 pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// A-D1-1: install one window page into a user VSpace — RDI =
@@ -566,6 +582,15 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// must be 2 MiB-aligned. Flag absent ⇒ 4 KiB leaf semantics
 /// verbatim.
 ///
+/// A-D1-5: `SHAREDFRAME_MAP_1G` (bit 4 of map_flags, previously
+/// refused as unknown) installs ONE 1 GiB PDPT-PS leaf instead —
+/// the page index must be 1 GiB-aligned within the window, the
+/// whole 262144-page extent must resolve contiguously into one live
+/// 1 GiB FrameObject inside the delegated window, and `user_vaddr`
+/// must be 1 GiB-aligned. Mutually exclusive with
+/// `SHAREDFRAME_MAP_HUGE`; both absent ⇒ 4 KiB leaf semantics
+/// verbatim.
+///
 /// A-D1-6: a UC-resolved install is no longer refused — the leaf
 /// takes the interval's memory type: uncacheable by default
 /// (PWT|PCD — the `SYS_VSPACE_MAP_FRAME` non-RAM leg verbatim), or
@@ -577,6 +602,7 @@ pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;
 /// class seam mid-extent refuses; a 4 KiB request resolving into
 /// a coarser IoMem chunk (or a huge request onto a 4 KiB object)
 /// refuses on the frame-identity gate.
+
 pub const SYS_SHAREDFRAME_MAP: u64 = 82;
 /// A-D1-1: batch-uninstall the window's user-space translations —
 /// RDI = shared-frame CPtr. The `owner_cspace_root` caller with WRITE
@@ -987,6 +1013,15 @@ pub const FRAME_MAP_WC: u64 = 1 << 2;
 /// sibling map doors (SYS_FRAME_MAP, MAP_ANON, DMA) keep refusing
 /// bit 3 as an unknown flag.
 pub const SHAREDFRAME_MAP_HUGE: u64 = 1 << 3;
+/// A-D1-5: `SYS_SHAREDFRAME_MAP`-only flag bit — when set, the door
+/// installs one 1 GiB PDPT-PS leaf over a contiguous 262144-page,
+/// 1 GiB-aligned extent of the delegated window backed by one live
+/// 1 GiB `FrameObject` at a 1 GiB-aligned `user_vaddr`. Deliberately
+/// not part of `FRAME_MAP_KNOWN_BITS` (which lives kernel-side):
+/// sibling map doors (SYS_FRAME_MAP, MAP_ANON, DMA) keep refusing
+/// bit 4 as an unknown flag. Mutually exclusive with
+/// `SHAREDFRAME_MAP_HUGE`.
+pub const SHAREDFRAME_MAP_1G: u64 = 1 << 4;
 
 // ── Retype Object Size Bits ────────────────────────────────────────
 
@@ -998,6 +1033,9 @@ pub const FRAME_4K_SIZE_BITS: u8 = 12; // 4 KiB
 /// granularity, minted one per aligned 2 MiB span (1 CDT node per
 /// 2 MiB instead of 512 per span).
 pub const FRAME_2M_SIZE_BITS: u8 = 21; // 2 MiB
+/// A-D1-5: a 1 GiB frame cap — the gigantic-page granularity a
+/// `SHAREDFRAME_MAP_1G` install's whole-extent backing requires.
+pub const FRAME_1G_SIZE_BITS: u8 = 30; // 1 GiB
 
 // ── IPC Constants ──────────────────────────────────────────────────
 

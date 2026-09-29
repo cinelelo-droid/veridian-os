@@ -229,21 +229,17 @@ mod tests {
     }
 
     /// GPA scoping holds at both doors: derive demands per-page
-    /// committed coverage of the whole window — Re-aim
-    /// (w5-sharedframe-uc-iomem): A-D1-6 makes coverage class-blind
-    /// (guest-RAM or claim-minted UC/IoMem intervals alike), so the
-    /// non-UC predicate and the guest-RAM wording left; the hole
-    /// refusal stays verbatim; map re-resolves through the CURRENT
-    /// interval table and demands the resolved HPA be the phys_base
-    /// of a live 4KiB frame — a stale/dead backing can never produce
-    /// an install.
+    /// committed non-UC coverage of the whole window; map re-resolves
+    /// through the CURRENT interval table and demands the resolved HPA
+    /// be the phys_base of a live 4KiB frame — a stale/dead backing
+    /// can never produce an install.
     #[test]
     fn gpa_scoping_and_backing_resolution_verified() {
         let s = read_anchor(SPACE);
         let derive = fn_body(&s, "fn sharedframe_derive(");
         for needle in [
             "covers_gpa",
-            "shared-frame window is not covered by committed guest memory",
+            "shared-frame window is not covered by committed guest-RAM",
             "gpa_range_within_limit",
         ] {
             assert!(derive.contains(needle), "derive lost {needle}");
@@ -427,7 +423,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 478 /* Re-aim (w5-sharedframe-uc-iomem): +1 END row */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
+            rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
             "TRACK-U row census drifted"
         );
         let _ = repo_root();

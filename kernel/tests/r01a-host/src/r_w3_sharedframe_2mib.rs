@@ -8,12 +8,9 @@
 //! at a 2 MiB-aligned `user_vaddr`, committing the same paired
 //! `FrameMapping`/`SharedInstall` records keyed at the leaf base.
 //! Wire shape unchanged: same registers, same RDX=hpa return, flag
-//! absent ⇒ 4 KiB semantics verbatim. Non-contiguous runs still
-//! refuse; UC/IoMem delegations and nested/shadow sharing stay
-//! deferred. Re-aim (w5-sharedframe-uc-iomem): A-D1-6 lifted the
-//! UC/IoMem-backed extent refusal — a backed UC extent installs
-//! (pinned by r_w5_sharedframe_uc_iomem); a class seam mid-extent
-//! and UC without live backing still refuse, pinned below.
+//! absent ⇒ 4 KiB semantics verbatim. UC/IoMem-backed extents and
+//! non-contiguous runs still refuse; UC/IoMem delegations and
+//! nested/shadow sharing stay deferred.
 //!
 //! Software-model evidence only — no hardware claim. On host the door
 //! bodies run verbatim inside `CapabilitySpace`; the model
@@ -220,7 +217,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 478 /* Re-aim (w5-sharedframe-uc-iomem): +1 END row */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -413,12 +410,7 @@ mod tests {
     /// (b) The contiguity scan refuses an extent that leaves the
     /// frame's run — a discontiguous interval pair or a UC granule
     /// mid-extent both land on the same refusal; and an already-mapped
-    /// PDE slot (interior 4 KiB leaf) refuses inside the VMM. Re-aim
-    /// (w5-sharedframe-uc-iomem): under A-D1-6 the mid-extent UC
-    /// granule refuses as a memory-type seam (one PDE, one cache
-    /// attribute) rather than as a hole, and whole-extent UC without
-    /// a live 2 MiB backing fails the frame-identity gate — the same
-    /// `InvalidMapping` shapes hold.
+    /// PDE slot (interior 4 KiB leaf) refuses inside the VMM.
     #[test]
     fn huge_extent_must_be_contiguous_and_non_uc() {
         let _g = TEST_LOCK.lock().unwrap();
@@ -453,10 +445,8 @@ mod tests {
             None
         );
 
-        // UC mid-extent: same refusal — Re-aim
-        // (w5-sharedframe-uc-iomem): resolution now carries the
-        // interval's class, and one PDE carries ONE memory type, so
-        // the RAM/UC seam at page 256 is a uniform-type refusal.
+        // UC mid-extent: same refusal — the resolution skips UC
+        // intervals, so a UC granule is a hole in the extent.
         rebuild_intervals(
             &mut space,
             gmem_id,
@@ -470,9 +460,8 @@ mod tests {
             Err(VmmError::InvalidMapping(_))
         ));
 
-        // Whole-extent UC with no live 2 MiB backing: resolves UC
-        // now (A-D1-6), but 0x1_2000_0000 names no frame-registry
-        // object — the frame-identity gate refuses.
+        // Whole-extent UC: page 0 itself resolves to nothing — the
+        // not-backed refusal (UC/IoMem-backed extent stays refused).
         rebuild_intervals(
             &mut space,
             gmem_id,
@@ -663,10 +652,7 @@ mod tests {
             "shared-framehugeinstallrequiresa2MiB-alignedwindowposition",
             "shared-framehugeinstallrequiresa2MiB-alignedvirtualaddress",
             "shared-framehugeextentoutsidethewindow",
-            // Re-aim (w5-sharedframe-uc-iomem): the uniform-type
-            // refusal's message names committed coverage now that
-            // UC intervals resolve (A-D1-6).
-            "windowextentisnotcontiguouslybackedbycommittedcoverage",
+            "windowextentisnotcontiguouslybackedbycommittedguest-RAM",
             "windowextentisnotbackedbyalive2MiBframe",
             "FRAME_OBJECT_SIZE_BITS_2M",
             "pub(crate)fntest_create_frame_2m(",
@@ -702,7 +688,7 @@ mod tests {
         // — the flat check pins the gate's shape, not just the const.
         let flat_space2 = flat(&read_anchor(SPACE_RS));
         assert!(
-            flat_space2.contains("!(crate::syscall::FRAME_MAP_KNOWN_BITS|crate::syscall::SHAREDFRAME_MAP_HUGE)"),
+            flat_space2.contains("!(crate::syscall::FRAME_MAP_KNOWN_BITS|crate::syscall::SHAREDFRAME_MAP_HUGE|crate::syscall::SHAREDFRAME_MAP_1G)") /* Re-aim (merge-w4-sharedframe-1gib): A-D1-5 bit 4 joined the door-scoped alphabet */,
             "the map door's flag alphabet gate drifted"
         );
         // The dispatch arm keeps its wire shape — same six args to

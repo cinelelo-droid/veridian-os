@@ -386,7 +386,7 @@ CHAIN_EXEC=(
     "[vmm_smoke] vcpu_sregs post ldtr.ar="
     "[vmm_smoke] vcpu_regs rax write FAILED VM_UNSUPPORTED"
     "[vmm_smoke] vm_inject_interrupt accepted vector=0x40"
-    "[vmm_smoke] vcpu paused (never-entered)"
+    "[vmm_smoke] vcpu paused"
     "[vmm_smoke] vcpu_kick accepted"
     "[vmm_smoke] kicked run reports KICK (class 16)"
     "[vmm_smoke] gmem_unmap GPA 0x0 ok"

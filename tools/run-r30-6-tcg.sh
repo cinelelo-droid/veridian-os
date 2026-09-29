@@ -330,7 +330,7 @@ CHAIN_A=(
     "[vmm_smoke] vcpu_regs unallocated op refused"
     "[vmm_smoke] vm_inject_interrupt accepted vector=0x40"
     "[vmm_smoke] vm_inject_interrupt refused on non-vm"
-    "[vmm_smoke] vcpu paused (never-entered)"
+    "[vmm_smoke] vcpu paused (ever_entered=false)"
     "[vmm_smoke] vcpu_pause refused on non-vcpu"
     "[vmm_smoke] gmem_unmap GPA 0x0 ok"
     "[vmm_smoke] gmem_unmap GPA 0x1000 ok"

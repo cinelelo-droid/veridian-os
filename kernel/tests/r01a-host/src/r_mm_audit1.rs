@@ -1,7 +1,7 @@
 //! Lane `audit/mm-1` (r_mm_audit1): the 32nd dedicated audit cycle —
 //! `kernel/src/mm/` the whole memory-management cluster (10 files,
 //! 5,501 LoC at tip: vmm 1,886, pmm 1,230, tlb 879, usercopy 323,
-//! user_range 24, tlb_protocol 194, tlb_targets 56, address 382,
+//! user_range 24, tlb_protocol 194, tlb_targets 56, address 385 /* Re-aim (merge-w4-sharedframe-1gib): +3 — GIGANTIC_PAGE_SIZE const */,
 //! frame 150, mod 377 — 64 lexical `unsafe`, 17 `asm!`) PLUS the
 //! address-space authority paths that consume it (cap/space.rs's
 //! vspace twins at 10,788 LoC, init/src/loader.rs's PT_LOAD staging
@@ -172,14 +172,14 @@ mod tests {
         // tlb +89, tlb_targets +14, usercopy +29.
         let cases: [(&str, usize, usize, usize); 10] = [
 // Re-aim (a-mm-corr): the F-MM-1-* fixes' census — vmm
-            (VMM, 2_155 /* Re-aim (w5-sharedframe-uc-iomem): +5 vmm.rs LoC — PageFlags::PAT_LARGE + doc */ /* Re-aim (corr-w3-sharedframe-2mib): +11 vmm.rs LoC — F-W3SF2M-REV-1 refusal arm */ /* Re-aim (merge mm-rrc): merged vmm census */, 24, 10),
+            (VMM, 2_227 /* Re-aim (merge-w4-sharedframe-1gib): +77 vmm.rs gigantic-leaf map */ /* Re-aim (corr-w3-sharedframe-2mib): +11 vmm.rs LoC — F-W3SF2M-REV-1 refusal arm */ /* Re-aim (merge mm-rrc): merged vmm census */, 26, 11),
             (PMM, 1_230, 16, 0),
             (TLB, 968, 20, 4),
             (USERCOPY, 352, 3, 2),
             (USER_RANGE, 24, 0, 0),
             (TLB_PROTOCOL, 194, 0, 0),
             (TLB_TARGETS, 70, 0, 0),
-            (ADDRESS, 382, 0, 0),
+            (ADDRESS, 385 /* Re-aim (merge-w4-sharedframe-1gib): +3 — GIGANTIC_PAGE_SIZE const */, 0, 0),
             (FRAME, 150, 2, 0),
             (MM_MOD, 377, 2, 3),
         ];
@@ -203,14 +203,14 @@ mod tests {
         assert_eq!(
             (total_loc, total_unsafe, total_asm),
 // Re-aim (a-mm-corr)
-            (5_902 /* Re-aim (w5-sharedframe-uc-iomem): +5 mm/ LoC — PAT_LARGE + doc in vmm.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +11 mm/ LoC — F-W3SF2M-REV-1 refusal arm in vmm.rs */ /* Re-aim (merge mm-rrc): mm/ cluster re-derived */, 67, 19), // Re-aim (a-mm-corr): +267 loc, +1 unsafe-word
+            (5_977 /* Re-aim (merge-w4-sharedframe-1gib): +80 mm/ — gigantic map + address const */ /* Re-aim (corr-w3-sharedframe-2mib): +11 mm/ LoC — F-W3SF2M-REV-1 refusal arm in vmm.rs */ /* Re-aim (merge mm-rrc): mm/ cluster re-derived */, 69, 20 /* Re-aim (merge-w4-sharedframe-1gib): +2 unsafe +1 asm! */), // Re-aim (a-mm-corr): +267 loc, +1 unsafe-word
             "mm/ cluster totals drifted"
         );
         // Consumer census — the authority paths read alongside.
         assert_eq!(
             read_anchor(SPACE).lines().count(),
 // Re-aim (a-class-corr)
-            12_927 /* Re-aim (w5-sharedframe-uc-iomem): +68 space.rs LoC — A-D1-6 UC leg + protect per-install leaf flags */ /* Re-aim (corr-w3-sharedframe-2mib): +2 space.rs LoC — door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs) */ /* Re-aim (w2-sharedframe-d1): +796 — SharedFrame object + 3 doors */ /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge exit-status-1): +15 dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc): space.rs re-derived */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */ /* Re-aim (w3-sharedframe-2mib): +88 space.rs LoC — sharedframe_map huge leg + test helper */, /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
+            12_947 /* Re-aim (merge-w4-sharedframe-1gib): +88 space.rs — 1 GiB leaf installs */ /* Re-aim (corr-w3-sharedframe-2mib): +2 space.rs LoC — door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs) */ /* Re-aim (w2-sharedframe-d1): +796 — SharedFrame object + 3 doors */ /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge exit-status-1): +15 dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc): space.rs re-derived */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */ /* Re-aim (w3-sharedframe-2mib): +88 space.rs LoC — sharedframe_map huge leg + test helper */, /* Re-aim (a-class-rev-corr): +20 epoch static + accessors */ // Re-aim (a-class-corr): +11. Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */
             "cap/space.rs census drifted"
 // Re-aim (a-class-rrc-rev-corr)
         );
@@ -616,7 +616,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
 // Re-aim (a-mm-corr)
-            (247, 153_253 /* Re-aim (w5-sharedframe-uc-iomem): +81 kernel/src LoC — A-D1-6 UC install leg + protect per-install leaf flags + vmm.rs PAT_LARGE */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 *//* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ , 597, 140) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+            (247, 153_355 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 *//* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ , 599, 141) /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */  /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
             "kernel/src recount drifted off merged truth"
 // Re-aim (a-class-rrc-rev-corr)
         );

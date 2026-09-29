@@ -12,7 +12,9 @@
 //! - Accessing buddy allocator metadata in free pages
 //! - Reading/writing arbitrary physical memory
 
-use super::address::{DIRECT_MAP_OFFSET, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr};
+use super::address::{
+    DIRECT_MAP_OFFSET, GIGANTIC_PAGE_SIZE, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr,
+};
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
 use super::pmm::{BuddyAllocator, PMM};
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -795,6 +797,81 @@ impl PageTableManager {
             }
             crate::serial_println!(
                 "[TLB] huge map shootdown failed ({:?}); PDE rolled back",
+                error
+            );
+            return Err("map shootdown failed; mapping rolled back");
+        }
+        Ok(())
+    }
+
+    /// Map a single 1 GiB page as a PDPT leaf (PS bit set) — the
+    /// SharedFrame gigantic-install granularity (A-D1-5). Fail-closed
+    /// bounds beyond the shared W^X + phys-alignment contract: the
+    /// vaddr must be 1 GiB-aligned and its PDPTE must be absent — a PD
+    /// already installed under the slot can never be coerced into a
+    /// leaf, and a present leaf refuses remapping. Shootdown +
+    /// rollback mirror `map_huge_page`.
+    pub fn map_gigantic_page(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+    ) -> Result<(), &'static str> {
+        if flags.contains(PageFlags::WRITABLE) && !flags.contains(PageFlags::NO_EXECUTE) {
+            panic!(
+                "[VMM] W^X violation: attempt to map {:#x} as WRITABLE+EXECUTABLE",
+                virt.as_u64()
+            );
+        }
+        if virt.as_u64() & (GIGANTIC_PAGE_SIZE - 1) != 0 {
+            return Err("virtual address is not 1 GiB-aligned");
+        }
+        if phys.as_u64() & (GIGANTIC_PAGE_SIZE - 1) != 0 {
+            return Err("physical address is not 1 GiB-aligned");
+        }
+
+        // F-LO-1-1 belt: same kernel-half guard as map_page_no_flush.
+        if flags.contains(PageFlags::USER) && virt.pml4_index() >= 256 {
+            return Err("user page may not map into the kernel half");
+        }
+
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+
+            // Walk/create PDPT
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+                pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+
+            // The leaf slot must be entirely free: a present PDPTE is
+            // either a PD (a 2 MiB leaf or 4 KiB page already landed in
+            // this span) or another gigantic leaf — both refuse, the
+            // same entirely-free rule `map_huge_page` applies one level
+            // down.
+            if PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                return Err("1 GiB region already mapped");
+            }
+            pdpt.entries[pdpt_idx] =
+                (phys.as_u64() & PTE_ADDR_MASK) | flags.bits() | PageFlags::HUGE_PAGE.0;
+        }
+
+        if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
+            self.pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Map,
+        ) {
+            let _ = self.unmap_page_no_flush(virt);
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
+            }
+            crate::serial_println!(
+                "[TLB] gigantic map shootdown failed ({:?}); PDPTE rolled back",
                 error
             );
             return Err("map shootdown failed; mapping rolled back");

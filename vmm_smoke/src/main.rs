@@ -582,6 +582,7 @@ pub extern "C" fn _start() -> ! {
             }
 
             let mut ran_exits = false;
+            let mut vcpu_entered = false;
             let mut named_exit = false;
             let mut door_ept_gpa = 0u64;
             for i in 0..MAX_EXITS {
@@ -591,6 +592,11 @@ pub extern "C" fn _start() -> ! {
                 match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
                     Ok(()) => {
                         ran_exits = true;
+                        // An entry-consumed kick returns Ok(KICK)
+                        // having dispatched no backend — mirroring the
+                        // kernel's `entered_backend` predicate, only a
+                        // non-KICK exit marks the vCPU entered.
+                        vcpu_entered |= exit != VCPU_RUN_EXIT_KICK;
                         named_exit |= exit != VCPU_RUN_EXIT_UNKNOWN;
                         // A-30-1: capture the first paging-violation GPA
                         // — with the door-authored DS base it must read
@@ -674,6 +680,27 @@ pub extern "C" fn _start() -> ! {
                         print("\n");
                     }
                 }
+            }
+
+            // ── W4 (vcpu-sregs-live-write): mid-run door write ─────
+            //     The live-write leg, exercised after real entries: the
+            //     vCPU is parked mid-program (post-HALT, RIP advanced
+            //     into the blob's zero tail). A door write now — not at
+            //     create time — lands on the staged image and marks the
+            //     field dirty; the next REAL entry's resume arm applies
+            //     only the dirty set (a KICK-consume run enters nothing,
+            //     so the field rides through both kick runs untouched).
+            //     Re-authoring DS base 0x4000 -> 0xc000 here shifts the
+            //     zeros-tail `add [bx+si],al` write fault at the
+            //     post-kick entry from gpa 0x4000 to gpa 0xc000 —
+            //     guest-observable proof the mid-run write reached the
+            //     VMCS, not just the staged image.
+            if let Err(e) = vcpu_sreg_write(vcpu_cptr, VCPU_SREG_DS_BASE, 0xc000) {
+                print("[vmm_smoke] vcpu_sregs mid-run ds.base write FAILED ");
+                print(describe_err(e));
+                print("\n");
+            } else {
+                print("[vmm_smoke] vcpu_sregs mid-run ds.base write 0x4000->0xc000\n");
             }
 
             // ── 7b. A-29-1 (row 71): SYS_VCPU_REGS register door ─────
@@ -791,16 +818,21 @@ pub extern "C" fn _start() -> ! {
                 Ok(()) => { print("[vmm_smoke] vm_inject_interrupt on non-vm NOT refused\n"); },
             }
 
-            // 8. `SYS_VCPU_PAUSE` on the never-entered vcpu (30.6 leg),
-            //    plus a refused lifecycle op on the wrong cap type, then
-            //    ordered unmaps and exit — process exit runs the §9
-            //    teardown pass and destroys this CSpace.
+            // 8. `SYS_VCPU_PAUSE` on the parked vcpu — the marker
+            //    reports the leg's real entered posture (the 30.6 leg
+            //    authored it never-entered; legs that ran exits print
+            //    `ever_entered=true`) — plus a refused lifecycle op on
+            //    the wrong cap type, then ordered unmaps and exit —
+            //    process exit runs the §9 teardown pass and destroys
+            //    this CSpace.
             if let Err(e) = vcpu_pause(vcpu_cptr) {
                 print("[vmm_smoke] vcpu_pause FAILED ");
                 print(describe_err(e));
                 print("\n");
             } else {
-                print("[vmm_smoke] vcpu paused (never-entered)\n");
+                print("[vmm_smoke] vcpu paused (ever_entered=");
+                print(if vcpu_entered { "true" } else { "false" });
+                print(")\n");
             }
             match vcpu_pause(vm_cptr) {
                 Err(e) => {
@@ -865,7 +897,16 @@ pub extern "C" fn _start() -> ! {
                 Ok(()) => {
                     print("[vmm_smoke] post-kick run exit ");
                     print(describe_exit(exit));
+                    print(" p0=");
+                    print_hex(p0);
                     print("\n");
+                    // W4: this entry's resume arm applied the mid-run
+                    // DS base write (0x4000 -> 0xc000) — the zeros-tail
+                    // `add [bx+si],al` fault reads gpa 0xc000, not the
+                    // first-entry image's 0x4000.
+                    if exit == VCPU_RUN_EXIT_EPT_VIOLATION && p0 == 0xc000 {
+                        print("[vmm_smoke] mid-run ds.base write shifted next-entry fault gpa to 0xc000\n");
+                    }
                 }
                 Err(e) => {
                     print("[vmm_smoke] post-kick run FAILED ");

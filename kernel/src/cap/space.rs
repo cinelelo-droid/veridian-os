@@ -219,10 +219,13 @@ const MAX_REGISTRY_DMA_DOMAINS: usize = MAX_DMA_DOMAINS;
 // outstanding delegation; the bound is the gmem table's multiple.
 const MAX_REGISTRY_SHARED_FRAMES: usize = 64;
 
-/// A-D1-1: the largest SharedFrame window, in 4 KiB pages (4 MiB).
-/// Derive refuses a wider span so the coverage scan and the unmap sweep
-/// stay bounded.
-pub(crate) const SHAREDFRAME_MAX_PAGES: u32 = 1024;
+/// A-D1-1: the largest SharedFrame window, in 4 KiB pages. Derive
+/// refuses a wider span so the coverage scan and the unmap sweep
+/// stay bounded. A-D1-5 lifted the bound 1024 → 524288 (2 GiB): a
+/// `SHAREDFRAME_MAP_1G` install's whole 262144-page extent must fit
+/// inside the delegated window — two leaves' worth keeps the
+/// A-D1-2 window authority, not just a single leaf.
+pub(crate) const SHAREDFRAME_MAX_PAGES: u32 = 524288;
 
 /// A-D1-1: installed-mapping records a SharedFrame object tracks — one
 /// per `SYS_SHAREDFRAME_MAP` commit; bounded like `MAX_MAPPINGS` but
@@ -2385,11 +2388,15 @@ impl CapabilitySpace {
                 if count != 1 {
                     return Err("Frame retype supports count=1 only");
                 }
-                // G8: 4 KiB or 2 MiB — the grant's hugepage granularity.
+                // G8: 4 KiB or 2 MiB — the grant's hugepage
+                // granularity. A-D1-5: 1 GiB joins the alphabet — the
+                // gigantic-granule backing a `SHAREDFRAME_MAP_1G`
+                // install requires.
                 if object_size_bits != FRAME_OBJECT_SIZE_BITS_4K
                     && object_size_bits != crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
+                    && object_size_bits != crate::syscall::FRAME_OBJECT_SIZE_BITS_1G
                 {
-                    return Err("Frame retype expects size_bits 12 or 21");
+                    return Err("Frame retype expects size_bits 12, 21 or 30");
                 }
                 Ok(())
             }
@@ -7053,7 +7060,7 @@ impl CapabilitySpace {
         // leaf (A-D1-6 — UC-covered spans now derive, and one window may
         // mix both classes; the per-page memory type is decided at map
         // time). A hole still derives a window that could only fail at
-        // map time. Bounded: ≤1024 pages × interval count.
+        // map time. Bounded: ≤524288 pages × interval count.
         let gmem = self
             .gmem_object(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
@@ -7149,8 +7156,12 @@ impl CapabilitySpace {
         // A-D1-2: the door's flag alphabet is the shared FRAME_MAP_*
         // bits plus its own SHAREDFRAME_MAP_HUGE — deliberately not in
         // FRAME_MAP_KNOWN_BITS so sibling doors keep refusing bit 3.
+        // A-D1-5: SHAREDFRAME_MAP_1G (bit 4) joins the same
+        // door-scoped alphabet — sibling doors keep refusing it too.
         if (map_flags
-            & !(crate::syscall::FRAME_MAP_KNOWN_BITS | crate::syscall::SHAREDFRAME_MAP_HUGE))
+            & !(crate::syscall::FRAME_MAP_KNOWN_BITS
+                | crate::syscall::SHAREDFRAME_MAP_HUGE
+                | crate::syscall::SHAREDFRAME_MAP_1G))
             != 0
         {
             return Err(VmmError::InvalidArgument("unknown map flags"));
@@ -7168,7 +7179,32 @@ impl CapabilitySpace {
             ));
         }
         let huge = (map_flags & crate::syscall::SHAREDFRAME_MAP_HUGE) != 0;
+        let gigantic = (map_flags & crate::syscall::SHAREDFRAME_MAP_1G) != 0;
+        // A-D1-5: the two leaf-size flags are mutually exclusive — a
+        // caller naming both asked for two different leaves over one
+        // extent, so the combination refuses like every other
+        // inconsistent flag shape.
+        if huge && gigantic {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame leaf size flags are mutually exclusive",
+            ));
+        }
         const HUGE_PAGES: u64 = crate::mm::address::HUGE_PAGE_SIZE / 4096;
+        const GIGANTIC_PAGES: u64 = crate::mm::address::GIGANTIC_PAGE_SIZE / 4096;
+        let leaf_pages = if gigantic {
+            GIGANTIC_PAGES
+        } else if huge {
+            HUGE_PAGES
+        } else {
+            1
+        };
+        let leaf_size = if gigantic {
+            crate::mm::address::GIGANTIC_PAGE_SIZE
+        } else if huge {
+            crate::mm::address::HUGE_PAGE_SIZE
+        } else {
+            4096
+        };
 
         let sf_id = sf_cap.object_ref;
         let (gmem_handle, gpa) = {
@@ -7183,23 +7219,30 @@ impl CapabilitySpace {
             // A-D1-2: a huge leaf installs 512 pages in one PDE — the
             // whole extent must stay inside the delegated window, so
             // the window's authority never covers a gpa the leaf
-            // would translate.
-            if huge && page_index + HUGE_PAGES > sf.len_pages() as u64 {
-                return Err(VmmError::InvalidArgument(
-                    "shared-frame huge extent outside the window",
-                ));
+            // would translate. A-D1-5: same rule at 1 GiB / 262144
+            // pages for the PDPT-PS leaf.
+            if (huge || gigantic) && page_index + leaf_pages > sf.len_pages() as u64 {
+                return Err(VmmError::InvalidArgument(if gigantic {
+                    "shared-frame 1 GiB extent outside the window"
+                } else {
+                    "shared-frame huge extent outside the window"
+                }));
             }
             (sf.gmem_handle(), sf.gpa_base() + page_index * 4096)
         };
-        if huge && gpa % crate::mm::address::HUGE_PAGE_SIZE != 0 {
-            return Err(VmmError::InvalidArgument(
-                "shared-frame huge install requires a 2 MiB-aligned window position",
-            ));
+        if (huge || gigantic) && gpa % leaf_size != 0 {
+            return Err(VmmError::InvalidArgument(if gigantic {
+                "shared-frame 1 GiB install requires a 1 GiB-aligned window position"
+            } else {
+                "shared-frame huge install requires a 2 MiB-aligned window position"
+            }));
         }
-        if huge && user_vaddr % crate::mm::address::HUGE_PAGE_SIZE != 0 {
-            return Err(VmmError::InvalidArgument(
-                "shared-frame huge install requires a 2 MiB-aligned virtual address",
-            ));
+        if (huge || gigantic) && user_vaddr % leaf_size != 0 {
+            return Err(VmmError::InvalidArgument(if gigantic {
+                "shared-frame 1 GiB install requires a 1 GiB-aligned virtual address"
+            } else {
+                "shared-frame huge install requires a 2 MiB-aligned virtual address"
+            }));
         }
 
         // The bound gmem must still be the exact instance the window was
@@ -7226,15 +7269,17 @@ impl CapabilitySpace {
                     "window page is not backed by committed coverage",
                 ));
             };
-            if huge {
+            if huge || gigantic {
                 // A-D1-2: every page of the 512-page extent must
                 // resolve contiguously — one huge PDE translates the
                 // whole span, so a gap or a non-contiguous run refuses
                 // the install outright rather than leave part of the
-                // leaf unbacked. A-D1-6: one PDE also carries ONE cache
+                // leaf unbacked. A-D1-5: the same re-resolution at
+                // 262144 pages — one PDPT-PS leaf translates its whole
+                // span. A-D1-6: one leaf also carries ONE cache
                 // attribute — the run must be uniformly RAM or
                 // uniformly UC; a class seam mid-extent refuses.
-                for i in 1..HUGE_PAGES {
+                for i in 1..leaf_pages {
                     match resolve(gpa + i * 4096) {
                         Some((h, u)) if h == first + i * 4096 && u == first_uc => {}
                         _ => {
@@ -7252,15 +7297,17 @@ impl CapabilitySpace {
         // object — every committed guest-RAM page comes from a Frame
         // cap and every committed UC page from a claim-minted IoMem
         // object, both in `self.frames`, so the existing
-        // base+size_bits identity carries A-D1-6 unchanged: the
+        // base+size_bits identity carries A-D1-5/A-D1-6 unchanged: the
         // backing object's own granularity is the install granule — a
-        // 4 KiB request resolving INTO a coarser IoMem chunk (or a
-        // huge request onto a 4 KiB one) still refuses. Frame-aligned
-        // bases keep both bookkeeping records under the existing
-        // teardown consults (the frame-death sweep compares
+        // 4 KiB request resolving INTO a coarser chunk (or a
+        // huge/gigantic request onto a 4 KiB one) still refuses.
+        // Frame-aligned bases keep both bookkeeping records under the
+        // existing teardown consults (the frame-death sweep compares
         // translate() to `frame.phys_base`). A mid-extent hit on
         // either granularity still refuses.
-        let wanted_size_bits = if huge {
+        let wanted_size_bits = if gigantic {
+            crate::syscall::FRAME_OBJECT_SIZE_BITS_1G
+        } else if huge {
             crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
         } else {
             crate::syscall::FRAME_OBJECT_SIZE_BITS_4K
@@ -7279,7 +7326,9 @@ impl CapabilitySpace {
                 generation: slot.generation,
             });
         let Some(frame_handle) = frame_handle else {
-            return Err(VmmError::InvalidMapping(if huge {
+            return Err(VmmError::InvalidMapping(if gigantic {
+                "window extent is not backed by a live 1 GiB frame"
+            } else if huge {
                 "window extent is not backed by a live 2 MiB frame"
             } else {
                 "window page is not backed by a live 4 KiB frame"
@@ -7362,7 +7411,7 @@ impl CapabilitySpace {
             if domain
                 .mappings
                 .iter()
-                .any(|m| m.iova < gpa + 4096 && gpa < m.iova + m.len)
+                .any(|m| m.iova < gpa + leaf_size && gpa < m.iova + m.len)
             {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain iova overlap",
@@ -7406,7 +7455,19 @@ impl CapabilitySpace {
                     | crate::mm::vmm::PageFlags::WRITE_THROUGH
             };
         }
-        if huge {
+        if gigantic {
+            // A-D1-5: one PDPT leaf — same shootdown + rollback
+            // contract as `map_huge_page`; a present PDPTE (a PD
+            // holding any translation inside the span, or a prior
+            // gigantic leaf) refuses inside the VMM before any
+            // record commits.
+            vmm.map_gigantic_page(
+                crate::mm::address::VirtAddr::new(user_vaddr),
+                PhysAddr::new(hpa),
+                pte_flags,
+            )
+            .map_err(|_| VmmError::InvalidMapping("gigantic page table install failed"))?;
+        } else if huge {
             // A-D1-2: one PD leaf — same shootdown + rollback contract
             // as `map_page`; a present PDE (interior 4 KiB page or a
             // prior huge leaf) refuses inside the VMM before any
@@ -7446,17 +7507,17 @@ impl CapabilitySpace {
             ));
         }
         // A-D1-3: a bound window's install plants the domain-side
-        // `DmaMapping` (iova = installed GPA, perms = the install's
+        // `DmaMapping` (iova = installed GPA, len = `leaf_size` —
+        // the leaf's DMA-visible span, perms = the install's
         // effective rights — READ always, WRITE only when
         // `FRAME_MAP_WRITE` armed the PTE) plus its `dma_ref_count`
         // inside the same hold — the window's sweeps release it from
         // `drop_shared_install_records`, and the domain's own free
         // sweeps it from its side, after which the stale install
-        // record matches nothing and drops clean. The perms
-        // translation is `dma_domain_map`'s `perms ⊆ cap rights`
-        // discipline transposed: the door already refused
-        // `FRAME_MAP_WRITE` without sf-cap WRITE, so the planted row
-        // never exceeds the authority the installer presented.
+        // record matches nothing and drops clean. The planted row
+        // never exceeds the authority the installer presented
+        // (`perms ⊆ cap rights` discipline transposed from
+        // `dma_domain_map`).
         let dma_install = if let Some(domain_handle) = bound_domain {
             let mut perms = crate::dma_domain::DMA_PERM_READ;
             if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
@@ -7465,7 +7526,7 @@ impl CapabilitySpace {
             let mapping = crate::dma_domain::DmaMapping {
                 iova: gpa,
                 frame_ref: frame_handle.id,
-                len: 4096,
+                len: leaf_size,
                 perms,
             };
             let mut claim_binding = None;
@@ -9958,6 +10019,33 @@ impl CapabilitySpace {
         let frame = FrameObject {
             phys_base: PhysAddr::new(0x2_0000_0000u64 + (slot as u64 * 0x20_0000)),
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_2M,
+            owner_cspace_root: ObjectHandle::NONE,
+            mappings: [None; MAX_MAPPINGS],
+            dma_ref_count: 0,
+            pmm_order: None,
+        };
+        let handle = self.alloc_frame(frame)?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::for_object(CapType::Frame, CapRights::ALL, handle),
+        )
+        .map(|_| handle.id)
+    }
+
+    /// A-D1-5 test helper: mint a 1 GiB `Frame` object and a cap for
+    /// it in `cnode_id`/`slot`. The physical base is 1 GiB-aligned —
+    /// the gigantic leg's backing object. Same `ObjectHandle::NONE`
+    /// owner and `ALL` rights as `test_create_frame`.
+    #[cfg(test)]
+    pub(crate) fn test_create_frame_1g(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+    ) -> Result<u64, &'static str> {
+        let frame = FrameObject {
+            phys_base: PhysAddr::new(0x4_0000_0000u64 + (slot as u64 * 0x4000_0000)),
+            size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_1G,
             owner_cspace_root: ObjectHandle::NONE,
             mappings: [None; MAX_MAPPINGS],
             dma_ref_count: 0,

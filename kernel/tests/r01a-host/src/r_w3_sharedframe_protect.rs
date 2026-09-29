@@ -172,7 +172,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 478 /* Re-aim (w5-sharedframe-uc-iomem): +1 END row */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

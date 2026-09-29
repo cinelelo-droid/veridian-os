@@ -157,7 +157,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-            (247, cur, 597, 140),
+            (247, cur, 599 /* Re-aim (w4-sharedframe-1gib): +2 unsafe — map_gigantic_page */, 141 /* Re-aim (w4-sharedframe-1gib): +1 asm! — invlpg shootdown */),
             "kernel/src recount drifted — read-only lane must match base truth"
         );
     }

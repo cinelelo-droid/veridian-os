@@ -241,7 +241,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 478 /* Re-aim (w5-sharedframe-uc-iomem): +1 END row */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -295,7 +295,7 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         assert!(
-            body.contains("FRAME_MAP_KNOWN_BITS | crate::syscall::SHAREDFRAME_MAP_HUGE"),
+            body.contains("FRAME_MAP_KNOWN_BITS") && body.contains("| crate::syscall::SHAREDFRAME_MAP_HUGE") && body.contains("| crate::syscall::SHAREDFRAME_MAP_1G") /* Re-aim (merge-w4-sharedframe-1gib): A-D1-5 bit 4 joined the door-scoped alphabet */,
             "the map door's flag alphabet is not KNOWN_BITS|HUGE"
         );
     }
@@ -316,14 +316,14 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         for needle in [
-            "page_index + HUGE_PAGES > sf.len_pages()",
+            "page_index + leaf_pages > sf.len_pages()" /* Re-aim (merge-w4-sharedframe-1gib): bound generalized to leaf_pages for the gigantic leg */,
             "shared-frame huge extent outside the window",
-            "gpa % crate::mm::address::HUGE_PAGE_SIZE != 0",
-            "user_vaddr % crate::mm::address::HUGE_PAGE_SIZE != 0",
-            "for i in 1..HUGE_PAGES",
+            "gpa % leaf_size != 0" /* Re-aim (merge-w4-sharedframe-1gib): alignment generalized to leaf_size */,
+            "user_vaddr % leaf_size != 0" /* Re-aim (merge-w4-sharedframe-1gib): alignment generalized to leaf_size */,
+            "for i in 1..leaf_pages" /* Re-aim (merge-w4-sharedframe-1gib): probe loop generalized to leaf_pages */,
             "resolve(gpa + i * 4096)",
-            "h == first + i * 4096 && u == first_uc",
-            "iv.uc",
+            "h == first + i * 4096 && u == first_uc" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-6 class-blind resolution + uniform-type conjunct */,
+            "iv.uc" /* Re-aim (merge-w5-sharedframe-uc-iomem): the resolver carries (hpa, uc) tuples */,
             "FRAME_OBJECT_SIZE_BITS_2M",
             "f.phys_base().as_u64() == hpa && f.size_bits() == wanted_size_bits",
             "has_mapping_capacity",
@@ -656,8 +656,8 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 153_253 /* Re-aim (w5-sharedframe-uc-iomem): +81 kernel/src LoC — A-D1-6 UC install leg + protect per-install leaf flags + vmm.rs PAT_LARGE */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */, space.rs `CapRights::ALL` census is 14,
-    /// libveridian syscalls.rs is 1962 lines — spot-checked against the
+    /// LoC recounts to 153_355 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */, space.rs `CapRights::ALL` census is 14,
+    /// libveridian syscalls.rs is 1968 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
     fn census_cells_recounted() {
@@ -680,15 +680,15 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_253 /* Re-aim (w5-sharedframe-uc-iomem): +81 kernel/src LoC — A-D1-6 UC leg + protect per-install leaf flags + PAT_LARGE */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 153_355 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
-            14,
+            15, /* Re-aim (merge-w4-sharedframe-1gib): +1 — 1 GiB leaf install consults CapRights::ALL */
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 1962 /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
+        assert_eq!(lv.lines().count(), 1968 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
     }
 
     /// F-W3SF2M-REV-1 (m, expected-red): a record-keyed huge leaf is
@@ -856,7 +856,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 478 /* Re-aim (w5-sharedframe-uc-iomem): +1 END row */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 483 /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }
