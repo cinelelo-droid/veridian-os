@@ -48,12 +48,13 @@ does not have to re-litigate them.
 
 - **75 implemented rows** — rows **0–66, 70–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim. Seven more implemented rows exist outside the
+  shape of §3–§4 verbatim. Eight more implemented rows exist outside the
   §3 table space — row **78** `SYS_SHAREDFRAME_PROTECT` (A-D1-4), row
   **79** `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3), row
   **80** `SYS_TCB_EXIT_STATUS` (ADR-0013), rows
-  **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1), and row
-  **84** `SYS_SHAREDFRAME_DMA_PROGRAM` (A-D1-8) — each armed
+  **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1), row
+  **84** `SYS_SHAREDFRAME_DMA_PROGRAM` (A-D1-8), and row
+  **86** `SYS_TCB_SET_IPC_BUFFER` (IPC-FASE1) — each armed
   by its §13 amendment; their semantics live in the amendment records,
   not §3.
 - **3 reserved-typed rows** — rows **67–69**: the
@@ -64,9 +65,11 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥85 and any undeclared
-  number; rows 78–84 were served-armed by A-D1-4, A-D1-3,
-  ADR-0013, A-D1-1 and A-D1-8, §13).
+  only numbers outside the declared set (≥87 and any undeclared
+  number — row 85 stays parked for the sibling lane's
+  SharedFrame-DMA-unbind door, named-not-consumed; rows 78–84 and 86
+  were served-armed by A-D1-4, A-D1-3,
+  ADR-0013, A-D1-1, A-D1-8 and IPC-FASE1, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -76,25 +79,26 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **94 `pub const SYS_*` names over 85 rows** — the
+Const twin: **95 `pub const SYS_*` names over 86 rows** — the
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity).
-**85 dispatch arm-pattern members** in the frozen `match` (amended at
+**86 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at A-D1-3 — the
 `SYS_SHAREDFRAME_DMA_BIND` arm adjoined; at A-D1-4 — the
 `SYS_SHAREDFRAME_PROTECT` arm adjoined and the now-empty 78|79
 alternation arm removed outright; at A-D1-8 — the
-`SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined, §13).
-**85 dispatch arm-pattern members** in the frozen `match` (amended at
+`SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined; at IPC-FASE1 — the
+`SYS_TCB_SET_IPC_BUFFER` arm adjoined, §13).
+**86 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
 three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
 adjoined and the alternation re-aimed; at A-D1-4 — the
 `SYS_SHAREDFRAME_PROTECT` arm adjoined and the alternation re-aimed
-again; at A-D1-8 — the `SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined,
-§13).
+again; at A-D1-8 — the `SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined;
+at IPC-FASE1 — the `SYS_TCB_SET_IPC_BUFFER` arm adjoined, §13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
@@ -104,8 +108,10 @@ boundary — **87 `pub const SYS_*` names over 80 rows** /
 **84 dispatch arm-pattern members** (rows 80–83 armed); at the A-D1-8
 boundary — **94 `pub const SYS_*` names over 85 rows** /
 **85 dispatch arm-pattern members** (row 84 armed, past the SharedFrame
-block); the current set above — each amended census replaces its
-predecessor.
+block); at the IPC-FASE1 boundary — **95 `pub const SYS_*` names over
+86 rows** / **86 dispatch arm-pattern members** (row 86 armed, past
+row 85's parked name); the current set above — each amended census
+replaces its predecessor.
 
 ## 3. Per-row freeze table
 
@@ -434,7 +440,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (85 members),
+arm-pattern members in `kernel/src/syscall/mod.rs` (86 members),
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -511,6 +517,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | w6-gmem-large-map (A-D1-9 SharedFrame leaf backing through the served door — the A-D1-5 'production-latent' residual) | impl/w6-gmem-large-map | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_GMEM_MAP_RANGE` doc rows re-aimed (the leaf arm + its refusal rows + leaf-aligned gpa wording; doc drift only). `kernel/src/syscall/mod.rs` — comment-only re-aim inside the row-73 arm (`body SYS_GMEM_MAP_RANGE` sha256 stable). `kernel/src/cap/space.rs` — `gmem_map_range`'s leaf arm (head-granule peek, span-bound split, per-slot gate battery verbatim, leaf gates, `map_leaf` dispatch) (kernel-internal, unwatched). `kernel/src/vm.rs` — `GuestMemoryObject::map_leaf` + `unmap_range_reverse`'s leaf-unit sweep (kernel-internal, unwatched). `docs/ring0/decisions/A-D1-9-GMEM-MAP-RANGE-LARGE.md` + the doc-hash row for this amendment | **§8 amendment** — a previously-refused input class gains defined semantics on served row 73: a head window slot holding a 2 MiB / 1 GiB `Frame` cap IS the whole commit — one 512- / 262144-page WB leaf interval (`map_leaf`), `Ok(run_pages)` in RDX; the `page_count` vs window-slots span bound applies to the 4 KiB arm only. Same seven scalars, same RAX/RDX contract, same refusal alphabet (a refused→refused ordering swap inside the refused set disclosed in the amendment); dispatch census (`arms = 82`, `members = 84`) and every other row's wire shape unchanged |
 
 | w6-dma-bind-perms (A-D1-10 SharedFrame DMA-bind rights word — the A-D1-3 named 'rights-tunable bind arg' residual) | impl/w6-dma-bind-perms | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — the `//!` register-map row-79 RDX cell `—` → `bind_perms`, the `SYS_SHAREDFRAME_DMA_BIND` const-row doc re-aimed, the `//!` A-D1-10 amendment note adjoined (doc-cell drift only — every const, arm, and wire-shape cell byte-identical). `kernel/src/syscall/mod.rs` — the `SYS_SHAREDFRAME_DMA_BIND` dispatch arm passes `frame.rdx` into `space.sharedframe_dma_bind` (the arm body hash drifts; census `arms = 82`, `members = 84` unchanged). `kernel/src/cap/space.rs` — `SharedFrameObject.dma_bind_perms` + `bind_dma_domain(domain, perms)` + `update_install_dma`; `sharedframe_dma_bind`'s out-of-mask refusal + same-domain narrow-only re-bind; `sharedframe_map`'s ceiling-narrowed plant + empty-row pre-commit refusal; `update_shared_install_flags`' protect-lockstep row narrowing (kernel-internal, unwatched beyond the watched body hash). `libveridian/src/syscalls.rs` — `sharedframe_dma_bind` gains the `bind_perms` arg wired into RDX (non-watched). `docs/ring0/decisions/A-D1-10-SHAREDFRAME-DMA-BIND-PERMS.md` adjoined; the doc-hash row for this amendment | **§8 amendment** — a previously-ignored arg cell becomes defined on served row 79 (`bind_perms`: domain-visibility rights word over `DMA_PERM_READ | DMA_PERM_WRITE`; 0 = unrestricted pre-amendment semantics verbatim, nonzero narrows each planted row to `install_perms & bind_perms` — pure narrowing; out-of-mask bits refuse; empty effective row refuses pre-commit; same-domain strict-subset re-bind re-stamps, widening/disjoint refuses; protect demotes narrow the planted row in lockstep) — every other row's wire shape unchanged |
+| ipc-fase1 (IPC Fase 1 — per-TCB IPC buffer + explicit receive window; ADR `docs/adr/IPC-FASE1.md`, decision A `SYS_ERR_IPC_NO_RECV_SLOTS`) | feat/ipc-fase1 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_TCB_SET_IPC_BUFFER` `86` adjoined past row 85's parked name (the sibling lane's SharedFrame-DMA-unbind door); `SYS_ERR_IPC_NO_RECV_SLOTS` `u64::MAX - 20` adjoined under the `SYS_ERR_*` tail band; `IpcBufferAbi` `#[repr(C)]` 512 B adjoined; the `//!` register-map row-86 line + IPC-FASE1 note adjoined; the R8/R12 envelope rows re-marked deprecated-with-bound-buffer (removal: fim da Fase 3). `kernel/src/syscall/mod.rs` — the `SYS_TCB_SET_IPC_BUFFER` dispatch arm adjoined (RDI=tcb CPtr WRITE+bound+isolation, RSI=frame CPtr `0`=unbind, RDX=user vaddr recorded-never-dereferenced, RAX=0/MAX) — census `arms/members` 85→86; `body SYS_SEND` + `body SYS_RECV` + `body SYS_CALL` + `body SYS_REPLY_RECV` sha256 drift: the buffered-envelope fastpath (send words/cptrs from the bound buffer, infallible `out_*` write-back, R8/R12/R14 ignored-when-buffered), the checked-op plumbing, and the reply-leg window consult — behind the SAME refusal alphabet + one new typed refusal value. `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IPC_CANCELLED` → `SYS_ERR_IPC_NO_RECV_SLOTS` (the band's new lowest member; literal-equal semantics). `kernel/src/cap/space.rs`, `kernel/src/ipc/{buffer,endpoint}.rs`, `kernel/src/sched/{scheduler,tcb}.rs`, `kernel/src/syscall/helpers.rs`, `kernel/src/arch/x86_64/syscall.rs` — the buffer binding/pin, veto+sweep checked ops, window revalidation, buffered output legs (kernel-internal, unwatched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — row 86 + buffer layout + NO_RECV_SLOTS + COPYOUT mitigation + I7 model invariant adjoined. `docs/adr/IPC-FASE1.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` — §2 census cells + §12 member count 85→86 + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 86 past row 85's parked name (no reserved row consumed; 67–69, 85 unchanged): a TCB gains a bound IPC buffer whose declared receive window gates the cap-bearing leg of every delivery to it — the pre-pop veto refuses the SENDER/CALLER/REPLIER with the new typed error `SYS_ERR_IPC_NO_RECV_SLOTS` (`u64::MAX - 20`, contiguous under the error-band convention) and leaves the receiver's queue/CSpace untouched (decision A rules 1–7); unbuffered receivers keep the legacy wire shape verbatim (HYBRID — the veto never fires), and the legacy COPYOUT failure now returns label/badge/cap_count/first_slot in registers for receiver cleanup; R8/R12 stay wire-valid but ignored with a bound buffer (deprecated, removal fim da Fase 3); every other row's wire shape unchanged |
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),
 `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` (twins),

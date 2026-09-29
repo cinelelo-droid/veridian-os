@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn ipc_revoke_lift_enforced_in_code() {
         let s = read_anchor(SPACE);
-        let leg = fn_body(&s, "fn deposit_ipc_caps_leg(");
+        let leg = fn_body(&s, /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */ "fn deposit_ipc_caps_plan_leg(");
         assert!(
             leg.contains("CapType::SharedFrame")
                 && leg.contains("SharedFrame IPC transfer across CSpaces requires REVOKE"),
@@ -423,7 +423,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
+            rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */
             "TRACK-U row census drifted"
         );
         let _ = repo_root();

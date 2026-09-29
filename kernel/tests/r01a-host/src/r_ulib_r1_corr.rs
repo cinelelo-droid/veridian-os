@@ -73,7 +73,7 @@ mod tests {
             "the reply_recv copyout arm census drifted"
         );
         assert_eq!(
-            body.matches("write_recv_output(rx_out_ptr,").count(),
+            body.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count(),
             6,
             "a grown copyout arm moved"
         );
@@ -143,7 +143,7 @@ mod tests {
             .find("unblock_thread(tx_idx)")
             .expect("chained unblock moved");
         let copy = abody
-            .find("write_recv_output(rx_out_ptr,next_tid")
+            .find("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr,next_tid" /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */)
             .expect("chained copyout moved");
         let word0 = abody
             .find("next_msg.words[0]")
@@ -237,7 +237,7 @@ mod tests {
         // The collapsed narrowing — uniform r14 bound, no rsi key.
         assert!(
             sys.contains(
-                "letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"
+                "elseiff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};" /* Re-aim (ipc-fase1): buffered branch precedes — the unbuffered narrowing survives as the else-if */
             ),
             "the deliverable narrowing lost its uniform r14 bound"
         );

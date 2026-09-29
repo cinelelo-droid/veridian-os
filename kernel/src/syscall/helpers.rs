@@ -363,6 +363,96 @@ pub(super) fn bound_tcb_thread_idx(
     }
 }
 
+/// IPC-FASE1: the delivery-output sink for the RECEIVER — a bound IPC
+/// buffer takes the `out_*` block via phys (infallible, `user_ptr`
+/// ignored); an unbuffered receiver takes the legacy `copy_to_user`.
+/// `ipc_buffer_phys` is `tcb.ipc_buffer`'s recorded phys — read from
+/// the receiver's TCB under the delivery hold.
+pub(crate) fn write_recv_output_buffered_or(
+    ipc_buffer_phys: Option<PhysAddr>,
+    user_ptr: u64,
+    sender_tid: u64,
+    message: &MessageRegisters,
+    deposited_slots: &[u64; 3],
+    deposited_count: usize,
+) -> Result<(), crate::mm::usercopy::UserCopyError> {
+    if let Some(phys) = ipc_buffer_phys {
+        crate::ipc::buffer::write_output(
+            phys,
+            sender_tid,
+            message.badge,
+            message.info.label,
+            message.info.length as u64,
+            &message.words,
+            deposited_count as u64,
+            deposited_slots,
+        );
+        return Ok(());
+    }
+    write_recv_output(
+        user_ptr,
+        sender_tid,
+        message,
+        deposited_slots,
+        deposited_count,
+    )
+}
+
+/// IPC-FASE1: same sink decision for the vspace-scoped copyout (the
+/// caller already fetched the receiver's `ipc_buffer` phys in-hold).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn write_recv_output_to_vspace_buffered_or(
+    ipc_buffer_phys: Option<PhysAddr>,
+    vspace_root: PhysAddr,
+    vspace_generation: u64,
+    user_ptr: u64,
+    sender_tid: u64,
+    message: &MessageRegisters,
+    deposited_slots: &[u64; 3],
+    deposited_count: usize,
+) -> Result<(), crate::mm::usercopy::UserCopyError> {
+    if let Some(phys) = ipc_buffer_phys {
+        crate::ipc::buffer::write_output(
+            phys,
+            sender_tid,
+            message.badge,
+            message.info.label,
+            message.info.length as u64,
+            &message.words,
+            deposited_count as u64,
+            deposited_slots,
+        );
+        return Ok(());
+    }
+    write_recv_output_to_vspace(
+        vspace_root,
+        vspace_generation,
+        user_ptr,
+        sender_tid,
+        message,
+        deposited_slots,
+        deposited_count,
+    )
+}
+
+/// IPC-FASE1 — the `SYS_ERR_IPC_COPYOUT` mitigation registers: an
+/// unbuffered receiver whose copyout failed still had its caps
+/// deposited — the frame carries the cleanup triage: rdi = sender
+/// badge, rsi = label, r9 = deposited cap count, r12 = first
+/// deposited slot. Only the legacy path reaches this; the buffered
+/// phys write is infallible.
+pub(crate) fn ipc_copyout_mitigate(
+    frame: &mut SyscallFrame,
+    message: &MessageRegisters,
+    cap_count: usize,
+    cap_slots: &[u64; 3],
+) {
+    frame.rdi = message.badge;
+    frame.rsi = message.info.label;
+    frame.r9 = cap_count as u64;
+    frame.r12 = cap_slots[0];
+}
+
 pub(crate) fn write_recv_output(
     user_ptr: u64,
     sender_tid: u64,
@@ -487,6 +577,28 @@ pub(super) fn resolve_send_caps(
     crate::mm::usercopy::copy_from_user(cptrs_user_ptr, bytes)
         .map_err(|_| "failed to copy cap CPtrs from user")?;
 
+    crate::cap::space::CAP_SPACE
+        .lock()
+        .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
+}
+
+/// IPC-FASE1: the buffered-sender envelope — cap CPtrs come from
+/// `send_cptrs` inside the caller's own bound buffer (R12 ignored),
+/// resolved under the same `CAP_SPACE` hold as the user-pointer path.
+pub(super) fn resolve_send_caps_buffered(
+    root: &Capability,
+    num_caps: usize,
+    buffer_phys: PhysAddr,
+) -> Result<[Option<Capability>; 3], &'static str> {
+    use crate::ipc::message::MAX_EXTRA_CAPS;
+
+    if num_caps == 0 {
+        return Ok([None, None, None]);
+    }
+    if num_caps > MAX_EXTRA_CAPS {
+        return Err("too many extra caps (max 3)");
+    }
+    let cptr_buf = crate::ipc::buffer::read_send_cptrs(buffer_phys, num_caps);
     crate::cap::space::CAP_SPACE
         .lock()
         .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])

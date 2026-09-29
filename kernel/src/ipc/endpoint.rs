@@ -782,6 +782,83 @@ impl IpcEndpoint {
         }
     }
 
+    /// IPC-FASE1 (decision-A rules 1–3): READ-ONLY mirror of the
+    /// candidate `pop_recv` would choose next — the first deliverable
+    /// receiver — without unlinking, shedding cursors, or touching any
+    /// TCB field. A space-level checked op consults the candidate's
+    /// declared receive window BEFORE the real pop, inside the same
+    /// `CAP_SPACE` hold, so a refused window never moves the receiver.
+    pub(crate) fn peek_recv_candidate(&self) -> Option<usize> {
+        #[cfg(feature = "pi-inheritance-order")]
+        {
+            let idx = self.select_recv_ordered()?;
+            let bound = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map(|entry| self.is_bound_here(entry.tcb.blocked_on))
+                .unwrap_or(false);
+            return bound.then_some(idx);
+        }
+        #[cfg(not(feature = "pi-inheritance-order"))]
+        {
+            let mut cur = self.recv_head;
+            for _ in 0..MAX_THREADS {
+                let Some(idx) = cur else { break };
+                let guard = THREADS[idx].lock();
+                match guard.as_ref() {
+                    // pop_recv treats a cleared slot as end-of-queue —
+                    // the peek reports the same absence.
+                    None => return None,
+                    Some(entry) => {
+                        let next = entry.tcb.next_blocked;
+                        if self.is_bound_here(entry.tcb.blocked_on) && !entry.tcb.dying {
+                            return Some(idx);
+                        }
+                        cur = next;
+                    }
+                }
+            }
+            None
+        }
+    }
+
+    /// IPC-FASE1 (decision-A rule 3): READ-ONLY mirror of the candidate
+    /// `pop_send` would choose next — the first deliverable sender —
+    /// used by a receiver's window-fit loop to skip (and wake with
+    /// `SYS_ERR_IPC_NO_RECV_SLOTS`) the senders its declared window
+    /// cannot hold before the real receive pops one.
+    pub(crate) fn peek_send_candidate(&self) -> Option<usize> {
+        #[cfg(feature = "pi-inheritance-order")]
+        {
+            let idx = self.select_send_ordered()?;
+            let bound = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map(|entry| self.is_bound_here(entry.tcb.blocked_on))
+                .unwrap_or(false);
+            return bound.then_some(idx);
+        }
+        #[cfg(not(feature = "pi-inheritance-order"))]
+        {
+            let mut cur = self.send_head;
+            for _ in 0..MAX_THREADS {
+                let Some(idx) = cur else { break };
+                let guard = THREADS[idx].lock();
+                match guard.as_ref() {
+                    None => return None,
+                    Some(entry) => {
+                        let next = entry.tcb.next_blocked;
+                        if self.is_bound_here(entry.tcb.blocked_on) && !entry.tcb.dying {
+                            return Some(idx);
+                        }
+                        cur = next;
+                    }
+                }
+            }
+            None
+        }
+    }
+
     pub fn pop_recv_already_locked(
         &mut self,
         idx: usize,

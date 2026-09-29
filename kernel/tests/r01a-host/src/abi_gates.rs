@@ -109,9 +109,16 @@ fn kernel_syscall_numbering_is_dense_and_stable() {
     }
     numbers.sort();
     numbers.dedup();
+    // Re-aim (ipc-fase1): row 85 is parked for the sibling lane's
+    // `SYS_SHAREDFRAME_DMA_UNBIND` door (landed on wave1/integration,
+    // absent on this lane's base); IPC-FASE1's served row 86 must not
+    // trip the density check on the documented gap.
+    const PARKED_ROWS: [u64; 1] = [85];
     for (idx, n) in numbers.iter().enumerate() {
+        let expected = idx as u64
+            + PARKED_ROWS.iter().filter(|p| **p <= *n).count() as u64;
         assert_eq!(
-            *n, idx as u64,
+            *n, expected,
             "kernel syscall numbering must be contiguous from 0 â€” gap or insertion at {idx}"
         );
     }

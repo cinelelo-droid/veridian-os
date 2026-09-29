@@ -543,6 +543,23 @@ pub mod mm {
             pub const fn is_aligned(self) -> bool {
                 self.0 & (PAGE_SIZE - 1) == 0
             }
+
+            /// IPC-FASE1: mirror of the kernel `PhysAddr::checked_to_virt`
+            /// — phys → direct-map virt, `None` on offset overflow.
+            pub const fn checked_to_virt(self) -> Option<VirtAddr> {
+                match self.0.checked_add(DIRECT_MAP_OFFSET) {
+                    Some(v) => Some(VirtAddr(v)),
+                    None => None,
+                }
+            }
+
+            /// IPC-FASE1: mirror of the kernel `PhysAddr::to_virt` —
+            /// `checked_to_virt` unwrapped (debug-panics on overflow in
+            /// the kernel; the same shape here).
+            pub fn to_virt(self) -> VirtAddr {
+                self.checked_to_virt()
+                    .expect("PhysAddr::to_virt: direct-map offset overflow")
+            }
         }
 
         /// Mirror of the kernel `VirtAddr` — an identity wrapper used by
@@ -1754,6 +1771,13 @@ pub mod sched {
             /// sch-r1-corr mirror field: the per-thread wait-instance
             /// counter bumped at every IPC wait-queue bind.
             pub ipc_block_seq: u64,
+            /// IPC-FASE1 mirror field: the typed error an endpoint op
+            /// armed on this thread — consumed on syscall resume.
+            pub pending_send_error: Option<u64>,
+            /// IPC-FASE1 mirror field: the per-TCB bound IPC buffer
+            /// (`SYS_TCB_SET_IPC_BUFFER`) — the declared receive window
+            /// + buffered envelope/out-block the checked ops consult.
+            pub ipc_buffer: Option<crate::ipc::buffer::IpcBufferBinding>,
         }
 
         impl TestTcb {
@@ -1781,6 +1805,8 @@ pub mod sched {
                     ipc_deadline: 0,
                     ipc_wait_cancelled: false,
                     ipc_block_seq: 0,
+                    pending_send_error: None,
+                    ipc_buffer: None,
                 }
             }
         }
@@ -1803,6 +1829,21 @@ pub mod sched {
         {
             let mut entry = THREADS.get(thread_idx)?.lock();
             Some(f(&mut entry.as_mut()?.tcb))
+        }
+
+        /// IPC-FASE1 mirror of the production scan — a bound
+        /// `tcb.ipc_buffer` IS the frame's reclaim pin.
+        pub fn any_ipc_buffer_binding(frame_obj_id: u64) -> bool {
+            THREADS.iter().any(|slot| {
+                slot.lock()
+                    .as_ref()
+                    .is_some_and(|entry| {
+                        entry
+                            .tcb
+                            .ipc_buffer
+                            .is_some_and(|binding| binding.frame_ref == frame_obj_id)
+                    })
+            })
         }
 
         /// §9.4/A3: mark the current runner as entering a vCPU run and hand
@@ -2044,6 +2085,12 @@ pub mod sched {
 }
 
 pub mod ipc {
+    // IPC-FASE1: the per-TCB buffer helpers — direct-map PhysAddr access
+    // over the mounted `crate::mm::address` mirror (host tests fabricate
+    // `phys = real_host_ptr - DIRECT_MAP_OFFSET` so the read path is the
+    // production one).
+    #[path = "../../../../src/ipc/buffer.rs"]
+    pub mod buffer;
     #[path = "../../../../src/ipc/endpoint.rs"]
     pub mod endpoint;
     #[path = "../../../../src/ipc/message.rs"]
@@ -11011,6 +11058,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_audit1",
         "r_ipc_corr",
         "r_ipc_fase0", /* Re-aim (ipc-fase0): the model+harness mod admitted sorted */
+        "r_ipc_fase1", /* Re-aim (ipc-fase1): the buffer+window mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11672,6 +11720,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| iommu-r1-corr |",
         "| iommu-rev-1 |",
         "| ipc-fase0 |", /* Re-aim (ipc-fase0): the model+harness lane row admitted sorted */
+        "| ipc-fase1 |", /* Re-aim (ipc-fase1): the buffer+window lane row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -12027,7 +12076,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "155_401" /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
+        "recount:kernel_loc" => "156_532" /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
         "recount:kernel_loc" => "155_060" /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip — bzimage tip 155,060 + dma-program chain */ /* Re-aim (corr-w4-bzimage-consumer): +468 kernel/src LoC — merged tip union (w4-bzimage-consumer vmxrun/vm/space/cdt legs) + corr F-W4BZ-REV-1/4/5 legs (+21) */ /* Re-aim (corr-w6-sf-dma-program): +140 kernel/src LoC — F-W6DP-REV-1 generation-exact sweep consult + F-W6DP-REV-2 claim-row/SLPT-twin demote narrowing + F-W6DP-REV-3/4 honesty legs */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
         "recount:kernel_loc" => "155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */" /* Re-aim (corr-w6-sf-dma-program): provenance arm — merged tip union */,
@@ -14580,3 +14629,19 @@ pub mod r_corr_w6_dma_bind_perms;
 // at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_ipc_fase0;
+
+// `r_ipc_fase1` — lane `ipc-fase1` (IPC Fase 1): the per-TCB IPC buffer
+// + explicit receive window under decision A (`SYS_ERR_IPC_NO_RECV_SLOTS`,
+// all 7 binding rules): peek-consult-pop checked ops fused under one
+// CAP_SPACE hold (rules 1-2,5), the refused-sender sweep stamping
+// `pending_send_error` (rule 3), commit-time window revalidation under
+// the deposit hold, the binding-as-reclaim-pin reclaim gate, HYBRID
+// unbuffered-receiver fallback, the COPYOUT register mitigation, the
+// buffered fastpath bails, the deprecated R8/R12 rows (removal at Fase-3
+// close), and the rule-7 directed interleavings (receiver timeout racing
+// the window veto, both orders). Pins at
+// kernel/tests/r01a-host/src/r_ipc_fase1.rs; lane doc at
+// docs/tracku/IPC_FASE1.md; ADR at docs/adr/IPC-FASE1.md; sidecar at
+// kernel/logs/solo-integration/ipc-fase1.cmd.txt. Decl appended at END —
+// every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_ipc_fase1;

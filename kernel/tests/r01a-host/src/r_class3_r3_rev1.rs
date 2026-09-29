@@ -354,7 +354,7 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_303 /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_319 /* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits + doc */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
             "u64::MAX census cell drifted from 1303"
 
         );

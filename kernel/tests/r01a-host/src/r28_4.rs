@@ -110,7 +110,11 @@ mod tests {
         let syscall = flat(&read_anchor(SYSCALL));
         let chain = flat_between(
             &syscall,
-            "ep.pop_send()",
+            // Re-aim (ipc-fase1): the raw `ep.pop_send()` moved into the
+            // window-checked wrapper `ipc_endpoint_pop_send_window_checked`
+            // (refused senders are unlinked + stamped NO_RECV_SLOTS); the
+            // commit span pinned here is unchanged.
+            "space.ipc_endpoint_pop_send_window_checked(",
             "frame.rdx=next_msg.info.label;",
         );
         // The commit closure pairs the link inside the is_syscall arm.

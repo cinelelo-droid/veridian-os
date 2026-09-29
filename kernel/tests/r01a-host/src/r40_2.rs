@@ -238,7 +238,7 @@ mod tests {
     fn contract_doc_drift_corrections_landed() {
         let contract = read_anchor(CONTRACT_MD);
         for needle in [
-            "u64::MAX-1 ..= u64::MAX-18",
+            "u64::MAX-1 ..= u64::MAX-20", /* Re-aim (ipc-fase1): refusal band extended to MAX-20 (SYS_ERR_IPC_NO_RECV_SLOTS) */
             "**Unallocated numbers**",
             "additionally requires `pci-program`",
             "42, 43",

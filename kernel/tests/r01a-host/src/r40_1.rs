@@ -80,7 +80,7 @@ mod tests {
     fn dispatch_arm_set_is_the_frozen_77() {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
-        assert_eq!(members.len(), 85 /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (w3-sharedframe-dma-bind): net 0 — A-D1-3 armed row 79, RESERVED_79 left the alternation */, "arm members: {members:?}");
+        assert_eq!(members.len(), 86 /* Re-aim (ipc-fase1): +1 — row 86 SYS_TCB_SET_IPC_BUFFER (row 85 parked for w7's DMA-unbind door) */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (w3-sharedframe-dma-bind): net 0 — A-D1-3 armed row 79, RESERVED_79 left the alternation */, "arm members: {members:?}");
         let expected: Vec<&str> = vec![
             "SYS_SEND", "SYS_RECV", "SYS_RETYPE", "SYS_CNODE_COPY",
             "SYS_FRAME_MAP", "SYS_FRAME_UNMAP", "SYS_FRAME_PROTECT",
@@ -120,8 +120,9 @@ mod tests {
             "SYS_SHAREDFRAME_DERIVE", "SYS_SHAREDFRAME_MAP",
             "SYS_SHAREDFRAME_UNMAP", /* Re-aim (w2-sharedframe-d1): A-D1-1 rows 81–83 */
             "SYS_SHAREDFRAME_DMA_PROGRAM", /* Re-aim (w6-sf-dma-program): A-D1-8 armed row 84 — member now the served door */
+            "SYS_TCB_SET_IPC_BUFFER", /* Re-aim (ipc-fase1): row 86 armed — member now the served door */
         ];
-        assert_eq!(expected.len(), 85 /* Re-aim (w6-sf-dma-program): +1 row 84 */ /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 */);
+        assert_eq!(expected.len(), 86 /* Re-aim (ipc-fase1): +1 row 86 */ /* Re-aim (w6-sf-dma-program): +1 row 84 */ /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 */);
         let mut got = members.clone();
         got.sort();
         let mut want = expected.clone();
@@ -326,11 +327,15 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 94 /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (merge-w3-sharedframe-protect): +1 — A-D1-4 row 78 twin */ /* Re-aim (w3-sharedframe-dma-bind): +1 — A-D1-3 row 79 twin */ /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
-        assert_eq!(rows.len(), 85 /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (exit-status-1) */, "distinct rows");
+        assert_eq!(total, 95 /* Re-aim (ipc-fase1): +1 — row 86 twin */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (merge-w3-sharedframe-protect): +1 — A-D1-4 row 78 twin */ /* Re-aim (w3-sharedframe-dma-bind): +1 — A-D1-3 row 79 twin */ /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
+        assert_eq!(rows.len(), 86 /* Re-aim (ipc-fase1): +1 — row 86 armed; row 85 parked (no const until w7 lands) */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (exit-status-1) */, "distinct rows");
         for r in 0..=84u64 /* Re-aim (w6-sf-dma-program): served range now 0..=84 */ /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ /* Re-aim (exit-status-1) */ {
             assert!(rows.contains_key(&r), "row {r} missing");
         }
+        /* Re-aim (ipc-fase1): row 86 armed — 85 stays parked for w7's
+           door (no const on this branch), so the contiguous check
+           remains 0..=84 plus the armed rows past the gap. */
+        assert!(rows.contains_key(&86u64), "row 86 armed (IPC-FASE1)");
         let dual: Vec<u64> = rows
             .iter()
             .filter(|(_, v)| v.len() == 2)

@@ -143,7 +143,7 @@ mod tests {
         // Unreachable-None: every refusal that could make mint()
         // return None (Authority ban, GRANT gate, Null) runs BEFORE
         // the leg match in the deposit validation pass.
-        let dep = fn_body(&space, "fn deposit_ipc_caps_leg(");
+        let dep = fn_body(&space, /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */ "fn deposit_ipc_caps_plan_leg(");
         let null_pos = dep.find("null IPC capability during transfer").unwrap();
         let auth_pos = dep
             .find("Authority capabilities are not transferable over IPC")
@@ -477,13 +477,13 @@ mod tests {
             "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
         ] {
             assert!(
-                read_anchor(f).contains("rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
+                read_anchor(f).contains("rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
                 "{f} row census not re-aimed"
             );
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 507 /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
     }

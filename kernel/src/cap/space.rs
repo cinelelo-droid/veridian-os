@@ -840,14 +840,69 @@ pub enum DepositCommitError {
     /// installed; the peer is still the live waiter we rechecked and
     /// may be requeued.
     Deposit(&'static str),
+    /// IPC-FASE1 (decision A): the commit-time revalidation of the
+    /// receiver's declared window failed — the window changed between
+    /// the pre-pop consult and this commit (userland rewrite or a
+    /// dest-cnode mutation). Nothing was installed; the peer may be
+    /// requeued; the sender-facing surface is `SYS_ERR_IPC_NO_RECV_SLOTS`.
+    WindowRefused(&'static str),
 }
 
 impl DepositCommitError {
     pub fn message(self) -> &'static str {
         match self {
-            Self::PeerGone(msg) | Self::Rejected(msg) | Self::Deposit(msg) => msg,
+            Self::PeerGone(msg)
+            | Self::Rejected(msg)
+            | Self::Deposit(msg)
+            | Self::WindowRefused(msg) => msg,
         }
     }
+}
+
+/// IPC-FASE1: where a cap deposit places its slots.
+///   * `FreeScan` — the legacy policy: free slots inside the
+///     receiver's root CNode, scanned from slot 16 (unbuffered path).
+///   * `Window` — the explicit receive window: `dest_cnode_id`
+///     (pre-resolved + revalidated inside the commit hold) and
+///     `first_slot`; cap `i` lands at `first_slot + i`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum IpcDepositSlotPlan {
+    FreeScan,
+    Window { dest_cnode_id: u64, first_slot: usize },
+}
+
+/// IPC-FASE1 (decision A): outcome of
+/// `CapabilitySpace::ipc_endpoint_send_window_checked` — the atomic
+/// peek-consult-pop the SYS_SEND arm runs under one `CAP_SPACE` hold.
+#[derive(Debug)]
+pub(crate) enum IpcSendOutcome {
+    /// `ep.send` delivered — `peer` is the popped receiver the arm
+    /// revalidates and commits against.
+    Delivered {
+        receiver_idx: usize,
+        delivered_msg: crate::ipc::message::MessageRegisters,
+        peer: Option<crate::ipc::endpoint::PoppedPeer>,
+    },
+    /// `ep.send` queued the sender — unchanged legacy shape.
+    Blocked,
+    /// Rules 1/2/5: the head receiver's declared window refused the
+    /// sender's caps — the receiver stays queued, the sender learns
+    /// `SYS_ERR_IPC_NO_RECV_SLOTS`.
+    WindowRefused,
+}
+
+/// IPC-FASE1 (decision A): outcome of
+/// `CapabilitySpace::ipc_endpoint_call_pop_checked` for SYS_CALL's
+/// `pop_recv`.
+#[derive(Debug)]
+pub(crate) enum IpcCallPop {
+    /// `pop_recv` delivered the head receiver.
+    Popped(crate::ipc::endpoint::PoppedPeer),
+    /// No deliverable receiver queued — the client blocks.
+    Empty,
+    /// Rules 1/2/5 refused — the client learns
+    /// `SYS_ERR_IPC_NO_RECV_SLOTS` and never enters the reply wait.
+    WindowRefused,
 }
 
 /// F-CAP-REV-1-1 (cap-r1-corr): which IPC leg a cap deposit serves —
@@ -10678,6 +10733,23 @@ impl CapabilitySpace {
         count: usize,
         leg: IpcDepositLeg,
     ) -> Result<([u64; 3], usize), &'static str> {
+        self.deposit_ipc_caps_plan_leg(
+            receiver_root,
+            caps,
+            count,
+            leg,
+            IpcDepositSlotPlan::FreeScan,
+        )
+    }
+
+    fn deposit_ipc_caps_plan_leg(
+        &mut self,
+        receiver_root: ObjectHandle,
+        caps: &[Option<Capability>; 3],
+        count: usize,
+        leg: IpcDepositLeg,
+        slot_plan: IpcDepositSlotPlan,
+    ) -> Result<([u64; 3], usize), &'static str> {
         if count > caps.len() {
             return Err("too many IPC capabilities");
         }
@@ -10710,6 +10782,17 @@ impl CapabilitySpace {
         }
         let mut slots = [0u64; 3];
         let mut next_slot = 16usize;
+        // IPC-FASE1: the window plan resolves the declared destination
+        // CNode once — inserts below target it, never the root scan.
+        let window_dest = match slot_plan {
+            IpcDepositSlotPlan::FreeScan => None,
+            IpcDepositSlotPlan::Window { dest_cnode_id, .. } => {
+                if self.cnode(dest_cnode_id).is_none() {
+                    return Err("IPC window destination CNode is not live");
+                }
+                Some(dest_cnode_id)
+            }
+        };
         // F-CAP-REV-1-1 (cap-r1-corr): the *delivered* copies, staged
         // inside the same pre-commit validation pass — a reply-leg
         // channel cap narrows here, still before a single destination
@@ -10793,14 +10876,22 @@ impl CapabilitySpace {
                 IpcDepositLeg::Send => cap.clone(),
             });
 
-            while next_slot < receiver.num_slots() && !receiver.is_empty(next_slot) {
-                next_slot += 1;
-            }
-            if next_slot >= receiver.num_slots() {
-                return Err("receiver CSpace has no free IPC capability slot");
-            }
-            slots[index] = next_slot as u64;
-            next_slot += 1;
+            slots[index] = match slot_plan {
+                IpcDepositSlotPlan::FreeScan => {
+                    while next_slot < receiver.num_slots() && !receiver.is_empty(next_slot) {
+                        next_slot += 1;
+                    }
+                    if next_slot >= receiver.num_slots() {
+                        return Err("receiver CSpace has no free IPC capability slot");
+                    }
+                    let s = next_slot as u64;
+                    next_slot += 1;
+                    s
+                }
+                IpcDepositSlotPlan::Window { first_slot, .. } => {
+                    (first_slot + index) as u64
+                }
+            };
 
             #[cfg(feature = "r01b-runtime-ipc")]
             {
@@ -10919,9 +11010,10 @@ impl CapabilitySpace {
             }
         }
 
+        let insert_cnode_id = window_dest.unwrap_or(receiver_root.id);
         let receiver = self
-            .cnode_mut(receiver_root.id)
-            .ok_or("receiver root CNode disappeared during IPC transfer")?;
+            .cnode_mut(insert_cnode_id)
+            .ok_or("receiver deposit CNode disappeared during IPC transfer")?;
         for index in 0..count {
             let mut derived = delivered[index]
                 .as_ref()
@@ -11066,10 +11158,28 @@ impl CapabilitySpace {
                     "IPC peer has no CSpace root",
                 ))?,
         };
+        // IPC-FASE1: a bound receiver deposits through its declared
+        // receive window — the window is read and revalidated inside
+        // this same `CAP_SPACE -> THREADS[peer]` hold (the Fase-1
+        // revalidation rule), after the pre-pop consult and before a
+        // single destination slot is written.
+        let slot_plan = match tcb.ipc_buffer.as_ref().map(|b| b.phys) {
+            Some(phys) if count > 0 => {
+                let window = crate::ipc::buffer::read_recv_window(phys);
+                let (dest_cnode_id, first_slot) = self
+                    .resolve_ipc_window(root.id, &window, count)
+                    .map_err(DepositCommitError::WindowRefused)?;
+                IpcDepositSlotPlan::Window {
+                    dest_cnode_id,
+                    first_slot,
+                }
+            }
+            _ => IpcDepositSlotPlan::FreeScan,
+        };
         let (slots, deposited) = if count == 0 {
             ([0; 3], 0)
         } else {
-            self.deposit_ipc_caps_leg(root, &caps, count, leg)
+            self.deposit_ipc_caps_plan_leg(root, &caps, count, leg, slot_plan)
                 .map_err(DepositCommitError::Deposit)?
         };
         let result = commit(tcb, slots, deposited);
@@ -11079,6 +11189,226 @@ impl CapabilitySpace {
         // marking a timeout on a delivery that already committed.
         tcb.ipc_deadline = 0;
         Ok((slots, deposited, result))
+    }
+
+    // ── IPC-FASE1 — receive-window machinery ─────────────────────────
+
+    /// Resolve a declared receive window inside `root_id` to a
+    /// destination CNode id + validated first slot: `slot_count` must
+    /// cover `count`, `dest_cnode_cptr` must resolve to a live CNode
+    /// with insert authority (the `SYS_CNODE_COPY` destination
+    /// discipline — `resolve_dest_cnode`), and every slot
+    /// `[first_slot, first_slot + count)` must be inside the CNode and
+    /// empty. The result carries only what the deposit needs — the
+    /// revalidation runs inside the caller's `CAP_SPACE` hold.
+    fn resolve_ipc_window(
+        &self,
+        root_id: u64,
+        window: &crate::ipc::buffer::IpcRecvWindow,
+        count: usize,
+    ) -> Result<(u64, usize), &'static str> {
+        if (window.slot_count as usize) < count {
+            return Err("declared receive window cannot hold the transferred capabilities");
+        }
+        let first_slot: usize = window
+            .first_slot
+            .try_into()
+            .map_err(|_| "declared receive window first_slot out of range")?;
+        let dest = self.resolve_dest_cnode(root_id, window.dest_cnode_cptr)?;
+        for i in 0..count {
+            let slot = first_slot
+                .checked_add(i)
+                .ok_or("declared receive window slot index overflow")?;
+            self.destination_slot_is_empty(dest.object_ref, slot)?;
+        }
+        Ok((dest.object_ref, first_slot))
+    }
+
+    /// IPC-FASE1 — the receiver-side window consult shared by every
+    /// checked endpoint op: `true` when `receiver_idx` can hold
+    /// `caps_needed` transferred caps. An UNBUFFERED receiver always
+    /// fits (the legacy path — the deposit free-scans its root). A
+    /// buffered receiver fits iff its declared window covers
+    /// `caps_needed` inside a live, insert-writable destination CNode
+    /// of its own root. `THREADS[receiver_idx]` is taken under the
+    /// caller's `CAP_SPACE` hold — the standing lock order.
+    pub(crate) fn ipc_recv_window_fits(&self, receiver_idx: usize, caps_needed: usize) -> bool {
+        if caps_needed == 0 {
+            return true;
+        }
+        let info = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+            (
+                tcb.ipc_buffer,
+                tcb.cspace_root.as_ref().map(|cap| cap.object_handle()),
+            )
+        });
+        let Some((binding, root)) = info else {
+            return false;
+        };
+        let Some(binding) = binding else {
+            return true;
+        };
+        let Some(root) = root else {
+            return false;
+        };
+        let window = crate::ipc::buffer::read_recv_window(binding.phys);
+        self.resolve_ipc_window(root.id, &window, caps_needed).is_ok()
+    }
+
+    /// IPC-FASE1 rules 1/2/5 — the checked send-side rendezvous
+    /// (`SYS_SEND`): peek the first deliverable receiver, consult its
+    /// declared window against the sender's caps, and only then run the
+    /// ordinary `ep.send` — all inside this single `CAP_SPACE` hold, so
+    /// the consult and the pop are atomic. A refused head receiver is
+    /// NEVER popped, requeued, or skipped (FIFO and `ipc_block_seq`
+    /// untouched); the sender learns `SYS_ERR_IPC_NO_RECV_SLOTS`.
+    pub(crate) fn ipc_endpoint_send_window_checked(
+        &mut self,
+        ep_ref: u64,
+        sender_idx: usize,
+        msg: crate::ipc::message::MessageRegisters,
+        badge: u64,
+    ) -> Option<IpcSendOutcome> {
+        let head = self
+            .endpoint_mut(ep_ref)?
+            .peek_recv_candidate();
+        if let Some(receiver_idx) = head {
+            if !self.ipc_recv_window_fits(receiver_idx, msg.info.extra_caps) {
+                return Some(IpcSendOutcome::WindowRefused);
+            }
+        }
+        let ep = self.endpoint_mut(ep_ref)?;
+        Some(match ep.send(sender_idx, msg, badge) {
+            crate::ipc::endpoint::SendResult::Delivered {
+                receiver_idx,
+                delivered_msg,
+            } => IpcSendOutcome::Delivered {
+                receiver_idx,
+                delivered_msg,
+                peer: ep.take_last_delivered(),
+            },
+            crate::ipc::endpoint::SendResult::Blocked => IpcSendOutcome::Blocked,
+        })
+    }
+
+    /// IPC-FASE1 rules 1/2/5 — the checked receive-pop (`SYS_CALL`):
+    /// same atomic consult against `pop_recv`'s candidate, then the
+    /// ordinary pop — the CALL arm keeps its existing delivery shape.
+    /// `WindowRefused` means the client returns `SYS_ERR_IPC_NO_RECV_SLOTS`
+    /// without entering the reply wait.
+    pub(crate) fn ipc_endpoint_call_pop_checked(
+        &mut self,
+        ep_ref: u64,
+        caps_needed: usize,
+    ) -> Option<IpcCallPop> {
+        let head = self
+            .endpoint_mut(ep_ref)?
+            .peek_recv_candidate();
+        if let Some(receiver_idx) = head {
+            if !self.ipc_recv_window_fits(receiver_idx, caps_needed) {
+                return Some(IpcCallPop::WindowRefused);
+            }
+        }
+        let ep = self.endpoint_mut(ep_ref)?;
+        Some(match ep.pop_recv() {
+            Some(peer) => IpcCallPop::Popped(peer),
+            None => IpcCallPop::Empty,
+        })
+    }
+
+    /// IPC-FASE1 rule 3 — the refused-sender sweep shared by the
+    /// receive-side checked ops: while `receiver_idx` is buffered, each
+    /// queued sender whose caps its declared window cannot hold is
+    /// dequeued, stamped `pending_send_error = SYS_ERR_IPC_NO_RECV_SLOTS`,
+    /// and collected in `refused` — the caller unblocks them after
+    /// dropping the hold. The receiver proceeds to the next sender or
+    /// blocks; `RECV` never errors because of a sender.
+    fn ipc_skip_refused_senders(
+        &mut self,
+        ep_ref: u64,
+        receiver_idx: usize,
+        refused: &mut heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }>,
+    ) -> Option<()> {
+        loop {
+            let head = self
+                .endpoint_mut(ep_ref)?
+                .peek_send_candidate();
+            let Some(sender_idx) = head else { break };
+            let caps_needed = crate::sched::scheduler::with_tcb_mut(sender_idx, |tcb| {
+                tcb.ipc_message.info.extra_caps
+            })
+            .unwrap_or(0);
+            if self.ipc_recv_window_fits(receiver_idx, caps_needed) {
+                break;
+            }
+            // Refused: dequeue the sender and stamp the typed error;
+            // the receiver proceeds to the next sender or blocks.
+            self.endpoint_mut(ep_ref)?.remove_thread(sender_idx);
+            crate::sched::scheduler::with_tcb_mut(sender_idx, |tcb| {
+                tcb.pending_send_error = Some(crate::syscall::SYS_ERR_IPC_NO_RECV_SLOTS);
+            });
+            let _ = refused.push(sender_idx);
+        }
+        Some(())
+    }
+
+    /// IPC-FASE1 rule 3 — the window-checked receive (`SYS_RECV`, the
+    /// receive legs of `SYS_REPLY_RECV`): refuse-sweep, then the
+    /// ordinary `receive` against the remaining queue.
+    /// Returns `None` when the endpoint object is gone, like
+    /// `with_endpoint_mut`'s absent arm.
+    pub(crate) fn ipc_endpoint_recv_window_checked(
+        &mut self,
+        ep_ref: u64,
+        receiver_idx: usize,
+        refused: &mut heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }>,
+    ) -> Option<crate::ipc::endpoint::ReceiveResult> {
+        self.ipc_skip_refused_senders(ep_ref, receiver_idx, refused)?;
+        self.endpoint_mut(ep_ref).map(|ep| ep.receive(receiver_idx))
+    }
+
+    /// IPC-FASE1 rule 3 — the window-checked `pop_send` (SYS_REPLY_RECV's
+    /// next-client leg): refuse-sweep, then the ordinary pop.
+    /// Returns `None` when the endpoint object is gone; the inner
+    /// `Option` is the popped peer (or `None` when the queue emptied).
+    pub(crate) fn ipc_endpoint_pop_send_window_checked(
+        &mut self,
+        ep_ref: u64,
+        receiver_idx: usize,
+        refused: &mut heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }>,
+    ) -> Option<Option<crate::ipc::endpoint::PoppedPeer>> {
+        self.ipc_skip_refused_senders(ep_ref, receiver_idx, refused)?;
+        self.endpoint_mut(ep_ref).map(|ep| ep.pop_send())
+    }
+
+    /// IPC-FASE1 — resolve a `SYS_TCB_SET_IPC_BUFFER` frame cptr in
+    /// `root_id`: `CapType::Frame`, `READ | WRITE`, a live page-sized
+    /// object (one page covers `IpcBufferAbi`). Returns
+    /// `(frame object id, phys base)`.
+    pub(crate) fn resolve_ipc_buffer_frame(
+        &self,
+        root_id: u64,
+        frame_cptr: u64,
+    ) -> Result<(u64, PhysAddr), &'static str> {
+        let cap = self
+            .lookup_slot_cap(root_id, frame_cptr)
+            .ok_or("invalid IPC buffer frame capability pointer")?;
+        if cap.cap_type != CapType::Frame {
+            return Err("IPC buffer capability is not a Frame");
+        }
+        if !cap.has_right(CapRights::READ) || !cap.has_right(CapRights::WRITE) {
+            return Err("IPC buffer frame requires READ | WRITE");
+        }
+        if !self.cap_names_live_object(&cap) {
+            return Err("IPC buffer frame does not name a live object");
+        }
+        let frame = self
+            .frame_object(cap.object_ref)
+            .ok_or("IPC buffer frame object is absent")?;
+        if frame.size_bits() < 12 {
+            return Err("IPC buffer frame must be at least one page");
+        }
+        Ok((cap.object_ref, frame.phys_base()))
     }
 
     #[cfg(test)]
@@ -12256,6 +12586,9 @@ struct ReclaimScope<'a> {
 pub(crate) enum PinReason {
     /// Frame/IoMem still DMA-mapped into a domain (`dma_ref_count > 0`).
     DmaRefCount,
+    /// IPC-FASE1: a live TCB holds this frame as its bound IPC buffer
+    /// (`any_ipc_buffer_binding` — the binding itself is the pin).
+    IpcBuffer,
     /// An untyped still has a live carved child (`ParentRef` scan).
     UntypedChildren,
     /// A-16-5: the `DmaDomain` is not `Quiesced`/confirmed-`Quarantined`.
@@ -13020,11 +13353,17 @@ impl CapabilitySpace {
             return false;
         }
 
+        // IPC-FASE1: an IPC-buffer binding pins its frame — the
+        // binding itself is the pin (the scan runs only on the
+        // reclaim path under `CAP_SPACE`, THREADS[i] order preserved).
         let has_dma_ref = self
             .frames
             .get(slot_idx)
             .and_then(|f| f.object.as_ref())
-            .map_or(false, |frame| frame.dma_ref_count > 0);
+            .map_or(false, |frame| {
+                frame.dma_ref_count > 0
+                    || crate::sched::scheduler::any_ipc_buffer_binding(obj_id)
+            });
         if has_dma_ref {
             return false;
         }
@@ -13363,7 +13702,11 @@ impl CapabilitySpace {
                 let Some(frame) = self.frame_object(obj_id) else {
                     return None;
                 };
-                (frame.dma_ref_count > 0).then_some(PinReason::DmaRefCount)
+                if frame.dma_ref_count > 0 {
+                    return Some(PinReason::DmaRefCount);
+                }
+                crate::sched::scheduler::any_ipc_buffer_binding(obj_id)
+                    .then_some(PinReason::IpcBuffer)
             }
             CapType::Untyped => {
                 let Some(slot) = Self::slot(&self.untypeds, obj_id) else {

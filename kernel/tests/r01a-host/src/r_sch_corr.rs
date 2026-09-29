@@ -581,7 +581,7 @@ mod tests {
         }
         let space = flat(&read_anchor(SPACE));
         let dep_start = space.find("fnipc_deposit_and_commit").expect("deposit+commit gone");
-        let dep_body = &space[dep_start..(dep_start + 2800).min(space.len())];
+        let dep_body = &space[dep_start..(dep_start + 4200).min(space.len())]; /* Re-aim (ipc-fase1): window-fit check ahead of the disarm pushes it past the 2800-char slice */
         assert!(
             dep_body.contains("tcb.ipc_deadline=0;"),
             "ipc_deposit_and_commit no longer disarms the deadline"

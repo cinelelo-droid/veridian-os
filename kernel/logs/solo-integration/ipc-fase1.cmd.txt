@@ -1,0 +1,83 @@
+TIMESTAMP: 2026-09-29 UTC
+RUNNER: devin-86768742bddd433586afd60c365e21e5 (child of
+        devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE: 71605ea2 (origin/corr/ipc-fase0 — 7353 passed / 157 failed,
+        todos os vermelhos integrator-owned pre-existentes)
+BRANCH: feat/ipc-fase1
+COMMITS: (ver `git log origin/corr/ipc-fase0..feat/ipc-fase1` —
+         commits `ipc-fase1: <desc>`)
+VERDICT: LANDED — IPC Fase 1 do programa de evolução: buffer IPC
+         por TCB (`IpcBufferAbi`, 512 B) + janela de recepção
+         explícita, sob a decisão A (`SYS_ERR_IPC_NO_RECV_SLOTS =
+         u64::MAX-20`) com as 7 regras vinculantes: (1) checagem da
+         janela ANTES do pop, no mesmo `CAP_SPACE` hold (peek-consult-
+         pop atómico — receptor nunca popped/requeued/skipped);
+         (2) senders nunca pulados; (3) sender já bloqueado recebe
+         `pending_send_error` e o receiver continua/bloqueia — RECV
+         nunca erra por culpa de sender; (4) nada perdido; (5)
+         `SYS_CALL` cliente recebe o erro sem entrar em
+         `BlockedOnReply`; (6) reply leg recusa imediatamente —
+         `SYS_REPLY_RECV` não entra no receive; (7) invariante I7 do
+         modelo + interleaving dirigido (timeout × veto, ambas as
+         ordens). Semântica HYBRID: receptor com buffer recebe veto-
+         de-janela + depósito pela janela + copyout infalível pelo
+         `phys_base` via direct-map (user vaddr gravado nunca é
+         dereferenciado); receptor sem buffer mantém o caminho
+         legado (free-scan ≥16 slots, copyout R14, mitigação
+         COPYOUT que devolve label/badge/cap_count/first_slot em
+         RDI/RSI/R9/R12). A ligação TCB↔frame É o pin de reclaim —
+         `any_ipc_buffer_binding` varre THREADS, sem contador por
+         frame (a alternativa `ipc_buffer_ref_count` foi rejeitada:
+         +96 KB em `CapabilitySpace` estourou a pilha de 16 MiB de
+         `cspace_with_endpoint` — ADR §7.2). ABI: `SYS_TCB_SET_IPC_
+         BUFFER` (linha 86; linha 85 = SYS_SHAREDFRAME_DMA_UNBIND
+         parked neste branch), `SYS_ERR_IPC_NO_RECV_SLOTS`,
+         `LAPSE_BAND_FLOOR` re-aimada para o novo piso, linhas
+         R8/R12 deprecated com remoção ao fim da Fase 3 — §13 do
+         ABI-FREEZE-1.0.md emendado nomeando todas as linhas
+         tocadas. Modelo I7 + loom ×2 + 14 host pins novos.
+SCOPE: docs/adr/IPC-FASE1.md, docs/ring0/R0_E1_RING3_ABI_CONTRACT.md,
+       docs/ring0/ABI-FREEZE-1.0.md (§13 amendment),
+       conformance/abi-freeze-1.0.manifest.txt (re-bake),
+       kernel/src/ipc/buffer.rs (novo), kernel/src/ipc/{mod,endpoint}.rs,
+       kernel/src/sched/{tcb,scheduler}.rs,
+       kernel/src/syscall/{mod,helpers,abi}.rs,
+       kernel/src/cap/space.rs, kernel/src/arch/x86_64/syscall.rs,
+       shared/src/syscall_abi.rs (`IpcBufferAbi`),
+       kernel/tests/ipc-model/src/{model,explore,loom_model,lib}.rs
+       (I7 + interleavings dirigidos),
+       kernel/tests/r01a-host/src/r_ipc_fase1.rs (14 testes novos) +
+       pins re-aimados ao live truth com `/* Re-aim (ipc-fase1): */`,
+       lib.rs (MODS/ROWS sorted), docs/tracku/IPC_FASE1.md,
+       TRACK-U END row, este sidecar.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ipc-fase1 \
+    cargo test --manifest-path /tmp/ipc-fase1/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7447 passed; 78 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 15.05s
+  — 78 vermelhos TODOS ⊆ base-fails do tip 71605ea2 (integrator-owned,
+    zero lane-caused: `comm -13 base_fails lane_fails` vazio).
+    Bónus: 80 pin-cells base-vermelhos ficaram verdes via re-aim.
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 2c10a87885c3): no surface drift (2 new
+  marker(s) recorded)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 2c10a87885c3 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.52s
+  (warnings only — os mesmos do base; zero erros)
+$ cd /tmp && cargo test --manifest-path /tmp/ipc-fase1/kernel/tests/ipc-model/Cargo.toml
+  test result: ok. 8 passed; 0 failed; 1 ignored (exhaustive e2e);
+  finished in 53.77s — inclui directed_timeout_then_veto /
+  directed_veto_before_timeout / directed_reply_leg_window_refused /
+  directed_recv_sweep_wakes_refused_sender
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path /tmp/ipc-fase1/kernel/tests/ipc-model/Cargo.toml --features loom
+  test loom_model::loom_window_veto_never_alters_queue ... ok
+  test loom_model::loom_queue_commit_interleavings_hold_invariants ... ok
+  test result: ok. 10 passed; 0 failed; 1 ignored; finished in 51.95s
+$ cargo kani
+  NÃO DISPONÍVEL neste ambiente (`cargo kani`: no such command).
+  Cobertura profunda = explorer bounded + loom + interleavings
+  dirigidos no código real montado (mesmo desdobramento do Fase 0).

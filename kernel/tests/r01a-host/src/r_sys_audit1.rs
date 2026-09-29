@@ -172,8 +172,12 @@ mod tests {
                     >= 1,
             "consume-leg copyout failure is serial-logged"
         );
+        // Re-aim (ipc-fase1): the six consume legs now run the COPYOUT
+        // mitigation (label/badge/cap_count/first_slot leak) between the
+        // "unwritten RecvOutput." comment and the typed return — the
+        // mitigate call is the count-locked leg marker.
         assert_eq!(
-            flat_s.matches("RecvOutput.returnSYS_ERR_IPC_COPYOUT;").count(),
+            flat_s.matches("RecvOutput.ipc_copyout_mitigate(").count(),
             6,
             "a consume leg lost its typed SYS_ERR_IPC_COPYOUT return"
         );

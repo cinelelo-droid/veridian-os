@@ -183,7 +183,7 @@ mod tests {
         let sabi = read_anchor("shared/src/syscall_abi.rs");
         assert_eq!(
             sabi.matches("#[repr").count() + kabi.matches("#[repr").count(),
-            5,
+            6, /* Re-aim (ipc-fase1): +IpcBufferAbi repr */
             "watched-struct repr attr surface drifted"
         );
         // Re-aim (a-evid-corr, F-EVID-1-2): the deriver now enumerates

@@ -158,7 +158,7 @@ mod tests {
         }
         let space = flat(&read_anchor(SPACE));
         let ds = space.find("fnipc_deposit_and_commit").expect("deposit+commit gone");
-        let db = &space[ds..(ds + 2800).min(space.len())];
+        let db = &space[ds..(ds + 4200).min(space.len())]; /* Re-aim (ipc-fase1): window-fit check ahead of the disarm pushes it past the 2800-char slice */
         assert!(db.contains("tcb.ipc_deadline=0;"), "deposit+commit lost the disarm");
         // delete-before-consume.
         // Re-aim (class3-r1-corr): conditional incumbent-probe erase;

@@ -455,8 +455,14 @@ mod tests {
         let derive_body = &space[derive_fn..derive_fn + 1500.min(space.len() - derive_fn)];
         assert!(derive_body.contains("is_valid_at"));
         let deposit = space.find("fn deposit_ipc_caps_transactional").unwrap();
+        // Re-aim (ipc-fase1): the deposit funnels through
+        // `deposit_ipc_caps_plan_leg` now (the leg computes the
+        // receive-window slot plan before deriving) — the gated derive
+        // sits ~+10K chars from the anchor, past the old 9000-char
+        // window. The invariant is unchanged: every derive call still
+        // `is_valid_at`-gates its parent edge.
         let deposit_body =
-            &space[deposit..deposit + 9000.min(space.len() - deposit)];
+            &space[deposit..deposit + 14000.min(space.len() - deposit)];
         assert!(deposit_body.contains("is_valid_at"));
     }
 

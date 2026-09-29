@@ -425,7 +425,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 507, /* Re-aim (corr-w6-dma-bind-perms): union tip recount (wave1 504 +3 lane END rows) */
+            rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */, /* Re-aim (corr-w6-dma-bind-perms): union tip recount (wave1 504 +3 lane END rows) */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker
