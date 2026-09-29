@@ -3,7 +3,7 @@
 //! `corr/w2-sharedframe-d1`, PR into `wave1/integration`:
 //!
 //!   F-W2-sharedframe-d1-1 (minor): `sharedframe_derive` now gates the
-//!       source GuestMemory cap on `cap_names_live_object(&gmem_cap)`
+//!       source GuestMemory cap on `cap_names_live_object(&src_cap) /* Re-aim (merge-w5-sharedframe-nested): var renamed gmem_cap -> src_cap by A-D1-6 */`
 //!       beside `require_valid_cdt` — a recycled slot can no longer
 //!       mint a window bound to a dead generation while the coverage
 //!       loop consults the NEW object's intervals. Symmetric with the
@@ -76,7 +76,7 @@ mod tests {
     }
 
     /// F-1 closure is load-bearing: `sharedframe_derive` invokes
-    /// `cap_names_live_object(&gmem_cap)` in its gate region — before
+    /// `cap_names_live_object(&src_cap) /* Re-aim (merge-w5-sharedframe-nested): var renamed gmem_cap -> src_cap by A-D1-6 */` in its gate region — before
     /// the CDT edge derive and the registry stamp (a stale gate placed
     /// after the commit would be dead code). The map door's own gate
     /// is unchanged — the symmetry the review named is now real.
@@ -85,7 +85,8 @@ mod tests {
         let s = read_anchor(SPACE);
         let body = fn_body(&s, "fn sharedframe_derive(");
         let gate = body
-            .find("cap_names_live_object(&gmem_cap)")
+            // Re-aim (merge-w5-sharedframe-nested): var renamed gmem_cap -> src_cap by A-D1-6
+            .find("cap_names_live_object(&src_cap)")
             .expect("derive still skips the live-object gate");
         let edge = body
             .find("derive_cdt_node")

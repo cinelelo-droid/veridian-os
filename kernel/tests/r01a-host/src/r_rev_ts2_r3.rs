@@ -272,7 +272,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_audit_merge11.rs", "Re-aim (rev-ts2-r3)"),
             ("kernel/tests/r01a-host/src/r_audit_merge12.rs", "Re-aim (rev-ts2-r3)"),
             ("kernel/tests/r01a-host/src/r_audit_merge2.rs", "total, 18"),
-            ("kernel/tests/r01a-host/src/r_evid1.rs", "files, 59"),
+            ("kernel/tests/r01a-host/src/r_evid1.rs", "files, 58"),
             // Re-aim (audit-merge-13): rd3 needle -> users, 96.
             // Re-aim (audit-merge-14): rd3 needle -> users, 99.
             (

@@ -202,7 +202,7 @@ mod tests {
         // re-derived it. Single assert at live truth.
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert_eq!(
-            ev.matches("assert_eq!(files, 59").count(),
+            ev.matches("assert_eq!(files, 58").count(),
             1,
             "terminator census not at merged truth 58"
         );
@@ -230,7 +230,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 59, "fn_body terminator-pattern live recount drifted");
+        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6347 — unchanged this window).
