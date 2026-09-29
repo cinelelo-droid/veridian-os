@@ -71,13 +71,14 @@ mod tests {
         // anchor / stage-span constants, the sync/mailbox/pt bands, and
         // the bootstrap roots — the same enumeration fx_provision's
         // band table and g4_staging's store census carry.
-        let occupied: [(u64, u64, &str); 30] = [
+        let occupied: [(u64, u64, &str); 31] = [
             (0, 4, "bootstrap roots 0..3"),
             (20, 21, "bootstrap slot 20"),
             (23, 24, "bootstrap slot 23"),
             (24, 29, "AGENT_MEM_UNTYPED_SLOTS 24..28"),
             (30, 31, "bootstrap slot 30"),
             (51, 52, "registry endpoint"),
+            (52, 54, "choreo RPC endpoint + door TCB"), // Re-aim (corr-w2-choreo-pool-headroom): 52/53 occupied since w2-choreo-pool-headroom minted the custody door — F-W2-CHOREO-POOL-HEADROOM-5
             (200, 234, "agent cnode/tcb/probe pairs 200..233"),
             (240, 249, "vfs pair + service tail + anchor 240..248"),
             (250, 252, "vmm_smoke pair 250/251"),

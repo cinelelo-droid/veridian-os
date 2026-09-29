@@ -213,6 +213,21 @@ Nothing surfaced that the three lists could not carry verbatim:
   phase tails, never its stale body parity matrix, for the hypervisor
   posture (the current posture lives in the tails — the finding's own
   caution).
+- **w2-choreo-pool-headroom custody door (corr amendment):** the lane
+  mints a bootcheck↔init RPC door (WRITE-only endpoint at init slot
+  52 / bootcheck literal 52, served by `choreo_rpc_thread`) so the
+  choreo drives its anchor custody steps where §2.4 admits them. This
+  is a *SystemManager proxy*: `SYS_DEVICE_CLAIM`'s profile gate is
+  unchanged and every claim still executes under init's root, but the
+  door delegates that gated authority to a Minimal-profile caller —
+  bounded server-side to declared DRIVER_DOMAINS territory only
+  (`OP_REVOKE` to the anchor bands `anchor_base..+2*requests.len()`
+  with the machinery set refused first; `OP_CLAIM` to declared
+  `(namespace, record_id, base_slot, access, cnode_slot)` request
+  tuples), length-gated against short messages, and refused verbs
+  reply `u64::MAX`. The boundary claim is: the §2.4 gate is preserved
+  in scope — the proxy exposes strictly less than the profile grants,
+  never more.
 
 ## 8. The lane's own pins
 

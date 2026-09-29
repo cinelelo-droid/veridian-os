@@ -10558,6 +10558,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
+        "r_corr_w2_choreo_pool_headroom", /* Re-aim (corr-w2-choreo-pool-headroom): corr pin mod admitted sorted */
         "r_corr_w2_i3b_kvm_intel", /* Re-aim (corr-w2-i3b-kvm-intel): corr pin mod admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's pin mod admitted sorted.
         "r_corr_w2_sharedframe_d1",
@@ -10806,6 +10807,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
         "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
+        "r_rev_w2_choreo_pool_headroom", /* Re-aim (rev-w2-choreo-pool-headroom): review pin mod admitted sorted */
         "r_rev_w2_i3b_kvm_intel", /* Re-aim (rev-w2-i3b-kvm-intel): review pin mod admitted sorted */
         // Re-aim (rev-w2-sharedframe-d1): review pin file admitted sorted.
         "r_rev_w2_sharedframe_d1",
@@ -10942,6 +10944,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread",
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w2_choreo_pool_headroom", /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_w2_i3b_kvm_intel", /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
         "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
         "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
@@ -11195,6 +11198,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
+        "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
         "| corr-w2-sharedframe-d1 |",
@@ -11386,6 +11390,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
+        "| rev-w2-choreo-pool-headroom |", /* Re-aim (rev-w2-choreo-pool-headroom): review ledger row admitted sorted */
         "| rev-w2-i3b-kvm-intel |", /* Re-aim (rev-w2-i3b-kvm-intel): review ledger row admitted sorted */
         // Re-aim (rev-w2-sharedframe-d1): review ledger row admitted sorted.
         "| rev-w2-sharedframe-d1 |",
@@ -11471,6 +11476,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |",
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w2-choreo-pool-headroom |", /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
         "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
@@ -13367,3 +13373,38 @@ pub mod r_rev_w2_i3b_kvm_intel;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w2_i3b_kvm_intel;
+
+// w2-choreo-pool-headroom: the ptvblk wedge fix — DriverDomainSpec.
+// untyped_source routes every spawn/grant/doorbell retype to the spec's
+// declared pool; the bootcheck choreo domain draws the reserved FRAME
+// untyped (slot 23) so the must-succeed leg can't die on the shared
+// bootstrap pool's watermark. Pins at
+// kernel/tests/r01a-host/src/r_w2_choreo_pool_headroom.rs; sidecar at
+// kernel/logs/solo-integration/w2-choreo-pool-headroom.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w2_choreo_pool_headroom;
+
+// rev-w2-choreo-pool-headroom: hostile independent review of lane
+// w2-choreo-pool-headroom @ce76f2a0 (PR #41) — read-only on production
+// files. Verified-good pins re-derive the reserve-pool routing, the
+// cap_present scratch revoke, the WRITE-only custody door + server
+// shape, and the same-scenario ordered post-fix serial; two defect
+// pins assert the fixed shape of the unscoped-oracle and
+// length-unchecked findings (F-W2-CHOREO-POOL-HEADROOM-1/-2). Pins at
+// kernel/tests/r01a-host/src/r_rev_w2_choreo_pool_headroom.rs; sidecar
+// at kernel/logs/solo-integration/rev-w2-choreo-pool-headroom.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w2_choreo_pool_headroom;
+
+// Corrective closing rev/w2-choreo-pool-headroom's REVISE findings:
+// choreo_rpc_thread scoped to declared DRIVER_DOMAINS territory
+// (anchor bands for REVOKE, declared request tuples for CLAIM) with
+// RecvOutput.length gates, the partial-provisioning unwind, and the
+// F-4..F-7 notes folded in. Pins at
+// kernel/tests/r01a-host/src/r_corr_w2_choreo_pool_headroom.rs;
+// sidecar at kernel/logs/solo-integration/corr-w2-choreo-pool-headroom.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w2_choreo_pool_headroom;

@@ -206,9 +206,14 @@ mod tests {
             .expect("rpc server gone");
         let sbody = &loader[srv..(srv + 2_500).min(loader.len())];
         for needle in [
-            "CHOREO_RPC_OP_CLAIM =>",
+            // Re-aim (corr-w2-choreo-pool-headroom): the verbs are
+            // scoped + length-gated — the bare forwarding arms are
+            // gone (F-1/F-2); r_corr_w2_choreo_pool_headroom pins the
+            // refusal shapes.
+            "CHOREO_RPC_OP_CLAIM if out.length >= 6 =>",
             "device_claim(",
-            "CHOREO_RPC_OP_REVOKE => cnode_revoke(out.words[1])",
+            "CHOREO_RPC_OP_REVOKE if out.length >= 2 =>",
+            "cnode_revoke(out.words[1])",
             "ipc_reply_recv(CHOREO_RPC_SLOT",
         ] {
             assert!(sbody.contains(needle), "rpc server lost {needle}");
@@ -237,7 +242,9 @@ mod tests {
         let deliv = loader
             .find("pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64)")
             .expect("deliver fn gone");
-        let dbody = &loader[deliv..(deliv + 4_000).min(loader.len())];
+        // Re-aim (corr-w2-choreo-pool-headroom): the F-3 unwind legs
+        // push the tail FATAL arms past 4_000 — widen the window.
+        let dbody = &loader[deliv..(deliv + 5_000).min(loader.len())];
         for needle in [
             "[init-choreo] FATAL: doorbell retype failed",
             "[init-choreo] FATAL: doorbell copy failed",
@@ -321,7 +328,7 @@ mod tests {
             .expect("lane row missing");
         assert!(own_row.contains("feat/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 453 /* Re-aim (rev-w2-choreo-pool-headroom): +1 END row */ /* +1 — this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 453 /* Re-aim (corr-w2-choreo-pool-headroom): +1 corr END row */ /* +1 — this lane's END row */, "TRACK-U row census drifted");
         // The pin mod is admitted in MODS, the row label in ROWS.
         assert!(successor_admits("pub mod r_w2_choreo_pool_headroom;"));
         assert!(successor_admits("| w2-choreo-pool-headroom |"));

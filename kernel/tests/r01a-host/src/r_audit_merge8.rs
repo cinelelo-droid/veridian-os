@@ -193,7 +193,7 @@ mod tests {
         /* Re-aim (cnode-gates-d1): runtime.rs +1 (tcb_cptr param) -> 6130 */
         // Re-aim (r3-nits): +2 -> 6132.
         // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6141.
-        assert!(c6.contains("assert_eq!(total, 6_249,"), "init/src total != 6249"); // Re-aim (w2-choreo-pool-headroom): +108
+        assert!(c6.contains("assert_eq!(total, 6_347,"), "init/src total != 6347"); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
         assert!(c6.contains("Re-aim (least-privilege): +19"));
         assert!(c6.contains("Re-aim (pm-failure-domain-r2): +132"));
         // Live recount over the pinned file set.
@@ -216,7 +216,7 @@ mod tests {
         // Re-aim (merge pm-failure-domain-r3): pm_delegation 738->778 -> 6129.
         // Re-aim (cnode-gates-d1): +1 — runtime.rs tcb_cptr param -> 6130.
         // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6141.
-        assert_eq!(total, 6_249, "init/src live LoC != merged census"); // Re-aim (w2-choreo-pool-headroom): +108
+        assert_eq!(total, 6_347, "init/src live LoC != merged census"); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
 
         // expected_count cells the window re-derived, verified live.
         for (path, want) in [
@@ -224,7 +224,7 @@ mod tests {
             ("init/src/pm_delegation.rs", 781), // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source,
             ("init/src/runtime.rs", 537), // Re-aim (w2-choreo-pool-headroom): +16 — _from retype variants, // Re-aim (cnode-gates-d1): +1 tcb_cptr param
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 gate + F-PMINT-8 checked rollback + notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal // Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators
-            ("init/src/loader.rs", 4_162), // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
+            ("init/src/loader.rs", 4_260), // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(

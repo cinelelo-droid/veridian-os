@@ -49,8 +49,18 @@ use veridian_shared::slot_layout::{
 /// registry pair's same-in-both-roots convention) that init's server
 /// thread RECVs, running the verb on init's root where the same
 /// literal slots resolve to the same caps. word0 selects the op; the
-/// extra words carry the door's args verbatim; the reply word0 is the
-/// raw result, so the call keeps the verb's own Ok/Err contract.
+/// extra words carry the verb args; the reply word0 is the raw
+/// result, so the call keeps the verb's own Ok/Err contract. The
+/// server is a scoped SystemManager proxy: it validates each verb
+/// against the declared DRIVER_DOMAINS set (anchor bands for REVOKE;
+/// declared request tuples for CLAIM) and refuses everything else —
+/// this root can exercise only its own choreo's custody steps.
+///
+/// corr-w2-choreo-pool-headroom (F-W2-CHOREO-POOL-HEADROOM-6): these
+/// literals are deliberately per-root local (a shared `slot_layout`
+/// row would be a frozen-manifest amendment); the twin definitions
+/// live at `init/src/loader.rs` (`CHOREO_RPC_SLOT`/`CHOREO_RPC_OP_*`)
+/// — renumber the pair together or the door splits silently.
 const BOOTCHECK_CHOREO_RPC_SLOT: u64 = 52;
 const CHOREO_RPC_OP_CLAIM: u64 = 1;
 const CHOREO_RPC_OP_REVOKE: u64 = 2;
@@ -214,15 +224,20 @@ pub struct ChoreoRequest {
 
 /// The fields of init's `DriverDomainSpec` the choreography binds —
 /// `cnode_slot` names this root's copy of the domain's root-CNode cap
-/// and `anchor_base` the first anchor this root now holds (the sweep
-/// moves `anchor_base..+requests.len()` across at the same numbers).
+/// and `anchor_base` the first slot of the spec's anchor band in
+/// INIT's root (custody stays init-side: anchors never land in this
+/// root — the RPC door revokes/claims at `anchor_base + index` and
+/// `anchor_base + requests.len()` on init's root).
 pub struct ChoreoSpec {
     /// Initramfs member name (the dispatcher's pt-arm predicate).
     pub elf_name: &'static str,
     /// This-root slot holding the domain's root-CNode cap — the
-    /// re-claim's `target_cnode_cptr`.
+    /// re-claim's `target_cnode_cptr` (the same literal resolves the
+    /// domain's root CNode in init's root, where the door runs it).
     pub cnode_slot: u64,
-    /// First anchor slot (one per request, `anchor_base + index`).
+    /// First anchor slot in INIT's root (one per request,
+    /// `anchor_base + index`; re-claims take the slots above
+    /// `anchor_base + requests.len()`).
     pub anchor_base: u64,
     /// The provisioned request list — profile-shaped: the pt mirror is
     /// sliced by the doorbell's PTVBLK/PTGPU bits.

@@ -3929,6 +3929,12 @@ const CHOREO_DOORBELL_SLOT: u64 = 499;
 /// The custody RPC door + its server thread: literal 52 rides the
 /// registry pair's same-in-both-roots convention (bootcheck mints it
 /// at `BOOTCHECK_CHOREO_RPC_SLOT`); op tags ride word0 of the CALL.
+/// corr-w2-choreo-pool-headroom (F-W2-CHOREO-POOL-HEADROOM-6): these
+/// five literals are deliberately per-root local (a shared
+/// `slot_layout` row would be a frozen-manifest amendment); the twin
+/// definitions live at `bootcheck/src/choreo.rs`
+/// (`BOOTCHECK_CHOREO_RPC_SLOT`/`CHOREO_RPC_OP_*`) — renumber the
+/// pair together or the door splits silently.
 const CHOREO_RPC_SLOT: u64 = 52;
 const CHOREO_RPC_TCB: u64 = 53;
 const BOOTCHECK_CHOREO_RPC_SLOT: u64 = 52;
@@ -4032,11 +4038,10 @@ pub fn start_domain_choreo(spec: &DriverDomainSpec) {
 ///
 /// For each spec whose arm bit was recorded: copy the sync pair and
 /// the domain's root-CNode cap into the bootcheck root at the SAME
-/// slot numbers the band carries, and MOVE the claim anchors
-/// `anchor_base..+requests.len()` across — a move, not a copy, so the
-/// anchor stays in the CDT position its delivered claim-window mints
-/// hang from (init's anchor must not linger in the CDT root, or the
-/// choreo's revoke would cascade only inside bootcheck).
+/// slot numbers the band carries. The claim anchors stay in init's
+/// root — §6 `Authority` custody is non-delegable, so the choreo
+/// drives its anchor-revoke/claim steps through the RPC door minted
+/// below, which resolves the same literal slots in init's root.
 ///
 /// The doorbell's `SYS_SIGNAL` carries the arm/variant mask verbatim —
 /// bootcheck's single `SYS_WAIT` on the doorbell slot reads the whole
@@ -4111,6 +4116,16 @@ pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64) {
             == u64::MAX
         || tcb_start(CHOREO_RPC_TCB) == u64::MAX
     {
+        // corr-w2-choreo-pool-headroom (F-W2-CHOREO-POOL-HEADROOM-3):
+        // unwind in reverse construction order — a live unserved
+        // endpoint must never outlive a partial provision. Every leg
+        // is best-effort: `cnode_revoke` on an empty slot and
+        // `tcb_delete` on an unbound TCB are kernel no-ops, so the
+        // same three calls cover every bail depth; the endpoint
+        // revoke also cascades the bootcheck-root mint when it landed.
+        let _ = tcb_delete(CHOREO_RPC_TCB);
+        let _ = cnode_revoke(CHOREO_RPC_TCB);
+        let _ = cnode_revoke(CHOREO_RPC_SLOT);
         print("[init-choreo] FATAL: custody door provisioning failed - pending choreo program undelivered; sync-parked drivers wedge\n");
         return;
     }
@@ -4129,31 +4144,114 @@ pub fn deliver_bootcheck_choreo(child_root_slot: u64, untyped_source: u64) {
     sys_signal(CHOREO_DOORBELL_SLOT, mask);
 }
 
+/// corr-w2-choreo-pool-headroom (F-W2-CHOREO-POOL-HEADROOM-1): the
+/// door's declared verb territory. `OP_REVOKE` admits only claim-
+/// anchor slots — each DRIVER_DOMAINS spec's
+/// `anchor_base .. anchor_base + 2*requests.len()` (the spawn-time
+/// anchors at `+request_index`, the re-claim slots above them);
+/// every other init-root slot is refused, and the machinery set is
+/// refused ahead of the band test so no anchor band can ever grow
+/// over it: cptr 1 (the bootstrap untyped — its cascade is every
+/// spawn-derived cap), the door's own endpoint/TCB, the choreo
+/// doorbell, and every spec's cnode/tcb machinery slots.
+fn choreo_rpc_revoke_permitted(slot: u64) -> bool {
+    if slot == CPTR_BOOTSTRAP_UNTYPED
+        || slot == CHOREO_RPC_SLOT
+        || slot == CHOREO_RPC_TCB
+        || slot == CHOREO_DOORBELL_SLOT
+    {
+        return false;
+    }
+    DRIVER_DOMAINS.iter().any(|spec| {
+        slot != spec.cnode_slot
+            && slot != spec.tcb_slot
+            && slot >= spec.anchor_base
+            && slot < spec.anchor_base + 2 * spec.requests.len() as u64
+    })
+}
+
+/// `OP_CLAIM` admits only declared request tuples — `(namespace,
+/// record_id)` re-packed through the same helper, the spec's own
+/// `cnode_slot` as `target_cnode_cptr`, the request's own `base_slot`
+/// and `access`, and an `anchor_slot` inside that spec's band — so
+/// the claims-free caller can re-issue only claims init already
+/// declared at spawn, into the domain that declared them.
+fn choreo_rpc_claim_permitted(
+    packed_target: u64,
+    target_cnode_cptr: u64,
+    base_slot: u64,
+    access: u64,
+    anchor_slot: u64,
+) -> bool {
+    DRIVER_DOMAINS.iter().any(|spec| {
+        target_cnode_cptr == spec.cnode_slot
+            && anchor_slot >= spec.anchor_base
+            && anchor_slot < spec.anchor_base + 2 * spec.requests.len() as u64
+            && spec.requests.iter().any(|req| {
+                packed_target
+                    == libveridian::syscalls::device_claim_target(
+                        req.namespace as u64,
+                        req.record_id,
+                    )
+                    && base_slot == req.base_slot as u64
+                    && access == req.access as u64
+            })
+    })
+}
+
 /// The SystemManager half of the domain choreography: R0.8 §2.4 keeps
 /// SYS_DEVICE_CLAIM (and the §6 anchor custody it implies) gated to
 /// this profile, so the bootcheck choreo CALLs each custody step over
 /// the delivered endpoint — word0 selects the verb, the extra words
-/// carry the door's own args verbatim, and the reply word0 returns the
-/// raw result so the caller's Ok/Err mapping is unchanged. The slots
-/// resolve identically in init's root under the mirror convention.
+/// carry the verb args, and the reply word0 returns the raw result so
+/// the caller's Ok/Err mapping is unchanged. The slots resolve
+/// identically in init's root under the mirror convention.
+///
+/// The door is a SystemManager *proxy* — the §2.4 gate is preserved
+/// in scope, not just in letter: every verb's args are validated
+/// against the declared DRIVER_DOMAINS set before dispatch
+/// (`choreo_rpc_revoke_permitted`/`choreo_rpc_claim_permitted`), so a
+/// WRITE-mint holder can only exercise the custody steps the choreo
+/// program legitimately needs, never arbitrary init-root teardown or
+/// claims into a domain that never declared them. A refused verb
+/// replies `u64::MAX`, the door's ordinary failure encoding.
 fn choreo_rpc_thread() -> ! {
     let mut out = libveridian::types::RecvOutput::new();
     recv_word(CHOREO_RPC_SLOT, &mut out);
     loop {
+        // F-W2-CHOREO-POOL-HEADROOM-2: `out.length` gates each verb's
+        // operand count — a short message must never execute over
+        // stale buffer words.
         let reply = match out.words[0] {
-            CHOREO_RPC_OP_CLAIM => {
-                match libveridian::syscalls::device_claim(
+            CHOREO_RPC_OP_CLAIM if out.length >= 6 => {
+                if choreo_rpc_claim_permitted(
                     out.words[1],
                     out.words[2],
                     out.words[3],
                     out.words[4],
                     out.words[5],
                 ) {
-                    Ok(generation) => generation,
-                    Err(code) => code,
+                    match libveridian::syscalls::device_claim(
+                        out.words[1],
+                        out.words[2],
+                        out.words[3],
+                        out.words[4],
+                        out.words[5],
+                    ) {
+                        Ok(generation) => generation,
+                        Err(code) => code,
+                    }
+                } else {
+                    u64::MAX
                 }
             }
-            CHOREO_RPC_OP_REVOKE => cnode_revoke(out.words[1]),
+            CHOREO_RPC_OP_REVOKE if out.length >= 2 => {
+                if choreo_rpc_revoke_permitted(out.words[1]) {
+                    cnode_revoke(out.words[1])
+                } else {
+                    u64::MAX
+                }
+            }
             _ => u64::MAX,
         };
         let msg = libveridian::types::MessageRegisters::one_word(0, reply);

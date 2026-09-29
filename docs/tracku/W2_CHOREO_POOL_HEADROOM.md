@@ -154,19 +154,31 @@ nothing gate-facing moves:
   a probe scratch again, not a one-shot latch.
 - Anchor custody stays init-side (the §6 non-delegable move is
   removed from the sweep — it could only fail).
-- **The custody door**: `deliver_bootcheck_choreo` mints a WRITE-only
-  endpoint into bootcheck at slot 52 (the registry pair's
-  same-in-both-roots literal convention) and spawns
-  `choreo_rpc_thread` init-side, which RECVs on the same literal.
-  Bootcheck's legs keep their verbatim call sites through same-named
-  shims — `device_claim(...)` becomes a SYS_CALL carrying
-  `CHOREO_RPC_OP_CLAIM` plus the five door args in extra words, and
-  `cnode_revoke` routes anchor slots through `CHOREO_RPC_OP_REVOKE`
-  while the drain band (SVC/PT drain slots, pending_reclaim trips on
-  any revoke door) stays a plain local `SYS_CNODE_REVOKE`. Init
-  executes both verbs under its SystemManager root, where the same
-  literal slots resolve to the same caps, and replies the raw door
-  result so the caller's Ok/Err mapping is unchanged.
+- **The custody door — a SystemManager proxy with scoped verbs**:
+  `deliver_bootcheck_choreo` mints a WRITE-only endpoint into
+  bootcheck at slot 52 (the registry pair's same-in-both-roots
+  literal convention) and spawns `choreo_rpc_thread` init-side, which
+  RECVs on the same literal. Bootcheck's legs keep their verbatim
+  call sites through same-named shims — `device_claim(...)` becomes a
+  SYS_CALL carrying `CHOREO_RPC_OP_CLAIM` plus the five door args in
+  extra words, and `cnode_revoke` routes anchor slots through
+  `CHOREO_RPC_OP_REVOKE` while the drain band (SVC/PT drain slots,
+  pending_reclaim trips on any revoke door) stays a plain local
+  `SYS_CNODE_REVOKE`. Init executes both verbs under its
+  SystemManager root, where the same literal slots resolve to the
+  same caps, and replies the raw door result so the caller's Ok/Err
+  mapping is unchanged. The door delegates a gated §2.4 authority to
+  a Minimal-profile caller, so the server scopes each verb to
+  declared DRIVER_DOMAINS territory before dispatch (corr fix F-1):
+  `OP_REVOKE` admits only anchor-band slots
+  (`spec.anchor_base..+2*requests.len()`, the machinery set refused
+  first — cptr 1, the door's own endpoint/TCB, the doorbell, and
+  each spec's cnode/tcb) and `OP_CLAIM` admits only declared
+  `(namespace, record_id, base_slot, access)` request tuples into
+  the declaring spec's own `cnode_slot`; both verbs are length-gated
+  (F-2) and refused verbs reply `u64::MAX`. R0_14 §7 records the
+  door's delegation semantics — §2.4 is preserved in scope, not just
+  in letter.
 
 No ABI drift: `shared/src/slot_layout.rs` and
 `shared/src/syscall_abi.rs` untouched; slot 23's reservation predates
