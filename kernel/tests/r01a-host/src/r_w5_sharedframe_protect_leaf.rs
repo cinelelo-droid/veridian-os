@@ -256,7 +256,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -779,7 +779,10 @@ mod tests {
         // A stale-owner leaf pair drops clean: install under a second
         // vspace, destroy it, protect the covering gpa — the records
         // are bookkeeping and the live count is honest.
-        space
+        // Re-aim (merge-w5-rights-narrowing): the demoted word is the
+        // window's narrow bound past teardown — a wider re-install
+        // refuses, re-install at the bound's own word admits.
+        assert!(space
             .sharedframe_map(
                 root_h,
                 sf_cptr,
@@ -787,6 +790,16 @@ mod tests {
                 VA_HUGE_A,
                 0,
                 crate::syscall::FRAME_MAP_WRITE | HUGE_FLAG,
+            )
+            .is_err());
+        space
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG,
             )
             .expect("huge install again");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT2), root_h);
@@ -797,7 +810,7 @@ mod tests {
                 PhysAddr::new(VSPACE_ROOT2),
                 VA_HUGE_B,
                 0,
-                crate::syscall::FRAME_MAP_WRITE | HUGE_FLAG,
+                HUGE_FLAG,
             )
             .expect("huge install vs2");
         vmm::destroy_vspace(

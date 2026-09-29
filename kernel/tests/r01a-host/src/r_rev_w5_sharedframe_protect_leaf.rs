@@ -264,7 +264,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (rev-w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -295,7 +295,10 @@ mod tests {
         let flat_body = flat(body);
         for needle in [
             "gpa_base<sf.gpa_base()||gpa_base>=sf.gpa_end()",
-            "m.gpa<=gpa_base&&gpa_base-m.gpa<m.leaf_pagesasu64*4096",
+            // Re-aim (merge-w5-rights-narrowing): corr rewrote the
+            // coverage predicate as a base-arm OR an inside-leaf arm —
+            // same covered-set, two disjuncts.
+            "m.gpa==gpa_base||(m.gpa<gpa_base&&gpa_base-m.gpa<m.leaf_pagesasu64*4096)",
             "ifpending.is_empty()",
             "(new_flags&!m.map_flags)!=0",
             "new_flags&!crate::syscall::FRAME_MAP_KNOWN_BITS)!=0",
@@ -307,7 +310,7 @@ mod tests {
         // precedes every record drop and PTE write.
         assert!(
             flat_body.find("gpa_base<sf.gpa_base()").unwrap()
-                < flat_body.find("m.gpa<=gpa_base").unwrap(),
+                < flat_body.find("m.gpa==gpa_base").unwrap(),
             "window bounds no longer precede the coverage walk"
         );
 
@@ -898,7 +901,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 492 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }
