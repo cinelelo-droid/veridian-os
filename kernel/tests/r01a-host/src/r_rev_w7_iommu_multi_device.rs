@@ -329,10 +329,14 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         stamp_did(&mut space, dom_id, DID_A);
         let dev_cptr = device_cap(&mut space, destination, 11, DEV_BDF);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamp_member(DEV_BDF, DID_A);
         // Member B on DID_A, member C on a DIFFERENT DID, member D on
         // DID_A but revoked before the call.
         device_cap(&mut space, destination, 15, DEV2_BDF);
@@ -397,7 +401,7 @@ mod tests {
             Err(DmaDomainError::InvalidState(_))
         ));
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         // Un-stamped domain — UnsupportedBackend before the device legs.
         assert!(matches!(
@@ -434,7 +438,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         stamp_did(&mut space, dom_id, DID_A);
         device_cap(&mut space, destination, 15, DEV2_BDF);
@@ -454,6 +458,10 @@ mod tests {
         ));
 
         let dev_cptr = device_cap(&mut space, destination, 11, DEV_BDF);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamp_member(DEV_BDF, DID_A);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -487,12 +495,16 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         stamp_did(&mut space, dom_id, DID_A);
         device_cap(&mut space, destination, 15, DEV2_BDF);
         stamp_member(DEV2_BDF, DID_A);
         let dev_cptr = device_cap(&mut space, destination, 11, DEV_BDF);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamp_member(DEV_BDF, DID_A);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -510,7 +522,7 @@ mod tests {
         space.test_free_dma_domain(dom_id);
         let (dom2_id, dom2_cptr, _dh2) = minted_domain(&mut space, root, destination, 16);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("re-bind");
         assert_eq!(
             space
@@ -522,6 +534,10 @@ mod tests {
         // DID-exactness: under DID_B the DID_A-stamped member does not
         // enumerate — the record is the anchor alone.
         stamp_did(&mut space, dom2_id, DID_B);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the re-bound anchor
+        // carries the NEW DID's stamp (production re-assigns on attach);
+        // the record is still the anchor alone.
+        stamp_member(DEV_BDF, DID_B);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -825,7 +841,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 515 /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */, /* Re-aim (rev-w7-iommu-multi-device): +1 review END row on the lane's 505 */
+            rows, 516, /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

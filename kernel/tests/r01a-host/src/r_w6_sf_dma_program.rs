@@ -252,6 +252,23 @@ mod tests {
         space.dma_domain_object_mut(dom_id).unwrap().iommu_domain = Some(3);
     }
 
+    /// Re-aim (corr-w7-iommu-multi-device): entry-level member stamp —
+    /// the F-3 anchor-membership consult reads the handoff entry's
+    /// `iommu_domain`; plant the bound DID (3, matching `stamped`)
+    /// the production attach path guarantees.
+    fn stamped_member(bdf: Bdf) {
+        let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+        let mut stamped = false;
+        for entry in table.iter_mut().flatten() {
+            if entry.bdf == bdf {
+                entry.iommu_domain = Some(crate::iommu::DmaDomainId(3));
+                stamped = true;
+            }
+        }
+        assert!(stamped);
+    }
+
+
     fn flat(src: &str) -> String {
         src.split_whitespace().collect()
     }
@@ -265,7 +282,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 515 /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (w6-sf-dma-program): +1 lane END row */,
+            rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (w6-sf-dma-program): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -293,6 +310,10 @@ mod tests {
         let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
 
         // Reserved arg must be zero.
         assert!(matches!(
@@ -402,6 +423,10 @@ mod tests {
             .expect("install before program");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
 
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
@@ -477,6 +502,10 @@ mod tests {
         // consult passes on the recorded device and the claim row
         // commits — the model's twin stand-in.
         let dev_cptr = device_cap(&mut space, destination, 11);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -511,6 +540,10 @@ mod tests {
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -541,6 +574,10 @@ mod tests {
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)

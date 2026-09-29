@@ -260,6 +260,20 @@ mod tests {
 
     /// The DID stamp is the attach door's provenance — under
     /// `cfg(test)` pins stamp it directly.
+
+    /// Re-aim (merge-corr-w7-iommu-multi-device): the cfg(test)
+    /// program arm now consults the anchor member's own handoff
+    /// `iommu_domain` stamp — plant DID 3 on the fixture device like
+    /// the attach path guarantees.
+    fn stamp_anchor_member(bdf: Bdf) {
+        let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+        for entry in table.iter_mut().flatten() {
+            if entry.bdf == bdf {
+                entry.iommu_domain = Some(crate::iommu::DmaDomainId(3));
+            }
+        }
+    }
+
     fn stamped(space: &mut CapabilitySpace, dom_id: u64) {
         space.dma_domain_object_mut(dom_id).unwrap().iommu_domain = Some(3);
     }
@@ -363,6 +377,7 @@ mod tests {
         assert_eq!(hpa, FRAME_PHYS);
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        stamp_anchor_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(1)
@@ -417,6 +432,7 @@ mod tests {
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        stamp_anchor_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -602,6 +618,7 @@ mod tests {
             .expect("install");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
+        stamp_anchor_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(1)
@@ -678,7 +695,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 515 /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w7-sf-dma-unbind): +1 corr END row */ /* Re-aim (merge-corr-w7-sf-dma-unbind): +6 union END rows at corr tip */ /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */,
+            rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w7-sf-dma-unbind): +1 corr END row */ /* Re-aim (merge-corr-w7-sf-dma-unbind): +6 union END rows at corr tip */ /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

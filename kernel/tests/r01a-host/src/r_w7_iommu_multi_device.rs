@@ -303,7 +303,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 515 /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */,
+            rows, 516 /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -358,7 +358,7 @@ mod tests {
         ));
 
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         assert!(matches!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
@@ -406,9 +406,11 @@ mod tests {
             crate::dma_domain::DmaDomainLifecycle::Created;
     }
 
-    /// (c) The anchor-only program: no stamped entries, the set is
-    /// `{anchor}` — the w6 single-device shape carried through the
+    /// (c) The anchor-only program: no OTHER stamped entries, the set
+    /// is `{anchor}` — the w6 single-device shape carried through the
     /// array record (`dma_programmed_device` reads the first member).
+    /// Re-aim (corr-w7-iommu-multi-device): F-3 plants the anchor's own
+    /// bound-DID stamp, the membership the attach path guarantees.
     #[test]
     fn program_stamps_anchor_singleton() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -419,10 +421,14 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11, DEV_BDF);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
 
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
@@ -464,10 +470,14 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11, DEV_BDF);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         // A bound member (DID-stamped, active), a different-domain
         // device, and a stamped-but-revoked entry — only the live
         // DID-exact members program.
@@ -527,7 +537,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         device_cap(&mut space, destination, 15, DEV2_BDF);
@@ -548,6 +558,10 @@ mod tests {
         assert_eq!(space.test_sharedframe_install_count(sf_id), 0);
 
         let dev_cptr = device_cap(&mut space, destination, 11, DEV_BDF);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -576,12 +590,16 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("bind");
         stamped(&mut space, dom_id);
         device_cap(&mut space, destination, 15, DEV2_BDF);
         stamped_member(DEV2_BDF);
         let dev_cptr = device_cap(&mut space, destination, 11, DEV_BDF);
+        // Re-aim (corr-w7-iommu-multi-device): F-3 — the model consults
+        // the anchor's own DID stamp; plant the membership production's
+        // attach path guarantees.
+        stamped_member(DEV_BDF);
         assert_eq!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(0)
@@ -597,7 +615,7 @@ mod tests {
         space.test_free_dma_domain(dom_id);
         let (dom2_id, dom2_cptr, _dh2) = minted_domain(&mut space, root, destination, 16);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (merge-w7-iommu-multi-device): +bind_perms arg = unrestricted */)
             .expect("re-bind after stale");
         assert_eq!(
             space
@@ -717,7 +735,10 @@ mod tests {
             assert!(manifest.contains(needle), "manifest missing {needle}");
         }
         let tcb = read_anchor(TCB_MD);
-        for needle in ["16,632" /* Re-aim (merge-w7-iommu-multi-device) */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "155,907" /* Re-aim (merge-w7-iommu-multi-device) */] {
+        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "155,935" /* Re-aim (merge-corr-w7-iommu-multi-device): 155,907 -> 155,935 */] {
+            // Re-aim (merge-corr-w7-iommu-multi-device): R0_14 live recount at
+            // the merged tip — cap/ 16,660, syscall/ 9,946, iommu/ 8,628,
+            // virtio/ 15,299, total 155,935.
             assert!(tcb.contains(needle), "R0_14 census missing {needle}");
         }
         let lib = read_anchor(LIB);

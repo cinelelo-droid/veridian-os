@@ -159,3 +159,39 @@ cargo check -p veridian-kernel --target x86_64-unknown-none \
     --features 'virtio,iommu-program,r02b-i1-logical-topology'
   → Finished `dev` profile (warnings only)
 ```
+
+## Corrective addendum — `corr/w7-iommu-multi-device`
+
+All four findings closed at the merged head (`wave1/integration` with
+the w6-dma-bind-perms chain's `bind_perms` ceiling fused into the
+A-D1-11 surface; the 155,375/505 census figures in the original
+findings are the rev head's — the corr re-derives at the merged head:
+kernel/src **155,590**, `cap/` **16,380**, space.rs **14,508**,
+TRACK-U `| ` rows **510**):
+
+| Finding | Closure |
+|---|---|
+| F-W7IMD-REV-1 (n) | **Closed — discrimination implemented.** `narrow_shared_dma_claim`'s re-plant now carries the commit leg's `match` verbatim: `Ok(()) => break`, `Err(crate::iommu::IommuError::PermissionDenied) => continue` (a detached member falls through to the next recorded member), `Err(_) => break` (every other error fails closed). The implemented check now matches the documented one; outcomes converge as the review noted. Expected-red pin `defect_n_w7imd_rev1_narrow_replant_discriminates_permission_denied` greens. |
+| F-W7IMD-REV-2 (n) | **Closed — records-first refusal.** The `cfg(test)` door arm counts `devices_in_iommu_domain(did)` and refuses `InvalidState("bound device-set exceeds the program record bound")` before any record mints; the `!packed_devices.is_full()` silent truncation is gone. Expected-red pin `defect_n_w7imd_rev2_model_arm_refuses_over_bound_set` greens. |
+| F-W7IMD-REV-3 (n) | **Closed — anchor membership consulted.** The model arm consults the anchor's own `entry.iommu_domain == Some(did)` stamp — the same evidence every other member is enumerated by, and the mirror of production's `assignment_domain(bdf) != did` refusal — refusing `InvalidState("device is not attached to the window's bound dma domain")` an unstamped or other-DID anchor before the record mints. Expected-red pin `defect_n_w7imd_rev3_model_arm_checks_anchor_membership` greens. |
+| F-W7IMD-REV-4 (n) | **Closed — machine tie.** `MAX_DMA_PROGRAMMED_DEVICES` carries `const _: () = assert!(crate::virtio::handoff::MAX_VIRTIO_DEVICES <= MAX_DMA_PROGRAMMED_DEVICES)` under `#[cfg(any(feature = "virtio", test))]` — a table widening can never silently narrow the record bound (the literal itself stays so virtio-less profiles still build `SharedFrameObject`). Expected-red pin `defect_n_w7imd_rev4_record_bound_machine_tied` greens. |
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w7_iommu_multi_device.rs` (10
+tests); `pub mod r_corr_w7_iommu_multi_device;` at lib.rs END; sorted
+MODS/ROWS inserts; TRACK-U END row `| corr-w7-iommu-multi-device |`
+(census 509→510) + impl/rev Evidence cells amended; sidecar
+`kernel/logs/solo-integration/corr-w7-iommu-multi-device.cmd.txt`;
+lane doc `docs/tracku/CORR_W7_IOMMU_MULTI_DEVICE.md`. Production edits
+live in `kernel/src/cap/space.rs` only (the re-plant `match`, the two
+model-arm consults, the const-assert tie) — kernel-internal, zero wire
+drift (`tools/check-abi-freeze.sh` PASS — no amendment needed).
+Own-lane census cells re-aimed in place (`rows, 505`/`506` → 510;
+R0_14 needle set `16,172`/`9,874`/`155,375` → `16,380`/`9,881`/
+`155,590`; lib.rs `recount:kernel_loc` tip arm `155_590` first per
+merge convention, merge-w7 arm backfilled); lane anchor-stamp fixtures
+re-aimed with `Re-aim (corr-w7-iommu-multi-device)` markers (the F-3
+consult requires the membership the attach path guarantees); 11
+`sharedframe_dma_bind` callsites re-aimed to the 4-arg signature with
+`Re-aim (merge-w7-iommu-multi-device)` markers; other lanes' census
+literals stay integrator-owned expected-red.

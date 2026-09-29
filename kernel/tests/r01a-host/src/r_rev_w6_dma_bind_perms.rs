@@ -262,7 +262,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 515 /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */,
+            rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last = tracker
@@ -722,11 +722,11 @@ mod tests {
         let count_loc = |path: &str| -> usize {
             read_anchor(path).lines().count()
         };
-        assert_eq!(count_loc(SPACE_RS), 14_760 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): dma-program union + F-1/F-2 corrective legs fused */, "space.rs census");
+        assert_eq!(count_loc(SPACE_RS), 14_788 /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): dma-program union + F-1/F-2 corrective legs fused */, "space.rs census");
         assert_eq!(count_loc(LIBVERIDIAN_RS), 2_059 /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w6-dma-bind-perms): bind_perms arg wrapper carried at merged tip */, "libveridian census");
-        assert_eq!(kernel_src_loc(), 155_907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): merged tip recount */, "kernel/src LoC census");
+        assert_eq!(kernel_src_loc(), 155_935 /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): merged tip recount */, "kernel/src LoC census");
         let r14 = read_anchor(R0_14_MD);
-        assert!(r14.contains("155,907" /* Re-aim (merge-w6-dma-bind-perms): merged-tip total */), "R0_14 head-total re-aimed");
+        assert!(r14.contains("155,935" /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */), "R0_14 head-total re-aimed");
         for f in [AMENDMENT, LANE_DOC, LANE_SIDECAR, REVIEW_DOC] {
             assert!(anchor_path(f).exists(), "missing {f}");
         }
