@@ -298,7 +298,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 496, /* Re-aim (w6-dma-bind-perms): +1 END row */
+            rows, 504 /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +6 wave1 END rows */ /* Re-aim (w6-dma-bind-perms): +1 END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -317,7 +317,7 @@ mod tests {
     /// still plants `R`.
     #[test]
     fn bind_perms_zero_keeps_unrestricted_semantics() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -372,7 +372,7 @@ mod tests {
     /// ceiling on a non-writable install keeps `R` (never widens).
     #[test]
     fn nonzero_ceiling_narrows_planted_rows() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -443,7 +443,7 @@ mod tests {
     /// leaves no PTE, no install record, no domain row, no refcount.
     #[test]
     fn empty_effective_perms_refuse_pre_commit() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -473,7 +473,7 @@ mod tests {
     /// for both the unbound and the re-bind paths.
     #[test]
     fn out_of_mask_perms_refuse() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         backed_gmem(&mut space, root, gmem_cptr);
@@ -511,7 +511,7 @@ mod tests {
     /// installs-live refusal still gates every re-stamp.
     #[test]
     fn same_domain_rebind_narrows_only() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         backed_gmem(&mut space, root, gmem_cptr);
@@ -590,7 +590,7 @@ mod tests {
     /// own ledger the same way.
     #[test]
     fn narrowed_rows_release_on_lifecycle_paths() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -675,7 +675,7 @@ mod tests {
     /// install no longer has.
     #[test]
     fn protect_narrows_planted_rows_in_lockstep() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);

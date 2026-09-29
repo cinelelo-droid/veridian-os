@@ -122,3 +122,38 @@ call. Expected-red pin:
   F-2 is an ordering swap (or an explicit ordering comment) inside
   `update_shared_install_flags`'s dma half — zero wire-surface drift
   either way.
+
+## Corrective addendum — `corr/w6-dma-bind-perms`
+
+Per-finding closure on this corrective head (`corr/w6-dma-bind-perms`
+carries `rev/w6-dma-bind-perms` merged on top of `wave1/integration`
+with the w6-sf-dma-program chain fused into A-D1-10's bound consult +
+protect demote; the 154,020/497 census figures in the original findings
+are the rev head's — the corr re-derives at the merged head: kernel/src
+**155,247**, `cap/` **16,146**, TRACK-U `| ` rows **504**):
+
+| Finding | Closure |
+|---|---|
+| F-W6DBP-REV-1 (n) | **Closed — clause reworded.** The A-D1-10 amendment's empty-effective paragraph now reads the real ordering: a bound install whose ceiling empties the row refuses `InvalidMapping` inside the bound consult — strictly before the PTE commits and before the frame-side record is ever written, so on this path nothing exists to unwind; the post-commit `add_install`-failure unwind is named as a separate clause. Expected-red pin `defect_n_w6dbp_rev1_amendment_unwound_overclaim` greens (both overclaim needles gone). |
+| F-W6DBP-REV-2 (n) | **Closed — consult-first ordering.** `update_shared_install_flags`'s dma half now builds `record`/`dma_update` and consults `sf.update_install_dma(record, dma_update)` strictly inside the `narrowed != dma.mapping.perms` block BEFORE any domain-ledger effect commits (`drop_shared_dma_record` on the emptied row, else the narrowed `row.perms` rewrite under the live-domain check). A record-miss can no longer strand a narrowed/dropped ledger row against a stale tuple. Expected-red pin `defect_n_w6dbp_rev2_ledger_effect_before_record_consult` greens (`update_install_dma(record, dma_update)` precedes `drop_shared_dma_record`/`mappings.iter_mut`). The fused w6-sf-dma-program chain is preserved: `narrow_shared_dma_claim`'s claim-row narrow + SLPT-twin drain/replant still follows the paired records under the same hold, now bind-ceiling-aware (the narrowed word never exceeds `install_perms & bind_perms`). |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w6_dma_bind_perms.rs`
+(8 tests); `pub mod r_corr_w6_dma_bind_perms;` at lib.rs END; sorted
+MODS/ROWS inserts; TRACK-U END row `| corr-w6-dma-bind-perms |`
+(census 503→504) + impl/rev Evidence cells amended; sidecar
+`kernel/logs/solo-integration/corr-w6-dma-bind-perms.cmd.txt`; lane doc
+`docs/tracku/CORR_W6_DMA_BIND_PERMS.md`. Production edits live in
+`kernel/src/cap/space.rs` only (the consult-first reorder inside
+`update_shared_install_flags`'s dma half, fused with
+`narrow_shared_dma_claim` on the merged head) — kernel-internal, zero
+wire drift (`tools/check-abi-freeze.sh` PASS — no amendment needed).
+Own-lane census cells re-aimed in place (`rows, 496`/`497` → 504;
+space.rs `13_581` → `14_274`; libveridian `1_979` → `2_020`; kernel/src
+`154_020` → `155_247`; R0_14 `cap/` 15,966→16,146 + `**total**`
+155,060→155,247 at the corr-merge live recount; lib.rs
+`recount:kernel_loc` tip arm `155_247` first per merge convention)
+carrying `Re-aim (merge-w6-dma-bind-perms)` / `Re-aim
+(corr-w6-dma-bind-perms)` markers; 14 dma-program pin
+`sharedframe_dma_bind` callsites re-aimed to the 4-arg signature;
+other lanes' census literals stay integrator-owned expected-red.
+

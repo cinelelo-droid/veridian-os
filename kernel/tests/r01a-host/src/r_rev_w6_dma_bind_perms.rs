@@ -262,7 +262,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 497,
+            rows, 504 /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +6 wave1 END rows */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last = tracker
@@ -467,7 +467,7 @@ mod tests {
     /// The lane's own pins exercised only 4 KiB installs.
     #[test]
     fn adversarial_ceiling_narrows_leaf_install() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem_2m(&mut space, root, gmem_id);
@@ -543,7 +543,7 @@ mod tests {
     /// The lane pinned narrowing only on live same-domain paths.
     #[test]
     fn adversarial_dead_domain_rebind_restamps() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -590,7 +590,7 @@ mod tests {
     /// The lane pinned lockstep only on the target window itself.
     #[test]
     fn adversarial_descendant_row_narrows_with_parent_demote() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -660,7 +660,7 @@ mod tests {
     /// drops the row + releases the refcount.
     #[test]
     fn adversarial_refusals_and_lockstep_drop() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -722,11 +722,11 @@ mod tests {
         let count_loc = |path: &str| -> usize {
             read_anchor(path).lines().count()
         };
-        assert_eq!(count_loc(SPACE_RS), 13_581, "space.rs census");
-        assert_eq!(count_loc(LIBVERIDIAN_RS), 1_979, "libveridian census");
-        assert_eq!(kernel_src_loc(), 154_020, "kernel/src LoC census");
+        assert_eq!(count_loc(SPACE_RS), 14_274 /* Re-aim (merge-w6-dma-bind-perms): dma-program union + F-1/F-2 corrective legs fused */, "space.rs census");
+        assert_eq!(count_loc(LIBVERIDIAN_RS), 2_020 /* Re-aim (merge-w6-dma-bind-perms): bind_perms arg wrapper carried at merged tip */, "libveridian census");
+        assert_eq!(kernel_src_loc(), 155_247 /* Re-aim (merge-w6-dma-bind-perms): merged tip recount */, "kernel/src LoC census");
         let r14 = read_anchor(R0_14_MD);
-        assert!(r14.contains("154,020"), "R0_14 head-total re-aimed");
+        assert!(r14.contains("155,247" /* Re-aim (merge-w6-dma-bind-perms): merged-tip total */), "R0_14 head-total re-aimed");
         for f in [AMENDMENT, LANE_DOC, LANE_SIDECAR, REVIEW_DOC] {
             assert!(anchor_path(f).exists(), "missing {f}");
         }

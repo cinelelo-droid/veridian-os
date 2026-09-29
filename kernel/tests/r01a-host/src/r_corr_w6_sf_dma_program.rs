@@ -344,7 +344,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -417,7 +417,7 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr)
+            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (merge-w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space

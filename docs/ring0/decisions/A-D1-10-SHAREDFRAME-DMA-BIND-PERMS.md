@@ -46,9 +46,13 @@ bound under.
 - **Empty effective perms refuse.** A bound install whose ceiling
   empties the row (`install_perms & bind_perms == 0` — e.g. a
   W-ceiling bind over a read-only install) refuses `InvalidMapping`
-  before the PTE commits, with the frame-side record unwound inside
-  the hold: a bound plant claims a domain row, so a row-less plant
-  is refused rather than planting bookkeeping that lies.
+  inside the bound consult — strictly before the PTE commits and
+  before the frame-side record is ever written, so on this path
+  nothing exists to unwind: a bound plant claims a domain row, so a
+  row-less plant is refused rather than planting bookkeeping that
+  lies. (The `add_install`-failure unwind that does run post-commit
+  is a separate clause — a record-capacity refusal, not this
+  consult.)
 - **Same-domain re-bind discipline.** Re-binding the same live
   domain compares effective masks (`0 ≡ R | W`): an identical word
   stays idempotent `Ok(0)`; a strict subset re-stamps the ceiling
