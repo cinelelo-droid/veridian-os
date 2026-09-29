@@ -13515,7 +13515,6 @@ pub mod r_rev_w2_choreo_pool_headroom;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w2_choreo_pool_headroom;
-||||||| 759ecd37
 
 // Re-aim (w3-sharedframe-2mib): A-D1-2 — SharedFrame 2 MiB-backed
 // window installs. SYS_SHAREDFRAME_MAP gains the door-scoped
