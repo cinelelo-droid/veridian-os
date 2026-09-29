@@ -75,8 +75,9 @@ use core::ptr;
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, print,
     process_exit, retype, thread_id, vcpu_create, vcpu_kick, vcpu_pause, vcpu_read_nrip,
-    vcpu_reg_read, vcpu_reg_write, vcpu_regs, vcpu_run, vcpu_set_rip, vm_create, vm_derive_gmem,
-    vm_inject_interrupt, vm_set_io_intercept, vm_set_msr_intercept, vspace_map_frame,
+    vcpu_reg_read, vcpu_reg_write, vcpu_regs, vcpu_run, vcpu_set_rip, vcpu_sreg_read,
+    vcpu_sreg_write, vcpu_sregs, vm_create, vm_derive_gmem, vm_inject_interrupt,
+    vm_set_io_intercept, vm_set_msr_intercept, vspace_map_frame,
 };
 use libveridian::{
     CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE,
@@ -89,7 +90,10 @@ use libveridian::{
     VCPU_RUN_EXIT_INVALID_INSTRUCTION, VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_KICK,
     VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF,
     VCPU_RUN_EXIT_PAUSE, VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN,
-    VM_BACKEND_SVM, VM_BACKEND_VMX,
+    VCPU_SREGS_OP_READ, VCPU_SREGS_OP_WRITE, VCPU_SREG_CR0, VCPU_SREG_CR3, VCPU_SREG_CS_AR,
+    VCPU_SREG_DS_BASE, VCPU_SREG_END, VCPU_SREG_ES_AR, VCPU_SREG_GDTR_BASE,
+    VCPU_SREG_GDTR_LIMIT, VCPU_SREG_IDTR_BASE, VCPU_SREG_IDTR_LIMIT, VCPU_SREG_LDTR_AR,
+    VCPU_SREG_SS_BASE, VM_BACKEND_SVM, VM_BACKEND_VMX,
 };
 
 /// Minimal root CSpace layout (ADR-0005 + DDENV authority delivery).
@@ -475,8 +479,111 @@ pub extern "C" fn _start() -> ! {
             //    returns one guest #VMEXIT (kind in RDX, payloads
             //    R8/R9) and the loop resumes the guest until HLT.
             let vcpu_cptr = VCPU_CAP_SLOT;
+
+            // ── 7a. A-30-1 (row 72): SYS_VCPU_SREGS segment door ─────
+            //     The protected-mode-entry program a VMM authors before
+            //     first entry. DS base 0x4000 shifts the payload's
+            //     `mov ax,[0x2000]` fault GPA to 0x6000 — the K-leg's
+            //     guest-observable proof the authored block reached the
+            //     real VMCS (untouched fields ride the real-mode create
+            //     image). On TCG the writes land on the VMCB save area
+            //     and read back verbatim — the entry itself still
+            //     refuses nrips below.
+            {
+                match vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR) {
+                    Ok(v) => {
+                        print("[vmm_smoke] vcpu_sregs cs.ar=");
+                        print_hex(v);
+                        print("\n");
+                    }
+                    Err(e) => {
+                        print("[vmm_smoke] vcpu_sregs cs.ar read FAILED ");
+                        print(describe_err(e));
+                        print("\n");
+                    }
+                }
+                for (id, value) in [
+                    (VCPU_SREG_DS_BASE, 0x4000u64),
+                    (VCPU_SREG_GDTR_BASE, 0x1200u64),
+                    (VCPU_SREG_GDTR_LIMIT, 0x17u64),
+                    (VCPU_SREG_IDTR_BASE, 0x1400u64),
+                    (VCPU_SREG_IDTR_LIMIT, 0x7ffu64),
+                    (VCPU_SREG_SS_BASE, 0x8000u64),
+                    (VCPU_SREG_CR3, 0x0u64),
+                ] {
+                    if let Err(e) = vcpu_sreg_write(vcpu_cptr, id, value) {
+                        print("[vmm_smoke] vcpu_sregs write FAILED ");
+                        print(describe_err(e));
+                        print("\n");
+                    }
+                }
+                // Round-trip every authored field plus create-image
+                // defaults left untouched (es/ldtr ARs ride the door's
+                // VMCS access-rights domain on every backend).
+                for (id, name) in [
+                    (VCPU_SREG_DS_BASE, "ds.base"),
+                    (VCPU_SREG_GDTR_BASE, "gdtr.base"),
+                    (VCPU_SREG_GDTR_LIMIT, "gdtr.limit"),
+                    (VCPU_SREG_IDTR_BASE, "idtr.base"),
+                    (VCPU_SREG_IDTR_LIMIT, "idtr.limit"),
+                    (VCPU_SREG_SS_BASE, "ss.base"),
+                    (VCPU_SREG_CR3, "cr3"),
+                    (VCPU_SREG_ES_AR, "es.ar"),
+                    (VCPU_SREG_LDTR_AR, "ldtr.ar"),
+                ] {
+                    match vcpu_sreg_read(vcpu_cptr, id) {
+                        Ok(v) => {
+                            print("[vmm_smoke] vcpu_sregs ");
+                            print(name);
+                            print("=");
+                            print_hex(v);
+                            print("\n");
+                        }
+                        Err(e) => {
+                            print("[vmm_smoke] vcpu_sregs ");
+                            print(name);
+                            print(" read FAILED ");
+                            print(describe_err(e));
+                            print("\n");
+                        }
+                    }
+                }
+                let mut sregs_out = 0u64;
+                // Refusals: unallocated sreg-id, a row-71 reg-id below
+                // the append point, an unallocated op — all typed
+                // SYS_ERR_VM_INVALID.
+                match vcpu_sregs(vcpu_cptr, VCPU_SREGS_OP_READ, VCPU_SREG_END, 0, &mut sregs_out)
+                {
+                    Err(SYS_ERR_VM_INVALID) => {
+                        print("[vmm_smoke] vcpu_sregs unallocated sreg refused\n");
+                    }
+                    _ => {
+                        print("[vmm_smoke] vcpu_sregs unalloc sreg NOT refused\n");
+                    }
+                }
+                match vcpu_sregs(vcpu_cptr, VCPU_SREGS_OP_READ, VCPU_REG_END - 1, 0, &mut sregs_out)
+                {
+                    Err(SYS_ERR_VM_INVALID) => {
+                        print("[vmm_smoke] vcpu_sregs row-71 id refused\n");
+                    }
+                    _ => {
+                        print("[vmm_smoke] vcpu_sregs row-71 id NOT refused\n");
+                    }
+                }
+                match vcpu_sregs(vcpu_cptr, VCPU_SREGS_OP_WRITE + 1, VCPU_SREG_CS_AR, 0, &mut sregs_out)
+                {
+                    Err(SYS_ERR_VM_INVALID) => {
+                        print("[vmm_smoke] vcpu_sregs unallocated op refused\n");
+                    }
+                    _ => {
+                        print("[vmm_smoke] vcpu_sregs unalloc op NOT refused\n");
+                    }
+                }
+            }
+
             let mut ran_exits = false;
             let mut named_exit = false;
+            let mut door_ept_gpa = 0u64;
             for i in 0..MAX_EXITS {
                 let mut exit = 0u64;
                 let mut p0 = 0u64;
@@ -485,6 +592,15 @@ pub extern "C" fn _start() -> ! {
                     Ok(()) => {
                         ran_exits = true;
                         named_exit |= exit != VCPU_RUN_EXIT_UNKNOWN;
+                        // A-30-1: capture the first paging-violation GPA
+                        // — with the door-authored DS base it must read
+                        // 0x6000, not the flat map's 0x2000.
+                        if door_ept_gpa == 0
+                            && (exit == VCPU_RUN_EXIT_EPT_VIOLATION
+                                || exit == VCPU_RUN_EXIT_NESTED_PAGING_FAILURE)
+                        {
+                            door_ept_gpa = p0;
+                        }
                         print("[vmm_smoke] vcpu_run[");
                         print_u64(i as u64);
                         print("] exit=");
@@ -524,6 +640,40 @@ pub extern "C" fn _start() -> ! {
                 print("[vmm_smoke] guest exit matrix observed (K-class)\n");
             } else if ran_exits {
                 print("[vmm_smoke] guest exits all-UNKNOWN — consistency check?\n");
+            }
+
+            // A-30-1 (row 72): the door-authored DS base steered the
+            // blob's `mov ax,[0x2000]` fault GPA — 0x6000 is the
+            // guest-observable proof the authored block reached the
+            // real VMCS (K-class). No exits under TCG → no marker.
+            if door_ept_gpa == 0x6000 {
+                print("[vmm_smoke] door-authored ds.base shifted paging-violation gpa to 0x6000\n");
+            }
+            // Post-run reads surface the synced image on VMX (the
+            // effective entered state — the apply clamps), the VMCB
+            // twin on SVM.
+            for (id, name) in [
+                (VCPU_SREG_DS_BASE, "post ds.base"),
+                (VCPU_SREG_CS_AR, "post cs.ar"),
+                (VCPU_SREG_CR0, "post cr0"),
+                (VCPU_SREG_LDTR_AR, "post ldtr.ar"),
+            ] {
+                match vcpu_sreg_read(vcpu_cptr, id) {
+                    Ok(v) => {
+                        print("[vmm_smoke] vcpu_sregs ");
+                        print(name);
+                        print("=");
+                        print_hex(v);
+                        print("\n");
+                    }
+                    Err(e) => {
+                        print("[vmm_smoke] vcpu_sregs ");
+                        print(name);
+                        print(" read FAILED ");
+                        print(describe_err(e));
+                        print("\n");
+                    }
+                }
             }
 
             // ── 7b. A-29-1 (row 71): SYS_VCPU_REGS register door ─────

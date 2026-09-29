@@ -108,6 +108,7 @@
 //! | `SYS_DMA_DOMAIN_GETFAULT` | domain_cptr | — | — | — | — | — | — | 0 (RSI=reason RDX=iova R10=attach id) / MAX |
 //! | `SYS_DEVICE_CLAIM` | target | dest_cn | base_slot | access | anchor_slot | — | — | 0 (RDX=claim_gen) / MAX |
 //! | `SYS_VCPU_REGS` | vcpu_cptr | op | reg_id | val_in | — | — | — | 0 (RDX=value, ops 0/3) / MAX |
+//! | `SYS_VCPU_SREGS` | vcpu_cptr | op | sreg_id | val_in | — | — | — | 0 (RDX=value, op 0) / MAX |
 //! | `SYS_DEVICE_CFG` | dev_cptr | offset | dir | value | — | — | — | 0 (RDX=dword, dir 0) / MAX |
 //! | `SYS_INTERRUPT_MSI_BIND` | dev_cptr | tbl_idx | notif_cptr | badge | out_slot | — | — | 0 (RDX=msg addr, R8=msg data) / MAX |
 //!
@@ -296,6 +297,26 @@ pub const SYS_DEVICE_RESERVED_71: u64 = 71;
 /// guest state.
 pub const SYS_VCPU_REGS: u64 = 71;
 pub const SYS_DEVICE_RESERVED_72: u64 = 72;
+/// `SYS_VCPU_SREGS` (A-30-1, row 72 — the VMM segment door; DQ-31-3's
+/// parked name consumed at the first K-capable phase): read/write the
+/// guest segment state — per-segment selector/base/limit/access-rights
+/// for ES..TR, GDTR/IDTR base+limit, CR0/CR3/CR4/EFER — the
+/// protected-mode-entry block the VMM programs before first entry
+/// (e.g. the Linux 32-bit boot-protocol entry state). Scalars in,
+/// scalars out — same register map as row 71 (P30-R4 / DQ-30-2):
+///   RDI = vcpu CPtr (WRITE), RSI = op (`VCPU_SREGS_OP_*`),
+///   RDX = sreg_id (`VCPU_SREG_*`), R10 = value (op 1), RAX = 0 / err,
+///   RDX(out) = field value (op 0).
+/// Refusals: unallocated op or sreg-id → `SYS_ERR_VM_INVALID`; a dying
+/// or non-`Parked` vCPU → `SYS_ERR_VM_INVALID`; missing `WRITE`/CDT/
+/// cap shape → the usual `SYS_ERR_VM_DENIED`/`SYS_ERR_VM_INVALID`
+/// bands. The authored block lands on the entry image: on VMX the
+/// staged image is applied to the VMCS at every entry (the full image
+/// at first entry, the door-dirty fields on resumes) and synced back
+/// post-exit; on SVM the door reads/writes the VMCB save area
+/// directly (`*_AR` translates to the `attrib` packing, bit16
+/// unusable dropped). `*_AR` values are the VMCS access-rights word.
+pub const SYS_VCPU_SREGS: u64 = 72;
 pub const SYS_DEVICE_RESERVED_73: u64 = 73;
 /// `SYS_GMEM_MAP_RANGE` (A-30-2, row 73 — the bulk guest-RAM door,
 /// Phase 30.2 — architect allocation ratified in PLAN-PHASE30). The
@@ -672,6 +693,68 @@ pub const VCPU_REG_RFLAGS: u64 = 17;
 pub const VCPU_REG_NRIP: u64 = 18;
 /// One past the last allocated reg-id — the first unallocated id.
 pub const VCPU_REG_END: u64 = 19;
+
+// ── A-30-1 `SYS_VCPU_SREGS` op + sreg-id encoding (row 72 — the
+// DQ-31-3 deferral discharged at the first K-capable phase) ──────────
+// `op` (RSI): op 0 returns the field value in RDX on success; op 1
+// takes the write value in R10. Two ops only — the sreg space carries
+// no named verb (no row-71 `SET_RIP`/`READ_NRIP` analogues).
+pub const VCPU_SREGS_OP_READ: u64 = 0;
+pub const VCPU_SREGS_OP_WRITE: u64 = 1;
+// `sreg_id` (RDX): the closed-extensible append — allocated at
+// `VCPU_REG_END` without renumbering (the row-71 space below stays
+// 0–18). Per-segment blocks in ES,CS,SS,DS,FS,GS,LDTR,TR order —
+// selectors, bases, limits, access-rights words — then GDTR/IDTR
+// base+limit, then CR0/CR3/CR4/EFER. Ids < `VCPU_REG_END` or >=
+// `VCPU_SREG_END` → SYS_ERR_VM_INVALID.
+// `*_AR` values are the VMCS access-rights word (32-bit; bit16 =
+// unusable — the LDTR's legal posture). The SVM backend translates
+// to/from the 16-bit VMCB `attrib` packing ((ar&0xff)|((ar>>4)&0xf00))
+// and drops bit16 — the unusable marker has no VMCB twin.
+pub const VCPU_SREG_ES_SEL: u64 = 19;
+pub const VCPU_SREG_CS_SEL: u64 = 20;
+pub const VCPU_SREG_SS_SEL: u64 = 21;
+pub const VCPU_SREG_DS_SEL: u64 = 22;
+pub const VCPU_SREG_FS_SEL: u64 = 23;
+pub const VCPU_SREG_GS_SEL: u64 = 24;
+pub const VCPU_SREG_LDTR_SEL: u64 = 25;
+pub const VCPU_SREG_TR_SEL: u64 = 26;
+pub const VCPU_SREG_ES_BASE: u64 = 27;
+pub const VCPU_SREG_CS_BASE: u64 = 28;
+pub const VCPU_SREG_SS_BASE: u64 = 29;
+pub const VCPU_SREG_DS_BASE: u64 = 30;
+pub const VCPU_SREG_FS_BASE: u64 = 31;
+pub const VCPU_SREG_GS_BASE: u64 = 32;
+pub const VCPU_SREG_LDTR_BASE: u64 = 33;
+pub const VCPU_SREG_TR_BASE: u64 = 34;
+pub const VCPU_SREG_ES_LIMIT: u64 = 35;
+pub const VCPU_SREG_CS_LIMIT: u64 = 36;
+pub const VCPU_SREG_SS_LIMIT: u64 = 37;
+pub const VCPU_SREG_DS_LIMIT: u64 = 38;
+pub const VCPU_SREG_FS_LIMIT: u64 = 39;
+pub const VCPU_SREG_GS_LIMIT: u64 = 40;
+pub const VCPU_SREG_LDTR_LIMIT: u64 = 41;
+pub const VCPU_SREG_TR_LIMIT: u64 = 42;
+pub const VCPU_SREG_ES_AR: u64 = 43;
+pub const VCPU_SREG_CS_AR: u64 = 44;
+pub const VCPU_SREG_SS_AR: u64 = 45;
+pub const VCPU_SREG_DS_AR: u64 = 46;
+pub const VCPU_SREG_FS_AR: u64 = 47;
+pub const VCPU_SREG_GS_AR: u64 = 48;
+pub const VCPU_SREG_LDTR_AR: u64 = 49;
+pub const VCPU_SREG_TR_AR: u64 = 50;
+/// GDTR/IDTR carry base+limit only — the VMCB selector/attrib slots
+/// in their segment blocks have no architectural meaning.
+pub const VCPU_SREG_GDTR_BASE: u64 = 51;
+pub const VCPU_SREG_GDTR_LIMIT: u64 = 52;
+pub const VCPU_SREG_IDTR_BASE: u64 = 53;
+pub const VCPU_SREG_IDTR_LIMIT: u64 = 54;
+pub const VCPU_SREG_CR0: u64 = 55;
+pub const VCPU_SREG_CR3: u64 = 56;
+pub const VCPU_SREG_CR4: u64 = 57;
+pub const VCPU_SREG_EFER: u64 = 58;
+/// One past the last allocated sreg-id — the first unallocated id.
+pub const VCPU_SREG_END: u64 = 59;
 
 // ── Fault Reply Actions ────────────────────────────────────────────
 

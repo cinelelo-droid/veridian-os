@@ -7145,6 +7145,52 @@ impl CapabilitySpace {
         unsafe { vm::VcpuObject::regs(vcpu_ptr, op, reg_id, value) }
     }
 
+    /// A-30-1 (row 72) `SYS_VCPU_SREGS` — the segment door over a parked
+    /// vCPU's guest-state image (`VcpuSregImage` on ModelOnly/`Vmcs`,
+    /// the VMCB save area on SVM; see `vm::VcpuObject::sregs`). Same
+    /// scalar map and refusal band as `vcpu_regs`: `op` is
+    /// `VCPU_SREGS_OP_*`, `sreg_id` is `VCPU_SREG_*`, `value` feeds
+    /// `WRITE`; the returned u64 carries the read value. The door takes
+    /// the vCPU latch for the whole op — a dying or in-flight
+    /// (`Entered`) vCPU owns its segment state, so the door refuses it
+    /// typed-invalid rather than racing an entry. Door ops never touch
+    /// §9.5 currency records (`last_cpu`/`cpu_history`).
+    pub(crate) fn vcpu_sregs(
+        &mut self,
+        root_cnode: ObjectHandle,
+        vcpu_cptr: u64,
+        op: u64,
+        sreg_id: u64,
+        value: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let vcpu_cap = self
+            .lookup_slot_cap(root_cnode_id, vcpu_cptr)
+            .ok_or(VmmError::VcpuNotFound)?;
+        if vcpu_cap.cap_type != CapType::Vcpu || !vcpu_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vcpu cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vcpu_cap)?;
+
+        let vcpu = self
+            .vcpu_object_mut(vcpu_cap.object_ref)
+            .ok_or(VmmError::VcpuNotFound)?;
+        // Lock order: `CAP_SPACE` → vCPU latch (mirror of vcpu_pause).
+        let vcpu_ptr = vcpu as *mut VcpuObject;
+        let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+        let latch = unsafe { &*latch_ptr }.lock();
+        if latch.dying {
+            return Err(VmmError::VcpuDying);
+        }
+        if latch.run_state != vm::VcpuRunState::Parked {
+            return Err(VmmError::VcpuNotParked);
+        }
+        unsafe { vm::VcpuObject::sregs(vcpu_ptr, op, sreg_id, value) }
+    }
+
     /// MOVE a cap between slots. `Ok(moved_ioport)` reports whether the
     /// cap that actually moved was IoPort-typed — derived inside this
     /// hold from the cap that was removed, so the caller's sweep
