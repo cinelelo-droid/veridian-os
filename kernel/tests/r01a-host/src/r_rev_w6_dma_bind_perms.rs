@@ -262,7 +262,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 512 /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */,
+            rows, 515 /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last = tracker

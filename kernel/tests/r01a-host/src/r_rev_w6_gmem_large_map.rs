@@ -637,7 +637,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 512 /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (rev-w6-gmem-large-map): +1 review END row on the lane's 496 */ /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */,
+            rows, 515 /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (rev-w6-gmem-large-map): +1 review END row on the lane's 496 */ /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

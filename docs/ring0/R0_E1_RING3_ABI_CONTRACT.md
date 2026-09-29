@@ -711,6 +711,47 @@ invisible to the syscall contract).
   this contract plus the dispatch table) stands as the 40.1 audit's
   G1 record.
 
+### Recorded dispositions (IPC Fase 0 — formal wait-state model)
+
+- **The IPC wait lifecycle is now normatively named** (Fase 0 of the
+  IPC evolution program, ADR `docs/adr/IPC-FASE0.md`): every blocking
+  wait through `SYS_SEND`/`SYS_RECV`/`SYS_CALL`/`SYS_REPLY_RECV`
+  (endpoint queues) and `SYS_WAIT` (notification queue) traverses the
+  state machine `Queued -> Popped -> Validated -> Deposited ->
+  Pending -> Delivered`, with the typed terminal resolutions
+  `Cancelled` (`SYS_TCB_SUSPEND` mid-wait → `SYS_ERR_IPC_CANCELLED`),
+  `Destroyed` (object drain → `SYS_ERR_OBJECT_DESTROYED`), and
+  `TimedOut` (R15 deadline → `SYS_ERR_IPC_TIMEOUT`). This is a naming
+  of existing mechanics — **zero wire change**: no syscall number,
+  register, error code, structure, or door semantic is added, removed,
+  or altered.
+- **The six standing invariants are contract-level statements**, now
+  checked mechanically over every reachable interleaving of the reduced
+  model (3 TCB slots with generation recycling, 2 endpoints,
+  1 notification — `kernel/tests/ipc-model/`, mirrored by directed
+  tests on the production queue code):
+  1. no capability is ever deposited without the corresponding
+     committed message (deposit runs only inside the
+     `CAP_SPACE -> THREADS[peer]` commit hold);
+  2. no recycled TCB slot ever receives a stale delivery (the
+     `(index, generation)` pair captured at pop is re-validated inside
+     the commit hold);
+  3. no waiter is ever present in two wait queues (a single intrusive
+     link pair plus a single `blocked_on` binding);
+  4. a cancellation never affects a later wait instance (`ipc_block_seq`
+     is per wait instance; deferred purges key on `(blocked_on, seq)`);
+  5. object destruction wakes every linked waiter exactly once
+     (drain-by-node);
+  6. a timeout never leaves deposited capabilities without the commit
+     contract (`!ipc_timed_out` is re-validated inside the commit hold;
+     the timeout resume consumes-and-clears pending state).
+- **Each subsequent IPC phase must update the model** in the same
+  change as its wire surface (new states/errors enter the machine, new
+  interleavings enter the harness) before landing — the Phase-1
+  window-failure invariant ("a failed receive window alters neither the
+  receiver's queue nor the receiver's CSpace") is already recorded as
+  the program's next addition.
+
 ### Amendment rule
 
 New syscall numbers, new error codes, and new cap types are ABI
