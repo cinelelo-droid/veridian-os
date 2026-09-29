@@ -1,0 +1,129 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 255f702b (origin/wave1/integration tip at branch point)
+BRANCH: feat/w4-scheduler-mutex-leak
+VERDICT: CLOSED — KV-U-1 root-caused to a lock-discipline defect on
+         kernel/src/sched/scheduler.rs and fixed there (no timing
+         widened, no storm hidden). `start()` published
+         SCHEDULER_ACTIVE and armed the first ~1us LAPIC shot via
+         `schedule_next_timer` while holding `CORE_QUEUES[0]` at
+         IF=1 — the only non-IRQ-atomic arm-under-hold in the
+         scheduler (yield/block/suspend/switch paths all disable
+         interrupts first). The shot fired mid-`lapic_write` inside
+         the hold; every timer IRQ then failed `try_lock`, re-armed
+         `set_oneshot(10)`, and ran the unconditional ~30us
+         maintenance tail (purge + `rollback_expired_migrations`,
+         which takes blocking THREADS/CORE_QUEUES locks in IRQ
+         context) — exceeding the 10us re-arm window, so the
+         preempted holder was scheduled zero instructions: a live
+         starvation livelock, `local_ticks=0`, `ready_count=3`,
+         userspace never dispatched. gdb-verified on the wedged BSP:
+         preempted frame at `lapic_write+0xc3` (the instruction after
+         the MMIO store), rflags IF=1, return chain through
+         `lapic_set_oneshot` -> `impl::set_oneshot` ->
+         `schedule_next_timer`; IRQ frames in `timer_tick ->
+         set_oneshot(10)` and `timer_tick ->
+         rollback_expired_migrations -> SpinMutex::lock` CAS spins,
+         _tick advancing 1.06e6 -> 1.90e6 across samples.
+SCOPE: kernel/src/sched/scheduler.rs (production — +38/−1, three
+       coupled discipline edits), pins
+       kernel/tests/r01a-host/src/r_w4_scheduler_mutex_leak.rs,
+       lib.rs END decl + sorted MODS/ROWS + central recount cells,
+       TRACK-U END row (471->472), docs/tracku/W4_SCHEDULER_MUTEX_LEAK.md,
+       cluster doc cells (R0_14_TCB_STATEMENT.md sched/ + total),
+       miscensus re-aims (~170 sites: 153_135 -> 153_172,
+       rows,471 -> 472, indent-aware slicer 23 -> 24), this sidecar.
+       No ABI drift — frozen surface byte-identical.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os,
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+  Wedge reproducer: the w3 lane's own runner
+  tools/run-w3-linux-guest-r2.sh (untracked scratch, same tree) —
+  `sudo -n chmod 666 /dev/kvm` for KVM, QEMU debug build,
+  `-cpu 'Icelake-Server-v5,+invtsc' -smp 1 -m 512`, host serial=stdio.
+  Pre-fix run-root ~/w4-repro/runroot-debug (180s timeout kill);
+  post-fix run-root ~/w4-repro/runroot-fixed
+  (terminal_marker=observed, clean exit inside 120s).
+  gdb stub (-s) for the backtrace evidence in §2 of the doc.
+
+FIX SECTIONS:
+  KV-U-1(a): start() — `serial_println` moved before the arm, then
+    `disable_interrupts()` -> `SCHEDULER_ACTIVE.store` ->
+    try_lock/`schedule_next_timer` (else `set_oneshot(1000)`
+    fallback) -> `restore_interrupts(irq_was_enabled)`. The armed
+    tick cannot be delivered while the arming lock is held.
+  KV-U-1(b): timer_tick — the failed-`try_lock` else leg still
+    re-arms `set_oneshot(10)` then `return`s; the purge/migrations/
+    execute_switch tail now runs only on ticks that held the queue
+    (nothing is skipped on this path — ipc/purge counts are 0 and
+    pending is None — and the deferred sweep keeps cadence on the
+    next successful tick).
+  KV-U-1(c): arm_ipc_timeout — the other IF=1 arm-under-`q` site
+    (`push_timer_event` -> `set_oneshot` inside the hold) wrapped in
+    `disable_interrupts()`/`restore_interrupts(irq_was_enabled)`.
+  `schedule_next_timer`'s arm-under-hold contract is UNCHANGED —
+  still `&mut CoreQueue`, still stamps `last_programmed_delay`,
+  still programs the oneshot under the caller's guard; that contract
+  is honest once every caller's hold is IRQ-atomic. The 10us re-arm
+  interval is NOT widened.
+
+PINS: kernel/tests/r01a-host/src/r_w4_scheduler_mutex_leak.rs —
+  start_arm_is_irq_atomic, arm_ipc_timeout_hold_is_irq_atomic,
+  failed_tick_is_bounded, arm_under_hold_contract_unchanged,
+  arm_sites_all_irq_atomic_or_irq_context,
+  postfix_evidence_is_verbatim, evidence_and_bookkeeping (7 tests).
+
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+      cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    tail: test result: ok. 7125 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+    tail: PASS (bound proof @ 674c456a8478) (amendment-backed drift):
+      13 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ 255f702b66f4) (amendment-backed
+      drift): 13 drifted row(s) covered by 3 new marker(s)
+      PASS: all 1 manifest-touching transition(s) since latest
+      gated manifest commit 674c456a8478 are amendment-covered
+      PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+  kernel check:
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+    tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+      (warnings only — preexisting lint/warning set, zero errors)
+
+EVIDENCE (verbatim serial tails — full tails in the doc):
+  pre-fix wedge (debug, KVM; ends at tick=3 then silence — QEMU
+    killed at the 180s timeout):
+    [SCHED] Created kernel thread "reclaim" idx=6, stack_top=0xffffffff80ae4010
+    [RECLAIM] spawned kernel reclaim thread idx=6
+    [SCHED] Scheduler started — preemptive multitasking active
+    [TIMER DEBUG] cpu=0 tick=1
+    [TIMER DEBUG] cpu=0 tick=2
+    [TIMER DEBUG] cpu=0 tick=3
+  post-fix (same runner/debug build):
+    [SCHED] Scheduler started — preemptive multitasking active
+    [TIMER DEBUG] cpu=0 tick=1
+    [init] Initramfs loaded successfully at ring 3!
+    [TIMER DEBUG] cpu=0 tick=2
+    [RECLAIM] thread online (IF=1, non-IRQ)
+    [TIMER DEBUG] cpu=0 tick=3
+    [init] Found and spawning 'registry.elf' (Naming Server)...
+    ...
+    [LLM][KV] static kv cache smoke passed
+    terminal_marker=observed inside the 120s budget.
+
+CENSUS: TRACK-U `| ` rows 472 (471 + this lane's END row);
+  kernel/src recount (247, 153_172, 597, 140) — +37 LoC all in
+  scheduler.rs; MODS + ROWS sorted inserts +
+  `pub mod r_w4_scheduler_mutex_leak;` at lib.rs END; indent-aware
+  slicer census 23 -> 24 (r_evid_corr cell, this lane's pin file).
+
+MERGE-ORDER DISCLOSURE: ~170 lane-head census cells re-aimed in
+  place (Re-aim (w4-scheduler-mutex-leak) markers — rows,471->472,
+  153_135->153_172 and the r42_2/R0_14 cluster cells) so the host
+  suite runs fully green on this head; the integrator's landing
+  order does not change any of these cells — the kernel diff is
+  confined to sched/scheduler.rs and no ABI row moved.

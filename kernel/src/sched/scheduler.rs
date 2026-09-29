@@ -2285,6 +2285,23 @@ pub fn timer_tick(_tick: u64) {
         // otherwise the scheduler on this core will permanently halt!
         use crate::arch::Timer;
         crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
+
+        // KV-U-1 (W4): the maintenance tail below must NOT run on a tick
+        // that never held the queue. `rollback_expired_migrations` walks
+        // MAX_THREADS slots taking BLOCKING THREADS locks (and a timed-out
+        // entry then parks the IRQ on `CORE_QUEUES[source]`): in IRQ
+        // context a contended acquisition deadlocks outright — the preempted
+        // holder can only release after this IRQ returns — and even fully
+        // uncontended the scan costs more than the 10us re-arm interval, so
+        // the preempted holder of CORE_QUEUES starves before it can ever
+        // release its lock (the debug boot wedge: BSP ~100% in timer_tick /
+        // rollback_expired_migrations, local_ticks=0). A failed tick now
+        // costs O(us): the holder always makes progress inside the re-arm
+        // window, and the deferred sweep keeps its cadence on the next
+        // successful tick. The per-tick collect/purge state is empty on
+        // this path (ipc_timeout_count == purge_backlog_len == 0 and
+        // pending == None), so nothing else is skipped.
+        return;
     }
 
     // F-12 (PLAN-PHASE28 28.3) evidence: a typed IPC deadline actually
@@ -2729,6 +2746,13 @@ static IPC_ARMED_DOORS: Mutex<[Option<(u64, &'static str)>; 128]> =
 pub fn arm_ipc_timeout(timeout_us: u64, door: &'static str, ep: u64) -> bool {
     let cpu = crate::mm::tlb::current_cpu_index();
     let Some(idx) = current_thread_idx() else { return true };
+    // KV-U-1 (W4): the push below can re-program the LAPIC oneshot
+    // (`push_timer_event` -> `set_oneshot`) while `q` is held — the same
+    // arm-under-lock window `start()` carried. If this syscall runs at
+    // IF=1 an armed tick can preempt mid-hold and storm against the
+    // still-held queue, so the hold is IRQ-atomic like every other
+    // lock-held arm site.
+    let irq_was_enabled = disable_interrupts();
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
     let wait_seq = q.next_wait_seq;
@@ -2755,6 +2779,7 @@ pub fn arm_ipc_timeout(timeout_us: u64, door: &'static str, ep: u64) -> bool {
         PhysAddr::ZERO
     };
     drop(q);
+    restore_interrupts(irq_was_enabled);
     if pushed {
         let emit = {
             let mut seen = IPC_ARMED_DOORS.lock();
@@ -3080,13 +3105,24 @@ pub fn current_thread_cache_color() -> Option<usize> {
 
 /// Start preemption scheduler.
 pub fn start() {
-    SCHEDULER_ACTIVE.store(true, Ordering::Release);
     crate::serial_println!("[SCHED] Scheduler started — preemptive multitasking active");
 
     // CRITICAL: Bootstrap the tickless timer. Without this, the LAPIC Timer
     // remains masked/stopped and the first timer interrupt never fires.
     // This arms the initial oneshot to wake the idle CPU and preempt into
     // the first ready user thread.
+    //
+    // KV-U-1 (W4): the publish+arm must be IRQ-atomic — the same discipline
+    // the block/suspend/switch paths already carry around their
+    // CORE_QUEUES holds. `schedule_next_timer` writes the LAPIC
+    // initial count while the caller still holds `CORE_QUEUES[cpu]`; with
+    // IF=1 the armed ~1us shot can fire inside that hold, after which every
+    // tick fails its lock probe and re-arms — and the preempted holder is
+    // starved before it can ever release the lock (deterministic in debug,
+    // dodged by release timing). Disabling interrupts across the hold lets
+    // the lock be released BEFORE the armed tick can be delivered.
+    let irq_was_enabled = disable_interrupts();
+    SCHEDULER_ACTIVE.store(true, Ordering::Release);
     let cpu = crate::mm::tlb::current_cpu_index();
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         schedule_next_timer(&mut q);
@@ -3095,6 +3131,7 @@ pub fn start() {
         use crate::arch::Timer;
         crate::arch::TimerImpl::set_oneshot(1000);
     }
+    restore_interrupts(irq_was_enabled);
 }
 
 /// Establish the R0.1C.2 runtime fixture from the two Ring 3 TCBs returned by
