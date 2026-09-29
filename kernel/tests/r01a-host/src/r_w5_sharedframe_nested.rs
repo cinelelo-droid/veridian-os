@@ -63,6 +63,7 @@ mod tests {
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);
         CapabilitySpace::test_clear_pending_reclaim();
+        CapabilitySpace::test_set_orphan_work_pending(false);
         // The model TRANSLATIONS/vspace registry is kernel-global —
         // flush it so a sibling test's committed installs don't leak
         // across fixtures.
@@ -181,8 +182,8 @@ mod tests {
         hay.find(needle).unwrap_or_else(|| panic!("missing `{needle}`"))
     }
 
-    /// (a) TRACK-U `| ` census on this branch: 481 rows (480 base + 1
-    /// END row appended by this lane).
+    /// (a) TRACK-U `| ` census on this branch: 483 rows (480 base +
+    /// this lane's + rev's + corr's END rows).
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
@@ -190,7 +191,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 481 /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 483 /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -338,11 +339,12 @@ mod tests {
 
         // Free the window object — the destroy cascade sweeps its
         // caps, so the slot dies with it and nested derive refuses
-        // the dead source.
+        // the dead source with its own typed verdict (a source miss
+        // is a cap-space miss, not a gmem miss).
         assert!(space.test_free_sharedframe(w1_handle));
         let stale = space.sharedframe_derive(root_h, root_cptr(9), 0, 15, GPA_BASE, 1);
         assert!(
-            matches!(stale, Err(VmmError::GmemNotFound)),
+            matches!(stale, Err(VmmError::CapSpace(_))),
             "dead-source derive returned {stale:?}"
         );
     }
@@ -378,6 +380,101 @@ mod tests {
         space
             .sharedframe_derive(root_h, root_cptr(9), 0, 10, GPA_BASE, 2)
             .expect("covered child");
+    }
+
+    /// (b) The bound-gmem re-check is load-bearing on BOTH arms: the
+    /// parent window outlives its bound gmem when the Vm/gmem/vCPU
+    /// caps are lifted (without revoke) and the orphan sweep frees
+    /// the unreferenced object — derive then refuses `GmemNotFound`;
+    /// a slot-recycling second `vm_create` bumps the generation and
+    /// the generation-mismatched arm refuses the same way.
+    #[test]
+    fn bound_gmem_death_under_live_parent_refuses_derive() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, destination) = fresh_space();
+        let (_gmem_id, _gmem_cptr) = model_vm_family(&mut space, root, destination);
+        let root_h = crate::cnode_h(&*space, root);
+        space
+            .vm_derive_gmem(root_h, dest_cptr(5), 0, 7)
+            .expect("root-resident gmem");
+        let gmem_id = space.test_slot_cap(root, 7).unwrap().object_ref;
+        let gmem_handle = space
+            .test_handle_for(CapType::GuestMemory, gmem_id)
+            .expect("live gmem handle");
+        backed_gmem(&mut space, root, gmem_id);
+        space
+            .sharedframe_derive(root_h, root_cptr(7), 0, 9, GPA_BASE, 8)
+            .expect("derive W1");
+        let w1_id = space.test_slot_cap(root, 9).expect("W1 cap").object_ref;
+
+        // `cnode.remove` lifts the caps without a revoke — the removed
+        // caps' CDT nodes stay valid, so W1's edge (child of the gmem
+        // cap's node) keeps the window usable while the gmem becomes
+        // unreferenced orphan work.
+        space.test_remove_cap(root, 7);
+        space.test_remove_cap(destination, 8);
+        space.test_remove_cap(destination, 5);
+        space.test_remove_cap(destination, 7);
+        CapabilitySpace::test_set_orphan_work_pending(true);
+        let mut freed = false;
+        for _ in 0..8 {
+            space.drain_pending_reclaim_for();
+            if space.gmem_object(gmem_id).is_none() {
+                freed = true;
+                break;
+            }
+        }
+        assert!(freed, "orphan sweep must free the unreferenced gmem");
+
+        // The parent window is still a live cap naming a live object —
+        // only its bound gmem died under it.
+        assert!(space.test_slot_cap(root, 9).is_some(), "W1 cap died");
+        assert!(space.sharedframe_object(w1_id).is_some(), "W1 object died");
+        assert!(
+            matches!(
+                space.sharedframe_derive(root_h, root_cptr(9), 0, 10, GPA_BASE, 1),
+                Err(VmmError::GmemNotFound)
+            ),
+            "derive off a window whose bound gmem is dead must refuse GmemNotFound"
+        );
+
+        // Recycle the slot: a second vm family re-derives gmem into the
+        // same registry slot with a bumped generation — the window's
+        // verbatim handle now mismatches generation and still refuses.
+        let _ = space
+            .vm_create(
+                crate::cnode_h(&*space, root),
+                dest_cptr(4),
+                2,
+                5,
+                VmmBackend::Svm,
+                VmBackendState::ModelOnly,
+                GmemBackendState::ModelOnly,
+            )
+            .expect("second vm create");
+        assert_eq!(
+            space.vcpu_create(crate::cnode_h(&*space, root), dest_cptr(5), 2, 7),
+            Ok(0)
+        );
+        space
+            .vm_derive_gmem(crate::cnode_h(&*space, root), dest_cptr(5), 2, 8)
+            .expect("second gmem");
+        let gmem_id2 = space.test_slot_cap(destination, 8).unwrap().object_ref;
+        assert_eq!(gmem_id2, gmem_id, "registry slot must recycle");
+        let handle2 = space
+            .test_handle_for(CapType::GuestMemory, gmem_id2)
+            .expect("second gmem handle");
+        assert_ne!(
+            handle2.generation, gmem_handle.generation,
+            "recycled occupant must carry a bumped generation"
+        );
+        assert!(
+            matches!(
+                space.sharedframe_derive(root_h, root_cptr(9), 0, 10, GPA_BASE, 1),
+                Err(VmmError::GmemNotFound)
+            ),
+            "generation-mismatched bound gmem must refuse GmemNotFound"
+        );
     }
 
     /// (b) The child's CDT edge hangs off the parent window cap —

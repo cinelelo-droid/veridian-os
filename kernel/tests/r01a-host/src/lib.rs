@@ -10858,6 +10858,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w3_sharedframe_protect", /* Re-aim (corr-w3-sharedframe-protect): this lane's pin mod admitted sorted */
         "r_corr_w4_scheduler_mutex_leak", /* Re-aim (corr-w4-scheduler-mutex-leak): this lane's pin mod admitted sorted */
         "r_corr_w4_sharedframe_1gib", /* Re-aim (corr-w4-sharedframe-1gib): this lane's pin mod admitted sorted */
+        "r_corr_w5_sharedframe_nested", /* Re-aim (corr-w5-sharedframe-nested): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11518,6 +11519,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w3-sharedframe-protect |", /* Re-aim (corr-w3-sharedframe-protect): this lane's ledger row admitted sorted */
         "| corr-w4-scheduler-mutex-leak |", /* Re-aim (corr-w4-scheduler-mutex-leak): this lane's ledger row admitted sorted */
         "| corr-w4-sharedframe-1gib |", /* Re-aim (corr-w4-sharedframe-1gib): this lane's ledger row admitted sorted */
+        "| corr-w5-sharedframe-nested |", /* Re-aim (corr-w5-sharedframe-nested): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -14038,3 +14040,19 @@ pub mod r_w5_sharedframe_nested;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w5_sharedframe_nested;
+
+// Re-aim (corr-w5-sharedframe-nested): corrective lane closing
+// rev/w5-sharedframe-nested's REVISE 0c/0M/0m/4n — R0_14 cap//syscall/
+// cluster cells re-derived at live recount (14,840 / 9,784); the lane
+// pin file gains the gmem-death-under-live-parent fixture (orphan
+// sweep + slot-recycle arms refuse GmemNotFound); src_cptr lookup miss
+// gets its own CapSpace verdict; amendment + lane doc PROTECT overclaim
+// corrected (PROTECT demotes installs, never cap.rights — children of
+// a PROTECT'd parent mint at full cap rights; narrowing follow-on
+// named residual).
+// Pins at kernel/tests/r01a-host/src/r_corr_w5_sharedframe_nested.rs;
+// doc at docs/tracku/CORR_W5_SHAREDFRAME_NESTED.md; sidecar at
+// kernel/logs/solo-integration/corr-w5-sharedframe-nested.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w5_sharedframe_nested;

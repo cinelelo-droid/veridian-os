@@ -241,7 +241,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 482 /* Re-aim (rev-w5-sharedframe-nested): +1 END row over the 481-row lane head */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 483 /* Re-aim (rev-w5-sharedframe-nested): +1 END row over the 481-row lane head */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

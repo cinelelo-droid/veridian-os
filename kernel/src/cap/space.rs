@@ -7033,7 +7033,7 @@ impl CapabilitySpace {
         let root_cnode_id = root_cnode.id;
         let src_cap = self
             .lookup_slot_cap(root_cnode_id, src_cptr)
-            .ok_or(VmmError::GmemNotFound)?;
+            .ok_or(VmmError::CapSpace("shared-frame src cap not found"))?;
         if !matches!(src_cap.cap_type, CapType::GuestMemory | CapType::SharedFrame)
             || !src_cap.has_right(CapRights::GRANT)
         {
@@ -7104,9 +7104,9 @@ impl CapabilitySpace {
         // page — MMIO windows stay out of this slice; a hole derives a
         // window that could only fail at map time). Bounded: ≤524288 pages
         // × interval count.
-        let gmem = self
-            .gmem_object(gmem_handle.id)
-            .ok_or(VmmError::GmemNotFound)?;
+        let Some(gmem) = self.gmem_object(gmem_handle.id) else {
+            return Err(VmmError::GmemNotFound);
+        };
         for page in 0..len_pages {
             let gpa = gpa_base + page * 4096;
             let covered = gmem
