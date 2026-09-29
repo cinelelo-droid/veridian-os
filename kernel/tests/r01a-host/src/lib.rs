@@ -13794,19 +13794,6 @@ pub mod r_corr_w3_linux_guest_r2;
 // successor_admits hatch.
 pub mod r_w4_scheduler_mutex_leak;
 
-// Re-aim (w4-scheduler-mutex-leak): KV-U-1 closure — the debug boot
-// wedge where start()'s publish+arm ran at IF=1 under CORE_QUEUES[0],
-// the armed ~1us shot fired inside the hold, and every failed tick ran
-// a ~30us maintenance tail that starved the holder. Fix is lock
-// discipline: IRQ-atomic publish+arm in start() and arm_ipc_timeout,
-// and a bounded early return on ticks that never held the queue. Pins
-// at kernel/tests/r01a-host/src/r_w4_scheduler_mutex_leak.rs; doc at
-// docs/tracku/W4_SCHEDULER_MUTEX_LEAK.md; sidecar at
-// kernel/logs/solo-integration/w4-scheduler-mutex-leak.cmd.txt.
-// Decl appended at END — every prior END-reaching reader carries the
-// successor_admits hatch.
-pub mod r_w4_scheduler_mutex_leak;
-
 // Re-aim (rev-w4-scheduler-mutex-leak): hostile independent review of
 // the KV-U-1 closure — every claim re-derived first-hand on this host:
 // both serials reproduced verbatim (pre-fix tick=3 silence; post-fix

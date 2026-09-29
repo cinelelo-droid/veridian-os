@@ -477,13 +477,13 @@ mod tests {
             "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
         ] {
             assert!(
-                read_anchor(f).contains("rows, 474 /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
+                read_anchor(f).contains("rows, 477 /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
                 "{f} row census not re-aimed"
             );
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 474 /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
+        assert_eq!(rows, 477 /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted");
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
     }

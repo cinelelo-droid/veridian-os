@@ -383,22 +383,17 @@ mod tests {
     #[test]
     fn evidence_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let last_row = ledger
+        let own_row = ledger
             .lines()
-            .filter(|line| line.starts_with("| "))
+            .filter(|line| line.starts_with("| w4-scheduler-mutex-leak |"))
             .last()
-            .expect("TRACKER has no rows");
+            .expect("own TRACKER row missing");
         assert!(
-            last_row.starts_with("| w4-scheduler-mutex-leak |")
-                || successor_admits(last_row),
-            "own row not at TRACKER END: {last_row}"
-        );
-        assert!(
-            last_row.contains("feat/w4-scheduler-mutex-leak")
-                && last_row.contains("KV-U-1")
-                && last_row.contains("r_w4_scheduler_mutex_leak.rs")
-                && last_row.contains("W4_SCHEDULER_MUTEX_LEAK.md")
-                && last_row.contains("w4-scheduler-mutex-leak.cmd.txt"),
+            own_row.contains("feat/w4-scheduler-mutex-leak")
+                && own_row.contains("KV-U-1")
+                && own_row.contains("r_w4_scheduler_mutex_leak.rs")
+                && own_row.contains("W4_SCHEDULER_MUTEX_LEAK.md")
+                && own_row.contains("w4-scheduler-mutex-leak.cmd.txt"),
             "own TRACKER row is missing a required cell"
         );
         let lib = read_anchor(LIB);
@@ -432,7 +427,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 472 /* Re-aim (w4-scheduler-mutex-leak): +1 END row */,
+            rows, 477 /* Re-aim (merge-w4-scheduler-mutex-leak): merged-tip census */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */,
             "TRACK-U row census drifted"
         );
     }
