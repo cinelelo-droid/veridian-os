@@ -11184,6 +11184,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w5_sharedframe_protect_leaf", /* Re-aim (rev-w5-sharedframe-protect-leaf): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
+        "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11800,6 +11801,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w5-sharedframe-protect-leaf |", /* Re-aim (rev-w5-sharedframe-protect-leaf): review ledger row admitted sorted */
         "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
+        "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14280,3 +14282,12 @@ pub mod r_corr_w5_sharedframe_protect_leaf;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w6_sf_dma_program;
+
+// Lane `rev-w6-sf-dma-program` — hostile review of `w6-sf-dma-program`
+// @ 7d0fbf31 (PR #77): verdict REVISE — 0c/2M/0m/2n; verdict doc at
+// docs/reviews/REVIEW_W6_SF_DMA_PROGRAM.md; pins at
+// kernel/tests/r01a-host/src/r_rev_w6_sf_dma_program.rs; sidecar at
+// kernel/logs/solo-integration/rev-w6-sf-dma-program.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w6_sf_dma_program;
