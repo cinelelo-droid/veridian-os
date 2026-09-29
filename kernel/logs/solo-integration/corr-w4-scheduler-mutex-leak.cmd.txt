@@ -1,0 +1,83 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 51d94e7f (rev/w4-scheduler-mutex-leak tip; atop feat tip
+      fd006434 + the merge-w3-linux-guest-r2 integrator re-aim)
+BRANCH: corr/w4-scheduler-mutex-leak
+VERDICT: CLOSED — both REVISE findings (F-W4SML-REV-1,
+         F-W4SML-REV-2; verdict 0c/0M/0m/2n) closed on the lane's
+         own doc/pin/sidecar wording; zero production bytes.
+         F-1: the lane doc §3, the impl pin's doc comments, and the
+         impl sidecar's KV-U-1(c) line now motivate the
+         `arm_ipc_timeout` wrap honestly — the last arm-under-`q`
+         site outside an IRQ-atomic window, hardened unconditionally
+         because the class demands it (every caller is a
+         syscall/mod.rs dispatch path at IF=0 per F-22-12 —
+         IA32_FMASK masks IF, every kernel `sti` is
+         `was_enabled`-guarded — so the wrap is inert-today
+         hardening, nested-safe for any future IF=1 caller).
+         F-2: the impl pin's census comment is scoped to its
+         scheduler.rs count ("Every lock-held arm site in
+         scheduler.rs") and names the kernel-wide residual
+         (sched/mod.rs's three `test_ipc_timeout_stale_event`
+         push_timer_event-under-lock sites — benign: pre-start(),
+         SCHEDULER_ACTIVE-gated, same-hold drains). Both
+         expected-red defect pins
+         (defect_n_w4sml_rev1_if1_reachability_overclaimed,
+         defect_n_w4sml_rev2_census_comment_scope) now green.
+SCOPE: docs/tracku/W4_SCHEDULER_MUTEX_LEAK.md (§3 item 3 reworded +
+       Corrective status note); kernel/tests/r01a-host/src/
+       r_w4_scheduler_mutex_leak.rs (header + two doc comments
+       reworded — text only, pin semantics untouched);
+       kernel/logs/solo-integration/w4-scheduler-mutex-leak.cmd.txt
+       (KV-U-1(c) line corrected with a correction note);
+       docs/reviews/REVIEW_W4_SCHEDULER_MUTEX_LEAK.md (Corrective
+       addendum); docs/tracku/CORR_W4_SCHEDULER_MUTEX_LEAK.md (new);
+       pins kernel/tests/r01a-host/src/r_corr_w4_scheduler_mutex_leak.rs
+       (4 tests); lib.rs END decl + sorted MODS/ROWS; TRACK-U END row
+       (476->477) + impl/rev Evidence cells. Zero production bytes —
+       kernel/src/sched/scheduler.rs untouched.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os,
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+  No QEMU leg on this lane — wording/evidence corrections only;
+  the fix they describe was already verified live by feat+rev
+  (both serials + gdb trail).
+
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+      cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    tail: test result: FAILED. 7113 passed; 56 failed; 19 ignored;
+      0 measured; 0 filtered out — every failure is the batched
+      lane-head census-drift class: rows 476->477 asserts, the two
+      own-END-row cell checks (r_w4 + r_rev_w4, last row now this
+      lane's), the pre-existing +25th-fn_body slicer census, and the
+      5 cross-file chain asserts + r_ts2_r2_corr cell awaiting the
+      integrator's post-merge re-aim (all present at the rev base's
+      own gate tail). The 2 expected-red defect pins flipped green;
+      this lane's 4 corr pins green.
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+    tail: PASS (bound proof @ 255f702b66f4) (amendment-backed
+      drift): 13 drifted row(s) covered by 3 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 255f702b66f4 — provenance walk empty
+      PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+  kernel check:
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+    tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 13.74s (545 warnings — preexisting lint/warning set,
+      zero errors)
+
+CENSUS: TRACK-U `| ` rows 477 (476 + this lane's END row);
+  MODS + ROWS sorted inserts +
+  `pub mod r_corr_w4_scheduler_mutex_leak;` at lib.rs END;
+  indent-aware slicer census unchanged (this pin carries none —
+  wording pins only).
+
+MERGE-ORDER DISCLOSURE: the rev pin's `rows == 476` census cell and
+  the w4 impl pin's `rows == 472` cell drift +1 on this head (the
+  batched lane-head census class — the integrator's post-merge
+  re-aim ritual owns them); the two defect_* pins flip green by
+  evidence text, not pin edits.

@@ -6,6 +6,15 @@ by lane `w3-linux-guest-r2` — its write-up at
 `docs/tracku/W3_LINUX_GUEST_R2.md` and PR #53 contain the original
 parking-table evidence.
 
+**Corrective status:** `corr/w4-scheduler-mutex-leak` closes the
+REVISE (0c/0M/0m/2n) of
+`docs/reviews/REVIEW_W4_SCHEDULER_MUTEX_LEAK.md` on this doc + the
+lane's pin/sidecar wording — the §3 `arm_ipc_timeout` motivation now
+states the honest reason (inert-today hardening per F-22-12; syscall
+contexts run at IF=0, so no caller is interruptible today) and the
+impl pin's census comment is scoped to scheduler.rs. Per-finding
+detail in `docs/tracku/CORR_W4_SCHEDULER_MUTEX_LEAK.md`.
+
 ## 1. Defect
 
 Debug builds wedge at boot: the serial stops dead after
@@ -94,11 +103,18 @@ Three coupled edits, all in `kernel/src/sched/scheduler.rs`:
    and the deferred sweep keeps its cadence on the next successful
    tick.
 
-3. **`arm_ipc_timeout` — IRQ-atomic hold.** The only other
-   arm-under-`q` site reachable at IF=1 (a syscall context):
+3. **`arm_ipc_timeout` — IRQ-atomic hold.** The last remaining
+   arm-under-`q` site outside an IRQ-atomic window:
    `push_timer_event` can re-program the LAPIC while `q` is held
-   (and a `THREADS[idx]` lock nests inside). Same
-   disable/restore discipline now wraps the whole hold.
+   (and a `THREADS[idx]` lock nests inside). Every caller is a
+   `syscall/mod.rs` dispatch path, and F-22-12 keeps the whole
+   syscall entry->exit window at IF=0 (IA32_FMASK masks IF; every
+   kernel `sti` is `was_enabled`-guarded) — no caller is
+   interruptible today, so the wrap is inert-today hardening:
+   applied unconditionally because the arm-under-hold-at-IF=1
+   class demands it, and nested-safe if a future IF=1 caller ever
+   reaches it. Same disable/restore discipline now wraps the
+   whole hold.
 
 The arm-under-hold contract is **unchanged** — `schedule_next_timer`
 still takes `&mut CoreQueue`, still stamps `last_programmed_delay`,
