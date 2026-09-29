@@ -10984,6 +10984,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_2mib", /* Re-aim (rev-w3-sharedframe-2mib): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
+        "r_rev_w3_sharedframe_protect", /* Re-aim (rev-w3-sharedframe-protect): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11574,6 +11575,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
         "| rev-w3-sharedframe-2mib |", /* Re-aim (rev-w3-sharedframe-2mib): review ledger row admitted sorted */
         "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
+        "| rev-w3-sharedframe-protect |", /* Re-aim (rev-w3-sharedframe-protect): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13685,3 +13687,20 @@ pub mod r_corr_w3_sharedframe_dma_bind;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w3_sharedframe_protect;
+
+// Re-aim (rev-w3-sharedframe-protect): hostile independent review of
+// the A-D1-4 demote-only rights door (row 78) — every claim re-derived
+// on the host model (demote algebra, page-exact selection, phys-match
+// foreign-leaf safety, WRITE cap gate, paired-record atomicity,
+// census/amendment surface) and at source. Verdict REVISE —
+// 0c/0M/1m/2n: the door manufactures `shootdown_pending` on a still-
+// present re-flagged leaf, so a retry-ACK drops BOTH paired records
+// under a live RO translation (F-W3SP-REV-1, needs corr); the paired
+// flag-rewrite discards both exact-match bools (F-2); reserved-typed
+// narration still names armed row 78 (F-3). Pins at
+// kernel/tests/r01a-host/src/r_rev_w3_sharedframe_protect.rs; doc at
+// docs/reviews/REVIEW_W3_SHAREDFRAME_PROTECT.md; sidecar at
+// kernel/logs/solo-integration/rev-w3-sharedframe-protect.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w3_sharedframe_protect;
