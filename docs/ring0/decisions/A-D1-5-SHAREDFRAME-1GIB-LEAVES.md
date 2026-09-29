@@ -57,7 +57,10 @@ than having the kernel surprise-install 262144 pages behind a
   refuses. The Frame retype gate (`SYS_RETYPE`,
   `validate_retype_request`) admits `size_bits == 30` so callers can
   mint the backing object — the same pattern A-D1-2 used for the
-  2 MiB class.
+  2 MiB class. Disclosed **production-latent** (see *Out of
+  scope*): no served door today commits the >4 KiB non-UC interval
+  the resolve consult would need, so the gate can be minted but not
+  yet landed behind a leaf.
 - `SHAREDFRAME_MAX_PAGES` lifts `1024 → 524288` (2 GiB): the
   smallest bound that keeps the `page_index + 262144 <= len_pages`
   formula meaningful for an interior leaf (a 262144-page bound
@@ -145,7 +148,7 @@ than having the kernel surprise-install 262144 pages behind a
 | 81 `SYS_SHAREDFRAME_DERIVE` | `len_pages` bound | **extended** — the delegated-window ceiling lifts 1024 → 524288 pages; previously-refused spans now serve, arg fields identical |
 | 81 `SYS_SHAREDFRAME_DERIVE`, 83 `SYS_SHAREDFRAME_UNMAP` | every other field | **unchanged** |
 | 67–69, 72, 78–79 reserved rows | — | **unchanged** |
-| `arms = 81`, `members = 84`, `match-sites = 1` | dispatch census | **unchanged** — a field-value extension, not a new dispatch member |
+| `arms = 82`, `members = 84`, `match-sites = 1` | dispatch census | **unchanged** — a field-value extension, not a new dispatch member |
 | `SYS_RETYPE` Frame `size_bits` alphabet | 12/21 | **extended** — 12/21/30; same door, same arg |
 | every other row | arg/out/error/authority | **unchanged** |
 
@@ -163,6 +166,20 @@ than having the kernel surprise-install 262144 pages behind a
 - A revoke/partial-granularity consult finer than a whole leaf —
   sweeps drop records keyed at the leaf base only.
 - DMA-domain binding of installed leaves (unchanged from A-D1-1).
+- The gigantic leg's backing gate is **production-latent** today:
+  every served commit path into `gmem.mappings` is 4 KiB-granular
+  (`gmem_map` plants `map_4k`, `gmem_map_range` refuses
+  `size_bits != FRAME_OBJECT_SIZE_BITS_4K` per slot, `map_iomem`
+  commits UC intervals the resolver skips), so no served door can
+  mint the >4 KiB non-UC interval `resolve(gpa)` would need to
+  return a 1 GiB frame's `phys_base` — PMM disjointness likewise
+  keeps any 4 KiB interval's `hpa_base` from equalling it. The leg
+  is refusable but not yet installable through production doors;
+  only the host model exercises it (`gmem.map_range` direct,
+  bypassing the 4 KiB doors) — the identical staged shape
+  A-D1-2's 2 MiB leg carries. The retype alphabet's `30` class is
+  mintable today but cannot land behind a leaf until a
+  large-frame commit path exists.
 
 ## Disposition
 

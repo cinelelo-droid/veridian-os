@@ -7050,7 +7050,7 @@ impl CapabilitySpace {
         // coverage — every 4 KiB page of the span must be backed by a
         // non-UC interval NOW (a UC interval is a claim-minted IoMem
         // page — MMIO windows stay out of this slice; a hole derives a
-        // window that could only fail at map time). Bounded: ≤1024 pages
+        // window that could only fail at map time). Bounded: ≤524288 pages
         // × interval count.
         let gmem = self
             .gmem_object(gmem_cap.object_ref)
@@ -7390,7 +7390,7 @@ impl CapabilitySpace {
             if domain
                 .mappings
                 .iter()
-                .any(|m| m.iova < gpa + 4096 && gpa < m.iova + m.len)
+                .any(|m| m.iova < gpa + leaf_size && gpa < m.iova + m.len)
             {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain iova overlap",
@@ -7465,17 +7465,17 @@ impl CapabilitySpace {
             ));
         }
         // A-D1-3: a bound window's install plants the domain-side
-        // `DmaMapping` (iova = installed GPA, perms = the install's
+        // `DmaMapping` (iova = installed GPA, len = `leaf_size` —
+        // the leaf's DMA-visible span, perms = the install's
         // effective rights — READ always, WRITE only when
         // `FRAME_MAP_WRITE` armed the PTE) plus its `dma_ref_count`
         // inside the same hold — the window's sweeps release it from
         // `drop_shared_install_records`, and the domain's own free
         // sweeps it from its side, after which the stale install
-        // record matches nothing and drops clean. The perms
-        // translation is `dma_domain_map`'s `perms ⊆ cap rights`
-        // discipline transposed: the door already refused
-        // `FRAME_MAP_WRITE` without sf-cap WRITE, so the planted row
-        // never exceeds the authority the installer presented.
+        // record matches nothing and drops clean. The planted row
+        // never exceeds the authority the installer presented
+        // (`perms ⊆ cap rights` discipline transposed from
+        // `dma_domain_map`).
         let dma_install = if let Some(domain_handle) = bound_domain {
             let mut perms = crate::dma_domain::DMA_PERM_READ;
             if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
@@ -7484,7 +7484,7 @@ impl CapabilitySpace {
             let mapping = crate::dma_domain::DmaMapping {
                 iova: gpa,
                 frame_ref: frame_handle.id,
-                len: 4096,
+                len: leaf_size,
                 perms,
             };
             let mut claim_binding = None;

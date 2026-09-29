@@ -1,6 +1,8 @@
 # W4 lane: SharedFrame 1 GiB-backed window installs (A-D1-5)
 
 Lane `feat/w4-sharedframe-1gib`, base `wave1/integration` @ `255f702b`.
+REVISE `0c/0M/0m/5n` (`rev/w4-sharedframe-1gib`) — all five findings
+closed at `corr/w4-sharedframe-1gib`.
 
 ## Problem
 
@@ -61,6 +63,11 @@ reserved.
   of it (`GIGANTIC_TRANSLATIONS`, `map_gigantic_page`, interior
   refusals in `map_page`/`map_huge_page`, whole-leaf
   unmap/destroy/reset).
+- A bound window's install plants the domain-side `DmaMapping` at
+  `len = leaf_size` and overlap-probes the full leaf extent
+  (corrective re-aim corr-w4-sharedframe-1gib — the claim row
+  covers every page a leaf install makes DMA-translatable, not one
+  4 KiB seed).
 
 ## Before/after pins
 
@@ -96,3 +103,19 @@ UC/IoMem-backed extents; nested/shadow sharing; a
 protect/reprotect consult on a gigantic install (the protect door
 is page-exact); a revoke consult finer than a whole leaf;
 DMA-domain binding of installs.
+
+## Production-latent backing gate (disclosed)
+
+The gigantic leg's backing gate — `phys_base` of a live 1 GiB
+`FrameObject` (`size_bits == 30`) — is **production-latent** today:
+every served commit path into `gmem.mappings` is 4 KiB-granular
+(`gmem_map` plants `map_4k`, `gmem_map_range` refuses
+`size_bits != FRAME_OBJECT_SIZE_BITS_4K` per slot, `map_iomem`
+commits UC intervals the resolver skips), so no served door can
+mint the >4 KiB non-UC interval `resolve(gpa)` would need to
+return a 1 GiB frame's `phys_base`. The leg is refusable but not
+yet installable through production doors — only the host model
+exercises it (`gmem.map_range` direct, bypassing the 4 KiB
+doors); the identical staged shape A-D1-2's 2 MiB leg carries.
+The retype alphabet's `30` class is mintable today but cannot
+land behind a leaf until a large-frame commit path exists.

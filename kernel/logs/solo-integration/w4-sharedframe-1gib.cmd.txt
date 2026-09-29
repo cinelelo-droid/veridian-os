@@ -32,7 +32,7 @@ SCOPE: kernel/src/mm/vmm.rs (map_gigantic_page + PDPT-PS translate/
        docs/ring0/ABI-FREEZE-1.0.md (§13 row), docs/ring0/
        R0_E1_RING3_ABI_CONTRACT.md (deferred-ledger re-scope),
        conformance/abi-freeze-1.0.manifest.txt (rebaked via --amend;
-       arms/members unchanged at 81/84 — field-value extension),
+       arms/members unchanged at 82/84 — field-value extension),
        host lib.rs (MODS/ROWS/END decl + GIGANTIC_TRANSLATIONS +
        map_gigantic_page/map_page/map_huge_page/translate/unmap/
        destroy/reset model parity + GIGANTIC_PAGE_SIZE mirror),
@@ -56,3 +56,35 @@ GATES:
 (verbatim tails appended below)
 
 --- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w4_sharedframe_1gib::tests::gigantic_install_commits_one_pdpt_leaf_and_dual_records ... ok
+  test r_w4_sharedframe_1gib::tests::gigantic_extent_must_be_contiguous_and_non_uc ... ok
+  test r_w4_sharedframe_1gib::tests::gigantic_leaf_collisions_refuse_clean ... ok
+  test r_w4_sharedframe_1gib::tests::gigantic_install_refusal_shapes ... ok
+  test r_w4_sharedframe_1gib::tests::derive_bound_lifts_1024_to_524288 ... ok
+  test r_w4_sharedframe_1gib::tests::amendment_record_and_manifest ... ok
+  test r_w4_sharedframe_1gib::tests::evidence_and_bookkeeping ... ok
+  test r_w4_sharedframe_1gib::tests::tracker_census ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev1_dma_claim_undercovers_leaf ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev2_derive_bound_doc_stale ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev3_manifest_arms_cell ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev4_production_latency_undisclosed ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev5_sidecar_tails_empty ... ok
+  test r_rev_w4_sharedframe_1gib::tests::evidence_and_bookkeeping ... ok
+  test result: ok. 7152 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (corr-head re-aims applied across sibling pins: TRACK-U `| `
+   census 472/473 -> 474 (+1 corr END row), indent-aware slicer
+   census 23 -> 25 (+rev-w4 +corr-w4 slicers), r_rev_w4_sharedframe_1gib
+   A-D1-5 content-hash needle -> sha256:6ee79f90ac4bc023 — all
+   `Re-aim (corr-w4-sharedframe-1gib)` marked; defect pins green via
+   the corr head's source/doc/evidence fixes)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit fdb9a8c7e35c — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+  (warnings only — 543 preexisting)

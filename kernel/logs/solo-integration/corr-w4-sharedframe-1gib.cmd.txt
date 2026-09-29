@@ -1,0 +1,139 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 887b6036 (rev/w4-sharedframe-1gib tip; lane head fdb9a8c7 =
+      feat/w4-sharedframe-1gib tip; base 255f702b =
+      origin/wave1/integration at branch point)
+BRANCH: corr/w4-sharedframe-1gib
+VERDICT: CLOSED — rev/w4-sharedframe-1gib's REVISE 0c/0M/0m/5n all
+         fixed at source/doc/evidence.
+         F-W4SF1G-REV-1 (n): bound-domain claim row leaf-sized —
+         sharedframe_map's bound leg plants
+         DmaMapping{ iova: gpa, frame_ref, len: leaf_size, perms }
+         and the overlap probe spans gpa + leaf_size (was a 4 KiB
+         seed + 4 KiB probe), so the ledger's non-overlap invariant
+         covers every page a leaf install makes DMA-translatable.
+         F-W4SF1G-REV-2 (n): sharedframe_derive coverage-loop
+         comment re-aimed Bounded: ≤1024 -> ≤524288 pages (the real
+         SHAREDFRAME_MAX_PAGES bound).
+         F-W4SF1G-REV-3 (n): w4 lane surfaces name the live census —
+         w4-sharedframe-1gib-corr §13 record-class errata row filed
+         ahead of the verbatim stale record (committed amendment
+         rows are immutable under the gate), A-D1-5 cell reads
+         arms = 82, lane sidecar reads 82/84, manifest rebaked via
+         the gated --amend regen under the corr marker.
+         F-W4SF1G-REV-4 (n): production-latent backing gate
+         disclosed in the lane doc + freeze decision text — every
+         served gmem commit path is 4 KiB-granular (gmem_map
+         map_4k, gmem_map_range size_bits != 4K refusal,
+         map_iomem UC intervals the resolver skips), so
+         size_bits == 30 is refusable but not installable outside
+         the host model.
+         F-W4SF1G-REV-5 (n): the lane sidecar's
+         --- verbatim tails --- section carries the real gate
+         output.
+SCOPE: kernel/src/cap/space.rs (production — leaf-sized claim row +
+       probe + derive-bound comment; same-line edits, LoC-neutral),
+       pins kernel/tests/r01a-host/src/r_corr_w4_sharedframe_1gib.rs,
+       lib.rs END decl + sorted MODS/ROWS, TRACK-U END row (473->474)
+       + impl/rev Evidence cells, docs/ring0/ABI-FREEZE-1.0.md §13
+       errata row, docs/ring0/decisions/A-D1-5-SHAREDFRAME-1GIB-
+       LEAVES.md (census cell + latency disclosure), conformance/
+       abi-freeze-1.0.manifest.txt (gated --amend rebake), docs/
+       tracku/W4_SHAREDFRAME_1GIB.md (status + claim-row + latency),
+       docs/tracku/CORR_W4_SHAREDFRAME_1GIB.md, review addendum in
+       docs/reviews/REVIEW_W4_SHAREDFRAME_1GIB.md, rev pin re-aims
+       (A-D1-5 hash needle + TRACK-U census), lane sidecar census
+       cell + verbatim tails, this sidecar, sibling lane-head census
+       cells re-aimed in place (Re-aim (corr-w4-sharedframe-1gib)
+       markers). ABI drift: one §13 record-class errata row + the
+       A-D1-5 content-hash row — covered by the corr marker.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os,
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+
+FIX SECTIONS:
+  F-W4SF1G-REV-1: space.rs sharedframe_map — DmaMapping literal
+    len: 4096 -> len: leaf_size; bound-domain overlap probe
+    m.iova < gpa + 4096 -> m.iova < gpa + leaf_size.
+  F-W4SF1G-REV-2: space.rs sharedframe_derive — comment
+    Bounded: ≤1024 pages -> Bounded: ≤524288 pages.
+  F-W4SF1G-REV-3: ABI-FREEZE-1.0.md §13 errata row
+    w4-sharedframe-1gib-corr ahead of the verbatim w4 record;
+    A-D1-5-SHAREDFRAME-1GIB-LEAVES.md census cell arms = 81 ->
+    arms = 82; w4-sharedframe-1gib.cmd.txt 81/84 -> 82/84;
+    manifest rebaked via tools/freeze_manifest.py --amend.
+  F-W4SF1G-REV-4: W4_SHAREDFRAME_1GIB.md + A-D1-5 — production-
+    latent backing-gate disclosure (served commit paths are all
+    4 KiB-granular; size_bits == 30 mintable but not installable
+    outside the host model).
+  F-W4SF1G-REV-5: w4-sharedframe-1gib.cmd.txt tails — real gate
+    output appended.
+
+PINS: kernel/tests/r01a-host/src/r_corr_w4_sharedframe_1gib.rs —
+  f1_bound_domain_claim_row_leaf_sized,
+  f2_derive_bound_comment_reaimed, f3_lane_rows_name_live_census,
+  f4_production_latency_disclosed, f5_sidecar_tails_present,
+  review_addendum_records_closure, evidence_and_bookkeeping (7
+  tests). Expected-red rev pins all green:
+  defect_n_w4sf1g_rev1_dma_claim_undercovers_leaf,
+  defect_n_w4sf1g_rev2_derive_bound_doc_stale,
+  defect_n_w4sf1g_rev3_manifest_arms_cell,
+  defect_n_w4sf1g_rev4_production_latency_undisclosed,
+  defect_n_w4sf1g_rev5_sidecar_tails_empty. Rev pin re-aims:
+  A-D1-5 content-hash needle -> sha256:6ee79f90ac4bc023; TRACK-U
+  census cells 473 -> 474.
+
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+      cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+  kernel check:
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+
+CENSUS: TRACK-U `| ` rows 474 (473 + this lane's END row; impl/rev
+  Evidence cells amended in place); kernel/src recount unchanged —
+  same-line space.rs edits (153_318); MODS + ROWS sorted inserts +
+  `pub mod r_corr_w4_sharedframe_1gib;` at lib.rs END.
+
+MERGE-ORDER DISCLOSURE: expected-red rev pins flipped green by the
+  source/doc/evidence fixes; the rev pin's stale cells (A-D1-5
+  content hash, TRACK-U census) and the batched lane-head
+  `| `-row/slicer census cells are re-aimed in place with
+  Re-aim (corr-w4-sharedframe-1gib) markers; the integrator's
+  landing order does not change any of these cells — the kernel
+  diff is confined to cap/space.rs same-line edits and the only
+  ABI-surface drift is the record-class errata + decision-file
+  hash covered by the corr §13 marker.
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_corr_w4_sharedframe_1gib::tests::f1_bound_domain_claim_row_leaf_sized ... ok
+  test r_corr_w4_sharedframe_1gib::tests::f2_derive_bound_comment_reaimed ... ok
+  test r_corr_w4_sharedframe_1gib::tests::f3_lane_rows_name_live_census ... ok
+  test r_corr_w4_sharedframe_1gib::tests::f4_production_latency_disclosed ... ok
+  test r_corr_w4_sharedframe_1gib::tests::f5_sidecar_tails_present ... ok
+  test r_corr_w4_sharedframe_1gib::tests::review_addendum_records_closure ... ok
+  test r_corr_w4_sharedframe_1gib::tests::evidence_and_bookkeeping ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev1_dma_claim_undercovers_leaf ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev2_derive_bound_doc_stale ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev3_manifest_arms_cell ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev4_production_latency_undisclosed ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev5_sidecar_tails_empty ... ok
+  test result: ok. 7152 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (corr-head re-aims applied across sibling pins: TRACK-U `| `
+   census 472/473 -> 474 (+1 corr END row), indent-aware slicer
+   census 23 -> 25 (+rev-w4 +corr-w4 slicers), r_rev_w4_sharedframe_1gib
+   A-D1-5 content-hash needle -> sha256:6ee79f90ac4bc023 — all
+   `Re-aim (corr-w4-sharedframe-1gib)` marked)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit fdb9a8c7e35c — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+  (warnings only — 543 preexisting)
