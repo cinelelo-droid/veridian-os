@@ -11114,6 +11114,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w3_linux_guest_r2", /* this lane's review pin mod admitted sorted */
         "r_rev_w4_scheduler_mutex_leak", /* Re-aim (rev-w4-scheduler-mutex-leak): review pin mod admitted sorted */
         "r_rev_w4_sharedframe_1gib", /* Re-aim (rev-w4-sharedframe-1gib): review pin mod admitted sorted */
+        "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11716,6 +11717,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w3-linux-guest-r2 |", /* this lane's review ledger row admitted sorted */
         "| rev-w4-scheduler-mutex-leak |", /* Re-aim (rev-w4-scheduler-mutex-leak): review ledger row admitted sorted */
         "| rev-w4-sharedframe-1gib |", /* Re-aim (rev-w4-sharedframe-1gib): review ledger row admitted sorted */
+        "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14018,3 +14020,21 @@ pub mod r_corr_w4_sharedframe_1gib;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w5_sharedframe_nested;
+
+// Re-aim (rev-w5-sharedframe-nested): hostile independent review of the
+// w5-sharedframe-nested lane @ FEAT head d804984b (PR #66 →
+// wave1/integration), read-only on production files and the lane's own
+// files. Verdict REVISE — 0c/0M/0m/4n: R0_14 cap//syscall/ cluster
+// census misattributed (+57 applied to cap/ where space.rs grew +54,
+// syscall/'s +3 never re-aimed); the generation-exact bound-gmem
+// re-check carries no behavioral pin (gmem-death/recycle under a live
+// parent window now exercised here — empty-slot AND generation-mismatch
+// arms both refuse GmemNotFound); src_cptr lookup miss conflates into
+// GmemNotFound; amendment + lane doc overclaim PROTECT demotion mints
+// reduced children (PROTECT demotes installs, never cap.rights).
+// Pins at kernel/tests/r01a-host/src/r_rev_w5_sharedframe_nested.rs;
+// doc at docs/reviews/REVIEW_W5_SHAREDFRAME_NESTED.md; sidecar at
+// kernel/logs/solo-integration/rev-w5-sharedframe-nested.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w5_sharedframe_nested;
