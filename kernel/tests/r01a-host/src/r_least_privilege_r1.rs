@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn residual_census_is_29_and_sums() {
         let space = read_anchor(CAP_SPACE);
-        assert_eq!(space.matches("CapRights::ALL").count(), 14, /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */ "space.rs census");
+        assert_eq!(space.matches("CapRights::ALL").count(), 15, /* Re-aim (w4-sharedframe-1gib): +1 — test_create_frame_1g */ /* Re-aim (w3-sharedframe-2mib): +1 — test_create_frame_2m carries ALL rights like test_create_frame */ "space.rs census");
         let caps = read_anchor(CAPABILITY);
         assert_eq!(caps.matches("CapRights::ALL").count(), 3, "capability.rs census");
         let cm = read_anchor(CAP_MOD);

@@ -923,7 +923,8 @@ pub fn vm_derive_gmem(vm_cptr: u64, dest_slot: u64) -> Result<(), u64> {
 /// child of a GRANT-held `GuestMemory` cap, installed at `dest_slot` of
 /// `dest_cnode_cptr` (0 = caller's root CNode). The window
 /// `[gpa_base, gpa_base + len_pages * 4096)` must lie wholly inside the
-/// bound gmem's committed guest-RAM coverage; `len_pages` is 1..=1024,
+/// bound gmem's committed guest-RAM coverage; `len_pages` is 1..=524288
+/// (A-D1-5 lifted the 1024 bound so a 1 GiB leaf's extent fits),
 /// `gpa_base` 4 KiB-aligned. No HPA is pinned — resolution happens per
 /// page at `sharedframe_map`.
 #[inline(always)]
@@ -961,7 +962,12 @@ pub fn sharedframe_derive(
 /// `map_flags | SHAREDFRAME_MAP_HUGE` installs ONE 2 MiB PD-PS leaf
 /// instead — 2 MiB-aligned window position and `user_vaddr`, the
 /// whole 512-page extent inside the window and contiguously backed
-/// by non-UC guest-RAM resolving to a live 2 MiB `FrameObject`.
+/// by non-UC guest-RAM resolving to a live 2 MiB `FrameObject`. A-D1-5:
+/// `map_flags | SHAREDFRAME_MAP_1G` installs ONE 1 GiB PDPT-PS leaf —
+/// 1 GiB-aligned window position and `user_vaddr`, the whole
+/// 262144-page extent inside the window and contiguously backed by
+/// non-UC guest-RAM resolving to a live 1 GiB `FrameObject`; the two
+/// leaf-size flags are mutually exclusive.
 #[inline(always)]
 pub fn sharedframe_map(
     sf_cptr: u64,
