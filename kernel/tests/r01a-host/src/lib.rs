@@ -11128,6 +11128,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w3_sharedframe_dma_bind", /* Re-aim (w3-sharedframe-dma-bind): lane pin mod admitted sorted */
         "r_w3_sharedframe_protect", /* Re-aim (w3-sharedframe-protect): this lane's pin mod admitted sorted */
         "r_w3_linux_guest_r2", /* this lane's pin mod admitted sorted */
+        "r_w4_vcpu_sregs_live_write", /* this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11672,6 +11673,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w3-sharedframe-dma-bind |", /* Re-aim (w3-sharedframe-dma-bind): this lane's ledger row admitted sorted */
         "| w3-sharedframe-protect |", /* this lane's ledger row admitted sorted */
         "| w3-linux-guest-r2 |", /* this lane's ledger row admitted sorted */
+        "| w4-vcpu-sregs-live-write |", /* this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -13774,3 +13776,23 @@ pub mod r_rev_w3_linux_guest_r2;
 // END — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_corr_w3_linux_guest_r2;
+
+// Lane `feat/w4-vcpu-sregs-live-write` — SYS_VCPU_SREGS live-write
+// gap closure, verdict verified-complete: OP_WRITE already lands on
+// the staged image + dirty bitmap and the next real entry's resume
+// arm applies only the dirty set (parked-window write shape — run()
+// holds the latch across the whole in-flight span, so a mid-flight
+// write is inexpressible; VcpuNotParked is the typed backstop;
+// SREG_VMCS_FIELDS is guest-only so host fields stay unreachable).
+// Deliverable: the missing K-class evidence leg — mid-run ds.base
+// 0x4000->0xc000 rode through two KICK-consume runs and applied at
+// the post-kick vmresume (1 door field applied), shifting the
+// zeros-tail fault to EPT_VIOLATION p0=0xc000 under nested-VMX KVM.
+// vmm_smoke carrier + runner are the only code deltas; kernel
+// production bytes zero. Pins at
+// kernel/tests/r01a-host/src/r_w4_vcpu_sregs_live_write.rs; sidecar
+// at kernel/logs/solo-integration/w4-vcpu-sregs-live-write.cmd.txt;
+// doc at docs/tracku/W4_VCPU_SREGS_LIVE_WRITE.md. Decl appended at
+// END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w4_vcpu_sregs_live_write;
