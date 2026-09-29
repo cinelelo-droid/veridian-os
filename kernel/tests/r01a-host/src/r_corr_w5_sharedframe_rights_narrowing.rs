@@ -621,7 +621,7 @@ mod tests {
             .find(|line| line.starts_with("| corr-w5-sharedframe-rights-narrowing |"))
             .expect("corr row");
         assert!(
-            own_row.contains("153,873") && own_row.contains("covering-leaf"),
+            own_row.contains("155,060") && own_row.contains("covering-leaf"),
             "corr row lost the fix names"
         );
         let impl_row = ledger
@@ -658,7 +658,7 @@ mod tests {
         // corr arm as provenance (the tip's live arm stays first per
         // merge convention).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"153_873\""),
+            lib.contains("\"recount:kernel_loc\" => \"155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */\""),
             "kernel_loc corr arm missing"
         );
         let doc = read_anchor(R0_14_MD);
@@ -702,7 +702,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */,
+            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

@@ -32,15 +32,21 @@ pub const CDT_NONE: CdtNodeId = u32::MAX;
 /// measured under the full U4/U5/U6 fabric. `CdtEntry` is 20 B
 /// (4×u32 + 2×bool) so the arena is `20·N + 16` bytes in `.data`
 /// (const non-zero init — costs image AND resident RAM); `revoke()`'s
-/// two worklists are `8·N` bytes on the caller's kernel stack
-/// (thread stacks are `STACK_SIZE = 128 KiB`; no guard pages).
+/// two worklists are `4·N` bytes on the caller's kernel stack — the
+/// W4 redesign took them from `[u32; N]` to `[u16; N]` (node ids are
+/// < u16::MAX for every N this arena can express; thread stacks are
+/// `STACK_SIZE = 128 KiB`; no guard pages).
 ///
 ///   * `N=2048`: arena 40,976 B; worklists 16 KiB (12.5% of stack).
-///   * `N=4096`: arena 81,936 B; worklists 32 KiB — the largest raise
-///     whose stack cost stays in the same margin class.
-///   * `N=8192`: worklists 64 KiB — half the thread stack in one
-///     frame; unsafe to claim without guard pages.
-///   * `N=16384`: worklists = 128 KiB — the whole stack; impossible.
+///   * `N=4096`: arena 81,936 B; worklists 16 KiB.
+///   * `N=6144`: arena 122,896 B; worklists 24 KiB — the raise the
+///     payload-window consumer prices.
+///   * `N=8192`: worklists 32 KiB — the u16 worklists' quarter-stack
+///     ceiling; the next raise needs a different worklist or guards.
+///   * `N=16384`: worklists = 64 KiB — half the stack; impossible.
+///
+/// (Pre-redesign arithmetic for the same margins at `8·N`: N=4096 was
+/// the largest raise, 8192 would already have broken the bound.)
 ///
 /// Measured demand (u5-g10-measure TCG leg): ~484 nodes sustained,
 /// ~554 peak with the transient demand-paging thread, ~10-13 per
@@ -53,9 +59,33 @@ pub const CDT_NONE: CdtNodeId = u32::MAX;
 /// evidence ran under the old monolithic fabric whose dominant
 /// consumer was the assistant's 4 KiB-granularity grant (the 5 MiB
 /// declared grant ≈ 1,281 nodes); the hugepage ruling cut that to
-/// 49. 2048 is the honest bound; a raise buys no reachable
-/// capability.
-pub const MAX_CDT_NODES: usize = 2048;
+/// 49.
+///
+/// W4 (KI-2): the payload-window consumer is the first arena-bound
+/// draw — staging the 9.85 MiB bzImage pair mints one Frame cap per
+/// 4 KiB page (2,723 nodes incl. the window CNode, plus the child's
+/// own objects) — past the old margin, so the arena takes the
+/// comment's own priced raise to 4,096 (+40,960 B static; revoke
+/// worklists 32 KiB ≈ a quarter of the thread stack). The guest-RAM
+/// zero legs mint at the pool's 2 MiB shape instead — this bound is
+/// why `SYS_GMEM_MAP` admits a 21-bit frame as one PD-PS leaf;
+/// per-page guest zeros at this size would want ~10.6 K nodes, past
+/// the raise the stack margin permits.
+///
+/// W4-R2: the measured whole-run demand (~3.8 K live nodes at the
+/// consumer's first mint — the staged payload plus every resident
+/// domain's objects — then ~600 more through the zero legs) still
+/// overflowed 4,096: `initrd_gpa` went leaf-aligned (~384 fewer 4 KiB
+/// frames) AND the worklists took the u16 redesign (4 B/node — the
+/// `8·N` margin class now reaches 8,192), so the arena raises to
+/// 6,144 (+40,960 B static again; worklists 24 KiB ≤ quarter-stack).
+pub const MAX_CDT_NODES: usize = 6144;
+
+// corr F-W4BZ-REV-1: the u16 worklists in `revoke()` truncate node
+// ids to u16 — the bound they rely on is enforced, not comment-
+// asserted: a raise past 65,536 fails at compile time rather than
+// silently aliasing node ids into wrong-subtree revokes.
+const _: () = assert!(MAX_CDT_NODES <= 65536);
 
 /// R-19-1: a CDT node whose generation reached `u32::MAX` is retired and
 /// never returned to the free list. `CDT_NONE` is a *node id*, not a
@@ -185,22 +215,26 @@ impl CapDerivationTree {
         // Collect all descendants in post-order (children before parents)
         // using an iterative traversal with an explicit stack.
         // We use a fixed-size worklist to avoid dynamic allocation.
-        let mut to_visit = [0u32; MAX_CDT_NODES];
-        to_visit[0] = node;
+        // W4 (KI-2): the worklists are u16 — node ids never reach
+        // `u16::MAX` while `MAX_CDT_NODES <= 65536` — halving the
+        // stack cost is the priced redesign that lets the arena reach
+        // 6,144 inside the same quarter-stack margin (G10).
+        let mut to_visit = [0u16; MAX_CDT_NODES];
+        to_visit[0] = node as u16;
         let mut to_visit_count = 1;
 
-        let mut post_order = [0u32; MAX_CDT_NODES];
+        let mut post_order = [0u16; MAX_CDT_NODES];
         let mut post_order_count = 0;
 
         while to_visit_count > 0 {
             to_visit_count -= 1;
-            let current = to_visit[to_visit_count];
+            let current = to_visit[to_visit_count] as u32;
             let cur_idx = current as usize;
             if cur_idx >= MAX_CDT_NODES || !self.nodes[cur_idx].allocated {
                 continue;
             }
             if post_order_count < MAX_CDT_NODES {
-                post_order[post_order_count] = current;
+                post_order[post_order_count] = current as u16;
                 post_order_count += 1;
             } else {
                 // F-CNODE-1-6: unreachable while `count` bounds the subtree,
@@ -221,7 +255,7 @@ impl CapDerivationTree {
                 }
                 if self.nodes[child_idx].allocated {
                     if to_visit_count < MAX_CDT_NODES {
-                        to_visit[to_visit_count] = child;
+                        to_visit[to_visit_count] = child as u16;
                         to_visit_count += 1;
                     } else {
                         // F-CNODE-1-6: same unreachable bound — a dropped
@@ -238,7 +272,7 @@ impl CapDerivationTree {
 
         // Process in reverse order (post-order: children freed before parents)
         for i in (0..post_order_count).rev() {
-            let revoked = post_order[i];
+            let revoked = post_order[i] as u32;
             let rev_idx = revoked as usize;
             if rev_idx >= MAX_CDT_NODES || !self.nodes[rev_idx].allocated {
                 continue;
@@ -321,7 +355,6 @@ impl CapDerivationTree {
         let id = self.free_head;
         let idx = id as usize;
         self.free_head = self.nodes[idx].next_sibling;
-
         // R-19-1: retire rather than wrap.
         if self.nodes[idx].generation == NODE_GEN_RETIRED {
             self.nodes[idx].allocated = true;

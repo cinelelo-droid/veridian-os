@@ -64,7 +64,13 @@ pub const MAX_IO_INTERCEPTS: usize = 64;
 /// and hpa axes coalesces into it without consuming a slot (a commit
 /// that bridges two intervals fuses all three and frees one), so bulk
 /// mapping pressure does not fill the tracker.
-pub const MAX_GMEM_MAPPINGS: usize = 16;
+/// Re-aim (W4 KI-2): the gmem window a domain can reasonably fill for
+/// a real guest grows past 16 extents — the bzImage consumer stages
+/// low-RAM artifacts, the kernel image, the zeroed init gap, and the
+/// initrd through one window CNode whose backing phys is pool-drawn
+/// (each pool boundary and authored frame splits an interval).
+/// 64 extents is the honest cap for a ~56 MiB guest RAM.
+pub const MAX_GMEM_MAPPINGS: usize = 64;
 
 /// F-VMM-1-1: the architectural guest-physical bound the NPT/EPT index
 /// machinery names — only the low 48 bits of a gpa reach the walk, so a
@@ -350,6 +356,13 @@ pub enum VcpuBackendState {
     #[cfg(feature = "hypervisor-vmx")]
     Vmx {
         vmcs: crate::arch::x86_64::vmx::Vmcs,
+        /// W4 (KI-2): the `SYS_VCPU_REGS` door image for the real VMX
+        /// arm — VMX has no VMCS-resident GPR state, so the 15 GPRs
+        /// ride a `VmExitFrame`-layout block the entry stub restores
+        /// wholesale at every vmlaunch/vmresume, and the three
+        /// VMCS-resident fields (`rip`/`rsp`/`rflags`) mirror through
+        /// vmwrite at entry and vmread post-exit.
+        regs: VmxRegsImage,
     },
     #[cfg(feature = "hypervisor-svm")]
     Svm {
@@ -812,8 +825,9 @@ impl GuestMemoryObject {
     /// own `size_bits`). Every check and the coalesce predicate below
     /// run on the same rules; `uc`/`granule_bits` only widen the
     /// merge predicate and name the leaf the backend installs in
-    /// [`Self::backend_map_range`].
-    fn map_range_typed(
+    /// [`Self::backend_map_range`]. W4 (KI-2): `pub(crate)` so the
+    /// `SYS_GMEM_MAP` door can commit a 2 MiB `Frame` as one PD-PS leaf.
+    pub(crate) fn map_range_typed(
         &mut self,
         gpa_base: u64,
         hpa_base: PhysAddr,
@@ -1598,7 +1612,7 @@ impl VcpuObject {
                     Ok(VmExit::Halt)
                 }
                 #[cfg(feature = "hypervisor-vmx")]
-                VcpuBackendState::Vmx { vmcs } => {
+                VcpuBackendState::Vmx { vmcs, regs } => {
                     // W1 (vmx-exec-kvm): the arm executes —
                     // `vmxrun::vcpu_run` runs the vmlaunch/vmresume
                     // cycle and decodes through the 41.2 contract.
@@ -1607,7 +1621,7 @@ impl VcpuObject {
                     // the r41_1 run-gate census binds that literal
                     // verbatim in this fn until the integrator's
                     // batched census re-aim lands.
-                    crate::arch::x86_64::vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs)
+                    crate::arch::x86_64::vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs, regs)
                 }
                 #[cfg(feature = "hypervisor-svm")]
                 VcpuBackendState::Svm { vmcb, asid, frame } => {
@@ -1767,7 +1781,7 @@ impl VcpuObject {
                 Ok(())
             }
             #[cfg(feature = "hypervisor-vmx")]
-            VcpuBackendState::Vmx { vmcs } => {
+            VcpuBackendState::Vmx { vmcs, .. } => {
                 // §9.6: `vmclear` on the VMCS physical address.
                 // `vmclear_instruction` is a real instruction and may fail
                 // with an invalid-operand condition; in A4, on failure we
@@ -2021,7 +2035,10 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
         VmBackendState::Vmx { caps } => {
             let vmcs = crate::arch::x86_64::vmx::Vmcs::new(caps.revision_id)
                 .map_err(|_| VmmError::OutOfMemory("vmcs page"))?;
-            Ok(VcpuBackendState::Vmx { vmcs })
+            Ok(VcpuBackendState::Vmx {
+                vmcs,
+                regs: VmxRegsImage::new(),
+            })
         }
         #[allow(unreachable_patterns)]
         _ => Err(VmmError::BackendNotCompiled("backend for vcpu state")),
@@ -2742,6 +2759,106 @@ impl VcpuReg {
     }
 }
 
+/// W4 (KI-2): the VMX register-door image — the `SYS_VCPU_REGS`
+/// door's guest register file on the real-VMX arm. The 15 GPRs live
+/// in a `VmExitFrame`-layout block because the launch/resume stubs
+/// restore that block wholesale and VMX keeps no VMCS-resident GPR
+/// state; the three VMCS-resident fields (`rip`, `rsp`, `rflags`)
+/// mirror the last-applied state — the run arm writes the trio into
+/// the VMCS before every entry and reads the post-exit truth back.
+/// `VcpuReg::Nrip` reads answer the parked `rip`: the arm's
+/// `advance_guest_rip` already folded the consumed instruction in, so
+/// the post-exit RIP IS the next instruction.
+///
+/// Door writes land in the image and apply at the next entry — the
+/// whole image is always written (the post-exit sync keeps it equal
+/// to hardware truth, so an unconditional write is equivalent to a
+/// dirty-tracked one without the bitmap).
+#[cfg(feature = "hypervisor-vmx")]
+#[derive(Debug)]
+pub struct VmxRegsImage {
+    /// The 15 guest GPRs in `VmExitFrame` layout — the entry stubs
+    /// load this block verbatim, so every entry restores all 15.
+    pub frame: crate::arch::x86_64::vmx::VmExitFrame,
+    /// Door-visible guest RIP — applied to `GUEST_RIP` at entry.
+    pub rip: u64,
+    /// Door-visible guest RSP — applied to `GUEST_RSP` at entry.
+    pub rsp: u64,
+    /// Door-visible RFLAGS — applied to `GUEST_RFLAGS` at entry.
+    pub rflags: u64,
+}
+
+#[cfg(feature = "hypervisor-vmx")]
+impl VmxRegsImage {
+    /// The create image — the literal-zero entry posture the W1 arm
+    /// launched with (zero GPRs, `RIP = RSP = 0`, reserved-bit
+    /// RFLAGS), so a vCPU that never saw a door write enters exactly
+    /// as before.
+    pub const fn new() -> Self {
+        Self {
+            frame: crate::arch::x86_64::vmx::VmExitFrame::zeroed(),
+            rip: 0,
+            rsp: 0,
+            rflags: VM_GUEST_RFLAGS_RESERVED,
+        }
+    }
+
+    /// One door read — `Nrip` answers the parked RIP (the run arm's
+    /// post-exit advance already made it the next instruction).
+    pub fn get(&self, reg: VcpuReg) -> u64 {
+        match reg {
+            VcpuReg::Rax => self.frame.rax,
+            VcpuReg::Rbx => self.frame.rbx,
+            VcpuReg::Rcx => self.frame.rcx,
+            VcpuReg::Rdx => self.frame.rdx,
+            VcpuReg::Rsi => self.frame.rsi,
+            VcpuReg::Rdi => self.frame.rdi,
+            VcpuReg::Rbp => self.frame.rbp,
+            VcpuReg::R8 => self.frame.r8,
+            VcpuReg::R9 => self.frame.r9,
+            VcpuReg::R10 => self.frame.r10,
+            VcpuReg::R11 => self.frame.r11,
+            VcpuReg::R12 => self.frame.r12,
+            VcpuReg::R13 => self.frame.r13,
+            VcpuReg::R14 => self.frame.r14,
+            VcpuReg::R15 => self.frame.r15,
+            VcpuReg::Rsp => self.rsp,
+            VcpuReg::Rip => self.rip,
+            VcpuReg::Rflags => self.rflags,
+            VcpuReg::Nrip => self.rip,
+        }
+    }
+
+    /// One door write — the 15 GPRs land in the restore block; the
+    /// VMCS-resident trio is applied to the loaded VMCS at the next
+    /// entry. `Nrip` is typed read-only at the door before dispatch.
+    pub fn set(&mut self, reg: VcpuReg, value: u64) {
+        match reg {
+            VcpuReg::Rax => self.frame.rax = value,
+            VcpuReg::Rbx => self.frame.rbx = value,
+            VcpuReg::Rcx => self.frame.rcx = value,
+            VcpuReg::Rdx => self.frame.rdx = value,
+            VcpuReg::Rsi => self.frame.rsi = value,
+            VcpuReg::Rdi => self.frame.rdi = value,
+            VcpuReg::Rbp => self.frame.rbp = value,
+            VcpuReg::R8 => self.frame.r8 = value,
+            VcpuReg::R9 => self.frame.r9 = value,
+            VcpuReg::R10 => self.frame.r10 = value,
+            VcpuReg::R11 => self.frame.r11 = value,
+            VcpuReg::R12 => self.frame.r12 = value,
+            VcpuReg::R13 => self.frame.r13 = value,
+            VcpuReg::R14 => self.frame.r14 = value,
+            VcpuReg::R15 => self.frame.r15 = value,
+            VcpuReg::Rsp => self.rsp = value,
+            VcpuReg::Rip => self.rip = value,
+            VcpuReg::Rflags => self.rflags = value,
+            // The door-level check refuses NRIP before dispatch; kept
+            // for totality.
+            VcpuReg::Nrip => {}
+        }
+    }
+}
+
 /// One slot per allocated sreg-id — `VCPU_SREG_END − VCPU_REG_END`.
 pub const VCPU_SREG_IMAGE_LEN: usize =
     (crate::syscall::VCPU_SREG_END - crate::syscall::VCPU_REG_END) as usize;
@@ -3049,9 +3166,7 @@ impl VcpuObject {
                     .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb nrip"))?,
             }),
             #[cfg(feature = "hypervisor-vmx")]
-            VcpuBackendState::Vmx { .. } => Err(VmmError::UnsupportedBackendFeature(
-                "vmx register door is host-gated",
-            )),
+            VcpuBackendState::Vmx { regs, .. } => Ok(regs.get(reg)),
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }
@@ -3107,9 +3222,10 @@ impl VcpuObject {
                 Ok(())
             }
             #[cfg(feature = "hypervisor-vmx")]
-            VcpuBackendState::Vmx { .. } => Err(VmmError::UnsupportedBackendFeature(
-                "vmx register door is host-gated",
-            )),
+            VcpuBackendState::Vmx { regs, .. } => {
+                regs.set(reg, value);
+                Ok(())
+            }
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }
@@ -3162,7 +3278,7 @@ impl VcpuObject {
                 .sreg_read(sreg.index())
                 .map_err(|_| VmmError::ProbeFailed("vcpu sregs vmcb")),
             #[cfg(feature = "hypervisor-vmx")]
-            VcpuBackendState::Vmx { vmcs } => Ok(vmcs.sregs.get(sreg.index())),
+            VcpuBackendState::Vmx { vmcs, .. } => Ok(vmcs.sregs.get(sreg.index())),
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }
@@ -3184,7 +3300,7 @@ impl VcpuObject {
                 .sreg_write(sreg.index(), value)
                 .map_err(|_| VmmError::ProbeFailed("vcpu sregs vmcb")),
             #[cfg(feature = "hypervisor-vmx")]
-            VcpuBackendState::Vmx { vmcs } => {
+            VcpuBackendState::Vmx { vmcs, .. } => {
                 vmcs.sregs.set(sreg.index(), value);
                 Ok(())
             }

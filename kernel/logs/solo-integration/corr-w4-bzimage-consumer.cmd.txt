@@ -1,0 +1,72 @@
+TIMESTAMP: 2026-09-29T12:51Z (this host)
+BASE: rev/w4-bzimage-consumer merged on top of wave1/integration
+BRANCH: corr/w4-bzimage-consumer
+VERDICT: REVISE 0c/0M/1m/5n closed — all 6 defect pins flipped green
+SCOPE: corrective lane closing docs/reviews/REVIEW_W4_BZIMAGE_CONSUMER.md
+       (PR #79). Production: kernel/src/cap/cdt.rs
+       const_: () = assert!(MAX_CDT_NODES <= 65536) (F-1);
+       vmm_smoke/src/boot/consumer.rs checked_add grant band + skip >
+       byte_len member bound + plan_layout ram_size-only pricing +
+       code32_start/XLF_KERNEL_64 bound to KERNEL_GPA (F-2/F-6);
+       init/src/loader.rs BzSetupSects arm 0->4 normalization (F-2);
+       kernel/src/arch/x86_64/vmxrun.rs CR-access arm propagation +
+       EFER.LMA-gated PDPT[0] repair; vmx.rs VMCS_GUEST_EFER/EFER_LMA
+       pub(crate) (F-4/F-5); docs/tracku/W4_BZIMAGE_CONSUMER.md
+       GDTR/IDTR re-derived to code (F-3). Bookkeeping: R0_14 cap/
+       15,343 + arch/ 17,633 (§3.1 arch total 17,633/313/89) +
+       **total** 154,341/613/141 at merged-head live recount under
+       the corr Re-aim arm + provenance tails; pins
+       kernel/tests/r01a-host/src/r_corr_w4_bzimage_consumer.rs +
+       sorted MODS/ROWS + END pub mod decl + kernel_loc provenance
+       arm 154_341 (tip's live arm first); own-lane pin re-aims
+       (impl rows 472 -> 498 + recount 153_582 -> 154_341 + loader
+       4_721 -> 4_725; rev rows 473 -> 498 + emulate/setup_sects
+       needle re-aims; HARNESS_TEST_LOCK idiom -> into_inner per
+       the lane convention); TRACK-U END row + impl/rev Evidence
+       amends; docs/reviews addendum + lane doc + this sidecar.
+       Other lanes' census literals (rows asserts pinning pre-merge
+       counts, kernel_loc 153_582/153_823 cells, cluster recounts,
+       HARNESS_TEST_LOCK poison cascades on `.unwrap()`-idiom pins)
+       drift at this head — integrator-owned expected-red, classified
+       not chased (the integrator's sweep owns them).
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7038 passed; 336 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 7.77s
+  — first-pass tail: all failures integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals) + the lock-poison cascade they cause
+    on `.unwrap()`-idiom pins; own-lane pins green:
+    r_rev_w4_bzimage_consumer: 17/17 ok incl. all 6 defect_* pins
+    flipped green; r_w4_bzimage_consumer 0/11 + r_corr 1/9 on first
+    pass — own-lane `.unwrap()` lock idiom poisoned by the expected-red
+    cascade (idiom re-aimed to `into_inner` per convention) and the
+    corr sidecar missing at run time; re-verified green below.
+  — re-verified tail (same command): FAILED. 7060 passed; 314 failed;
+  19 ignored; finished in 7.22s — own-lane 37/37 green:
+  r_corr_w4_bzimage_consumer 9/9 ok (incl. defect_pins_flip_green,
+  evidence_and_bookkeeping), r_rev_w4_bzimage_consumer 17/17 ok incl.
+  all 6 defect_* pins green, r_w4_bzimage_consumer 11/11 ok; every
+  remaining failure is other lanes' expected-red census/bookkeeping
+  drift classified above.
+$ bash tools/check-abi-freeze.sh
+  PASS (regen provenance @ d41f0881908d) (amendment-backed drift): 1
+  drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ 8aaf0679084f): no surface drift (2 new
+  marker(s) recorded)
+  PASS (regen provenance @ d804984b4374): no surface drift (3 new
+  marker(s) recorded)
+  PASS (regen provenance @ a09c90bb8570) (amendment-backed drift): 1
+  drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ 16de06026d7a): no surface drift (3 new
+  marker(s) recorded)
+  PASS (regen provenance @ 3340e4aded46) (amendment-backed drift): 1
+  drifted row(s) covered by 1 new marker(s)
+  PASS: all 7 manifest-touching transition(s) since latest gated
+  manifest commit 255f702b66f4 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+  (warnings only — pre-existing; exit 0)

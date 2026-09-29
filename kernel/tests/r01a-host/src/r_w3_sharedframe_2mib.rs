@@ -217,7 +217,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -652,7 +652,7 @@ mod tests {
             "shared-framehugeinstallrequiresa2MiB-alignedwindowposition",
             "shared-framehugeinstallrequiresa2MiB-alignedvirtualaddress",
             "shared-framehugeextentoutsidethewindow",
-            "windowextentisnotcontiguouslybackedbycommittedcoverage" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */,
+            "windowextentisnotcontiguouslybackedbycommittedcoverage",
             "windowextentisnotbackedbyalive2MiBframe",
             "FRAME_OBJECT_SIZE_BITS_2M",
             "pub(crate)fntest_create_frame_2m(",
@@ -688,7 +688,7 @@ mod tests {
         // — the flat check pins the gate's shape, not just the const.
         let flat_space2 = flat(&read_anchor(SPACE_RS));
         assert!(
-            flat_space2.contains("!(crate::syscall::FRAME_MAP_KNOWN_BITS|crate::syscall::SHAREDFRAME_MAP_HUGE|crate::syscall::SHAREDFRAME_MAP_1G)") /* Re-aim (merge-w4-sharedframe-1gib): A-D1-5 bit 4 joined the door-scoped alphabet */,
+            flat_space2.contains("!(crate::syscall::FRAME_MAP_KNOWN_BITS|crate::syscall::SHAREDFRAME_MAP_HUGE|crate::syscall::SHAREDFRAME_MAP_1G)"),
             "the map door's flag alphabet gate drifted"
         );
         // The dispatch arm keeps its wire shape — same six args to
@@ -796,3 +796,4 @@ mod tests {
         }
     }
 }
+ /* Re-aim (merge-w4-bzimage-consumer): +MAP_1G */

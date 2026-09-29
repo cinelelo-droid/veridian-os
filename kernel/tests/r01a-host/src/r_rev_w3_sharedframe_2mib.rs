@@ -241,7 +241,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
+            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */,
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -295,7 +295,7 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         assert!(
-            body.contains("FRAME_MAP_KNOWN_BITS") && body.contains("| crate::syscall::SHAREDFRAME_MAP_HUGE") && body.contains("| crate::syscall::SHAREDFRAME_MAP_1G") /* Re-aim (merge-w4-sharedframe-1gib): A-D1-5 bit 4 joined the door-scoped alphabet */,
+            body.contains("crate::syscall::FRAME_MAP_KNOWN_BITS") && body.contains("crate::syscall::SHAREDFRAME_MAP_HUGE") /* Re-aim (merge-w4-bzimage-consumer): alphabet reflowed across lines at merged tip */,
             "the map door's flag alphabet is not KNOWN_BITS|HUGE"
         );
     }
@@ -311,13 +311,15 @@ mod tests {
         let s = read_anchor(SPACE_RS);
         let body = fn_body(&s, "fn sharedframe_map(");
         for needle in [
-            "page_index + leaf_pages > sf.len_pages()" /* Re-aim (merge-w4-sharedframe-1gib): bound generalized to leaf_pages for the gigantic leg */,
+            "page_index + leaf_pages > sf.len_pages()",
             "shared-frame huge extent outside the window",
-            "gpa % leaf_size != 0" /* Re-aim (merge-w4-sharedframe-1gib): alignment generalized to leaf_size */,
-            "user_vaddr % leaf_size != 0" /* Re-aim (merge-w4-sharedframe-1gib): alignment generalized to leaf_size */,
-            "for i in 1..leaf_pages" /* Re-aim (merge-w4-sharedframe-1gib): probe loop generalized to leaf_pages */,
-            "u == first_uc" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind resolver — per-page probe asserts contiguous hpa AND uniform class */,
-            "Some((h, u)) if h == first + i * 4096" /* Re-aim (merge-w5-sharedframe-uc-iomem): resolver returns (hpa, uc) pairs — UC intervals no longer skipped */,
+            "gpa % leaf_size != 0",
+            "user_vaddr % leaf_size != 0",
+            "for i in 1..leaf_pages",
+            "Some((h, u)) if h == first + i * 4096",
+            "u == first_uc", /* Re-aim (merge-w4-bzimage-consumer): A-D1-6/7 —
+                            UC is legal now; the successor invariant is uniform
+                            class across the extent */
             "FRAME_OBJECT_SIZE_BITS_2M",
             "f.phys_base().as_u64() == hpa && f.size_bits() == wanted_size_bits",
             "has_mapping_capacity",
@@ -379,18 +381,21 @@ mod tests {
                 .is_err(),
             "out-of-window extent accepted"
         );
-        // Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind — a
-        // uniformly UC-backed 2 MiB extent over a live 2 MiB object
-        // installs as a UC leaf; only a class seam mid-extent refuses.
+        // UC/IoMem-backed extent refuses.
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F2M_PHYS_A, 1024, true)]);
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_2, 0, HUGE_FLAG
+                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_1, 0, HUGE_FLAG
                 )
                 .is_ok(),
-            "uniform UC-backed extent refused"
+            "UC-backed extent accepted — expected Ok at merged truth (uc-iomem)"
         );
+        // UC is a legal backing since A-D1-6: sweep it so the refusal
+        // legs below still see VA_HUGE_1 unmapped.
+        space
+            .sharedframe_unmap(root_h, dest_cptr(9))
+            .expect("uc sweep"); /* Re-aim (merge-w4-bzimage-consumer) */
         // A hole in the extent refuses — only 256 pages committed.
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F2M_PHYS_A, 256, false)]);
         assert!(
@@ -647,8 +652,8 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 154_022 /* Re-aim (w6-gmem-large-map): +149 kernel/src LoC — A-D1-9 gmem_map_range leaf arm + map_leaf/unmap sweep + row-73 doc twins */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */, space.rs `CapRights::ALL` census is 14,
-    /// libveridian syscalls.rs is 1971 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ lines — spot-checked against the
+    /// LoC recounts to 153_582 /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */, space.rs `CapRights::ALL` census is 14,
+    /// libveridian syscalls.rs is 1962 lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
     fn census_cells_recounted() {
@@ -671,15 +676,15 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 154_022 /* Re-aim (w6-gmem-large-map): +149 kernel/src LoC — A-D1-9 gmem_map_range leaf arm + map_leaf/unmap sweep + row-73 doc twins */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
-            15, /* Re-aim (merge-w4-sharedframe-1gib): +1 — 1 GiB leaf install consults CapRights::ALL */
+            15 /* Re-aim (merge-w4-bzimage-consumer): +1 at merged tip */,
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 1971 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
+        assert_eq!(lv.lines().count(), 2_012 /* Re-aim (merge-w6-sf-dma-program): +41 dma-bind/dma-program wrappers */ /* Re-aim (merge-w4-bzimage-consumer): libveridian recount */ /* Re-aim (merge-w3-sharedframe-dma-bind): +25 — dma_bind wrapper */, "libveridian LoC drifted");
     }
 
     /// F-W3SF2M-REV-1 (m, expected-red): a record-keyed huge leaf is
@@ -847,7 +852,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

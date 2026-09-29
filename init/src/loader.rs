@@ -113,6 +113,19 @@ static PROVISION_STORE_NEXT: AtomicUsize =
 /// `GRANT_MAX_PAGES` = six stores (96 MiB — the assistant's declared
 /// profile budget) at the [`GRANT_STORE_CNODE_SLOTS`] band.
 const GRANT_STORE_RADIX_BITS: u64 = 12;
+
+/// W4 (KI-2): init-root park band for payload-window machinery — the
+/// window CNode under construction, the per-page staging frame, and the
+/// two read-only contract pages (info + header) init keeps authority
+/// over for the child's mappings' lifetime (the ELF-stage retention
+/// model — a parked cap keeps the child mapping live). 262..265 sits in
+/// the pair-stride gap after the PROVISION_STORE band (252..260, then
+/// the 260/261 pair) and before the 270/271 stride — free of every
+/// declared span, anchor band, and choreography slot.
+const PAYLOAD_WINDOW_PARK: u64 = 262;
+const PAYLOAD_STAGE_FRAME: u64 = 263;
+const PAYLOAD_INFO_FRAME: u64 = 264;
+const PAYLOAD_HDR_FRAME: u64 = 265;
 const GRANT_MAX_PAGES: u64 =
     GRANT_STORE_CNODE_SLOTS.len() as u64 * (1 << GRANT_STORE_RADIX_BITS);
 /// G8 (architect ruling): grant frames mint at hugepage granularity
@@ -1906,6 +1919,16 @@ pub struct DriverDomainSpec {
     /// same slot as its first arm); a spec carrying both refuses at
     /// the spawn preflight.
     pub registry_door: bool,
+    /// W4 (KI-2): optional payload window — when `Some`, the loader
+    /// stages the declared tar members into a child-held window CNode
+    /// of frame caps and maps the info/header contract pages before
+    /// start. Requires `payload_archive` at the spawn call.
+    pub payload: Option<DomainPayload>,
+    /// W4 (KI-2): optional untyped grant band — the agent-memory pools
+    /// the child retypes its own guest-memory frames from. Declared
+    /// independently of `payload`; a vmm consumer takes both (payload
+    /// bytes staged out of the same band).
+    pub untyped_grants: Option<DomainUntypedGrants>,
 }
 
 /// G4 (R-AI-4): a spec-declared memory grant — a page-aligned, zeroed,
@@ -1923,6 +1946,69 @@ pub struct DomainMemGrant {
     /// [`AGENT_MEM_POOL_BYTES`] pool (the audit also requires the window
     /// to sit inside the domain grant band, below the DDENV page).
     pub bytes: u64,
+}
+
+/// W4 (KI-2): how many bytes a staged payload member skips at its head
+/// before the window's page-aligned image starts. `BzSetupSects` reads
+/// the bzImage 64-bit boot protocol's `setup_sects` byte (0x1F1) and
+/// skips `(sects + 1) * 512` — the real-mode stub, leaving the
+/// protected-mode kernel image aligned on a window slot boundary.
+#[derive(Clone, Copy)]
+pub enum PayloadSkip {
+    /// Stage the member from byte 0.
+    None,
+    /// Stage the member from a declared byte offset.
+    Bytes(u64),
+    /// Skip the bzImage setup-sectors stub, computed from the member's
+    /// own header at stage time.
+    BzSetupSects,
+}
+
+/// W4 (KI-2): one tar member staged into the payload window — the
+/// member's bytes `[skip..len)` land page-aligned in consecutive window
+/// slots in declared order.
+#[derive(Clone, Copy)]
+pub struct DomainPayloadMember {
+    /// Initramfs member name (`find_file` resolves it at stage time).
+    pub name: &'static str,
+    /// Head skip applied before staging.
+    pub skip: PayloadSkip,
+}
+
+/// W4 (KI-2): a spec-declared payload window — the tar members staged
+/// into a child-held CNode of 4 KiB frame caps plus the two read-only
+/// contract pages the child consumes: the [`DomainPayloadInfo`] table
+/// at `info_vaddr` (member layout + grant band) and the first member's
+/// file page 0 at `hdr_vaddr` (a bzImage's boot-protocol header, 0 =
+/// no header map).
+#[derive(Clone, Copy)]
+pub struct DomainPayload {
+    /// Members staged in declared order; total staged pages must fit
+    /// one radix-12 window (≤ 4096 slots) and `members` must fit
+    /// `DOMAIN_PAYLOAD_MAX_MEMBERS`.
+    pub members: &'static [DomainPayloadMember],
+    /// Child CNode slot receiving the window CNode cap.
+    pub window_slot: u64,
+    /// Child VSpace vaddr of the read-only info page — sits in the
+    /// GRANT band (`GRANT_WINDOW_BASE`) like every payload contract page.
+    pub info_vaddr: u64,
+    /// Child VSpace vaddr of the read-only first-member file page 0
+    /// (the boot-protocol header the consumer parses); 0 skips the map.
+    pub hdr_vaddr: u64,
+}
+
+/// W4 (KI-2): a spec-declared untyped grant band — the agent-memory
+/// pools (by `AGENT_MEM_UNTYPED_SLOTS` index) the child's own retype
+/// budget draws from, minted at `child_base + i` in declared order.
+/// The payload window itself stages FROM the same declared pools
+/// (tail-first), so the band's declared size honestly carries both the
+/// staged bytes and the child's remaining retype room.
+#[derive(Clone, Copy)]
+pub struct DomainUntypedGrants {
+    /// Indices into `AGENT_MEM_UNTYPED_SLOTS`, in declared order.
+    pub pools: &'static [usize],
+    /// First child CNode slot — pool `pools[i]` copies to `child_base + i`.
+    pub child_base: u64,
 }
 
 /// The domain-VSpace band a `mem_grant` window may occupy: at/above the
@@ -2159,6 +2245,41 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "vmm_smoke.elf",
         registry_door: false,
+        // W4 (KI-2): the Linux-guest consumer contract — the tar's
+        // bzImage + initramfs.cpio stage into a child-held window
+        // CNode at slot 200, the protected-mode image page-aligned by
+        // the declared head skip (the real-mode stub drops away); the
+        // info page maps read-only at 0x6000_0000_0000, the bzImage's
+        // file page 0 (its boot-protocol header) at 0x6000_0000_1000.
+        // The whole agent-memory pool is the domain's retype band at
+        // 208..232 — the payload stages out of the same pools
+        // tail-first, so the granted untypeds carry the staged bytes
+        // plus the guest-RAM room honestly; this carrier profile's tar
+        // holds no agent ELFs, and the recorded window cost is the
+        // band's whole draw (~11.3 MiB staged + ~45 MiB guest RAM of
+        // the 96 MiB pool on the pinned Alpine pair).
+        payload: Some(DomainPayload {
+            members: &[
+                DomainPayloadMember {
+                    name: "bzImage",
+                    skip: PayloadSkip::BzSetupSects,
+                },
+                DomainPayloadMember {
+                    name: "initramfs.cpio",
+                    skip: PayloadSkip::None,
+                },
+            ],
+            window_slot: 200,
+            info_vaddr: 0x6000_0000_0000,
+            hdr_vaddr: 0x6000_0000_1000,
+        }),
+        untyped_grants: Some(DomainUntypedGrants {
+            pools: &[
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23,
+            ],
+            child_base: 208,
+        }),
         cnode_slot: 250,
         tcb_slot: 251,
         anchor_base: 400,
@@ -2178,9 +2299,16 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // free top of the root map: 3888..3947 abutting
         // SPAWN_POOL_LIMIT, clear of every declared span, band, and
         // static row (3947..4096 stays the fence's headroom).
+        // Re-aim (w4-bzimage-consumer): the linux-guest consumer leg
+        // grew the ELF three more PT_LOAD pages — real demand 62
+        // (58 ELF + 4 stack + DDENV) — the band extends to
+        // 3888..3950 inside the same fence headroom (3950..4096);
+        // Re-aim (w4-bzimage-consumer, 2): run-loop instrumentation
+        // (reg/sreg reads + stack forensics) grew the ELF one more
+        // PT_LOAD page — demand 64, band to 3888..3952.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3947,
+            limit: 3952,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
@@ -2270,6 +2398,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "tcg_driver.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 260,
         tcb_slot: 261,
         anchor_base: 408,
@@ -2337,6 +2467,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "virtio_blk_driver.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 270,
         tcb_slot: 271,
         anchor_base: 416,
@@ -2452,6 +2584,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "e1000_claim_stub.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 280,
         tcb_slot: 281,
         anchor_base: 445,
@@ -2514,6 +2648,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "assistant.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 643,
         tcb_slot: 644,
         anchor_base: 651,
@@ -2570,6 +2706,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "vfs_server.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 240,
         tcb_slot: 241,
         anchor_base: 248,
@@ -2626,6 +2764,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "console.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 890,
         tcb_slot: 891,
         anchor_base: 899,
@@ -2686,6 +2826,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "tmpfs.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 1130,
         tcb_slot: 1131,
         anchor_base: 1138,
@@ -2743,7 +2885,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // first span surveyed, vacant but short). No 65-slot window
     // remains at the radix top (LLM worker floors cap at 3696,
     // the U11-relocated spawn pool owns 3760..3888, the 41-ev
-    // vmm window owns 3888..3947, and 3947..4096 stays the
+    // vmm window owns 3888..3952, and 3952..4096 stays the
     // fence's headroom), so the window took the surveyed-free
     // band at 1340..1405 — between the transient test-echo
     // rodata window (1300..1339) below and the llm idx-1 floor
@@ -2795,6 +2937,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "shell.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 935,
         tcb_slot: 936,
         anchor_base: 943,
@@ -2849,6 +2993,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     DriverDomainSpec {
         elf_name: "bootcheck.elf",
         registry_door: false,
+        payload: None,
+        untyped_grants: None,
         cnode_slot: 944,
         tcb_slot: 945,
         anchor_base: 946,
@@ -2927,6 +3073,255 @@ pub fn spec_claims_elf(elf_name: &str) -> bool {
 /// Every post-bind abort now reclaims VSpace + CNode + mints + frames;
 /// the TCB object's `SchedulerManaged` pin is conditional on a live
 /// binding, so `tcb_delete`'s unbind drops it into ordinary reclaim.
+/// W4 (KI-2): stage a spec's payload window — resolve the declared tar
+/// members in `archive`, copy each member's `[skip..len)` bytes
+/// page-aligned into fresh agent-pool frames parked in a radix-12
+/// window CNode, move the window into the child at `window_slot`, map
+/// the [`DomainPayloadInfo`] page + first-member file page 0 read-only
+/// at the declared vaddrs, and copy the declared agent-memory pools
+/// into the child's grant band (the child's own retype budget — the
+/// same pools the window staged out of, so the band's declared size
+/// carries staged bytes plus remaining retype room honestly).
+///
+/// Draw order is declared order reversed: the payload stages out of the
+/// band's tail pools so the child's low-index grants stay whole — its
+/// own retypes mint contiguous physical runs (what the guest-memory
+/// commit wants). Fail-closed: any failure revokes the park band (the
+/// window and its frame contents die with the parent CNode) and leaves
+/// the spawn's own unwind to the caller — the child CNode revoke there
+/// drops anything already minted.
+/// Staging outcome — `Absent` is the silent leg: a member the spec
+/// declares is not in this profile's tar (non-carrier profiles ship
+/// no bzImage), so the whole leg no-ops without emitting a byte (the
+/// profile's serial stream stays byte-identical). `Failed` is the
+/// carrier-profile wedge: the members are present but staging broke —
+/// a loud marker, and the spawn survives payload-less.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PayloadStage {
+    Absent,
+    Failed,
+    Staged,
+}
+
+fn stage_domain_payload(
+    spec: &DriverDomainSpec,
+    payload: &DomainPayload,
+    grants: &DomainUntypedGrants,
+    vspace_phys: u64,
+    archive: &crate::tar::TarArchive,
+) -> PayloadStage {
+    const SCRATCH: u64 = 0x7000_0000_0000;
+    if payload.members.len() > libveridian::payload::DOMAIN_PAYLOAD_MAX_MEMBERS {
+        print("[loader] payload member count over contract max\n");
+        return PayloadStage::Failed;
+    }
+    // Resolve members first — a missing member or a bad skip refuses
+    // before a single object exists.
+    let mut member_data: [(&[u8], u64); libveridian::payload::DOMAIN_PAYLOAD_MAX_MEMBERS] =
+        [(&[], 0); libveridian::payload::DOMAIN_PAYLOAD_MAX_MEMBERS];
+    let mut total_pages = 0u64;
+    for (i, m) in payload.members.iter().enumerate() {
+        let Some(data) = archive.find_file(m.name) else {
+            return PayloadStage::Absent;
+        };
+        let skip = match m.skip {
+            PayloadSkip::None => 0,
+            PayloadSkip::Bytes(n) => n,
+            PayloadSkip::BzSetupSects => {
+                if data.len() < 0x202 {
+                    print("[loader] bzImage member too small for a setup header\n");
+                    return PayloadStage::Failed;
+                }
+                // corr F-W4BZ-REV-2: the same 0→4 back-compat
+                // `BzImage::parse` applies — a zero setup_sects
+                // means 4 (boot.rst note (1)).
+                let sects = u64::from(data[0x1F1]);
+                (if sects == 0 { 4 } else { sects } + 1) * 512
+            }
+        };
+        if skip > data.len() as u64 {
+            print("[loader] payload skip overruns member length\n");
+            return PayloadStage::Failed;
+        }
+        let staged = data.len() as u64 - skip;
+        member_data[i] = (data, skip);
+        total_pages += (staged + 4095) / 4096;
+    }
+    // The window is one radix-12 CNode — the cap that lands in the
+    // child hands it every staged frame at once.
+    if total_pages > 4096 {
+        print("[loader] payload window over radix-12 bound\n");
+        return PayloadStage::Failed;
+    }
+    if retype_cnode_from_into(spec.untyped_source, PAYLOAD_WINDOW_PARK, 12) == u64::MAX {
+        print("[loader] payload window cnode retype failed\n");
+        return PayloadStage::Failed;
+    }
+    let mut slot = 0u64;
+    for (data, skip) in member_data.iter().take(payload.members.len()) {
+        let staged = data.len() as u64 - skip;
+        let pages = (staged + 4095) / 4096;
+        for j in 0..pages {
+            // Fresh frame per staged page — tail-first through the
+            // declared grant pools.
+            let mut placed = false;
+            for &idx in grants.pools.iter().rev() {
+                let Some(&pool) = veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS
+                    .get(idx)
+                else {
+                    continue;
+                };
+                if crate::runtime::retype_frame_4k_from_into(pool, PAYLOAD_STAGE_FRAME)
+                    != u64::MAX
+                {
+                    placed = true;
+                    break;
+                }
+            }
+            if !placed {
+                print("[loader] payload staging exhausted the declared pools\n");
+                cnode_revoke(PAYLOAD_WINDOW_PARK);
+                return PayloadStage::Failed;
+            }
+            let off = skip + j * 4096;
+            let n = core::cmp::min(4096, data.len() as u64 - off) as usize;
+            if frame_map(
+                PAYLOAD_STAGE_FRAME,
+                SCRATCH,
+                veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            ) == u64::MAX
+            {
+                print("[loader] payload stage frame map failed\n");
+                cnode_revoke(PAYLOAD_STAGE_FRAME);
+                cnode_revoke(PAYLOAD_WINDOW_PARK);
+                return PayloadStage::Failed;
+            }
+            unsafe {
+                // Pool frames are not zeroed — clear the page before
+                // the member bytes so the tail lands zeros.
+                core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
+                core::ptr::copy_nonoverlapping(
+                    data.as_ptr().add(off as usize),
+                    SCRATCH as *mut u8,
+                    n,
+                );
+            }
+            if frame_unmap(PAYLOAD_STAGE_FRAME) == u64::MAX
+                || cnode_move(PAYLOAD_STAGE_FRAME, PAYLOAD_WINDOW_PARK, slot) == u64::MAX
+            {
+                print("[loader] payload stage frame handoff failed\n");
+                cnode_revoke(PAYLOAD_STAGE_FRAME);
+                cnode_revoke(PAYLOAD_WINDOW_PARK);
+                return PayloadStage::Failed;
+            }
+            slot += 1;
+        }
+    }
+    // The window moves into the child root whole — init keeps no copy.
+    if cnode_move(PAYLOAD_WINDOW_PARK, spec.cnode_slot, payload.window_slot) == u64::MAX {
+        print("[loader] payload window mint into child failed\n");
+        cnode_revoke(PAYLOAD_WINDOW_PARK);
+        return PayloadStage::Failed;
+    }
+    // Info page — authored through the scratch map, installed read-only,
+    // cap parked in init root for the mapping's lifetime.
+    if retype_frame_4k_from_into(spec.untyped_source, PAYLOAD_INFO_FRAME) == u64::MAX
+        || frame_map(
+            PAYLOAD_INFO_FRAME,
+            SCRATCH,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+    {
+        print("[loader] payload info frame failed\n");
+        cnode_revoke(PAYLOAD_INFO_FRAME);
+        return PayloadStage::Failed;
+    }
+    unsafe {
+        core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
+        let info = SCRATCH as *mut libveridian::payload::DomainPayloadInfo;
+        (*info).magic = libveridian::payload::DOMAIN_PAYLOAD_INFO_MAGIC;
+        (*info).version = libveridian::payload::DOMAIN_PAYLOAD_INFO_VERSION;
+        (*info).window_slot = payload.window_slot;
+        (*info).member_count = payload.members.len() as u64;
+        (*info).grant_base = grants.child_base;
+        (*info).grant_count = grants.pools.len() as u64;
+        let mut first = 0u64;
+        for (i, (data, skip)) in member_data.iter().take(payload.members.len()).enumerate()
+        {
+            let staged = data.len() as u64 - skip;
+            let m = &mut (*info).members[i];
+            m.first_slot = first;
+            m.page_count = (staged + 4095) / 4096;
+            m.byte_len = staged;
+            m.skip = *skip;
+            let name = payload.members[i].name.as_bytes();
+            let n = core::cmp::min(name.len(), m.name.len());
+            m.name[..n].copy_from_slice(&name[..n]);
+            first += m.page_count;
+        }
+    }
+    if frame_unmap(PAYLOAD_INFO_FRAME) == u64::MAX
+        || vspace_map_frame(PAYLOAD_INFO_FRAME, vspace_phys, payload.info_vaddr, 0)
+            == u64::MAX
+    {
+        print("[loader] payload info map failed\n");
+        cnode_revoke(PAYLOAD_INFO_FRAME);
+        return PayloadStage::Failed;
+    }
+    // Header page — the first member's file page 0 (the boot-protocol
+    // header the consumer parses), read-only at hdr_vaddr.
+    if payload.hdr_vaddr != 0 {
+        let (data, _) = member_data[0];
+        if retype_frame_4k_from_into(spec.untyped_source, PAYLOAD_HDR_FRAME) == u64::MAX
+            || frame_map(
+                PAYLOAD_HDR_FRAME,
+                SCRATCH,
+                veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            ) == u64::MAX
+        {
+            print("[loader] payload hdr frame failed\n");
+            cnode_revoke(PAYLOAD_HDR_FRAME);
+            return PayloadStage::Failed;
+        }
+        unsafe {
+            core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
+            core::ptr::copy_nonoverlapping(
+                data.as_ptr(),
+                SCRATCH as *mut u8,
+                core::cmp::min(data.len(), 4096),
+            );
+        }
+        if frame_unmap(PAYLOAD_HDR_FRAME) == u64::MAX
+            || vspace_map_frame(PAYLOAD_HDR_FRAME, vspace_phys, payload.hdr_vaddr, 0)
+                == u64::MAX
+        {
+            print("[loader] payload hdr map failed\n");
+            cnode_revoke(PAYLOAD_HDR_FRAME);
+            return PayloadStage::Failed;
+        }
+    }
+    // The grant band — copies, not moves: init keeps its authority over
+    // the pools (the ADR-0005 accounting model) and the child's copies
+    // carry its retype room after the staged draw.
+    for (i, &idx) in grants.pools.iter().enumerate() {
+        let Some(&pool) = veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.get(idx)
+        else {
+            print("[loader] payload grant pool index out of range\n");
+            return PayloadStage::Failed;
+        };
+        if cnode_copy(pool, spec.cnode_slot, grants.child_base + i as u64) == u64::MAX {
+            print("[loader] payload grant copy failed\n");
+            return PayloadStage::Failed;
+        }
+    }
+    print("[loader] payload window staged: ");
+    tcg_print_u64(slot);
+    print(" pages, ");
+    tcg_print_u64(grants.pools.len() as u64);
+    print(" pool grants\n");
+    PayloadStage::Staged
+}
+
 fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_created: bool) {
     for j in 0..claimed {
         let _ = cnode_revoke(spec.anchor_base + j as u64);
@@ -2976,11 +3371,17 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
 /// Track-U B1 (SPAWN-RUNV): `args` is the pm door's staged argv/envp
 /// block — `Some` on a RUNV commit, `None` for RUN/boot/claim spawns
 /// (the DDENV v3 page then keeps the stamped-empty `args`).
+///
+/// W4 (KI-2): `payload_archive` is the initramfs `TarArchive` a
+/// payload-carrying spec's members resolve against — `Some` on the
+/// boot-time spawn path, `None` for the pm door's delegated spawns
+/// (a spec with `payload: None` never reads it).
 pub fn spawn_driver_domain(
     elf_data: &[u8],
     spec: &DriverDomainSpec,
     spawn_tid: &mut u64,
     args: Option<&DdenvArgs>,
+    payload_archive: Option<&crate::tar::TarArchive>,
 ) -> bool {
     print("[loader] Spawning driver domain '");
     print(spec.elf_name);
@@ -3838,6 +4239,70 @@ pub fn spawn_driver_domain(
         print("[loader] domain service '");
         print(service.name);
         print("' plumbed\n");
+    }
+
+    // 7.7. W4 (KI-2) payload window — a spec carrying `payload` gets
+    //      its declared tar members staged into a child-held window
+    //      CNode, the contract pages mapped read-only, and the
+    //      `untyped_grants` band copied in — all before start so every
+    //      slot exists at the domain's first instruction. Requires
+    //      both the archive at the call site and a declared grant band
+    //      (the window stages out of it).
+    if let Some(payload) = &spec.payload {
+        match (payload_archive, &spec.untyped_grants) {
+            (Some(archive), Some(grants)) => {
+                let staged = match stage_domain_payload(
+                    spec,
+                    payload,
+                    grants,
+                    vspace_phys,
+                    archive,
+                ) {
+                    PayloadStage::Staged => true,
+                    // Absent — this profile's tar carries no member:
+                    // silent by contract (non-carrier byte streams
+                    // stay identical). Failed — the marker the K
+                    // evidence names; the domain still spawns so the
+                    // leg's refusal is its own record.
+                    PayloadStage::Absent => false,
+                    PayloadStage::Failed => {
+                        print("[loader] payload staging FAILED — domain runs payload-less\n");
+                        false
+                    }
+                };
+                if !staged {
+                    // A zeroed page still maps at info_vaddr so the
+                    // consumer's magic probe never faults on the
+                    // absent/failed leg — a null magic is the contract's
+                    // "no payload".
+                    const SCRATCH: u64 = 0x7000_0000_0000;
+                    let ok = retype_frame_4k_from_into(
+                        spec.untyped_source,
+                        PAYLOAD_INFO_FRAME,
+                    ) != u64::MAX
+                        && frame_map(
+                            PAYLOAD_INFO_FRAME,
+                            SCRATCH,
+                            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+                        ) != u64::MAX;
+                    if ok {
+                        unsafe {
+                            core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
+                        }
+                        let _ = frame_unmap(PAYLOAD_INFO_FRAME);
+                        let _ = vspace_map_frame(
+                            PAYLOAD_INFO_FRAME,
+                            vspace_phys,
+                            payload.info_vaddr,
+                            0,
+                        );
+                    }
+                }
+            }
+            _ => {
+                print("[loader] payload spec lacks an archive or grant band; skipped\n");
+            }
+        }
     }
 
     // 8. Start.

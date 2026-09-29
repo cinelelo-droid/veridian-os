@@ -3,7 +3,7 @@
 //! for selectors `__BOOT_CS(0x10)` and `__BOOT_DS(0x18)`; both
 //! descriptors must be 4G flat").
 //!
-//! Emitted image (4 descriptors × 8 B = 32 B):
+//! Emitted image (5 descriptors × 8 B = 40 B):
 //!
 //! | index | selector | descriptor                                  |
 //! |-------|----------|---------------------------------------------|
@@ -11,11 +11,12 @@
 //! | 1     | 0x08     | null (unused slot — keeps the ABI indices)  |
 //! | 2     | 0x10     | code32 flat  — exec/read, DPL 0, 4 GiB       |
 //! | 3     | 0x18     | data32 flat  — read/write, DPL 0, 4 GiB      |
+//! | 4     | 0x20     | 32-bit TSS — decompressor `ltr 0x20` slot |
 
 /// Segment-descriptor byte length (an entry is one `u64`).
 pub const DESC_LEN: usize = 8;
-/// Entries in the emitted image — null + pad + code + data.
-pub const BOOT_GDT_ENTRIES: usize = 4;
+/// Entries in the emitted image — null + pad + code + data + TSS.
+pub const BOOT_GDT_ENTRIES: usize = 5;
 /// Emitted image size in bytes.
 pub const BOOT_GDT_LEN: usize = BOOT_GDT_ENTRIES * DESC_LEN;
 /// Descriptor limit (bytes the GDT covers minus one).
@@ -67,11 +68,21 @@ pub const DATA32_FLAT: u64 = encode_descriptor(
     FLAGS_GRAN_4K_32BIT,
 );
 
-/// Emit the 32-byte GDT image into `out`.
+/// The TSS slot the decompressor's `ltr 0x20` loads: a byte-granular
+/// 32-bit available-TSS descriptor over the in-page TSS image at
+/// `boot::consumer::TSS_GPA` (`0x9800`, the GDT frame's tail half).
+/// `ltr` flips the descriptor's busy bit itself — the frame maps RW.
+pub const fn tss32_descriptor(base: u32, limit: u32) -> u64 {
+    encode_descriptor(base, limit, 0x89, 0)
+}
+
+/// Emit the 40-byte GDT image into `out`.
 pub fn build(out: &mut [u8; BOOT_GDT_LEN]) {
     out.fill(0);
     out[2 * DESC_LEN..3 * DESC_LEN].copy_from_slice(&CODE32_FLAT.to_le_bytes());
     out[3 * DESC_LEN..4 * DESC_LEN].copy_from_slice(&DATA32_FLAT.to_le_bytes());
+    out[4 * DESC_LEN..5 * DESC_LEN]
+        .copy_from_slice(&tss32_descriptor(0x9800, 0x67).to_le_bytes());
 }
 
 /// The 6-byte `lgdt` pseudo-descriptor for the 32-bit entry

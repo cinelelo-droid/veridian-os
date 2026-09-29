@@ -36,7 +36,10 @@ mod tests {
         CapabilitySpace::test_clear_pending_reclaim();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
-        let root = space.test_create_cnode(6).expect("root CNode");
+        // Re-aim (W4 KI-2): radix 8 — the full-tracker pins fill
+        // MAX_GMEM_MAPPINGS (64) extents through a window whose source
+        // frames need ~100 root slots, past radix-6's 64.
+        let root = space.test_create_cnode(8).expect("root CNode");
         let destination = space.test_create_cnode(5).expect("destination CNode");
         space
             .test_insert_cap(
@@ -56,7 +59,8 @@ mod tests {
     }
 
     const fn dest_cptr(slot: u64) -> u64 {
-        2 | (slot << 6)
+        // Re-aim (W4 KI-2): the shift is the ROOT's radix (now 8).
+        2 | (slot << 8)
     }
 
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) {
@@ -100,7 +104,13 @@ mod tests {
             .expect("derive gmem");
         let gmem_id = space.test_slot_cap(destination, 8).unwrap().object_ref;
 
-        let window = space.test_create_cnode(4).expect("window CNode");
+        // Re-aim (W4 KI-2): size the window to the request — the
+        // full-tracker pins fill MAX_GMEM_MAPPINGS extents through it.
+        let mut window_radix = 4u8;
+        while (1usize << window_radix) < count {
+            window_radix += 1;
+        }
+        let window = space.test_create_cnode(window_radix).expect("window CNode");
         space
             .test_insert_cap(
                 destination,
@@ -473,24 +483,37 @@ mod tests {
     fn unmap_interior_split_refuses_on_a_full_tracker() {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, destination) = fresh_space();
-        // 16-page window interval + 15 single pages = 16 extents
-        // (MAX_GMEM_MAPPINGS). The singles sit a gpa page apart so
-        // 31.8 coalescing cannot merge them into one extent.
-        let (gmem_id, gmem_cptr, window_cptr) =
-            model_vm_with_window(&mut space, root, destination, 16, 20);
+        // Re-aim (W4 KI-2): "full" keys on MAX_GMEM_MAPPINGS — a
+        // 16-page window interval + (cap − 1) gpa-gapped single-page
+        // window commits = a full tracker. The singles sit a gpa page
+        // apart so 31.8 coalescing cannot merge them.
+        let (gmem_id, gmem_cptr, window_cptr) = model_vm_with_window(
+            &mut space,
+            root,
+            destination,
+            16 + vm::MAX_GMEM_MAPPINGS,
+            20,
+        );
         let root_h = crate::cnode_h(&*space, root);
         space
             .gmem_map_range(root_h, gmem_cptr, window_cptr, 0x4_0000, 16, 0, 1)
             .expect("16-page window");
-        for i in 0..15u64 {
-            space.test_create_frame(root, 40 + i as usize).expect("single frame");
+        for i in 0..(vm::MAX_GMEM_MAPPINGS as u64 - 1) {
             space
-                .gmem_map(root_h, gmem_cptr, 40 + i, 0x8_0000 + i * 0x2000, 1)
-                .expect("single map");
+                .gmem_map_range(
+                    root_h,
+                    gmem_cptr,
+                    window_cptr,
+                    0x8_0000 + i * 0x2000,
+                    1,
+                    16 + i,
+                    1,
+                )
+                .expect("single-page window commit");
         }
-        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), 16);
+        assert_eq!(gmem_of(&space, gmem_id).mappings.len(), vm::MAX_GMEM_MAPPINGS);
 
-        // Interior unmap of the big interval needs a 17th slot.
+        // Interior unmap of the big interval needs one more slot.
         assert!(matches!(
             space.gmem_unmap(root_h, gmem_cptr, 0x4_8000),
             Err(VmmError::OutOfMemory(_))

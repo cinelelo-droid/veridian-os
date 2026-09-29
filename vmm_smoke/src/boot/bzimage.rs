@@ -184,6 +184,52 @@ impl<'a> BzImage<'a> {
         })
     }
 
+    /// W4 (KI-2): validate the boot-protocol header from a *prefix* of
+    /// the file — the consumer's contract hands it file page 0 (every
+    /// header field lives in `[0x1F1, hdr_end)`, and `hdr_end < 4 KiB`
+    /// on every image since protocol 2.15) plus the member's true
+    /// length for the setup-overrun bound. `protected_kernel()` is a
+    /// stub against a prefix shorter than `protected_off` — the staged
+    /// member bytes carry that image instead.
+    pub fn parse_prefix(prefix: &'a [u8], file_len: u64) -> Result<Self, BzError> {
+        let len = prefix.len();
+        if len < HDR_MIN_END {
+            return Err(BzError::Truncated {
+                need: HDR_MIN_END,
+                len,
+            });
+        }
+        let boot_flag = r16(prefix, BOOT_FLAG_OFF);
+        if boot_flag != BOOT_FLAG_MAGIC {
+            return Err(BzError::BadBootFlag(boot_flag));
+        }
+        let magic = r32(prefix, HEADER_MAGIC_OFF);
+        if magic != HDRS_MAGIC {
+            return Err(BzError::BadHeaderMagic(magic));
+        }
+        let version = r16(prefix, VERSION_OFF);
+        if version < PROTOCOL_MIN {
+            return Err(BzError::ProtocolTooOld(version));
+        }
+        let hdr_end = 0x0202 + prefix[JUMP_OFF + 1] as usize;
+        if hdr_end > len {
+            return Err(BzError::Truncated { need: hdr_end, len });
+        }
+        let setup_sects = prefix[SETUP_SECTS_OFF] as usize;
+        let setup_end = (if setup_sects == 0 { 4 } else { setup_sects } + 1) * 512;
+        if setup_end as u64 > file_len {
+            return Err(BzError::SetupOverrunsFile {
+                setup_end,
+                len: file_len as usize,
+            });
+        }
+        Ok(BzImage {
+            image: prefix,
+            hdr_end,
+            protected_off: setup_end,
+        })
+    }
+
     /// The setup-header bytes to copy into `boot_params.hdr` — the file
     /// region `[0x1F1, hdr_end)` lands verbatim at zero-page `0x1F1`.
     pub fn setup_header_bytes(&self) -> &'a [u8] {
@@ -191,8 +237,12 @@ impl<'a> BzImage<'a> {
     }
 
     /// The protected-mode kernel image — the bytes the loader places at
-    /// `code32_start` (0x100000 on a bzImage).
+    /// `code32_start` (0x100000 on a bzImage). Empty when `self` was
+    /// built by `parse_prefix` on a prefix shorter than `protected_off`.
     pub fn protected_kernel(&self) -> &'a [u8] {
+        if self.image.len() <= self.protected_off {
+            return &[];
+        }
         &self.image[self.protected_off..]
     }
 

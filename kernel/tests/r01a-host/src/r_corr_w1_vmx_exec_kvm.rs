@@ -50,16 +50,21 @@ mod tests {
         let lock_idx = src
             .find("VMX_RUN_GATE.lock()")
             .expect("gate acquisition");
+        // Re-aim (W4 KI-2): the regs door went live — entry/exit now
+        // run the image-load and the apply/sync twins, all inside the
+        // gate window.
         for call in [
             "vmx::init_bsp_vmxon()",
             "vmx::ensure_vmx_stack()",
             "vmx::ensure_current_vmcs(vmcs)",
             "vmx::configure_vmcs_execution_controls(caps, ept)",
-            "vmx::vmlaunch_entry()",
-            "vmx::vmresume_entry(&frame)",
+            "vmx::apply_regs_to_vmcs(regs)",
+            "vmx::vmlaunch_entry(&regs.frame)",
+            "vmx::vmresume_entry(&regs.frame)",
             "vmx::peek_last_vmexit()",
             "vmx::mark_vmcs_launched()",
             "vmx::advance_guest_rip()",
+            "vmx::sync_regs_from_vmcs(regs, &frame)",
         ] {
             let idx = src
                 .find(call)
@@ -240,7 +245,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */, /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */
+            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */, /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */
             "TRACK-U row census drifted"
         );
     }

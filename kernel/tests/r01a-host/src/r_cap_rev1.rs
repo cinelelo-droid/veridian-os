@@ -248,7 +248,7 @@ mod tests {
             fcdt.contains("MAX_CDT_NODES-self.count"),
             "cdt.available() lost its free-count shape"
         );
-        assert!(fcdt.contains("pubconstMAX_CDT_NODES:usize=2048"));
+        assert!(fcdt.contains("pubconstMAX_CDT_NODES:usize=6144"));
     }
 
     // ── F-CAP-1-5: release refusal ───────────────────────────────────

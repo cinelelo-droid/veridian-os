@@ -338,7 +338,7 @@ mod tests {
     /// (r28_1): every declared init-root slot < 4096, and the ten
     /// specs' footprints — pair, service tail, anchor window, staging
     /// window — are pairwise disjoint. The windows here are the audit
-    /// values: e1000 282..300, vblk 342..400, vmm_smoke 3888..3947
+    /// values: e1000 282..300, vblk 342..400, vmm_smoke 3888..3952
     /// (41-ev relocation — demand 59 outgrew the wedged 832..889
     /// band), tcg 465..490, vfs 600..643, assistant
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
@@ -403,7 +403,7 @@ mod tests {
             (600, 643, "vfs staging — real demand 38p+4s+DDENV = 600..642"),
             (643, 652, "assistant pair + service tail + declared anchor"),
             (704, 832, "assistant staging"),
-            (3888, 3947, "vmm_smoke staging (41-ev relocation — demand 59 outgrew wedged 832..889)"),
+            (3888, 3952, "vmm_smoke staging (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64)"),
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
@@ -433,7 +433,7 @@ mod tests {
             "stage_span:SlotSpan{base:465,limit:490,}",
             "stage_span:SlotSpan{base:342,limit:400,}",
             "stage_span:SlotSpan{base:282,limit:300,}",
-            "stage_span:SlotSpan{base:3888,limit:3947,}",
+            "stage_span:SlotSpan{base:3888,limit:3952,}",
             "stage_span:SlotSpan{base:704,limit:832,}",
             "anchor_base:400",
             "anchor_base:408",

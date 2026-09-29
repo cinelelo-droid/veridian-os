@@ -307,7 +307,7 @@ mod tests {
             "the CDT capacity bound moved — re-derive F-CAP-1-4"
         );
         let cdt = read_anchor(CDT);
-        assert!(cdt.contains("pub const MAX_CDT_NODES: usize = 2048"));
+        assert!(cdt.contains("pub const MAX_CDT_NODES: usize = 6144"));
     }
 
     /// F-CAP-1-5 — resolved: the stale-generation install tripwire is
@@ -447,7 +447,7 @@ mod tests {
     fn cdt_worklist_bound_and_derive_gates() {
         let cdt = read_anchor(CDT);
         let space = read_anchor(CAPSPACE);
-        assert!(cdt.contains("MAX_CDT_NODES: usize = 2048"));
+        assert!(cdt.contains("MAX_CDT_NODES: usize = 6144"));
         assert!(cdt.contains("worklist"));
         // Both derive call sites are inside `derive_cdt_node` (:1383)
         // and the IPC deposit (:6977) — the only legitimate parents.

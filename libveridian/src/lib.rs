@@ -7,6 +7,7 @@
 #![feature(alloc_error_handler)]
 
 pub mod allocator;
+pub mod payload;
 pub mod syscalls;
 pub mod types;
 

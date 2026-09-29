@@ -338,6 +338,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             spec,
                             &mut boot_tid,
                             None,
+                            Some(&archive),
                         ) {
                             crate::loader::start_domain_choreo(spec);
                             // F-INIT-1-4: the domain's entry tid joins

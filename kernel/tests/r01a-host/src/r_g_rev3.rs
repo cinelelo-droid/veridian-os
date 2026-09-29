@@ -191,8 +191,8 @@ mod tests {
     #[test]
     fn cdt_bound_recorded_and_observable() {
         let f = flat(&read_anchor(CDT));
-        assert!(f.contains("MAX_CDT_NODES:usize=2048"), "the bound moved");
-        let lists = f.matches("[0u32;MAX_CDT_NODES]").count();
+        assert!(f.contains("MAX_CDT_NODES:usize=6144"), "the bound moved");
+        let lists = f.matches("[0u16;MAX_CDT_NODES]").count();
         assert!(lists >= 2, "revoke worklists moved ({lists} arrays)");
         assert!(
             f.contains("[CDT]nodearenaexhaustedused={}/{}"),

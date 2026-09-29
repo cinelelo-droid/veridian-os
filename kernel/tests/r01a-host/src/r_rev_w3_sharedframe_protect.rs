@@ -221,7 +221,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
+            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */,
             /* +1 END row over the lane head's 460 */
             "TRACK-U `| ` census drifted"
         );
@@ -529,10 +529,6 @@ mod tests {
         // root1, then that leaf rebinds to a foreign phys (the domain
         // remapped its own va — record-vs-reality drift). The walk
         // drops the stale pair and never writes the foreign PTE.
-        // Re-aim (w5-sharedframe-rights-narrowing): the page was just
-        // demoted to 0, so its bound gates the re-install — mint at
-        // the post-demote word (a wider re-install is the residual's
-        // widening path and refuses InvalidMapping).
         const USER_VA3: u64 = 0x0000_0040_2000;
         space
             .sharedframe_map(
@@ -541,7 +537,8 @@ mod tests {
                 PhysAddr::new(VSPACE_ROOT),
                 USER_VA3,
                 0,
-                0,
+                0, /* Re-aim (merge-w4-bzimage-consumer): narrowed bound is RO —
+                      a second WRITE install correctly refuses per A-D1-8 */
             )
             .expect("A second install root1");
         assert_eq!(space.test_sharedframe_install_count(sf_a_id), 3);

@@ -110,7 +110,7 @@ mod tests {
         // pm that dies mid-provision still reports.
         let deleg_raw = read_anchor(INIT_DELEG);
         let spawn_ok = deleg_raw
-            .find("if !spawn_driver_domain(pm_data, &PM_DOMAIN_SPEC, &mut pm_tid, None)")
+            .find("if !spawn_driver_domain(pm_data, &PM_DOMAIN_SPEC, &mut pm_tid, None, None)")
             .expect("pm spawn leg gone");
         let tid_rec = deleg_raw[spawn_ok..]
             .find("PM_TID) = pm_tid")

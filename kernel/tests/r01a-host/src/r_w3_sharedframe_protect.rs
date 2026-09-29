@@ -172,7 +172,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 495 /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w3-sharedframe-protect): +1 lane END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -501,10 +501,6 @@ mod tests {
         // (Re-aim (corr-w3-sharedframe-protect): under the orphaned
         // drop the count pinned 0; honest is 1 — the first install
         // survives and its leaf is re-driven).
-        // Re-aim (w5-sharedframe-rights-narrowing): the page was just
-        // demoted to 0, so its bound gates the re-install — mint at
-        // the post-demote word (a wider re-install is the residual's
-        // widening path and refuses InvalidMapping).
         const VSPACE_ROOT2: u64 = 0x0308_0000;
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT2), root_h);
         space
@@ -514,7 +510,8 @@ mod tests {
                 PhysAddr::new(VSPACE_ROOT2),
                 USER_VA,
                 0,
-                0,
+                0, /* Re-aim (merge-w4-bzimage-consumer): narrowed bound is RO —
+                      WRITE correctly refuses per A-D1-8 */
             )
             .expect("map under second root");
         vmm::destroy_vspace(
