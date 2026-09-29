@@ -1,0 +1,92 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 73378d7c (rev/w6-sf-dma-program tip; merged head 7164ce66
+      carries origin/wave1/integration @ dd5710e3 incl. the
+      w5-rights-narrowing chain; merge base dd5710e3)
+BRANCH: corr/w6-sf-dma-program
+VERDICT: CLOSED — rev/w6-sf-dma-program's REVISE 0c/2M/0m/2n all four
+         closed at production/evidence.
+         F-W6DP-REV-1 (M): the install sweep's backing consult is
+         generation-exact — new `frame_object_at(handle)` runs
+         `slot_matches_handle(CapType::Frame, _)` before resolving,
+         so a dead OR recycled slot skips the plant (never mints the
+         new frame's hpa under a stale install's iova). The id-only
+         `self.frame_object(install.frame.id)` shape is gone.
+         defect_M_w6dp_rev1_sweep_generation_blind greens; corr pin
+         f1_recycled_backing_is_not_programmed drives the verbatim
+         escape in-model (kill backing via claim-row unmap + vspace
+         death + cap lift + orphan sweep; recycle the slot id; the
+         door still returns Ok(0)).
+         F-W6DP-REV-2 (M): fixed the propagating way (the review's
+         preferred fix). `update_shared_install_flags` — the single
+         demote commit point every reprotect verdict passes —
+         runs `narrow_shared_dma_claim(sf_id, m, new_flags)` on each
+         hit: the domain-side `DmaMapping.perms` row narrows to the
+         same derivation the map-commit plant uses (READ | WRITE iff
+         new_flags & FRAME_MAP_WRITE), the window-side
+         `SharedDmaInstall.mapping` re-keys via
+         `update_install_dma_perms` so `drop_shared_dma_record`'s
+         exact-match still hits post-narrow (assertion: narrowed pair
+         still drops clean — unmap releases the claim row and drains
+         dma_ref_count), and the SLPT twin drains + re-plants at the
+         narrowed perms under `#[cfg(all(feature = "iommu-program",
+         not(test)))]` (`unmap_domain_iova` → `map_domain_iova` with
+         the m-35-2 in-hold assignment re-check; a refused re-plant
+         is fail-closed — hardware never holds a wider grant than
+         the record). defect_M_w6dp_rev2_protect_skips_dma_perms
+         greens on the Ok arm's row assertion (R|W → R).
+         F-W6DP-REV-3 (n): comment amended — `free_dma_domain` drops
+         the cap-side object and claim rows only; the manager domain
+         and SLPT rows persist dormant on the dead DID (DIDs are
+         never reissued — unreachable residue, not a live grant).
+         defect_n_w6dp_rev3_domain_free_overclaim greens.
+         F-W6DP-REV-4 (n): the cfg(test) arm mirrors the production
+         liveness consult — `slot_matches_handle(CapType::Frame,
+         install.frame)` filter inside the count; the stale-install
+         fixture counts Ok(0) on both arms.
+         defect_n_w6dp_rev4_test_arm_blind_count greens verbatim.
+SCOPE: kernel/src/cap/space.rs (+140 LoC — frame_object_at consult +
+       sweep rewiring, narrow_shared_dma_claim + update_install_dma_perms,
+       comment amend, test-arm liveness filter; kernel-internal, no
+       wire drift), docs/ring0/R0_14_TCB_STATEMENT.md (cap/ 15,903 +
+       total 154,592 at merged-head live recount under the corr
+       Re-aim arms + provenance tails), pins
+       kernel/tests/r01a-host/src/r_corr_w6_sf_dma_program.rs (9
+       tests) + sorted MODS/ROWS + END pub mod decl + kernel_loc arm
+       `154_592` (tip's live arm first per merge convention), own-lane
+       pin re-aims (rows 493/494 -> 498 in-place cells), w6 pin
+       TEST_LOCK poison resilience (.unwrap() ->
+       unwrap_or_else(into_inner) — the rev sidecar's documented
+       cascade artifact; same convention the rev/corr pins carry),
+       TRACK-U END row + impl/rev Evidence amends, docs/reviews
+       addendum + lane doc + this sidecar.
+       Other lanes' census literals drift at this head —
+       integrator-owned expected-red, classified not chased (the
+       integrator's sweep owns them).
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7079 passed; 285 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 7.25s
+  — all 285 failures are integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals); own-lane pins green:
+    r_w6_sf_dma_program: 8/8 ok; r_rev_w6_sf_dma_program: 9/9 ok incl.
+    all 4 defect_* pins flipped green; r_corr_w6_sf_dma_program:
+    10/10 ok. The w6 lane pins' `.lock().unwrap()` sites were hardened
+    to `unwrap_or_else(|e| e.into_inner())` — the rev sidecar's
+    documented TEST_LOCK poison-cascade artifact (a panicking pin on
+    another lane can no longer kill this lane's lock-holders; model
+    state is re-initialized per test by fresh_space).
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 7d0fbf3102bf) (amendment-backed drift): 12
+  drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 7d0fbf3102bf — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.98s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features iommu-program,virtio,r02b-i1-logical-topology
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+  (the SLPT-twin cfg leg compiles there)

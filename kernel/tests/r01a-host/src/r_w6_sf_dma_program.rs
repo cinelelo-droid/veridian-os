@@ -265,7 +265,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 493 /* Re-aim (w6-sf-dma-program): +1 lane END row */,
+            rows, 498 /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (w6-sf-dma-program): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -285,7 +285,7 @@ mod tests {
     /// selector's wrong-type/missing-entry/inactive-entry refusals.
     #[test]
     fn program_refusal_shapes() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         backed_gmem(&mut space, root, gmem_cptr);
@@ -386,7 +386,7 @@ mod tests {
     /// packed device; re-calling is idempotent.
     #[test]
     fn program_counts_installs_and_stamps_window() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         backed_gmem(&mut space, root, gmem_cptr);
@@ -446,7 +446,7 @@ mod tests {
     /// the same install commits its claim row.
     #[test]
     fn programmed_window_install_plants_claim_row() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -499,7 +499,7 @@ mod tests {
     /// dry-run under `cfg(test)`; no manager domain is planted).
     #[test]
     fn unmap_drains_claim_row_on_programmed_window() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let frame_id = backed_gmem(&mut space, root, gmem_cptr);
@@ -529,7 +529,7 @@ mod tests {
     /// unprogrammed again.
     #[test]
     fn rebind_clears_program_proof() {
-        let _g = TEST_LOCK.lock().unwrap();
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_space();
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         backed_gmem(&mut space, root, gmem_cptr);

@@ -678,6 +678,35 @@ impl SharedFrameObject {
         false
     }
 
+    /// A-D1-8 (corr): re-key the recorded claim tuple after a
+    /// committed demote — the install's `dma.mapping.perms` narrows to
+    /// match the domain ledger row `narrow_shared_dma_claim` just
+    /// rewrote, so the window-side record and the claim row keep
+    /// matching exactly (the drop sweep's `position(|m| *m ==
+    /// dma.mapping)` key). Runs only from the protect path: the match
+    /// keys on the post-demote record (`map_flags` already rewritten).
+    pub(crate) fn update_install_dma_perms(
+        &mut self,
+        install: SharedInstall,
+        new_flags: u64,
+        new_perms: u8,
+    ) {
+        let updated = SharedInstall {
+            map_flags: new_flags,
+            ..install
+        };
+        for slot in self.installed.iter_mut() {
+            if let Some(m) = slot {
+                if *m == updated {
+                    if let Some(dma) = m.dma.as_mut() {
+                        dma.mapping.perms = new_perms;
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
     /// A-D1-8: the parent window this frame was derived under (nested
     /// leg only); narrowing consults walk the chain from here.
     pub(crate) fn parent(&self) -> Option<ObjectHandle> {
@@ -4561,6 +4590,15 @@ impl CapabilitySpace {
         Self::get_object(&self.frames, id)
     }
 
+    /// Generation-exact frame consult — resolves the full handle so a
+    /// recycled slot can never mint a stale frame's phys base.
+    pub(crate) fn frame_object_at(&self, handle: ObjectHandle) -> Option<&FrameObject> {
+        if !self.slot_matches_handle(CapType::Frame, handle) {
+            return None;
+        }
+        self.frame_object(handle.id)
+    }
+
     pub(crate) fn frame_object_mut(&mut self, id: u64) -> Option<&mut FrameObject> {
         Self::get_object_mut(&mut self.frames, id)
     }
@@ -8229,16 +8267,20 @@ impl CapabilitySpace {
             // Every live install plants its SLPT row — iova = the
             // installed GPA, hpa = the backing frame's phys base, len =
             // the leaf span, perms = the install's effective rights.
-            // A stale install whose backing died skips (there is no
-            // HPA to program); `AlreadyMapped` is the idempotent
-            // re-program arm and counts as planted.
+            // A stale install skips whether its backing slot is empty
+            // or recycled — the backing consult is generation-exact
+            // (`frame_object_at`, the `slot_matches_handle` convention
+            // every sibling sweep carries), so a retyped frame can
+            // never mint an hpa grant under this install's iova;
+            // `AlreadyMapped` is the idempotent re-program arm and
+            // counts as planted.
             let mut programmed = 0u64;
             {
                 let sf = self
                     .sharedframe_object(sf_id)
                     .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
                 for install in sf.installed().iter().flatten() {
-                    let Some(frame) = self.frame_object(install.frame.id) else {
+                    let Some(frame) = self.frame_object_at(install.frame) else {
                         continue;
                     };
                     match crate::iommu::map_domain_iova(
@@ -8388,7 +8430,14 @@ impl CapabilitySpace {
                 let sf = self
                     .sharedframe_object(sf_id)
                     .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
-                sf.installed().iter().flatten().count() as u64
+                // The production sweep's generation-exact liveness
+                // consult, mirrored — a stale install whose backing
+                // died or whose slot was recycled does not count.
+                sf.installed()
+                    .iter()
+                    .flatten()
+                    .filter(|install| self.slot_matches_handle(CapType::Frame, install.frame))
+                    .count() as u64
             };
             self.sharedframe_object_mut(sf_id)
                 .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
@@ -9133,9 +9182,12 @@ impl CapabilitySpace {
     /// install planted. The claim row is the ledger record the sweep
     /// keys on; when it is present the twin is unmapped too (an absent
     /// twin unmaps no-op). An absent claim row means a domain-side
-    /// unmap already released both halves (`dma_domain_unmap`), or the
-    /// domain's own free dropped the hardware domain whole — no twin
-    /// can outlive its row on a still-live domain.
+    /// unmap already released both halves (`dma_domain_unmap`). The
+    /// domain's own free is the one exit that leaves twins planted:
+    /// `free_dma_domain` drops the cap-side object and its claim rows
+    /// only — the manager domain and its SLPT entries persist dormant
+    /// on the dead DID (DIDs are never reissued, so the residue is
+    /// unreachable, never live).
     fn drop_shared_dma_record(&mut self, dma: SharedDmaInstall) {
         let (removed, stamped_did) = if self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
             self.dma_domain_object_mut(dma.domain.id)
@@ -9215,7 +9267,95 @@ impl CapabilitySpace {
         } else {
             hits = false;
         }
+        // A-D1-8 (corr): once the paired records committed, the
+        // install's THIRD record — the claim row a bound window
+        // planted at map — narrows to the same word, and the SLPT
+        // twin drains + re-plants at the narrowed perms. A demote can
+        // never leave the domain ledger or hardware a wider grant
+        // than the cap-side records admit.
+        if hits {
+            self.narrow_shared_dma_claim(sf_id, m, new_flags);
+        }
         hits
+    }
+
+    /// A-D1-8 helper (corr): propagate a committed demotion to the
+    /// install's domain-side record — the `DmaMapping.perms` claim
+    /// row on the bound domain narrows to the install's new word, the
+    /// window-side `SharedDmaInstall.mapping` tuple re-keys so the
+    /// record still mirrors the ledger row exactly, and the SLPT twin
+    /// drains + re-plants at the narrowed perms. An absent row was
+    /// released by the domain holder's own `SYS_DMA_UNMAP` — nothing
+    /// to narrow; a dead/recycled domain swept its side at free; an
+    /// unprogrammed window or unstamped domain carries no twin to
+    /// re-plant. A refused re-plant after drain is fail-closed —
+    /// hardware never holds a wider grant than the record.
+    fn narrow_shared_dma_claim(&mut self, sf_id: u64, m: SharedInstall, new_flags: u64) {
+        let Some(dma) = m.dma else { return };
+        let mut perms = crate::dma_domain::DMA_PERM_READ;
+        if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+            perms |= crate::dma_domain::DMA_PERM_WRITE;
+        }
+        if perms == dma.mapping.perms {
+            return;
+        }
+        if !self.slot_matches_handle(CapType::DmaDomain, dma.domain) {
+            return;
+        }
+        let stamped_did = self
+            .dma_domain_object_mut(dma.domain.id)
+            .map(|domain| {
+                if let Some(row) = domain
+                    .mappings
+                    .iter_mut()
+                    .find(|row| **row == dma.mapping)
+                {
+                    row.perms = perms;
+                }
+                domain.iommu_domain
+            })
+            .unwrap_or(None);
+        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+            sf.update_install_dma_perms(m, new_flags, perms);
+        }
+        // The hardware twin drains and re-plants at the narrowed
+        // word — `map_domain_iova`'s in-hold assignment re-check (the
+        // m-35-2 stale-stamp guard) fails a detached device closed.
+        let _ = stamped_did;
+        #[cfg(all(feature = "iommu-program", not(test)))]
+        if let (Some(did), Some(device)) = (
+            stamped_did,
+            self.sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_programmed_device()),
+        ) {
+            let did = crate::iommu::DmaDomainId(did);
+            let _ = crate::iommu::unmap_domain_iova(
+                did,
+                crate::iommu::Iova(dma.mapping.iova),
+                dma.mapping.len,
+            );
+            if let Some(hpa) = self
+                .frame_object_at(m.frame)
+                .map(|f| f.phys_base().as_u64())
+            {
+                let _ = crate::iommu::map_domain_iova(
+                    Bdf {
+                        segment: (device >> 16) as u16,
+                        bus: (device >> 8) as u8,
+                        device: ((device >> 3) & 0x1f) as u8,
+                        function: (device & 0x7) as u8,
+                    },
+                    did,
+                    crate::iommu::Iova(dma.mapping.iova),
+                    crate::iommu::Hpa(hpa),
+                    dma.mapping.len,
+                    crate::iommu::DmaPerms {
+                        read: true,
+                        write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                    },
+                );
+            }
+        }
     }
 
     /// A-D1-1: free a `SharedFrame` object — sweep every install under
