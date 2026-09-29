@@ -10900,6 +10900,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w2-sharedframe-d1): review pin file admitted sorted.
         "r_rev_w2_sharedframe_d1",
         "r_rev_w2_vcpu_sregs_72", /* Re-aim (rev-w2-vcpu-sregs-72): review pin mod admitted sorted */
+        "r_rev_w3_sharedframe_2mib", /* Re-aim (rev-w3-sharedframe-2mib): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11484,6 +11485,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w2-sharedframe-d1): review ledger row admitted sorted.
         "| rev-w2-sharedframe-d1 |",
         "| rev-w2-vcpu-sregs-72 |", /* Re-aim (rev-w2-vcpu-sregs-72): review ledger row admitted sorted */
+        "| rev-w3-sharedframe-2mib |", /* Re-aim (rev-w3-sharedframe-2mib): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13518,3 +13520,4 @@ pub mod r_corr_w2_choreo_pool_headroom;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w3_sharedframe_2mib;
+pub mod r_rev_w3_sharedframe_2mib;

@@ -1,0 +1,77 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: f2ff6127 (feat/w3-sharedframe-2mib tip; PR #43, base
+      wave1/integration)
+BRANCH: rev/w3-sharedframe-2mib
+VERDICT: REVISE — 0c/0M/1m/2n. Every committed claim independently
+         re-derived at source and host-model level — no reliance on
+         the lane's own pins: the 512-page contiguity loop is a real
+         per-page re-resolve through the CURRENT non-UC interval
+         table (hole/UC/disjoint-run/4 KiB-backed all refuse
+         pre-leaf in-model); map_huge_page refuses present
+         PDE/PDPT-PS + both alignments + the kernel-half guard and
+         rolls the leaf back on shootdown; bit 3 refused at every
+         sibling door (MAP_FRAME mod.rs:2970, MAP_ANON mod.rs:5440,
+         decode_frame_page_flags helpers.rs:99); capacity pre-checks
+         precede the leaf (5th install refuses unmapped); unwind
+         order + leaf-granularity-agnostic sweep verified; amendment
+         diff is exactly the twin const rows + §13 + decisions hash
+         (arms = 81 / members = 84 unchanged); census recounted
+         honestly (kernel/src 152_360; cap/ +88; syscall/ +9;
+         libveridian +4; CapRights::ALL 13 -> 14; TRACK-U 461 with
+         this row).
+FINDINGS (pinned expected-red):
+  F-W3SF2M-REV-1 (m): a record-keyed huge leaf is undefended against
+    4 KiB install doors that never take CAP_SPACE —
+    SYS_VSPACE_MAP_ANON's unsynchronized vmm.translate consult and
+    SYS_TCB_CONFIGURE's consult-free stack map reach
+    map_page_no_flush, which silently SPLITS a present PD-PS leaf
+    into 512 PTEs; records still claim one leaf, the sweep's
+    translate(base)==phys_base consult still matches post-split,
+    unmap_page clears ONE PTE, and up to 511 stale interior user
+    translations survive a record drop onto phys the frame teardown
+    frees. defect_m_w3sf2m_rev1_* pins the fixed shape (no interior
+    translation survives the record drop) — red on this head; the
+    host model reproduces the divergence class via coexistence.
+  F-W3SF2M-REV-2 (n): sharedframe_map's own doc comment still claims
+    2 MiB-backed intervals are "outside this slice — refuse" — dead
+    contract ~30 lines above the leg that lands them.
+  F-W3SF2M-REV-3 (n): test_create_frame/test_create_frame_2m share
+    the 0x1_0000_0000 base — 4 KiB slot 512·n == 2 MiB slot n;
+    fixtures can mint PMM-impossible overlapping frames and
+    fabricate aliased installs the kernel can never produce.
+SCOPE: docs/reviews/REVIEW_W3_SHAREDFRAME_2MIB.md, pins
+       r_rev_w3_sharedframe_2mib.rs (14 tests), lib.rs END decl +
+       sorted MODS/ROWS, TRACK-U END row (460->461), sibling census
+       cells `rows, 460` -> `rows, 461` re-aimed across 33 pin files
+       (integrator-sanctioned; +3 literal-460 echo asserts +1
+       indent-aware-slicer census in r_evid_corr), this sidecar.
+       Read-only on production files and the lane's own files.
+
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_rev_w3_sharedframe_2mib::tests::amendment_and_manifest_rebake_verified ... ok
+  test r_rev_w3_sharedframe_2mib::tests::bit3_door_scoped_and_siblings_refuse ... ok
+  test r_rev_w3_sharedframe_2mib::tests::capacity_refusal_precedes_leaf_commit ... ok
+  test r_rev_w3_sharedframe_2mib::tests::census_cells_recounted ... ok
+  test r_rev_w3_sharedframe_2mib::tests::contiguity_re_resolved_per_page_in_source ... ok
+  test r_rev_w3_sharedframe_2mib::tests::frame_doors_stay_4k_gated ... ok
+  test r_rev_w3_sharedframe_2mib::tests::huge_install_refusals_are_pre_leaf ... ok
+  test r_rev_w3_sharedframe_2mib::tests::leaf_records_and_sweep_reverified ... ok
+  test r_rev_w3_sharedframe_2mib::tests::map_huge_page_contract_and_unwind_shape ... ok
+  test r_rev_w3_sharedframe_2mib::tests::tracker_census ... ok
+  test r_rev_w3_sharedframe_2mib::tests::evidence_and_bookkeeping ... ok
+  test r_rev_w3_sharedframe_2mib::tests::defect_m_w3sf2m_rev1_split_leaf_strands_interior ... FAILED (expected-red: F-W3SF2M-REV-1)
+  test r_rev_w3_sharedframe_2mib::tests::defect_n_w3sf2m_rev2_door_doc_stale ... FAILED (expected-red: F-W3SF2M-REV-2)
+  test r_rev_w3_sharedframe_2mib::tests::defect_n_w3sf2m_rev3_fixture_phys_collision ... FAILED (expected-red: F-W3SF2M-REV-3)
+  test result: FAILED. 7022 passed; 3 failed; 19 ignored (the 3 failures are exactly this lane's expected-red defect pins; defect pins capture state under HARNESS_TEST_LOCK then assert after the guard drops — no poison cascade)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+  provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 319b9d94fb3c
+  PASS (regen provenance @ f2ff61277276) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+  PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 319b9d94fb3c are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.60s
+  (warnings only — 542 preexisting)
