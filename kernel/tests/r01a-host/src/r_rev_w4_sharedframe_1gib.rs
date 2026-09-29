@@ -800,7 +800,7 @@ mod tests {
     }
 
     /// (j) The lane's census cells are honest at this head: kernel/src
-    /// LoC recounts to 153_522 /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, space.rs `CapRights::ALL` census is 15,
+    /// LoC recounts to 153_823 /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, space.rs `CapRights::ALL` census is 15,
     /// libveridian syscalls.rs is 1971 lines — spot-checked against the
     /// sidecar's claimed cells.
     #[test]
@@ -824,7 +824,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(loc, 153_522 /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, "kernel/src LoC census drifted");
+        assert_eq!(loc, 153_823 /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, "kernel/src LoC census drifted");
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),

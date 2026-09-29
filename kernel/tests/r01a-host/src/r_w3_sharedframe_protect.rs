@@ -501,6 +501,10 @@ mod tests {
         // (Re-aim (corr-w3-sharedframe-protect): under the orphaned
         // drop the count pinned 0; honest is 1 — the first install
         // survives and its leaf is re-driven).
+        // Re-aim (w5-sharedframe-rights-narrowing): the page was just
+        // demoted to 0, so its bound gates the re-install — mint at
+        // the post-demote word (a wider re-install is the residual's
+        // widening path and refuses InvalidMapping).
         const VSPACE_ROOT2: u64 = 0x0308_0000;
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT2), root_h);
         space
@@ -510,7 +514,7 @@ mod tests {
                 PhysAddr::new(VSPACE_ROOT2),
                 USER_VA,
                 0,
-                crate::syscall::FRAME_MAP_WRITE,
+                0,
             )
             .expect("map under second root");
         vmm::destroy_vspace(

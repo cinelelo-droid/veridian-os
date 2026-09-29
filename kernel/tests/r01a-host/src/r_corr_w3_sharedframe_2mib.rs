@@ -363,7 +363,7 @@ mod tests {
     }
 
     /// Census cells honestly re-derived on THIS branch: kernel/src
-    /// newline census 153_522 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ (+13 — the vmm refusal arm plus the
+    /// newline census 153_823 /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ (+13 — the vmm refusal arm plus the
     /// space.rs doc re-aim), space.rs `CapRights::ALL` stays 14,
     /// libveridian syscalls.rs stays 1971 /* Re-aim (merge-w4-sharedframe-1gib): +6 libveridian — SYS_SHAREDFRAME_MAP_1G binding */, TRACK-U `| ` rows 468.
     #[test]
@@ -387,7 +387,7 @@ mod tests {
         }
         assert_eq!(
             loc,
-            153_522 /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
+            153_823 /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +37 scheduler.rs */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC */,
             "kernel/src LoC census drifted"
         );
         let s = read_anchor(SPACE_RS);

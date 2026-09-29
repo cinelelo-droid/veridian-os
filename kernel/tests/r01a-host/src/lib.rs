@@ -11344,6 +11344,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w4_sharedframe_1gib", /* Re-aim (w4-sharedframe-1gib): lane pin mod admitted sorted */
         "r_w4_vcpu_sregs_live_write", /* this lane's pin mod admitted sorted */
         "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
+        "r_w5_sharedframe_rights_narrowing", /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
         "r_w5_sharedframe_uc_iomem", /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
@@ -11903,6 +11904,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w4-sharedframe-1gib |", /* Re-aim (w4-sharedframe-1gib): lane ledger row admitted sorted */
         "| w4-vcpu-sregs-live-write |", /* this lane's ledger row admitted sorted */
         "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
+        "| w5-sharedframe-rights-narrowing |", /* Re-aim (w5-sharedframe-rights-narrowing): lane ledger row admitted sorted */
         "| w5-sharedframe-uc-iomem |", /* Re-aim (w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
@@ -14237,4 +14239,23 @@ pub mod r_rev_w5_sharedframe_uc_iomem;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w5_sharedframe_uc_iomem;
+
+// ── w5-sharedframe-rights-narrowing pins (the A-D1-8 parent-scoped
+// narrowing arm): SYS_SHAREDFRAME_PROTECT scopes the window chain —
+// the named page's installs on the target and every live descendant
+// window demote together; the narrowed word lands on the target's
+// per-page bound ledger records-first, persists past install
+// teardown, intersects demote-only, and SYS_SHAREDFRAME_MAP consults
+// the chain minimum so a demotion is never re-widened via
+// unmap+remap, a child derive, or a narrower mint. `cap.rights` stays
+// mint-time only — install-level narrowing is what propagates.
+// Kernel-internal: no wire-surface change, no §8 amendment, no §13
+// row. Pins at
+// kernel/tests/r01a-host/src/r_w5_sharedframe_rights_narrowing.rs;
+// sidecar at
+// kernel/logs/solo-integration/w5-sharedframe-rights-narrowing.cmd.txt;
+// lane doc at docs/tracku/W5_SHAREDFRAME_RIGHTS_NARROWING.md. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w5_sharedframe_rights_narrowing;
 

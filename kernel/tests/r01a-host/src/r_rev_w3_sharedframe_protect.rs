@@ -529,6 +529,10 @@ mod tests {
         // root1, then that leaf rebinds to a foreign phys (the domain
         // remapped its own va — record-vs-reality drift). The walk
         // drops the stale pair and never writes the foreign PTE.
+        // Re-aim (w5-sharedframe-rights-narrowing): the page was just
+        // demoted to 0, so its bound gates the re-install — mint at
+        // the post-demote word (a wider re-install is the residual's
+        // widening path and refuses InvalidMapping).
         const USER_VA3: u64 = 0x0000_0040_2000;
         space
             .sharedframe_map(
@@ -537,7 +541,7 @@ mod tests {
                 PhysAddr::new(VSPACE_ROOT),
                 USER_VA3,
                 0,
-                crate::syscall::FRAME_MAP_WRITE,
+                0,
             )
             .expect("A second install root1");
         assert_eq!(space.test_sharedframe_install_count(sf_a_id), 3);
