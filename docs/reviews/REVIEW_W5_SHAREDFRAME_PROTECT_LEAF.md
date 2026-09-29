@@ -39,3 +39,14 @@ The model (lib.rs) computes `leaf` (PDPT-gigantic range-consult, then PD-huge �
 ## Corrective note
 
 - Corrective lane: `corr/w5-sharedframe-protect-leaf` should close both nits; the defect pins then flip green. F-W5PL-REV-1 needs the appended R0_14 row re-derived to 153,382 (and optionally a footnote recording the inherited −37 chain break); F-W5PL-REV-2 needs the model's select arm to consult `leaf` before the exact row, matching its own comment.
+
+## Corrective addendum — `corr/w5-sharedframe-protect-leaf`
+
+Per-finding closure on this corrective head (merged on top of `wave1/integration` carrying `corr-w5-sharedframe-nested`; the 153,412/489 census figures in the original findings are the rev head's — the corr re-derives at the merged head):
+
+| Finding | Closure |
+|---|---|
+| F-W5PL-REV-1 (n) | **Closed at the doc.** R0_14's `**total**` row re-derived at the merged head's live §1 recount — **153,439** (the lane's honest +27 now carried on corr-w5-sharedframe-nested's re-aimed 153,412 chain instead of the w4-sharedframe-1gib −37-stale one); the `cap/` cluster cell re-derived alongside — **14,867**. The stacked historical rows collapse to one row whose Re-aim chain is unioned (`corr-w5-sharedframe-protect-leaf` + `w5-sharedframe-protect-leaf` + `merge-w5-sharedframe-nested` + tail). Expected-red pin `defect_n_w5pl_rev1_r0_14_head_total_stale` goes green. |
+| F-W5PL-REV-2 (n) | **Closed at the model.** `reprotect_page_expect`'s select arm now consults `leaf` first — `match leaf { Some((base, p)) => (base, p), None => match TRANSLATIONS .. }` — matching its own comment and production's PDPT → PD → PT walk order. The corr pin's behavioral leg exercises the coexistence state no served door can reach (a stale exact row interior to a covering leaf): leaf-first re-flags at the leaf base and leaves the exact row untouched; an exact-only row still hits the `TRANSLATIONS` consult. Expected-red pin `defect_n_w5pl_rev2_model_exact_before_leaf` goes green. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w5_sharedframe_protect_leaf.rs` (6 tests); `pub mod r_corr_w5_sharedframe_protect_leaf;` at lib.rs END; MODS/ROWS sorted inserts; TRACK-U END row (census 488→489) + impl/rev Evidence cells amended; sidecar `kernel/logs/solo-integration/corr-w5-sharedframe-protect-leaf.cmd.txt`; lane doc `docs/tracku/CORR_W5_SHAREDFRAME_PROTECT_LEAF.md`. Production edits are the R0_14 recount and the host-model reorder only — both record-class/host-side, zero kernel/src LoC and wire drift (`tools/check-abi-freeze.sh` PASS). The batched lane-head `| `-row census cells are re-aimed in place with `Re-aim (corr-w5-sharedframe-protect-leaf)` markers where the corr lane owns the delta.
