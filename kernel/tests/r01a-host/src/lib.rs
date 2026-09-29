@@ -10986,6 +10986,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w3_sharedframe_2mib", /* Re-aim (rev-w3-sharedframe-2mib): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_protect", /* Re-aim (rev-w3-sharedframe-protect): review pin mod admitted sorted */
+        "r_rev_w4_bzimage_consumer", /* Re-aim (rev-w4-bzimage-consumer): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11579,6 +11580,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w3-sharedframe-2mib |", /* Re-aim (rev-w3-sharedframe-2mib): review ledger row admitted sorted */
         "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
         "| rev-w3-sharedframe-protect |", /* Re-aim (rev-w3-sharedframe-protect): review ledger row admitted sorted */
+        "| rev-w4-bzimage-consumer |", /* Re-aim (rev-w4-bzimage-consumer): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13740,3 +13742,19 @@ pub mod r_corr_w3_sharedframe_protect;
 // Decl appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w4_bzimage_consumer;
+
+// Re-aim (rev-w4-bzimage-consumer): hostile independent review of the
+// KI-2 consumer (verdict REVISE — 0c/0M/1m/5n — all headline claims
+// re-derived: parse fail-closed, staging bounded, plan/authoring
+// verbatim, CDT raise priced, parked IA32e bound confirmed at
+// instruction level — mov ss,eax=null at rip=0x100208 #GPs only in
+// non-64-bit). F-W4BZ-REV-1 — unenforced u16 worklist bound; nits —
+// info-page skip/grant_add bounds, doc GDTR/IDTR drift, discarded
+// emulate/vmwrite Results, unconditional PDPT repair, plan
+// double-count/code32_start binding. Pins at
+// kernel/tests/r01a-host/src/r_rev_w4_bzimage_consumer.rs; doc at
+// docs/reviews/REVIEW_W4_BZIMAGE_CONSUMER.md; sidecar at
+// kernel/logs/solo-integration/rev-w4-bzimage-consumer.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w4_bzimage_consumer;

@@ -1,0 +1,139 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 6c248953 (feat/w4-bzimage-consumer tip; base 255f702b-era =
+      origin/wave1/integration at branch point — integration has since
+      advanced; re-aim/census drift is integrator-owned)
+BRANCH: rev/w4-bzimage-consumer
+VERDICT: REVISE — 0c/0M/1m/5n. Every headline claim independently
+         re-derived first-hand and holds: BzImage::parse_prefix is
+         fail-closed (len >= 0x26C before any field read, version
+         >= 0x020F before the >=2.15-only fields, hdr_end <= len,
+         setup_end <= file_len — re-derived on the pinned payload and
+         on hand-mutated inputs); staging cannot exceed the window or
+         the pools (skip > data.len, total_pages > 4096, tail-first
+         draw placed == false -> Failed); the header-page split is
+         coherent (HDR frame = original file[0..4096] RO at
+         0x6000_0000_1000; window = file[skip..] page-aligned); plan
+         math reproduces the serial bit-for-bit (ram=0x3400000,
+         kernel=[0x100000,0xada000), initrd=[0x3200000,0x3400000),
+         10,274 pages of zero coverage = 546 4K leaves + 19 2MiB
+         leaves in 1 radix-12 window); the authored flat-32 vcpu
+         state matches the 32-bit entry contract (CS 0x10/0xC09B,
+         data 0x18/0xC093, LDTR unusable 0x10000, TR busy-TSS
+         0x08@0x9800/0x67/0x008B, GDTR 0x9000/0x27, IDTR 0/0, CR0=PE,
+         RIP=0x100000, RSI=0x7000, RFLAGS=2, RSP=0x8FE0); the CDT
+         raise is priced arithmetic (+40,960 B static for +2,048
+         nodes at 20 B/node; worklists 24 KiB <= 1/4 of the 128 KiB
+         stack); and the K-leg was INDEPENDENTLY RE-RUN on this box
+         under nested VMX with the vendored pinned pair — the serial
+         reproduces verbatim and the parked bound is confirmed at
+         instruction level: the guest triple-faults at rip=0x100208
+         executing `mov ss,eax` (null selector — legal only in
+         64-bit mode, #GP(0) otherwise), so the L2 demonstrably never
+         entered IA32e.
+         Findings: F-W4BZ-REV-1 (m) the u16 revoke-worklist invariant
+         MAX_CDT_NODES <= 65536 is comment-asserted, never enforced —
+         a raise past it silently aliases node ids; n-class nits:
+         parse_info_page doc claims a skip bound the code never
+         checks (+ unchecked grant_base+grant_count and a
+         setup_sects==0 divergence: 0->4 in parse, literal in
+         staging); lane doc misdescribes authored GDTR/IDTR (0x1F vs
+         actual 0x27, 0xFFFF vs 0); the CR-access arm discards
+         emulate/vmwrite Results and unwraps CR3 to 0; the in-memory
+         PDPT repair writes CR3-page slot 0 unconditionally (correct
+         only under PAE composition); plan_layout double-counts
+         staged spans and never binds code32_start/XLF_KERNEL_64.
+SCOPE: docs/reviews/REVIEW_W4_BZIMAGE_CONSUMER.md,
+       kernel/tests/r01a-host/src/r_rev_w4_bzimage_consumer.rs (17
+       tests: census/ledger, lib admissions, real-payload fail-closed
+       parse matrix, staging surface anchors, plan + zero-table
+       re-derivation on the pinned pair, vcpu entry-state contract,
+       exit-evidence honesty anchors, CDT arithmetic, 2MiB-leaf door
+       surface, 6 expected-red defect_* pins, bookkeeping),
+       lib.rs END decl + sorted MODS/ROWS admits, TRACK-U END row
+       (472->473), this sidecar.
+OUT-OF-SCOPE: production source (read-only review); integrator-owned
+       census drift on other lanes' literal pins.
+METHOD: first read of the lane diff against origin/wave1/integration
+       (~220 files, +3,766/-500); hexdump-verified pinned pair
+       (bzImage 10,342,208 B — 0xaa55@0x1FE, 'HdrS'@0x202,
+       protocol 0x20f@0x206, setup_sects 29@0x1F1; initramfs.cpio
+       817,664 B); independent arithmetic for window/plan/zero
+       tables; contract cross-check (libveridian::payload layout
+       repr(C) 48-B header + 56-B records vs consumer decode
+       constants); nested-KVM machine audit (vmxrun.rs CR-access arm,
+       vmx.rs emulate_cr0_write/sync_ia32e_entry_bit, VmxRegsImage);
+       CDT audit (MAX_CDT_NODES=6144 arithmetic + u16 worklist
+       truncations); objdump decode of the fault site; K-leg re-run
+       on this box (KVM nested=Y, Intel VT-x) against the vendored
+       pinned pair.
+
+INDEPENDENT K-LEG RE-RUN (this box, nested VMX carrier):
+  command: tools/run-qemu-linux-kvm.sh --linux-guest-carrier --vendor
+           intel --release  (with the vendored pinned pair staged at
+           target/linux-guest/{bzImage,initramfs.cpio})
+  log: target/phase11_7i-linux-guest-carrier-linux-kvm.log (622,035 B)
+  sha256: 94ec558cfca54bc0c27e3754b9675126882c08b14a806319614140d4fb38a79d
+  verbatim tail:
+    [loader] payload window staged: 2722 pages, 24 pool grants
+    [vmm_smoke] w4 consumer: payload window live, members=2
+                window@200 grants=208..232
+    [vmm_smoke] w4 bzImage: protocol=0x20f code32_start=0x100000
+                init_size=0x20d1000 pref=0x1000000
+    [vmm_smoke] w4 plan: ram=0x3400000 kernel=[0x100000,0xada000)
+                initrd=[0x3200000,0x3400000)
+    [vmm_smoke] w4 map_range gpa=0x0 pages=7 intervals=1
+    [vmm_smoke] w4 map_range gpa=0xa000 pages=230 intervals=1
+    [vmm_smoke] w4 map_range gpa=0xf1000 pages=15 intervals=1
+    [vmm_smoke] w4 map_range gpa=0xada000 pages=294 intervals=1
+    [vmm_smoke] w4 guest zeros=546 (+19x2MiB) frames in 1 windows
+    [vmm_smoke] w4 map_range gpa=0x100000 pages=2522 intervals=1
+    [vmm_smoke] w4 map_range gpa=0x3200000 pages=200 intervals=1
+    [vmm_smoke] w4 gmem committed: kernel+initrd+zeros+authored
+    [vmm_smoke] w4 vcpu authored: flat-32 entry at gpa 0x100000
+    [HYP] VM-exit reason=0xa qual=0x0 rip=0xacbf29 -> stop   (x6, CPUID
+          probes in the decompressor)
+    [HYP] VM-exit reason=0x1f qual=0x0 rip=0x1000eb -> stop  (RDMSR)
+    [HYP] VM-exit reason=0x20 qual=0x0 rip=0x1000f1 -> stop  (WRMSR)
+    [HYP] VM-exit reason=0x1c qual=0x0 rip=0x10010e -> stop  (CR_ACCESS:
+          the guest's masked `mov cr0` enabling PG — emulated by the
+          arm, reported as door class 15 with p0=raw reason 28)
+    [vmm_smoke] w4 exit 15 p0=0x1c
+    [HYP] VM-exit reason=0x2 qual=0x0 rip=0x100208 -> stop   (TRIPLE_FAULT
+          — disassembly: protected image +0x200 is `cld;cli;xor eax,eax;
+          mov ds,eax; mov es,eax; mov ss,eax @0x100208; mov fs,eax
+          @0x10020a; mov gs,eax` — the faulting instruction is the null-
+          SS load, #GP(0) in every non-64-bit mode, legal under IA32e.
+          The L2 demonstrably arrived at the 64-bit entry's prologue in
+          a non-IA32e mode — the claimed carrier bound is confirmed at
+          instruction level, not just consistent with the evidence.)
+    [vmm_smoke] w4 guest shutdown after exits=10 rip=0x10020a
+    [vmm_smoke] w4 run done: exits=10 guest_bytes=0 unsupported_msrs=0
+  exit count honesty: 10 = 6x CPUID + RDMSR + WRMSR + CR_ACCESS +
+    TRIPLE_FAULT (all real hardware exits at plausible guest rips);
+    `w4 exit` prints only the unknown-class door record (15 wrapping
+    raw reason 28) — the typed classes are consumed silently by the
+    leg's own emulators. Claim matches evidence verbatim.
+
+GATES: (verbatim tails)
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=$HOME/worktrees/rev-w4-bzimage \
+      cargo test --manifest-path $HOME/worktrees/rev-w4-bzimage/\
+kernel/tests/r01a-host/Cargo.toml --lib
+    test result: FAILED. 7070 passed; 76 failed; 19 ignored.
+    of the 76: exactly 6 defect_* expected-red (this pin file) +
+      ~50 census/bookkeeping literal-drift (TRACK-U rows 472->473 and
+      lib admissions legitimately shift prior lanes' literals) +
+      ~20 test-lock PoisonError cascades — integrator-owned
+      expected-red per the brief; no production regression.
+  scoped re-run (r_rev_w4_bzimage_consumer filter): 11 passed,
+    6 failed — the failure set is exactly the six expected-red
+    defect_* pins; every re-derivation/anchor pin is green.
+  $ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 255f702b66f4) (amendment-backed drift):
+      13 drifted row(s) covered by 3 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+      commit 255f702b66f4 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+  $ cargo check -p veridian-kernel --target x86_64-unknown-none
+      Finished `dev` profile (543 pre-existing warnings)
