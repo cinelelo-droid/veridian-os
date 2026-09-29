@@ -11163,6 +11163,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w4_sharedframe_1gib", /* Re-aim (rev-w4-sharedframe-1gib): review pin mod admitted sorted */
         "r_rev_w4_vcpu_sregs_live_write", /* this lane's review pin mod admitted sorted */
         "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
+        "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11771,6 +11772,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w4-sharedframe-1gib |", /* Re-aim (rev-w4-sharedframe-1gib): review ledger row admitted sorted */
         "| rev-w4-vcpu-sregs-live-write |", /* this lane's review ledger row admitted sorted */
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
+        "| rev-w5-sharedframe-uc-iomem |", /* Re-aim (rev-w5-sharedframe-uc-iomem): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14171,3 +14173,23 @@ pub mod r_corr_w5_sharedframe_nested;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w5_sharedframe_uc_iomem;
+
+// Review lane `rev-w5-sharedframe-uc-iomem` — hostile independent
+// review of `w5-sharedframe-uc-iomem` @`8aaf0679` (A-D1-6 UC/IoMem-
+// backed SharedFrame pages), verdict REVISE 0c/0M/3m/1n: F-1 a huge
+// UC+WC leaf silently re-arms write-back on the second protect
+// (`update_install_flags` drops the huge bit the leaf-size select
+// reads), F-2 a UC install on a DMA-bound window plants an
+// unamended domain row + refcount + claim-active edge, F-3 A-D1-6's
+// `SHAREDFRAME_MAP_GIANT` "keeps its own bounds" is false at the
+// merged head (the symbol never existed — the const is
+// `SHAREDFRAME_MAP_1G`; the class-blind resolver composes UC into
+// the giant leg where `if huge` misses the PDPTE-PS PAT arm → WB),
+// F-4 the UC arm's comment names the NPT/EPT layer for a host PTE
+// attribute. One expected-red `defect_*` pin per finding. Pins at
+// kernel/tests/r01a-host/src/r_rev_w5_sharedframe_uc_iomem.rs; review
+// doc at docs/reviews/REVIEW_W5_SHAREDFRAME_UC_IOMEM.md; sidecar at
+// kernel/logs/solo-integration/rev-w5-sharedframe-uc-iomem.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w5_sharedframe_uc_iomem;
