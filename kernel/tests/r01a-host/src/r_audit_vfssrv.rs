@@ -372,7 +372,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| F-AVS-"))
             .count();
-        assert_eq!(rows, 489, "findings row count drifted"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
+        assert_eq!(rows, 3, "findings row count drifted");
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits

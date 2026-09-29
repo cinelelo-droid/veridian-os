@@ -96,6 +96,7 @@ mod tests {
             .expect("cluster row loc cell")
             .trim()
             .replace(',', "")
+            .replace('*', "")
             .parse()
             .expect("cluster row loc parse")
     }
@@ -250,7 +251,7 @@ mod tests {
         assert_eq!(
             pt.reprotect_page_expect(
                 VirtAddr::new(interior),
-                PhysAddr::new(LEAF_PHYS + 0x3000),
+                PhysAddr::new(LEAF_PHYS),
                 ro,
             ),
             Ok(vmm::ExpectReprotect::Reprotected(PhysAddr::new(

@@ -247,7 +247,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| F-DOOR2-"))
             .count();
-        assert_eq!(rows, 489, "findings row count drifted"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
+        assert_eq!(rows, 7, "findings row count drifted");
         let census = r
             .lines()
             .filter(|l| l.starts_with("| ") && l.split('|').nth(1).is_some_and(|c| {

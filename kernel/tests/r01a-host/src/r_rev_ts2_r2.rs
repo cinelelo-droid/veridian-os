@@ -427,7 +427,7 @@ mod tests {
         for (path, needle) in [
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
-                "rows, 489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */    ",
+                "rows, 489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
@@ -435,7 +435,7 @@ mod tests {
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",
-                "rows, 489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */    ",
+                "rows, 489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): +3 ledger rows */",
             ),
             (
                 "kernel/tests/r01a-host/src/r_audit_merge11.rs",

@@ -208,7 +208,7 @@ mod tests {
             "a section follows the ledger — it must be at END"
         );
         let rows = after.lines().filter(|l| l.contains("contrib-1")).count();
-        assert_eq!(rows, 489, "expected exactly one contrib-1 row, got {rows}"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
+        assert_eq!(rows, 1, "expected exactly one contrib-1 row, got {rows}");
     }
 
     /// docs/README.md is a two-level index: user-facing vs

@@ -1,0 +1,45 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: a4538471 (rev/w5-sharedframe-protect-leaf tip; merged head
+      8c1a61e2 carries origin/wave1/integration; merge base 3b937ca3 =
+      origin/wave1/integration at branch point
+BRANCH: corr/w5-sharedframe-protect-leaf
+VERDICT: CLOSED — rev/w5-sharedframe-protect-leaf's REVISE 0c/0M/0m/2n
+         both fixed at source/doc/evidence.
+         F-W5PL-REV-1 (n): R0_14 total cell re-derived at merged head —
+         kernel/src recount reads 247 files / 153,439 LoC; the lane's
+         +27 is honest but had been carried on w4-sharedframe-1gib's
+         -37-stale chain. Total row now carries the live figure with
+         the corr re-aim comment.
+         F-W5PL-REV-2 (n): host model reprotect_page_expect consults
+         the covering leaf maps (huge/gigantic) before the exact 4 KiB
+         row, matching its own comment and production's leaf-first
+         order. The 2 expected-red defect_* pins flip green; the corr
+         pin exercises the order behaviorally (interior-of-leaf
+         reprotect re-flags at the leaf base).
+SCOPE: kernel/tests/r01a-host/src/lib.rs (model consult order only),
+       docs/ring0/R0_14_TCB_STATEMENT.md (total cell recount),
+       pins kernel/tests/r01a-host/src/
+       r_corr_w5_sharedframe_protect_leaf.rs + sorted MODS/ROWS +
+       END pub mod decl, TRACK-U END row + impl/rev Evidence amends,
+       docs/reviews addendum + lane doc + this sidecar.
+       No other production edits; zero wire drift (record-class only).
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: ok. 7283 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 11.15s
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ d41f0881908d) (amendment-backed drift): 1
+  drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit d41f0881908d — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in
+    17.69s
+CENSUS RECOUNTS (live at merged head): TRACK-U `| ` rows = 489;
+  kernel/src = 247 files / 153,439 LoC / 599 unsafe / 141 asm;
+  cap/ = 14,867; syscall/ = 9,784; space.rs = 13,028.
+
+EOF

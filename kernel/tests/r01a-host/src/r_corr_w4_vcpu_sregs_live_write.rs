@@ -264,7 +264,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (corr-w4-vcpu-sregs-live-write): this lane's END row */ , 
+            rows, 489 /* Re-aim (w5-sharedframe-protect-leaf): +1 END row */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }

@@ -107,7 +107,7 @@ mod tests {
                 })
             })
             .count();
-        assert_eq!(rows, 489, "non-first-parent table row count drifted"); /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
+        assert_eq!(rows, 9, "non-first-parent table row count drifted");
     }
 
     /// The W4CR-1 mechanism, pinned at chain scope: the drop is the
