@@ -432,7 +432,7 @@ mod tests {
         let total = space.matches("vspace_registration_state_at(").count()
             + syscall.matches("vspace_registration_state_at(").count()
             + sched.matches("vspace_registration_state_at(").count();
-        assert_eq!(total, 6, "the consult census drifted — re-audit the doors"); // Re-aim (w2-sharedframe-d1): +1 — sweep_shared_installs consults registration state
+        assert_eq!(total, 7 /* Re-aim (w3-sharedframe-protect): +1 — sharedframe_protect consults registration state */, "the consult census drifted — re-audit the doors"); // Re-aim (w2-sharedframe-d1): +1 — sweep_shared_installs consults registration state
         // `vspace_is_registered(_at)(` gate sites: CONFIGURE + MAP_FRAME
         // decoded arm (syscall:2) + the stale-binding decode (space:1).
         let is_reg = space.matches("vspace_is_registered(").count()

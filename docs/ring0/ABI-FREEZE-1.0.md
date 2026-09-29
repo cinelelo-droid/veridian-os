@@ -48,31 +48,24 @@ does not have to re-litigate them.
 
 - **75 implemented rows** — rows **0–66, 70–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim. Five more implemented rows exist outside the
-  §3 table space — row **79** `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3), row
+  shape of §3–§4 verbatim. Six more implemented rows exist outside the
+  §3 table space — row **78** `SYS_SHAREDFRAME_PROTECT` (A-D1-4), row
+  **79** `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3), row
   **80** `SYS_TCB_EXIT_STATUS` (ADR-0013) and rows
   **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1) — each armed
   by its §13 amendment; their semantics live in the amendment records,
   not §3.
-- **6 reserved-typed rows** — rows **67–69, 72, 78, 79**: the two
-  shape of §3–§4 verbatim. (Amended at a-30-1 — row 72 left the
-  reserved arm for the A-30-1 `SYS_VCPU_SREGS` door, §13.)
-- **5 reserved-typed rows** — rows **67–69, 78, 79**: (Amended at
-  A-D1-3 — row 79 left the reserved arm for the
-  `SYS_SHAREDFRAME_DMA_BIND` door, §13.)
-- **4 reserved-typed rows** — rows **67–69, 78**: the two
+- **3 reserved-typed rows** — rows **67–69**: the
   reserved alternation arms return `SYS_ERR_DMA_UNSUPPORTED`
   (`u64::MAX-6`). Frozen *as a refusal shape*: the typed refusal is the
   contract for these numbers. (Amended at a-shared-corr — rows
   72/78/79 joined the typed refusal arm; re-aimed at a-30-1 — row 72
-  is served; re-aimed at A-D1-3 — row 79 is served, §13.)
+  is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
+  A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
   only numbers outside the declared set (≥84 and any undeclared
-  number; row 79 was served-armed by A-D1-3 and rows 80–83 by ADR-0013
-  and A-D1-1, §13).
-- **2 named-not-consumed slots** — recorded in their slots, not
-  only numbers outside the declared set (≥80 and any undeclared
-  number).
+  number; rows 78–83 were served-armed by A-D1-4, A-D1-3,
+  ADR-0013 and A-D1-1, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -82,30 +75,31 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **90 `pub const SYS_*` names over 83 rows** — the four
-remaining `SYS_DEVICE_RESERVED_*` aliases dual-name the reserved rows
-plus `SYS_VCPU_SREGS` (armed 72) and `SYS_SHAREDFRAME_DMA_BIND` (armed
-79) dual-naming beside their kept `SYS_DEVICE_RESERVED_*` aliases
-(deliberate allocation history; `abi_gates` asserts twin parity).
+Const twin: **93 `pub const SYS_*` names over 84 rows** — the
+`SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
+served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
+row; deliberate allocation history — `abi_gates` asserts twin
+parity).
 **84 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at A-D1-3 — the
-`SYS_SHAREDFRAME_DMA_BIND` arm adjoined and the 78|79 alternation
-re-aimed to 78 alone, §13).
-Const twin: **89 `pub const SYS_*` names over 83 rows** — the six
-`SYS_DEVICE_RESERVED_*` aliases dual-name the reserved rows
-(deliberate allocation history; `abi_gates` asserts twin parity).
+`SYS_SHAREDFRAME_DMA_BIND` arm adjoined; at A-D1-4 — the
+`SYS_SHAREDFRAME_PROTECT` arm adjoined and the now-empty 78|79
+alternation arm removed outright, §13).
 **84 dispatch arm-pattern members** in the frozen `match` (amended at
-a-shared-corr — the 72/78/79 reserved-door alternation arm; at
-A-D1-1 — the three SharedFrame door arms, §13).
-Const twin: **87 `pub const SYS_*` names over 80 rows** — the five
-remaining `SYS_DEVICE_RESERVED_*` aliases dual-name their reserved
-rows plus `SYS_VCPU_SREGS` dual-naming armed row 72 beside the kept
-`SYS_DEVICE_RESERVED_72` alias (deliberate allocation history;
-`abi_gates` asserts twin parity).
-**81 dispatch arm-pattern members** in the frozen `match` (amended at
-a-shared-corr — the reserved-door alternation arm; amended at a-30-1 —
-the `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed, §13).
+a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
+three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
+adjoined and the alternation re-aimed; at A-D1-4 — the
+`SYS_SHAREDFRAME_PROTECT` arm adjoined and the alternation re-aimed
+again, §13).
+
+Lineage of the twin census (recorded cells, §13): at the a-30-1
+boundary — **87 `pub const SYS_*` names over 80 rows** /
+**81 dispatch arm-pattern members** (row 72 armed,
+`SYS_DEVICE_RESERVED_72` alias kept); at the A-D1-1 boundary —
+**89 `pub const SYS_*` names over 83 rows** /
+**84 dispatch arm-pattern members** (rows 80–83 armed); the current
+set above at A-D1-4 — each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
 
@@ -241,7 +235,7 @@ EXECUTE).
 | 67 | `SYS_DMA_RESERVED_67` — named for A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` | `SYS_ERR_DMA_UNSUPPORTED` (MAX-6) | keep-reserved verbatim; allocate only via A-37-1 |
 | 68 | `SYS_DMA_RESERVED_68` | MAX-6 | keep-reserved verbatim |
 | 69 | `SYS_DMA_RESERVED_69` | MAX-6 | keep-reserved verbatim |
-| 78 | `SYS_DEVICE_RESERVED_78` | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr |
+
 
 ## 5. Feature-conditional return matrix (pinned verbatim — F-40-1-4)
 
@@ -297,7 +291,7 @@ stays contract-internal (P40-R1) and is *not* gated here.
 
 | Wire | Verdict | Version / window | Frozen content |
 |---|---|---|---|
-| `syscall_abi.rs` (const twin) | frozen | — | 89 `SYS_*` names / 83 rows; error band MAX-1..=MAX-18; `VCPU_REG_*` 0–19; `CAP_TYPE_*` 0–18; rights bits; `AGENT_MEM_UNTYPED_SLOTS` |
+| `syscall_abi.rs` (const twin) | frozen | — | 92 `SYS_*` names / 84 rows; error band MAX-1..=MAX-18; `VCPU_REG_*` 0–19; `CAP_TYPE_*` 0–18; rights bits; `AGENT_MEM_UNTYPED_SLOTS` |
 | `d3_contract.rs` (D3 device ops) | frozen at v1 | served v1 | ops 0x30–0x39 {HELLO, LOAD_RANGE, CHUNK, STORE_CHUNK, STORE_RANGE, DONE, ACK, ERR, NEXT, CLOSE}; A-31-BLK v1.1 semantics |
 | `d3_contract.rs` (D3_VFS ops) | frozen at v2 | window [1,2] | ops 0x40–0x4B + typed `D3_OP_ERR|(code<<32)`; `D3_VFS_ERR_*` 1..=13; `D3_VFS_ATTR_*` attr alphabet (tmpfs-exec); `D3_VFS_MAX_SESSIONS`=4, `D3_VFS_MAX_FDS`=8 (A-U6-VFS v2) |
 | `d3_session.rs` | frozen (D3-adjacent) | — | multi-session table discipline: bind/find/release, per-session fds[8] + pull cursor; internals contract-internal |
@@ -434,7 +428,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (78 members),
+arm-pattern members in `kernel/src/syscall/mod.rs` (84 members),
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -479,7 +473,6 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | exit-status-1 (ADR-0013 kernel-carried exit status) | feat/exit-status-1 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_TCB_EXIT_STATUS` `80` adjoined past the device/broker block, `EXIT_CLASS_EXITED`/`EXIT_CLASS_KILLED`/`EXIT_CLASS_FAULTED`, `EXIT_REASON_TCB_DELETE`; the `SYS_PROCESS_EXIT` doc row's arg cell `—` → `code††` + `††` register-map note. `kernel/src/syscall/mod.rs` — three dispatch arm bodies + the `match` site count: `SYS_PROCESS_EXIT` reads `frame.rdi` (masked to low-32, `EXITED<<32` OR-ed, recorded after `mark_dying_commit_pending_exit`), `SYS_TCB_DELETE` records `KILLED` post-delete, new `SYS_TCB_EXIT_STATUS` arm (cap-gated READ, generation-exact reap-once read via the `TcbObject.dead_thread` breadcrumb). `kernel/src/sched/scheduler.rs` — `EXIT_STATUS` 8-slot bounded table + `record_exit_status`/`take_exit_status`/`exit_status_self_test`. `kernel/src/cap/space.rs` — `TcbObject.dead_thread` field/accessor + `bind_thread`/`unbind_thread` bodies. `kernel/src/arch/x86_64/interrupts.rs` — `park_faulted` body (FAULTED record). `kernel/src/main.rs` — `run_bringup_self_tests` body. `shared/src/spawn_contract.rs` — `SPAWN_STATE_FAULTED` `4` adjoined + `SPAWN_ROW_WORDS` word-1 packing note (§7 contract-internal growth; row shape unchanged). `init/src/proc_table.rs` — `ProcRow.exit_status`, `mark_exited`/`mark_killed`/`row_word`. `init/src/spawn_door.rs` — `reap_dead_band`/KILL-dead leg consume the record. `libveridian/src/syscalls.rs` — `exit`/`tcb_exit_status` adjoined, `process_exit` delegates to `exit(0)`. `docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md` + the doc-hash row for this amendment | **§8 amendment** — `SYS_PROCESS_EXIT` gains an arg (RDI reserved-ignored pre-amendment, proven: the arm read no register; `0` still means exit 0 — additive-in-fact, no caller breaks); one new served row 80 in previously-`_`-arm space; the capability-gated read was chosen over a notification-badge channel for scope (new-syscall justification in the ADR); kill/fault classes are kernel-assigned, unforgeable from userland |
 | exit-status-r1-corr (REVIEW-EXIT-STATUS-1 corrective, F-ES1-1..6) | corr/exit-status-1-r1 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `EXIT_REASON_KERNEL_TEARDOWN` `1` and `EXIT_REASON_FAULT_REPLY_PARK` `2` adjoined under the KILLED-class reason space (const rows drift only). `kernel/src/syscall/mod.rs` — the `SYS_TCB_DELETE` dispatch arm body: routes through `scheduler::delete_thread_door` and corrects the post-delete observability comment (dispatch `body` sha256 drift only). `kernel/src/sched/scheduler.rs` — `delete_thread_impl` gains `kill_reason` (the erase tail stamps a KILLED-class word carrying that reason on non-reaping deletes), `record_exit_status` becomes first-terminal-wins, `delete_thread_door` adjoined, the fault-reply park records a KILLED-class word with FAULT_REPLY_PARK (non-watched internals; the SYS_TCB_EXIT_STATUS row's wire shape is unchanged). `init/src/spawn_door.rs` + `init/src/proc_table.rs` — the `band_dead_status` probe consults `SYS_TCB_EXIT_STATUS` on the still-bound leg; `op_kill` consumes the record post-delete; `mark_exited` maps KILLED → `SPAWN_STATE_KILLED`, `mark_killed` consumes the record's own reason (userland-internal, non-watched). `docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md` — ordering policy + corrected observability + pop-on-READ authority model (content sha256 drift), plus the doc-hash row for this amendment | §8 record-class — no door's wire contract changed (same args, same success/refusal shapes): the new reason consts live inside the KILLED class's already-amended low-32 code space, and every new write site is kernel-internal bookkeeping on the existing row-80 channel |
 | exit-status-r2-corr (REVIEW-EXIT-STATUS-R1 corrective, F-ES1R1-1..3) | corr/exit-status-1-r2 | `kernel/src/sched/scheduler.rs` — the non-reaper `delete_thread_impl` KILLED stamp moved inside the erase's CQ+THREADS hold ahead of `*thread = None` (stamp-then-erase — non-watched internals; the `SYS_TCB_EXIT_STATUS` row's wire shape is unchanged). `kernel/src/syscall/mod.rs` — the `SYS_TCB_DELETE` dispatch arm body's comment re-pointed at the in-erase stamp (comment-only — the dispatch `body` sha256 is unchanged). `docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md` — the write-site list enumerates the fifth site (the arm's own refresh) and gains the stamp-then-erase ordering + the orphan and live-forever residual classes (content sha256 drift), plus the doc-hash row for this amendment | §8 record-class — no door's wire contract changed (same args, same success/refusal shapes): the moved stamp is kernel-internal bookkeeping on the existing row-80 channel |
-||||||| ee1cbf3a
 | wave-a-c3 (Track U Wave A step 3) | feat/wave-a-c3 | `shared/src/slot_layout.rs` — eleven `pub const` rows adjoined: `BOOTCHECK_IOPORT_SLOT`/`BOOTCHECK_INTERRUPT_SLOT`/`BOOTCHECK_MMIO_RESERVED_SLOT`/`BOOTCHECK_FRAME_UNTYPED_SLOT`/`BOOTCHECK_POLICY_SLOT` (literal-equal aliases of the `BOOTSTRAP_ROOT_*` masters so the moved legs resolve unchanged), `BOOTCHECK_RX_TWIN_TCB_SLOT` `44`, `BOOTCHECK_WORKER_TWIN_TCB_SLOT` `45`, `BOOTCHECK_INV_SCRATCH_SLOT` `46`, `BOOTCHECK_PROBE_SCRATCH_SLOT` `47`, `BOOTCHECK_READY_SLOT` `48`, `BOOTCHECK_R01B3_MODE_SLOT` `49` | §8 additive contract-internal surface — userland-only slot numbers inside the bootcheck domain's own CSpace; no kernel door, no wire value, no existing row's shape changed |
 | class3-r3-corr (R-CLASS3-R2-1/-2/-3) | corr/class-3-r3 | `kernel/src/syscall/mod.rs` — the `SYS_PROCESS_EXIT` dispatch arm body: the rollback's `release_pending_exit` call is keyed on the occupant triple `(self_idx, own_vspace, own_vspace_generation)` instead of the bare index (dispatch `body` sha256 drift only). `kernel/src/sched/scheduler.rs` — the sweep's `dying && Inactive` reap arm is `*committed`-gated (R-CLASS3-R2-1); `release_pending_exit` clears rows matching `(idx, vspace, vspace_generation)` (R-CLASS3-R2-2); the `match reaping` `true` arm stamps `KILLED | EXIT_REASON_KERNEL_TEARDOWN` inside the erase hold (R-CLASS3-R2-3 — non-watched internals; the `SYS_TCB_EXIT_STATUS` row's wire shape is unchanged), plus the doc-hash row for this amendment | §8 record-class — no door's wire contract changed (same args, same success/refusal shapes): the keyed release is kernel-internal bookkeeping on the pending-exit table, and the stamped reasons live inside the KILLED class's already-amended low-32 code space |
 | wave-a-c4 (Track U Wave A step 4) | feat/wave-a-c4 | `shared/src/slot_layout.rs` — seventeen `pub const` rows adjoined: `BOOTCHECK_TCG_I2D_SLOT` `450` / `BOOTCHECK_TCG_D2I_SLOT` `451` / `BOOTCHECK_TCG_CHOREO_TCB_SLOT` `452` / `BOOTCHECK_TCG_UART_IOPORT_SLOT` `453`, `BOOTCHECK_SVC_I2D_SLOT` `454` / `BOOTCHECK_SVC_D2I_SLOT` `455` / `BOOTCHECK_SVC_CHOREO_TCB_SLOT` `456` / `BOOTCHECK_SVC_DRAIN_SLOT` `457`, `BOOTCHECK_PT_I2D_SLOT` `494` / `BOOTCHECK_PT_D2I_SLOT` `495` / `BOOTCHECK_PT_CHOREO_TCB_SLOT` `496` / `BOOTCHECK_PT_DRAIN_SLOT` `497`, `BOOTCHECK_CHOREO_DOORBELL_SLOT` `50`, and the doorbell mask bits `BOOTCHECK_CHOREO_TCG_BIT` `1<<0`, `BOOTCHECK_CHOREO_SVC_BIT` `1<<1`, `BOOTCHECK_CHOREO_PT_BIT` `1<<2`, `BOOTCHECK_CHOREO_PTVBLK_BIT` `1<<3`, `BOOTCHECK_CHOREO_PTGPU_BIT` `1<<4` — the numbers are literal-equal to the slots the moved choreo band already carried inside init's root | §8 additive contract-internal surface — userland-only slot numbers inside the bootcheck domain's own CSpace plus the doorbell's userland-local bit payload on an existing door (`SYS_SIGNAL`); no kernel door, no wire value, no existing row's shape changed |
@@ -499,6 +492,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | w3-sharedframe-2mib (A-D1-2 SharedFrame 2 MiB-backed window installs — second D-1 slice) | feat/w3-sharedframe-2mib | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SHAREDFRAME_MAP_HUGE` `1<<3` const rows adjoined beside `FRAME_MAP_WC` (deliberately outside `FRAME_MAP_KNOWN_BITS` — sibling doors keep refusing bit 3), the `SYS_SHAREDFRAME_MAP` doc rows re-aimed, `//!` A-D1-2 note adjoined. `kernel/src/syscall/mod.rs` — **unchanged** (the row-82 arm shape is stable; reserved row 67 untouched, no `SYS_SHAREDFRAME_MAP2`). `kernel/src/cap/space.rs` — `sharedframe_map`'s huge leg: 2 MiB-aligned window position + 512-page extent inside the window + contiguous non-UC gmem resolution + live `FRAME_OBJECT_SIZE_BITS_2M` backing + one `map_huge_page` PD-PS leaf + the same paired `FrameMapping`/`SharedInstall` records keyed at the leaf base (kernel-internal, unwatched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — deferred-ledger row re-scoped. `docs/ring0/decisions/A-D1-2-SHAREDFRAME-2MIB-WINDOWS.md` + the doc-hash row for this amendment | **§8 amendment** — a previously-refused `map_flags` bit gains defined semantics on served row 82: set, the map door installs ONE 2 MiB PD-PS leaf (map_huge_page) plus the dual records instead of one 4 KiB PTE, gated on 2 MiB-aligned gpa + vaddr, extent-in-window, contiguous non-UC committed backing, and a live 2 MiB `FrameObject`; flag absent ⇒ 4 KiB semantics byte-identical — dispatch census (`arms = 81`, `members = 84`) and every other row's wire shape unchanged |
 
 | w3-sharedframe-dma-bind (A-D1-3 SharedFrame DMA-domain binding — the A-D1-1 named deferred item) | feat/w3-sharedframe-dma-bind | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_SHAREDFRAME_DMA_BIND` `79` adjoined beside the kept `SYS_DEVICE_RESERVED_79` alias (const rows + `//!` register-map row + the A-D1-3 note + the reserved-rows no-args line re-aimed to 67–69 and 78). `kernel/src/syscall/mod.rs` — one new dispatch `match` arm/`body` row (`SYS_SHAREDFRAME_DMA_BIND` → `space.sharedframe_dma_bind`, RDI=sf cptr, RSI=domain cptr) in previously reserved-arm space; the reserved alternation re-aimed `SYS_DEVICE_RESERVED_78/79` → `SYS_DEVICE_RESERVED_78` alone (arm+body membership drift; the refusal body is unchanged; `match`-site count unchanged). `kernel/src/cap/space.rs` — `SharedDmaInstall` record on `SharedInstall`, `SharedFrameObject.dma_binding` + accessors, the `sharedframe_dma_bind` door body, `sharedframe_map`'s bound consult/commit legs (`DmaMapping{iova=gpa, frame_ref, len=4096, R+W}` + `dma_ref_count`), `drop_shared_dma_record` on the install-sweep path (kernel-internal, unwatched). `libveridian/src/syscalls.rs` — `sharedframe_dma_bind` wrapper (implementation leg, non-watched). `docs/ring0/decisions/A-D1-3-SHAREDFRAME-DMA-BIND.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells (implemented-row enumeration, reserved-typed 5→4, `SYS_*` names 89→90 over 83 rows, dispatch member note) + §4 reserved-table row-79 removal + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row on previously reserved row 79 (the kept `SYS_DEVICE_RESERVED_79` alias preserves the dual-name convention): a SharedFrame window bound into a DmaDomain makes every `SYS_SHAREDFRAME_MAP` commit also plant a domain-side `DmaMapping` (iova = installed GPA, R+W) plus the paired `dma_ref_count` — installs become DMA-visible under the domain's claim ledger; the window's unmap/destroy cascades release exactly the rows they planted, generation-exact. Door discipline: sf cap WRITE + domain cap WRITE (A16-D-5 — GRANT alone is never sufficient to mutate a domain); binding precedes installation; sticky binding — same-domain idempotent, different-live refuses, dead/recycled re-binds |
+| w3-sharedframe-protect (A-D1-4 `SYS_SHAREDFRAME_PROTECT` — the SharedFrame protect door) | feat/w3-sharedframe-protect | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_SHAREDFRAME_PROTECT` `78` adjoined beside the kept `SYS_DEVICE_RESERVED_78` alias, plus the `//!` register-map row and the reserved-row note. `kernel/src/syscall/mod.rs` — the `SYS_SHAREDFRAME_PROTECT` dispatch arm adjoined (RDI=SharedFrame+WRITE, RSI=window `gpa_base`, RDX=new `FRAME_MAP_*` rights in / installs re-protected out) and the reserved alternation re-aimed `SYS_DEVICE_RESERVED_78/79` → `SYS_DEVICE_RESERVED_79` (arm+body membership drift; the refusal body is byte-identical). `kernel/src/cap/space.rs` — the `sharedframe_protect` door + `SharedInstall.gpa` + paired-record rewrite helpers (non-watched). `libveridian/src/syscalls.rs` — the `sharedframe_protect` wrapper (non-watched). `docs/ring0/decisions/A-D1-4-SHAREDFRAME-PROTECT.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` — §2 census, §4 reserved-table row-78 line removed, §7 `syscall_abi.rs` verdict cell, §12 count + the doc-hash row for this amendment | **§8 amendment** — the A-D1-1 named out-of-scope item consumed: row 78 leaves the typed reserved arm for a served demote-only door — tighten the rights of one window page's LIVE installs (write→read downgrade; widening refused before any PTE or record is touched); the consult/pending-shootdown legs are the A-D1-1 sweep verbatim; every other row's wire shape unchanged |
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),
 `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` (twins),

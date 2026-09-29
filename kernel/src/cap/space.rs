@@ -413,6 +413,11 @@ pub(crate) struct SharedInstall {
     /// (generation-exact registry identity — a recycled slot can never
     /// be torn down as our record).
     pub frame: ObjectHandle,
+    /// The window page this install covers — `SYS_SHAREDFRAME_MAP`
+    /// records the resolved gpa so `SYS_SHAREDFRAME_PROTECT` selects
+    /// exactly the installs of one page regardless of later gmem
+    /// remaps (A-D1-4).
+    pub gpa: u64,
     pub vspace_root: PhysAddr,
     /// The vspace incarnation this record was minted against — same
     /// consult key as `FrameMapping::vspace_generation`.
@@ -549,6 +554,25 @@ impl SharedFrameObject {
     /// A-D1-3: stamp the domain binding — the door writes it once.
     pub(crate) fn bind_dma_domain(&mut self, domain: ObjectHandle) {
         self.dma_binding = Some(domain);
+    }
+
+    /// A-D1-4: exact-match rewrite of a record's rights word — the
+    /// window-side half of `update_shared_install_flags` (mirrors
+    /// `FrameObject::update_mapping_flags`).
+    pub(crate) fn update_install_flags(
+        &mut self,
+        install: SharedInstall,
+        new_flags: u64,
+    ) -> bool {
+        for slot in self.installed.iter_mut() {
+            if let Some(m) = slot {
+                if *m == install {
+                    m.map_flags = new_flags;
+                    return true;
+                }
+            }
+        }
+        false
     }
 }
 
@@ -7435,6 +7459,7 @@ impl CapabilitySpace {
         };
         let install = SharedInstall {
             frame: frame_handle,
+            gpa,
             vspace_root: target_vspace,
             vspace_generation,
             user_vaddr,
@@ -7638,6 +7663,229 @@ impl CapabilitySpace {
         Ok(())
     }
 
+    /// A-D1-4 `SYS_SHAREDFRAME_PROTECT` — tighten the rights of every
+    /// LIVE install of one window page. `gpa_base` names the page
+    /// inside the minted span (4 KiB-aligned, `< gpa_end`); `new_flags`
+    /// is the `FRAME_MAP_*` word the installs drop to. WRITE on the sf
+    /// cap is required — the door edits translations the holder did
+    /// not necessarily map, so it carries the map door's writable
+    /// authority verbatim. Demote-only: the arg must be a subset of
+    /// every live install's recorded flags — widening is refused
+    /// before any PTE is touched; `FRAME_MAP_EXEC` refuses outright
+    /// (absent from the family mask) and read-only demotion
+    /// (`FRAME_MAP_WRITE` cleared) is the honest first semantics.
+    ///
+    /// Each in-scope install runs the A-D1-1 sweep consult verbatim:
+    /// a Destroyed owner drops stale paired records, a NeverRegistered
+    /// one fails closed, a live registered vspace takes
+    /// `reprotect_page_expect` — the F-MM-1-8 conditional re-flag:
+    /// phys-match + flag swap + Protect shootdown inside one
+    /// `PAGE_TABLE_EDIT_LOCK` hold, so the VA never presents an
+    /// unmapped instant a racing installer could land in. A shootdown
+    /// failure marks the frame record pending and refuses with the
+    /// committed demotions persisted (idempotent, re-runnable);
+    /// absent/foreign leaves on live roots are stale bookkeeping —
+    /// both records drop untouched. Both paired records' `map_flags`
+    /// rewrite in the same pass the PTE does. Refuses when the page
+    /// names no installs. Returns the installs re-protected.
+    pub(crate) fn sharedframe_protect(
+        &mut self,
+        root_cnode: ObjectHandle,
+        sf_cptr: u64,
+        gpa_base: u64,
+        new_flags: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let sf_cap = self
+            .lookup_slot_cap(root_cnode.id, sf_cptr)
+            .ok_or(VmmError::InvalidArgument("shared-frame cap not found"))?;
+        if sf_cap.cap_type != CapType::SharedFrame {
+            return Err(VmmError::CapSpace("capability is not a SharedFrame"));
+        }
+        if !sf_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace(
+                "shared-frame protect requires WRITE on the cap",
+            ));
+        }
+        Self::require_valid_cdt(&sf_cap)?;
+        if !self.cap_names_live_object(&sf_cap) {
+            return Err(VmmError::CapSpace("shared-frame cap is stale"));
+        }
+        if (new_flags & !crate::syscall::FRAME_MAP_KNOWN_BITS) != 0 {
+            return Err(VmmError::InvalidArgument("unknown map flags"));
+        }
+        if (new_flags & crate::syscall::FRAME_MAP_EXEC) != 0 {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame installs are never executable",
+            ));
+        }
+        if gpa_base & 0xFFF != 0 {
+            return Err(VmmError::InvalidGpa);
+        }
+        let sf_id = sf_cap.object_ref;
+
+        // In-scope set: the installs minted for THIS window page.
+        let mut pending: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        {
+            let sf = self
+                .sharedframe_object(sf_id)
+                .ok_or(VmmError::CapSpace("shared-frame object not found"))?;
+            if gpa_base < sf.gpa_base() || gpa_base >= sf.gpa_end() {
+                return Err(VmmError::InvalidArgument(
+                    "gpa outside the shared-frame window",
+                ));
+            }
+            for opt in sf.installed().iter() {
+                if let Some(m) = opt {
+                    if m.gpa == gpa_base && pending.push(*m).is_err() {
+                        return Err(VmmError::InvalidMapping(
+                            "shared-frame install walk overflowed",
+                        ));
+                    }
+                }
+            }
+        }
+        if pending.is_empty() {
+            return Err(VmmError::InvalidMapping(
+                "window page has no installed translations",
+            ));
+        }
+
+        let mut pte_flags = crate::mm::vmm::PageFlags::PRESENT
+            | crate::mm::vmm::PageFlags::USER
+            | crate::mm::vmm::PageFlags::NO_EXECUTE;
+        if (new_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+            pte_flags = pte_flags | crate::mm::vmm::PageFlags::WRITABLE;
+        }
+
+        // Classify first — read-only consults, nothing committed. The
+        // demote-only gate then runs over the live set BEFORE any
+        // record drops or PTE writes, so a widening arg refuses the
+        // whole call with the tables untouched.
+        let mut live: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        let mut stale_pairs: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        let mut stale_installs: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        let mut pending_shootdowns: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        let mut blocked = false;
+        for &m in pending.iter() {
+            match crate::mm::vmm::vspace_registration_state_at(
+                m.vspace_root,
+                m.vspace_generation,
+            ) {
+                crate::mm::vmm::VSpaceRegistration::Destroyed => {
+                    let _ = stale_pairs.push(m);
+                }
+                crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
+                    // C2-N1: unproven lifecycle — fail closed, retain.
+                    blocked = true;
+                }
+                crate::mm::vmm::VSpaceRegistration::Registered => {
+                    if !self.slot_matches_handle(CapType::Frame, m.frame) {
+                        // Dead/recycled backing frame — the frame's own
+                        // teardown swept (or never had) the PTE; the
+                        // window-side record is stale bookkeeping.
+                        let _ = stale_installs.push(m);
+                        continue;
+                    }
+                    let pending_shootdown = self
+                        .frame_object(m.frame.id)
+                        .map(|f| {
+                            f.mappings().iter().flatten().any(|fm| {
+                                fm.vspace_root == m.vspace_root
+                                    && fm.user_vaddr == m.user_vaddr
+                                    && fm.shootdown_pending
+                            })
+                        })
+                        .unwrap_or(false);
+                    if pending_shootdown {
+                        let _ = pending_shootdowns.push(m);
+                    } else {
+                        let _ = live.push(m);
+                    }
+                }
+            }
+        }
+        for &m in live.iter() {
+            if (new_flags & !m.map_flags) != 0 {
+                return Err(VmmError::InvalidArgument(
+                    "shared-frame protect is demote-only — rights widening refused",
+                ));
+            }
+        }
+
+        // Dead-owner pairs are bookkeeping-only — both records drop.
+        for &m in stale_pairs.iter() {
+            self.drop_shared_install_records(sf_id, m);
+        }
+        for &m in stale_installs.iter() {
+            if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+                sf.remove_install_exact(m);
+            }
+        }
+        // A pending-shootdown record's PTE is already cleared — re-drive
+        // the acknowledged shootdown instead of the re-flag path (the
+        // sweep's F-20-4 leg verbatim); an ACK drops the pair.
+        for &m in pending_shootdowns.iter() {
+            match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                m.vspace_root,
+                crate::mm::address::VirtAddr::new(m.user_vaddr),
+            ) {
+                Ok(()) => self.drop_shared_install_records(sf_id, m),
+                Err(_) => blocked = true,
+            }
+        }
+        let mut protected = 0u64;
+        for &m in live.iter() {
+            let frame_phys = self
+                .frame_object(m.frame.id)
+                .map(|f| f.phys_base())
+                .unwrap_or(PhysAddr::ZERO);
+            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
+            match vmm.reprotect_page_expect(
+                crate::mm::address::VirtAddr::new(m.user_vaddr),
+                frame_phys,
+                pte_flags,
+            ) {
+                Ok(crate::mm::vmm::ExpectReprotect::Reprotected(_)) => {
+                    self.update_shared_install_flags(sf_id, m, new_flags);
+                    protected += 1;
+                }
+                Ok(crate::mm::vmm::ExpectReprotect::Absent)
+                | Ok(crate::mm::vmm::ExpectReprotect::PhysMismatch(_)) => {
+                    // Stale bookkeeping on a live root — drop both
+                    // records, never touch the foreign PTE.
+                    self.drop_shared_install_records(sf_id, m);
+                }
+                Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                    blocked = true;
+                }
+                Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                    // F-20-4: leaf re-flagged, shootdown unproven —
+                    // mark the frame record pending so the next pass
+                    // re-drives it; committed demotions persist.
+                    if let Some(frame) = self.frame_object_mut(m.frame.id) {
+                        frame.mark_mapping_pending(m.vspace_root, m.user_vaddr);
+                    }
+                    blocked = true;
+                }
+            }
+        }
+        if blocked {
+            Err(VmmError::InvalidMapping(
+                "an installed translation could not be re-protected",
+            ))
+        } else {
+            Ok(protected)
+        }
+    }
+
     /// A-D1-1: sweep one SharedFrame's install records with the same
     /// consult discipline `unmap_frame_translations` carries — each
     /// record's (vspace_root, vspace_generation) consult classifies the
@@ -7826,6 +8074,40 @@ impl CapabilitySpace {
             if let Some(frame) = self.frame_object_mut(dma.mapping.frame_ref) {
                 frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
             }
+        }
+    }
+
+    /// A-D1-4 helper: rewrite the paired records' `map_flags` after a
+    /// re-protected install — the window-side `SharedInstall` and the
+    /// frame-side `FrameMapping` (exact-match like the drop helper: the
+    /// shootdown-pending bit is rebuilt first when present so a pending
+    /// record can never be mistaken for a clean one).
+    fn update_shared_install_flags(&mut self, sf_id: u64, m: SharedInstall, new_flags: u64) {
+        let pending = self
+            .frame_object(m.frame.id)
+            .map(|f| {
+                f.mappings().iter().flatten().any(|fm| {
+                    fm.vspace_root == m.vspace_root
+                        && fm.user_vaddr == m.user_vaddr
+                        && fm.shootdown_pending
+                })
+            })
+            .unwrap_or(false);
+        if let Some(frame) = self.frame_object_mut(m.frame.id) {
+            frame.update_mapping_flags(
+                FrameMapping {
+                    vspace_root: m.vspace_root,
+                    vspace_generation: m.vspace_generation,
+                    user_vaddr: m.user_vaddr,
+                    map_flags: m.map_flags,
+                    mapper_cspace_root: m.mapper_cspace_root,
+                    shootdown_pending: pending,
+                },
+                new_flags,
+            );
+        }
+        if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+            sf.update_install_flags(m, new_flags);
         }
     }
 

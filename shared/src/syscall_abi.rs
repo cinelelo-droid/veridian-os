@@ -115,12 +115,13 @@
 //! | `SYS_SHAREDFRAME_DERIVE` | gmem_cptr | dest_cn | dest_slot | gpa_base | len_pages | — | — | 0 / MAX |
 //! | `SYS_SHAREDFRAME_MAP` | sf_cptr | vspace (0=own) | user_vaddr | map_flags | page_idx | — | — | 0 (RDX=hpa) / MAX |
 //! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
+//! | `SYS_SHAREDFRAME_PROTECT` | sf_cptr | gpa_base | rights | — | — | — | — | 0 (RDX=protected) / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
-//! reserved-ignored. Reserved rows take no args: 67–69 and 78
-//! return `SYS_ERR_DMA_UNSUPPORTED`. (Row 72 armed at A-30-1;
-//! row 79 at A-D1-3.)
+//! reserved-ignored. Reserved rows take no args: 67–69
+//! return `SYS_ERR_DMA_UNSUPPORTED`. (Rows 72, 78, 79 armed at
+//! A-30-1, A-D1-4, A-D1-3.)
 //!
 //! †† ADR-0013: `SYS_PROCESS_EXIT` RDI was reserved-ignored pre-freeze
 //! (the arm reads no argument register); it now carries the caller's
@@ -153,6 +154,10 @@
 //! domain-side `DmaMapping` record (iova = installed GPA) so its
 //! pages are DMA-visible under the domain's iommu context, and the
 //! window's unmap/destroy cascades release the domain rows.
+//!
+//! A-D1-4: `SYS_SHAREDFRAME_PROTECT` arms reserved row 78 — the
+//! demote-only rights door for the window page's live installs
+//! (WRITE-holder-only; widening and EXEC refuse).
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -481,6 +486,19 @@ pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 /// verbatim).
 pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
+/// `SYS_SHAREDFRAME_PROTECT` (A-D1-4, row 78 — the demote-only
+/// rights door for live SharedFrame installs; the A-D1-1 named
+/// out-of-scope item). The `SYS_DEVICE_RESERVED_78` name stays
+/// pinned. RDI = shared-frame CPtr (WRITE), RSI = the window page's
+/// gpa_base (4 KiB-aligned, inside the minted span), RDX = the new
+/// `FRAME_MAP_*` rights word — demote-only (widening refuses;
+/// `FRAME_MAP_EXEC` refuses outright). Each live install's PTE is
+/// re-flagged under one page-table-edit hold and both bookkeeping
+/// records' `map_flags` rewrite in the same pass; stale records
+/// drop, unproven owners fail closed, shootdown failure marks
+/// pending and refuses with committed demotions persisted.
+/// RAX = 0 (RDX = installs re-protected) / MAX.
+pub const SYS_SHAREDFRAME_PROTECT: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 /// A-D1-3 (SharedFrame ↔ DMA domain, row 79 — armed off the kept
 /// `SYS_DEVICE_RESERVED_79` alias): bind the window into the domain.

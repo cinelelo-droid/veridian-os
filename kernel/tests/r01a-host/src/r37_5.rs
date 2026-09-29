@@ -365,7 +365,8 @@ mod tests {
             "| 67 | `SYS_DMA_RESERVED_67`",
             "| 68 | `SYS_DMA_RESERVED_68`",
             "| 69 | `SYS_DMA_RESERVED_69`",
-            "| 78–79 | reserved",
+            "| 78 | `SYS_SHAREDFRAME_PROTECT` (**ALLOCATED** — A-D1-4)", /* Re-aim (w3-sharedframe-protect): row 78 armed — reserved span narrows to 79 */
+            "| 79 | reserved",
             "SYS_ERR_DMA_UNSUPPORTED",
         ] {
             assert!(

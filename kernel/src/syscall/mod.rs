@@ -6829,14 +6829,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         // 67..=69 reserved arm, never the `_` tail's untyped `u64::MAX`.
         // Re-aim (A-30-1): row 72 left the alternation — its sregs
         // door armed it at the first K-capable phase. Re-aim (A-D1-3):
-        // row 79 left it too — the dma-bind door armed it.
-        crate::syscall::abi::SYS_DEVICE_RESERVED_78 => {
-            crate::serial_println!(
-                "[DEVICE] syscall {} not implemented in this step",
-                syscall_num
-            );
-            crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
-        }
+        // row 79 left it too — the dma-bind door armed it. Re-aim
+        // (A-D1-4): row 78 left as well — the SharedFrame protect
+        // door armed it; the 78|79 alternation is now empty, so the
+        // reserved arm is removed outright.
         crate::syscall::abi::SYS_DEVICE_CLAIM => {
             // R0.8 §2 / R0_E1 §3.7 row 70:
             //   RDI = packed target (ns<<56 | reserved<<48 | id)
@@ -7118,6 +7114,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "[SYSCALL] SYS_SHAREDFRAME_DMA_BIND: {:?}",
                         err
                     );
+                    err.as_return_code()
+                }
+            }
+        }
+        abi::SYS_SHAREDFRAME_PROTECT => {
+            // A-D1-4: RDI = SharedFrame CPtr (WRITE), RSI = the window
+            // page's gpa_base, RDX = the new FRAME_MAP_* rights word —
+            // demote-only (widening refuses); EXEC refuses outright.
+            // RDX = installs re-protected.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_PROTECT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.sharedframe_protect(caller_root, frame.rdi, frame.rsi, frame.rdx) {
+                Ok(protected) => {
+                    frame.rdx = protected;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SHAREDFRAME_PROTECT: {:?}", err);
                     err.as_return_code()
                 }
             }
