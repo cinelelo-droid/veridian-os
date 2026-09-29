@@ -221,7 +221,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 472 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */,
+            rows, 474 /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */,
             /* +1 END row over the lane head's 460 */
             "TRACK-U `| ` census drifted"
         );

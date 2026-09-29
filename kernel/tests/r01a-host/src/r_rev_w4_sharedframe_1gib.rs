@@ -250,7 +250,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 473, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 474 /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted");
         let last = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -777,7 +777,7 @@ mod tests {
             "FRAME_1G_SIZE_BITS",
             "arms = 82",
             "members = 84",
-            "A-D1-5-SHAREDFRAME-1GIB-LEAVES.md sha256:2d5a5dba2f931d72",
+            "A-D1-5-SHAREDFRAME-1GIB-LEAVES.md sha256:6ee79f90ac4bc023", /* Re-aim (corr-w4-sharedframe-1gib): F-3/F-4 corrections + disclosures rebaked the decision file */
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");
         }
@@ -1001,7 +1001,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 473, "TRACK-U row census drifted");
+        assert_eq!(rows, 474 /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U row census drifted");
         let _ = VmmError::InvalidArgument;
     }
 }

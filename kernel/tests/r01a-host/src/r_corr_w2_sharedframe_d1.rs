@@ -225,7 +225,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 472 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */ /* Re-aim (w4-sharedframe-1gib): +1 END row */
+            rows, 474 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, /* Re-aim (corr-w2-sharedframe-d1): +1 END row over the review head's 453 */ /* Re-aim (w4-sharedframe-1gib): +1 END row */
             "TRACK-U row census drifted"
         );
     }

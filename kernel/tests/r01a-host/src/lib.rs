@@ -10855,6 +10855,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w3_sharedframe_2mib", /* Re-aim (corr-w3-sharedframe-2mib): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_dma_bind", /* Re-aim (corr-w3-sharedframe-dma-bind): corr pin mod admitted sorted */
         "r_corr_w3_sharedframe_protect", /* Re-aim (corr-w3-sharedframe-protect): this lane's pin mod admitted sorted */
+        "r_corr_w4_sharedframe_1gib", /* Re-aim (corr-w4-sharedframe-1gib): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11506,6 +11507,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w3-sharedframe-2mib |", /* Re-aim (corr-w3-sharedframe-2mib): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-dma-bind |", /* Re-aim (corr-w3-sharedframe-dma-bind): corr ledger row admitted sorted */
         "| corr-w3-sharedframe-protect |", /* Re-aim (corr-w3-sharedframe-protect): this lane's ledger row admitted sorted */
+        "| corr-w4-sharedframe-1gib |", /* Re-aim (corr-w4-sharedframe-1gib): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -13883,3 +13885,19 @@ pub mod r_w4_sharedframe_1gib;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w4_sharedframe_1gib;
+
+// Re-aim (corr-w4-sharedframe-1gib): corrective lane closing
+// rev/w4-sharedframe-1gib's REVISE 0c/0M/0m/5n. F-W4SF1G-REV-1 —
+// bound-domain DmaMapping claim row + overlap probe leaf-sized
+// (`len: leaf_size`, `gpa + leaf_size`); F-2 — derive coverage-loop
+// comment re-aimed to ≤524288 pages; F-3 — w4-sharedframe-1gib-corr
+// §13 record-class errata names the live `arms = 82` figure ahead
+// of the verbatim stale record + A-D1-5 cell + sidecar 82/84;
+// F-4 — production-latent backing gate disclosed in lane doc +
+// freeze decision text; F-5 — lane sidecar verbatim tails filled.
+// Pins at kernel/tests/r01a-host/src/r_corr_w4_sharedframe_1gib.rs;
+// doc at docs/tracku/CORR_W4_SHAREDFRAME_1GIB.md; sidecar at
+// kernel/logs/solo-integration/corr-w4-sharedframe-1gib.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w4_sharedframe_1gib;

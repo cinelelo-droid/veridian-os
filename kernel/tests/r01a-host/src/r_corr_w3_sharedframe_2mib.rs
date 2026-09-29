@@ -404,7 +404,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 472 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */,
+            rows, 474 /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w4-sharedframe-1gib): +1 END row */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */,
             "TRACK-U `| ` census drifted"
         );
     }
