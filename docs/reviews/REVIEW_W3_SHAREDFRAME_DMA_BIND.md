@@ -113,3 +113,16 @@ name this bound; recorded here as a design disclosure.
 Review pins: `kernel/tests/r01a-host/src/r_rev_w3_sharedframe_dma_bind.rs`
 (15 tests). Sidecar:
 `kernel/logs/solo-integration/rev-w3-sharedframe-dma-bind.cmd.txt`.
+
+## Corrective addendum — `corr/w3-sharedframe-dma-bind`
+
+Per-finding closure on this corrective head:
+
+| Finding | Closure |
+|---|---|
+| F-W3SFDB-1 (m) | **Closed at source.** `sharedframe_map`'s bound plant no longer stamps `perms: DMA_PERM_READ \| DMA_PERM_WRITE` — the row's WRITE bit now derives from `map_flags & FRAME_MAP_WRITE`, the same flag the door already gates on sf-cap WRITE (space.rs:7313-7316), so the planted claim is `perms ⊆ install's effective rights` — `dma_domain_map`'s `perms ⊆ frame_cap.rights` discipline transposed (authority and perms coincide by construction). A `map_flags = 0` install mints a READ-only row; a `FRAME_MAP_WRITE` install on the WRITE-held window still mints R\|W. Expected-red pin `defect_m_w3sfdb1_readonly_install_plants_write` goes green; the impl lane's own `bound_install_plants_domain_record` needle was re-aimed to the translated READ-only truth (its fixture installs with `map_flags = 0`). |
+| F-W3SFDB-2 (n) | **Closed at source.** The plant now bumps `domain.lifecycle` `Created → Active` when the row commits (space.rs:7335-7337) — the same edge `dma_domain_map` fires at :4881-4883. A bound-only domain reports `Active`, never "no mapping or device attached yet" with a non-empty ledger. Expected-red pin `defect_n_w3sfdb2_lifecycle_stuck_created` goes green. |
+| F-W3SFDB-3 (n) | **Closed at source.** The plant captures `domain.claim_binding` while it holds the domain (space.rs:7338) and calls `ownership::mark_claim_active` after the row + `dma_ref_count` commit (:7363-7365) — R0.8 §4's "a successful map is delivered-cap use" now fires for bound-window installs too, mirroring the native door's mark-after-commit placement. Expected-red pin `defect_n_w3sfdb3_claim_edge_not_marked` goes green. |
+| F-W3SFDB-4 (n) | **Closed at source.** The bump is `frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX)` (space.rs:7359) — the same overflow discipline both sibling sites carry (`dma_domain_map` :4889, the gmem DMA path). Expected-red pin `defect_n_w3sfdb4_unchecked_refcount_add` goes green. |
+
+Corr conventions: pins at `kernel/tests/r01a-host/src/r_corr_w3_sharedframe_dma_bind.rs` (7 tests); `pub mod r_corr_w3_sharedframe_dma_bind;` at lib.rs END; MODS/ROWS sorted inserts; TRACK-U END row (census 461→462) + the impl/rev rows' Evidence cells amended to note the correction; sidecar `kernel/logs/solo-integration/corr-w3-sharedframe-dma-bind.cmd.txt`; lane doc `docs/tracku/CORR_W3_SHAREDFRAME_DMA_BIND.md`. Kernel diff is `kernel/src/cap/space.rs` only (+rights translation, +lifecycle/claim edges, +checked_add — ~30 LoC); no ABI drift (`tools/check-abi-freeze.sh` PASS — the A-D1-3 surface is identical).

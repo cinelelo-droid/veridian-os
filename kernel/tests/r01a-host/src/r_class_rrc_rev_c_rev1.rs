@@ -557,7 +557,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_589 /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
+        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_619 /* Re-aim (corr-w3-sharedframe-dma-bind): +30 kernel/src LoC */ /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
     }
 }

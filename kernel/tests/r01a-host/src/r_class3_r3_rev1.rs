@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"152_589\"") /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */,
-            "central recount:kernel_loc drifted from 152_589 /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */"
+            lib.contains("\"recount:kernel_loc\" => \"152_619\"") /* Re-aim (corr-w3-sharedframe-dma-bind): +30 kernel/src LoC */ /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */,
+            "central recount:kernel_loc drifted from 152_619 /* Re-aim (corr-w3-sharedframe-dma-bind): +30 kernel/src LoC */ /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */"
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel

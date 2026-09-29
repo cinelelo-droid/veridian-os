@@ -533,7 +533,7 @@ mod tests {
         // Re-aim (a-class2-corr): measured at the corr tip — the F-CLASS-2-2
         // owner-tag + quiesce check and the F-CLASS-2-3 checked end grew
         // kernel/src by ~115 lines; file/unsafe/asm counts unchanged.
-        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_589 /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
+        assert_eq!((files, loc, unsafe_n, asm_n), (247, 152_619 /* Re-aim (corr-w3-sharedframe-dma-bind): +30 kernel/src LoC */ /* Re-aim (w3-sharedframe-dma-bind): +326 kernel/src LoC */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */, 597, 140),
             "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");/* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
     }
 
