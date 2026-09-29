@@ -1,0 +1,97 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: c04b16e8 (feat/w2-i3b-kvm-intel tip; base a6ddd2b5 =
+      origin/wave1/integration)
+BRANCH: rev/w2-i3b-kvm-intel
+VERDICT: REVISE — 0c/0M/1m/2n. Every claimed verdict independently
+         re-verified: strict-verifier contract re-derived against all
+         18 committed serials AND both legs re-executed under KVM on
+         this host (evidence genuine, classes honestly labeled). One
+         residual finding: d-W2I3B-2 is a fixable kernel-side suite
+         defect needing a corr lane, not a defer-able disclosure.
+SCOPE: docs/reviews/REV_W2_I3B_KVM_INTEL.md, pins
+       r_rev_w2_i3b_kvm_intel.rs, lib.rs END decl + sorted MODS/ROWS,
+       TRACK-U END row (452->453), this sidecar. Read-only on
+       production files and the lane's own files.
+
+ENV PROBE:
+  /dev/kvm present+rw (sudo -n setfacl -m u:ubuntu:rw /dev/kvm — group
+  kvm 660; same box the lane used); grep -c vmx /proc/cpuinfo = 16;
+  QEMU 6.2.0 Debian + OVMF_CODE_4M.fd; host INTEL XEON PLATINUM 8559C;
+  uname 6.8.0-1061-aws. KVM-Intel throughout.
+
+INDEPENDENT RE-VERIFICATION:
+  1. Committed-serial census: 18 runs / 53 files under
+     kernel/logs/w2-i3b-kvm-intel/ — smp2×5, smp4×5, storm-smp4×5,
+     env-gate×2 (smp{2,4}-run01), isolation×1. (Mission brief said 23
+     logs; actual .log count is 18 — brief miscount, lane doc rep
+     counts accurate.)
+  2. Strict verifier re-run on every committed serial:
+     for i in 1..5: bash tools/verify-r02bi3ar2-log.sh --log
+       kernel/logs/w2-i3b-kvm-intel/smp2/run0$i.log --mode Success
+       --expect-aps 1 --expect-mask 0x3
+       -> PASS: R2 Success aps=1 mask=0x3 (5/5, verbatim vs verify.txt)
+     for i in 1..5: .../smp4/run0$i.log --expect-aps 3 --expect-mask 0xf
+       -> PASS: R2 Success aps=3 mask=0xf (5/5, verbatim vs verify.txt)
+     for i in 1..5: .../storm-smp4/run0$i.log --expect-aps 3 0xf
+       -> FAIL: forbidden: KERNEL PANIC (5/5, verbatim vs verify.txt —
+          honestly labeled; storm verdict precedes the panic in-file)
+     env-gate/smp{2,4}-run01.log --mode Success
+       -> FAIL: expected exactly 1 final online mask marker, found 0
+          (confirms BSP-only; env-gate verify.txt is a hand-authored
+          record — nit F-2)
+  3. Independent KVM re-execution on this host:
+     tools/run-w2-i3b-kvm.sh --run-root /tmp/rev-w2i3b-rerun
+       --features r02b-i3ar2-linearizable --smp 4
+       --cpu Icelake-Server-v5,+invtsc --timeout 90
+       -> exit 124; strict verifier on fresh serial:
+          PASS: R2 Success aps=3 mask=0xf; per-AP quadruples in order,
+          hpet-calibrated median_hz=2404224970, zero panic. Committed
+          evidence is genuine; harness reproduces the sidecar shape
+          (carrier_cpu/backend/command recorded verbatim).
+     tools/run-w2-i3b-kvm.sh --run-root /tmp/rev-w2i3b-storm
+       --features r02b-i3ar2-linearizable,bringup-self-tests,
+       r01s-alloc-storm --smp 4 --cpu Icelake-Server-v5,+invtsc
+       -> exit 124; fresh serial: [R01S] alloc storm: PASS cpus=4
+          claims=32 all distinct, then KERNEL PANIC at
+          kernel/src/syscall/mod.rs:7519 "self-test CSpace root
+          allocation: \"failed to allocate bootstrap untyped memory\""
+          — d-W2I3B-2 reproduced deterministically, verbatim.
+  4. d-W2I3B-1 fix verified: main.rs #[cfg(feature = "pci")] sits
+     directly on the install_door_mcfg if-let; mod pci is gated;
+     r02b-i3ar2-linearizable -> r02b-i3af-hpet-tsc-calibration only
+     (no pci) — ungated base call was a real E0433.
+     cargo check -p veridian-kernel --target x86_64-unknown-none
+       --features r02b-i3ar2-linearizable -> clean (15.25s).
+  5. .gitignore: un-ignore limited to
+     kernel/logs/w2-i3b-kvm-intel/**/*.log; build-stage/esp/ovmf/target
+     under it stay ignored (git check-ignore verified). No other log
+     dir re-admitted.
+  6. TCG bound: runner probes /dev/kvm rw + `vmx` in cpuinfo, exits 3
+     ("authored-run-ready-parked") — no TCG accel arm exists.
+
+FINDINGS (verbatim in docs/reviews/REV_W2_I3B_KVM_INTEL.md):
+  F-W2I3B-REV-1 (m): d-W2I3B-2 deterministic self-test
+    SystemManager-root exhaustion (order-10, ~28 MiB/root vs 256 MiB
+    fixture; no free path) — fixable kernel-side suite defect, needs a
+    corr lane; pin defect_m_w2i3b_rev1_selftest_systemmanager_root
+    stays red until the self-test stops calling
+    create_process_root_cspace().
+  F-W2I3B-REV-2 (n): env-gate verify.txt files are hand-authored
+    records (class:/absent: format), not strict-verifier output like
+    the other 15 — honest content, provenance drift in the filename.
+  F-W2I3B-REV-3 (n): smp4/storm sidecars record reused ESP dir names
+    (esp-smp2, esp-nostorm) — cosmetic.
+
+GATES:
+  Host suite, this head (cd /tmp, RUST_MIN_STACK=16777216,
+  R01A_HOST_REPO_ROOT=~/repos/veridian-os):
+    cargo test --manifest-path
+      ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> lane-head baseline: 6793 passed, 150 failed, ALL reds in the
+       lane-head census class (recount_cells/kernel_src_recount/
+       evidence_and_bookkeeping drift; all 7 r_w2_i3b_kvm_intel pins
+       green). After this review's admissions: +1 expected-red defect
+       pin (F-1) + own bookkeeping green; census-class drift count
+       unchanged in kind.
+  bash tools/check-abi-freeze.sh -> PASS rc=0 (bound + frozen surface
+    identical; zero production bytes touched).

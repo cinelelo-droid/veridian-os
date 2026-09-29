@@ -10758,6 +10758,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review pin file admitted sorted.
         "r_rev_w1_reclaim_thread",
         "r_rev_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): review pin mod admitted sorted */
+        "r_rev_w2_i3b_kvm_intel", /* Re-aim (rev-w2-i3b-kvm-intel): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11329,6 +11330,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-w1-reclaim-thread): re-review ledger row admitted sorted.
         "| rev-w1-reclaim-thread |",
         "| rev-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): review ledger row admitted sorted */
+        "| rev-w2-i3b-kvm-intel |", /* Re-aim (rev-w2-i3b-kvm-intel): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -13234,3 +13236,18 @@ pub mod r_corr_w1_vmx_exec_kvm;
 // at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w2_i3b_kvm_intel;
+
+// Re-aim (rev-w2-i3b-kvm-intel): hostile independent review of the
+// KI-7 leg (I.3B Intel half) — every committed verdict re-derived
+// from the strict-verifier contract against the raw serials AND both
+// legs re-executed on this host (multi-AP `PASS: R2 Success aps=3
+// mask=0xf`; storm verdict then the d-W2I3B-2 panic verbatim at
+// syscall/mod.rs:7519). Verdict REVISE — 0c/0M/1m/2n: evidence sound;
+// F-W2I3B-REV-1 needs a corr lane (deterministic self-test root
+// exhaustion is a fixable kernel-side defect, not an env bound). Pins
+// at kernel/tests/r01a-host/src/r_rev_w2_i3b_kvm_intel.rs; doc at
+// docs/reviews/REV_W2_I3B_KVM_INTEL.md; sidecar at
+// kernel/logs/solo-integration/rev-w2-i3b-kvm-intel.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w2_i3b_kvm_intel;
