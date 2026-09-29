@@ -373,7 +373,7 @@ mod tests {
             .expect("review row missing");
         assert!(own_row.contains("rev/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* +1 — this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* +1 — this lane's END row */, "TRACK-U row census drifted");
         let _ = read_anchor(REVIEW_DOC);
         let _ = read_anchor(SIDECAR);
         let _ = repo_root();

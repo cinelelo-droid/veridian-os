@@ -509,7 +509,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): +26 merged-chain END rows +1 corr END row */ /* Re-aim (w4-bzimage-consumer): +1 lane END row */,
+            504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): +26 merged-chain END rows +1 corr END row */ /* Re-aim (w4-bzimage-consumer): +1 lane END row */,
             "TRACK-U row census drifted"
         );
         let row = ledger
@@ -581,7 +581,7 @@ mod tests {
         // nets +193 lines over the earlier calibrated head.
         assert_eq!(
             loc,
-            155_060 /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_060 at merged tip */ /* Re-aim (corr-w4-bzimage-consumer): live recount at merged head + corr legs */,
+            155_214 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_214 /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (corr-w4-bzimage-consumer): live recount at merged head + corr legs */,
             "kernel/src LoC census drifted"
         );
         // The init-file cells the lane moved (loader/main/pm_delegation

@@ -621,7 +621,7 @@ mod tests {
             .find(|line| line.starts_with("| corr-w5-sharedframe-rights-narrowing |"))
             .expect("corr row");
         assert!(
-            own_row.contains("155,060") && own_row.contains("covering-leaf"),
+            own_row.contains("155,214") /* Re-aim (merge-w7-gmem-large-map) */ && own_row.contains("covering-leaf"),
             "corr row lost the fix names"
         );
         let impl_row = ledger
@@ -702,7 +702,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 501 /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */,
+            rows, 504 /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */,
             "TRACK-U row census drifted"
         );
     }
