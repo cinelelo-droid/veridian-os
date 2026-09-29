@@ -202,7 +202,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 461, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
+            rows, 462 /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -349,11 +349,15 @@ mod tests {
         assert_eq!(hpa, FRAME_PHYS);
 
         let domain = space.dma_domain_object(dom_id).expect("domain");
+        // Re-aim (corr-w3-sharedframe-dma-bind): F-W3SFDB-1 — the
+        // planted row's perms translate the install's effective
+        // rights; this install is `map_flags = 0` (non-writable), so
+        // the claim row is READ-only. A writable install's R|W row is
+        // pinned in r_corr_w3_sharedframe_dma_bind.
         assert!(domain.mappings.iter().any(|m| m.iova == GPA_BASE
             && m.frame_ref == frame_id
             && m.len == 4096
-            && m.perms
-                == (crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE)));
+            && m.perms == crate::dma_domain::DMA_PERM_READ));
         let frame = space.frame_object(frame_id).expect("frame");
         assert_eq!(frame.dma_ref_count(), 1);
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
@@ -620,7 +624,7 @@ mod tests {
             "dma_binding:Option<ObjectHandle>",
             "fndrop_shared_dma_record(",
             "domain.mappings.push(mapping)",
-            "frame.dma_ref_count+=1",
+            "frame.dma_ref_count=frame.dma_ref_count.checked_add(1)", // Re-aim (corr-w3-sharedframe-dma-bind): F-W3SFDB-4 fixed — bump is now checked_add
             "shared-framealreadyboundtoalivedmadomain",
             "shared-framehasliveinstalls",
             "bounddmadomainisdead",

@@ -7361,22 +7361,46 @@ impl CapabilitySpace {
             ));
         }
         // A-D1-3: a bound window's install plants the domain-side
-        // `DmaMapping` (iova = installed GPA, R|W) plus its
-        // `dma_ref_count` inside the same hold — the window's sweeps
-        // release it from `drop_shared_install_records`, and the
-        // domain's own free sweeps it from its side, after which the
-        // stale install record matches nothing and drops clean.
+        // `DmaMapping` (iova = installed GPA, perms = the install's
+        // effective rights — READ always, WRITE only when
+        // `FRAME_MAP_WRITE` armed the PTE) plus its `dma_ref_count`
+        // inside the same hold — the window's sweeps release it from
+        // `drop_shared_install_records`, and the domain's own free
+        // sweeps it from its side, after which the stale install
+        // record matches nothing and drops clean. The perms
+        // translation is `dma_domain_map`'s `perms ⊆ cap rights`
+        // discipline transposed: the door already refused
+        // `FRAME_MAP_WRITE` without sf-cap WRITE, so the planted row
+        // never exceeds the authority the installer presented.
         let dma_install = if let Some(domain_handle) = bound_domain {
+            let mut perms = crate::dma_domain::DMA_PERM_READ;
+            if (map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                perms |= crate::dma_domain::DMA_PERM_WRITE;
+            }
             let mapping = crate::dma_domain::DmaMapping {
                 iova: gpa,
                 frame_ref: frame_handle.id,
                 len: 4096,
-                perms: crate::dma_domain::DMA_PERM_READ
-                    | crate::dma_domain::DMA_PERM_WRITE,
+                perms,
             };
+            let mut claim_binding = None;
             let planted = self
                 .dma_domain_object_mut(domain_handle.id)
-                .map(|domain| domain.mappings.push(mapping).is_ok())
+                .map(|domain| {
+                    if domain.mappings.push(mapping).is_err() {
+                        return false;
+                    }
+                    // The first committed claim row is a real map:
+                    // the lifecycle advances `Created → Active` and
+                    // the domain's `claim_binding` discharges its
+                    // `Bound → Active` edge — the same commit edges
+                    // `dma_domain_map` fires.
+                    if domain.lifecycle == crate::dma_domain::DmaDomainLifecycle::Created {
+                        domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Active;
+                    }
+                    claim_binding = domain.claim_binding;
+                    true
+                })
                 .unwrap_or(false);
             if !planted {
                 let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
@@ -7395,7 +7419,12 @@ impl CapabilitySpace {
                 ));
             }
             if let Some(frame) = self.frame_object_mut(frame_handle.id) {
-                frame.dma_ref_count += 1;
+                frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);
+            }
+            // Mark after the claim row commits — a failed plant is not
+            // delivered-cap use.
+            if let Some((device, claim_gen)) = claim_binding {
+                let _ = ownership::mark_claim_active(&device, claim_gen);
             }
             Some(SharedDmaInstall {
                 domain: domain_handle,
@@ -7500,7 +7529,8 @@ impl CapabilitySpace {
     /// A-D1-3 `SYS_SHAREDFRAME_DMA_BIND` — row 79: bind the window
     /// into a DMA domain so that later `SYS_SHAREDFRAME_MAP` installs
     /// plant domain-side `DmaMapping` records (iova = installed GPA,
-    /// R|W) and the window's pages become DMA-visible under the
+    /// perms = the install's effective rights) and the window's pages
+    /// become DMA-visible under the
     /// domain's iommu context. `RDI` = shared-frame CPtr (`WRITE`),
     /// `RSI` = `DmaDomain` CPtr (`WRITE` — every domain-mutating door
     /// gates `WRITE`; `GRANT` alone never authorizes a domain
