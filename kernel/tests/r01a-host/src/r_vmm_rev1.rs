@@ -237,8 +237,10 @@ mod tests {
     fn minors_and_notes_needles_verified() {
         let vm = flat(&read_anchor(VM_RS));
         // F-VMM-1-3: typed unwind residue.
+        // Re-aim (w6-gmem-large-map): `granule_bits` arg adjoined —
+        // the sweep unit is the commit's own leaf granularity (A-D1-9).
         assert!(vm.contains(
-            "fnunmap_range_reverse(&mutself,gpa_base:u64,pages:u64)->Result<(),VmmError>"
+            "fnunmap_range_reverse(&mutself,gpa_base:u64,pages:u64,granule_bits:u8,)->Result<(),VmmError>"
         ));
         assert!(!vm.contains("let_=ept.unmap_4k(gpa);"));
         assert!(!vm.contains("let_=npt.unmap_4k(gpa);"));

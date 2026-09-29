@@ -778,6 +778,33 @@ impl GuestMemoryObject {
         self.map_range_typed(gpa_base, hpa_base, pages, perms, false, Self::GRANULE_4K)
     }
 
+    /// A-D1-9 (row 73 large-frame arm): commit ONE whole WB leaf of
+    /// `size_bits` granularity (`{21,30}` — PD-PS / PDPTE-PS) as a
+    /// single tracker interval — the door's one-interval-per-call
+    /// discipline, leaf-shaped. The both-ends leaf-alignment gate is
+    /// `map_iomem`'s verbatim: a misaligned request fails typed,
+    /// never silently splits the leaf. The committed interval carries
+    /// the frame's own `granule_bits` so `unmap_4k` removes it whole
+    /// and same-granule coalescing stays leaf-honest.
+    pub fn map_leaf(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        size_bits: u8,
+        perms: u8,
+    ) -> Result<(), VmmError> {
+        if !matches!(size_bits, 21 | 30) {
+            return Err(VmmError::InvalidArgument(
+                "leaf map serves leaf granules {21,30} only",
+            ));
+        }
+        let leaf_len = 1u64 << size_bits;
+        if (gpa & (leaf_len - 1)) != 0 || (hpa.as_u64() & (leaf_len - 1)) != 0 {
+            return Err(VmmError::InvalidGpa);
+        }
+        self.map_range_typed(gpa, hpa, 1 << (size_bits - 12), perms, false, size_bits)
+    }
+
     /// The `map_range` walk with an explicit leaf memory type —
     /// `uc = true` commits a write-back-disabled leaf (A-32-1 IoMem)
     /// — and an explicit leaf granularity (`granule_bits = 12` for
@@ -880,7 +907,10 @@ impl GuestMemoryObject {
             // The unwind's own residue is secondary to the map failure —
             // `unmap_range_reverse` logs and names any stranded leaves;
             // the caller still sees the primary error.
-            if self.unmap_range_reverse(gpa_base, pages).is_err() {
+            if self
+                .unmap_range_reverse(gpa_base, pages, granule_bits)
+                .is_err()
+            {
                 crate::serial_println!(
                     "[VM] gmem map_range unwind left stranded backend leaves"
                 );
@@ -1049,24 +1079,50 @@ impl GuestMemoryObject {
     /// and a non-empty residue returns the typed `InvalidMapping`
     /// naming the stranded leaves. The sweep is bounded by the window
     /// CNode's radix (≤ 4096 pages) and never recurses.
-    fn unmap_range_reverse(&mut self, gpa_base: u64, pages: u64) -> Result<(), VmmError> {
+    ///
+    /// A-D1-9: the sweep unit is the commit's own `granule_bits` — a
+    /// granule-12 range unwinds per 4 KiB page as before, a
+    /// granule-{21,30} commit unwinds per PS leaf, so a 262144-page
+    /// leaf failure costs one `unmap_leaf` call, not a 262144-call
+    /// `unmap_4k` sweep.
+    fn unmap_range_reverse(
+        &mut self,
+        gpa_base: u64,
+        pages: u64,
+        granule_bits: u8,
+    ) -> Result<(), VmmError> {
         let mut stranded: u64 = 0;
         let mut first_stranded_gpa: Option<u64> = None;
-        for i in (0..pages).rev() {
-            let gpa = gpa_base + i * 4096; // gpa_end was overflow-checked
+        let unit_pages = if granule_bits > Self::GRANULE_4K {
+            1u64 << (granule_bits - Self::GRANULE_4K)
+        } else {
+            1
+        };
+        for u in (0..(pages / unit_pages)).rev() {
+            let gpa = gpa_base + u * unit_pages * 4096; // gpa_end was overflow-checked
             #[cfg(test)]
             gmem_unwind_trace(gpa);
             let residue: Option<&'static str> = match &mut self.backend_state {
                 GmemBackendState::ModelOnly => None,
                 #[cfg(feature = "hypervisor-vmx")]
-                GmemBackendState::Vmx { ept } => match ept.unmap_4k(gpa) {
+                GmemBackendState::Vmx { ept } if unit_pages == 1 => match ept.unmap_4k(gpa) {
                     Ok(()) | Err(crate::arch::x86_64::vmx::VmxError::BadEptMapping) => None,
                     Err(_) => Some("ept unmap_4k"),
                 },
+                #[cfg(feature = "hypervisor-vmx")]
+                GmemBackendState::Vmx { ept } => match ept.unmap_leaf(gpa) {
+                    Ok(()) | Err(crate::arch::x86_64::vmx::VmxError::BadEptMapping) => None,
+                    Err(_) => Some("ept unmap_leaf"),
+                },
                 #[cfg(feature = "hypervisor-svm")]
-                GmemBackendState::Svm { npt } => match npt.unmap_4k(gpa) {
+                GmemBackendState::Svm { npt } if unit_pages == 1 => match npt.unmap_4k(gpa) {
                     Ok(()) | Err(crate::arch::x86_64::svm::NptError::BadMapping) => None,
                     Err(_) => Some("npt unmap_4k"),
+                },
+                #[cfg(feature = "hypervisor-svm")]
+                GmemBackendState::Svm { npt } => match npt.unmap_leaf(gpa) {
+                    Ok(()) | Err(crate::arch::x86_64::svm::NptError::BadMapping) => None,
+                    Err(_) => Some("npt unmap_leaf"),
                 },
                 #[allow(unreachable_patterns)]
                 _ => None,

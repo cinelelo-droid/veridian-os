@@ -11335,6 +11335,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w5_sharedframe_rights_narrowing", /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
         "r_w5_sharedframe_uc_iomem", /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
         "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
+        "r_w6_gmem_large_map", /* Re-aim (w6-gmem-large-map): lane pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11903,6 +11904,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w5-sharedframe-uc-iomem |", /* Re-aim (w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
         "| w5-sharedframe-protect-leaf |", /* Re-aim (w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
         "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
+        "| w6-gmem-large-map |", /* Re-aim (w6-gmem-large-map): lane ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -14325,3 +14327,21 @@ pub mod r_rev_w5_sharedframe_rights_narrowing;
 // Appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w5_sharedframe_rights_narrowing;
+
+// w6-gmem-large-map pins — A-D1-9: the `SYS_GMEM_MAP_RANGE` served-door
+// large-frame commit path. A head window slot holding a 2 MiB / 1 GiB
+// `Frame` cap IS the whole commit — one 512- / 262144-page leaf
+// interval, `Ok(run_pages)` in RDX — closing the A-D1-5 disclosed
+// 'production-latent' backing gate so huge/gigantic SharedFrame leaves
+// install through production doors. Commit shapes (512/262144-page
+// interval + interior resolve, RDX leaf pages + page-indexed re-issue,
+// perms honored), refusal shapes (misaligned gpa, undersized
+// page_count, foreign-no-REVOKE, missing WRITE, empty head, the
+// verbatim non-head refusal), 4 KiB-arm regression, and the
+// door-committed-leaf → SharedFrame huge/gigantic composition leg.
+// Amendment doc docs/ring0/decisions/A-D1-9-GMEM-MAP-RANGE-LARGE.md;
+// lane doc docs/tracku/W6_GMEM_LARGE_MAP.md; sidecar
+// kernel/logs/solo-integration/w6-gmem-large-map.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w6_gmem_large_map;
