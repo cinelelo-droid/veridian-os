@@ -878,7 +878,7 @@ mod tests {
             "shared-frame1GiBinstallrequiresa1GiB-alignedwindowposition",
             "shared-frame1GiBinstallrequiresa1GiB-alignedvirtualaddress",
             "shared-frame1GiBextentoutsidethewindow",
-            "windowextentisnotcontiguouslybackedbycommittedguest-RAM",
+            "windowextentisnotcontiguouslybackedbycommittedcoverage" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-6 class-blind coverage text */,
             "windowextentisnotbackedbyalive1GiBframe",
             "shared-frameleafsizeflagsaremutuallyexclusive",
             "FRAME_OBJECT_SIZE_BITS_1G",

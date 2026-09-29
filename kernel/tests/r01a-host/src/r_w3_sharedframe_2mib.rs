@@ -652,7 +652,7 @@ mod tests {
             "shared-framehugeinstallrequiresa2MiB-alignedwindowposition",
             "shared-framehugeinstallrequiresa2MiB-alignedvirtualaddress",
             "shared-framehugeextentoutsidethewindow",
-            "windowextentisnotcontiguouslybackedbycommittedguest-RAM",
+            "windowextentisnotcontiguouslybackedbycommittedcoverage" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-6 class-blind coverage text */,
             "windowextentisnotbackedbyalive2MiBframe",
             "FRAME_OBJECT_SIZE_BITS_2M",
             "pub(crate)fntest_create_frame_2m(",

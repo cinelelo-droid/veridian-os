@@ -209,7 +209,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.matches("Re-aim (merge succ-table)").count(),
-            19, /* Re-aim (merge-w4-sharedframe-1gib): +2 merge-row markers */ // Re-aim (merge class3-r2-corr): r2's recount:kernel_loc row carries the marker
+            23, /* Re-aim (merge-corr-w5-sharedframe-uc-iomem): +4 nested-chain arms carry the marker */ /* Re-aim (merge-w4-sharedframe-1gib): +2 merge-row markers */ // Re-aim (merge class3-r2-corr): r2's recount:kernel_loc row carries the marker
             "merge succ-table marker census in lib.rs drifted"
         );
         let src_root = repo_root().join("kernel/tests/r01a-host/src");

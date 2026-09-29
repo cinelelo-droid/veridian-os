@@ -632,7 +632,7 @@ mod tests {
         }
         // The confinement gate precedes the committed-coverage loop.
         let confine = pos(&flat_space, "nestedshared-framewindowescapestheparentwindow'sspan");
-        let coverage = pos(&flat_space, "shared-framewindowisnotcoveredbycommittedguest-RAM");
+        let coverage = pos(&flat_space, "shared-framewindowisnotcoveredbycommittedguestmemory" /* Re-aim (merge-w5-sharedframe-uc-iomem): class-blind coverage text */);
         assert!(
             confine < coverage,
             "confinement must gate before coverage (out-of-span is a \
