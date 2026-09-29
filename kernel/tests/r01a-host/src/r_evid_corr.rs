@@ -339,7 +339,7 @@ mod tests {
         }
         assert_eq!(bare, 0, "a bare `\\n    fn ` slicer survives");
         // Re-aim (u2): r_u2's fn_body is indent-aware — 15.
-        assert_eq!(hardened, 18 /* Re-aim (merge-w2-sharedframe-d1+sregs): union kept both indent-aware slicers */ /* Re-aim (u4): r_u4.rs carries an indent-aware slicer — 15 -> 16 */, "indent-aware slicer census drifted");
+        assert_eq!(hardened, 19 /* Re-aim (rev-w3-sharedframe-2mib): r_rev_w3_sharedframe_2mib.rs carries an indent-aware slicer — 18 -> 19 */ /* Re-aim (merge-w2-sharedframe-d1+sregs): union kept both indent-aware slicers */ /* Re-aim (u4): r_u4.rs carries an indent-aware slicer — 15 -> 16 */, "indent-aware slicer census drifted");
     }
 
     /// Lane discipline: `| a-evid-corr |` is the last `## U-ledger`

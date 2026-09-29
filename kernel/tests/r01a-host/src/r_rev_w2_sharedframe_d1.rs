@@ -423,7 +423,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 460 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */ /* Re-aim (w3-sharedframe-2mib): +1 — w3-sharedframe-2mib END row */, /* +1 END row over the lane head's 452 */
+            rows, 461 /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */ /* Re-aim (w3-sharedframe-2mib): +1 — w3-sharedframe-2mib END row */, /* +1 END row over the lane head's 452 */
             "TRACK-U row census drifted"
         );
         let _ = repo_root();

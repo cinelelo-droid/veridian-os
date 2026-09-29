@@ -477,13 +477,13 @@ mod tests {
             "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
         ] {
             assert!(
-                read_anchor(f).contains("rows, 460 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */" /* Re-aim (w3-sharedframe-2mib): needle 459 -> 460 */), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
+                read_anchor(f).contains("rows, 461 /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */" /* Re-aim (w3-sharedframe-2mib): needle 459 -> 460 */ /* Re-aim (rev-w3-sharedframe-2mib): needle 460 -> 461 */), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger census */
                 "{f} row census not re-aimed"
             );
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 460 /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w3-sharedframe-2mib): +1 — w3-sharedframe-2mib END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 461 /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w3-sharedframe-2mib): +1 — w3-sharedframe-2mib END row */, "TRACK-U row census drifted");
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 17"), "disjunct census drifted from 17");
     }
