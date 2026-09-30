@@ -815,8 +815,12 @@ mod tests {
         assert!(flat_cs.contains("iflive!=Some((Some(expected),expected_seq)){return;"));
         // The destroy drain pops + wakes both queues.
         assert!(flat_cs.contains("whileletSome(peer)=ep.pop_send(){"));
-        assert!(flat_cs.contains("wake_with_object_destroyed(peer.idx);"));
-        assert!(flat_cs.contains("whileletSome(idx)=notif.pop_wait(){"));
+        // Re-aim (exp-revoke): F-EXP-REV-2 made the destroy wake
+        // generation-exact — the drain passes the popped peer's
+        // captured generation so a recycled TCB slot never inherits
+        // a destroy wake.
+        assert!(flat_cs.contains("wake_with_object_destroyed(peer.idx,peer.generation,);"));
+        assert!(flat_cs.contains("whileletSome(peer)=notif.pop_wait(){"));
         // The slowpath badge provenance arms all carry the
         // committed badge (F-ULIB-1-1 verified).
         let m = read_anchor(SYSCALL_MOD);
