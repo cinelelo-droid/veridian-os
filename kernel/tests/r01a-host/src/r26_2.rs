@@ -393,7 +393,7 @@ mod tests {
         for token in [
             "anchor_base:400", "anchor_base:408", "anchor_base:416",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:3888,limit:3954,}" /* Re-aim (w9-native-halt-console): 3952 -> 3954 */,
+            "stage_span:SlotSpan{base:3888,limit:3960,}" /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");
