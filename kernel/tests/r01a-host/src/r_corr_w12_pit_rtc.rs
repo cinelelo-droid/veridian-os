@@ -343,7 +343,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 556, /* Re-aim (corr-w12-pit-rtc): merged tip + this END row */
+            rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (corr-w12-pit-rtc): merged tip + this END row */
             "TRACK-U `| ` rows drifted"
         );
     }
