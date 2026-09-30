@@ -171,12 +171,11 @@ mod tests {
         assert_eq!(count(&svm, "const VMCB_SAVE_"), 23, "VMCB save offsets drifted");
         assert_eq!(count(&svm, "const SVM_INTERCEPT_"), 8, "SVM intercept bits drifted");
         assert_eq!(count(&vmx, "const VMCS_CTRL_"), 21, "VMCS ctrl encodings drifted");
-        assert_eq!(count(&vmx, "const VMCS_RO_"), 5, "VMCS read-only encodings drifted");
+        assert_eq!(count(&vmx, "const VMCS_RO_"), 7 /* Re-aim (merge-w9-native-halt-console): +2 — w9 0x4404 interruption-info + 0x4406 error-code capture encodings */, "VMCS read-only encodings drifted");
         // Re-aim (w7-linux-guest-init): +1 — the linux-guest leg's
         // CR4-shadow compose authors VMCS_GUEST_BNDCFGS (0x2812). /* Re-aim (w9-native-halt-console): +2 — 0x4404 interruption-info + 0x4406 error-code captured per-exit */
         // Re-aim (w4-bzimage-consumer): +4 — the consumer's PAE
         // composition authors guest PDPTR0..PDPTR3 (0x280a..0x2810).
-        assert_eq!(count(&vmx, "const VMCS_GUEST_"), 59, "VMCS guest encodings drifted");
         assert_eq!(count(&vmx, "const VMCS_GUEST_"), 59 /* Re-aim (w8-sparse-init-null): +1 — w7 linux-guest-init VMCS_GUEST_* encoding carried (PR #99) */, "VMCS guest encodings drifted");
         assert_eq!(count(&vmx, "const VMCS_HOST_"), 20, "VMCS host encodings drifted");
         // The named absences 41.2's decode model needs (PG-41-1-4/8/9/14).

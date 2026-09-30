@@ -471,13 +471,14 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
         }
         7 => {
             // EBX: FSGSBASE BMI1 BMI2 SMEP — the kernel probes these
-            // for the low-level feature word. INVPCID stays masked:
-            // advertising it arms the guest's invpcid TLB flushes,
-            // which raise #UD unless leaf1's PCID bit also let the
-            // guest set CR4.PCIDE — this table does not expose PCID,
-            // so INVPCID must not appear either (the w9 native_halt
-            // park was that early invpcid_flush_all #UD → early_idt,
-            // halting with IF=0 before trap_init).
+            // for the low-level feature word. INVPCID stays out of
+            // the advertised word (the carrier has no INVPCID
+            // emulation): advertising it arms the guest's invpcid
+            // TLB flushes, which raise #UD unless leaf1's PCID bit
+            // also let the guest set CR4.PCIDE — this table does not
+            // expose PCID, so INVPCID must not appear either (the w9
+            // native_halt park was that early invpcid_flush_all #UD →
+            // early_idt, halting with IF=0 before trap_init).
             (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)
         }
         0x8000_0000 => (0x8000_0008, 0, 0, 0),
