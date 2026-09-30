@@ -1,0 +1,66 @@
+TIMESTAMP: 2026-09-30T18:52Z
+RUNNER: kernel/tests/r01a-host -- cargo test --lib + check-abi-freeze + cargo check
+BASE: wave1/integration @149f2e06b8e0ed686187c469812089fae642674a
+BRANCH: rev/w12-pit-rtc @03728c7b36fc0e8152a48540d71e6f5c03605e70 (impl head)
+COMMITS: this lane adds review deliverables only -- docs/reviews/REVIEW_W12_PIT_RTC.md, kernel/tests/r01a-host/src/r_w12_pit_rtc_rev1.rs, TRACK-U-NATIVE-USERLAND.md END row, kernel/tests/r01a-host/src/lib.rs x3 (sorted MODS/ROWS admits + END decl). Zero production bytes.
+VERDICT: REVISE -- 0 critical / 1 major / 4 minor / 4 notes (F-W12PR-REV-1..9)
+
+SCOPE (hostile re-derivation at the lane head, read-only):
+- merge ancestry: impl leg is a direct child of wave1/integration
+  (merge-base --is-ancestor 149f2e06b 03728c7b3 = yes).
+- surface: zero kernel/src + shared/ bytes in the diff; 0 SYS_ERR
+  additions; abi-freeze PASS.
+- census re-derived: kernel/src 248 files / 160265 LoC / 141 asm! /
+  639 unsafe -- identical to w11-hpet rev (zero kernel drift);
+  TRACK-U rows 550->551 (impl) ->552 (this END row); lib.rs MODS=778
+  ->779, ROWS=503->504; stage_span 3888..3960 ->3888..3961.
+- model decode: pit.rs/rtc.rs read end-to-end; linux_leg.rs
+  dispatch + per-exit advance anchors verified verbatim.
+- suite: RUST_MIN_STACK=16777216 cargo test --lib at impl head:
+  r_w12_pit_rtc::* 12/12 green; full suite 7719 pass / 207 fail /
+  19 ignored -- every failure census-drift (literal roots: rows 551
+  vs 550, span 3961 vs 3960, loader LoC 4740 vs 4737) or mutex
+  PoisonError cascade (5 isolated victims pass solo).
+- carrier log kernel/logs/w12-pit-rtc/carrier-release.host-smp1-m512.log:
+  w11 virtio-blk present (L5144), tsc: Unable to calibrate against
+  PIT (L65860), Calibrating delay loop (L67725), w9-identical park
+  rip=0xffffffff810023ef (L74171), 10x No irq handler for vector
+  (9x0.48+1x0.32, w11-identical cadence); zero w12 done / rtc_cmos
+  lines -- parked honestly, no fabricated evidence.
+
+EVIDENCE (defect class; defect_* pins assert the CORRECT state,
+expected-red at this head, green on corr with zero pin edits):
+- F-W12PR-REV-1 (M): rtc.rs:298 period=32768>>(RS-1) used as the
+  period -- fire rate inverted across the whole RS band; lane pin
+  rtc_periodic_irq8_and_regc bakes the wrong period.
+- F-W12PR-REV-2 (m): REG_CENTURY raw-store + enc() read ->
+  double-encode (seed->0x32, BCD 0x19->0x25); 0x32 is plain CMOS.
+- F-W12PR-REV-3 (m): bcd16 only in the LO/HI arm -- LO/HI-only BCD
+  arms store raw (0x99 -> 153 counts).
+- F-W12PR-REV-4 (m): ACCESS_LO|ACCESS_HI release arm empty --
+  count latch freezes forever on single-byte channels.
+- F-W12PR-REV-5 (m): oneshot arm drops residual ticks -- count
+  frozen at expiry instead of wrapping to 0xFFFF down.
+- F-W12PR-REV-6 (n): write_mode clears the running count; mode-3
+  out toggles once per wrap (period 2N); Pit::write_gate dead.
+- F-W12PR-REV-7 (n): UF/UIE compress N seconds to 1 fire/advance;
+  calendar clamps vs HW verbatim; RegA DV inert -- unnamed.
+- F-W12PR-REV-8 (n): ch2 read-back latches the dead model channel
+  while 0x42 serves pit2 live -- unnamed edge of the bound.
+- F-W12PR-REV-9 (n): impl TRACK-U row says "10 tests"; mod has 12.
+- Withdrawn: century no-carry (silicon does not increment 0x32);
+  SET-leaves-periodic (matches QEMU); modes 1/4/5 oneshot (named).
+
+GATES:
+- cargo test --lib r_w12_pit_rtc_rev1: 10 green re-derivation pins
+  pass; 9 defect_* pins fail as designed (expected-red);
+  rev_tracker_census_and_bookkeeping green post-END-row.
+- bash tools/check-abi-freeze.sh: PASS (frozen surface identical;
+  lane touches only test/doc/log files).
+- cargo check -p vmm_smoke --target x86_64-unknown-none: clean.
+- US-ASCII only: review doc + pin file + sidecar verified clean
+  (LC_ALL=C grep '[^ -~]' = 0).
+
+RESULT: sidecar + review doc + END row committed on rev/w12-pit-rtc;
+corr-w12 lane to land the fixes (all 9 defect pins designed to flip
+green with zero edits to r_w12_pit_rtc_rev1.rs).
