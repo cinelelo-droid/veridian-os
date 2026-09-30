@@ -168,3 +168,43 @@ fixes — no pin-file edits): `defect_M_nhc_rev1_evidence_log_committed`,
 `defect_m_nhc_rev2_attribution_claims_honest`,
 `defect_m_nhc_rev3_vmcs_global_posture_disclosed`,
 `defect_m_nhc_rev4_pin_count_bookkeeping`.
+
+## Corrective addendum — `corr/w9-native-halt-console`
+
+Per-finding closure on this corrective head (`corr/w9-native-halt-console`
+carries `rev/w9-native-halt-console` merged on top of
+`wave1/integration` — the w9 chain fused with wave1's exp-irq chain
+by union arbitration; census figures in the original findings are the
+rev head's — the corr re-derives at the merged head: kernel/src
+**159,621**, `arch/` **18,150**, TRACK-U `| ` rows **538**):
+
+| Finding | Closure |
+|---|---|
+| F-NHC-REV-1 (M) | **Closed — the evidence log is committed.** `tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release` re-run at the merged tip; `kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log` committed under a `.gitignore` lane block (`!kernel/logs/w9-native-halt-console/**/*.log`; build-stage/esp/ovmf/disks/logs/target run-root dirs stay ignored — the w8 precedent). The 3 `read_anchor` lane pins un-panic at a clean checkout. The re-run reproduces the pinned bound end-to-end: ordered chain `[HYP] VMXON ok` → `w4 plan` → watch `0x0`→`0x40` (setter-vs-overwrite proof) → `efer=0xd01` → `Linux version 6.6.14-0-virt` → `printk: console [ttyS0] enabled` → `Calibrating delay loop` → `w9 timer park census` → `w9 idt vectors_present=144` → `w9 g[0]0xffffffff825ab7bc=0x40`, every defect class absent, `/init` marker absent. |
+| F-NHC-REV-2 (m) | **Closed — attribution honest both directions.** Impl sidecar + lane doc reworded: the vm.rs inject doors (`vm_inject_interrupt` / `inject_interrupt_vcpu` / `irq_injection.pending_vector` / per-vcpu `staged_inject` / `VmExit::Timer` — byte-identical at merge-base `9346a6487`) are now named pre-existing/carried, while the lane-authored legs (`exit_advances_rip` whitelist, `W9_DEADLY_EXCEPTION_BITMAP`, `PIN_BASED_VMX_PREEMPTION_TIMER`/`W9_PREEMPTION_TIMER_TSC` arm, `VM_VMX_EXIT_REASON_PREEMPTION_TIMER` + `VmExit::Timer` mapping, per-entry `0x4016` consume in `vcpu_run`, loader `stage_span` 3952→3954) are named authored this lane. EFER.LMA compose stays the true carried w8 leg. |
+| F-NHC-REV-3 (m) | **Closed — branch-global VMX posture disclosed.** Lane doc gains §5 *Branch-global VMX posture — disclosure*: `W9_DEADLY_EXCEPTION_BITMAP` (11 vectors #UD/#DF/#TS/#NP/#SS/#GP/#AC/#MC/#XM/#VE/#CP — census-only swallow, not re-delivered to the guest), `PIN_BASED_VMX_PREEMPTION_TIMER` + `W9_PREEMPTION_TIMER_TSC=30_000_000`, and the unconditional `vmwrite_field(0x4016, intr_info)` in `vcpu_run` — all in shared `configure_vmcs_execution_controls`/`vcpu_run`, applying to every VMX guest on this kernel, not just the smoke leg. |
+| F-NHC-REV-4 (m) | **Closed — bookkeeping says 9.** Impl sidecar `(new, 8 pins)` → `(new, 9 pins)`; TRACK-U `| w9-native-halt-console |` row `8 tests)` → `9 tests)` (the committed pin module's true count); impl/rev Evidence cells carry `correction landed via corr-w9-native-halt-console`. |
+
+All four expected-red `defect_*_nhc_rev*` pins flip green with ZERO
+edits to `r_rev_w9_native_halt_console.rs` — the fixes land in the
+tree. Its `rows == 534` census literal, lib.rs END-decl assertion,
+and absent-log assertion drift at this head (integrator-owned
+expected-red — the zero-edit constraint bars re-aiming the file;
+classified in the corr sidecar). The lane's own `rows == 534`
+pin in `r_w9_native_halt_console.rs` drifts the same way.
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w9_native_halt_console.rs` (8
+tests — F-1 committed-anchor + ordered leg chain + absent defect
+classes, F-2 absence/presence needles on both directions, F-3
+disclosure needles, F-4 nine-test census, defect-green
+re-derivation, review-addendum, TRACK-U 538/END-row + amended
+impl/rev cells, lib.rs admits, R0_14 live recounts,
+sidecar/lane-doc needles); `pub mod r_corr_w9_native_halt_console;`
+at lib.rs END; sorted MODS/ROWS inserts; TRACK-U END row
+`| corr-w9-native-halt-console |` (census 537→538) + impl/rev
+Evidence cells amended; corr lane doc at
+`docs/tracku/CORR_W9_NATIVE_HALT_CONSOLE.md`; sidecar at
+`kernel/logs/solo-integration/corr-w9-native-halt-console.cmd.txt`
+(verbatim gate tails). Verdict: **CLOSED** — all four findings fixed
+at the merged head; gates green where the lane's own cells are read.

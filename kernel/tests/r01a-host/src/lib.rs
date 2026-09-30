@@ -10996,6 +10996,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w8_dma_bind_widen", /* Re-aim (corr-w8-dma-bind-widen): this lane's pin mod admitted sorted */
         "r_corr_w8_sparse_init_null", /* Re-aim (corr-w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_corr_w9_iommu_nested_shadow", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's pin mod admitted sorted */
+        "r_corr_w9_native_halt_console", /* Re-aim (corr-w9-native-halt-console): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11714,6 +11715,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w8-dma-bind-widen |", /* Re-aim (corr-w8-dma-bind-widen): this lane's ledger row admitted sorted */
         "| corr-w8-sparse-init-null |", /* Re-aim (corr-w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| corr-w9-iommu-nested-shadow |", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's ledger row admitted sorted */
+        "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -15098,3 +15100,16 @@ pub mod r_rev_exp_irq;
 // kernel/tests/r01a-host/src/r_corr_exp_irq.rs; sidecar at
 // kernel/logs/solo-integration/corr-exp-irq.cmd.txt.
 pub mod r_corr_exp_irq;
+
+// Lane `corr-w9-native-halt-console` — the w9-native-halt-console
+// corrective leg closing rev/w9-native-halt-console's four findings
+// (`docs/reviews/REVIEW_W9_NATIVE_HALT_CONSOLE.md` — REVISE
+// 0c/1M/3m/0n) at the merged head (rev ∪ wave1/integration):
+// F-NHC-REV-1 evidence log committed under a .gitignore lane
+// block, F-NHC-REV-2 attribution honest both directions,
+// F-NHC-REV-3 branch-global VMX posture disclosed in the lane doc,
+// F-NHC-REV-4 nine-test bookkeeping. Pins at
+// kernel/tests/r01a-host/src/r_corr_w9_native_halt_console.rs;
+// sidecar at
+// kernel/logs/solo-integration/corr-w9-native-halt-console.cmd.txt.
+pub mod r_corr_w9_native_halt_console;

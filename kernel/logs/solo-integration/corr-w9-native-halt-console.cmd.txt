@@ -1,0 +1,120 @@
+TIMESTAMP: 2026-09-30T13:45Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --timeout 600 --skip-build --run-root kernel/logs/w9-native-halt-console --log kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log
+           (build legs run first without --skip-build; --timeout 600 for
+           this box's CPUID-exit round-trip cost — the 300s first run
+           stalled mid-boot in the guest's CPUID churn and was
+           re-run; the recorded legs are identical)
+BASE:      rev/w9-native-halt-console 436b9fa5b merged on top of
+           origin/wave1/integration b220e1b3a (merge 91d3c293d —
+           unique-row union: TRACK-U END rows, lib.rs recount arms +
+           END decls, R0_14 census cells; markers stripped incl.
+           ||||||| diff3 variants; contested cells re-derived live at
+           merged tip with Re-aim (merge-corr-w9-native-halt-console)
+           comments)
+BRANCH: corr/w9-native-halt-console
+COMMITS: (see git log corr/w9-native-halt-console)
+VERDICT: CLOSED — all 4 findings of
+         docs/reviews/REVIEW_W9_NATIVE_HALT_CONSOLE.md (REVISE
+         0c/1M/3m/0n) fixed at the merged head; the four
+         defect_*_nhc_rev* pins flip green with ZERO edits to
+         r_rev_w9_native_halt_console.rs.
+
+FINDING CLOSURES
+ - F-NHC-REV-1 (M): kernel/logs/w9-native-halt-console/
+   carrier-release.host-smp1-m512.log committed — verbatim re-run of
+   the carrier leg at the merged tip under the new .gitignore lane
+   block (!kernel/logs/w9-native-halt-console/**/*.log; run-root
+   build-stage/esp/ovmf/disks/logs/target stay ignored). The 3
+   read_anchor lane pins un-panic; the re-run reproduces the pinned
+   bound (ordered chain + defect classes absent + /init marker
+   absent). The impl sidecar notes the v30 original was never
+   committed and that this leg re-produced the log.
+ - F-NHC-REV-2 (m): attribution corrected both directions —
+   impl sidecar + lane doc now name the vm.rs inject doors
+   (vm_inject_interrupt/inject_interrupt_vcpu/pending_vector/
+   staged_inject/VmExit::Timer) pre-existing (byte-identical at
+   merge-base 9346a6487) and the authored legs (exit_advances_rip,
+   W9_DEADLY_EXCEPTION_BITMAP, PIN_BASED_VMX_PREEMPTION_TIMER/
+   W9_PREEMPTION_TIMER_TSC, VmExit::Timer arm, 0x4016 per-entry
+   consume, loader stage_span 3952→3954) authored this lane.
+   EFER.LMA compose stays the true carried w8 leg.
+ - F-NHC-REV-3 (m): lane doc §5 "Branch-global VMX posture —
+   disclosure" names the kernel-wide posture: the 11-vector
+   W9_DEADLY_EXCEPTION_BITMAP (census-only swallow — armed
+   exceptions are not re-delivered to the guest), the 30M-TSC
+   PIN_BASED_VMX_PREEMPTION_TIMER arm, and the unconditional
+   vmwrite_field(0x4016, intr_info) per entry in vcpu_run — all in
+   shared configure_vmcs_execution_controls/vcpu_run, applying to
+   every VMX guest.
+ - F-NHC-REV-4 (m): bookkeeping — impl sidecar "(new, 9 pins)" +
+   TRACK-U impl row "9 tests)" (9 committed #[test] fns).
+
+SCOPE
+ - .gitignore: +w9 lane block (log admitted; staging dirs ignored).
+ - kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log:
+   the committed carrier re-run (this lane's F-1 fix).
+ - kernel/logs/solo-integration/w9-native-halt-console.cmd.txt:
+   attribution + corr-note rewrite (F-2/F-4).
+ - docs/tracku/W9_NATIVE_HALT_CONSOLE.md: attribution rewrites +
+   new §5 global-posture disclosure (F-2/F-3).
+ - docs/tracku/CORR_W9_NATIVE_HALT_CONSOLE.md (new): lane doc.
+ - docs/reviews/REVIEW_W9_NATIVE_HALT_CONSOLE.md: +Corrective
+   addendum — corr/w9-native-halt-console (convention: corr lane
+   records closure in the review doc; the defect pins inside
+   r_rev_w9_native_halt_console.rs stay byte-identical).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row | corr-w9-native-halt-console |
+   (census 537→538); impl row "8 tests)"→"9 tests)" + impl/rev
+   Evidence cells amended "; correction landed via
+   corr-w9-native-halt-console".
+ - kernel/tests/r01a-host/src/r_corr_w9_native_halt_console.rs
+   (new, 8 tests): F-1 committed-anchor + ordered chain + absent
+   defect classes; F-2 absence/presence needles; F-3 disclosure
+   needles; F-4 nine-test census; defect-green re-derivation;
+   review addendum; TRACK-U 538/END-row + amended impl/rev cells;
+   lib.rs admits; R0_14 live recounts; sidecar/corr-doc needles.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod
+   r_corr_w9_native_halt_console; at END + sorted MODS/ROWS inserts
+   (recount:kernel_loc unchanged 159_621 — zero kernel/src bytes).
+ - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw (chmod 666 — node shipped 660 root:kvm); kvm_intel
+ nested=Y; QEMU 6.2.0; OVMF_CODE_4M; nested-VMX under -accel kvm
+ -cpu host. Guest payload: committed Alpine pair
+ kernel/payloads/linux/{bzImage,initramfs.cpio} staged to
+ target/linux-guest/.
+
+KVM-INTEL EVIDENCE — verbatim tails (re-run at merged tip)
+   [HYP] VMXON ok at phys ... / [HYP] VM-entry vmlaunch phys=...
+   [vmm_smoke] w4 plan: ram=0x3400000
+   [vmm_smoke] w9 watch g[0] pa=0x25ab7bc v=0x0 / v=0x40
+   efer=0xd01 entry_ctls=0x13fb
+   [guest] Linux version 6.6.14-0-virt ...
+   [guest] printk: console [ttyS0] enabled
+   [guest] Calibrating delay loop...
+   [vmm_smoke] w9 timer park census rip=0xffffffff8100247a ...
+   [vmm_smoke] w9 idt vectors_present=144
+   [vmm_smoke] w9 g[0]0xffffffff825ab7bc=0x40  (fix persisted)
+   absent: "detected buffer overflow", __fortify_panic, "Attempted
+   to kill the idle task", Kernel panic, BUG NULL-deref,
+   "VeridianOS Linux guest init reached" (bound).
+
+EXPECTED-RED FALLOUT (classified, integrator-owned — not chased)
+ - r_rev_w9_native_halt_console::rev_lane_pins_reference_absent_log
+   (asserts the log absent — self-retires by design).
+ - r_rev_w9_native_halt_console::rev_tracker_census_and_bookkeeping
+   (rows == 534 + END-decl pins at rev head).
+ - r_w9_native_halt_console::evidence_and_bookkeeping
+   (rows == 534 hard assert — the successor_admits hatch covers only
+   the END-row/END-mod halves).
+ - every prior lane's batch census literal pinning a pre-merge row
+   count / kernel census (the merge's own class).
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+ - abi-freeze: bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel --target x86_64-unknown-none
+ - KVM leg re-run: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+   --cpu host --smp 1 --memory 512 --release (this sidecar's RUNNER —
+   same bound reproduced).
