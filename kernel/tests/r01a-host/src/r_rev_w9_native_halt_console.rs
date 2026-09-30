@@ -198,7 +198,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 538, /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rows, 541, /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w9-native-halt-console |"), "impl row missing");

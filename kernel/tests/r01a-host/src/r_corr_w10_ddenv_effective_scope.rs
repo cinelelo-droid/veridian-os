@@ -85,7 +85,7 @@ mod tests {
         );
         let w4 = flat(&read_anchor(WAVE4_REV1));
         assert!(
-            w4.contains("entry.has_dma_scope=device.resources().dma_scope().is_some()asu8"),
+            w4.contains("entry.has_dma_scope=(device.resources().dma_scope().is_some()&&crate::platform::iommu_wiring::dma_scope_installable(tree,&device.id()))asu8"),
             "the wave4 disposition pin no longer freezes the deferred cell — the flip would not be by design"
         );
         // The consumption join is present in production: the flip is
@@ -113,7 +113,7 @@ mod tests {
             "defect_n_w10d_rev2_sidecar_names_disposition_pin",
             "space.rs +1, inventory_fill +8",
             "m38_2_ddenv_dispositions_hold",
-            "rows, 534",
+            "rows, 541",
         ] {
             assert!(rev.contains(needle), "the review file drifted: {needle}");
         }
@@ -128,7 +128,7 @@ mod tests {
     /// fused-tip recounts.
     #[test]
     fn corr_merged_tip_census() {
-        assert_eq!(crate::current_value("recount:kernel_loc"), "159_463");
+        assert_eq!(crate::current_value("recount:kernel_loc"), "159_649");
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for val in [
             "fused-tip recount 18,274",
@@ -158,7 +158,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 538, "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 541, "TRACK-U `| ` rows (union + corr END row)");
         let last_row = ledger
             .lines()
             .rfind(|l| l.starts_with("| "))

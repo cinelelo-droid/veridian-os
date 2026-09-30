@@ -319,7 +319,7 @@ mod tests {
         );
         let fill = flat(&read_anchor(INV_FILL));
         assert!(
-            fill.contains("entry.has_dma_scope=device.resources().dma_scope().is_some()asu8"),
+            fill.contains("entry.has_dma_scope=(device.resources().dma_scope().is_some()&&crate::platform::iommu_wiring::dma_scope_installable(tree,&device.id()))asu8") /* Re-aim (merge-corr-w10-ddenv-effective-scope): row-13 cell consumed — effective verdict join, per rev F-W10D-REV-2 integrator-owned re-aim */,
             "m-38-2 deferred cell drifted off the declared bit"
         );
         let dd = read_anchor(DDENV);

@@ -783,7 +783,7 @@ mod tests {
         // line (the deferred cell), so it IS a consumption casualty.
         let w4 = flat(&read_anchor(WAVE4_REV1));
         assert!(
-            w4.contains("entry.has_dma_scope=device.resources().dma_scope().is_some()asu8"),
+            w4.contains("entry.has_dma_scope=(device.resources().dma_scope().is_some()&&crate::platform::iommu_wiring::dma_scope_installable(tree,&device.id()))asu8"),
             "the wave4 disposition pin no longer freezes the deferred cell"
         );
     }
@@ -800,7 +800,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 534 /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */,
+            rows, 541 /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip census */ /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger
