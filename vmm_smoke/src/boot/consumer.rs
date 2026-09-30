@@ -388,6 +388,108 @@ impl Pit2 {
     }
 }
 
+// ── PIT channel 0 (the `i8253` clockevent source, W11) ─────────────────
+
+/// PIT ch0 data port — the guest's clockevent programs mode 2/3 here;
+/// the W11 leg polls the terminal count to raise IRQ0.
+pub const PIT0_DATA_PORT: u16 = 0x40;
+
+/// Channel-0 select bits in the 0x43 mode word (`out 0x43`):
+/// bits 7:6 = 00 → ch0 (vs 10 → ch2, which `Pit2` owns).
+pub const PIT_MODE_CH0_SEL: u64 = 0b00 << 6;
+
+/// Periodic channel-0 counter — mode-2/3 rate-generator semantics the
+/// guest's `i8253` clockevent needs: reload latch, terminal-count flag,
+/// and the lobyte/hibyte flip-flop. Only ch0-select mode words arm it;
+/// ch2/generic mode words leave it disarmed (the `Pit2` ch2 model keeps
+/// sole ownership of the shared mode port's other selects).
+pub struct Pit0 {
+    armed: bool,
+    high_next: bool,
+    lo: u64,
+    reload: u64,
+    count: u64,
+    expired: bool,
+}
+
+impl Pit0 {
+    pub const fn new() -> Self {
+        Pit0 {
+            armed: false,
+            high_next: false,
+            lo: 0,
+            reload: 0,
+            count: 0,
+            expired: false,
+        }
+    }
+
+    /// `out 0x43` with a ch0-select mode word — arm periodic counting
+    /// and restart the read-back flip-flop on the low byte.
+    pub fn write_mode(&mut self) {
+        self.armed = true;
+        self.high_next = false;
+        self.expired = false;
+    }
+
+    /// `out 0x40` — lobyte then hibyte assemble the reload latch; the
+    /// counter restarts from it once the high byte lands. A zero latch
+    /// means 0x1_0000 per the 8254 convention.
+    pub fn write_data(&mut self, value: u64) {
+        if self.high_next {
+            self.reload = (((value & 0xFF) << 8) | self.lo) & 0xFFFF;
+            if self.reload == 0 {
+                self.reload = 0x1_0000;
+            }
+            self.count = self.reload;
+            self.high_next = false;
+            self.expired = false;
+        } else {
+            self.lo = value & 0xFF;
+            self.high_next = true;
+        }
+    }
+
+    /// One serviced exit's worth of real time (same service-latency
+    /// debit as `Pit2`: ≈11,932 counts per `SYS_VCPU_RUN` round trip).
+    /// Periodic: the counter wraps at the reload latch and latches the
+    /// terminal-count flag once per period for the IRQ0 feeder.
+    pub fn tick(&mut self) {
+        if !self.armed || self.reload == 0 {
+            return;
+        }
+        let mut ticks = PIT2_TICKS_PER_EXIT;
+        while ticks >= self.count {
+            ticks -= self.count;
+            self.count = self.reload;
+            self.expired = true;
+        }
+        self.count -= ticks;
+    }
+
+    /// `in 0x40` — lobyte/hibyte read-back of the running count.
+    pub fn read(&mut self) -> u64 {
+        let byte = if self.high_next {
+            (self.count >> 8) & 0xFF
+        } else {
+            self.count & 0xFF
+        };
+        self.high_next = !self.high_next;
+        byte
+    }
+
+    /// Consume one pending terminal count — the IRQ0 feeder calls this
+    /// after `tick()`; `true` = raise IRQ0 this exit.
+    pub fn take_expired(&mut self) -> bool {
+        if self.expired {
+            self.expired = false;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 /// What an MSR write needs from the door surface — the reply decision
 /// is pure; `linux_leg` binds it to `VCPU_SREG_*` writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -481,6 +583,16 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             // early_idt, halting with IF=0 before trap_init).
             (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)
         }
+        // W11 (guest-clock): TSC frequency leaves so the guest's
+        // tsc_khz computes without reference-clock hardware. Leaf
+        // 0x15: denominator=1, numerator=120, crystal=25 MHz →
+        // TSC = 25 MHz × 120/1 = 3.0 GHz exactly. Leaf 0x16: base
+        // 3000 MHz (max/bus identical — a fixed-frequency guest TSC;
+        // the invariant-TSC leaf 0x80000007 bit 8 stays the stability
+        // claim). The rate matches the host class the W9
+        // preemption-quantum (30M TSC ≈ 10 ms) already assumes.
+        0x15 => (1, 120, 25_000_000, 0),
+        0x16 => (3000, 3000, 100, 0),
         0x8000_0000 => (0x8000_0008, 0, 0, 0),
         0x8000_0001 => {
             // EDX: SYSCALL(bit11) | NX(bit20) | LM(bit29) | RDTSCP(27).

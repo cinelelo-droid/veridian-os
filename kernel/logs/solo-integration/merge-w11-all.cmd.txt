@@ -1,0 +1,47 @@
+MERGE: merge-w11-all (guest-clock + hpet-ioapic(+rev+corr) + virtio-blk onto wave1)
+TIMESTAMP: 2026-09-30T17:45Z (session clock; gate legs ran this stamp)
+BASE: origin/wave1/integration @61cfed5de (merge-sweep w11-hpet-ioapic: suite 7866/1, abi-freeze PASS)
+PARENTS: origin/merge/w11-blk @01c6953b8 + wave1 tip 61cfed5de
+BRANCH: merge/w11-all
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+HALVES
+- merge/w11-blk (mine): guest-clock (0x15/0x16 + Pit0 IRQ0) + hpet-ioapic
+  models/ACPI/leg + virtio-blk §5.2 model + CF8/CFC bridge + flat window +
+  scratch disk + all three w11 pin files + committed carrier logs.
+- wave1 tip (external): the same hpet-ioapic lane PLUS its rev chain
+  (REVISE 0c/0M/3m/4n, 8+3 pins) and corr chain (F-1..3 closed, zero
+  rev-file edits) + merge-sweep census re-aims.
+
+UNION (zero resolve-to-one-side; detail in the merge commit message).
+NOT in this merge (deliberate, recorded): my corr/w11-hpet-ioapic
+production fixes vs their corr already in wave1 — behaviorally equivalent
+on all defect pins; wave1's stands; mine stays pushed as the alternative.
+
+GATES: (verbatim tails — re-derived at merged HEAD)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only)
+
+$ bash tools/check-abi-freeze.sh
+    PASS: no manifest-touching commits since latest gated manifest commit 4a50e814587b — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w11_guest_clock r_w11_hpet_ioapic r_w11_virtio_blk r_rev_w11_hpet_ioapic r_rev_w11_virtio_blk r_corr_w11_hpet_ioapic r_corr_w11_virtio_blk
+    test result: ok. 61 passed; 0 failed
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib (full)
+    test result: FAILED. 7697 passed; 205 failed; 19 ignored
+    — classification: all 205 reds are the standing integrator-owned expected-red class
+    (sibling-lane census-literal drift incl. the union's TRACK-U rows which every prior
+    lane's `rows == N` literal now reports, r30_3's XSDT-52/MADT-len byte literals vs the
+    union's 3-entry XSDT + I/O-APIC/ISO/HPET tables — classified expected-red in the
+    external sidecar, plus shared-static PoisonError cascades). Zero failures name any
+    lane's model or wiring outside the census cells. KVM-Intel serial legs (all halves'
+    carrier logs) are venues on silicon, re-runnable not re-run here.
+
+VERDICT: UNION-CLOSED — all w11 halves + rev/corr chains land with zero
+resolve-to-one-side; gates green where the union's own cells are read.

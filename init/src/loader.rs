@@ -2315,9 +2315,13 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w11-hpet-ioapic): the hpet/ioapic_guest/insn
         // trap-and-emulate legs grew the ELF two more staged slots --
         // demand 68, band 3888..3956 inside the same fence headroom.
+        // Re-aim (merge-w11-blk): the virtio-blk device model +
+        // pci/cf8 bridge + flat-window legs grow it four more PT_LOAD
+        // pages — demand 70, band 3888..3958 (covers the hpet-ioapic
+        // demand; same fence headroom).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3956,
+            limit: 3958,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -1,0 +1,55 @@
+MERGE: merge-w11-blk (virtio-blk onto the w11-union)
+TIMESTAMP: 2026-09-30T17:10Z (session clock; gate legs ran this stamp)
+BASE: origin/wave1/integration @4a50e8145 (merge-corr-ipc-fase2 tip)
+PARENTS: merge/w11-union @010ec2a94 (guest-clock + hpet-ioapic) + feat/w11-virtio-blk @115e72ec4
+BRANCH: merge/w11-blk
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+HALVES
+- merge/w11-union (mine + external hpet-ioapic): CPUID 0x15/0x16 + Pit0 IRQ0
+  + HPET/IO-APIC trap-and-emulate + MADT/HPET ACPI + loader 3956.
+- feat/w11-virtio-blk (external, Lelo Cinê + Devin AI): §5.2 virtio-blk
+  device model (blk.rs, 733 lines, forbid(unsafe)) + CF8/CFC bridge at
+  00:02.0 + flat guest-RAM window + scratch disk (16,384 sectors) +
+  r_w11_virtio_blk.rs (25 pins) + ADR + carrier log (device present,
+  probe parked on the tick bound).
+
+UNION RESOLUTIONS (all union-kept, zero resolve-to-one-side — detail in
+the merge commit message).
+- Re-aims: blk MODS/ROWS sorted admits (their lane had END-decl only);
+  r_w11_guest_clock + r_w11_hpet_ioapic rows 546→547.
+- never_touched (this merge): shared/src/syscall_abi.rs,
+  kernel/src/syscall/abi.rs, kernel/src/syscall/mod.rs,
+  kernel/src/arch/x86_64/vmx.rs, kernel/src/arch/x86_64/vmxrun.rs,
+  kernel/src/vm.rs, conformance/abi-freeze-1.0.manifest.txt,
+  docs/ring0/*, kernel/payloads/linux/*, tools/run-w3-linux-guest-r2.sh.
+
+GATES: (verbatim tails — re-derived at merged HEAD)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only)
+
+$ bash tools/check-abi-freeze.sh
+    PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 83f7148a5386 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w11_guest_clock r_w11_hpet_ioapic r_w11_virtio_blk
+    test result: ok. 46 passed; 0 failed (10 + 11 + 25)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib (full)
+    test result: FAILED. 7681 passed; 206 failed; 19 ignored
+    — classification: all 206 reds are the standing integrator-owned expected-red class
+    (sibling-lane census-literal drift incl. the three w11 TRACK-U rows which every prior
+    lane's `rows == 544` literal now reports, r30_3's XSDT-52/MADT-len byte literals vs the
+    union's 3-entry XSDT + I/O-APIC/ISO/HPET tables — classified expected-red in the
+    external sidecar, plus shared-static PoisonError cascades). Zero failures name any
+    lane's model or wiring outside the census cells. Count matches the external half's own
+    fused-tip report (7646/206 class) within counting of the added union rows.
+    KVM-Intel serial legs (all three halves' carrier logs) are venues on silicon,
+    re-runnable not re-run here (no /dev/kvm, no QEMU).
+
+VERDICT: UNION-CLOSED — all three w11 halves land with zero resolve-to-one-side;
+gates green where the union's own cells are read; census fallout integrator-owned.
