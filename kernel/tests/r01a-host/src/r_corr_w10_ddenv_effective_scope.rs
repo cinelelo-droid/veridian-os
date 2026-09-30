@@ -113,7 +113,7 @@ mod tests {
             "defect_n_w10d_rev2_sidecar_names_disposition_pin",
             "space.rs +1, inventory_fill +8",
             "m38_2_ddenv_dispositions_hold",
-            "rows, 547",
+            "rows, 550" /* vblk-fused */,
         ] {
             assert!(rev.contains(needle), "the review file drifted: {needle}");
         }
@@ -158,7 +158,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 547, "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 550, /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ "TRACK-U `| ` rows (union + corr END row)");
         let last_row = ledger
             .lines()
             .rfind(|l| l.starts_with("| "))
