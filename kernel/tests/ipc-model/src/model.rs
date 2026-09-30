@@ -1829,13 +1829,13 @@ impl Model {
     /// commit hold exactly as production allows.
     fn suspend(&mut self, t: Tid) {
         let bound = self.threads[t].bound_wait;
-        // The reply phase is unresolved even though the send-side
-        // commit ran — a reply-blocked caller cancels like any other
-        // bound wait (production's `reply_thread.is_none()` on the
-        // suspended caller).
+        // IPC-FASE3 (F-IPC3-REV-1): a reply-bound wait IS a committed
+        // install — production's suspend gate refuses the cancel arm
+        // while `reply_thread.is_some()` (scheduler.rs:3459), so the
+        // model's `committed` term covers `w.reply`.
         let committed = bound
             .and_then(|w| self.wait(w))
-            .map(|w| w.committed && !w.reply)
+            .map(|w| w.committed || w.reply)
             .unwrap_or(false);
         let wait_seq = bound.and_then(|w| self.wait(w).map(|w| w.seq));
         let linked = bound
@@ -2018,8 +2018,17 @@ impl Model {
             // resolves it at resume; a blocked one unblocks now.
             let owner = wait.owner;
             if self.threads[owner].bound_wait == Some(w) {
+                // IPC-FASE3 (F-IPC3-REV-2): the pairing tears for every
+                // matching target, but the loss wake arms only while
+                // the owner is still parked in the wait — Suspended is
+                // the only in-wait state this arm can meet (a live
+                // Blocked owner satisfies `ok` above and delivers; an
+                // exited owner gets no flag — it would fire on its
+                // next unrelated wait).
                 let th = &mut self.threads[owner];
-                th.flag_reply_lost = Some(wait.seq);
+                if th.run == RunState::Suspended {
+                    th.flag_reply_lost = Some(wait.seq);
+                }
                 if th.run == RunState::Blocked {
                     th.run = RunState::Ready;
                 }
@@ -2305,16 +2314,17 @@ mod smoke {
     }
 
     /// Torn-pairing discard: the reply leg's commit consult finds the
-    /// client suspended (its cancel already armed) — the binding is
-    /// consumed and the client's pairing torn down via ReplyLost, but
-    /// the client's own cancel outranks the reply-loss flag at consume
-    /// (the production consume order: cancelled before reply-lost).
+    /// client suspended — the reply-bound wait is a committed install
+    /// so no cancel flag arms (production's `reply_thread.is_none()`
+    /// gate). The discard tears the pairing and arms the reply-loss
+    /// flag; the suspended client resolves `SYS_ERR_IPC_REPLY_LOST`
+    /// (Erred) at its resume consume.
     #[test]
     fn directed_reply_discard_on_torn_pairing() {
         let (mut m, rw) = call_pair();
         m.step(Action::Suspend { t: 0 });
         assert_eq!(m.threads[0].run, RunState::Suspended);
-        assert!(m.threads[0].flag_cancelled.is_some());
+        assert!(m.threads[0].flag_cancelled.is_none());
         // the server's reply leg still sees the owed binding — it runs
         // the discard arm: pairing torn, loss flag armed on the
         // suspended client (resolves at resume).
@@ -2329,9 +2339,10 @@ mod smoke {
         assert_eq!(m.threads[1].reply_owed, None);
         m.step(Action::Resume { t: 0 });
         m.step(Action::Consume { wait: rw });
-        // the cancel class wins the consume order (F-SCH-REV-1-4 /
-        // ipc_wait_cancelled before ipc_reply_lost).
-        assert_eq!(m.wait(rw).unwrap().state, WaitState::Cancelled);
+        // the reply-loss class owns the consume — no cancel flag ever
+        // armed on a reply-bound wait (production resolves
+        // SYS_ERR_IPC_REPLY_LOST = WaitState::Erred).
+        assert_eq!(m.wait(rw).unwrap().state, WaitState::Erred);
         assert_eq!(m.threads[0].flag_reply_lost, None);
         assert!(crate::explore::check(&m).is_empty());
     }

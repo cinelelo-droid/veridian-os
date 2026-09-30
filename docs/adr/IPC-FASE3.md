@@ -258,7 +258,8 @@ sem peer vivo, nunca pendurado sem prazo nem erro.
   `ipc_reply_lost`, remoção da mint); bookkeeping.
 - `ipc-model`: `flag_reply_lost` + resolução reply-lost em
   `Suspend`/`Recycle` + `Action::ReplyLost` na exploração bounded;
-  invariants I1–I8 verdes; loom twin do sweep.
+  invariants I1–I8 verdes; perna loom inalterada (modela fila+commit
+  sem pairing — sem twin do sweep).
 - Gates: r01a-host `--lib`, `check-abi-freeze.sh` (§8 amendment +
   rebake — row + erro + disposição mudam o wire), `cargo check
   -p veridian-kernel --target x86_64-unknown-none`, `ipc-model`

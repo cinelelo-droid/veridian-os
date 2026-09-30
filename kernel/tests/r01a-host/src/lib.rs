@@ -10978,6 +10978,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
+        "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
@@ -11797,6 +11798,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase0 |", /* Re-aim (ipc-fase0): the model+harness lane row admitted sorted */
         "| ipc-fase1 |", /* Re-aim (ipc-fase1): the buffer+window lane row admitted sorted */
         "| ipc-fase2 |", /* Re-aim (ipc-fase2): the NB-doors lane row admitted sorted */
+        "| ipc-fase3-corr |", /* Re-aim (ipc-fase3-corr): corr ledger row admitted sorted */
         "| ipc-fase3-reply-symmetric |", /* Re-aim (ipc-fase3): the symmetric-reply lane row admitted sorted */
         "| ipc-fase3-rev |", /* Re-aim (rev-ipc-fase3): review ledger row admitted sorted */
         "| ipc-r1-corr |",
@@ -15352,3 +15354,16 @@ pub mod r_ipc_fase3;
 // shape, expected-red. Sidecar
 // kernel/logs/solo-integration/rev-ipc-fase3.cmd.txt. Decl at END.
 pub mod r_rev_ipc_fase3;
+// Re-aim (ipc-fase3-corr): corrective lane off rev/ipc-fase3 fused
+// with wave1/integration @149f2e06b (merge 0c3deb4f6). Closes
+// REVIEW_IPC_FASE3.md's three findings: F-IPC3-REV-1 model suspend
+// committed now covers w.reply (reply-bound wait = committed
+// install, matching production's reply_thread.is_none() gate) +
+// directed leg resolves WaitState::Erred; F-IPC3-REV-2 discard arm
+// tears the pairing always but stamps ipc_reply_lost only while
+// state == Suspended (model carries the same run == Suspended
+// gate); F-IPC3-REV-3 docs name 17 testes + ADR records the loom
+// leg unchanged. All 4 defect_* pins flip green; zero edits to
+// r_rev_ipc_fase3.rs. Sidecar
+// kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt. Decl at END.
+pub mod r_corr_ipc_fase3;

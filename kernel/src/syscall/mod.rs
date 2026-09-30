@@ -314,12 +314,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         // server — a suspended client keeps `reply_thread` — tear it
         // down client-side too so the resume resolves the typed
         // SYS_ERR_IPC_REPLY_LOST instead of reading stale registers.
+        // F-IPC3-REV-2: the loss wake arms only while the target is
+        // still parked in the wait — Suspended is the only in-wait
+        // state this arm can meet (a live BlockedOnReceive target
+        // satisfies the revalidation above and delivers). The pairing
+        // tears for every matching target; an already-exited target
+        // gets no flag — a stale flag would fire on the thread's next
+        // unrelated IPC wait.
         let discard = |tx_idx: usize| {
             scheduler::with_tcb_mut(tx_idx, |tcb| {
                 if tcb.reply_thread == Some(server_idx) {
-                    tcb.reply_thread = None;
-                    tcb.ipc_reply_lost = true;
-                    tcb.ipc_deadline = 0;
+                    if tcb.state == ThreadState::Suspended {
+                        tcb.reply_thread = None;
+                        tcb.ipc_reply_lost = true;
+                        tcb.ipc_deadline = 0;
+                    } else {
+                        tcb.reply_thread = None;
+                    }
                 }
             });
             crate::serial_println!(
