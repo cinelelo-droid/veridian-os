@@ -119,6 +119,7 @@
 //! | `SYS_SHAREDFRAME_DMA_PROGRAM` | sf_cptr | dev_cptr | 0 | — | — | — | — | 0 (RDX=programmed) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_UNBIND` | sf_cptr | 0 | — | — | — | — | — | 0 (RDX=drained) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_WIDEN` | sf_cptr | widen_perms | 0 | — | — | — | — | 0 (RDX=replanted) / MAX |
+//! | `SYS_IRQ_CONTROL` | ctl_cptr | vector | notif_cptr | badge | 0 | out_slot | — | 0 / `SYS_ERR_IRQ_*` / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -260,6 +261,15 @@
 //! in lockstep to `install_perms & widen_perms` (the install's own
 //! post-demote rights still cap the row), and the SLPT twin drains
 //! + replants through the recorded device-set in the same hold.
+//!
+//! A-EXP-IRQ-1: `SYS_IRQ_CONTROL` takes row 88 — the additive
+//! allocation past ipc-fase1's row 87. One call mints an IrqHandler
+//! (a singleton `Interrupt` cap, READ|GRANT, CDT child of the control
+//! cap) for an IOAPIC vector in 33..=55 and binds it to a
+//! Notification+WRITE with a non-zero kernel-stamped badge; the ISR
+//! ORs only that badge. Typed refusals `SYS_ERR_IRQ_{VECTOR,
+//! NOTIFICATION,BOUND,BADGE}` (`u64::MAX - 21 ..= - 24`); rows 32/36
+//! unchanged (ADR `docs/adr/EXP-IRQ-NOTIFICATION.md`).
 //!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -800,6 +810,31 @@ pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 /// teardown; binding over a thread parked in a blocking IPC wait
 /// refuses. RAX = 0 / `u64::MAX`.
 pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
+
+/// EXP-IRQ (row 88 — A-EXP-IRQ-1, `docs/adr/EXP-IRQ-NOTIFICATION.md`):
+/// the IRQ-control mint+bind door. RDI = control CPtr (`Interrupt` cap
+/// with GRANT whose encoded line range covers `vector - 32` — the
+/// IRQControl authority), RSI = IDT vector (servable window
+/// [`IRQ_CONTROL_VECTOR_FIRST`]`..=`[`IRQ_CONTROL_VECTOR_LAST`] —
+/// IOAPIC-routed lines only), RDX = Notification CPtr (Notification +
+/// WRITE — the signal right; READ is the wait right and is not
+/// required), R10 = badge (non-zero; stamped into the binding at bind
+/// time — the ISR ORs ONLY this word), R9 = empty slot in the caller's
+/// root CNode for the minted IrqHandler cap (a singleton `Interrupt`
+/// cap, READ|GRANT, CDT child of the control cap's edge). RAX = 0 /
+/// typed `SYS_ERR_IRQ_*` / `u64::MAX` (control-cap, destination-slot,
+/// and registry plumbing).
+pub const SYS_IRQ_CONTROL: u64 = 88;
+/// EXP-IRQ: the lowest IDT vector `SYS_IRQ_CONTROL` serves (IOAPIC
+/// line 1 — vector 32 / line 0 is the LAPIC timer tick; 0..=31 are the
+/// architectural exceptions).
+pub const IRQ_CONTROL_VECTOR_FIRST: u64 = 33;
+/// EXP-IRQ: the highest IDT vector `SYS_IRQ_CONTROL` serves (IOAPIC
+/// line 23 — the last redirection entry of the single 24-RTE IOAPIC at
+/// `0xFEC0_0000`). The MSI band (152..=167), the unrouted space, the
+/// kernel IPI cluster (250..=254), and the spurious vector (255) all
+/// sit above it and refuse.
+pub const IRQ_CONTROL_VECTOR_LAST: u64 = 55;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
@@ -940,6 +975,24 @@ pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 /// no partial state exists.
 pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
 
+// ── EXP-IRQ (A-EXP-IRQ-1): typed `SYS_IRQ_CONTROL` refusals ─────────
+/// The requested vector is outside the servable IOAPIC window
+/// (`IRQ_CONTROL_VECTOR_FIRST..=IRQ_CONTROL_VECTOR_LAST`) — exceptions
+/// (<32), the timer (32), the MSI band, the kernel IPI cluster
+/// (250..=254), and the spurious vector all refuse here.
+pub const SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 21;
+/// The notification CPtr names no live `Notification` cap carrying
+/// WRITE (the signal right the kernel exercises on the binder's
+/// behalf).
+pub const SYS_ERR_IRQ_NOTIFICATION: u64 = u64::MAX - 22;
+/// The vector's IOAPIC line already has a live binding — one handler
+/// per line; the old binding must die (handler revoke, notification
+/// death, or claim death) before the line re-binds.
+pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 23;
+/// The badge is zero — a zero OR is indistinguishable from "no
+/// interrupt" in the notification word, so the door refuses it.
+pub const SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 24;
+
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -947,10 +1000,10 @@ pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
 /// `u64::MAX` sit at or above it, so a bounded pull can classify any
 /// of them `Lapsed` (the reply never arrived usefully); a word below
 /// the floor is never a kernel refusal. A newly minted `SYS_ERR_*`
-/// adjoins under this tail (`u64::MAX - 20`, …) and the floor moves
+/// adjoins under this tail (`u64::MAX - 25`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BADGE;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed

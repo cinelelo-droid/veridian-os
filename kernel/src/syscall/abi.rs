@@ -465,6 +465,20 @@ pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 /// teardown (the reclaim gate scans THREADS for it); binding over a
 /// thread parked in a blocking IPC wait refuses. RAX = 0 / `u64::MAX`.
 pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
+
+/// EXP-IRQ (row 88, A-EXP-IRQ-1): the IRQ-control mint+bind door —
+/// RDI = control CPtr (Interrupt+GRANT covering `vector - 32`),
+/// RSI = IDT vector (`IRQ_CONTROL_VECTOR_FIRST..=IRQ_CONTROL_VECTOR_LAST`),
+/// RDX = Notification CPtr (Notification+WRITE), R10 = non-zero badge
+/// (stamped at bind; the ISR ORs only this word), R9 = empty root slot
+/// for the minted IrqHandler (singleton Interrupt, READ|GRANT, CDT
+/// child of the control edge). RAX = 0 / `SYS_ERR_IRQ_*` / `u64::MAX`.
+pub const SYS_IRQ_CONTROL: u64 = 88;
+/// EXP-IRQ: lowest servable vector (IOAPIC line 1; 32 = LAPIC timer).
+pub const IRQ_CONTROL_VECTOR_FIRST: u64 = 33;
+/// EXP-IRQ: highest servable vector (IOAPIC line 23 — the last RTE of
+/// the single 24-entry IOAPIC).
+pub const IRQ_CONTROL_VECTOR_LAST: u64 = 55;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -563,6 +577,17 @@ pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 /// queued sender is woken with it, and a `SYS_CALL` client never
 /// enters the reply wait. A receiver never observes this error.
 pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
+
+// ── EXP-IRQ (A-EXP-IRQ-1): typed `SYS_IRQ_CONTROL` refusals ─────────
+/// Vector outside the servable IOAPIC window (exceptions, timer, MSI
+/// band, IPI cluster 250..=254, spurious).
+pub const SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 21;
+/// Notification CPtr is not a live Notification cap with WRITE.
+pub const SYS_ERR_IRQ_NOTIFICATION: u64 = u64::MAX - 22;
+/// The vector's line already carries a live binding.
+pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 23;
+/// Badge zero refused (a zero OR is no signal).
+pub const SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 24;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
@@ -804,6 +829,14 @@ pub struct BoundInterrupt {
     /// claim-teardown leg (authored IRTE + band index + vector all
     /// release with the binding, never the sid-indexed park).
     pub msi: Option<MsiRoute>,
+    /// EXP-IRQ (A-EXP-IRQ-1): the `(cdt_node, cdt_gen)` edge of the
+    /// IrqHandler cap `SYS_IRQ_CONTROL` minted for this binding —
+    /// `Some` for door-minted handler bindings, `None` for rows 32/77.
+    /// A dead handler edge (handler revoked/deleted, or its control
+    /// ancestor revoked) retires the binding exactly like a dead
+    /// notification: `reap_dead_bound_interrupts` evicts it and the
+    /// top-half ([`irq_deliver`]) refuses to deliver through it.
+    pub handler: Option<(u32, u32)>,
 }
 
 /// A-36-2 (`SYS_INTERRUPT_MSI_BIND`): the authored route a minted MSI
@@ -1118,7 +1151,12 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
         }
     }
     for bound in snapshot {
-        if crate::cap::space::cap_still_live(&bound.notification) {
+        // EXP-IRQ (A-EXP-IRQ-1): a door-minted binding also retires when
+        // its IrqHandler edge died (handler revoked/deleted, or the
+        // control ancestor revoked) — the line must never stay wedged
+        // behind a handler nobody can ack through.
+        if crate::cap::space::cap_still_live(&bound.notification) && irq_handler_edge_live(&bound)
+        {
             continue;
         }
         let mut registry = BOUND_INTERRUPTS.lock();
@@ -1127,6 +1165,7 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
                 entry.irq == bound.irq
                     && entry.notification.cdt_node == bound.notification.cdt_node
                     && entry.notification.cdt_gen == bound.notification.cdt_gen
+                    && entry.handler == bound.handler
             });
             if same_entry {
                 *slot = None;
@@ -1150,6 +1189,97 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
     #[cfg(any(feature = "iommu-program", test))]
     drain_orphaned_msi_routes();
     evicted
+}
+
+/// EXP-IRQ (A-EXP-IRQ-1): is the binding's IrqHandler edge still live?
+/// Rows 32/77 bindings carry no handler (`None`) and are governed by
+/// notification + claim death alone — `true` for them.
+pub(crate) fn irq_handler_edge_live(bound: &BoundInterrupt) -> bool {
+    bound
+        .handler
+        .map_or(true, |(node, edge_gen)| crate::cap::cdt::CDT.lock().is_valid_at(node, edge_gen))
+}
+
+/// EXP-IRQ (A-EXP-IRQ-1): the outcome of one top-half delivery on a
+/// line/vector — what [`irq_deliver`] did, for the ISR's follow-up
+/// (evict + mask on `Dead`) and for the host pins.
+#[derive(Clone)]
+pub(crate) enum IrqDelivery {
+    /// No binding names this line — nothing is ORed anywhere.
+    Unbound,
+    /// The bound badge was ORed into the notification word and no live
+    /// waiter took it (none queued, or every popped waiter lapsed
+    /// before the commit) — the word stays latched for the next
+    /// `SYS_WAIT`. A second delivery before that ORs the same badge
+    /// again: idempotent coalescing, never a queue.
+    Latched,
+    /// The accumulated word was committed to waiter `idx` under its
+    /// pop-time `(generation, ipc_block_seq)` and the waiter was woken.
+    /// The index is host-pin evidence; the ISR ignores it.
+    Woke(#[allow(dead_code)] usize),
+    /// The binding can never deliver again — its notification cap or
+    /// its IrqHandler edge is dead. The caller evicts the entry and
+    /// masks the line; the clone carried here is the evict key.
+    Dead(BoundInterrupt),
+}
+
+/// EXP-IRQ (A-EXP-IRQ-1): the kernel IRQ top-half's delivery core —
+/// shared by every binding row (32, 77, 88).
+///
+/// * ORs ONLY `bound.badge` — the word stamped at bind time. No
+///   delivery-time input reaches the notification.
+/// * The pop and the word hand-off run under ONE `CAP_SPACE` hold
+///   (`Notification::signal_and_take`, the F-20-7 atomicity); the
+///   popped waiter's `(generation, ipc_block_seq)` is captured in that
+///   same hold.
+/// * The wake commits generation- and wait-instance-exactly
+///   (`scheduler::commit_notification_wake`): a waiter that lapsed,
+///   was suspended, or whose TCB slot was recycled between the pop and
+///   the commit refuses the commit, and the taken word is ORed BACK
+///   into the notification — a refused commit never loses the
+///   interrupt. The retry is bounded by `MAX_THREADS` pops; past the
+///   bound the word is latched without a pop.
+/// * A waiter sits in exactly one queue: `signal_and_take` pops only
+///   nodes whose `blocked_on` names THIS notification.
+pub(crate) fn irq_deliver(irq: u16) -> IrqDelivery {
+    let bound = {
+        let registry = BOUND_INTERRUPTS.lock();
+        registry.iter().flatten().find(|bound| bound.irq == irq).cloned()
+    };
+    let Some(bound) = bound else {
+        return IrqDelivery::Unbound;
+    };
+    if !irq_handler_edge_live(&bound) {
+        return IrqDelivery::Dead(bound);
+    }
+    let mut bits = bound.badge;
+    for _ in 0..crate::sched::scheduler::MAX_THREADS {
+        let taken = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
+            notif.signal_and_take(bits)
+        });
+        match taken {
+            None => return IrqDelivery::Dead(bound),
+            Some(None) => return IrqDelivery::Latched,
+            Some(Some(wake)) => {
+                if crate::sched::scheduler::commit_notification_wake(
+                    wake.idx,
+                    wake.generation,
+                    wake.block_seq,
+                    wake.word,
+                ) {
+                    crate::sched::scheduler::unblock_thread(wake.idx);
+                    return IrqDelivery::Woke(wake.idx);
+                }
+                // The popped waiter lapsed — re-post the taken word so
+                // the interrupt is never lost (OR is idempotent).
+                bits = wake.word;
+            }
+        }
+    }
+    match crate::cap::space::with_notification_mut(&bound.notification, |notif| notif.latch(bits)) {
+        Some(()) => IrqDelivery::Latched,
+        None => IrqDelivery::Dead(bound),
+    }
 }
 
 /// A-36-2 (DQ-36-5(a)): the caller-visible re-arm for an MSI binding.

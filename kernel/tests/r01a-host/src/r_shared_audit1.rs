@@ -650,11 +650,11 @@ mod tests {
         // The arithmetic: the floor IS the lowest armed refusal.
         assert_eq!(abi::SYS_ERR_MSI_KIND_ABSENT, u64::MAX - 18);
         assert_eq!(abi::SYS_ERR_IPC_CANCELLED, u64::MAX - 19);
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_NO_RECV_SLOTS /* Re-aim (ipc-fase1) */);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IRQ_BADGE /* Re-aim (ipc-fase1) */ /* Re-aim (exp-irq): floor = SYS_ERR_IRQ_BADGE (MAX-24) */);
         // The floor is NOT SYS_ERR_*-prefixed — refusal-alphabet
         // censuses that iterate the SYS_ERR_* names never count it.
         let sha = read_anchor(SHARED_ABI);
-        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;")); /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */
+        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BADGE;")); /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */ /* Re-aim (exp-irq): MAX-24 */
         assert!(sha.contains("pub const fn is_lapse_word"));
         // The four consumer sites carry the post-fix classifier
         // verbatim — the helper call, never a hand-drawn bound.
@@ -698,7 +698,7 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_CANCELLED));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 21 /* Re-aim (ipc-fase1): MAX-20 is now armed (NO_RECV_SLOTS) */));
+        assert!(!abi::is_lapse_word(u64::MAX - 25 /* Re-aim (ipc-fase1): MAX-20 is now armed (NO_RECV_SLOTS) */ /* Re-aim (exp-irq): MAX-21..=24 armed */));
         assert!(!abi::is_lapse_word(crate::d3_contract::D3_OP_DONE));
     }
 

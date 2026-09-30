@@ -63,14 +63,15 @@ mod tests {
         assert!(
 // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             // Re-aim (ipc-fase1): NO_RECV_SLOTS (MAX-20) is the new lowest armed refusal — the floor follows it.
-            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;"),
+            // Re-aim (exp-irq): SYS_ERR_IRQ_BADGE (MAX-24) is the new lowest armed refusal — the floor follows it.
+            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BADGE;"),
             "LAPSE_BAND_FLOOR no longer names the lowest armed refusal"
         );
         assert!(
             sha.contains("pub const fn is_lapse_word"),
             "is_lapse_word missing"
         );
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_NO_RECV_SLOTS /* Re-aim (ipc-fase1) */);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IRQ_BADGE /* Re-aim (ipc-fase1) */ /* Re-aim (exp-irq) */);
         // The floor is deliberately NOT SYS_ERR_*-prefixed: refusal-
         // alphabet censuses must never count it.
         let sy_err_names: Vec<&str> = sha
@@ -80,11 +81,11 @@ mod tests {
             .collect();
         assert_eq!(
             sy_err_names.len(),
-            20, /* Re-aim (ipc-fase1): +1 — SYS_ERR_IPC_NO_RECV_SLOTS */
+            24, /* Re-aim (ipc-fase1): +1 — SYS_ERR_IPC_NO_RECV_SLOTS */ /* Re-aim (exp-irq): +4 SYS_ERR_IRQ_* */
             "the SYS_ERR_* alphabet grew — extend this census"
         );
         // Every armed refusal sits at or above the floor.
-        let armed: [u64; 20] = /* Re-aim (ipc-fase1): +1 armed refusal */ [
+        let armed: [u64; 24] = /* Re-aim (ipc-fase1): +1 armed refusal */ /* Re-aim (exp-irq): +4 */ [
             abi::SYS_ERR_IPC_TIMEOUT,
             abi::SYS_ERR_IPC_COPYOUT,
             abi::SYS_ERR_VM_UNSUPPORTED,
@@ -105,6 +106,10 @@ mod tests {
             abi::SYS_ERR_MSI_KIND_ABSENT,
             abi::SYS_ERR_IPC_CANCELLED,
             abi::SYS_ERR_IPC_NO_RECV_SLOTS, /* Re-aim (ipc-fase1) */
+            abi::SYS_ERR_IRQ_VECTOR,       /* Re-aim (exp-irq) */
+            abi::SYS_ERR_IRQ_NOTIFICATION, /* Re-aim (exp-irq) */
+            abi::SYS_ERR_IRQ_BOUND,        /* Re-aim (exp-irq) */
+            abi::SYS_ERR_IRQ_BADGE,        /* Re-aim (exp-irq) */
         ];
         for code in armed {
             assert!(

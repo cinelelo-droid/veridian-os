@@ -3608,6 +3608,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         badge,
                         claim,
                         msi: None,
+                        handler: None,
                     });
                     bound_ok = true;
                     break;
@@ -7340,6 +7341,70 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        abi::SYS_IRQ_CONTROL => {
+            // A-EXP-IRQ-1 (row 88): RDI = control CPtr (Interrupt+GRANT
+            // covering `vector - 32`), RSI = IDT vector (33..=55), RDX =
+            // Notification CPtr (Notification+WRITE), R10 = non-zero
+            // badge, R9 = empty root slot for the minted IrqHandler.
+            // RAX = 0 / SYS_ERR_IRQ_{VECTOR,NOTIFICATION,BOUND,BADGE} /
+            // u64::MAX.
+            //
+            // Reap BEFORE the CAP_SPACE hold — the reap takes CAP_SPACE
+            // internally via `cap_still_live` (the SYS_INTERRUPT_BIND
+            // ordering); a dead binding must not report the line Bound.
+            for dead_irq in abi::reap_dead_bound_interrupts() {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_CONTROL: reaping dead binding on {}",
+                    dead_irq
+                );
+                #[cfg(target_os = "none")]
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+                }
+            }
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.irq_control(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+                frame.r10,
+                frame.r9,
+                |line, vector, authored| {
+                    // Masked until the first SYS_IRQ_ACK arms the line;
+                    // an authored record (claim-minted singleton control)
+                    // carries trigger/polarity/destination.
+                    let shape = match authored {
+                        Some(a) => crate::arch::x86_64::ioapic::RteShape {
+                            dest: a.dest,
+                            level: a.level,
+                            active_low: a.active_low,
+                        },
+                        None => crate::arch::x86_64::ioapic::RteShape::fixed(0),
+                    };
+                    crate::arch::x86_64::ioapic::configure_irq_shaped(line, vector, true, shape)
+                },
+            ) {
+                Ok(outcome) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IRQ_CONTROL: line {} (vector {}) bound, badge {:#x}, handler edge {}",
+                        outcome.line,
+                        outcome.vector,
+                        frame.r10,
+                        outcome.handler.cdt_node
+                    );
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_IRQ_CONTROL: {:?}", err);
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_DEVICE_CFG => {
             // A-32-4 (row 75): RDI = device CPtr (claim-minted handle —
             // working VIRTIO_DEVICES index or tagged-inert packed
@@ -8389,32 +8454,20 @@ pub(crate) fn cspace_dispatch_self_test() {
 }
 
 pub fn trigger_hardware_interrupt(irq: u8) {
-    let bound = {
-        let registry = BOUND_INTERRUPTS.lock();
-        registry
-            .iter()
-            .flatten()
-            .find(|bound| bound.irq == u16::from(irq))
-            .cloned()
-    };
-
-    if let Some(bound) = bound {
-        // F-20-7: atomic signal+consume (same race as SYS_SIGNAL).
-        let delivered =
-            crate::cap::space::with_notification_mut(&bound.notification, |notif| {
-                notif.signal_and_consume(bound.badge)
-            });
-
+    // EXP-IRQ (A-EXP-IRQ-1): the delivery core is `abi::irq_deliver` —
+    // it ORs ONLY the bind-time `bound.badge`, pops + takes under one
+    // CAP_SPACE hold (F-20-7), and commits the wake generation- and
+    // `ipc_block_seq`-exactly (a lapsed waiter's word is re-posted,
+    // never lost). This arm keeps only the dead-binding follow-up.
+    let delivered = abi::irq_deliver(u16::from(irq));
+    {
         match delivered {
-            Some(Some((thread_idx, val))) => {
-                scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
-                scheduler::unblock_thread(thread_idx);
+            abi::IrqDelivery::Woke(_) => {}
+            abi::IrqDelivery::Unbound | abi::IrqDelivery::Latched => {
+                // Unbound: nothing to signal. Latched: the badge sits in
+                // the word for the next SYS_WAIT (idempotent coalescing).
             }
-            Some(None) => {
-                // Notification resolved but nothing consumed — the
-                // waiting state was simply absent; delivery is dropped.
-            }
-            None => {
+            abi::IrqDelivery::Dead(bound) => {
                 // 24.8b/F-2: the retained Notification cap is dead — the
                 // binding can never deliver again. Evict the slot and
                 // mask the line so both return to circulation instead of
@@ -8441,6 +8494,7 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                             && entry.notification.cdt_gen
                                 == bound.notification.cdt_gen
                             && entry.msi == bound.msi
+                            && entry.handler == bound.handler
                     });
                     if same_entry {
                         *slot = None;
@@ -8474,7 +8528,7 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                         let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
                     }
                     crate::serial_println!(
-                        "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
+                        "[IRQ] bound IRQ {} reclaimed: notification or handler cap is dead",
                         bound.irq
                     );
                 }

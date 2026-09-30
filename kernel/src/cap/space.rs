@@ -1877,6 +1877,59 @@ impl MsiBindError {
     }
 }
 
+/// The typed failure surface of `SYS_IRQ_CONTROL` (A-EXP-IRQ-1, ABI
+/// row 88). The refusal ORDER is part of the contract (pinned by
+/// `r_exp_irq`): pure-argument checks first (vector, then badge), then
+/// the control authority, then the notification, then the destination
+/// slot, then the registry — so a caller probing a bad vector never
+/// learns anything about the caps it named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum IrqControlError {
+    /// `SYS_ERR_IRQ_VECTOR` — the vector is outside
+    /// `IRQ_CONTROL_VECTOR_FIRST..=IRQ_CONTROL_VECTOR_LAST`
+    /// (exceptions, timer, MSI band, unrouted space, IPI cluster
+    /// 250..=254, spurious).
+    Vector,
+    /// `SYS_ERR_IRQ_BADGE` — badge zero (a zero OR is no signal).
+    Badge,
+    /// `SYS_ERR_IRQ_NOTIFICATION` — the notification CPtr names no live
+    /// `Notification` cap carrying WRITE.
+    Notification,
+    /// `SYS_ERR_IRQ_BOUND` — the vector's line already carries a live
+    /// binding (any row: 32 or 88).
+    Bound,
+    /// `u64::MAX` — control-cap authority (missing, not `Interrupt`, no
+    /// GRANT, dead edge, range does not cover the line), dead CSpace
+    /// root, destination-slot plumbing, registry exhaustion, or an
+    /// IOAPIC programming refusal.
+    CapPlumbing(&'static str),
+}
+
+impl IrqControlError {
+    /// The ABI row-88 return value.
+    pub(crate) fn as_return_code(self) -> u64 {
+        match self {
+            Self::Vector => crate::syscall::SYS_ERR_IRQ_VECTOR,
+            Self::Badge => crate::syscall::SYS_ERR_IRQ_BADGE,
+            Self::Notification => crate::syscall::SYS_ERR_IRQ_NOTIFICATION,
+            Self::Bound => crate::syscall::SYS_ERR_IRQ_BOUND,
+            Self::CapPlumbing(_) => u64::MAX,
+        }
+    }
+}
+
+/// What a successful `SYS_IRQ_CONTROL` produced (A-EXP-IRQ-1) — the
+/// served line/vector and the minted IrqHandler cap as installed.
+#[derive(Clone, Debug)]
+pub(crate) struct IrqControlOutcome {
+    /// IOAPIC line (`vector - 32`).
+    pub line: u16,
+    /// IDT vector the line delivers on.
+    pub vector: u8,
+    /// The minted IrqHandler cap exactly as installed in `out_slot`.
+    pub handler: Capability,
+}
+
 /// What a successful `SYS_INTERRUPT_MSI_BIND` hands back (A-36-2): the
 /// remappable-format message the caller publishes into the device's
 /// MSI/MSI-X entry so its writes route through the authored IRTE.
@@ -4593,6 +4646,7 @@ impl CapabilitySpace {
                             badge,
                             claim: Some(claim_key),
                             msi: Some(route),
+                            handler: None,
                         });
                         placed = true;
                         break;
@@ -4702,6 +4756,198 @@ impl CapabilitySpace {
         Err(MsiBindError::CapPlumbing(
             "MSI bind door needs the PCI/virtio profile",
         ))
+    }
+
+    /// A-EXP-IRQ-1 (ABI row 88, `SYS_IRQ_CONTROL`): the IRQ-control
+    /// mint+bind door — `(control, vector, notification, badge,
+    /// out_slot)` → a singleton `Interrupt` cap (the IrqHandler) minted
+    /// into the caller's `out_slot` AND bound to the notification, all
+    /// inside the caller's `CAP_SPACE` hold.
+    ///
+    /// Rules (docs/adr/EXP-IRQ-NOTIFICATION.md §3):
+    ///
+    /// * **Mint** — the handler is `Interrupt`, `READ | GRANT`,
+    ///   `object_ref = (line << 16) | line` (+ the control cap's
+    ///   authored RTE record when the control is that same singleton),
+    ///   a CDT child of the control cap's edge. READ is the ack right
+    ///   (`SYS_IRQ_ACK`); GRANT lets the minter hand it to a driver.
+    /// * **Derive** — `SYS_CNODE_MINT`/copy of a handler can only
+    ///   produce the identical singleton (the Interrupt sub-range rule);
+    ///   no derivation widens the line or the rights.
+    /// * **Revoke** — revoking the handler or any control ancestor kills
+    ///   the handler edge; the binding records that edge
+    ///   (`BoundInterrupt::handler`), so the top-half refuses delivery
+    ///   and `reap_dead_bound_interrupts` evicts + masks the line.
+    ///   Notification death and claim death retire it as for row 32.
+    /// * **Badge** — non-zero, stamped into the binding here; the ISR
+    ///   ORs only this word (`abi::irq_deliver`).
+    ///
+    /// `program(line, vector, authored)` writes the (masked) RTE; it is
+    /// a parameter so the host pins drive the unwind leg. The line
+    /// stays masked until the first `SYS_IRQ_ACK` (row 36) arms it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn irq_control<P>(
+        &mut self,
+        root_cnode: ObjectHandle,
+        control_cptr: u64,
+        vector: u64,
+        notification_cptr: u64,
+        badge: u64,
+        out_slot: u64,
+        program: P,
+    ) -> Result<IrqControlOutcome, IrqControlError>
+    where
+        P: FnOnce(u16, u8, Option<InterruptAuthored>) -> Result<(), &'static str>,
+    {
+        // 1. Pure-argument gates — before any cap is resolved.
+        if !(crate::syscall::IRQ_CONTROL_VECTOR_FIRST..=crate::syscall::IRQ_CONTROL_VECTOR_LAST)
+            .contains(&vector)
+        {
+            return Err(IrqControlError::Vector);
+        }
+        let vector = vector as u8;
+        let line = u16::from(vector) - 32;
+        if badge == 0 {
+            return Err(IrqControlError::Badge);
+        }
+        // 2. Control authority (the IRQControl): Interrupt + GRANT, live
+        //    edge, encoded range covering the line.
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(IrqControlError::CapPlumbing("CSpace root is dead or recycled"));
+        }
+        let control = self
+            .lookup_slot_cap(root_cnode.id, control_cptr)
+            .ok_or(IrqControlError::CapPlumbing("IRQ control cap not found"))?;
+        if control.cap_type != CapType::Interrupt {
+            return Err(IrqControlError::CapPlumbing("IRQ control cap is not an Interrupt cap"));
+        }
+        if !control.has_right(CapRights::GRANT) {
+            return Err(IrqControlError::CapPlumbing("IRQ control cap missing GRANT"));
+        }
+        if control.cdt_node == CDT_NODE_NONE
+            || !CDT.lock().is_valid_at(control.cdt_node, control.cdt_gen)
+        {
+            return Err(IrqControlError::CapPlumbing("IRQ control cap is dead"));
+        }
+        let range_start = (control.object_ref & 0xFFFF) as u16;
+        let range_end = ((control.object_ref >> 16) & 0xFFFF) as u16;
+        if line < range_start || line > range_end {
+            return Err(IrqControlError::CapPlumbing(
+                "IRQ control range does not cover the line",
+            ));
+        }
+        // 3. Notification: WRITE is the signal right the kernel
+        //    exercises on the binder's behalf (rows 32/77 parity).
+        let notification = self
+            .lookup_slot_cap(root_cnode.id, notification_cptr)
+            .ok_or(IrqControlError::Notification)?;
+        if notification.cap_type != CapType::Notification
+            || !notification.has_right(CapRights::WRITE)
+            || !self.cap_usable(&notification)
+        {
+            return Err(IrqControlError::Notification);
+        }
+        // 4. Destination slot.
+        let out_slot = usize::try_from(out_slot)
+            .map_err(|_| IrqControlError::CapPlumbing("IRQ handler slot does not fit"))?;
+        self.destination_slot_is_empty(root_cnode.id, out_slot)
+            .map_err(IrqControlError::CapPlumbing)?;
+        // 5. Registry pre-check (no side effect yet). Lock order
+        //    CAP_SPACE -> BOUND_INTERRUPTS (the sweep order).
+        {
+            let registry = crate::syscall::BOUND_INTERRUPTS.lock();
+            if registry.iter().flatten().any(|bound| bound.irq == line) {
+                return Err(IrqControlError::Bound);
+            }
+            if !registry.iter().any(Option::is_none) {
+                return Err(IrqControlError::CapPlumbing("BOUND_INTERRUPTS registry full"));
+            }
+        }
+        // 6. Mint the handler as a CDT child of the control edge.
+        let authored = if control.interrupt_singleton_line() == Some(line) {
+            control.interrupt_authored()
+        } else {
+            None
+        };
+        let mut minted = Capability::new(
+            CapType::Interrupt,
+            CapRights::READ | CapRights::GRANT,
+            (u64::from(line) << 16) | u64::from(line),
+        );
+        if let Some(record) = authored {
+            minted = minted.with_interrupt_authored(record);
+        }
+        let installed = self
+            .insert_derived_cap(root_cnode.id, out_slot, minted, control.cdt_node, control.cdt_gen)
+            .map_err(IrqControlError::CapPlumbing)?;
+        let claim = ownership::binding_of(control.cdt_node, control.cdt_gen);
+        // 7. Claim linkage: a claim-bound control hands its claim to the
+        //    handler so the claim-death sweep and the ack gate reach it.
+        if let Some((device, claim_gen)) = claim {
+            if ownership::bind_cap(installed.cdt_node, installed.cdt_gen, device, claim_gen)
+                .is_err()
+            {
+                self.unwind_irq_handler(root_cnode.id, out_slot, &installed);
+                return Err(IrqControlError::CapPlumbing("IRQ handler claim linkage failed"));
+            }
+        }
+        // 8. Bind: re-check + insert under ONE registry hold; the hold
+        //    ends at the block's close, before any unwind runs.
+        let bound = {
+            let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+            if registry.iter().flatten().any(|bound| bound.irq == line) {
+                Err(IrqControlError::Bound)
+            } else if let Some(slot) = registry.iter_mut().find(|slot| slot.is_none()) {
+                *slot = Some(crate::syscall::BoundInterrupt {
+                    irq: line,
+                    notification: notification.clone(),
+                    badge,
+                    claim,
+                    msi: None,
+                    handler: Some((installed.cdt_node, installed.cdt_gen)),
+                });
+                Ok(())
+            } else {
+                Err(IrqControlError::CapPlumbing("BOUND_INTERRUPTS registry full"))
+            }
+        };
+        if let Err(err) = bound {
+            self.unwind_irq_handler(root_cnode.id, out_slot, &installed);
+            return Err(err);
+        }
+        // 9. Program the (masked) RTE; a refusal unwinds everything.
+        if let Err(err) = program(line, vector, authored) {
+            crate::syscall::BOUND_INTERRUPTS
+                .lock()
+                .iter_mut()
+                .filter(|slot| {
+                    slot.as_ref().map_or(false, |bound| {
+                        bound.irq == line
+                            && bound.handler == Some((installed.cdt_node, installed.cdt_gen))
+                    })
+                })
+                .for_each(|slot| *slot = None);
+            self.unwind_irq_handler(root_cnode.id, out_slot, &installed);
+            return Err(IrqControlError::CapPlumbing(err));
+        }
+        ownership::note_bound_cap_use(installed.cdt_node, installed.cdt_gen);
+        Ok(IrqControlOutcome {
+            line,
+            vector,
+            handler: installed,
+        })
+    }
+
+    /// A-EXP-IRQ-1 unwind: remove a just-minted IrqHandler from its slot,
+    /// drop its claim linkage (if step 7 installed one) and kill its CDT
+    /// edge (the MSI door's unwind shape). The unbind is idempotent — an
+    /// unlinked handler (no claim, or step 7 refused) is a no-op.
+    fn unwind_irq_handler(&mut self, cnode_id: u64, slot: usize, installed: &Capability) {
+        if let Some(cnode) = self.cnode_mut(cnode_id) {
+            cnode.remove(slot);
+        }
+        ownership::unbind_cap(installed.cdt_node, installed.cdt_gen);
+        CDT.lock().revoke(installed.cdt_node);
     }
 
     // ─── R0.5 Vm-family object model (Phase 14 / A1) ──────────────────

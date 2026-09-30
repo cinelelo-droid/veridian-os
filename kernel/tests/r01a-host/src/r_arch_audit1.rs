@@ -527,8 +527,9 @@ mod tests {
         assert!(flat_i.contains("set(8,isr_8,(tss::DOUBLE_FAULT_IST_INDEX+1)asu8)"));
         assert!(flat_i.contains("set(18,isr_18,(tss::MACHINE_CHECK_IST_INDEX+1)asu8)"));
         // INTx band (vectors 33..=47): mask → trigger → EOI.
+        // Re-aim (exp-irq): the band widened to 33..=55 (IOAPIC lines 1..=23).
         let intx = flat_i
-            .find("33..=47=>")
+            .find("33..=55=>")
             .expect("INTx dispatch arm missing");
         let arm = &flat_i[intx..intx + 900.min(flat_i.len() - intx)];
         let mask = arm

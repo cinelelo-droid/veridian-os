@@ -115,8 +115,15 @@ mod tests {
             "SYS_WAIT return shape changed — re-audit the no-badge claim"
         );
         // IRQ delivery writes the bound badge into the same word.
+        // Re-aim (exp-irq): the delivery core moved to
+        // `syscall/abi.rs::irq_deliver` — it seeds the OR word from the
+        // bind-time badge ONLY and hands it to `signal_and_take`; the
+        // ISR in mod.rs calls the core and reads no sender channel.
+        let kabi = read_anchor("kernel/src/syscall/abi.rs");
         assert!(
-            sc.contains("notif.signal_and_consume(bound.badge)"),
+            sc.contains("abi::irq_deliver(")
+                && kabi.contains("let mut bits = bound.badge;")
+                && kabi.contains("notif.signal_and_take(bits)"),
             "hardware IRQ badge delivery shape changed"
         );
         // cptr resolution descends through CNode caps — a cap to a

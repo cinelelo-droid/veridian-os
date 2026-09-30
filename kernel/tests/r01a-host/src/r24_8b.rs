@@ -104,6 +104,7 @@ mod tests {
             badge: 0xAA55,
             claim,
                 msi: None,
+                handler: None,
         }
     }
 
@@ -408,7 +409,8 @@ mod tests {
             .expect("trigger_hardware_interrupt present");
         let trigger_body = &dispatch[trigger..];
         assert!(
-            trigger_body.contains("notification cap is dead"),
+            /* Re-aim (exp-irq): the dead leg also covers a revoked handler edge */
+            trigger_body.contains("notification or handler cap is dead"),
             "dead-notification delivery evicts the binding"
         );
 

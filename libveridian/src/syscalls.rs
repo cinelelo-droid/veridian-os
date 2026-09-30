@@ -1714,7 +1714,7 @@ pub fn tcb_fault_reply_patch_context(
     )
 }
 
-// ── IRQ + I/O port (rows 31–32, 36) ───────────────────────────────────
+// ── IRQ + I/O port (rows 31–32, 36, 88) ───────────────────────────────────
 //
 // The driver-domain IRQ protocol (contract §7): `interrupt_bind` a
 // singleton Interrupt cap to a Notification, drain deliveries with
@@ -1757,6 +1757,44 @@ pub fn interrupt_bind(
 #[inline(always)]
 pub fn irq_ack(interrupt_cptr: u64) -> Result<(), u64> {
     let ret = unsafe { syscall(SYS_IRQ_ACK, interrupt_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// EXP-IRQ (row 88, A-EXP-IRQ-1): mint an IrqHandler for IDT `vector`
+/// (`IRQ_CONTROL_VECTOR_FIRST..=IRQ_CONTROL_VECTOR_LAST`, IOAPIC lines
+/// only) from the Interrupt+GRANT `control_cptr` whose range covers
+/// `vector - 32`, and bind it to `notification_cptr` (Notification+WRITE)
+/// with the non-zero kernel-stamped `badge`. The handler lands in the
+/// empty root slot `out_slot`; re-arm it with [`irq_ack`]. `Err`
+/// carries `SYS_ERR_IRQ_{VECTOR,NOTIFICATION,BOUND,BADGE}` or `u64::MAX`.
+#[inline(always)]
+pub fn irq_control(
+    control_cptr: u64,
+    vector: u64,
+    notification_cptr: u64,
+    badge: u64,
+    out_slot: u64,
+) -> Result<(), u64> {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_IRQ_CONTROL => ret,
+            inout("rdi") control_cptr => _,
+            inout("rsi") vector => _,
+            inout("rdx") notification_cptr => _,
+            inout("r10") badge => _,
+            inout("r8") 0u64 => _,
+            inout("r9") out_slot => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 

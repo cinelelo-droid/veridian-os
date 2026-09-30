@@ -2899,6 +2899,10 @@ pub fn take_ipc_object_destroyed() -> bool {
             entry.tcb.pending_ipc = None;
             entry.tcb.reply_thread = None;
             entry.tcb.pending_send_error = None;
+            // Review (exp-irq): no committed notification word survives
+            // a destroy consume — a stale word would read as
+            // commit-shaped at a later cancel consume.
+            entry.tcb.notification_bits = 0;
             // a-ipc-corr (F-IPC-1-10): the wake classes are mutually
             // exclusive — a destroy consume clears a racing
             // suspend-armed cancel symmetric with the sibling consumes.
@@ -2934,6 +2938,15 @@ pub fn take_ipc_wait_cancelled() -> bool {
             // committed delivery while its caps stay installed.
             // Consume the stale flag and let the payload stand.
             if entry.tcb.pending_ipc.is_some() || entry.tcb.reply_thread.is_some() {
+                entry.tcb.ipc_wait_cancelled = false;
+                return false;
+            }
+            // Review (exp-irq): a notification word that
+            // `commit_notification_wake` stored in the commit→unblock
+            // window is commit-shaped too — it was already taken out of
+            // the notification, so a cancel here would lose it. Consume
+            // the flag; the resumed SYS_WAIT returns the word.
+            if entry.tcb.notification_bits != 0 {
                 entry.tcb.ipc_wait_cancelled = false;
                 return false;
             }
@@ -2985,6 +2998,35 @@ pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
     });
     if matched == Some(true) {
         unblock_thread(thread_idx);
+    }
+}
+
+/// EXP-IRQ (A-EXP-IRQ-1): instance-exact commit of a notification wake.
+/// Hand `word` to the popped waiter only while the slot still holds the
+/// SAME thread (`generation`), parked in the SAME wait instance
+/// (`ipc_block_seq`), still `BlockedOnNotification`, not dying and not
+/// timed out — all under one `THREADS` hold. A refusal means the
+/// waiter lapsed between the pop and the commit; the caller re-posts
+/// the word into the notification so the signal is never lost.
+pub fn commit_notification_wake(
+    thread_idx: usize,
+    generation: u64,
+    block_seq: u64,
+    word: u64,
+) -> bool {
+    match THREADS[thread_idx].lock().as_mut() {
+        Some(entry)
+            if entry.tcb.generation == generation
+                && entry.tcb.ipc_block_seq == block_seq
+                && entry.tcb.state == ThreadState::BlockedOnNotification
+                && !entry.tcb.dying
+                && !entry.tcb.ipc_timed_out =>
+        {
+            entry.tcb.notification_bits = word;
+            entry.tcb.ipc_deadline = 0;
+            true
+        }
+        _ => false,
     }
 }
 
