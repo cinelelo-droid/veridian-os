@@ -2312,9 +2312,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w9-native-halt-console, 2): the gpa writer-trap +
         // logbuf scan arms grew it one more — demand 66, band
         // 3888..3954.
+        // Re-aim (w11-hpet-ioapic): the hpet/ioapic_guest/insn
+        // trap-and-emulate legs grew the ELF two more staged slots --
+        // demand 68, band 3888..3956 inside the same fence headroom.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3954,
+            limit: 3956,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
