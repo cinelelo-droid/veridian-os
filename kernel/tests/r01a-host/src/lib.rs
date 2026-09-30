@@ -11202,6 +11202,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
         "r_rev_w7_iommu_multi_device", /* Re-aim (rev-w7-iommu-multi-device): review pin mod admitted sorted */
         "r_rev_w7_sf_dma_unbind", /* Re-aim (rev-w7-sf-dma-unbind): review pin mod admitted sorted */
+        "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
 
 
         "r_s1_corr",
@@ -11843,6 +11844,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
         "| rev-w7-iommu-multi-device |", /* Re-aim (rev-w7-iommu-multi-device): review ledger row admitted sorted */
         "| rev-w7-sf-dma-unbind |", /* Re-aim (rev-w7-sf-dma-unbind): review ledger row admitted sorted */
+        "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-wave5 |",
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |",
@@ -14684,3 +14686,23 @@ pub mod r_corr_ipc_fase0;
 // successor_admits hatch.
 pub mod r_corr_w7_iommu_multi_device;
 pub mod r_w8_sparse_init_null;
+
+// Lane `rev-w8-sparse-init-null` — hostile independent review of
+// `w8-sparse-init-null` (PR #103): every claim re-derived at source
+// and the KVM leg re-executed first-hand on nested-VMX (bound
+// verbatim: native_halt rip 0xffffffff8107d59d, exits=349,
+// guest_bytes=0, zero 0x80000021, zero guest-window EPT violations).
+// Verdict REVISE — 0c/1M/3m/0n. Findings: F-W8SIN-REV-1 (M) the
+// evidence log the lane's pins/commit/sidecar name is not committed
+// (3 of 9 lane pins un-runnable at tip); F-W8SIN-REV-2 (m)
+// Pit2::tick u64 underflow on small reload latches; F-W8SIN-REV-3
+// (m) EFER compose field-sticky vs architectural LME&&PG
+// re-derivation on admitted door inputs + guaranteed corr-lane merge
+// fork at the same hunks; F-W8SIN-REV-4 (m) "8 pins" bookkeeping
+// miscount vs 9 committed tests. Pins at
+// kernel/tests/r01a-host/src/r_rev_w8_sparse_init_null.rs; review
+// doc at docs/reviews/REVIEW_W8_SPARSE_INIT_NULL.md; sidecar at
+// kernel/logs/solo-integration/rev-w8-sparse-init-null.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_rev_w8_sparse_init_null;
