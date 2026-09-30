@@ -31,6 +31,7 @@ pub mod gdt;
 pub mod hpet;
 pub mod insn;
 pub mod ioapic_guest;
+pub mod pic;
 pub mod pit;
 pub mod rtc;
 pub mod zeropage;

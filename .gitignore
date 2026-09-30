@@ -225,3 +225,12 @@ kernel/logs/w12-virtio-net/**/ovmf/
 kernel/logs/w12-virtio-net/**/disks/
 kernel/logs/w12-virtio-net/**/logs/
 kernel/logs/w12-virtio-net/**/target/
+# W13 pic-8259 carrier evidence serial log (the impl lane commits it — same class as the w11/w12 blocks).
+!kernel/logs/w13-pic-8259/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w13-pic-8259/**/build-stage/
+kernel/logs/w13-pic-8259/**/esp/
+kernel/logs/w13-pic-8259/**/ovmf/
+kernel/logs/w13-pic-8259/**/disks/
+kernel/logs/w13-pic-8259/**/logs/
+kernel/logs/w13-pic-8259/**/target/
