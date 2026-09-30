@@ -814,27 +814,27 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            158_728, /* Re-aim (corr-exp-irq): live recount — merge 158,481 + corr legs */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
+            159_435 /* Re-aim (merge-corr-exp-irq): census re-derived at merged tip */, /* Re-aim (corr-exp-irq): live recount — merge 158,481 + corr legs */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
-        assert_eq!(cluster_loc("kernel/src/cap"), 17_930); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 10_812); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/cap"), 18_273);  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 10_825);  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         assert_eq!(cluster_loc("kernel/src/arch"), 17_970); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
         let cap_row = r0_14.lines().find(|l| l.contains("| `cap/` |")).expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 17_930, "R0_14 cap/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(cap_row), 18_273, "R0_14 cap/ cell");  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 10_812, "R0_14 syscall/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(syscall_row), 10_825, "R0_14 syscall/ cell");  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 158_728, "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(total_row), 159_435 /* Re-aim (merge-corr-exp-irq): merged-tip re-derive */, "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // TRACK-U: this lane's row landed at END; the row census re-aims.
         let tracker = read_anchor(TRACKER);
@@ -842,7 +842,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 532 /* Re-aim (corr-exp-irq): +1 END row at fused tip */, "TRACK-U row census");
+        assert_eq!(rows, 535  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (corr-exp-irq): +1 END row at fused tip */, "TRACK-U row census");
         let own_row = tracker
             .lines()
             .find(|l| l.starts_with("| exp-irq |"))
@@ -871,7 +871,7 @@ mod tests {
             .unwrap()
             .trim_start();
         assert!(last_mod == "pub mod r_exp_irq;" || successor_admits(last_mod));
-        assert!(lib.contains("158_728"), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert!(lib.contains("159_435"), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // Lane artifacts exist on disk.
         assert!(anchor_path(LANE_DOC).exists() && anchor_path(SIDECAR).exists());

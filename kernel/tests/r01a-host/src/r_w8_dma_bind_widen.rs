@@ -295,7 +295,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 532 /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */
+        assert_eq!(rows, 535 /* Re-aim (merge-corr-exp-irq): census re-derived at merged tip */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */
             "TRACK-U row census drifts with every adjoining lane — re-aim intentionally"
         );
         assert!(
@@ -767,9 +767,9 @@ mod tests {
         for needle in [
             "SYS_SHAREDFRAME_DMA_WIDEN` (A-D1-12)",
             "w8-dma-bind-widen",
-            "97 `pub const SYS_*` names over 88 rows", /* Re-aim (merge-corr-ipc-fase1): row 87 armed */ /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
-            "88 dispatch arm-pattern members", /* Re-aim (merge-corr-ipc-fase1): row 87 armed */ /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
-            "(88 members)", /* Re-aim (merge-corr-ipc-fase1): row 87 armed */ /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
+            "98 `pub const SYS_*` names over 89 rows" /* Re-aim (merge-corr-exp-irq): row 88 armed */, /* Re-aim (merge-corr-ipc-fase1): row 87 armed */ /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
+            "89 dispatch arm-pattern members" /* Re-aim (merge-corr-exp-irq): row 88 armed */, /* Re-aim (merge-corr-ipc-fase1): row 87 armed */ /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
+            "(89 members)" /* Re-aim (merge-corr-exp-irq): row 88 armed */, /* Re-aim (merge-corr-ipc-fase1): row 87 armed */ /* Re-aim (corr-w8-dma-bind-widen): merged dense 0…86 surface */
         ] {
             assert!(freeze.contains(&flat(needle)), "freeze doc names {needle}");
         }
@@ -804,7 +804,7 @@ mod tests {
                 .filter(|l| l.contains("pub const SYS_ERR_"))
                 .count();
             assert_eq!(
-                all - errs, 97, /* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (corr-w8-dma-bind-widen) */
+                all - errs, 98,  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (corr-w8-dma-bind-widen) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
         }
@@ -813,9 +813,9 @@ mod tests {
         assert!(mod_rs.contains("abi::SYS_SHAREDFRAME_DMA_WIDEN => {"));
 
         // Live LoC census cells (R0_14 convention).
-        assert_eq!(kernel_src_loc(), 158_670 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "kernel/src LoC — re-aim intentionally"); /* Re-aim (corr-w8-dma-bind-widen): live recount */
-        assert_eq!(cluster_loc("kernel/src/cap"), 17_898 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): +241 cap legs */); /* Re-aim (corr-w8-dma-bind-widen) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 10_567 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall census at merged tip */); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(kernel_src_loc(), 159_435  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "kernel/src LoC — re-aim intentionally"); /* Re-aim (corr-w8-dma-bind-widen): live recount */
+        assert_eq!(cluster_loc("kernel/src/cap"), 18_273  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): +241 cap legs */); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 10_825  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall census at merged tip */); /* Re-aim (corr-w8-dma-bind-widen) */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
@@ -823,17 +823,17 @@ mod tests {
             .lines()
             .find(|l| l.contains("| `cap/` |"))
             .expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 17_898 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): cap cell */, "R0_14 cap/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(loc_cell(cap_row), 18_273  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): cap cell */, "R0_14 cap/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 10_567 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall cell */, "R0_14 syscall/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(loc_cell(syscall_row), 10_825  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall cell */, "R0_14 syscall/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 158_670 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "R0_14 total cell"); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(loc_cell(total_row), 159_435  /* Re-aim (merge-corr-exp-irq): merged-tip re-derive *//* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "R0_14 total cell"); /* Re-aim (corr-w8-dma-bind-widen) */
 
         // The lib.rs registration points all land — sorted
         // MODS/ROWS inserts and the END-declared module (or an

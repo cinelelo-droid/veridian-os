@@ -114,9 +114,11 @@ mod tests {
             wait.contains("notif.wait(current_idx)") && wait.contains("Some(bits) => bits"),
             "SYS_WAIT return shape changed — re-audit the no-badge claim"
         );
-        // IRQ delivery writes the bound badge into the same word.
+        // IRQ delivery writes the bound badge into the same word — the
+        // leg runs off-ISR now via drain_pending_irq_deliveries (abi.rs).
+        let sab = read_anchor("kernel/src/syscall/abi.rs");
         assert!(
-            sc.contains("notif.signal_and_consume(bound.badge)"),
+            sab.contains("notif.signal_and_consume(entry.badge)") /* Re-aim (merge-corr-exp-irq): F-EXPIRQ-REV-3 deferred delivery — badge OR moved to the drain leg */,
             "hardware IRQ badge delivery shape changed"
         );
         // cptr resolution descends through CNode caps — a cap to a

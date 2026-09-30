@@ -959,7 +959,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 532 /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */, /* Re-aim (rev-w9-iommu-nested-shadow): +1 rev END row */
+            rows, 535 /* Re-aim (merge-corr-exp-irq): census re-derived at merged tip */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */, /* Re-aim (rev-w9-iommu-nested-shadow): +1 rev END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger

@@ -203,7 +203,7 @@ mod tests {
         // `SYS_ERR_IPC_NO_RECV_SLOTS` (MAX-20) — the floor follows it.
         assert_eq!(
             syscall_abi::LAPSE_BAND_FLOOR,
-            syscall_abi::SYS_ERR_IPC_NO_RECV_SLOTS,
+            syscall_abi::SYS_ERR_IRQ_BOUND /* Re-aim (merge-corr-exp-irq): floor moved to IRQ_BOUND (MAX-24) */,
             "LAPSE_BAND_FLOOR must name the lowest armed refusal"
         );
         assert_eq!(
@@ -221,7 +221,7 @@ mod tests {
         for w in [u64::MAX, u64::MAX - 1, syscall_abi::SYS_ERR_IPC_COPYOUT, syscall_abi::SYS_ERR_OBJECT_DESTROYED, syscall_abi::SYS_ERR_IPC_CANCELLED, syscall_abi::SYS_ERR_IPC_NO_RECV_SLOTS] {
             assert!(syscall_abi::is_lapse_word(w), "{w:#x} should lapse");
         }
-        assert!(!syscall_abi::is_lapse_word(u64::MAX - 21), "the word just below the band stays data");
+        assert!(!syscall_abi::is_lapse_word(u64::MAX - 25), "the word just below the band stays data"); /* Re-aim (merge-corr-exp-irq): merged-tip re-derive */
         assert!(0xA5A5_0000_0000_0037u64 < syscall_abi::LAPSE_BAND_FLOOR, "sentinel-aliased data stays data");
         // vfs's drain terminator carries the same band.
         let vfs = flat(&read_anchor(VFS));

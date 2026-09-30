@@ -107,7 +107,7 @@ mod tests {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         for needle in [
             "fn disjunct_admission_census_exact()",
-            "total, 17," /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */, // Re-aim (merge succ-table): census re-derived at merged truth
+            "total, 18," /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */, // Re-aim (merge succ-table): census re-derived at merged truth
             "disjunct-admission assert census drifted",
         ] {
             assert!(am2.contains(needle), "r_audit_merge2 census pin missing {needle}");

@@ -723,8 +723,8 @@ mod tests {
         // normative floor lives on the shared twin.
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_NO_RECV_SLOTS")
-                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-20"),
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IRQ_BOUND") /* Re-aim (merge-corr-exp-irq): floor -> IRQ_BOUND */
+                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-24"),
             "the error-band floor tracks the new member"
         );
         let manifest = flat(&read_anchor(MANIFEST));
@@ -732,7 +732,7 @@ mod tests {
         assert!(manifest.contains("armSYS_TCB_SET_IPC_BUFFER"));
         assert!(manifest.contains("tailSYS_TCB_SET_IPC_BUFFER->u64::MAX"));
         assert!(manifest.contains("SYS_ERR_IPC_NO_RECV_SLOTS:u64=u64::MAX-20"));
-        assert!(manifest.contains("arms=86") && manifest.contains("members=88")); /* Re-aim (corr-ipc-fase1): merged-tip census re-derived — A-D1-12 + A-D1-9 arms fused + IPC row renumbered 86→87 */
+        assert!(manifest.contains("arms=87") && manifest.contains("members=89") /* Re-aim (merge-corr-exp-irq): row 88 armed */); /* Re-aim (corr-ipc-fase1): merged-tip census re-derived — A-D1-12 + A-D1-9 arms fused + IPC row renumbered 86→87 */
         assert!(manifest.contains("IpcBufferAbirepr(C)"));
         // The contract carries the typed error + the row-87 shape +
         // the deprecated-with-buffer wording + the mitigation table.

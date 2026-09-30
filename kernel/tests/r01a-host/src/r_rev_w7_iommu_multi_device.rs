@@ -601,7 +601,7 @@ mod tests {
                 i = e;
             }
         }
-        assert_eq!(members.len(), 88 /* Re-aim (merge-corr-ipc-fase1): +1 — row 87 SYS_TCB_SET_IPC_BUFFER joins the dispatch set */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 member joins the dispatch set */ /* Re-aim (merge-w7-sf-dma-unbind): +1 — A-D1-9 row 85 member joins the dispatch set */, "arm members: {members:?}");
+        assert_eq!(members.len(), 89 /* Re-aim (merge-corr-exp-irq): census re-derived at merged tip */ /* Re-aim (merge-corr-ipc-fase1): +1 — row 87 SYS_TCB_SET_IPC_BUFFER joins the dispatch set */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 member joins the dispatch set */ /* Re-aim (merge-w7-sf-dma-unbind): +1 — A-D1-9 row 85 member joins the dispatch set */, "arm members: {members:?}");
         assert!(
             members.iter().any(|m| m == "SYS_SHAREDFRAME_DMA_PROGRAM"),
             "row 84 arm missing"
@@ -840,7 +840,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 532 /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */, /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */
+        assert_eq!(rows, 535 /* Re-aim (merge-corr-exp-irq): census re-derived at merged tip */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */, /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

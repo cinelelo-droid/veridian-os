@@ -498,7 +498,7 @@ mod tests {
         // The census literal is integrator-re-aimed to the unioned
         // count (+1 corr END row).
         assert!(
-            rev.contains("rows, 532"),
+            rev.contains("rows, 535"), /* Re-aim (merge-corr-exp-irq): merged-tip re-derive */
             "integrator-owned census literal re-aimed 527 -> 532"
         );
     }
@@ -513,7 +513,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 532, "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 535 /* Re-aim (merge-corr-exp-irq): census re-derived at merged tip */, "TRACK-U `| ` rows (union + corr END row)");
         assert!(
             ledger.contains("| corr-w9-iommu-nested-shadow |"),
             "the corr END row names this leg"

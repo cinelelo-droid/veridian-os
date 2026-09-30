@@ -177,7 +177,7 @@ mod tests {
         // ORPHANED_MSI_ROUTES` (kernel-internal; §13-recorded).
         assert_eq!(
             (count_decl(&kabi, "pub fn"), count_decl(&kabi, "pub static")),
-            (5, 2),
+            (6, 2) /* Re-aim (merge-corr-exp-irq): +1 fn — drain_pending_irq_deliveries */,
             "kernel ABI twin fn/static surface drifted"
         );
         let sabi = read_anchor("shared/src/syscall_abi.rs");
