@@ -31,7 +31,9 @@
 
 use crate::boot::consumer as con;
 use crate::boot::zeropage::ZeroPageInputs;
-use crate::boot::{acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, pit, rtc, zeropage};
+use crate::boot::{
+    acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, pit, rtc, uart16550, zeropage,
+};
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
 use crate::virtio::guestmem::GuestMem;
@@ -2155,8 +2157,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // 16550 SCR read-back + fixed IIR/MSR (the serial-core probe).
     // W10: the w9 `pit_count` toggle retired — `Pit2::read_port_b`
     // answers the real OUT2 latch.
+    // W13: the leg's `uart_scratch` latch and the fixed IIR/MSR
+    // replies moved into `uart16550::Uart16550`'s register file -- the
+    // SCR probe semantics are unchanged (the serial-core write/read
+    // round-trip still lands).
     let mut pit_prog_log = 0u64;
-    let mut uart_scratch = 0u64;
     let mut exits = 0u64;
     let mut ept_logged = 0u64;
     let mut ept_repeat_gpa = u64::MAX;
@@ -2253,6 +2258,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w11_mmio_logs = 0u64;
     let mut w11_undecoded = 0u64;
     let mut w11_injects = 0u64;
+    // W13 (uart16550-rx): the COM1 register file -- RBR drain /
+    // LSR.DR+OE / IER gating / IIR INT-ID decode / the INTR line
+    // (OUT2-gated) that edge-syncs onto IO-APIC pin 4, plus the
+    // bounded host-side wire queue the scripted input lands in once
+    // the guest's IRQ4 path is masked-ready (IER.RDAI armed AND
+    // RTE[4] unmasked).
+    let mut uart_rx = uart16550::Uart16550::new();
+    let mut w13_irq_asserts = 0u64;
+    let mut w13_injects = 0u64;
+    let mut w13_script_queued = false;
+    // The scripted wire input -- `echo` produces a line-discipline
+    // echo (bytes verifiably consumed) plus a shell/getty reply when
+    // a live one sits on ttyS0; a login prompt echoes the typed name
+    // the same way.
+    const W13_SCRIPT: &[u8] = b"echo w13-rx\n";
 
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
@@ -2354,6 +2374,51 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print("\n");
                         }
                     }
+                }
+                // W13 (uart16550-rx): the wire leg -- one queued byte
+                // shifts into RBR per serviced exit (the Pit2-class
+                // ~10 ms quantum, not baud-accurate); a byte
+                // completing while RBR is unread is an overrun
+                // (LSR.OE, new byte lost). A rising INTR edge asserts
+                // IO-APIC pin 4 -- the same merged door the
+                // HPET/PIT/RTC legs ride; the RTE's mask/level/vector
+                // policy stays inside the shared model. The
+                // w13-pic-8259 PIC-pin binding is the named
+                // follow-up input (master 8259 IR4 on ISA wiring).
+                uart_rx.advance();
+                if uart_rx.take_irq_edge() {
+                    let out = ioapic.assert_line(uart16550::UART_IRQ_PIN);
+                    w13_irq_asserts += 1;
+                    if w13_irq_asserts <= 16 {
+                        print("[vmm_smoke] w13 irq4 out=");
+                        print_u64(match out {
+                            ioapic_guest::IoOutcome::Inject { .. } => 1,
+                            ioapic_guest::IoOutcome::DeliverNow { .. } => 2,
+                            ioapic_guest::IoOutcome::PendLatch { .. } => 3,
+                            ioapic_guest::IoOutcome::MaskedDrop { .. } => 4,
+                            ioapic_guest::IoOutcome::Coalesced { .. } => 5,
+                            _ => 6,
+                        });
+                        print("\n");
+                    }
+                }
+                // W13: the scripted input leg arms once the guest's
+                // IRQ4 path is enabled and masked-ready end to end --
+                // IER.RDAI set in the UART AND RTE[4] unmasked in the
+                // IO-APIC (the guest's serial driver live on IRQ4).
+                if !w13_script_queued
+                    && uart_rx.rdai_armed()
+                    && !ioapic_guest::IoApic::decode_rte(
+                        uart16550::UART_IRQ_PIN,
+                        ioapic.rte(uart16550::UART_IRQ_PIN),
+                    )
+                    .masked
+                {
+                    let q = uart_rx.queue_input(W13_SCRIPT);
+                    w13_script_queued = true;
+                    print("[vmm_smoke] w13 script armed n=");
+                    print_u64(q as u64);
+                    print("\n");
                 }
                 // W11 (virtio-blk): requestq poll — the doorbell's
                 // role is advisory (a kick can hide inside a noisy
@@ -2512,6 +2577,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     if rf & 0x200 != 0 {
                         while let Some((pin, vec)) = ioapic.take_pending() {
                             w11_injects += 1;
+                            if pin == uart16550::UART_IRQ_PIN {
+                                w13_injects += 1;
+                            }
                             if w11_injects <= 32 {
                                 print("[vmm_smoke] w11 inj pin=");
                                 print_u64(pin as u64);
@@ -2573,21 +2641,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     VCPU_RUN_EXIT_IO => {
                         let port = con::io_port(p0);
                         if con::io_is_write(p0) {
-                            if port == con::SERIAL_PORT {
-                                let byte = p1 as u8;
-                                guest_bytes += 1;
-                                if let Some(n) = uart.feed(byte) {
-                                    print("[guest] ");
-                                    print(uart.line(n));
-                                    if !uart.line(n).ends_with('\n') {
-                                        print("\n");
+                            if (con::SERIAL_PORT..=con::SERIAL_PORT + 7)
+                                .contains(&port)
+                            {
+                                // W13: the full 16550 register file
+                                // decodes here -- THR (DLAB-clear +0)
+                                // still feeds the line-buffered host
+                                // sink; IER/FCR/LCR/MCR/SCR latch in
+                                // the model (the leg's old
+                                // `uart_scratch` byte lives in its
+                                // SCR); DLL/DLM steer under DLAB.
+                                let off = (port - con::SERIAL_PORT) as u8;
+                                if let Some(byte) =
+                                    uart_rx.reg_write(off, p1 as u8)
+                                {
+                                    guest_bytes += 1;
+                                    if let Some(n) = uart.feed(byte) {
+                                        print("[guest] ");
+                                        print(uart.line(n));
+                                        if !uart.line(n).ends_with('\n') {
+                                            print("\n");
+                                        }
+                                        uart.clear();
                                     }
-                                    uart.clear();
                                 }
-                            } else if port == con::SERIAL_PORT + 7 {
-                                // 16550 SCR — the serial-core probe
-                                // writes a byte and reads it back.
-                                uart_scratch = p1;
                             } else if port == pit::PIT_CH0_PORT {
                                 if pit_prog_log < 32 {
                                     pit_prog_log += 1;
@@ -2763,16 +2840,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // calibrate wait on its first
                                 // sample.
                                 pit2.read_port_b()
-                            } else if port == con::SERIAL_PORT + 7 {
-                                uart_scratch
-                            } else if port == con::SERIAL_PORT + 2 {
-                                // 16550 IIR — no FIFOs present.
-                                0x01
-                            } else if port == con::SERIAL_PORT + 6 {
-                                // 16550 MSR — DSR|CD (and friends) up.
-                                0xB0
                             } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
-                                con::uart_in(port)
+                                // W13: the 16550 register file --
+                                // RBR drain (clears DR), computed
+                                // LSR/IIR (LSR.OE read-clears),
+                                // latched IER/LCR/MCR/SCR reads,
+                                // MSR pin image, DLL/DLM under DLAB.
+                                u64::from(uart_rx.reg_read(
+                                    (port - con::SERIAL_PORT) as u8,
+                                ))
                             } else if port == pit::PIT_CH0_PORT {
                                 pit.read_data(0)
                             } else if port == pit::PIT_CH1_PORT {
@@ -3565,6 +3641,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(if w12_net.transport().needs_reset() { 1 } else { 0 });
     print(" notify_pages=");
     print_u64(u64::from(w12_notify_map.count_ones()));
+    print("\n");
+    // W13 census: the UART RX datapath -- wire->RBR deliveries, guest
+    // drains, overruns, INTR rising edges seen by the door, pin-4
+    // injects the drain delivered, and whether the scripted input
+    // armed.
+    print("[vmm_smoke] w13 done: rx_delivered=");
+    print_u64(uart_rx.rx_delivered());
+    print(" rbr_reads=");
+    print_u64(uart_rx.rbr_reads());
+    print(" oe=");
+    print_u64(uart_rx.overruns());
+    print(" irq_edges=");
+    print_u64(uart_rx.irq_edges());
+    print(" inj4=");
+    print_u64(w13_injects);
+    print(" armed=");
+    print_u64(w13_script_queued as u64);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

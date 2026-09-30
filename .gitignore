@@ -225,3 +225,13 @@ kernel/logs/w12-virtio-net/**/ovmf/
 kernel/logs/w12-virtio-net/**/disks/
 kernel/logs/w12-virtio-net/**/logs/
 kernel/logs/w12-virtio-net/**/target/
+
+# W13 uart16550-rx carrier evidence serial log (the impl lane commits it — same class as the w11/w12 blocks).
+!kernel/logs/w13-uart16550-rx/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w13-uart16550-rx/**/build-stage/
+kernel/logs/w13-uart16550-rx/**/esp/
+kernel/logs/w13-uart16550-rx/**/ovmf/
+kernel/logs/w13-uart16550-rx/**/disks/
+kernel/logs/w13-uart16550-rx/**/logs/
+kernel/logs/w13-uart16550-rx/**/target/

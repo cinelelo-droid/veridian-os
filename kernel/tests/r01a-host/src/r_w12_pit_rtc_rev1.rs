@@ -121,7 +121,7 @@ mod tests {
         }
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3964," /* Re-aim (merge-sweep-w12): stage_span 3961->3964 — net+pit-rtc union demand 76 */),
+            loader.contains("base:3888,limit:3967," /* Re-aim (w13-uart16550-rx): 3964 -> 3967 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (merge-sweep-w12): stage_span 3961->3964 -- net+pit-rtc union demand 76 */),
             "stage_span band drifted off 3888..3961"
         );
         // The frozen ABI surface stays byte-pinned: the leg's

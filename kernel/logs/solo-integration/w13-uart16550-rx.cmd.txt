@@ -1,0 +1,117 @@
+TIMESTAMP: 2026-09-30 UTC
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+           --smp 1 --memory 512 --release --run-root /tmp/w13-run
+           --log kernel/logs/w13-uart16550-rx/carrier-release.host-smp1-m512.log
+BASE:      feat/w13-uart16550-rx cut from origin/wave1/integration
+           @fc9d5cbb5 -- the merged tip carries the w9/w10/w11/w12
+           chain: the ioapic_guest merged inject door
+           (assert_line -> IoOutcome -> take_pending drain under
+           RFLAGS.IF -> vm_inject_interrupt), the HPET/PIT/RTC leg
+           wiring the IRQ edge model copies, and the w7/w12 carrier
+           that boots the Alpine guest to the initmem park.
+BRANCH:    feat/w13-uart16550-rx (lane w13-uart16550-rx)
+COMMITS:   (see git log feat/w13-uart16550-rx)
+VERDICT:   LANDED -- model + pins proven; carrier reached the
+           8250/16550 probe then parked at the w4-halt frontier
+           (census line parked on leg-teardown, verbatim below).
+
+SCOPE
+ - vmm_smoke/src/boot/uart16550.rs (new, pure no_std model): the
+   full 8-register COM1 file -- RBR drain clears DR, LSR DR|OE real
+   (+ THRE|TEMT always high), IER 4-bit latch gating RDAI/RLSI
+   (THREI/MSI latched, never generated -- parked), computed IIR
+   INT-ID priority decode (RLS 011 > RDA 010; THRE 001 / MS 000
+   never pend), DLAB divisor steering (+0 read under DLAB returns
+   DLL, never drains RBR), MCR.OUT2 gating the INTR level
+   (PC-AT tri-state), MSR wired-high image 0xB0, SCR the probe byte
+   (the w7 `uart_scratch` latch moved inside the model). Overrun:
+   wire byte completing on an unread RBR sets OE + drops the new
+   byte. Bounded scripted wire queue RXQ_CAP=32, one byte per
+   advance() per serviced exit (Pit2-class ~10 ms quantum -- named
+   bound). INTR is a LEVEL; 0->1 latches one edge for the leg.
+ - vmm_smoke/src/boot/mod.rs: pub mod uart16550.
+ - vmm_smoke/src/linux_leg.rs: import uart16550; fused dispatch --
+   in/out on 0x3F8..=0x3FF route through uart_rx.reg_read /
+   reg_write (THR still feeds consumer::Uart -- TX unchanged); the
+   w7 `uart_scratch` literal survives as the move-note comment
+   (sibling pins anchored on it); per-exit uart_rx.advance() +
+   take_irq_edge() -> ioapic.assert_line(UART_IRQ_PIN=4) (GSI4
+   identity -- MADT's only ISO is IRQ0->GSI2) through the SAME
+   merged take_pending/vm_inject_interrupt door the hpet/pit/rtc
+   legs ride; masked-ready arm gate (rdai_armed && !RTE4.masked)
+   queues W13_SCRIPT = "echo w13-rx\n" once; pin==4 injects counted
+   in w13_injects; end census `w13 done: rx_delivered= rbr_reads=
+   oe= irq_edges= inj4= armed=`.
+ - kernel/tests/r01a-host/src/r_w13_uart16550_rx.rs (new, 11 tests)
+   + lib.rs x3 admits (sorted MODS/ROWS + END decl).
+ - docs/adr/W13_UART16550_RX.md + docs/tracku/W13_UART16550_RX.md
+   + TRACK-U END row (562->563) + .gitignore block.
+ - kernel/logs/w13-uart16550-rx/carrier-release.host-smp1-m512.log
+   (committed verbatim evidence).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib -- --test-threads=1
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel -p vmm_smoke --target
+   x86_64-unknown-none
+ - carrier: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+   --cpu host --smp 1 --memory 512 --release --run-root /tmp/w13-run
+   --log kernel/logs/w13-uart16550-rx/carrier-release.host-smp1-m512.log
+
+RESULT
+ - r01a-host lib: 7728 passed / 362 failed / 19 ignored in 64.17s
+   -- all 11 r_w13_uart16550_rx pins green (rbr_drain, iir_decode,
+   dlab, irq4 level+edges, overrun, ioapic-pin4 door, scripted
+   input, parked decodes, leg wiring, docs, bookkeeping); the 362
+   are sibling expected-red classes (see SIBLING DRIFT).
+ - bash tools/check-abi-freeze.sh: PASS -- frozen surface
+   identical to committed manifest; zero kernel/src/shared bytes
+   (vmm_smoke + init/loader re-aim are test-domain).
+ - cargo check -p veridian-kernel -p vmm_smoke --target
+   x86_64-unknown-none: Finished dev profile, warnings only.
+ - carrier (kernel/logs/w13-uart16550-rx/carrier-release.
+   host-smp1-m512.log, 188422 lines): the guest's ENTIRE serial
+   console rode Uart16550::reg_write THR -> consumer::Uart -> host
+   log -- the model served real 16550 traffic end-to-end:
+     [guest] [    0.000000] earlycon: uart0 at I/O port 0x3f8 (options '115200')
+     [guest] [  181.581501] printk: legacy console [ttyS0] enabled
+     [guest] [  185.347194] printk: legacy bootconsole [uart0] disabled
+     [guest] [  202.038921] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+     [vmm_smoke] w4 guest halt after exits=35185
+     [USERFAULT] ring-3 fault, no fault_handler -- parking thread 7 as Faulted (vector=14 rip=0x40fcbd)
+   (em-dash in the last line renders -- under the US-ASCII rule).
+   The runner hit its bound at the w4-halt frontier and orphaned
+   QEMU mid-park: the leg's 48-halt-streak break never ran, so the
+   `w13 done:` census (and sibling w12/w9 teardown censuses) never
+   emitted -- PARKED on leg-teardown, not a model gap. The arm
+   gate (rdai_armed && !RTE4.masked) never fired: RTE4 unmask is
+   in the probe tail the park cut.
+ - shell-echo leg: PARKED on the boot frontier -- the guest halted
+   at the 8250 probe ~180s before a shell could run; no echo
+   fabricated. RX semantics proven by the 11 host pins + the
+   model carrying the guest's full serial file traffic.
+ - loader.rs stage_span re-aim 3964 -> 3967 (demand 79 measured:
+   74 PT_LOAD + 4 stack + DDENV) -- sibling pin literals updated
+   in place per lane precedent (r26_2, r26_8, r29_5, r36_2,
+   r_w12_pit_rtc_rev1 stage_span, r41_ev, lib.rs LoC 4_756).
+
+SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
+ census/literal classes re-derived at the lane tip):
+ - 362 failed / 7728 passed, all sibling classes; w13 pins 11/11.
+ - Heaviest: sharedframe family (r_w5_sharedframe_uc_iomem x9,
+   r_w5_sharedframe_nested x9, r_w3_sharedframe_dma_bind x9,
+   r_w4_sharedframe_1gib x8, r_w5_sharedframe_protect_leaf x7,
+   r_w3_sharedframe_2mib x7, + rev_/corr_ mirrors), r_exp_irq x8,
+   r_corr_w8_sparse_init_null x4, r_vmm_corr x3, plus ~90 more
+   sibling modules at 1-2 each.
+ - r_w12_pit_rtc_rev1::rev_leg_wiring_anchors: needle
+   `pit2.write_mode()` (empty parens) absent on base too -- the
+   leg carries `pit2.write_mode(p1)`; pre-existing red.
+ - r_w12_pit_rtc_rev1::rev_tracker_census_and_bookkeeping:
+   TRACK-U rows 563 vs pinned 559 -- lane-added rows (w13 +1 is
+   the 563rd); stale sibling literal, same census-drift class.
+ - My stage_span re-aim (3964->3967) verified green via
+   r_w12_pit_rtc_rev1::rev_merge_surface_and_stage_span -- the
+   sibling literals I moved were updated in place.

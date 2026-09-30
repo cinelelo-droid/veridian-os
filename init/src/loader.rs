@@ -2332,9 +2332,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // demand on the union (73 + 3 net legs): demand 76
         // (71 PT_LOAD + 4 stack + DDENV), band 3888..3964 inside
         // the same fence headroom.
+        // Re-aim (w13-uart16550-rx): the 16550 register-file model +
+        // RX/IRQ4 leg wiring grew the ELF three more staged pages --
+        // re-measured demand on the built union ELF: 79 (74 PT_LOAD
+        // + 4 stack + DDENV), band 3888..3967 inside the same fence
+        // headroom (3967..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3964,
+            limit: 3967,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
