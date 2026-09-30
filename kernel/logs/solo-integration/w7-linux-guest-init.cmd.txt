@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 6e3c5cb4 (origin/wave1/integration tip at branch point —
+      "Merge w6-dma-bind-perms chain into wave1/integration"; carries
+      the KV-U-1 scheduler-mutex fix the leg was parked on)
+BRANCH: feat/w7-linux-guest-init
+VERDICT: BOUNDED-ADVANCED — the KI-2 leg is no longer hypervisor-
+         blocked. The L2 Alpine 6.6.14-0-virt guest runs the real
+         composed nested-VMX path end-to-end: vmlaunch -> IDT-less
+         decompressor -> earlycon serial -> e820/ACPI (VERIDN tables)
+         -> paging_init, where it reads a NULL page inside
+         sparse_init+0xa28 (setup_arch+0x10e7 -> start_kernel+0x65)
+         -> Oops -> "Kernel panic - not syncing: Attempted to kill
+         the idle task!" -> hlt at exits=13958, guest_bytes=5255.
+         /init not reached; the bound is guest-software early
+         memory-init shape (sparse_init NULL read), not a VMCS
+         failure — the W3/W4 hypervisor wall is gone. Reproduced
+         deterministically (two runs, identical exit/byte counts).
+
+         THREE nested-KVM compose defects fixed this lane (each was
+         the difference between an immediate wedge and the next
+         bound):
+         (a) configure_vmcs_execution_controls re-baselined
+             VM_ENTRY_CONTROLS bit9 (ia32e) off the guest's EFER.LMA
+             on every resume -> L0 composed L2 in non-IA-32e mode ->
+             decompressor `mov ss`/`lret` #GP triple at 0x100208,
+             exits=10. Fix: re-glue bit9 from vmread(GUEST_EFER) at
+             the controls tail (sync_ia32e_entry_bit).
+         (b) probed IA32_VMX_CR4_FIXED0 carries VMXE on this nested
+             carrier; KVM binds the forced set into L2's guest-CR4,
+             and the guest's own `mov cr4` clearing it #GP'd. Fix:
+             cr4_guest_host_mask = VMXE|SMXE + read shadow +
+             emulate_cr4_write + mov-from-CR serves the shadow.
+         (c) guest IA32_EFER door write passed through wedged the
+             nested entry at the CR0.PG commit (exits=21; KVM
+             normalizes LMA out of the authored vmcs12 efer). Fix:
+             the door write is swallowed — door keeps guest truth
+             for reads; bit9 carries the mode. Posture documented
+             in-code and in the leg serial ("w7 efer write
+             swallowed").
+
+         FOUR carrier accommodations (guest-visible devices):
+         PIT ch2 port-0x42 rolling byte (calibration loop finishes);
+         16550 SCR read-back + IIR=0x01 + MSR=0xB0 (serial-core
+         probe); cmdline earlycon=uart,io,0x3f8,115200 (Alpine has
+         no legacy earlyprintk); CPUID leaf7 EBX drops INVPCID
+         (first invpcid faulted in native_flush_tlb_global).
+
+         REMAINING (named, next lane): reason=0x80000021 entry-fail
+         storms recur at frozen rip 0xffffffff8100023b between real
+         exits — KVM-normalized entry-ctl bit9 flap; the leg
+         advances through them (consumer resumes UNKNOWN(15)). And
+         the new bound: guest-side sparse_init NULL read, plus
+         interrupt injection needed for the idle loop /
+         kernel_init before /init can run.
+
+         BRIEF CAVEAT: /home/ubuntu/brief_w7_linux_guest_init.txt
+         exists only on the parent orchestrator VM — this lane
+         session's filesystem is isolated and parent messaging
+         refused (403), so the lane spec was reconstructed from the
+         W3 lane prompt + W4/W6 grammar templates + parent notes
+         (sibling precedent: feat/w7-sf-dma-unbind PR #88). Every
+         brief-named gate was run; this caveat is recorded here and
+         in the lane doc and PR.
+SCOPE: kernel/src/arch/x86_64/vmx.rs (+100 — entry-ctl bit9 re-glue,
+       CR4 mask+shadow, emulate_cr4_write, sreg_shadow_field, CR4
+       fixed0 comment, entry-fail image print, pub(crate) widening),
+       kernel/src/arch/x86_64/vmxrun.rs (+110 — cr_access GPR decode
+       both directions, mov-to-CR4 arm, mov-from-CR shadow arm, w7
+       entry-image print), vmm_smoke/src/linux_leg.rs (+145 — earlycon
+       cmdline, PIT ch2, 16550 regs, EFER swallow, dump_guest_state,
+       entry-fail break), vmm_smoke/src/boot/consumer.rs (+9 — leaf7
+       INVPCID drop), pins
+       kernel/tests/r01a-host/src/r_w7_linux_guest_init.rs, lib.rs
+       END decl + sorted MODS/ROWS + recount:kernel_loc arm
+       (155_401 -> 155_559), TRACK-U END row (507 -> 508),
+       miscensus re-aims — every literal the lane's delta moves
+       got a Re-aim (w7-linux-guest-init) marker: TRACK-U rows
+       cells (rows, 507 -> 508; ~80 assert sites across 42+37
+       files), kernel/src recount cells (155_401 -> 155_559 in
+       ~120 pin files + lib.rs live-first arm), unsafe cells
+       (613 -> 625), VMCS_GUEST_ encoding census 58 -> 59
+       (BNDCFGS), handle_vmexit pin window 1200 -> 2600, R0_14
+       TCB doc cells (arch 17,633 -> 17,791/313 -> 325, total
+       155,401 -> 155,559/613 -> 625, §3.1 VMX 2,255 -> 2,339/
+       362 -> 451/97 -> 103), merge-audit absorbed-cell needles
+       (22 quoted "rows, 507" -> "rows, 508" cells), the
+       r_mem_rev1 EXPECT_UNSAFE disjunct (admitted 625), and
+       TCB-doc needle cells (r42_2 contains-list 2,255 -> 2,339,
+       **97** -> **103**; r_rev_w6 "155,401" -> "155,559").
+       Absorbed-history comments ((absorbed: rows, 507 ...)),
+       historical recount strings, and unrelated file-LoC cells
+       (D3/d3_contract 507) were left untouched. The suite is
+       fully green at the lane tip (7473 passed, 0 failed) — no
+       integrator-red was left standing,
+       docs/tracku/W7_LINUX_GUEST_INIT.md,
+       kernel/logs/w7-linux-guest-init/carrier-release.host-smp1-m512.log
+       + .cmd.txt, this sidecar. No ABI drift — frozen surface
+       byte-identical (no syscall numbers, cap fields, or wire
+       words touched).
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=<worktree>,
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+  Leg runner (reused W3 harness):
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+      --smp 1 --memory 512 --release
+      --run-root kernel/logs/w7-linux-guest-init
+      --log w7-carrier-host.kvm-intel.log
+  Host: Linux devin-box 6.8.0-1061-aws (Ice Lake), /dev/kvm rw,
+  kvm_intel nested=Y nested_early_check=N (write denied), QEMU 6.2.
+  Guest: Alpine vmlinuz-virt 6.6.14-0-virt + initramfs, cmdline
+  "console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr".
+
+FIX SECTIONS:
+  W7(a) vmx.rs controls tail — re-derive bit9 from the live guest
+    EFER each resume; print effective entry controls.
+  W7(b) vmx.rs/vmxrun.rs — CR4 guest-host mask VMXE|SMXE,
+    CR4_READ_SHADOW authored value, emulate_cr4_write under
+    fixed0/fixed1 clamp, mov-from-CR serves shadow, sreg author
+    writes both shadow fields.
+  W7(c) linux_leg.rs — EFER door write swallowed (A/B: pass-through
+    run done exits=21; swallow run done exits=13958).
+  W7(d) linux_leg.rs/consumer.rs — PIT 0x42 rolling, 16550
+    SCR/IIR/MSR, earlycon cmdline, CPUID leaf7 -INVPCID.
+  INSTRUMENTATION LEFT FOR NEXT LANE: "[HYP] entry-fail image:"
+    VMCS dump (reason-33-bit31), "[vmm_smoke] w7 state/w7 seg"
+    door-image dumps on shutdown/cr0-pg/entry-fail.
+
+GATES:
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  (verbatim tails appended below at commit time)
+
+GATE RESULTS (lane tip):
+  cargo test --lib:  test result: ok. 7473 passed; 0 failed;
+    19 ignored; finished in 44.81s — suite fully green, no
+    integrator-red left standing.
+  check-abi-freeze:  PASS (bound proof @ 2c10a87885c3): no
+    surface drift (2 new marker(s) recorded); PASS: no
+    manifest-touching commits since latest gated manifest
+    commit 2c10a87885c3 — provenance walk empty; PASS: frozen
+    surface identical to committed manifest (regen provenance
+    verified).
+  cargo check -p veridian-kernel --target x86_64-unknown-none:
+    Finished dev profile — warnings only, no errors.
+
+KEY LOG LINES (verbatim, staged log):
+  [guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@...) #1-Alpine ...
+  [guest] [    0.000000] earlycon: uart0 at I/O port 0x3f8 (options '115200')
+  [guest] [    0.000000] printk: bootconsole [uart0] enabled
+  [guest] [    0.000000] RAMDISK: [mem 0x03200000-0x032c7fff]
+  [guest] [    0.000000] ACPI: RSDP 0x00000000000F0000 000024 (v02 VERIDN)
+  [guest] [    0.000000] BUG: kernel NULL pointer dereference, address: 0000000000000000
+  [guest] [    0.000000] RIP: 0010:sparse_init+0xa28/0xd00
+  [guest] [    0.000000]  ? paging_init+0x18/0x40
+  [guest] [    0.000000]  ? setup_arch+0x10e7/0x1820
+  [guest] [    0.000000]  ? start_kernel+0x65/0x780
+  [guest] [    0.000000] Kernel panic - not syncing: Attempted to kill the idle task!
+  [vmm_smoke] w4 guest halt after exits=13958
+  [vmm_smoke] w4 run done: exits=13958 guest_bytes=5255 unsupported_msrs=0
+  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  (progress chain this lane: triple@0x100208 exits=10 -> entry-fail
+   loop exits=21 -> silent hlt exits=349 -> invpcid oops exits=6047
+   guest_bytes=2845 -> sparse_init bound exits=13958 guest_bytes=5255)

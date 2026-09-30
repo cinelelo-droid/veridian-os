@@ -79,10 +79,19 @@ mod tests {
         }
     }
 
-    /// The leg's serial evidence is a single ordered chain: real
-    /// VMXON -> vmlaunch -> the staged plan (initrd member + pad-zero
-    /// coverage) -> the EFER compose landing `0xd01` -> PIT/PCI/MSR
-    /// work -> the `native_halt` park -> run-done/teardown.
+    /// The leg's serial evidence is a single ordered chain. Re-aim
+    /// (corr-w8-sparse-init-null): re-bound at the merged tip —
+    /// `origin/wave1/integration`'s corr-w7-linux-guest-init legs
+    /// (earlycon console + UART device surface + MSR coverage +
+    /// flap-skip) unioned with this lane's fixes move the bound
+    /// PAST the silent `native_halt` park: the guest now boots with
+    /// a live console (earlycon emits `[guest]` bytes from the
+    /// banner), clears the e820/zonelist/SLUB/PTI bring-up, and dies
+    /// at a `detected buffer overflow in memset` fortify BUG →
+    /// `Attempted to kill the idle task` panic — a different,
+    /// strictly-later defect class the next lane names (the named
+    /// sparse_init NULL-deref class never fires — zero `sparse_init+`
+    /// lines, zero EPT service prints, zero `0x80000021`).
     #[test]
     fn leg_serial_chain_ordered() {
         let log = read_anchor(LOG);
@@ -91,14 +100,17 @@ mod tests {
             "[HYP] VMXON ok at phys",
             "[HYP] VM-entry vmlaunch phys=",
             "[vmm_smoke] w4 plan: ram=0x3400000",
-            "[vmm_smoke] w4 map_range gpa=0x3309000",
+            "[vmm_smoke] w4 map_range gpa=0x32c8000",
             "[vmm_smoke] w4 guest zeros=",
             "efer=0xd01 entry_ctls=0x13fb",
+            "Linux version 6.6.14-0-virt",
+            "earlycon: uart0 at I/O port 0x3f8",
             "[vmm_smoke] w8 msr w0x277=0x407050600070106",
+            "detected buffer overflow in memset",
+            "RIP: 0010:fortify_panic",
             "[vmm_smoke] w8 msr r0xc0000102",
-            "[vmm_smoke] w4 guest halt after exits=349",
-            "[vmm_smoke] w4 run done: exits=349 guest_bytes=0 unsupported_msrs=0",
-            "[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT",
+            "Kernel panic - not syncing: Attempted to kill the idle task",
+            "---[ end Kernel panic",
         ] {
             let idx = log[pos..]
                 .find(needle)
@@ -109,8 +121,14 @@ mod tests {
 
     /// The w7 defect classes are GONE from the leg: no entry-fail
     /// (`0x80000021`) exits, no service-arm EPT-violation prints, no
-    /// guest NULL-deref/panic — the pins are pinned-negative, a future
-    /// regression must re-derive them.
+    /// guest NULL-deref at sparse_init — the pinned negatives; a
+    /// future regression must re-derive them. Re-aim
+    /// (corr-w8-sparse-init-null): the merged-tip bound now CARRIES a
+    /// `Kernel panic` — the unioned carrier legs moved the guest past
+    /// this lane's silent park into a fortify memset BUG — so the
+    /// panic strings leave the negative set and the panic's presence
+    /// is itself pinned (equal-or-greater strength: the named classes
+    /// stay absent AND the honest new bound is asserted).
     #[test]
     fn defect_classes_absent() {
         let log = read_anchor(LOG);
@@ -119,16 +137,21 @@ mod tests {
             "w4 ept violation gpa=",
             "BUG: kernel NULL pointer dereference",
             "sparse_init+",
-            "Kernel panic",
         ] {
             assert!(!log.contains(gone), "defect class present: {gone}");
         }
+        assert!(
+            log.contains("detected buffer overflow in memset")
+                && log.contains("Kernel panic - not syncing: Attempted to kill the idle task"),
+            "unioned bound drifted — the fortify memset panic is the named bound"
+        );
     }
 
-    /// Honest bound: `/init` was NOT reached — the guest parked at
-    /// `native_halt` (post-`tsc_early_init`, pre-console) after 349
-    /// exits. The phase-11.5 marker must stay absent; a future lane
-    /// reaching it updates this pin.
+    /// Honest bound: `/init` was NOT reached — the guest dies in the
+    /// `fortify_panic` memset BUG long before `kernel_init` (the
+    /// union's console legs mean `[guest]` bytes ARE the evidence —
+    /// pinned present). The phase-11.5 marker must stay absent; a
+    /// future lane reaching it updates this pin.
     #[test]
     fn init_marker_honestly_absent() {
         let log = read_anchor(LOG);
@@ -137,8 +160,8 @@ mod tests {
             "the /init marker is present — update the bound pins"
         );
         assert!(
-            !log.contains("[guest]"),
-            "guest emitted UART bytes — console is live, re-pin the bound"
+            log.contains("[guest]"),
+            "console went silent again — the unioned carrier legs are regressed"
         );
     }
 
@@ -252,6 +275,8 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 518 /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 532 /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */, // Re-aim (corr-w8-sparse-init-null): union tip 524 +1 corr END row /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */
+            "TRACK-U row census drifted"
+        ); /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* this lane's END row */
     }
 }

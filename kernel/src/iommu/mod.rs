@@ -31,11 +31,13 @@ use self::scope::UnitScope;
 #[cfg(any(feature = "iommu-program", test))]
 use self::scope::{CoveringResolution, resolve_device_backend};
 pub use self::domain::{
-    AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, Hpa, Iova,
-    MAX_AUTHORITY_RANGES,
+    AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, FlMapping,
+    Gpa, Gva, Hpa, Iova, MAX_AUTHORITY_RANGES, MAX_DMA_FL_MAPPINGS,
 };
 use self::tables::IommuUnitTables;
-#[cfg(feature = "iommu-program")]
+// w9-iommu-nested-shadow: `map_fl`'s authority gate runs under
+// cfg(test) too, so the perms type widens to match.
+#[cfg(any(feature = "iommu-program", test))]
 use crate::platform::broker::authority::DmaPermissions;
 #[cfg(any(feature = "iommu-program", test))]
 use crate::platform::broker::authority::DmaDomainAuthority;
@@ -372,6 +374,42 @@ impl IommuManager {
         Err(IommuError::UnsupportedMapping)
     }
 
+    /// w9-iommu-nested-shadow dry-run twins of `map_fl`/`unmap_fl` —
+    /// compiled only where the real arms are not (the real arms run
+    /// under `any(feature = "iommu-program", test)` so the cfg(test)
+    /// model exercises them verbatim).
+    #[cfg(all(not(feature = "iommu-program"), not(test)))]
+    pub fn map_fl(
+        &mut self,
+        domain: DmaDomainId,
+        gva: Gva,
+        gpa: Gpa,
+        len: u64,
+        _perms: DmaPerms,
+    ) -> Result<(), IommuError> {
+        let domain_ref = self.domain(domain)?;
+        self::bounds::validate_map_range(gva.0, gpa.0, len, PAGE_SIZE)?;
+
+        match domain_ref.state {
+            DmaDomainState::Blocked => Err(IommuError::PermissionDenied),
+            DmaDomainState::ReadOnlyProbe | DmaDomainState::GuestCandidate => {
+                Err(IommuError::UnsupportedMapping)
+            }
+        }
+    }
+
+    #[cfg(all(not(feature = "iommu-program"), not(test)))]
+    pub fn unmap_fl(
+        &mut self,
+        domain: DmaDomainId,
+        gpa: Gpa,
+        len: u64,
+    ) -> Result<Option<FlMapping>, IommuError> {
+        let _ = self.domain(domain)?;
+        self::bounds::validate_unmap_range(gpa.0, len, PAGE_SIZE)?;
+        Err(IommuError::UnsupportedMapping)
+    }
+
     /// Authority-enforced `map_iova` (Objective 5): a `GuestCandidate` domain
     /// may map only when a bound authority authorizes the exact range +
     /// permissions, checked BEFORE any hardware side effect.
@@ -579,6 +617,156 @@ impl IommuManager {
             .iter()
             .position(|mapping| mapping.iova == iova && mapping.len == len)
             .map(|index| domain.mappings.remove(index));
+        Ok(removed)
+    }
+
+    /// w9-iommu-nested-shadow: does the domain's live coverage carry a
+    /// first-level (nested) translation arm? True iff EVERY device
+    /// assigned to `domain` resolves to an Intel VT-d unit whose ECAP
+    /// reports both the nested-translation bit (ECAP.NEST, bit 26) and
+    /// the extended-context bit (ECAP.ECS, bit 24) — the context-entry
+    /// form that can point at a shadowed first-level table. Fail-closed
+    /// on every edge: no live assignments, an unresolved or conflicting
+    /// cover, a non-Intel unit, or missing caps all answer `false` (the
+    /// door then takes the second-level-only path — byte-identical to
+    /// pre-lane behavior on coverage like this rig's emulated VT-d,
+    /// whose ECAP reports NEST=0/ECS=0).
+    #[cfg(any(feature = "iommu-program", test))]
+    pub fn domain_fl_capable(&self, domain: &DmaDomain) -> bool {
+        let mut any = false;
+        for assignment in self.assignments.iter() {
+            if assignment.domain != domain.id {
+                continue;
+            }
+            any = true;
+            let unit = match self.covering_unit_index(assignment.bdf) {
+                Ok(index) => &self.units[index],
+                Err(_) => return false,
+            };
+            if unit.backend != IommuBackendKind::IntelVtd {
+                return false;
+            }
+            let capable = unit
+                .intel_caps
+                .map(|caps| intel_encoding::ecap_nest(caps.ecap) && intel_encoding::ecap_ecs(caps.ecap))
+                .unwrap_or(false);
+            if !capable {
+                return false;
+            }
+        }
+        any
+    }
+
+    /// w9-iommu-nested-shadow: authority-enforced `map_fl` — the
+    /// first-level twin of `map_iova`, recording the shadowed
+    /// `gva -> gpa` claim for a bound install. Gate order mirrors
+    /// `map_iova` verbatim: bounds, state, capability (fail-closed
+    /// `UnsupportedIommu` when the domain's coverage carries no nested
+    /// arm — the consult refuses BEFORE the record consult so a
+    /// non-capable domain can never grow a ledger entry), authority
+    /// over the translated `(gpa, len)` span, `gva`-range overlap
+    /// (`AlreadyMapped` — keyed on gva only: distinct guest aliases to
+    /// the same gpa are legal under nesting), record capacity
+    /// (`CapacityFull`). The shadow-FLPT leaf write + context-entry
+    /// nested pointer arm is honestly parked — no coverage this lane
+    /// can reach executes it, and the record is the deliverable.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub fn map_fl(
+        &mut self,
+        domain: DmaDomainId,
+        gva: Gva,
+        gpa: Gpa,
+        len: u64,
+        perms: DmaPerms,
+    ) -> Result<(), IommuError> {
+        self::bounds::validate_map_range(gva.0, gpa.0, len, PAGE_SIZE)?;
+
+        // State gate (fail-closed) — verbatim `map_iova`.
+        match self.domain(domain)?.state {
+            DmaDomainState::Blocked => return Err(IommuError::PermissionDenied),
+            DmaDomainState::ReadOnlyProbe => return Err(IommuError::UnsupportedMapping),
+            DmaDomainState::GuestCandidate => {}
+        }
+
+        // Capability gate: a domain whose live coverage carries no
+        // first-level arm refuses before the record consults — the
+        // door consults `domain_fl_capable` ahead of this call, so the
+        // gate only fires for out-of-band callers.
+        if !self.domain_fl_capable(self.domain(domain)?) {
+            return Err(IommuError::UnsupportedIommu);
+        }
+
+        // Authority gate: the first-level output (`gpa`) is the same
+        // address class `authorize_mapping` approves spans in — the
+        // bound authority must cover the translated span at the same
+        // perms the SL twin planted.
+        let permissions = DmaPermissions {
+            read: perms.read,
+            write: perms.write,
+        };
+        match self
+            .domain(domain)?
+            .authorize_mapping(gpa.0, len, permissions)
+        {
+            Ok(_kind) => {}
+            Err(AuthorityRejection::NotBound) => return Err(IommuError::PermissionDenied),
+            Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
+        }
+
+        // gva-overlap refusal — F-IOMMU-1-4 verbatim, keyed on the
+        // first-level input (the record's unique axis). gpa reuse by a
+        // second gva is legal nesting, not a conflict.
+        let gva_end = gva.0 + len; // bounds-validated above; no wrap
+        for mapping in self.domain(domain)?.fl_mappings.iter() {
+            let m_end = mapping.gva.0 + mapping.len;
+            if gva.0 < m_end && mapping.gva.0 < gva_end {
+                return Err(IommuError::AlreadyMapped);
+            }
+        }
+
+        // Record capacity before the record — F-3 verbatim; with the
+        // leaf-write arm parked there is no hardware leg to unwind.
+        if self.domain(domain)?.fl_mappings.is_full() {
+            return Err(IommuError::CapacityFull);
+        }
+
+        self.domain_mut(domain)?
+            .fl_mappings
+            .push(FlMapping {
+                gva,
+                gpa,
+                len,
+                perms,
+            })
+            .map_err(|_| IommuError::CapacityFull)
+    }
+
+    /// w9-iommu-nested-shadow: `unmap_fl` — the first-level twin of
+    /// `unmap_iova`. F-IOMMU-1-13 verbatim: drain by record, not by
+    /// capability or authority presence — a subtractive op is always
+    /// safe, and a record planted when coverage was capable must still
+    /// drain if the device-set later re-points at a non-capable unit.
+    /// Keyed on `(gpa, len)` — the same claim tuple every door-side
+    /// drain already knows.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub fn unmap_fl(
+        &mut self,
+        domain: DmaDomainId,
+        gpa: Gpa,
+        len: u64,
+    ) -> Result<Option<FlMapping>, IommuError> {
+        self::bounds::validate_unmap_range(gpa.0, len, PAGE_SIZE)?;
+        match self.domain(domain)?.state {
+            DmaDomainState::Blocked => return Err(IommuError::PermissionDenied),
+            DmaDomainState::ReadOnlyProbe => return Err(IommuError::UnsupportedMapping),
+            DmaDomainState::GuestCandidate => {}
+        }
+        let domain = self.domain_mut(domain)?;
+        let removed = domain
+            .fl_mappings
+            .iter()
+            .position(|mapping| mapping.gpa == gpa && mapping.len == len)
+            .map(|index| domain.fl_mappings.remove(index));
         Ok(removed)
     }
 
@@ -1673,6 +1861,15 @@ impl IommuManager {
             self.flush_iotlb_domain(domain)?;
         }
 
+        // w9-iommu-nested-shadow: the shadowed first-level ledger dies
+        // with its domain — drain-by-record `(gpa, len)` twins for
+        // every revoked claim, then any residue (a record can outlive
+        // its SL twin when the gva axis aliased).
+        for &(gpa, len) in snapshot.iter() {
+            let _ = self.unmap_fl(domain, Gpa(gpa), len);
+        }
+        self.domain_mut(domain)?.fl_mappings.clear();
+
         // Post-unmap fail-closed proof: no former leaf may still be present.
         let root = self
             .domain(domain)?
@@ -2041,6 +2238,53 @@ pub fn unmap_domain_iova(
     len: u64,
 ) -> Result<Option<DmaMapping>, IommuError> {
     SMOKE_MANAGER.lock().unmap_iova(domain, iova, len)
+}
+
+/// w9-iommu-nested-shadow: thread-safe wrapper for planting a shadowed
+/// first-level record (`gva -> gpa`) on `domain`. `bdf` re-validates
+/// inside the manager hold exactly as `map_domain_iova` - the recorded
+/// device-set member the door plants through must still resolve `domain`.
+pub fn map_domain_fl(
+    bdf: Bdf,
+    domain: DmaDomainId,
+    gva: Gva,
+    gpa: Gpa,
+    len: u64,
+    perms: DmaPerms,
+) -> Result<(), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    #[cfg(any(feature = "iommu-program", test))]
+    {
+        if manager.assignment_domain(bdf) != Some(domain) {
+            return Err(IommuError::PermissionDenied);
+        }
+    }
+    #[cfg(not(any(feature = "iommu-program", test)))]
+    let _ = bdf;
+    manager.map_fl(domain, gva, gpa, len, perms)
+}
+
+/// w9-iommu-nested-shadow: thread-safe wrapper for draining a shadowed
+/// first-level record - the claim tuple is `(gpa, len)`, the same one
+/// every door-side drain already holds.
+pub fn unmap_domain_fl(
+    domain: DmaDomainId,
+    gpa: Gpa,
+    len: u64,
+) -> Result<Option<FlMapping>, IommuError> {
+    SMOKE_MANAGER.lock().unmap_fl(domain, gpa, len)
+}
+
+/// w9-iommu-nested-shadow: the door's capability consult — true iff the
+/// domain's live coverage carries a first-level arm on every assigned
+/// device (`IommuManager::domain_fl_capable`). Absent domain → false.
+#[cfg(any(feature = "iommu-program", test))]
+pub fn domain_fl_capable(domain: DmaDomainId) -> bool {
+    let manager = SMOKE_MANAGER.lock();
+    match manager.domain(domain) {
+        Ok(domain_ref) => manager.domain_fl_capable(domain_ref),
+        Err(_) => false,
+    }
 }
 
 /// Thread-safe wrapper for flushing IOMMU IOTLB cache.
@@ -2531,6 +2775,75 @@ pub fn test_install_iommu_unit(unit: IommuUnit) {
 #[cfg(test)]
 pub fn test_reset_iommu_manager() {
     *SMOKE_MANAGER.lock() = IommuManager::new();
+}
+
+/// w9-iommu-nested-shadow cfg(test) seam: open a GuestCandidate domain
+/// on the live manager with an authority covering exactly
+/// `(iova, len)` at R+W/Pinned — the manager-side record the cap-side
+/// stamp names when the door's FL leg runs its real machinery. The
+/// synthetic token pair exists only to satisfy the authority's bind
+/// shape; it attests no real broker issuance.
+#[cfg(test)]
+pub fn test_open_guest_domain(domain: DmaDomainId, iova: u64, len: u64) {
+    use crate::platform::broker::authority::{
+        DmaBufferKind, DmaDomainGeneration, DmaDomainId as BrokerDomainId, DmaDomainToken,
+        DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
+        MemoryDomainId,
+    };
+    let domain_token = DmaDomainToken::new(
+        BrokerDomainId::new(u64::from(domain.0)).expect("nonzero domain id"),
+        DmaDomainGeneration::initial(),
+    );
+    let attachment = DeviceAttachmentToken::new(
+        DeviceAttachmentId::new(u64::from(domain.0)).expect("nonzero attach id"),
+        DeviceAttachmentGeneration::initial(),
+        DeviceAttachmentGeneration::initial(),
+        domain_token,
+        DeviceIdentity::new(1, u64::from(domain.0)).expect("nonzero device identity"),
+    );
+    let mut authority = DmaDomainAuthority::<MAX_AUTHORITY_RANGES>::new_for_test(
+        MemoryDomainId::allocate().expect("memory domain id"),
+        domain_token,
+        attachment,
+    )
+    .expect("matching domain/attachment binds");
+    authority
+        .add_range(
+            iova,
+            len,
+            DmaPermissions {
+                read: true,
+                write: true,
+            },
+            DmaBufferKind::Pinned,
+        )
+        .expect("window range");
+    let mut record = DmaDomain::new(domain, DmaDomainState::GuestCandidate, None);
+    record.bind_authority(authority);
+    let mut manager = SMOKE_MANAGER.lock();
+    manager.domains.push(record).expect("domain slot");
+}
+
+/// w9-iommu-nested-shadow cfg(test) seam: attach `bdf` to `domain` on
+/// the live manager — the bookkeeping-only `attach_device` arm, the
+/// same legality lattice every attach runs.
+#[cfg(test)]
+pub fn test_assign_device(domain: DmaDomainId, bdf: Bdf) {
+    SMOKE_MANAGER
+        .lock()
+        .attach_device(domain, bdf)
+        .expect("test assign");
+}
+
+/// w9-iommu-nested-shadow cfg(test) seam: the domain's live shadowed
+/// first-level ledger — read-only, for pins asserting plant/drain.
+#[cfg(test)]
+pub fn test_fl_mappings(domain: DmaDomainId) -> Vec<FlMapping, MAX_DMA_FL_MAPPINGS> {
+    let manager = SMOKE_MANAGER.lock();
+    match manager.domain(domain) {
+        Ok(record) => record.fl_mappings.clone(),
+        Err(_) => Vec::new(),
+    }
 }
 
 /// §6.6 / §3.2 detach (R0.7 25.10): the inverse of

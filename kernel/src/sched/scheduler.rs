@@ -1885,6 +1885,24 @@ where
     Some(f(&mut entry.tcb))
 }
 
+/// IPC-FASE1: true while any live TCB holds `frame_obj_id` as its bound
+/// IPC buffer. The binding itself is the frame's reclaim pin — the
+/// frame-reclaim gate calls this under `CAP_SPACE` (`THREADS[i]` is the
+/// leaf rung in the lock order) instead of a per-object counter, so the
+/// pin can never drift from the bindings that hold it.
+pub(crate) fn any_ipc_buffer_binding(frame_obj_id: u64) -> bool {
+    THREADS.iter().any(|slot| {
+        slot.lock()
+            .as_ref()
+            .is_some_and(|entry| {
+                entry
+                    .tcb
+                    .ipc_buffer
+                    .is_some_and(|binding| binding.frame_ref == frame_obj_id)
+            })
+    })
+}
+
 /// §9.4/A3: mark the current runner as entering a vCPU run and hand back
 /// an `ActiveVcpuGuard` that clears the marker when the run returns.  The
 /// initial write is performed under the runner's own `THREADS` lock so
@@ -2947,15 +2965,27 @@ pub fn take_ipc_wait_cancelled() -> bool {
 /// F-20-6: wake one waiter whose endpoint/notification is being
 /// destroyed. The destroyed flag is set BEFORE the unblock so a
 /// cross-CPU schedule can never observe a bare wake.
-pub fn wake_with_object_destroyed(thread_idx: usize) {
+/// F-EXP-REV-2: the drain captured the waiter's generation at pop —
+/// flag + unblock only while the slot still holds that instance. A
+/// recycled slot is a different thread and must never inherit a
+/// destroy wake (the T4c commit's generation discipline, applied to
+/// the destroy leg).
+pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
     // a-sch-corr (F-SCH-1-3): the woken waiter's wait ended — disarm its
     // armed deadline under the same hold so a queued TimerEvent cannot
     // later mark a timeout on a wait that already resolved.
-    with_tcb_mut(thread_idx, |tcb| {
-        tcb.ipc_object_destroyed = true;
-        tcb.ipc_deadline = 0;
+    let matched = with_tcb_mut(thread_idx, |tcb| {
+        if tcb.generation == generation {
+            tcb.ipc_object_destroyed = true;
+            tcb.ipc_deadline = 0;
+            true
+        } else {
+            false
+        }
     });
-    unblock_thread(thread_idx);
+    if matched == Some(true) {
+        unblock_thread(thread_idx);
+    }
 }
 
 /// F-20-8: atomic recheck+commit of a pending IPC payload.
@@ -4387,6 +4417,10 @@ fn delete_thread_impl(
         entry.tcb.blocked_on = None;
         entry.tcb.ipc_wait_cancelled = false;
         entry.tcb.active_on_cpu = None;
+        // IPC-FASE1: the erased thread's IPC-buffer binding dies with
+        // the slot — the binding itself is the frame's reclaim pin, so
+        // nothing releases here.
+        entry.tcb.ipc_buffer = None;
 
         let provisioned_stack = entry.tcb.provisioned_user_stack.map(|phys| {
             (
@@ -4497,6 +4531,7 @@ fn delete_thread_impl(
             thread_idx,
             dead_generation,
         );
+
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.

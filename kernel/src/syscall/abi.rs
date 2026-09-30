@@ -400,7 +400,14 @@ pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
 /// un-stamped (not transactional; the idempotent re-run completes the
 /// remaining members). The window's recorded device-set lets later
 /// `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit;
-/// the unmap/destroy cascades drain it. Idempotent (re-runnable
+/// the unmap/destroy cascades drain it. Record class (w9-iommu-
+/// nested-shadow, the A-D1-11 named 'nested/shadow programming'
+/// residual): on coverage carrying the first-level arm (ECAP.NEST
+/// && ECAP.ECS on every covering unit) the door family also plants
+/// each bound install's shadowed first-level `gva -> gpa` record at
+/// the same effective perms and drains it in the same holds;
+/// coverage without the arm takes the second-level-only path
+/// byte-identically. Idempotent (re-runnable
 /// after a mid-door refusal). RAX = 0 (RDX = installs programmed) /
 /// `SYS_ERR_DMA_UNSUPPORTED` when the program leg or the DID stamp is
 /// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, binding, and
@@ -432,6 +439,39 @@ pub const SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84;
 /// binding gates.
 pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 
+/// A-D1-12 (row 86): `SYS_SHAREDFRAME_DMA_WIDEN` — widen a live bound
+/// window's domain-visibility ceiling on its live binding, the
+/// A-D1-10 named out-of-scope residual ("Widening a bound window's
+/// domain visibility on a live binding — refused by design"). RDI =
+/// SharedFrame CPtr (WRITE); RSI = `widen_perms`, the new ceiling
+/// word over `DMA_PERM_READ | DMA_PERM_WRITE` — the row-79 mask
+/// alphabet: 0 is the unrestricted `R | W` default, nonzero narrows
+/// to the mask's alphabet, bits outside refuse `InvalidArgument`
+/// before any binding state is consulted; RDX = 0 reserved-in. The
+/// compare is over effective masks (`0 ≡ R | W`): identical ⇒
+/// `Ok(0)` idempotent, a word that drops a currently-held bit —
+/// narrowing or disjoint — refuses before any record moves
+/// (narrowing stays with row 79's strict-subset installs-free
+/// re-bind); otherwise the recorded ceiling re-stamps FIRST, then
+/// every live install's claim row + window-side record widen in
+/// lockstep to `install_perms & new_ceiling` (the install's own
+/// post-demote rights still cap the row), and the SLPT twin drains +
+/// replants through the recorded device-set in the same hold. RAX =
+/// 0 (RDX = installs replanted) / typed `SYS_ERR_VM_*` —
+/// `SYS_ERR_VM_DENIED` for the cap/WRITE/CDT/liveness gates,
+/// `SYS_ERR_VM_INVALID` for the mask, reserved, and binding-state
+/// refusals.
+pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
+
+/// IPC-FASE1 (row 87): bind/unbind a TCB's IPC buffer —
+/// RDI = tcb CPtr (Tcb+WRITE, bound, TCB-door isolation),
+/// RSI = frame CPtr (Frame+READ|WRITE over a page-sized live object;
+/// `0` unbinds), RDX = user vaddr (recorded, never dereferenced —
+/// kernel access runs through the frame's `phys_base` via the direct
+/// map). The binding itself pins the frame until unbind or thread
+/// teardown (the reclaim gate scans THREADS for it); binding over a
+/// thread parked in a blocking IPC wait refuses. RAX = 0 / `u64::MAX`.
+pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -522,6 +562,14 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// deadline did not fire) and `SYS_ERR_OBJECT_DESTROYED` (the object
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
+
+// ── IPC-FASE1 (ADR-IPC-FASE1, decision A): typed window refusal ────
+/// A SEND/CALL carrying capabilities was refused before the rendezvous
+/// because the head receiver's declared receive window cannot hold
+/// them — delivered to the *sender* only: a live sender returns it, a
+/// queued sender is woken with it, and a `SYS_CALL` client never
+/// enters the reply wait. A receiver never observes this error.
+pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]

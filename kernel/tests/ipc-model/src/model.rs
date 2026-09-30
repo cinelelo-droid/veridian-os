@@ -47,6 +47,18 @@ pub const MAX_RECYCLES: u8 = 2;
 /// DFS depth bound — longest honest trace is far under it.
 pub const MAX_DEPTH: usize = 80;
 
+/// IPC-FASE1 — `SYS_ERR_IPC_NO_RECV_SLOTS` (the decision-A error).
+pub const ERR_NO_RECV_SLOTS: u64 = u64::MAX - 20;
+/// IPC-FASE1 — the reply leg's nominal cap count for the caller-window
+/// consult (rule 6: a reply whose caps do not fit the client's
+/// declared window refuses the server outright).
+pub const REPLY_CAPS: u8 = 1;
+/// IPC-FASE1 — capacities enumerated by `SetWindow`: a bound buffer's
+/// declared window may hold 0 or 1 slots in the reduced config (2 +
+/// would fit every modeled send — `caps <= 2` — and explores nothing
+/// new past `Some(1)` vs a send of 2, so the boundary is `Some(1)`).
+pub const WINDOW_CAPS: [Option<u8>; 3] = [None, Some(0), Some(1)];
+
 pub type Tid = usize;
 pub type WaitId = usize;
 pub type Seq = u64;
@@ -215,6 +227,14 @@ pub struct Thread {
     pub in_flight: Option<WaitId>,
     /// Deposited-cap ledger — cspace contents for the I1/I6 audit.
     pub caps: u32,
+    /// IPC-FASE1 — the bound IPC buffer's declared receive-window
+    /// capacity (`Some(cap)` = buffered, `None` = unbuffered HYBRID —
+    /// the legacy free-scan path that always fits). Consulted by the
+    /// checked ops' veto exactly like `ipc_recv_window_fits` consults
+    /// the live TCB binding; production refuses SET_IPC_BUFFER on an
+    /// IPC-blocked TCB, so the word is stable while its owner is
+    /// blocked on a wait — the veto read is authoritative.
+    pub window: Option<u8>,
 }
 
 impl Thread {
@@ -234,6 +254,7 @@ impl Thread {
             reply_owed: None,
             in_flight: None,
             caps: 0,
+            window: None,
         }
     }
 }
@@ -286,6 +307,22 @@ pub enum Event {
     ReplySpawn { call: WaitId, reply_wait: WaitId },
     ReplyDeliver { wait: WaitId },
     ErrorWake { wait: WaitId },
+    /// IPC-FASE1 — the window veto: the checked op refused at the
+    /// pre-pop consult (rules 1/2/5 — the receiver stays queued, the
+    /// sender/caller resolves `SYS_ERR_IPC_NO_RECV_SLOTS`).
+    /// `queue_len`/`receiver_caps` are the I7 evidence snapshot.
+    WindowRefused {
+        wait: WaitId,
+        receiver: Tid,
+        queue_len: usize,
+        receiver_caps: u32,
+    },
+    /// IPC-FASE1 rule 6 — the reply leg refused at the client's
+    /// window: the server learns `NO_RECV_SLOTS` immediately and the
+    /// reply target is not consumed.
+    ReplyRefused { wait: WaitId },
+    /// IPC-FASE1 — `SYS_TCB_SET_IPC_BUFFER` (re)binding applied.
+    SetWindow { t: Tid, window: Option<u8> },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -329,6 +366,10 @@ pub enum Action {
     Signal { notif: usize },
     /// A receiver's reply delivery into a caller's reply wait.
     ReplyDeliver { wait: WaitId },
+    /// IPC-FASE1 — `SYS_TCB_SET_IPC_BUFFER`: bind or unbind the
+    /// receiver's declared window (`None` = unbind). Refused on an
+    /// IPC-blocked TCB (production rejects a target already waiting).
+    SetWindow { t: Tid, window: Option<u8> },
 }
 
 /// The full model state.
@@ -487,6 +528,9 @@ impl Model {
                 Some(w) => Locks::NONE.cs().t(w.owner),
                 None => Locks::NONE.cs(),
             },
+            // `SYS_TCB_SET_IPC_BUFFER` — CAP_SPACE -> THREADS[target],
+            // the standing order.
+            Action::SetWindow { t, .. } => Locks::NONE.cs().t(t),
             // Inside-hold steps — the hold itself gates them.
             Action::Deposit { .. }
             | Action::AbortDeposit { .. }
@@ -563,10 +607,16 @@ impl Model {
                         }
                         match dir {
                             Dir::Call => self.waits.len() < MAX_WAITS,
-                            Dir::Send => {
-                                self.first_live_recv(e).is_none()
-                                    || self.waits.len() < MAX_WAITS
-                            }
+                            Dir::Send => match self.first_live_recv(e) {
+                                None => self.waits.len() < MAX_WAITS,
+                                // A fitting head pops without a record;
+                                // a refused head still consumes one
+                                // (the terminal `Erred` evidence).
+                                Some(w) => {
+                                    self.window_fits(self.wait(w).unwrap().owner, 2)
+                                        || self.waits.len() < MAX_WAITS
+                                }
+                            },
                             Dir::Recv => {
                                 self.first_live_send_recv(e).is_none()
                                     || self.waits.len() < MAX_WAITS
@@ -708,6 +758,16 @@ impl Model {
                     && notif < N_NOTIFS
                     && self.notifs[notif].alive
             }
+            Action::SetWindow { t, .. } => {
+                // SET_IPC_BUFFER refuses an IPC-blocked target — the
+                // binding word is stable for as long as the owner is
+                // parked on a wait.
+                t < N_THREADS
+                    && self.threads[t].occupied
+                    && self.threads[t].run == RunState::Ready
+                    && self.threads[t].bound_wait.is_none()
+                    && self.threads[t].in_flight.is_none()
+            }
         };
         pre && self.lock_ok(a)
     }
@@ -737,8 +797,17 @@ impl Model {
                     for dir in [Dir::Send, Dir::Recv] {
                         // Attempt only needs a free wait record when it
                         // will bind; the match-arm pops a peer instead.
+                        // IPC-FASE1: a refused send also consumes a
+                        // record (the terminal `Erred` evidence), so a
+                        // fitting head receiver is the only no-record
+                        // arm left.
                         let will_bind = match dir {
-                            Dir::Send => self.first_live_recv(e).is_none(),
+                            Dir::Send => match self.first_live_recv(e) {
+                                None => true,
+                                Some(w) => {
+                                    !self.window_fits(self.wait(w).unwrap().owner, 2)
+                                }
+                            },
                             _ => self.first_live_send_recv(e).is_none(),
                         };
                         if !will_bind || self.waits.len() < MAX_WAITS {
@@ -779,6 +848,19 @@ impl Model {
                     || th.flag_destroyed.is_some())
             {
                 push(Action::Recycle { t });
+            }
+            // `SYS_TCB_SET_IPC_BUFFER` — bind/unbind the declared
+            // window; refused while the TCB carries a live wait or an
+            // in-flight delivery (the checked ops' consult must read
+            // one stable word inside their hold).
+            if th.occupied
+                && th.run == RunState::Ready
+                && th.bound_wait.is_none()
+                && th.in_flight.is_none()
+            {
+                for window in WINDOW_CAPS {
+                    push(Action::SetWindow { t, window });
+                }
             }
         }
         for &t in self.unlinks.iter() {
@@ -971,6 +1053,22 @@ impl Model {
             Action::Recycle { t } => self.recycle(t),
             Action::Signal { notif } => self.signal(notif),
             Action::ReplyDeliver { wait } => self.reply_deliver(wait),
+            Action::SetWindow { t, window } => {
+                self.threads[t].window = window;
+                self.log.push(Event::SetWindow { t, window });
+            }
+        }
+    }
+
+    /// IPC-FASE1 — `ipc_recv_window_fits`: an unbuffered receiver
+    /// always fits (HYBRID — the deposit free-scans its root); a
+    /// buffered one fits iff its declared window covers `caps`. The
+    /// reduced config binds a valid root with every buffer, so the
+    /// consult collapses to the capacity compare.
+    fn window_fits(&self, receiver: Tid, caps: u8) -> bool {
+        match self.threads[receiver].window {
+            None => true,
+            Some(cap) => caps <= cap,
         }
     }
 
@@ -987,21 +1085,94 @@ impl Model {
         self.attempts += 1;
         match (obj, dir) {
             (Obj::Endpoint(e), Dir::Send | Dir::Call) => {
-                // match a blocked receiver first.
+                // match a blocked receiver first — but ONLY after the
+                // window veto: rules 1/2/5 peek the head receiver and
+                // refuse inside the same atomic step, so a refused
+                // receiver is never popped, requeued, or skipped. A
+                // refused SEND/CALL resolves the syscall with
+                // `SYS_ERR_IPC_NO_RECV_SLOTS` — the sender never
+                // blocks (rule 5: a CALL client never reaches the
+                // reply wait on a refusal).
                 if let Some(w) = self.first_live_recv(e) {
-                    self.pop_wait(w, t);
-                    // the arriving message's payload rides on the
-                    // popped wait as the delivery record (the sender's
-                    // caps, deposited into the receiver at Deposit).
-                    let wm = self.wait_mut(w).unwrap();
-                    wm.caps = 2;
-                    wm.peer_call = dir == Dir::Call;
+                    if !self.window_fits(self.wait(w).unwrap().owner, 2) {
+                        let receiver = self.wait(w).unwrap().owner;
+                        let receiver_caps = self.threads[receiver].caps;
+                        let queue_len = self.queue(Obj::Endpoint(e), Dir::Recv).len();
+                        self.log.push(Event::WindowRefused {
+                            wait: w,
+                            receiver,
+                            queue_len,
+                            receiver_caps,
+                        });
+                        // The refused syscall's terminal record —
+                        // `Erred` like the notif consume-now arm: the
+                        // sender never parked, so no wait ever queues.
+                        let owner_gen = self.threads[t].generation;
+                        let seq = self.threads[t].block_seq;
+                        self.waits.push(Some(Wait {
+                            owner: t,
+                            owner_gen,
+                            seq,
+                            on: obj,
+                            dir,
+                            state: WaitState::Erred,
+                            linked: false,
+                            armed: false,
+                            caps: 0,
+                            reply: false,
+                            is_call: dir == Dir::Call,
+                            peer_call: false,
+                            peer: None,
+                            peer_gen: None,
+                            caps_installed: false,
+                            installed_on: None,
+                            committed: true,
+                            gen_at_commit: None,
+                            marked_timeout: false,
+                            copyout_ok: None,
+                            notif_word: None,
+                        }));
+                    } else {
+                        self.pop_wait(w, t);
+                        // the arriving message's payload rides on the
+                        // popped wait as the delivery record (the sender's
+                        // caps, deposited into the receiver at Deposit).
+                        let wm = self.wait_mut(w).unwrap();
+                        wm.caps = 2;
+                        wm.peer_call = dir == Dir::Call;
+                    }
                 } else {
                     let is_call = dir == Dir::Call;
                     self.bind(t, obj, Dir::Send, 2, true, is_call);
                 }
             }
             (Obj::Endpoint(e), Dir::Recv) => {
+                // rule 3 — the refused-sender sweep: a buffered
+                // receiver first walks the send queue head and evicts
+                // every sender whose caps its window cannot hold
+                // (`pending_send_error` + wake; RECV never errors
+                // because of a sender), then pops or blocks against
+                // the remainder. An unbuffered receiver sweeps
+                // nothing — the consult fits by construction.
+                loop {
+                    let Some(head) = self.first_live_send_recv(e) else {
+                        break;
+                    };
+                    let hcaps = self.wait(head).unwrap().caps;
+                    if self.window_fits(t, hcaps) {
+                        break;
+                    }
+                    self.queue_mut(Obj::Endpoint(e), Dir::Send).retain(|id| *id != head);
+                    let owner = self.wait(head).unwrap().owner;
+                    if let Some(wm) = self.wait_mut(head) {
+                        wm.linked = false;
+                        wm.state = WaitState::Pending;
+                    }
+                    let th = &mut self.threads[owner];
+                    th.pending_err = Some(ERR_NO_RECV_SLOTS);
+                    th.run = RunState::Ready;
+                    self.log.push(Event::ErrorWake { wait: head });
+                }
                 if let Some(w) = self.first_live_send_recv(e) {
                     self.pop_wait(w, t);
                 } else {
@@ -1535,6 +1706,8 @@ impl Model {
         th.pending_err = None;
         th.reply_owed = None;
         th.in_flight = None;
+        // the buffer binding dies with the TCB slot.
+        th.window = None;
         // stale purge backlog entries die — they name the old
         // incarnation's waits and can only refuse from here on.
         self.purges.retain(|p| p.thread != t);
@@ -1579,6 +1752,16 @@ impl Model {
     /// the same generation/state recheck as any commit.
     fn reply_deliver(&mut self, w: WaitId) {
         let wait = self.wait(w).unwrap().clone();
+        // IPC-FASE1 rule 6 — the caller's window is consulted before
+        // anything else: a reply whose caps do not fit refuses the
+        // leg outright — the server resolves `NO_RECV_SLOTS`
+        // immediately, the reply target is NOT consumed
+        // (`reply_owed` stands), and a `SYS_REPLY_RECV` never reaches
+        // its receive half on this refusal.
+        if !self.window_fits(wait.owner, REPLY_CAPS) {
+            self.log.push(Event::ReplyRefused { wait: w });
+            return;
+        }
         let owner = &self.threads[wait.owner];
         let ok = owner.occupied
             && owner.generation == wait.owner_gen
@@ -1613,7 +1796,10 @@ mod smoke {
         let acts = m.enabled();
         assert!(acts.iter().all(|a| matches!(
             a,
-            Action::Attempt { .. } | Action::Destroy { .. } | Action::Signal { .. }
+            Action::Attempt { .. }
+                | Action::Destroy { .. }
+                | Action::Signal { .. }
+                | Action::SetWindow { .. }
         )));
     }
 
@@ -1632,5 +1818,122 @@ mod smoke {
         m.step(Action::Consume { wait: 0 });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Delivered);
         assert_eq!(m.threads[0].caps, 2); // sender delivered 2 caps to receiver
+    }
+
+    // ── IPC-FASE1 — the window veto + I7 directed interleavings ─────
+
+    /// Veto BEFORE the timeout mark: the check consults a still-queued
+    /// receiver, refuses, and the receiver's later timeout proceeds
+    /// untouched (queue and CSpace never moved).
+    #[test]
+    fn directed_veto_before_timeout_receiver_unmoved() {
+        let mut m = Model::new();
+        m.step(Action::SetWindow { t: 0, window: Some(0) });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
+        // the veto: sender's 2 caps vs window 0 → refused, no pop.
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::WindowRefused { wait: 0, receiver: 0, queue_len: 1, receiver_caps: 0 })
+        ));
+        // I7 evidence: receiver still Queued+linked, sender Erred.
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
+        assert!(m.wait(0).unwrap().linked);
+        assert_eq!(m.wait(1).unwrap().state, WaitState::Erred);
+        assert_eq!(m.threads[0].caps, 0);
+        // the armed receiver's timeout then proceeds untouched.
+        m.step(Action::TimerFire { wait: 0 });
+        m.step(Action::FirePurge { idx: 0 });
+        assert!(!m.wait(0).unwrap().linked);
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::TimedOut);
+        // a fresh buffered receiver with room receives normally.
+        m.step(Action::SetWindow { t: 0, window: Some(1) });
+        // window 1 < 2 still refuses; unbind instead.
+        m.step(Action::SetWindow { t: 0, window: None });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert_eq!(m.wait(2).unwrap().state, WaitState::Popped);
+    }
+
+    /// Timeout mark BEFORE the veto consult: the doomed receiver is
+    /// still the head candidate (production pops consult `is_bound_here`
+    /// + `dying` only), so the veto still refuses against it; the
+    /// deferred purge then unlinks it and the next send binds.
+    #[test]
+    fn directed_timeout_then_veto_dead_candidate_still_vetoes() {
+        let mut m = Model::new();
+        m.step(Action::SetWindow { t: 0, window: Some(0) });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::TimerFire { wait: 0 });
+        // the mark landed, the node still heads the queue — the veto
+        // consults it (the purge is deferred, the consume not run).
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::WindowRefused { wait: 0, .. })
+        ));
+        m.step(Action::FirePurge { idx: 0 });
+        assert!(!m.wait(0).unwrap().linked);
+        // now the queue is empty — a retry binds as a blocked send.
+        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert_eq!(m.wait(2).unwrap().state, WaitState::Queued);
+        assert_eq!(m.threads[2].run, RunState::Blocked);
+    }
+
+    /// The refused-sender sweep (rule 3): a buffered receiver whose
+    /// window cannot hold the head sender's caps evicts it with
+    /// `pending_send_error`, then blocks against the emptied queue.
+    #[test]
+    fn directed_recv_sweep_wakes_refused_sender_receiver_blocks() {
+        let mut m = Model::new();
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Queued); // sender parked
+        m.step(Action::SetWindow { t: 0, window: Some(0) });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        // the sender was swept out with the typed error…
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Pending);
+        assert_eq!(m.threads[1].pending_err, Some(ERR_NO_RECV_SLOTS));
+        assert_eq!(m.threads[1].run, RunState::Ready);
+        // …and the receiver blocked — RECV never errors on a sender.
+        let recv_wait = (0..m.waits.len()).find(|id| {
+            m.wait(*id).map(|w| w.dir == Dir::Recv).unwrap_or(false)
+        });
+        assert_eq!(recv_wait, Some(1));
+        assert_eq!(m.wait(1).unwrap().state, WaitState::Queued);
+        // the swept sender consumes its typed error.
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Erred);
+    }
+
+    /// Rule 6 — the reply leg's window consult: a client whose window
+    /// cannot hold the reply caps refuses the leg; the reply target
+    /// stands unconsumed.
+    #[test]
+    fn directed_reply_leg_window_refused_target_stands() {
+        let mut m = Model::new();
+        // client binds a small window, calls; server is blocked in recv.
+        m.step(Action::SetWindow { t: 0, window: Some(0) });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Call });
+        // the call delivered (call's own caps fit? caps=2 > window 0 —
+        // the CALL's own delivery consults the RECEIVER's window, not
+        // the caller's: receiver 1 is unbuffered → fits).
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
+        m.step(Action::Revalidate { wait: 0 });
+        m.step(Action::Deposit { wait: 0 });
+        m.step(Action::Commit { wait: 0 });
+        // caller re-blocked as a reply wait (queue-less).
+        let reply_id = (0..m.waits.len())
+            .find(|id| m.wait(*id).map(|w| w.reply).unwrap_or(false))
+            .expect("reply wait spawned");
+        assert_eq!(m.wait(reply_id).unwrap().state, WaitState::Detached);
+        // the server's reply consults the CLIENT's window — 0 < 1
+        // refuses the leg; the reply target is not consumed.
+        m.step(Action::ReplyDeliver { wait: reply_id });
+        assert!(matches!(m.log.last(), Some(Event::ReplyRefused { .. })));
+        assert_eq!(m.wait(reply_id).unwrap().state, WaitState::Detached);
+        assert_eq!(m.threads[1].reply_owed, Some(0));
     }
 }

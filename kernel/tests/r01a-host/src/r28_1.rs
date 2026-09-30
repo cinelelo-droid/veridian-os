@@ -360,7 +360,7 @@ mod tests {
             (70, 71, "registry reply endpoint 70"),
             (80, 94, "P7 + keyboard band 80..93"),
             (95, 99, "shmem band 95..98"),
-            (114, 116, "shmem notif pair 114/115"),
+            (115 /* Re-aim (merge-corr-w8-dma-bind-widen): +1 SYS_* name — linux-init chain */, 116, "shmem notif pair 114/115"),
             (120, 133, "test-registry band 120..132"),
             (170, 174, "pager + P5 band 170..173"),
             (200, 233, "agent cnode/tcb pairs 200..231 + legacy provider 232"),

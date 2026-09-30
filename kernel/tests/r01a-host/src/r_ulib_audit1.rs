@@ -240,7 +240,7 @@ mod tests {
             "a Received arm no longer destructures the deposit"
         );
         // Six delivery arms, six copyouts — rax-only exits are gone.
-        let copyouts = flat_m.matches("write_recv_output(rx_out_ptr,").count();
+        let copyouts = flat_m.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count();
         assert!(
             copyouts >= 6,
             "expected >=6 reply_recv copyout arms, found {copyouts}"
@@ -303,7 +303,7 @@ mod tests {
             .find("pair_pending_call(&pending,resumed_idx)")
             .expect("the wake arm lost its reply-binding pairing");
         let copy = wake
-            .find("write_recv_output(rx_out_ptr,sender_tid,&pending.message")
+            .find("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr,sender_tid,&pending.message" /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */)
             .expect("the wake arm lost its copyout");
         let word = wake
             .find("pending.message.words[0]")
@@ -339,7 +339,7 @@ mod tests {
         let struct_writes = flat_m
 // Re-aim (a-ipc-corr): F-IPC-1-11 deleted the non-CALL
             .matches(
-                "write_recv_output_to_vspace(tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)"
+                "write_recv_output_to_vspace_buffered_or(tx_buffer,tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)" /* Re-aim (ipc-fase1): buffered-or twin — buffer phys resolves internally */
             )
             .count();
         assert!(
@@ -355,7 +355,7 @@ mod tests {
         // gates; pin the exact new narrowing instead.
         assert!(flat_m.contains(
 // Re-aim (ulib-r1-corr): the rsi-keyed non-CALL narrowing
-            "letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"
+            "elseiff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};" /* Re-aim (ipc-fase1): buffered branch precedes — the unbuffered narrowing survives as the else-if */
         ));
         // Re-aim (a-ipc-corr): the non-call discrimination is now a
         // REFUSE (`f.rax != SYS_CALL`), not a second arm.
@@ -689,7 +689,7 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */,
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
                     "an unexpected U-ledger row follows audit-ulib-1: {next_row:?}"
     );
         }

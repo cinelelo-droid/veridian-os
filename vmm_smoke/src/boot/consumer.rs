@@ -360,14 +360,19 @@ impl Pit2 {
     }
 
     /// One serviced exit's worth of real time, gated + armed. The
-    /// counter wraps at the reload latch like the 8254's mode 0.
+    /// counter wraps at the reload latch like the 8254's mode 0 —
+    /// modulo the reload, so latches smaller than a whole exit's debit
+    /// (or debits spanning several periods) wrap instead of u64
+    /// underflowing (F-W8SIN-REV-2: the old `reload - (TICKS - count)`
+    /// arm dove negative for latch < ~11.9k).
     pub fn tick(&mut self) {
         if self.gate && self.armed {
-            self.count = if self.count > PIT2_TICKS_PER_EXIT {
-                self.count - PIT2_TICKS_PER_EXIT
-            } else {
-                self.reload - (PIT2_TICKS_PER_EXIT - self.count)
-            };
+            let mut ticks = PIT2_TICKS_PER_EXIT;
+            while ticks >= self.count {
+                ticks -= self.count;
+                self.count = self.reload;
+            }
+            self.count -= ticks;
         }
     }
 

@@ -73,7 +73,7 @@ mod tests {
             "the reply_recv copyout arm census drifted"
         );
         assert_eq!(
-            body.matches("write_recv_output(rx_out_ptr,").count(),
+            body.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count(),
             6,
             "a grown copyout arm moved"
         );
@@ -143,7 +143,7 @@ mod tests {
             .find("unblock_thread(tx_idx)")
             .expect("chained unblock moved");
         let copy = abody
-            .find("write_recv_output(rx_out_ptr,next_tid")
+            .find("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr,next_tid" /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */)
             .expect("chained copyout moved");
         let word0 = abody
             .find("next_msg.words[0]")
@@ -190,7 +190,7 @@ mod tests {
         // The surviving restore is the commit-refused one only.
         assert_eq!(
             sys.matches("tcb.reply_owed=Some(tx_idx)").count(),
-            1,
+            2 /* Re-aim (merge-corr-ipc-fase1): window-refused restore is the second surviving site */,
             "a stale tx_idx reply_owed restore survives"
         );
     }
@@ -237,7 +237,7 @@ mod tests {
         // The collapsed narrowing — uniform r14 bound, no rsi key.
         assert!(
             sys.contains(
-                "letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"
+                "elseiff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};" /* Re-aim (ipc-fase1): buffered branch precedes — the unbuffered narrowing survives as the else-if */
             ),
             "the deliverable narrowing lost its uniform r14 bound"
         );
@@ -258,7 +258,7 @@ mod tests {
         // The setter census reflects the deleted tx_migrating restore.
         assert_eq!(
             sys.matches("reply_owed=Some(").count(),
-            8,
+            9 /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
             "the reply_owed setter census drifted — re-derive"
         );
     }
@@ -509,7 +509,7 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */,
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
                     "an unexpected U-ledger row follows ulib-r1-corr: {next_row:?}"
     );
         }

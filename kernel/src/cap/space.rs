@@ -888,14 +888,69 @@ pub enum DepositCommitError {
     /// installed; the peer is still the live waiter we rechecked and
     /// may be requeued.
     Deposit(&'static str),
+    /// IPC-FASE1 (decision A): the commit-time revalidation of the
+    /// receiver's declared window failed — the window changed between
+    /// the pre-pop consult and this commit (userland rewrite or a
+    /// dest-cnode mutation). Nothing was installed; the peer may be
+    /// requeued; the sender-facing surface is `SYS_ERR_IPC_NO_RECV_SLOTS`.
+    WindowRefused(&'static str),
 }
 
 impl DepositCommitError {
     pub fn message(self) -> &'static str {
         match self {
-            Self::PeerGone(msg) | Self::Rejected(msg) | Self::Deposit(msg) => msg,
+            Self::PeerGone(msg)
+            | Self::Rejected(msg)
+            | Self::Deposit(msg)
+            | Self::WindowRefused(msg) => msg,
         }
     }
+}
+
+/// IPC-FASE1: where a cap deposit places its slots.
+///   * `FreeScan` — the legacy policy: free slots inside the
+///     receiver's root CNode, scanned from slot 16 (unbuffered path).
+///   * `Window` — the explicit receive window: `dest_cnode_id`
+///     (pre-resolved + revalidated inside the commit hold) and
+///     `first_slot`; cap `i` lands at `first_slot + i`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum IpcDepositSlotPlan {
+    FreeScan,
+    Window { dest_cnode_id: u64, first_slot: usize },
+}
+
+/// IPC-FASE1 (decision A): outcome of
+/// `CapabilitySpace::ipc_endpoint_send_window_checked` — the atomic
+/// peek-consult-pop the SYS_SEND arm runs under one `CAP_SPACE` hold.
+#[derive(Debug)]
+pub(crate) enum IpcSendOutcome {
+    /// `ep.send` delivered — `peer` is the popped receiver the arm
+    /// revalidates and commits against.
+    Delivered {
+        receiver_idx: usize,
+        delivered_msg: crate::ipc::message::MessageRegisters,
+        peer: Option<crate::ipc::endpoint::PoppedPeer>,
+    },
+    /// `ep.send` queued the sender — unchanged legacy shape.
+    Blocked,
+    /// Rules 1/2/5: the head receiver's declared window refused the
+    /// sender's caps — the receiver stays queued, the sender learns
+    /// `SYS_ERR_IPC_NO_RECV_SLOTS`.
+    WindowRefused,
+}
+
+/// IPC-FASE1 (decision A): outcome of
+/// `CapabilitySpace::ipc_endpoint_call_pop_checked` for SYS_CALL's
+/// `pop_recv`.
+#[derive(Debug)]
+pub(crate) enum IpcCallPop {
+    /// `pop_recv` delivered the head receiver.
+    Popped(crate::ipc::endpoint::PoppedPeer),
+    /// No deliverable receiver queued — the client blocks.
+    Empty,
+    /// Rules 1/2/5 refused — the client learns
+    /// `SYS_ERR_IPC_NO_RECV_SLOTS` and never enters the reply wait.
+    WindowRefused,
 }
 
 /// F-CAP-REV-1-1 (cap-r1-corr): which IPC leg a cap deposit serves —
@@ -969,6 +1024,15 @@ const REGISTRY_SLOTS_TOTAL: usize = MAX_REGISTRY_CNODES
 /// Bounded so the destroy path's worst case stays O(budget); the whole
 /// registry is covered every `REGISTRY_SLOTS_TOTAL / budget` invocations.
 const ORPHAN_SWEEP_BUDGET: usize = 256;
+
+/// EXP-REVOKE-CDT (F-EXP-REV-1): upper bound on the reclaim pass's
+/// cascade rounds — a CNode free drains its contents, whose foreign
+/// descendants re-enter as next-round candidates. Termination is
+/// guaranteed by the CDT (each round's corpses have strictly dead
+/// edges; edges never un-die), but the cap keeps worst-case hold
+/// time bounded — the residue is `retained` + orphan work, never
+/// silent.
+const REVOKE_CASCADE_ROUNDS: usize = 8;
 
 /// R-19-3 §3.5: the deferred-quiesce queue. Bounded by construction — at
 /// most one entry per `DmaDomain` — and keyed by registry SLOT ID
@@ -1311,7 +1375,10 @@ fn quiesce_attached_hardware_leg(
 /// into a `DmaDomainError` — coverage/capability absences stay
 /// `UnsupportedBackend`, state and guard failures are `InvalidState`, a
 /// full manager pool is `RegistryFull`.
-#[cfg(all(feature = "iommu-program", not(test)))]
+// w9-iommu-nested-shadow: widened to `any(test, ...)` — the door's
+// cfg(test) FL leg calls the real `map_domain_fl` and needs the same
+// typed-error fold the production arm uses.
+#[cfg(any(feature = "iommu-program", test))]
 fn map_iommu_error(err: crate::iommu::IommuError) -> DmaDomainError {
     match err {
         crate::iommu::IommuError::UnsupportedIommu => DmaDomainError::UnsupportedBackend(
@@ -1351,7 +1418,10 @@ fn pack_dma_device_bdf(bdf: crate::pci::device::Bdf) -> u32 {
 }
 
 /// A-D1-11: the mirror decode — a recorded member back into its Bdf.
-#[cfg(all(feature = "iommu-program", not(test)))]
+/// w9-iommu-nested-shadow: widened to `any(test, ...)` — the door's
+// cfg(test) member-iteration legs (commit-plant, narrow re-plant) walk
+// the recorded device-set under test too.
+#[cfg(any(feature = "iommu-program", test))]
 fn unpack_dma_device_bdf(packed: u32) -> crate::pci::device::Bdf {
     crate::pci::device::Bdf {
         segment: (packed >> 16) as u16,
@@ -5238,6 +5308,14 @@ impl CapabilitySpace {
                 crate::iommu::Iova(iova),
                 len,
             );
+            // w9-iommu-nested-shadow: the shadowed first-level twin
+            // shares the claim row's `(gpa, len)` tuple — the domain
+            // holder's own authority drains both halves in one call.
+            let _ = crate::iommu::unmap_domain_fl(
+                crate::iommu::DmaDomainId(did),
+                crate::iommu::Gpa(iova),
+                len,
+            );
         }
 
         let frame = self
@@ -8007,6 +8085,85 @@ impl CapabilitySpace {
                     ));
                 }
             }
+            // w9-iommu-nested-shadow: on coverage carrying a first-level
+            // arm the install's shadowed FL row plants in the same
+            // commit — `gva = user_vaddr` (the first-level input the
+            // bound window's translation presents), `gpa`/len/perms the
+            // claim tuple the SLPT twin took. The device-set member
+            // loop discriminates the guard verbatim: `PermissionDenied`
+            // tries the next member, every member failing is a failed
+            // plant. A refused plant unwinds exactly like the SL
+            // refusal — both twins drain best-effort, the PTE + frame
+            // record retire, the door refuses. Runs under cfg(test)
+            // too: the ledger is pure record, the real machinery
+            // mirrors production byte-for-byte.
+            #[cfg(any(feature = "iommu-program", test))]
+            if dma_programmed {
+                let fl_ok = self
+                    .dma_domain_object(domain_handle.id)
+                    .and_then(|d| d.iommu_domain)
+                    .map(crate::iommu::DmaDomainId)
+                    .map(|did| {
+                        if !crate::iommu::domain_fl_capable(did) {
+                            // No first-level arm on this coverage —
+                            // nothing to plant; second-level-only path.
+                            return true;
+                        }
+                        for member in self
+                            .sharedframe_object(sf_id)
+                            .map(|sf| sf.dma_programmed_devices())
+                            .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES])
+                            .iter()
+                            .flatten()
+                        {
+                            match crate::iommu::map_domain_fl(
+                                unpack_dma_device_bdf(*member),
+                                did,
+                                crate::iommu::Gva(user_vaddr),
+                                crate::iommu::Gpa(gpa),
+                                leaf_size,
+                                crate::iommu::DmaPerms {
+                                    read: true,
+                                    write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                                },
+                            ) {
+                                Ok(()) => return true,
+                                Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                                Err(_) => break,
+                            }
+                        }
+                        // A half-planted pair is drained best-effort —
+                        // nothing stays recorded without its twin.
+                        let _ = crate::iommu::unmap_domain_fl(
+                            did,
+                            crate::iommu::Gpa(gpa),
+                            leaf_size,
+                        );
+                        let _ = crate::iommu::unmap_domain_iova(
+                            did,
+                            crate::iommu::Iova(gpa),
+                            leaf_size,
+                        );
+                        false
+                    })
+                    .unwrap_or(false);
+                if !fl_ok {
+                    let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+                    if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                        frame.remove_mapping_exact(FrameMapping {
+                            vspace_root: target_vspace,
+                            vspace_generation,
+                            user_vaddr,
+                            map_flags,
+                            mapper_cspace_root: root_cnode,
+                            shootdown_pending: false,
+                        });
+                    }
+                    return Err(VmmError::InvalidMapping(
+                        "bound dma domain fl install refused",
+                    ));
+                }
+            }
             let mut claim_binding = None;
             let planted = self
                 .dma_domain_object_mut(domain_handle.id)
@@ -8049,6 +8206,22 @@ impl CapabilitySpace {
                         let _ = crate::iommu::unmap_domain_iova(
                             crate::iommu::DmaDomainId(did),
                             crate::iommu::Iova(gpa),
+                            leaf_size,
+                        );
+                    }
+                }
+                // w9-iommu-nested-shadow: the FL twin drains on the same
+                // claim-fail — drain-by-record, capability never
+                // consulted.
+                #[cfg(any(feature = "iommu-program", test))]
+                if dma_programmed {
+                    if let Some(did) = self
+                        .dma_domain_object(domain_handle.id)
+                        .and_then(|d| d.iommu_domain)
+                    {
+                        let _ = crate::iommu::unmap_domain_fl(
+                            crate::iommu::DmaDomainId(did),
+                            crate::iommu::Gpa(gpa),
                             leaf_size,
                         );
                     }
@@ -8548,6 +8721,49 @@ impl CapabilitySpace {
                     }
                 }
             }
+            // w9-iommu-nested-shadow: on coverage carrying a first-level
+            // arm, every live install also plants its shadowed FL row —
+            // `gva = user_vaddr` (the first-level input), `gpa` and
+            // `perms` the same claim tuple the SLPT twin just planted.
+            // The consult runs once per call: a domain whose coverage
+            // carries no nested arm takes the byte-identical
+            // second-level-only path. A stale install skips under the
+            // same generation-exact backing consult — the pair's
+            // lifecycle is unified. Failures propagate through
+            // `map_iommu_error` verbatim (the not-transactional shape —
+            // earlier rows persist, an idempotent re-run completes the
+            // rest).
+            if crate::iommu::domain_fl_capable(did) {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    if self.frame_object_at(install.frame).is_none() {
+                        continue;
+                    }
+                    match crate::iommu::map_domain_fl(
+                        bdf,
+                        did,
+                        crate::iommu::Gva(install.user_vaddr),
+                        crate::iommu::Gpa(install.gpa),
+                        install.leaf_pages as u64 * 4096,
+                        crate::iommu::DmaPerms {
+                            read: true,
+                            write: install
+                                .dma
+                                .map(|d| {
+                                    (d.mapping.perms & crate::dma_domain::DMA_PERM_WRITE) != 0
+                                })
+                                .unwrap_or_else(|| {
+                                    (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0
+                                }),
+                        },
+                    ) {
+                        Ok(()) | Err(crate::iommu::IommuError::AlreadyMapped) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
             // Every member of the bound device-set has its
             // context-table slot (re-)programmed under the domain —
             // the same legal same-domain re-point
@@ -8725,6 +8941,48 @@ impl CapabilitySpace {
                     "bound device-set exceeds the program record bound",
                 ));
             }
+            // w9-iommu-nested-shadow: the FL leg runs the REAL
+            // machinery under test — the shadow ledger is pure
+            // record-keeping, so the cfg(test) mirror calls the same
+            // `map_domain_fl` production does (the hardware leg that
+            // has no fixture is the FLPT leaf write, parked inside the
+            // machinery itself). Pins stage the manager-side domain +
+            // capable covering unit; without a fixture the consult
+            // fails closed and the door is byte-identical to the
+            // second-level-only path. The same generation-exact
+            // backing filter as `programmed`'s count decides which
+            // installs plant.
+            if crate::iommu::domain_fl_capable(did) {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    if !self.slot_matches_handle(CapType::Frame, install.frame) {
+                        continue;
+                    }
+                    match crate::iommu::map_domain_fl(
+                        bdf,
+                        did,
+                        crate::iommu::Gva(install.user_vaddr),
+                        crate::iommu::Gpa(install.gpa),
+                        install.leaf_pages as u64 * 4096,
+                        crate::iommu::DmaPerms {
+                            read: true,
+                            write: install
+                                .dma
+                                .map(|d| {
+                                    (d.mapping.perms & crate::dma_domain::DMA_PERM_WRITE) != 0
+                                })
+                                .unwrap_or_else(|| {
+                                    (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0
+                                }),
+                        },
+                    ) {
+                        Ok(()) | Err(crate::iommu::IommuError::AlreadyMapped) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
             let mut packed_devices: heapless::Vec<u32, MAX_DMA_PROGRAMMED_DEVICES> =
                 heapless::Vec::new();
             let _ = packed_devices.push(pack_dma_device_bdf(bdf));
@@ -8886,6 +9144,20 @@ impl CapabilitySpace {
                         Ok(None) => {}
                         Err(err) => return Err(map_iommu_error(err)),
                     }
+                    // w9-iommu-nested-shadow: the shadowed first-level
+                    // twin drains in the same hold, by the same claim
+                    // tuple `(gpa, len)` — drain-by-record, never
+                    // capability-gated (F-IOMMU-1-13 mirrored: the
+                    // subtractive op must also cover records planted
+                    // before coverage re-pointed off a nested arm).
+                    match crate::iommu::unmap_domain_fl(
+                        did,
+                        crate::iommu::Gpa(dma.mapping.iova),
+                        dma.mapping.len,
+                    ) {
+                        Ok(_) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
                 }
             }
             // The program proof clears LAST under the hold — a mid-door
@@ -9008,11 +9280,342 @@ impl CapabilitySpace {
                     })
                     .count() as u64
             };
+            // w9-iommu-nested-shadow: the FL twin drains under the same
+            // hold through the real `unmap_domain_fl` (the ledger is
+            // pure record — pins may stage a manager-side domain and
+            // observe the drain). The only absorbed class is
+            // `DomainNotFound`: pins that never staged a manager domain
+            // take the same absent-twin skip the SL model's `Ok(None)`
+            // arm mirrors. Every other class propagates through
+            // `map_iommu_error` — the production arm's typed surface
+            // verbatim. Never capability-gated.
+            {
+                let did = crate::iommu::DmaDomainId(domain.iommu_domain.expect("stamped above"));
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    let Some(dma) = &install.dma else {
+                        continue;
+                    };
+                    match crate::iommu::unmap_domain_fl(
+                        did,
+                        crate::iommu::Gpa(dma.mapping.iova),
+                        dma.mapping.len,
+                    ) {
+                        Ok(_) => {}
+                        Err(crate::iommu::IommuError::DomainNotFound) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
             self.sharedframe_object_mut(sf_id)
                 .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
                 .clear_dma_programmed();
             Ok(drained)
         }
+    }
+
+    /// A-D1-12 `SYS_SHAREDFRAME_DMA_WIDEN` — widen a live bound
+    /// window's domain-visibility ceiling on its live binding (the
+    /// A-D1-10 named out-of-scope residual: "Widening a bound
+    /// window's domain visibility on a live binding — refused by
+    /// design"). RDI = shared-frame CPtr (WRITE — the same gate every
+    /// window-mutating door carries). RSI = `widen_perms`, the new
+    /// ceiling word over `DMA_PERM_READ | DMA_PERM_WRITE` — the same
+    /// mask alphabet row 79's RDX carries: 0 is the unrestricted
+    /// `R | W` default, nonzero narrows to the mask's alphabet, and
+    /// bits outside it refuse `InvalidArgument` before any binding
+    /// state is consulted. RDX = 0 reserved-in / installs replanted
+    /// out.
+    ///
+    /// The compare is over effective masks (`0 ≡ R | W`): identical
+    /// ⇒ `Ok(0)` idempotent; a word that drops a currently-held bit —
+    /// narrowing or disjoint — refuses before any record moves
+    /// (narrowing stays with row 79's strict-subset installs-free
+    /// re-bind); otherwise the new word strictly widens the recorded
+    /// ceiling. The ceiling re-stamps FIRST — every planted row is
+    /// ⊆ the ceiling at every commit — then each live install's
+    /// record + the domain-side ledger row it planted widen in
+    /// lockstep to `install_perms & new_ceiling` (the install's own
+    /// post-demote rights still cap the row — widening never
+    /// resurrects a protect-demoted bit), and the SLPT twin drains
+    /// and replants through the recorded device-set so hardware
+    /// visibility lands in the same hold as the ledger rewrite.
+    pub(crate) fn sharedframe_dma_widen(
+        &mut self,
+        root_cnode: ObjectHandle,
+        shared_cptr: u64,
+        widen_perms: u64,
+        reserved: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let sf_cap = self
+            .lookup_slot_cap(root_cnode_id, shared_cptr)
+            .ok_or(VmmError::CapSpace("shared-frame cap not found"))?;
+        if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace(
+                "shared-frame dma widen requires WRITE on the cap",
+            ));
+        }
+        if sf_cap.cdt_node == CDT_NODE_NONE
+            || !CDT.lock().is_valid_at(sf_cap.cdt_node, sf_cap.cdt_gen)
+        {
+            return Err(VmmError::CdtInvalid);
+        }
+        if !self.cap_names_live_object(&sf_cap) {
+            return Err(VmmError::CapSpace("shared-frame cap names a dead object"));
+        }
+        // `widen_perms` is a rights word over `DMA_PERM_READ |
+        // DMA_PERM_WRITE` — bits outside the mask are malformed input
+        // and refuse before any binding state is consulted.
+        if (widen_perms
+            & !((crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE) as u64))
+            != 0
+        {
+            return Err(VmmError::InvalidArgument(
+                "shared-frame dma widen perms outside the DMA_PERM mask",
+            ));
+        }
+        if reserved != 0 {
+            return Err(VmmError::InvalidArgument("reserved arg must be zero"));
+        }
+        let sf_id = sf_cap.object_ref;
+        let domain_handle = self
+            .sharedframe_object(sf_id)
+            .and_then(|sf| sf.dma_binding())
+            .ok_or(VmmError::InvalidMapping(
+                "shared-frame window is not dma-bound",
+            ))?;
+        if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
+            return Err(VmmError::InvalidMapping(
+                "bound dma domain is dead or recycled",
+            ));
+        }
+        if !matches!(
+            self.dma_domain_object(domain_handle.id)
+                .ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?
+                .lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created
+                | crate::dma_domain::DmaDomainLifecycle::Active
+        ) {
+            return Err(VmmError::InvalidMapping(
+                "bound dma domain is not in a mappable lifecycle",
+            ));
+        }
+        // Effective-mask compare (`0 ≡ R | W`): identical ⇒ Ok(0)
+        // idempotent; a word that drops a held bit refuses (narrowing
+        // is row 79's installs-free re-bind discipline); else the new
+        // word strictly widens the recorded ceiling.
+        let new_perms_u8 = widen_perms as u8;
+        let current_eff = match self
+            .sharedframe_object(sf_id)
+            .ok_or(VmmError::CapSpace("SharedFrame object missing"))?
+            .dma_bind_perms()
+        {
+            0 => crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE,
+            v => v,
+        };
+        let new_eff = match new_perms_u8 {
+            0 => crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE,
+            v => v,
+        };
+        if new_eff == current_eff {
+            return Ok(0);
+        }
+        if (current_eff & !new_eff) != 0 {
+            return Err(VmmError::InvalidMapping(
+                "shared-frame dma widen may only widen bound perms",
+            ));
+        }
+        // The installs whose planted row the widen actually grows —
+        // collected before the ceiling re-stamps so the sf borrow
+        // never spans a mutating consult.
+        let mut targets: heapless::Vec<SharedInstall, MAX_SHARED_INSTALLS> =
+            heapless::Vec::new();
+        {
+            let sf = self
+                .sharedframe_object(sf_id)
+                .ok_or(VmmError::CapSpace("SharedFrame object missing"))?;
+            for opt in sf.installed().iter() {
+                if let Some(m) = opt {
+                    if let Some(dma) = m.dma {
+                        if dma.domain != domain_handle {
+                            continue;
+                        }
+                        let mut install_perms = crate::dma_domain::DMA_PERM_READ;
+                        if (m.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                            install_perms |= crate::dma_domain::DMA_PERM_WRITE;
+                        }
+                        if (install_perms & new_eff) != dma.mapping.perms {
+                            let _ = targets.push(*m);
+                        }
+                    }
+                }
+            }
+        }
+        // Records-first ordering: the ceiling re-stamps BEFORE any
+        // row moves, so every planted row is ⊆ the ceiling at every
+        // commit — a hardware row never out-grants the window's
+        // recorded bound.
+        self.sharedframe_object_mut(sf_id)
+            .ok_or(VmmError::CapSpace("SharedFrame object missing"))?
+            .bind_dma_domain(domain_handle, new_perms_u8);
+        let mut replanted = 0u64;
+        for &m in targets.iter() {
+            let mut install_perms = crate::dma_domain::DMA_PERM_READ;
+            if (m.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0 {
+                install_perms |= crate::dma_domain::DMA_PERM_WRITE;
+            }
+            let new_row_perms = install_perms & new_eff;
+            let Some(old_row) = m.dma.map(|dma| dma.mapping) else {
+                continue;
+            };
+            if self.frame_object_at(m.frame).is_none() {
+                // Dead backing — the install's own unmap/destroy
+                // cascade owns the drain; the paired records stay
+                // untouched for the reclaim sweep.
+                continue;
+            }
+            if let Some(sf) = self.sharedframe_object_mut(sf_id) {
+                sf.update_install_dma_perms(m, m.map_flags, new_row_perms);
+            }
+            // The domain-side ledger row is rewritten in place by
+            // the exact claim tuple — hardware visibility mirrors
+            // the ledger, so the twin legs only run when the row the
+            // record claims is actually found.
+            let (row_found, stamped_did) = self
+                .dma_domain_object_mut(domain_handle.id)
+                .map(|domain| {
+                    (
+                        domain
+                            .mappings
+                            .iter_mut()
+                            .find(|row| **row == old_row)
+                            .map(|row| row.perms = new_row_perms)
+                            .is_some(),
+                        domain.iommu_domain,
+                    )
+                })
+                .unwrap_or((false, None));
+            let _ = (row_found, stamped_did);
+            #[cfg(all(feature = "iommu-program", not(test)))]
+            if row_found {
+                if let Some(did) = stamped_did {
+                    let members = self
+                        .sharedframe_object(sf_id)
+                        .map(|sf| sf.dma_programmed_devices())
+                        .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+                    if members.iter().any(|member| member.is_some()) {
+                        let did = crate::iommu::DmaDomainId(did);
+                        // Drain then replant at the widened word —
+                        // the same two-step `narrow_shared_dma_claim`
+                        // runs, through the first still-assigned
+                        // member of the recorded device-set
+                        // (`PermissionDenied` falls through to the
+                        // next member, every other error fails
+                        // closed): the twin is derived state over the
+                        // ledger row, and the re-plant lands in the
+                        // same hold so a device never observes a
+                        // widened row the ledger does not carry.
+                        let _ = crate::iommu::unmap_domain_iova(
+                            did,
+                            crate::iommu::Iova(old_row.iova),
+                            old_row.len,
+                        );
+                        if let Some(hpa) = self
+                            .frame_object_at(m.frame)
+                            .map(|f| f.phys_base().as_u64())
+                        {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_iova(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Iova(old_row.iova),
+                                    crate::iommu::Hpa(hpa),
+                                    old_row.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => {
+                                        continue
+                                    }
+                                    Err(_) => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // w9-iommu-nested-shadow (corr F-W9INS-REV-1): the shadowed
+            // first-level record moves in lockstep with the claim row
+            // it mirrors — drain-by-record `(gpa, len)` at the
+            // pre-widen tuple, then re-plant at the widened word
+            // through the first still-assigned member of the recorded
+            // device-set (the SL leg's member semantics verbatim:
+            // `PermissionDenied` falls through to the next member,
+            // every other error fails closed). `gva = user_vaddr` is
+            // the first-level input. The `domain_fl_capable` consult
+            // gates only the re-plant — a drain still runs whenever a
+            // ledger exists (records planted under an earlier capable
+            // coverage must retire too).
+            #[cfg(any(feature = "iommu-program", test))]
+            if row_found {
+                if let Some(did) = stamped_did {
+                    let did = crate::iommu::DmaDomainId(did);
+                    let members = self
+                        .sharedframe_object(sf_id)
+                        .map(|sf| sf.dma_programmed_devices())
+                        .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+                    if members.iter().any(|member| member.is_some()) {
+                        let _ = crate::iommu::unmap_domain_fl(
+                            did,
+                            crate::iommu::Gpa(old_row.iova),
+                            old_row.len,
+                        );
+                        if crate::iommu::domain_fl_capable(did) {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_fl(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Gva(m.user_vaddr),
+                                    crate::iommu::Gpa(old_row.iova),
+                                    old_row.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => {
+                                        continue
+                                    }
+                                    Err(_) => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if row_found {
+                replanted += 1;
+            }
+        }
+        Ok(replanted)
     }
 
     /// A-D1-8: the window's live descendants — every `SharedFrame`
@@ -9779,6 +10382,15 @@ impl CapabilitySpace {
                     crate::iommu::Iova(dma.mapping.iova),
                     dma.mapping.len,
                 );
+                // w9-iommu-nested-shadow: the shadowed first-level twin
+                // dies in the same drop — drain-by-record `(gpa, len)`,
+                // capability never consulted (a record planted under a
+                // nested arm must drain after any coverage re-point).
+                let _ = crate::iommu::unmap_domain_fl(
+                    crate::iommu::DmaDomainId(did),
+                    crate::iommu::Gpa(dma.mapping.iova),
+                    dma.mapping.len,
+                );
             }
             if let Some(frame) = self.frame_object_mut(dma.mapping.frame_ref) {
                 frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
@@ -9976,6 +10588,49 @@ impl CapabilitySpace {
                             did,
                             crate::iommu::Iova(dma.mapping.iova),
                             crate::iommu::Hpa(hpa),
+                            dma.mapping.len,
+                            crate::iommu::DmaPerms {
+                                read: true,
+                                write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                            },
+                        ) {
+                            Ok(()) => break,
+                            Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
+        }
+        // w9-iommu-nested-shadow: the shadowed first-level twin narrows
+        // in lockstep — drain-by-record `(gpa, len)` then re-plant at
+        // the narrowed word through the first still-assigned member of
+        // the recorded device-set (the SL leg's member semantics
+        // verbatim, with `gva = user_vaddr` the first-level input).
+        // The door-side consult decides: coverage carrying no nested
+        // arm has no ledger to maintain, so the leg no-ops — while a
+        // drain still runs whenever a ledger exists (records planted
+        // under an earlier capable coverage must retire too).
+        #[cfg(any(feature = "iommu-program", test))]
+        if let Some(did) = stamped_did {
+            let did = crate::iommu::DmaDomainId(did);
+            let members = self
+                .sharedframe_object(sf_id)
+                .map(|sf| sf.dma_programmed_devices())
+                .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+            if members.iter().any(|member| member.is_some()) {
+                let _ = crate::iommu::unmap_domain_fl(
+                    did,
+                    crate::iommu::Gpa(dma.mapping.iova),
+                    dma.mapping.len,
+                );
+                if crate::iommu::domain_fl_capable(did) {
+                    for member in members.iter().flatten() {
+                        match crate::iommu::map_domain_fl(
+                            unpack_dma_device_bdf(*member),
+                            did,
+                            crate::iommu::Gva(m.user_vaddr),
+                            crate::iommu::Gpa(dma.mapping.iova),
                             dma.mapping.len,
                             crate::iommu::DmaPerms {
                                 read: true,
@@ -10806,9 +11461,11 @@ impl CapabilitySpace {
                 sever_inbound_root_edges: false,
                 candidates: &candidates[..],
                 tree: &tree,
+                sweep_exempt_root: Some(root_cnode_id),
             }) {
                 Ok(report) => {
                     retained += report.retained;
+                    removed_ioport |= report.removed_ioport;
                 }
                 Err(_) => {
                     retained += candidates.len();
@@ -11102,6 +11759,23 @@ impl CapabilitySpace {
         count: usize,
         leg: IpcDepositLeg,
     ) -> Result<([u64; 3], usize), &'static str> {
+        self.deposit_ipc_caps_plan_leg(
+            receiver_root,
+            caps,
+            count,
+            leg,
+            IpcDepositSlotPlan::FreeScan,
+        )
+    }
+
+    fn deposit_ipc_caps_plan_leg(
+        &mut self,
+        receiver_root: ObjectHandle,
+        caps: &[Option<Capability>; 3],
+        count: usize,
+        leg: IpcDepositLeg,
+        slot_plan: IpcDepositSlotPlan,
+    ) -> Result<([u64; 3], usize), &'static str> {
         if count > caps.len() {
             return Err("too many IPC capabilities");
         }
@@ -11134,6 +11808,17 @@ impl CapabilitySpace {
         }
         let mut slots = [0u64; 3];
         let mut next_slot = 16usize;
+        // IPC-FASE1: the window plan resolves the declared destination
+        // CNode once — inserts below target it, never the root scan.
+        let window_dest = match slot_plan {
+            IpcDepositSlotPlan::FreeScan => None,
+            IpcDepositSlotPlan::Window { dest_cnode_id, .. } => {
+                if self.cnode(dest_cnode_id).is_none() {
+                    return Err("IPC window destination CNode is not live");
+                }
+                Some(dest_cnode_id)
+            }
+        };
         // F-CAP-REV-1-1 (cap-r1-corr): the *delivered* copies, staged
         // inside the same pre-commit validation pass — a reply-leg
         // channel cap narrows here, still before a single destination
@@ -11217,14 +11902,22 @@ impl CapabilitySpace {
                 IpcDepositLeg::Send => cap.clone(),
             });
 
-            while next_slot < receiver.num_slots() && !receiver.is_empty(next_slot) {
-                next_slot += 1;
-            }
-            if next_slot >= receiver.num_slots() {
-                return Err("receiver CSpace has no free IPC capability slot");
-            }
-            slots[index] = next_slot as u64;
-            next_slot += 1;
+            slots[index] = match slot_plan {
+                IpcDepositSlotPlan::FreeScan => {
+                    while next_slot < receiver.num_slots() && !receiver.is_empty(next_slot) {
+                        next_slot += 1;
+                    }
+                    if next_slot >= receiver.num_slots() {
+                        return Err("receiver CSpace has no free IPC capability slot");
+                    }
+                    let s = next_slot as u64;
+                    next_slot += 1;
+                    s
+                }
+                IpcDepositSlotPlan::Window { first_slot, .. } => {
+                    (first_slot + index) as u64
+                }
+            };
 
             #[cfg(feature = "r01b-runtime-ipc")]
             {
@@ -11343,9 +12036,10 @@ impl CapabilitySpace {
             }
         }
 
+        let insert_cnode_id = window_dest.unwrap_or(receiver_root.id);
         let receiver = self
-            .cnode_mut(receiver_root.id)
-            .ok_or("receiver root CNode disappeared during IPC transfer")?;
+            .cnode_mut(insert_cnode_id)
+            .ok_or("receiver deposit CNode disappeared during IPC transfer")?;
         for index in 0..count {
             let mut derived = delivered[index]
                 .as_ref()
@@ -11379,6 +12073,16 @@ impl CapabilitySpace {
     /// when the receiver is the *current* thread, whose root is stable
     /// and is fetched before taking `CAP_SPACE`.
     ///
+    /// On the `deposit_root = Some(root)` arms the DEPOSIT OWNER is
+    /// the *current* thread (the receive-path rule), so its bound
+    /// ipc-buffer phys is fetched by this wrapper via
+    /// `ipc_deposit_owner_window_phys` — before the leg's
+    /// `THREADS[peer]` hold — and carried into the leg as the
+    /// `window_phys` window source, where it is re-read + revalidated
+    /// inside the hold. When `deposit_root` is `None` the deposit
+    /// owner IS the peer and the consult stays on the peer's own
+    /// `tcb.ipc_buffer` under the lock.
+    ///
     /// `plan` runs in-hold after the recheck and before the deposit —
     /// the place for per-arm pre-deposit validation (queued-message
     /// reads, saved-frame checks). Any `Err` aborts before a single
@@ -11404,12 +12108,20 @@ impl CapabilitySpace {
         ) -> Result<([Option<Capability>; 3], usize), &'static str>,
         C: FnOnce(&mut crate::sched::tcb::Tcb, [u64; 3], usize) -> R,
     {
+        // IPC-FASE1 / F-IPC1-REV-1 (corr): with an explicit
+        // `deposit_root` the deposit owner is the *current* thread
+        // (the receive-path rule), so its bound ipc-buffer phys is
+        // fetched here — before the leg's THREADS[peer] lock — and
+        // carried into the leg as the window source.
+        let window_phys =
+            ipc_deposit_owner_window_phys(deposit_root.is_some());
         self.ipc_deposit_commit_leg(
             IpcDepositLeg::Send,
             peer_idx,
             peer_generation,
             expected_state,
             deposit_root,
+            window_phys,
             plan,
             commit,
         )
@@ -11436,12 +12148,18 @@ impl CapabilitySpace {
         ) -> Result<([Option<Capability>; 3], usize), &'static str>,
         C: FnOnce(&mut crate::sched::tcb::Tcb, [u64; 3], usize) -> R,
     {
+        // IPC-FASE1 / F-IPC1-REV-1 (corr): same owner-window fetch as
+        // `ipc_deposit_and_commit` — the explicit-`deposit_root`
+        // owner is the current thread.
+        let window_phys =
+            ipc_deposit_owner_window_phys(deposit_root.is_some());
         self.ipc_deposit_commit_leg(
             IpcDepositLeg::Reply,
             peer_idx,
             peer_generation,
             expected_state,
             deposit_root,
+            window_phys,
             plan,
             commit,
         )
@@ -11454,6 +12172,7 @@ impl CapabilitySpace {
         peer_generation: u64,
         expected_state: crate::sched::tcb::ThreadState,
         deposit_root: Option<ObjectHandle>,
+        window_phys: Option<PhysAddr>,
         plan: P,
         commit: C,
     ) -> Result<([u64; 3], usize, R), DepositCommitError>
@@ -11480,6 +12199,7 @@ impl CapabilitySpace {
             ));
         }
         let (caps, count) = plan(tcb).map_err(DepositCommitError::Rejected)?;
+        let owner_is_peer = deposit_root.is_none();
         let root = match deposit_root {
             Some(root) => root,
             None => tcb
@@ -11490,10 +12210,39 @@ impl CapabilitySpace {
                     "IPC peer has no CSpace root",
                 ))?,
         };
+        // IPC-FASE1 / F-IPC1-REV-1 (corr): a bound receiver deposits
+        // through its declared receive window — the DEPOSIT OWNER's
+        // declared window, not the commit peer's. With an explicit
+        // `deposit_root` the owner is outside the peer lock, so the
+        // wrappers fetched its binding phys into `window_phys` before
+        // this hold (the receive-path arms); when the peer IS the
+        // owner (`deposit_root = None`) the consult stays on
+        // `tcb.ipc_buffer`. Either way the window is read and
+        // revalidated inside this same `CAP_SPACE -> THREADS[peer]`
+        // hold (the Fase-1 revalidation rule), after the pre-pop
+        // consult and before a single destination slot is written.
+        let owner_window_phys = if owner_is_peer {
+            tcb.ipc_buffer.as_ref().map(|b| b.phys)
+        } else {
+            window_phys
+        };
+        let slot_plan = match owner_window_phys {
+            Some(phys) if count > 0 => {
+                let window = crate::ipc::buffer::read_recv_window(phys);
+                let (dest_cnode_id, first_slot) = self
+                    .resolve_ipc_window(root.id, &window, count)
+                    .map_err(DepositCommitError::WindowRefused)?;
+                IpcDepositSlotPlan::Window {
+                    dest_cnode_id,
+                    first_slot,
+                }
+            }
+            _ => IpcDepositSlotPlan::FreeScan,
+        };
         let (slots, deposited) = if count == 0 {
             ([0; 3], 0)
         } else {
-            self.deposit_ipc_caps_leg(root, &caps, count, leg)
+            self.deposit_ipc_caps_plan_leg(root, &caps, count, leg, slot_plan)
                 .map_err(DepositCommitError::Deposit)?
         };
         let result = commit(tcb, slots, deposited);
@@ -11503,6 +12252,226 @@ impl CapabilitySpace {
         // marking a timeout on a delivery that already committed.
         tcb.ipc_deadline = 0;
         Ok((slots, deposited, result))
+    }
+
+    // ── IPC-FASE1 — receive-window machinery ─────────────────────────
+
+    /// Resolve a declared receive window inside `root_id` to a
+    /// destination CNode id + validated first slot: `slot_count` must
+    /// cover `count`, `dest_cnode_cptr` must resolve to a live CNode
+    /// with insert authority (the `SYS_CNODE_COPY` destination
+    /// discipline — `resolve_dest_cnode`), and every slot
+    /// `[first_slot, first_slot + count)` must be inside the CNode and
+    /// empty. The result carries only what the deposit needs — the
+    /// revalidation runs inside the caller's `CAP_SPACE` hold.
+    fn resolve_ipc_window(
+        &self,
+        root_id: u64,
+        window: &crate::ipc::buffer::IpcRecvWindow,
+        count: usize,
+    ) -> Result<(u64, usize), &'static str> {
+        if (window.slot_count as usize) < count {
+            return Err("declared receive window cannot hold the transferred capabilities");
+        }
+        let first_slot: usize = window
+            .first_slot
+            .try_into()
+            .map_err(|_| "declared receive window first_slot out of range")?;
+        let dest = self.resolve_dest_cnode(root_id, window.dest_cnode_cptr)?;
+        for i in 0..count {
+            let slot = first_slot
+                .checked_add(i)
+                .ok_or("declared receive window slot index overflow")?;
+            self.destination_slot_is_empty(dest.object_ref, slot)?;
+        }
+        Ok((dest.object_ref, first_slot))
+    }
+
+    /// IPC-FASE1 — the receiver-side window consult shared by every
+    /// checked endpoint op: `true` when `receiver_idx` can hold
+    /// `caps_needed` transferred caps. An UNBUFFERED receiver always
+    /// fits (the legacy path — the deposit free-scans its root). A
+    /// buffered receiver fits iff its declared window covers
+    /// `caps_needed` inside a live, insert-writable destination CNode
+    /// of its own root. `THREADS[receiver_idx]` is taken under the
+    /// caller's `CAP_SPACE` hold — the standing lock order.
+    pub(crate) fn ipc_recv_window_fits(&self, receiver_idx: usize, caps_needed: usize) -> bool {
+        if caps_needed == 0 {
+            return true;
+        }
+        let info = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+            (
+                tcb.ipc_buffer,
+                tcb.cspace_root.as_ref().map(|cap| cap.object_handle()),
+            )
+        });
+        let Some((binding, root)) = info else {
+            return false;
+        };
+        let Some(binding) = binding else {
+            return true;
+        };
+        let Some(root) = root else {
+            return false;
+        };
+        let window = crate::ipc::buffer::read_recv_window(binding.phys);
+        self.resolve_ipc_window(root.id, &window, caps_needed).is_ok()
+    }
+
+    /// IPC-FASE1 rules 1/2/5 — the checked send-side rendezvous
+    /// (`SYS_SEND`): peek the first deliverable receiver, consult its
+    /// declared window against the sender's caps, and only then run the
+    /// ordinary `ep.send` — all inside this single `CAP_SPACE` hold, so
+    /// the consult and the pop are atomic. A refused head receiver is
+    /// NEVER popped, requeued, or skipped (FIFO and `ipc_block_seq`
+    /// untouched); the sender learns `SYS_ERR_IPC_NO_RECV_SLOTS`.
+    pub(crate) fn ipc_endpoint_send_window_checked(
+        &mut self,
+        ep_ref: u64,
+        sender_idx: usize,
+        msg: crate::ipc::message::MessageRegisters,
+        badge: u64,
+    ) -> Option<IpcSendOutcome> {
+        let head = self
+            .endpoint_mut(ep_ref)?
+            .peek_recv_candidate();
+        if let Some(receiver_idx) = head {
+            if !self.ipc_recv_window_fits(receiver_idx, msg.info.extra_caps) {
+                return Some(IpcSendOutcome::WindowRefused);
+            }
+        }
+        let ep = self.endpoint_mut(ep_ref)?;
+        Some(match ep.send(sender_idx, msg, badge) {
+            crate::ipc::endpoint::SendResult::Delivered {
+                receiver_idx,
+                delivered_msg,
+            } => IpcSendOutcome::Delivered {
+                receiver_idx,
+                delivered_msg,
+                peer: ep.take_last_delivered(),
+            },
+            crate::ipc::endpoint::SendResult::Blocked => IpcSendOutcome::Blocked,
+        })
+    }
+
+    /// IPC-FASE1 rules 1/2/5 — the checked receive-pop (`SYS_CALL`):
+    /// same atomic consult against `pop_recv`'s candidate, then the
+    /// ordinary pop — the CALL arm keeps its existing delivery shape.
+    /// `WindowRefused` means the client returns `SYS_ERR_IPC_NO_RECV_SLOTS`
+    /// without entering the reply wait.
+    pub(crate) fn ipc_endpoint_call_pop_checked(
+        &mut self,
+        ep_ref: u64,
+        caps_needed: usize,
+    ) -> Option<IpcCallPop> {
+        let head = self
+            .endpoint_mut(ep_ref)?
+            .peek_recv_candidate();
+        if let Some(receiver_idx) = head {
+            if !self.ipc_recv_window_fits(receiver_idx, caps_needed) {
+                return Some(IpcCallPop::WindowRefused);
+            }
+        }
+        let ep = self.endpoint_mut(ep_ref)?;
+        Some(match ep.pop_recv() {
+            Some(peer) => IpcCallPop::Popped(peer),
+            None => IpcCallPop::Empty,
+        })
+    }
+
+    /// IPC-FASE1 rule 3 — the refused-sender sweep shared by the
+    /// receive-side checked ops: while `receiver_idx` is buffered, each
+    /// queued sender whose caps its declared window cannot hold is
+    /// dequeued, stamped `pending_send_error = SYS_ERR_IPC_NO_RECV_SLOTS`,
+    /// and collected in `refused` — the caller unblocks them after
+    /// dropping the hold. The receiver proceeds to the next sender or
+    /// blocks; `RECV` never errors because of a sender.
+    fn ipc_skip_refused_senders(
+        &mut self,
+        ep_ref: u64,
+        receiver_idx: usize,
+        refused: &mut heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }>,
+    ) -> Option<()> {
+        loop {
+            let head = self
+                .endpoint_mut(ep_ref)?
+                .peek_send_candidate();
+            let Some(sender_idx) = head else { break };
+            let caps_needed = crate::sched::scheduler::with_tcb_mut(sender_idx, |tcb| {
+                tcb.ipc_message.info.extra_caps
+            })
+            .unwrap_or(0);
+            if self.ipc_recv_window_fits(receiver_idx, caps_needed) {
+                break;
+            }
+            // Refused: dequeue the sender and stamp the typed error;
+            // the receiver proceeds to the next sender or blocks.
+            self.endpoint_mut(ep_ref)?.remove_thread(sender_idx);
+            crate::sched::scheduler::with_tcb_mut(sender_idx, |tcb| {
+                tcb.pending_send_error = Some(crate::syscall::SYS_ERR_IPC_NO_RECV_SLOTS);
+            });
+            let _ = refused.push(sender_idx);
+        }
+        Some(())
+    }
+
+    /// IPC-FASE1 rule 3 — the window-checked receive (`SYS_RECV`, the
+    /// receive legs of `SYS_REPLY_RECV`): refuse-sweep, then the
+    /// ordinary `receive` against the remaining queue.
+    /// Returns `None` when the endpoint object is gone, like
+    /// `with_endpoint_mut`'s absent arm.
+    pub(crate) fn ipc_endpoint_recv_window_checked(
+        &mut self,
+        ep_ref: u64,
+        receiver_idx: usize,
+        refused: &mut heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }>,
+    ) -> Option<crate::ipc::endpoint::ReceiveResult> {
+        self.ipc_skip_refused_senders(ep_ref, receiver_idx, refused)?;
+        self.endpoint_mut(ep_ref).map(|ep| ep.receive(receiver_idx))
+    }
+
+    /// IPC-FASE1 rule 3 — the window-checked `pop_send` (SYS_REPLY_RECV's
+    /// next-client leg): refuse-sweep, then the ordinary pop.
+    /// Returns `None` when the endpoint object is gone; the inner
+    /// `Option` is the popped peer (or `None` when the queue emptied).
+    pub(crate) fn ipc_endpoint_pop_send_window_checked(
+        &mut self,
+        ep_ref: u64,
+        receiver_idx: usize,
+        refused: &mut heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }>,
+    ) -> Option<Option<crate::ipc::endpoint::PoppedPeer>> {
+        self.ipc_skip_refused_senders(ep_ref, receiver_idx, refused)?;
+        self.endpoint_mut(ep_ref).map(|ep| ep.pop_send())
+    }
+
+    /// IPC-FASE1 — resolve a `SYS_TCB_SET_IPC_BUFFER` frame cptr in
+    /// `root_id`: `CapType::Frame`, `READ | WRITE`, a live page-sized
+    /// object (one page covers `IpcBufferAbi`). Returns
+    /// `(frame object id, phys base)`.
+    pub(crate) fn resolve_ipc_buffer_frame(
+        &self,
+        root_id: u64,
+        frame_cptr: u64,
+    ) -> Result<(u64, PhysAddr), &'static str> {
+        let cap = self
+            .lookup_slot_cap(root_id, frame_cptr)
+            .ok_or("invalid IPC buffer frame capability pointer")?;
+        if cap.cap_type != CapType::Frame {
+            return Err("IPC buffer capability is not a Frame");
+        }
+        if !cap.has_right(CapRights::READ) || !cap.has_right(CapRights::WRITE) {
+            return Err("IPC buffer frame requires READ | WRITE");
+        }
+        if !self.cap_names_live_object(&cap) {
+            return Err("IPC buffer frame does not name a live object");
+        }
+        let frame = self
+            .frame_object(cap.object_ref)
+            .ok_or("IPC buffer frame object is absent")?;
+        if frame.size_bits() < 12 {
+            return Err("IPC buffer frame must be at least one page");
+        }
+        Ok((cap.object_ref, frame.phys_base()))
     }
 
     #[cfg(test)]
@@ -12267,6 +13236,32 @@ where
     Some(f(notification))
 }
 
+/// IPC-FASE1 / F-IPC1-REV-1 (corr): resolve the DEPOSIT OWNER's
+/// bound ipc-buffer phys for the explicit-`deposit_root` arms of the
+/// deposit+commit wrappers. On those arms the owner is the *current*
+/// thread (the receive-path rule: the receiver deposits the popped
+/// sender's caps into its own root), so the owner's binding is read
+/// here — from `THREADS[current]` under `CAP_SPACE`, before the leg's
+/// `THREADS[peer]` hold — and carried into the leg, which re-reads
+/// and revalidates the declared window inside the hold. With no
+/// explicit root the owner IS the peer and the leg consults
+/// `tcb.ipc_buffer` instead; `owner_is_explicit` is false there and
+/// this returns `None`.
+fn ipc_deposit_owner_window_phys(
+    owner_is_explicit: bool,
+) -> Option<PhysAddr> {
+    if !owner_is_explicit {
+        return None;
+    }
+    crate::sched::scheduler::current_thread_idx()
+        .and_then(|idx| {
+            crate::sched::scheduler::with_tcb_mut(idx, |t| {
+                t.ipc_buffer.map(|b| b.phys)
+            })
+            .flatten()
+        })
+}
+
 pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
@@ -12673,6 +13668,14 @@ struct ReclaimScope<'a> {
     /// caller that can still be told "quiesce/handle it first" keeps the
     /// fail-closed `root CNode still referenced` contract.
     sever_inbound_root_edges: bool,
+    /// EXP-REVOKE-CDT (F-EXP-REV-1): the CNode the cascade sweeps must
+    /// never enqueue as a reclaim candidate. `Some` on the revoke
+    /// trigger (the caller's root — the revoked subtree's authority is
+    /// dead but the running thread still lives under the root); `None`
+    /// for the destroy trigger where the root's own teardown is Phase
+    /// 4's business. `CspaceRoot` pin is the second mechanism either
+    /// way.
+    sweep_exempt_root: Option<u64>,
 }
 
 /// R-19-3 §3.7: why an unreferenced object is still not reclaimable.
@@ -12680,6 +13683,9 @@ struct ReclaimScope<'a> {
 pub(crate) enum PinReason {
     /// Frame/IoMem still DMA-mapped into a domain (`dma_ref_count > 0`).
     DmaRefCount,
+    /// IPC-FASE1: a live TCB holds this frame as its bound IPC buffer
+    /// (`any_ipc_buffer_binding` — the binding itself is the pin).
+    IpcBuffer,
     /// An untyped still has a live carved child (`ParentRef` scan).
     UntypedChildren,
     /// A-16-5: the `DmaDomain` is not `Quiesced`/confirmed-`Quarantined`.
@@ -12832,6 +13838,7 @@ impl CapabilitySpace {
             candidates: &candidates[..],
             tree: &tree,
             sever_inbound_root_edges,
+            sweep_exempt_root: None,
         })?;
 
         // R-19-3 §3.7: bounded orphan sweep at the tail of a successful
@@ -13072,8 +14079,18 @@ impl CapabilitySpace {
         // parent range is returned to the PMM (§2.5). Residual rank 5 covers
         // CNode, Endpoint, Notification, Frame and IoMem.
         let destroy_root = scope.tree.first().copied();
-        for rank in 1u8..=6u8 {
-            for &(cap_type, handle) in worklist.iter() {
+        // EXP-REVOKE-CDT (F-EXP-REV-1): freeing a CNode drains its
+        // contents inside `free_residual_object`; a drained cap's
+        // foreign descendants are fresh corpses the dead-edge sweep
+        // re-discovers as the next round's candidates. Iterate the
+        // ranked pass + sweep to a bounded fixpoint — seL4-lineage
+        // deep revocation where A's subtree contains CNodes whose
+        // caps name objects outside the initial corpse set.
+        let mut cascade_round = 0usize;
+        let mut drained: heapless::Vec<(CapType, ObjectHandle), 512> = heapless::Vec::new();
+        loop {
+            for rank in 1u8..=6u8 {
+                for &(cap_type, handle) in worklist.iter() {
                 let obj_id = handle.id;
                 let cap_rank = CapabilitySpace::teardown_rank(cap_type);
                 if cap_rank != Some(rank) && !(rank == 5 && cap_rank.is_none()) {
@@ -13224,7 +14241,7 @@ impl CapabilitySpace {
                         if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                        if !space.free_residual_object(cap_type, handle, &mut report, &mut drained) {
                             report.retained += 1;
                             mark_orphan_work();
                         }
@@ -13242,13 +14259,13 @@ impl CapabilitySpace {
                         if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                        if !space.free_residual_object(cap_type, handle, &mut report, &mut drained) {
                             report.retained += 1;
                             mark_orphan_work();
                         }
                     }
                     CapType::Tcb => {
-                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                        if !space.free_residual_object(cap_type, handle, &mut report, &mut drained) {
                             report.retained += 1;
                             mark_orphan_work();
                         }
@@ -13264,7 +14281,81 @@ impl CapabilitySpace {
                     }
                     _ => {}
                 }
+                }
             }
+
+            // F-EXP-REV-1 cascade sweep: caps CNode frees just drained
+            // left foreign children dead — remove them, bank their
+            // claims/handoff-latch hygiene + IoPort flag, and re-run
+            // the ranked pass on what they named. The sweep-exempt
+            // root (revoke trigger's caller root) is excluded so the
+            // running thread's own CNode is never queued for free.
+            let mut more: heapless::Vec<(CapType, ObjectHandle), 512> = heapless::Vec::new();
+            {
+                let cdt = CDT.lock();
+                for cnode_slot in space.cnodes.iter_mut() {
+                    let Some(cnode) = cnode_slot.object.as_mut() else {
+                        continue;
+                    };
+                    for i in 0..cnode.num_slots() {
+                        let Some(slot_cap) = cnode.get(i) else {
+                            continue;
+                        };
+                        if slot_cap.cdt_node == CDT_NODE_NONE
+                            || cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen)
+                        {
+                            continue;
+                        }
+                        cnode.remove(i);
+                        Self::note_swept_cap(&slot_cap, &mut released, &mut anchor_dead);
+                        if slot_cap.cap_type == CapType::IoPort {
+                            report.removed_ioport = true;
+                        }
+                        if slot_cap.cap_type == CapType::CNode
+                            && scope.sweep_exempt_root == Some(slot_cap.object_ref)
+                        {
+                            continue;
+                        }
+                        if more
+                            .push((
+                                slot_cap.cap_type,
+                                ObjectHandle {
+                                    id: slot_cap.object_ref,
+                                    generation: slot_cap.object_gen,
+                                },
+                            ))
+                            .is_err()
+                        {
+                            report.retained += 1;
+                            mark_orphan_work();
+                        }
+                    }
+                }
+            }
+            // Drained contents merge: every cap `free_residual_object`
+            // deleted from a freed CNode is a fresh candidate (the
+            // exempt-root rule applies to candidate selection, not the
+            // delete).
+            for &(t, h) in drained.iter() {
+                if t == CapType::CNode && scope.sweep_exempt_root == Some(h.id) {
+                    continue;
+                }
+                if more.push((t, h)).is_err() {
+                    report.retained += 1;
+                    mark_orphan_work();
+                }
+            }
+            drained.clear();
+            if more.is_empty() {
+                break;
+            }
+            cascade_round += 1;
+            if cascade_round > REVOKE_CASCADE_ROUNDS {
+                report.retained += more.len();
+                mark_orphan_work();
+                break;
+            }
+            worklist = more;
         }
 
         // Phase 4 (destroy trigger): free the root CNode (its self-cap was
@@ -13293,13 +14384,12 @@ impl CapabilitySpace {
             }
         }
 
-        // R0.8 §4 (Phase 24.5c): resolve the claims whose caps the destroy
-        // sweeps removed. Runs after the ranked frees so a domain that
+        // R0.8 §4 (Phase 24.5c): resolve the claims whose caps the sweep
+        // legs removed. Runs after the ranked frees so a domain that
         // completed teardown in this pass already reads as confirmed
-        // containment evidence.
-        if destroying {
-            space.resolve_swept_claims(&released, &anchor_dead);
-        }
+        // containment evidence. F-EXP-REV-1: unconditional — the cascade
+        // sweep feeds `released`/`anchor_dead` on the revoke trigger too.
+        space.resolve_swept_claims(&released, &anchor_dead);
 
         Ok(report)
     }
@@ -13313,6 +14403,11 @@ impl CapabilitySpace {
         cap_type: CapType,
         handle: ObjectHandle,
         report: &mut DestroyCspaceReport,
+        // F-EXP-REV-1: drained CNode contents — each deleted cap's
+        // (type, handle) is a next-round reclaim candidate. Callers
+        // without a cascade (the orphan sweep) pass a scratch vec and
+        // re-derive the newly-orphaned objects themselves.
+        drained: &mut heapless::Vec<(CapType, ObjectHandle), 512>,
     ) -> bool {
         if !self.slot_matches_handle(cap_type, handle) {
             return false;
@@ -13320,8 +14415,66 @@ impl CapabilitySpace {
         let slot_idx = (handle.id - 1) as usize;
         match cap_type {
             CapType::CNode => {
-                self.cnodes[slot_idx].object = None;
-                report.cnodes += 1;
+                // EXP-REVOKE-CDT (F-EXP-REV-1): a freed CNode's contents
+                // are deleted caps — each carries claim bindings and
+                // possibly a handoff latch, and a CDT edge. Drain them
+                // here: a cap that dies inside a dead CNode is invisible
+                // to the dead-edge sweeps that only see LIVE cnodes.
+                // The edge is seL4-delete, NOT revoke: it is freed only
+                // when childless — an edge with live children stays as
+                // their parent anchor, so a foreign mint of a content
+                // cap survives the container's death.
+                if let Some(cnode) = self.cnodes[slot_idx].object.take() {
+                    let mut released: heapless::Vec<
+                        (DeviceId, u32),
+                        { ownership::MAX_DEVICE_BINDINGS },
+                    > = heapless::Vec::new();
+                    let mut anchor_dead: heapless::Vec<
+                        (DeviceId, u32),
+                        { ownership::MAX_DEVICE_BINDINGS },
+                    > = heapless::Vec::new();
+                    {
+                        let mut cdt = CDT.lock();
+                        for i in 0..cnode.num_slots() {
+                            let Some(cap) = cnode.get(i) else {
+                                continue;
+                            };
+                            Self::note_swept_cap(&cap, &mut released, &mut anchor_dead);
+                            if cap.cap_type == CapType::IoPort {
+                                report.removed_ioport = true;
+                            }
+                            if cap.cdt_node != CDT_NODE_NONE
+                                && Self::cap_edge_valid_with(&cap, &cdt)
+                            {
+                                if cdt.has_live_children(cap.cdt_node) {
+                                    // Delete is not revoke: the
+                                    // edge's live children keep their
+                                    // parent anchor — the node is
+                                    // tombstoned (dead to cap lookups,
+                                    // reclaimed by the phantom
+                                    // collapse when its last child
+                                    // dies), never freed while
+                                    // children anchor on it.
+                                    cdt.mark_deleted(cap.cdt_node);
+                                } else {
+                                    cdt.revoke(cap.cdt_node);
+                                }
+                            }
+                            // The deleted cap names a reclaim
+                            // candidate: when it was the object's last
+                            // cap, the object joins this cascade.
+                            let _ = drained.push((
+                                cap.cap_type,
+                                ObjectHandle {
+                                    id: cap.object_ref,
+                                    generation: cap.object_gen,
+                                },
+                            ));
+                        }
+                    }
+                    self.resolve_swept_claims(&released, &anchor_dead);
+                    report.cnodes += 1;
+                }
             }
             CapType::Tcb => {
                 // A3: the object is ordinary residue once no thread is
@@ -13337,18 +14490,27 @@ impl CapabilitySpace {
                 // rank below CAP_SPACE in the established order.
                 if let Some(mut ep) = self.endpoints[slot_idx].object.take() {
                     while let Some(peer) = ep.pop_send() {
-                        crate::sched::scheduler::wake_with_object_destroyed(peer.idx);
+                        crate::sched::scheduler::wake_with_object_destroyed(
+                            peer.idx,
+                            peer.generation,
+                        );
                     }
                     while let Some(peer) = ep.pop_recv() {
-                        crate::sched::scheduler::wake_with_object_destroyed(peer.idx);
+                        crate::sched::scheduler::wake_with_object_destroyed(
+                            peer.idx,
+                            peer.generation,
+                        );
                     }
                 }
                 report.endpoints += 1;
             }
             CapType::Notification => {
                 if let Some(mut notif) = self.notifications[slot_idx].object.take() {
-                    while let Some(idx) = notif.pop_wait() {
-                        crate::sched::scheduler::wake_with_object_destroyed(idx);
+                    while let Some(peer) = notif.pop_wait() {
+                        crate::sched::scheduler::wake_with_object_destroyed(
+                            peer.idx,
+                            peer.generation,
+                        );
                     }
                 }
                 report.notifications += 1;
@@ -13444,11 +14606,17 @@ impl CapabilitySpace {
             return false;
         }
 
+        // IPC-FASE1: an IPC-buffer binding pins its frame — the
+        // binding itself is the pin (the scan runs only on the
+        // reclaim path under `CAP_SPACE`, THREADS[i] order preserved).
         let has_dma_ref = self
             .frames
             .get(slot_idx)
             .and_then(|f| f.object.as_ref())
-            .map_or(false, |frame| frame.dma_ref_count > 0);
+            .map_or(false, |frame| {
+                frame.dma_ref_count > 0
+                    || crate::sched::scheduler::any_ipc_buffer_binding(obj_id)
+            });
         if has_dma_ref {
             return false;
         }
@@ -13787,7 +14955,11 @@ impl CapabilitySpace {
                 let Some(frame) = self.frame_object(obj_id) else {
                     return None;
                 };
-                (frame.dma_ref_count > 0).then_some(PinReason::DmaRefCount)
+                if frame.dma_ref_count > 0 {
+                    return Some(PinReason::DmaRefCount);
+                }
+                crate::sched::scheduler::any_ipc_buffer_binding(obj_id)
+                    .then_some(PinReason::IpcBuffer)
             }
             CapType::Untyped => {
                 let Some(slot) = Self::slot(&self.untypeds, obj_id) else {
@@ -13842,7 +15014,15 @@ impl CapabilitySpace {
             CapType::DmaDomain => self.free_dma_domain(handle, report),
             CapType::GuestMemory => self.free_gmem(handle, report),
             CapType::CNode | CapType::Endpoint | CapType::Notification | CapType::Tcb => {
-                self.free_residual_object(cap_type, handle, report)
+                // F-EXP-REV-1: the drain's deleted caps orphan the
+                // objects they named — the sweep's continued registry
+                // scan refinds them as orphans; flag the deferred work.
+                let mut drained: heapless::Vec<(CapType, ObjectHandle), 512> = heapless::Vec::new();
+                let freed = self.free_residual_object(cap_type, handle, report, &mut drained);
+                if !drained.is_empty() {
+                    mark_orphan_work();
+                }
+                freed
             }
             CapType::Frame | CapType::IoMem => self.free_frame_object(cap_type, handle, report),
             CapType::Untyped => self.free_untyped_object(handle, report),

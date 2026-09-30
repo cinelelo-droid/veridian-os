@@ -431,7 +431,7 @@ mod tests {
                 + flat_md
                     .matches("(target_idx,target_gen)=matchscheduler::bound_tcb_thread_idx(&tcb_cap)")
                     .count(),
-            12, /* Re-aim (cnode-gates-d1): +1 — SYS_TCB_MIGRATE probes the target Tcb cap (d-CG-1) */
+            13, /* Re-aim (ipc-fase1): +1 — SYS_TCB_SET_IPC_BUFFER probes the target Tcb cap */ /* Re-aim (cnode-gates-d1): +1 — SYS_TCB_MIGRATE probes the target Tcb cap (d-CG-1) */
             "door probe census drifted"
         );
         assert!(flat_md.matches("Some(target_gen)").count() >= 20);
@@ -645,7 +645,7 @@ mod tests {
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
             || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
-            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || line.starts_with("| G27 |") /* Re-aim (g27) */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(line.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */,
+            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || line.starts_with("| G27 |") /* Re-aim (g27) */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(line.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || line.starts_with("| w7-linux-guest-init |") || line.starts_with("| rev-w7-linux-guest-init |") || line.starts_with("| corr-w7-linux-guest-init |") || line.starts_with("| w8-dma-bind-widen |") || line.starts_with("| rev-w8-dma-bind-widen |") || line.starts_with("| corr-w8-dma-bind-widen |") || line.starts_with("| ipc-fase0 |") || line.starts_with("| rev-ipc-fase0 |") || line.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
                     "ledger row after | tcb-rev-1 | not whitelisted: {line}"
     );
             }

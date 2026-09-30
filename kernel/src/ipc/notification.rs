@@ -5,6 +5,7 @@
 //! Uses zero-dynamic-allocation intrusive list queue.
 
 use crate::cap::capability::ObjectHandle;
+use crate::ipc::endpoint::PoppedPeer;
 use crate::sched::scheduler::{MAX_THREADS, THREADS};
 use crate::sched::tcb::{BlockedOn, ThreadState};
 
@@ -161,23 +162,28 @@ impl Notification {
     }
 
     /// F-20-6: pub so the destroy path can drain queued waiters.
-    pub fn pop_wait(&mut self) -> Option<usize> {
+    /// F-EXP-REV-2: returns the waiter's generation captured under the
+    /// same hold that unlinked it — the destroy wake is generation-exact
+    /// so a recycled TCB slot can never inherit a destroy wake.
+    pub fn pop_wait(&mut self) -> Option<PoppedPeer> {
         // T2 (endpoint parity): skip dying threads at the head — a dying
         // peer is treated as absent and unlinked without delivery.
         loop {
             let idx = self.head?;
 
-            let (next, is_dying, bound_here) = if let Some(ref entry) = *THREADS[idx].lock() {
-                (
-                    entry.tcb.next_blocked,
-                    entry.tcb.dying,
-                    self.is_bound_here(entry.tcb.blocked_on),
-                )
-            } else {
-                self.head = None;
-                self.tail = None;
-                return None;
-            };
+            let (next, is_dying, bound_here, generation) =
+                if let Some(ref entry) = *THREADS[idx].lock() {
+                    (
+                        entry.tcb.next_blocked,
+                        entry.tcb.dying,
+                        self.is_bound_here(entry.tcb.blocked_on),
+                        entry.tcb.generation,
+                    )
+                } else {
+                    self.head = None;
+                    self.tail = None;
+                    return None;
+                };
 
             // a-sch-corr (F-SCH-1-2b): a stale/relocated link (bound to
             // another object) is refused at delivery — this queue's head
@@ -218,7 +224,7 @@ impl Notification {
             if is_dying {
                 continue;
             }
-            return Some(idx);
+            return Some(PoppedPeer { idx, generation });
         }
     }
 
@@ -304,7 +310,7 @@ impl Notification {
     pub fn signal(&mut self, bits: u64) -> Option<usize> {
         self.word |= bits;
         if self.word != 0 {
-            self.pop_wait()
+            self.pop_wait().map(|peer| peer.idx)
         } else {
             None
         }
@@ -322,10 +328,10 @@ impl Notification {
         if self.word == 0 {
             return None;
         }
-        let idx = self.pop_wait()?;
+        let peer = self.pop_wait()?;
         let word = self.word;
         self.word = 0;
-        Some((idx, word))
+        Some((peer.idx, word))
     }
 
     /// Read and clear the notification word if it's non-zero. Otherwise, enqueue the thread.

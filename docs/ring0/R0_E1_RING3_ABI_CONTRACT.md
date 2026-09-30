@@ -81,7 +81,7 @@ Rules:
 ## 2. Error convention
 
 All failures return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) or a typed
-error in the reserved band `u64::MAX-1 ..= u64::MAX-18`:
+error in the reserved band `u64::MAX-1 ..= u64::MAX-20`:
 
 | Value | Name | Semantics |
 |---|---|---|
@@ -104,10 +104,14 @@ error in the reserved band `u64::MAX-1 ..= u64::MAX-18`:
 | `MAX-16` | `SYS_ERR_MSI_IR_ABSENT` | `SYS_INTERRUPT_MSI_BIND`: interrupt remapping is absent or unarmed on the device's covering IOMMU unit — fail closed, never a compatibility-format message (P36-R3 / A-36-2). |
 | `MAX-17` | `SYS_ERR_MSI_BAND_EXHAUSTED` | `SYS_INTERRUPT_MSI_BIND`: the covering unit's allocatable IRTE band (indices above the direct-mapped source-id ceiling) — or the reserved MSI vector band — has no free slot. |
 | `MAX-18` | `SYS_ERR_MSI_KIND_ABSENT` | `SYS_INTERRUPT_MSI_BIND`: the claimed device's frozen record declares no message-signaled interrupt kind (MSI/MSI-X). |
+| `MAX-19` | `SYS_ERR_IPC_CANCELLED` | A blocked IPC wait was cancelled by `SYS_TCB_SUSPEND` while the thread was suspended — the wait was revoked by capability authority (a-sch-corr, A-SCH-1-1). |
+| `MAX-20` | `SYS_ERR_IPC_NO_RECV_SLOTS` | IPC Fase 1 (ADR-IPC-FASE1): a SEND/CALL carrying capabilities was refused before the rendezvous because the head receiver's declared receive window cannot hold them — delivered to the *sender* (a queued sender is woken with it; a live sender returns it; a `SYS_CALL` client never enters the reply wait). A receiver never observes this error. |
 
-`u64::MAX-19` and below are **free/reserved** — not allocated. New error
+`u64::MAX-21` and below are **free/reserved** — not allocated. New error
 codes are ABI amendments (R-22-2 / A-20-1 discipline): they require
-architect review, never a silent allocation. The `SYS_ERR_DEVICE_*` band
+architect review, never a silent allocation. The `SYS_ERR_IPC_CANCELLED`
+row was allocated by a-sch-corr (A-SCH-1-1); `SYS_ERR_IPC_NO_RECV_SLOTS`
+by IPC Fase 1 (ADR `docs/adr/IPC-FASE1.md`). The `SYS_ERR_DEVICE_*` band
 was allocated by Phase 23.3 (ADR-0011); the `SYS_ERR_MSI_*` band by
 Phase 36 (A-36-2 — the kernel and shared twins carry it since Phase
 36.3).
@@ -124,8 +128,8 @@ listed.
 | # | Name | Args (in) | Returns | Auth |
 |---|---|---|---|---|
 | 0 | `SYS_YIELD` | — | 0 | none |
-| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr, R9=extra_caps(0..3), R12=cptrs_ptr, R15=timeout | 0 on delivered; on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT. **Ownership gate (R0.8 §1.4):** a device-resource cap deposits only into the CSpace of its OwningRoot (receiver root == OwningRoot); `Authority` caps never transfer — reject is fail-closed `u64::MAX` before commit, no partial deposit |
-| 2 | `SYS_RECV` | RDI=ep, RDX=**reserved — ignored (pass 0)**, **R14=out_ptr**, R15=timeout | word0; `RecvOutput` copyout → R14 buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
+| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr (**deprecated with bound IPC buffer** — envelope read from `send_words`), R9=extra_caps(0..3), R12=cptrs_ptr (**deprecated ibid.** — `send_cptrs`), R15=timeout | 0 on delivered; `SYS_ERR_IPC_NO_RECV_SLOTS` when the head receiver's declared window cannot hold the caps (Fase 1); on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT. **Ownership gate (R0.8 §1.4):** a device-resource cap deposits only into the CSpace of its OwningRoot (receiver root == OwningRoot); `Authority` caps never transfer — reject is fail-closed `u64::MAX` before commit, no partial deposit |
+| 2 | `SYS_RECV` | RDI=ep, RDX=**reserved — ignored (pass 0)**, **R14=out_ptr** (ignored when the TCB has a bound IPC buffer — output goes to `out_*`, Fase 1), R15=timeout | word0; `RecvOutput` copyout → R14 buffer or bound buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
 | 3 | `SYS_RETYPE` | RDI=ut_cptr, RSI=dest_slot (**root-CNode slot index**, not a walked cptr), RDX=obj_type, R10=size_bits, R8=count | 0 | Untyped+WRITE; dest slot must be empty; type gates per §7. **Ownership gate (R0.8 §1.3):** retype→IoMem over a range intersecting a *declared* device MMIO window requires the caller's root to own the device under a live claim generation — otherwise `u64::MAX`; undeclared foreign ranges unaffected |
 | 4 | `SYS_PRINT` | RDI=str_ptr, RSI=len (≤4096) | 0 | none (debug) |
 | 5 | `SYS_THREAD_ID` | — | caller tid | none |
@@ -156,8 +160,8 @@ listed.
 | 30 | `SYS_VSPACE_MAP_FRAME` | RDI=frame_cptr, RSI=vspace_phys(0=self), RDX=vaddr, R10=flags | 0 | Frame **or** IoMem + WRITE; RAM→Frame only, non-RAM→IoMem only; cross-root needs REVOKE; vspace must be caller's or owned/TCB-authorized; W^X; `FRAME_MAP_WC` only affects non-RAM. **READ is not separately gated** — x86-64 has no user-write-only page (WRITE implies architectural readability); see §4 note |
 | 31 | `SYS_IOPORT_ENABLE` | RDI=tcb_cptr, RSI=ioport_cptr | 0 | Tcb+WRITE + isolation; IoPort+READ; installs the cap's port range on the target TCB (max 4 ranges, idempotent) |
 | 32 | `SYS_INTERRUPT_BIND` | RDI=interrupt_cptr, RSI=notif_cptr, RDX=badge | 0 | Interrupt+READ; Notification+WRITE. **Singleton requirement (R0.8 §5):** the cap's IRQ range must be exactly one line (start==end) — a multi-line range fails closed `u64::MAX`; subdivide by `SYS_CNODE_MINT` first. IRQ = the singleton line; fails if IRQ already bound or registry full (16) |
-| 33 | `SYS_CALL` | SEND regs + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
-| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=**reserved — ignored (pass 0)**, R9=reply_caps(0..3), R12=cptrs_ptr, R14=out_ptr, R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
+| 33 | `SYS_CALL` | SEND regs (R8/R12 deprecated with bound buffer, same as row 1) + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; `SYS_ERR_IPC_NO_RECV_SLOTS` when the head receiver's window cannot hold the caps — the client never enters the reply wait (Fase 1); IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
+| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=**reserved — ignored (pass 0)**, R9=reply_caps(0..3), R12=cptrs_ptr (**ignored with bound buffer** — reply cptrs come from `send_cptrs`), R14=out_ptr (ignored with bound buffer — output goes to `out_*`), R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
 | 35 | `SYS_POLICY_INJECT` | RDI=policy_cptr, RSI=user ptr to `PolicyRules`, RDX=tcb_cptr | 0 | Policy+WRITE; Tcb+WRITE, bound, isolation; `rules.target_tid` must equal the cap-bound tid (checked, never the lookup key); `new_period≠0`, `new_budget≤new_period` |
 | 36 | `SYS_IRQ_ACK` | RDI=interrupt_cptr | 0 | Interrupt+READ; unmasks the bound IRQ. **Singleton requirement (R0.8 §5):** same as row 32 — multi-line range caps fail closed |
 | 37 | `SYS_TCB_MIGRATE` | RDI=policy_cptr, RSI=target_tid, RDX=target_cpu, R10=tcb_cptr | 0 | Policy+WRITE; Tcb+WRITE, bound, isolation; `target_tid` must equal the cap-bound tid (checked, never the lookup key); target cpu live |
@@ -226,7 +230,7 @@ Legal rights on a DmaDomain cap are `READ|WRITE|GRANT|REVOKE` —
 | 68 | `SYS_DMA_RESERVED_68` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 | 69 | `SYS_DMA_RESERVED_69` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 
-**Unallocated numbers** — anything ≥80 — take generic `u64::MAX` via
+**Unallocated numbers** — anything ≥88 — take generic `u64::MAX` via
 the unknown-syscall arm. Rows 70–77 are allocated in §3.7; rows 67–69
 return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above, and rows
 72/78/79 now return the same typed `SYS_ERR_DMA_UNSUPPORTED` refusal
@@ -280,11 +284,27 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
     label, `R9`/`R12` reply-cap count/slot0, `R8`/`R10`/`R14`
     echoing the server's registers, and `R13`=0 (reserved input — the
     server's value is not echoed, F-22-2). For CALL targets no copyout
-    is performed (register-only, item 4). The `ipc_copyout` fixture
+    is performed (register-only, item 4) — unless the client has a
+    bound IPC buffer, in which case the reply output lands in its
+    `out_*` fields (item 17, IPC Fase 1). The `ipc_copyout` fixture
     deliberately exercises the RSI path.
 14. `SYS_DEVICE_CFG` returns the read dword in **RDX** (dir 0) — A-32-4.
 15. `SYS_INTERRUPT_MSI_BIND` returns the authored remappable message
     address in **RDX** and the message data in **R8** — A-36-2.
+16. `SYS_TCB_SET_IPC_BUFFER` (row 87, IPC Fase 1): `RDI=tcb_cptr`,
+    `RSI=frame_cptr` (`0` = unbind), `RDX=user_vaddr` — the recorded
+    user mapping; the kernel **never dereferences it** (all buffer
+    access is via the pinned frame's physical address through the
+    direct map). See the Fase-1 disposition below.
+17. When a thread has a bound IPC buffer (row 87), the `SYS_SEND` /
+    `SYS_CALL` / `SYS_REPLY_RECV` envelope pointer registers **R8 and
+    R12 are ignored** — extra words come from `IpcBufferAbi.send_words`
+    and cap CPtrs from `send_cptrs` (counts stay in R10/R9). Those two
+    rows are **deprecated**, removal scheduled at the close of Fase 3.
+    Likewise `R14`'s `RecvOutput` out-ptr is **ignored** on a buffered
+    receiver — the output lands in the buffer's `out_*` fields through
+    an infallible direct-map write. Unbuffered threads keep the legacy
+    register behaviour verbatim.
 
 ## 4. Capability object types and rights
 
@@ -530,8 +550,8 @@ invisible to the syscall contract).
 |---|---|
 | **Stable** (in use; numbers/discriminants fixed) | syscall numbers 0–39, 49; register convention §1; error codes `MAX`/`MAX-1`/`MAX-2`/`MAX-9`/`MAX-10`; cap types 0–11, 13; rights bits; boot slot layout §5; fault model §6; notification model §7; lifecycle §8 |
 | **Provisional** (contracted but flagged pending in ABI_POLICY) | VirtIO block 40–48 (device-facing, `virtio`-gated); VM block 50–59 (`SYS_VM_CREATE`..`SYS_VM_DERIVE_GMEM` + `SYS_ERR_VM_*`); DMA block 60–66 (+`SYS_ERR_DMA_*`); **device/broker block 70–79 (`SYS_DEVICE_CLAIM` + `SYS_ERR_DEVICE_*`) and `Authority` cap type 18 — Phase 23.3/ADR-0011, land with the Phase-24 implementation**; `SYS_VSPACE_MAP_ANON` (feature-gated concession); `SYS_VIRTIO_ROUNDTRIP_RESULT` (single-shot test verb); pending decisions: exit formats, queue/event model, snapshots, dirty tracking, huge pages, nested virt, APICv/AVIC |
-|| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline; row 78 (`SYS_SHAREDFRAME_PROTECT`, A-D1-4) demotes a window page's live installs; row 79 (`SYS_SHAREDFRAME_DMA_BIND`, A-D1-3) binds a window into a DMA domain; 2 MiB-backed windows landed at A-D1-2 as `SHAREDFRAME_MAP_HUGE` on row 82's `map_flags` (the D-1 first slice); 1 GiB-backed windows landed at A-D1-5 as `SHAREDFRAME_MAP_1G` on the same arg (the A-D1-2 named out-of-scope item — mutually exclusive with bit 3, and the row-81 `len_pages` bound lifted 1024 → 524288 so a leaf can sit at an interior window position; row-81 nested-window delegation landed at A-D1-6 — a GRANT-held `SharedFrame` cap is a legal derive source, minting a sub-window confined inside the parent's span that re-binds its bound gmem, CDT edge off the parent window cap; UC/IoMem-backed pages landed at A-D1-7 — a UC-covered extent installs through a live frame-registry object with the MMIO cache attribute (PWT|PCD, or PAT under `FRAME_MAP_WC`, including on PS leaves via `PAT_LARGE`); row 84 (`SYS_SHAREDFRAME_DMA_PROGRAM`, A-D1-8) wires a dma-bound window onto the bound domain's second-level page tables + the named VirtioDevice's context-table slot — the A-D1-3 named out-of-scope item; A-D1-11 widened row 84's program coverage to the whole bound device-set — every device carrying the bound DID's live assignment — consuming the "multi-device programming" residual while the anchor's cap/liveness/assignment gates and the RDX=installs-programmed out stay byte-identical; row 85 (`SYS_SHAREDFRAME_DMA_UNBIND`, A-D1-9) drains the installs' SLPT twins off the bound domain and clears the window's recorded program proof — the stamped-domain install refusal re-arms — the lifecycle counterpart to row 84; true L2 nested gmem + EPT/NPT-side shadow sharing and rights widening remain deferred). Reserved syscall numbers 67–69, 86+ and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
-
+|| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline; row 78 (`SYS_SHAREDFRAME_PROTECT`, A-D1-4) demotes a window page's live installs; row 79 (`SYS_SHAREDFRAME_DMA_BIND`, A-D1-3) binds a window into a DMA domain; 2 MiB-backed windows landed at A-D1-2 as `SHAREDFRAME_MAP_HUGE` on row 82's `map_flags` (the D-1 first slice); 1 GiB-backed windows landed at A-D1-5 as `SHAREDFRAME_MAP_1G` on the same arg (the A-D1-2 named out-of-scope item — mutually exclusive with bit 3, and the row-81 `len_pages` bound lifted 1024 → 524288 so a leaf can sit at an interior window position; row-81 nested-window delegation landed at A-D1-6 — a GRANT-held `SharedFrame` cap is a legal derive source, minting a sub-window confined inside the parent's span that re-binds its bound gmem, CDT edge off the parent window cap; UC/IoMem-backed pages landed at A-D1-7 — a UC-covered extent installs through a live frame-registry object with the MMIO cache attribute (PWT|PCD, or PAT under `FRAME_MAP_WC`, including on PS leaves via `PAT_LARGE`); row 84 (`SYS_SHAREDFRAME_DMA_PROGRAM`, A-D1-8) wires a dma-bound window onto the bound domain's second-level page tables + the named VirtioDevice's context-table slot — the A-D1-3 named out-of-scope item; A-D1-11 widened row 84's program coverage to the whole bound device-set — every device carrying the bound DID's live assignment — consuming the "multi-device programming" residual while the anchor's cap/liveness/assignment gates and the RDX=installs-programmed out stay byte-identical; row 85 (`SYS_SHAREDFRAME_DMA_UNBIND`, A-D1-9) drains the installs' SLPT twins off the bound domain and clears the window's recorded program proof — the stamped-domain install refusal re-arms — the lifecycle counterpart to row 84; row 86 (`SYS_SHAREDFRAME_DMA_WIDEN`, A-D1-12) widens a live bound window's domain-visibility ceiling on its live binding — records-first ceiling re-stamp, per-install claim-row lockstep, SLPT-twin drain+replant through the recorded device-set — consuming the "rights widening" residual; the A-D1-11 named 'nested/shadow programming' residual landed at the record class (w9-iommu-nested-shadow): on coverage carrying the first-level arm (ECAP.NEST && ECAP.ECS on every covering unit) the row-84 door family plants a shadowed first-level `gva -> gpa` record per bound install, mirroring the second-level twin machinery — replant on map/commit and protect/bind-perms narrows, drain on unmap/unbind/destroy, capability-gated so coverage without the arm takes the byte-identical second-level-only path — while the shadow-FLPT leaf write + context-entry nested pointer arm stay honestly parked on this rig's `ECAP.NEST=0`/`ECS=0` emulated unit; true L2 nested gmem + EPT/NPT-side shadow sharing remain deferred). Reserved syscall numbers 67–69, 87+ and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
+|| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline; row 78 (`SYS_SHAREDFRAME_PROTECT`, A-D1-4) demotes a window page's live installs; row 79 (`SYS_SHAREDFRAME_DMA_BIND`, A-D1-3) binds a window into a DMA domain; 2 MiB-backed windows landed at A-D1-2 as `SHAREDFRAME_MAP_HUGE` on row 82's `map_flags` (the D-1 first slice); 1 GiB-backed windows landed at A-D1-5 as `SHAREDFRAME_MAP_1G` on the same arg (the A-D1-2 named out-of-scope item — mutually exclusive with bit 3, and the row-81 `len_pages` bound lifted 1024 → 524288 so a leaf can sit at an interior window position; row-81 nested-window delegation landed at A-D1-6 — a GRANT-held `SharedFrame` cap is a legal derive source, minting a sub-window confined inside the parent's span that re-binds its bound gmem, CDT edge off the parent window cap; UC/IoMem-backed pages landed at A-D1-7 — a UC-covered extent installs through a live frame-registry object with the MMIO cache attribute (PWT|PCD, or PAT under `FRAME_MAP_WC`, including on PS leaves via `PAT_LARGE`); row 84 (`SYS_SHAREDFRAME_DMA_PROGRAM`, A-D1-8) wires a dma-bound window onto the bound domain's second-level page tables + the named VirtioDevice's context-table slot — the A-D1-3 named out-of-scope item; A-D1-11 widened row 84's program coverage to the whole bound device-set — every device carrying the bound DID's live assignment — consuming the "multi-device programming" residual while the anchor's cap/liveness/assignment gates and the RDX=installs-programmed out stay byte-identical; row 85 (`SYS_SHAREDFRAME_DMA_UNBIND`, A-D1-9) drains the installs' SLPT twins off the bound domain and clears the window's recorded program proof — the stamped-domain install refusal re-arms — the lifecycle counterpart to row 84; row 86 (`SYS_SHAREDFRAME_DMA_WIDEN`, A-D1-12) widens a live bound window's domain-visibility ceiling on its live binding — records-first ceiling re-stamp, per-install claim-row lockstep, SLPT-twin drain+replant through the recorded device-set — consuming the "rights widening" residual; true L2 nested gmem + EPT/NPT-side shadow sharing remain deferred). Reserved syscall numbers 67–69, 88+ and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
  || **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline; row 78 (`SYS_SHAREDFRAME_PROTECT`, A-D1-4) demotes a window page's live installs; row 79 (`SYS_SHAREDFRAME_DMA_BIND`, A-D1-3) binds a window into a DMA domain; 2 MiB-backed windows landed at A-D1-2 as `SHAREDFRAME_MAP_HUGE` on row 82's `map_flags` (the D-1 first slice); 1 GiB-backed windows landed at A-D1-5 as `SHAREDFRAME_MAP_1G` on the same arg (the A-D1-2 named out-of-scope item — mutually exclusive with bit 3, and the row-81 `len_pages` bound lifted 1024 → 524288 so a leaf can sit at an interior window position); UC/IoMem-backed pages landed at A-D1-7 — a UC-covered extent installs through a live frame-registry object with the MMIO cache attribute (PWT|PCD, or PAT under `FRAME_MAP_WC`). The D-1 residual narrows to nested/shadow sharing and rights widening, which remain deferred. Reserved syscall numbers 67–69, 84+ and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
 
 ### Recorded dispositions (Phase 22.4e)
@@ -751,6 +771,58 @@ invisible to the syscall contract).
   window-failure invariant ("a failed receive window alters neither the
   receiver's queue nor the receiver's CSpace") is already recorded as
   the program's next addition.
+
+### Recorded dispositions (IPC Fase 1 — per-TCB IPC buffer + explicit receive window)
+
+**Normative under ADR `docs/adr/IPC-FASE1.md`** — decision A
+(`SYS_ERR_IPC_NO_RECV_SLOTS`) with the seven binding rules recorded
+there. Zero change to the wait-state machine's *state set*: the new
+mechanics are a pre-pop consult plus a window-scoped deposit, exercised
+inside the existing `Queued → … → Delivered` cycle.
+
+- **`SYS_TCB_SET_IPC_BUFFER` (row 87).** `RDI=tcb_cptr` (Tcb+WRITE,
+  bound to a live thread, caller/target isolation per the standing TCB
+  doors), `RSI=frame_cptr` (a `Frame` cap with `READ|WRITE`, `0`
+  unbinds), `RDX=user_vaddr` (recorded, never dereferenced — the
+  kernel's only access path is the frame's `phys_base` through the
+  direct map). The bound object carries `FrameObject.ipc_buffer_ref_
+  count`: the frame is unfreeable while bound — `SYS_TCB_DELETE` /
+  thread teardown releases the binding. Binding while the target sits
+  in a blocking IPC wait refuses (`u64::MAX`).
+- **`IpcBufferAbi`** (`shared/src/syscall_abi.rs`, `#[repr(C)]`,
+  512 bytes): `send_words[7]` + `send_cptrs[3]` (send envelope;
+  counts stay in R10/R9), `recv_dest_cnode` / `recv_first_slot` /
+  `recv_slot_count` (receive window, `slot_count ≤ IPC_MAX_EXTRA_CAPS`),
+  and the output block `out_sender_tid`, `out_badge`, `out_label`,
+  `out_length`, `out_words[8]`, `out_extra_caps_count`,
+  `out_cap_slots[3]` (the `RecvOutput` shape via phys).
+- **A bound receiver's window is checked before the rendezvous pop**,
+  inside the same `CAP_SPACE` hold the delivery commit takes: a head
+  receiver whose window cannot hold the sender's caps stays queued and
+  the sender gets `SYS_ERR_IPC_NO_RECV_SLOTS` — never a pop+requeue
+  (FIFO and `ipc_block_seq` untouched), never receiver-skipping, and
+  on `SYS_CALL` the client never enters the reply wait. A receiver
+  *arriving* at queued senders whose caps overflow its declared window
+  dequeues each such sender woken with `SYS_ERR_IPC_NO_RECV_SLOTS` and
+  proceeds to the next — `RECV` itself never fails over a sender.
+  Nothing is lost: the sender keeps its caps, no partial state exists.
+- **The deposit commits through the window**: cap `i` lands at
+  `recv_dest_cnode[recv_first_slot + i]` — the cptr resolves in the
+  receiver's root to a live insert-writable CNode and every slot is
+  empty at commit (the `SYS_CNODE_COPY` destination discipline
+  verbatim). `cap_slots` report the window-relative indices the
+  receiver declared. Receivers without a bound buffer keep the legacy
+  path verbatim (free-slot scan from 16, `R14` copyout, the COPYOUT
+  mitigation below).
+- **`SYS_ERR_IPC_COPYOUT` mitigation (old-ABI receivers):** on copyout
+  failure the woken thread's frame additionally carries `RDX=label`,
+  `RDI=badge`, `R9=extra_caps_count`, `R12=first_slot` — enough for the
+  receiver to revoke/clean the deposited caps.
+- **Model obligation (Fase-0 rule):** invariant I7 — *a window failure
+  alters neither the receiver's queue nor the receiver's CSpace* — is
+  now mechanical over the reduced model's reachable interleavings, with
+  the directed "receiver timeout racing the window check" interleaving
+  pinned in the host harness.
 
 ### Amendment rule
 
